@@ -171,7 +171,7 @@ unsigned FunctionOfGrid<T>::getNumberOfDerivatives() {
 template <class T>
 void FunctionOfGrid<T>::calculate() {
   bool need_resize = false;
-  unsigned npoints = getPntrToArgument(0)->getNumberOfValues();
+  std::size_t npoints = getPntrToArgument(0)->getNumberOfValues();
   for(unsigned i=0; i<getNumberOfComponents(); ++i) {
     if( getPntrToComponent(i)->getRank()>0 && npoints!=getPntrToComponent(i)->getNumberOfValues() ) {
       need_resize = true;

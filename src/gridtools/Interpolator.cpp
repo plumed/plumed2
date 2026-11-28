@@ -46,8 +46,8 @@ double Interpolator::splineInterpolation( const View<const double> x, std::vecto
   gridobject.getGridPointCoordinates( gridobject.getIndex(x), nindices, xfloor );
 
   // loop over neighbors
-  std::vector<unsigned> neigh;
-  unsigned n_neigh;
+  std::vector<std::size_t> neigh;
+  std::size_t n_neigh;
   gridobject.getSplineNeighbors( gridobject.getIndex(indices), n_neigh, neigh );
   for(unsigned int ipoint=0; ipoint<n_neigh; ++ipoint) {
     double grid=values->get( neigh[ipoint] );

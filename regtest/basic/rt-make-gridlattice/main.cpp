@@ -95,13 +95,13 @@ int main() {
   std::vector<double> spacing;
   gco.setBounds({"-1","-pi"},{"1","pi"},{4,6},spacing);
   bool same=(grid.getNumberOfPoints()==gco.getNumberOfPoints());
-  for(unsigned i=0; i<gco.getNumberOfPoints(); ++i) {
+  for(std::size_t i=0; i<gco.getNumberOfPoints(); ++i) {
     std::vector<double> a(2), b(2);
     grid.getPoint(i,a);
     gco.getGridPointCoordinates(i,b);
     same=same && a==b;
-    unsigned nn;
-    std::vector<unsigned> gn;
+    std::size_t nn;
+    std::vector<std::size_t> gn;
     gco.getNeighbors(b,{1,2},nn,gn);
     const std::vector<GridLattice::index_t> bn=grid.getNeighbors(a,{1,2});
     same=same && nn==bn.size() && std::equal(bn.begin(),bn.end(),gn.begin());

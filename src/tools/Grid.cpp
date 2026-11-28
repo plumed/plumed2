@@ -48,22 +48,15 @@ GridBase::GridBase(const std::string& funcl, const std::vector<Value*> & args, c
   plumed_massert(args.size()==nbin.size(),"number of bins on input do not match number of arguments");
   plumed_massert(args.size()==gmax.size(),"grid max dimensions in input do not match number of arguments");
   unsigned dim=gmax.size();
-  std::vector<std::string> names;
-  std::vector<bool> isperiodic;
-  std::vector<std::string> pmin,pmax;
-  names.resize( dim );
-  isperiodic.resize( dim );
-  pmin.resize( dim );
-  pmax.resize( dim );
+  // (vectors built with their size: gcc 13 at -O3 warns about a vector<bool> resized from empty, -Warray-bounds false positive)
+  std::vector<std::string> names( dim );
+  std::vector<bool> isperiodic( dim, false );
+  std::vector<std::string> pmin( dim, "0." ), pmax( dim, "0." );
   for(unsigned int i=0; i<dim; ++i) {
     names[i]=args[i]->getName();
     if( args[i]->isPeriodic() ) {
       isperiodic[i]=true;
       args[i]->getDomain( pmin[i], pmax[i] );
-    } else {
-      isperiodic[i]=false;
-      pmin[i]="0.";
-      pmax[i]="0.";
     }
   }
 // this is a value-independent initializator

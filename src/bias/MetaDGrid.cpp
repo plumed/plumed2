@@ -420,8 +420,7 @@ void MetaDBiasGrid::addHillToPoints(const MetaDGaussian& hill, const MetaDKernel
   ThreadWorkArrays<double> derwork(nt,ncv);
   GridBase* grid=grid_.get();
   const bool sparse=sparse_;
-  #pragma omp parallel for num_threads(nt) schedule(static,1)
-  for(unsigned block=0; block<nt; block++) {
+  auto addBlock=[&](unsigned block) {
     const Grid::index_t first=(npoints*block)/nt;
     const Grid::index_t last=(npoints*(block+1))/nt;
     // indices of the first point of the block along each direction
@@ -455,6 +454,15 @@ void MetaDBiasGrid::addHillToPoints(const MetaDGaussian& hill, const MetaDKernel
         }
         k[d]=0;
       }
+    }
+  };
+  if(nt==1) {
+    // no parallel region: with one thread it only costs time (libgomp sets up a team at every region, i.e. at every hill)
+    addBlock(0);
+  } else {
+    #pragma omp parallel for num_threads(nt) schedule(static,1)
+    for(unsigned block=0; block<nt; block++) {
+      addBlock(block);
     }
   }
 }

@@ -389,7 +389,7 @@ void Accumulate::extendGrid() {
       }
       continue;
     }
-    const unsigned ind=gc.getIndex( newind );
+    const std::size_t ind=gc.getIndex( newind );
     myout->set( ind, point[0] );
     for(unsigned j=0; j<nder; ++j) {
       myout->setGridDerivatives( ind, j, point[1+j] );

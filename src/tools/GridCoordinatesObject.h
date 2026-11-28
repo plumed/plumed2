@@ -42,26 +42,26 @@ private:
 /// The way that grid points are constructed
   enum {flat,fibonacci} gtype;
 /// The number of points in the grid
-  unsigned npoints;
+  std::size_t npoints;
 /// Stuff for fibonacci grids
   double root5, golden, igolden, log_golden2;
 /// Fib increment here is equal to 2*pi*(INVERSE GOLDEN RATIO)
   double fib_offset, fib_increment, fib_shift;
-  std::vector<std::vector<unsigned> > fib_nlist;
+  std::vector<std::vector<std::size_t> > fib_nlist;
 /// The geometry of a flat grid (range, spacing, periodicity, indices, points, neighbours)
   GridLattice lattice;
 /// The numerical distance between adjacent grid points
-  std::vector<unsigned> stride;
+  std::vector<std::size_t> stride;
 /// The dimensionality of the grid
   unsigned dimension;
 /// Set the strides and the number of points from the lattice
   void setStrides();
 /// Get the index of the closest point on the fibonacci sphere
-  unsigned getFibonacciIndex( View<const double> p ) const ;
+  std::size_t getFibonacciIndex( View<const double> p ) const ;
 /// Get the flat grid coordinates
-  void getFlatGridCoordinates( const unsigned& ipoint, std::vector<unsigned>& tindices, std::vector<double>& x ) const ;
+  void getFlatGridCoordinates( const std::size_t& ipoint, std::vector<unsigned>& tindices, std::vector<double>& x ) const ;
 /// Get the coordinates on the Fibonacci grid
-  void getFibonacciCoordinates( const unsigned& ipoint, std::vector<double>& x ) const ;
+  void getFibonacciCoordinates( const std::size_t& ipoint, std::vector<double>& x ) const ;
 public:
 /// Setup the grid
   void setup( const std::string& geom, const std::vector<bool>& ipbc, const unsigned& np, const double& fib_cutoff );
@@ -87,27 +87,27 @@ public:
 /// Restore a flat grid stored by writeCheckpoint (the grid has been set up with the same periodicity)
   void readCheckpoint( const CheckpointReader& r, const std::string& prefix );
 /// Convert an index into indices
-  void convertIndexToIndices( const unsigned& index, const std::vector<unsigned>& nnbin, std::vector<unsigned>& indices ) const ;
+  void convertIndexToIndices( const std::size_t& index, const std::vector<unsigned>& nnbin, std::vector<unsigned>& indices ) const ;
 /// Check if a point is within the grid boundaries
   bool inbounds( const std::vector<double>& point ) const ;
   bool inbounds( View<const double> point ) const ;
 /// Convert a point in space the correspoinding grid point
-  unsigned getIndex( const std::vector<double>& p ) const ;
-  unsigned getIndex( View<const double> point ) const ;
+  std::size_t getIndex( const std::vector<double>& p ) const ;
+  std::size_t getIndex( View<const double> point ) const ;
 ///  Flatten the grid and get the grid index for a point
-  unsigned getIndex( const std::vector<unsigned>& indices ) const ;
+  std::size_t getIndex( const std::vector<unsigned>& indices ) const ;
 /// Get the indices fof a point
-  void getIndices( const unsigned& index, std::vector<unsigned>& indices ) const ;
+  void getIndices( const std::size_t& index, std::vector<unsigned>& indices ) const ;
 /// Get the indices of a particular point
   void getIndices( const std::vector<double>& point, std::vector<unsigned>& indices ) const ;
   void getIndices( View<const double> point, std::vector<unsigned>& indices ) const ;
 /// Get the number of points in the grid
-  unsigned getNumberOfPoints() const;
+  std::size_t getNumberOfPoints() const;
 /// Get the coordinates for a point in the grid
-  void getGridPointCoordinates( const unsigned&, std::vector<double>& ) const ;
-  void getGridPointCoordinates( const unsigned&, std::vector<unsigned>&, std::vector<double>& ) const ;
+  void getGridPointCoordinates( const std::size_t&, std::vector<double>& ) const ;
+  void getGridPointCoordinates( const std::size_t&, std::vector<unsigned>&, std::vector<double>& ) const ;
 /// Create a coordinate that has this value of the grid
-  void putCoordinateAtValue( const unsigned&, const double&, std::vector<double>& ) const ;
+  void putCoordinateAtValue( const std::size_t&, const double&, std::vector<double>& ) const ;
 /// Get the dimensionality of the function
   unsigned getDimension() const ;
 /// Is the grid periodic in the ith direction
@@ -126,24 +126,24 @@ public:
   double getCellVolume() const ;
 /// Get the set of points neighouring a particular location in space
   void getNeighbors( const std::vector<double>& pp, const std::vector<unsigned>& nneigh,
-                     unsigned& num_neighbours, std::vector<unsigned>& neighbors ) const ;
+                     std::size_t& num_neighbours, std::vector<std::size_t>& neighbors ) const ;
   void getNeighbors( const View<const double> pp, const std::vector<unsigned>& nneigh,
-                     unsigned& num_neighbours, std::vector<unsigned>& neighbors ) const ;
+                     std::size_t& num_neighbours, std::vector<std::size_t>& neighbors ) const ;
 /// Get the neighbors for a set of indices of a point
   void getNeighbors( const std::vector<unsigned>& indices, const std::vector<unsigned>& nneigh,
-                     unsigned& num_neighbors, std::vector<unsigned>& neighbors ) const ;
+                     std::size_t& num_neighbors, std::vector<std::size_t>& neighbors ) const ;
 /// Get the points neighboring a particular spline point
-  void getSplineNeighbors( const unsigned& mybox, unsigned& nneighbors, std::vector<unsigned>& mysneigh ) const ;
+  void getSplineNeighbors( const std::size_t& mybox, std::size_t& nneighbors, std::vector<std::size_t>& mysneigh ) const ;
 /// Get the spacing between grid points
   const std::vector<double>& getGridSpacing() const ;
 /// Get the stride (the distance between the grid points of an index)
-  const std::vector<unsigned>& getStride() const ;
+  const std::vector<std::size_t>& getStride() const ;
 /// Get the type of the grid
   std::string getGridType() const ;
 };
 
 inline
-unsigned GridCoordinatesObject::getNumberOfPoints() const {
+std::size_t GridCoordinatesObject::getNumberOfPoints() const {
   return npoints;
 }
 
@@ -188,7 +188,7 @@ bool GridCoordinatesObject::isPeriodic( const unsigned& i ) const {
 }
 
 inline
-const std::vector<unsigned>& GridCoordinatesObject::getStride() const {
+const std::vector<std::size_t>& GridCoordinatesObject::getStride() const {
   plumed_dbg_assert( gtype==flat );
   return stride;
 }

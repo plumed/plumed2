@@ -89,7 +89,7 @@ public:
   static void writeCheckpoint( const KDEGridTools<K,P>& g, const GridCoordinatesObject& gridobject, CheckpointWriter& w );
   static void readCheckpoint( KDEGridTools<K,P>& g, GridCoordinatesObject& gridobject, Value* myval, CheckpointReader& r );
   static void getDiscreteSupport( const KDEGridTools<K,P>& g, P& p, const View<const double>& shape, std::vector<unsigned>& nneigh, GridCoordinatesObject& gridobject );
-  static void getNeighbors( const P& p, View<double> at, const GridCoordinatesObject& gridobject, const std::vector<unsigned>& nneigh, unsigned& num_neighbors, std::vector<unsigned>& neighbors );
+  static void getNeighbors( const P& p, View<double> at, const GridCoordinatesObject& gridobject, const std::vector<unsigned>& nneigh, std::size_t& num_neighbors, std::vector<std::size_t>& neighbors );
 };
 
 template <class K, class P>
@@ -534,7 +534,7 @@ void KDEGridTools<K, P>::getDiscreteSupport( const KDEGridTools<K,P>& g, P& p, c
 }
 
 template <> inline
-void KDEGridTools<DiagonalKernelParams,DiscreteKernel>::getNeighbors( const DiscreteKernel& p, View<double> at, const GridCoordinatesObject& gridobject, const std::vector<unsigned>& nneigh, unsigned& num_neighbors, std::vector<unsigned>& neighbors ) {
+void KDEGridTools<DiagonalKernelParams,DiscreteKernel>::getNeighbors( const DiscreteKernel& p, View<double> at, const GridCoordinatesObject& gridobject, const std::vector<unsigned>& nneigh, std::size_t& num_neighbors, std::vector<std::size_t>& neighbors ) {
   num_neighbors=1;
   neighbors.resize(1);
   for(unsigned i=0; i<at.size(); ++i) {
@@ -544,7 +544,7 @@ void KDEGridTools<DiagonalKernelParams,DiscreteKernel>::getNeighbors( const Disc
 }
 
 template <class K, class P>
-void KDEGridTools<K,P>::getNeighbors( const P& p, View<double> at, const GridCoordinatesObject& gridobject, const std::vector<unsigned>& nneigh, unsigned& num_neighbors, std::vector<unsigned>& neighbors ) {
+void KDEGridTools<K,P>::getNeighbors( const P& p, View<double> at, const GridCoordinatesObject& gridobject, const std::vector<unsigned>& nneigh, std::size_t& num_neighbors, std::vector<std::size_t>& neighbors ) {
   gridobject.getNeighbors( View<const double>(at.data(),at.size()), nneigh, num_neighbors, neighbors );
 }
 

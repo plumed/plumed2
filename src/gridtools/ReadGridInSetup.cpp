@@ -327,7 +327,7 @@ ReadGridInSetup::ReadGridInSetup(const ActionOptions&ao):
         ifile.scanField( "d" + valuestr + "_" + dernames[j], dder[j] );
       }
 
-      unsigned index=gridobject.getIndex(xx);
+      std::size_t index=gridobject.getIndex(xx);
       if( !flatgrid ) {
         index=i;
       }
