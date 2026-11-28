@@ -97,10 +97,6 @@ public:
      * @param replex true when mdrun was started with -replex
      */
     void setReplex(bool replex);
-    /*! @brief Sets the address of the multi-simulation object
-     * @param ms the address of the multi-simulation object (may be nullptr)
-     */
-    void setMultisim(const gmx_multisim_t* ms);
     /*! @brief Sets the timestep
      * @param timeStep the timestep value
      */
@@ -113,6 +109,14 @@ public:
      * @param mpiComm  the Communication object
      */
     void setComm(const MpiComm& mpiComm);
+    /*! @brief Sets the multi-simulation record, if this is a multi-simulation
+     *
+     * Needed to give PLUMED the inter-replica communicator; without it every
+     * replica sees itself as replica 0 of 1 and multi-replica biases silently
+     * act on a single replica.
+     * @param ms the multi-simulation record, may be nullptr
+     */
+    void setMultiSim(const gmx_multisim_t* ms);
     //! @brief returns the active status of the module
     bool active() const;
 

@@ -109,7 +109,7 @@ void PlumedOptionProvider::setReplex(bool replex)
     opts_.replex_ = replex;
 }
 
-void PlumedOptionProvider::setMultisim(const gmx_multisim_t* ms)
+void PlumedOptionProvider::setMultiSim(const gmx_multisim_t* ms)
 {
     opts_.ms_ = ms;
 }

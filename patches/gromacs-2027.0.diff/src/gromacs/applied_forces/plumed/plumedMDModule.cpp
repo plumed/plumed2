@@ -91,22 +91,20 @@ public:
                 {
                     this->options_.setPlumedFile(plumedFilename.plumedFilename_);
                     this->options_.setReplex(plumedFilename.replex_);
-                    /* Subscribing to the multi-simulation record is not side-effect free:
-                       do_md() infers that the simulations share state -- and so must checkpoint
-                       and stop in lockstep -- from whether ANY module subscribed to a
-                       const gmx_multisim_t*. Subscribing unconditionally imposes that on every
-                       -multidir run of a PLUMED-patched GROMACS, including runs that never pass
-                       -plumed, and those deadlock when the simulations run different numbers of
-                       steps. So subscribe only once the input file has shown PLUMED is in use.
-                       PlumedInputFilename is notified at runner.cpp:1141 and the gmx_multisim_t*
-                       at runner.cpp:1801, so the subscription is in place in time. Subscribing
-                       here is safe: the notifier keeps a separate callback vector per
-                       CallParameter type, so this does not mutate the vector being iterated. */
+                    /* Subscribing to the multi-simulation record is not free of side
+                       effects: do_md() decides that the simulations share state, and so
+                       must checkpoint and stop in lockstep, based on whether any module
+                       subscribed to a const gmx_multisim_t*. Subscribing unconditionally
+                       would impose that on every -multidir run built with PLUMED support,
+                       even one that never passes -plumed, which deadlocks when the
+                       simulations run different numbers of steps. So only subscribe once
+                       the input file has shown that PLUMED is actually in use. This
+                       notification is delivered before the gmx_multisim_t* one, so the
+                       subscription is in place in time to receive it. */
                     if (this->options_.active())
                     {
                         notifier->simulationSetupNotifier_.subscribe(
-                                [this](const gmx_multisim_t* ms)
-                                { this->options_.setMultisim(ms); });
+                                [this](const gmx_multisim_t* ms) { this->options_.setMultiSim(ms); });
                     }
                 });
         // Access the temperature if it is constant during the simulation

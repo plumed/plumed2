@@ -44,6 +44,8 @@
 #include <algorithm>
 #include <cstdlib>
 
+#include "config.h"
+
 #include "gromacs/domdec/domdec.h"
 #include "gromacs/domdec/domdec_struct.h"
 #include "gromacs/math/units.h"
@@ -131,18 +133,24 @@ try : plumed_(std::make_unique<PLMD::Plumed>()),
         plumed_->cmd("setNumOMPthreads", &numOmpThreads);
     }
 
+    /* In a multi-simulation, PLUMED also needs the INTER-replica communicator.
+       It is what populates PlumedMain::multi_sim_comm; without it that stays at
+       its default MPI_COMM_SELF, whose size is 1, and every replica concludes it
+       is replica 0 of 1 -- so multi-replica biases silently act on one replica.
+       PLUMED reads these arguments as MPI_Comm*. The intra-replica communicator
+       comes from the multi-simulation, because MpiComm::comm() is MPI_COMM_NULL
+       when the simulation has a single rank. GREX must be initialised before
+       setMPIComm. */
     if (isMultiSim(options.ms_))
     {
-        /* Hand PLUMED the multi-replica communicators. This is what populates
-           PLMD::PlumedMain::multi_sim_comm, without which every multi-replica
-           action silently degrades to a single replica. */
+#if GMX_MPI
         if (options.mpiComm_->isMainRank())
         {
-            plumed_->cmd("GREX setMPIIntercomm", &options.ms_->mainRanksComm_);
+            plumed_->cmd("GREX setMPIIntercomm", const_cast<MPI_Comm*>(&options.ms_->mainRanksComm_));
         }
-        MPI_Comm intracomm = options.mpiComm_->comm();
-        plumed_->cmd("GREX setMPIIntracomm", &intracomm);
+        plumed_->cmd("GREX setMPIIntracomm", const_cast<MPI_Comm*>(&options.ms_->simulationComm_));
         plumed_->cmd("GREX init", nullptr);
+#endif
     }
 
     if (options.mpiComm_->isParallel())
