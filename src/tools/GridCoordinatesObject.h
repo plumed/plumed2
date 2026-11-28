@@ -28,6 +28,7 @@
 #include "Exception.h"
 #include "Tools.h"
 #include "View.h"
+#include "GridLattice.h"
 
 namespace PLMD {
 
@@ -47,25 +48,13 @@ private:
 /// Fib increment here is equal to 2*pi*(INVERSE GOLDEN RATIO)
   double fib_offset, fib_increment, fib_shift;
   std::vector<std::vector<unsigned> > fib_nlist;
-/// The minimum and maximum of the grid stored as doubles
-  std::vector<double> min, max;
+/// The geometry of a flat grid (range, spacing, periodicity, indices, points, neighbours)
+  GridLattice lattice;
 /// The numerical distance between adjacent grid points
   std::vector<unsigned> stride;
-/// The number of bins in each grid direction
-  std::vector<unsigned> nbin;
-/// Is this direction periodic
-  std::vector<bool> pbc;
-/// The minimum and maximum in the grid stored as strings
-  std::vector<std::string> str_min, str_max;
-/// The spacing between grid points
-  std::vector<double> dx;
 /// The dimensionality of the grid
   unsigned dimension;
-/// The minimum when the lattice was set (setBounds, setLattice): extend does not change it
-  std::vector<double> lattice_start;
-/// Index on the lattice of the first point of the grid (zero when the lattice is set, changed by extend)
-  std::vector<long long> lattice_origin;
-/// Set the strides and the number of points from nbin
+/// Set the strides and the number of points from the lattice
   void setStrides();
 /// Get the index of the closest point on the fibonacci sphere
   unsigned getFibonacciIndex( View<const double> p ) const ;
@@ -160,33 +149,28 @@ unsigned GridCoordinatesObject::getNumberOfPoints() const {
 
 inline
 const std::vector<double>& GridCoordinatesObject::getGridSpacing() const {
-  if( gtype==flat ) {
-    return dx;
+  if( gtype!=flat ) {
+    plumed_merror("dont understand what spacing means for spherical grids");
   }
-  plumed_merror("dont understand what spacing means for spherical grids");
-  return dx;
+  return lattice.getSpacing();
 }
 
 inline
 const std::vector<double>& GridCoordinatesObject::getMinValues() const {
   plumed_dbg_assert( gtype==flat );
-  return min;
+  return lattice.getMinValues();
 }
 
 inline
 double GridCoordinatesObject::getLatticeCoordinate( const unsigned& i, const double& x ) const {
   plumed_dbg_assert( gtype==flat );
-  return (x-min[i])/dx[i];
+  return lattice.getLatticeCoordinate( i, x );
 }
 
 inline
 double GridCoordinatesObject::getCellVolume() const {
   if( gtype==flat ) {
-    double myvol=1.0;
-    for(unsigned i=0; i<dimension; ++i) {
-      myvol *= dx[i];
-    }
-    return myvol;
+    return lattice.getBinVolume();
   } else {
     return 4*pi / static_cast<double>( getNumberOfPoints() );
   }
@@ -200,7 +184,7 @@ unsigned GridCoordinatesObject::getDimension() const {
 inline
 bool GridCoordinatesObject::isPeriodic( const unsigned& i ) const {
   plumed_dbg_assert( gtype==flat );
-  return pbc[i];
+  return lattice.isPeriodic( i );
 }
 
 inline

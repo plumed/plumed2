@@ -42,10 +42,8 @@ void GridCoordinatesObject::setup( const std::string& geom, const std::vector<bo
   if( gtype==flat ) {
     bounds_set=false;
     npoints=0;
-    pbc.resize( ipbc.size() );
-    for(unsigned i=0; i<ipbc.size(); ++i) {
-      pbc[i]=ipbc[i];
-    }
+    lattice=GridLattice( ipbc );
+    stride.assign( dimension, 0 );
   } else if( gtype==fibonacci ) {
     if( np==0 ) {
       plumed_merror("the number of points on the sphere should be at least 1");
@@ -120,15 +118,9 @@ void GridCoordinatesObject::setBounds( const std::vector<std::string>& smin, con
                                        const std::vector<std::size_t>& binsin, std::vector<double>& spacing ) {
   plumed_dbg_assert( smin.size()==dimension && smax.size()==dimension );
   plumed_assert( gtype==flat && (spacing.size()==dimension || binsin.size()==dimension) );
-  str_min.resize( dimension );
-  str_max.resize( dimension );
-  nbin.resize( dimension );
-  min.resize( dimension );
-  max.resize( dimension );
-  dx.resize( dimension );
-  stride.resize( dimension );
+  std::vector<double> min( dimension, 0.0 ), max( dimension, 0.0 ), dx( dimension, 0.0 );
+  std::vector<unsigned> nbin( dimension, 0 );
 
-  npoints=1;
   bounds_set=(smin[0]!="auto" && smax[0]!="auto");
   if( bounds_set ) {
     for(unsigned i=1; i<dimension; ++i) {
@@ -139,11 +131,9 @@ void GridCoordinatesObject::setBounds( const std::vector<std::string>& smin, con
     }
   }
   for(unsigned i=0; i<dimension; ++i) {
-    str_min[i]=smin[i];
-    str_max[i]=smax[i];
     if( bounds_set ) {
-      Tools::convert( str_min[i], min[i] );
-      Tools::convert( str_max[i], max[i] );
+      Tools::convert( smin[i], min[i] );
+      Tools::convert( smax[i], max[i] );
       if( max[i]<=min[i] ) {
         plumed_merror("GRID_MAX should be larger than GRID_MIN");
       }
@@ -176,30 +166,22 @@ void GridCoordinatesObject::setBounds( const std::vector<std::string>& smin, con
     if( bounds_set && nbin[i]==0 ) {
       plumed_merror("GRID_BIN should be at least 1");
     }
-    if( !pbc[i] ) {
-      max[i] +=dx[i];
-      nbin[i]+=1;
-    }
-    stride[i]=npoints;
-    npoints*=nbin[i];
   }
+  if( bounds_set ) {
+    lattice.set( min, max, dx, nbin, smin, smax );
+  } else {
+    lattice.setUnbounded( smin, smax, nbin );
+  }
+  setStrides();
   if( spacing.size()!=dimension && bounds_set ) {
-    spacing.resize(dimension);
-    for(unsigned i=0; i<dimension; ++i) {
-      spacing[i]=dx[i];
-    }
+    spacing=lattice.getSpacing();
   }
-  lattice_start=min;
-  lattice_origin.assign( dimension, 0 );
 }
 
 void GridCoordinatesObject::setStrides() {
+  const std::vector<unsigned>& nbin=lattice.getNumberOfPointsAlong();
   stride.resize( dimension );
-  double size=1.0;
-  for(unsigned i=0; i<dimension; ++i) {
-    size*=nbin[i];
-  }
-  plumed_massert( size<=static_cast<double>(std::numeric_limits<unsigned>::max()), "too many grid points" );
+  plumed_massert( lattice.getNumberOfPoints()<=std::numeric_limits<unsigned>::max(), "too many grid points" );
   npoints=1;
   for(unsigned i=0; i<dimension; ++i) {
     stride[i]=npoints;
@@ -211,106 +193,48 @@ void GridCoordinatesObject::setLattice( const std::vector<double>& gmin, const s
                                         const std::vector<std::string>& smin, const std::vector<std::string>& smax ) {
   plumed_assert( gtype==flat && gmin.size()==dimension && spacing.size()==dimension && nbins.size()==dimension );
   plumed_assert( (smin.empty() || smin.size()==dimension) && (smax.empty() || smax.size()==dimension) );
-  bounds_set=true;
-  min=gmin;
-  dx=spacing;
-  max.resize( dimension );
-  nbin.resize( dimension );
-  str_min.resize( dimension );
-  str_max.resize( dimension );
+  std::vector<double> gmax( dimension );
+  std::vector<unsigned> nb( dimension );
+  std::vector<std::string> strmin( dimension ), strmax( dimension );
   for(unsigned i=0; i<dimension; ++i) {
     plumed_massert( nbins[i]>0 && nbins[i]<std::numeric_limits<unsigned>::max(), "invalid number of grid bins" );
-    plumed_massert( dx[i]>0, "the spacing of a grid should be positive" );
-    max[i]=min[i]+static_cast<double>(nbins[i])*dx[i];
-    str_min[i]=smin.empty() ? Tools::boundString( min[i] ) : smin[i];
-    str_max[i]=smax.empty() ? Tools::boundString( max[i] ) : smax[i];
-    nbin[i]=nbins[i];
-    if( !pbc[i] ) {
-      max[i]+=dx[i];
-      nbin[i]+=1;
-    }
+    plumed_massert( spacing[i]>0, "the spacing of a grid should be positive" );
+    nb[i]=nbins[i];
+    gmax[i]=gmin[i]+static_cast<double>(nbins[i])*spacing[i];
+    strmin[i]=smin.empty() ? Tools::boundString( gmin[i] ) : smin[i];
+    strmax[i]=smax.empty() ? Tools::boundString( gmax[i] ) : smax[i];
   }
+  bounds_set=true;
+  lattice.set( gmin, gmax, spacing, nb, strmin, strmax );
   setStrides();
-  lattice_start=min;
-  lattice_origin.assign( dimension, 0 );
 }
 
 void GridCoordinatesObject::extend( const std::vector<long long>& lower, const std::vector<long long>& upper ) {
-  plumed_assert( gtype==flat && bounds_set && lower.size()==dimension && upper.size()==dimension );
-  for(unsigned i=0; i<dimension; ++i) {
-    if( lower[i]==0 && upper[i]==0 ) {
-      continue;
-    }
-    plumed_massert( !pbc[i], "periodic directions of a grid cannot be extended" );
-    const long long n=static_cast<long long>(nbin[i])+lower[i]+upper[i];
-    plumed_massert( n>=2 && n<=static_cast<long long>(std::numeric_limits<unsigned>::max()), "invalid number of grid points after extending" );
-    min[i]-=static_cast<double>(lower[i])*dx[i];
-    max[i]+=static_cast<double>(upper[i])*dx[i];
-    nbin[i]=static_cast<unsigned>(n);
-    lattice_origin[i]-=lower[i];
-    // as in the input of a direction that is not periodic, the maximum is the last point
-    str_min[i]=Tools::boundString( min[i] );
-    str_max[i]=Tools::boundString( max[i]-dx[i] );
-  }
+  plumed_assert( gtype==flat && bounds_set );
+  lattice.extend( lower, upper );
   setStrides();
 }
 
 bool GridCoordinatesObject::onSameLattice( const GridCoordinatesObject& other ) const {
-  if( gtype!=flat || other.gtype!=flat || dimension!=other.dimension || !bounds_set || !other.bounds_set ) {
+  if( gtype!=flat || other.gtype!=flat || !bounds_set || !other.bounds_set ) {
     return false;
   }
-  for(unsigned i=0; i<dimension; ++i) {
-    // (bitwise: grids on the same lattice have been copied from one another)
-    if( pbc[i]!=other.pbc[i] || dx[i]!=other.dx[i] || lattice_start[i]!=other.lattice_start[i] ) {
-      return false;
-    }
-    if( pbc[i] && nbin[i]!=other.nbin[i] ) {
-      return false;
-    }
-  }
-  return true;
+  return lattice.onSameLattice( other.lattice );
 }
 
 std::vector<long long> GridCoordinatesObject::getShiftFrom( const GridCoordinatesObject& other ) const {
   plumed_assert( onSameLattice( other ) );
-  std::vector<long long> shift( dimension );
-  for(unsigned i=0; i<dimension; ++i) {
-    shift[i]=other.lattice_origin[i]-lattice_origin[i];
-  }
-  return shift;
+  return lattice.getShiftFrom( other.lattice );
 }
 
 void GridCoordinatesObject::writeCheckpoint( CheckpointWriter& w, const std::string& prefix ) const {
   plumed_assert( gtype==flat && bounds_set );
-  w.write( prefix+"nbin", nbin );
-  w.write( prefix+"min", min );
-  w.write( prefix+"max", max );
-  w.write( prefix+"dx", dx );
-  w.write( prefix+"lattice_start", lattice_start );
-  w.write( prefix+"lattice_origin", lattice_origin );
-  for(unsigned i=0; i<dimension; ++i) {
-    w.write( prefix+"strmin"+std::to_string(i), str_min[i] );
-    w.write( prefix+"strmax"+std::to_string(i), str_max[i] );
-  }
+  lattice.writeLatticeCheckpoint( w, prefix );
 }
 
 void GridCoordinatesObject::readCheckpoint( const CheckpointReader& r, const std::string& prefix ) {
   plumed_assert( gtype==flat );
-  r.read( prefix+"nbin", nbin );
-  r.read( prefix+"min", min );
-  r.read( prefix+"max", max );
-  r.read( prefix+"dx", dx );
-  r.read( prefix+"lattice_start", lattice_start );
-  r.read( prefix+"lattice_origin", lattice_origin );
-  plumed_massert( nbin.size()==dimension && min.size()==dimension && max.size()==dimension && dx.size()==dimension
-                  && lattice_start.size()==dimension && lattice_origin.size()==dimension,
-                  "checkpoint: the grid was stored with a different number of dimensions" );
-  str_min.resize( dimension );
-  str_max.resize( dimension );
-  for(unsigned i=0; i<dimension; ++i) {
-    r.read( prefix+"strmin"+std::to_string(i), str_min[i] );
-    r.read( prefix+"strmax"+std::to_string(i), str_max[i] );
-  }
+  lattice.readLatticeCheckpoint( r, prefix );
   bounds_set=true;
   setStrides();
 }
@@ -318,11 +242,7 @@ void GridCoordinatesObject::readCheckpoint( const CheckpointReader& r, const std
 unsigned GridCoordinatesObject::getIndex( const std::vector<unsigned>& indices ) const {
   plumed_dbg_assert( gtype==flat && indices.size()==dimension );
   // indices are flattended using a column-major order
-  unsigned index=indices[dimension-1];
-  for(unsigned i=dimension-1; i>0; --i) {
-    index=index*nbin[i-1]+indices[i-1];
-  }
-  return index;
+  return static_cast<unsigned>( lattice.getIndex( indices.data(), dimension ) );
 }
 
 bool GridCoordinatesObject::inbounds( const std::vector<double>& point ) const {
@@ -334,15 +254,7 @@ bool GridCoordinatesObject::inbounds( const View<const double> point ) const {
     return true;
   }
   plumed_dbg_assert( bounds_set && point.size()==dimension );
-  for(unsigned i=0; i<dimension; ++i) {
-    if( pbc[i] ) {
-      continue;
-    }
-    if( point[i]<min[i] || point[i]>(max[i]-dx[i]) ) {
-      return false;
-    }
-  }
-  return true;
+  return lattice.inRange( point.data() );
 }
 
 void GridCoordinatesObject::getIndices( const std::vector<double>& point, std::vector<unsigned>& indices ) const {
@@ -351,11 +263,10 @@ void GridCoordinatesObject::getIndices( const std::vector<double>& point, std::v
 
 void GridCoordinatesObject::getIndices( const View<const double> point, std::vector<unsigned>& indices ) const {
   plumed_dbg_assert( gtype==flat && bounds_set && point.size()==dimension && indices.size()==dimension );
+  // along periodic directions the point is brought back into the grid
+  lattice.getIndices( point.data(), indices.data(), dimension );
   for(unsigned i=0; i<dimension; ++i) {
-    indices[i]=std::floor( (point[i] - min[i])/dx[i] );
-    if( pbc[i] ) {
-      indices[i]=indices[i]%nbin[i];
-    } else if( indices[i]>=nbin[i] ) {
+    if( indices[i]>=lattice.getNumberOfPointsAlong()[i] ) {
       plumed_merror("point is outside grid range");
     }
   }
@@ -435,21 +346,18 @@ unsigned GridCoordinatesObject::getFibonacciIndex( const View<const double> p ) 
 }
 
 void GridCoordinatesObject::convertIndexToIndices( const unsigned& index, const std::vector<unsigned>& nnbin, std::vector<unsigned>& indices ) const {
-  plumed_dbg_assert( gtype==flat );
+  // column-major order
   unsigned kk=index;
-  indices[0]=index%nnbin[0];
-  for(unsigned i=1; i<dimension-1; ++i) {
-    kk=(kk-indices[i-1])/nnbin[i-1];
+  for(unsigned i=0; i+1<nnbin.size(); ++i) {
     indices[i]=kk%nnbin[i];
+    kk/=nnbin[i];
   }
-  if(dimension>=2) { // I think this is wrong
-    indices[dimension-1]=(kk-indices[dimension-2])/nnbin[dimension-2];
-  }
+  indices[nnbin.size()-1]=kk;
 }
 
 void GridCoordinatesObject::getIndices( const unsigned& index, std::vector<unsigned>& indices ) const {
   plumed_dbg_assert( gtype==flat );
-  convertIndexToIndices( index, nbin, indices );
+  lattice.getIndices( index, indices.data(), dimension );
 }
 
 void GridCoordinatesObject::getGridPointCoordinates( const unsigned& ipoint, std::vector<double>& x ) const {
@@ -493,10 +401,8 @@ void GridCoordinatesObject::putCoordinateAtValue( const unsigned& ind, const dou
 
 void GridCoordinatesObject::getFlatGridCoordinates( const unsigned& ipoint, std::vector<unsigned>& tindices, std::vector<double>& x ) const {
   plumed_dbg_assert( gtype==flat );
-  getIndices( ipoint, tindices );
-  for(unsigned i=0; i<dimension; ++i) {
-    x[i] = min[i] + dx[i]*tindices[i];
-  }
+  lattice.getIndices( ipoint, tindices.data(), dimension );
+  lattice.getPoint( tindices.data(), dimension, x.data(), dimension );
 }
 
 void GridCoordinatesObject::getFibonacciCoordinates( const unsigned& ipoint, std::vector<double>& x ) const {
@@ -518,48 +424,28 @@ void GridCoordinatesObject::getFibonacciCoordinates( const unsigned& ipoint, std
 
 void GridCoordinatesObject::getSplineNeighbors( const unsigned& mybox, unsigned& nneighbors, std::vector<unsigned>& mysneigh ) const {
   plumed_dbg_assert( gtype==flat );
-  mysneigh.resize( static_cast<unsigned>(pow(2.,dimension)) );
-
-  unsigned inind;
-  nneighbors = 0;
-  std::vector<unsigned> tmp_indices( dimension );
+  mysneigh.resize( 1u<<dimension );
   std::vector<unsigned> my_indices( dimension );
   getIndices( mybox, my_indices );
-  for(unsigned i=0; i<mysneigh.size(); ++i) {
-    unsigned tmp=i;
-    inind=0;
-    for(unsigned j=0; j<dimension; ++j) {
-      unsigned i0=tmp%2+my_indices[j];
-      tmp/=2;
-      if(!pbc[j] && i0==nbin[j]) {
-        continue;
-      }
-      if( pbc[j] && i0==nbin[j]) {
-        i0=0;
-      }
-      tmp_indices[inind++]=i0;
-    }
-    if( inind==dimension ) {
-      mysneigh[nneighbors++]=getIndex( tmp_indices );
-    }
-  }
+  nneighbors = lattice.getSplineNeighbors( my_indices.data(), dimension, mysneigh.data(), mysneigh.size() );
 }
 
 std::vector<std::string> GridCoordinatesObject::getMin() const {
   plumed_dbg_assert( gtype==flat );
-  return str_min;
+  return lattice.getMin();
 }
 
 std::vector<std::string> GridCoordinatesObject::getMax() const {
   plumed_dbg_assert( gtype==flat );
-  return str_max;
+  return lattice.getMax();
 }
 
 std::vector<std::size_t> GridCoordinatesObject::getNbin( const bool& shape ) const {
-  plumed_dbg_assert( gtype==flat && nbin.size()==dimension );
+  plumed_dbg_assert( gtype==flat );
+  const std::vector<unsigned>& nbin=lattice.getNumberOfPointsAlong();
   std::vector<std::size_t> ngrid( dimension );
   for(unsigned i=0; i<dimension; ++i) {
-    if( !pbc[i] && !shape ) {
+    if( !lattice.isPeriodic(i) && !shape ) {
       ngrid[i]=nbin[i] - 1;
     } else {
       ngrid[i]=nbin[i];
@@ -579,11 +465,14 @@ void GridCoordinatesObject::getNeighbors( const View<const double> pp, const std
 
   if( gtype == flat ) {
     plumed_dbg_assert( nneigh.size()==dimension );
-    std::vector<unsigned> indices( dimension );
-    for(unsigned i=0; i<dimension; ++i) {
-      indices[i] = std::floor( (pp[i]-min[i])/dx[i] );
+    // the point below pp along each direction (it can be outside the grid)
+    std::array<long long,GridLattice::maxdim> center;
+    lattice.getSignedIndices( pp.data(), center.data() );
+    const std::size_t nmax=lattice.getMaxNeighbors( nneigh.data() );
+    if( neighbors.size()!=nmax ) {
+      neighbors.resize( nmax );
     }
-    getNeighbors( indices, nneigh, num_neighbors, neighbors );
+    num_neighbors=lattice.getNeighbors( center.data(), nneigh.data(), neighbors.data() );
   } else if( gtype == fibonacci ) {
     unsigned find = getFibonacciIndex( View<const double>(pp.data(), pp.size()) );
     num_neighbors = 1 + fib_nlist[find].size();
@@ -602,59 +491,15 @@ void GridCoordinatesObject::getNeighbors( const View<const double> pp, const std
 void GridCoordinatesObject::getNeighbors( const std::vector<unsigned>& indices, const std::vector<unsigned>& nneigh,
     unsigned& num_neighbors, std::vector<unsigned>& neighbors ) const {
   plumed_dbg_assert( gtype==flat && bounds_set && nneigh.size()==dimension );
-
-  unsigned num_neigh=1;
-  std::vector<unsigned> small_bin( dimension );
+  std::array<long long,GridLattice::maxdim> center;
   for(unsigned i=0; i<dimension; ++i) {
-    small_bin[i]=(2*nneigh[i]+1);
-    if( pbc[i] && small_bin[i]>nbin[i] ) {
-      small_bin[i]=nbin[i];
-    }
-    num_neigh *=small_bin[i];
+    center[i]=indices[i];
   }
-  if( neighbors.size()!=num_neigh ) {
-    neighbors.resize( num_neigh );
+  const std::size_t nmax=lattice.getMaxNeighbors( nneigh.data() );
+  if( neighbors.size()!=nmax ) {
+    neighbors.resize( nmax );
   }
-
-  num_neighbors=0;
-  std::vector<unsigned> s_indices(dimension);
-  std::vector<unsigned> t_indices(dimension);
-  for(unsigned index=0; index<num_neigh; ++index) {
-    bool found=true;
-    convertIndexToIndices( index, small_bin, s_indices );
-    for(unsigned i=0; i<dimension; ++i) {
-      int i0=s_indices[i]-nneigh[i]+indices[i];
-      if (i0<0) {
-        if (!pbc[i]) {
-          found = false;
-        } else {
-          i0=nbin[i]-(-i0)%nbin[i];
-        }
-      } else if(static_cast<unsigned>(i0)>=nbin[i]) { // i0 is >=0
-        if (!pbc[i]) {
-          found = false;
-        } else {
-          i0%=nbin[i];
-        }
-      }
-      if(!pbc[i]) {
-        if( i0<0 || static_cast<unsigned>(i0)>=nbin[i] ) { // i0 is >=0
-          found=false;
-        }
-      } else {
-        if(i0<0) {
-          i0=nbin[i]-(-i0)%nbin[i];
-        } else {
-          i0%=nbin[i];
-        }
-      }
-      t_indices[i]=static_cast<unsigned>(i0);
-    }
-    if( found ) {
-      neighbors[num_neighbors]=getIndex( t_indices );
-      num_neighbors++;
-    }
-  }
+  num_neighbors=lattice.getNeighbors( center.data(), nneigh.data(), neighbors.data() );
 }
 
 }
