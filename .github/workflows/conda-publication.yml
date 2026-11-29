@@ -14,6 +14,7 @@ concurrency:
 jobs:
   publication-policy:
     runs-on: ubuntu-24.04
+    timeout-minutes: 180
     steps:
     - name: Require a manual run on master before starting package builds
       shell: bash

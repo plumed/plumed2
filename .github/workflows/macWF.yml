@@ -77,6 +77,7 @@ jobs:
         # https://docs.github.com/en/actions/reference/runners/github-hosted-runners
         os: [ macos-15-intel, macos-15, macos-latest ]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
     steps:
     - uses: actions/checkout@v6
     - name: Set paths
@@ -113,6 +114,7 @@ jobs:
 # while macsimple covers the build without them (internal thread-MPI, no OpenMP).
   mac-all-modules:
     runs-on: macos-latest
+    timeout-minutes: 180
     env:
       # Homebrew installs Open MPI 5, where oversubscription is set through PRRTE;
       # the OMPI_ variable is kept for older versions. Several regtests use more ranks than the runner has cores.

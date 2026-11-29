@@ -46,6 +46,7 @@ jobs:
 
   policy:
     runs-on: ubuntu-24.04
+    timeout-minutes: 180
     outputs:
       run_ci: ${{ steps.branch.outputs.run_ci }}
     steps:

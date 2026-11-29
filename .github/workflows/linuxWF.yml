@@ -17,6 +17,7 @@ env:
 jobs:
   linux:
     runs-on: ubuntu-24.04
+    timeout-minutes: 180
     env:
       # objects compiled with -g and _GLIBCXX_DEBUG are about 15 times larger than optimized ones:
       # with 100M the cache of the debug builds does not hold a full build and ccache keeps missing
@@ -449,6 +450,7 @@ jobs:
   # this separate from the matrix so the full suite runs once through injection.
   serial-mpi-injection:
     runs-on: ubuntu-24.04
+    timeout-minutes: 180
     env:
       PLUMED_REGTEST_JOBS: 2
     steps:
@@ -534,6 +536,7 @@ jobs:
   # - nodlopen: --disable-dlopen (LOAD and the runtime loading of the kernel are not available).
   checks:
     runs-on: ubuntu-24.04
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
@@ -586,6 +589,7 @@ jobs:
   # (it is not in the gate of checksWF.yml because its build is too slow).
   sanitizers:
     runs-on: ubuntu-24.04
+    timeout-minutes: 180
     env:
       PLUMED_CCACHE_SIZE: 500M
       # leaks are not checked: objects that live until the end of the program are not released
