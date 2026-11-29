@@ -7,9 +7,12 @@ dois: []
 
 # Packaging options: see conda/module-options.md.
 # The native interface in this source supports metatomic-torch 0.1.12 through 0.1.x.
+# All LibTorch modules are compiled in one shared conda build environment and
+# must be co-installable: keep this libtorch version identical in pytorch,
+# isdb-pytorch and metatomic, at most the newest one with libmetatomic-torch builds.
 conda:
   requirements:
     host: ['libmetatomic-torch >=0.1.12,<0.2', libmetatensor-torch, libmetatensor, libtorch
-        * cpu_generic*]
+        2.14.* cpu_generic*]
     run: ['libmetatomic-torch >=0.1.12,<0.2', libmetatensor-torch, libmetatensor, libtorch
         * cpu_generic*]
