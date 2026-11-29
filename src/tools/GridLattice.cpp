@@ -255,27 +255,6 @@ void GridLattice::setFromBounds(const std::vector<std::string> & smin, const std
   set(gmin,gmax,spacing,nbins,smin,smax);
 }
 
-void GridLattice::setUnbounded(const std::vector<std::string> & smin, const std::vector<std::string> & smax, const std::vector<unsigned> & nbins) {
-  plumed_assert(smin.size()==dimension_ && smax.size()==dimension_ && (nbins.empty() || nbins.size()==dimension_));
-  str_min_=smin;
-  str_max_=smax;
-  min_.assign(dimension_,0.0);
-  max_.assign(dimension_,0.0);
-  dx_.assign(dimension_,0.0);
-  nbin_.assign(dimension_,0);
-  for(unsigned i=0; i<dimension_; ++i) {
-    if(!nbins.empty()) {
-      nbin_[i]=nbins[i];
-    }
-    if( !pbc_[i] ) {
-      nbin_[i] += 1;
-    }
-  }
-  setNumberOfPoints();
-  lattice_start_=min_;
-  lattice_origin_.assign(dimension_,0);
-}
-
 void GridLattice::setArgNames(const std::vector<std::string> & names) {
   plumed_assert(names.size()==dimension_);
   argnames=names;
@@ -510,8 +489,7 @@ std::vector<GridLattice::index_t> GridLattice::getNearestNeighbors(const std::ve
   return getNearestNeighbors(getIndex(indices));
 }
 
-template<typename T>
-unsigned GridLattice::splineNeighbors(const unsigned* indices, std::size_t indices_size, T* neighbors, std::size_t neighbors_size) const {
+unsigned GridLattice::getSplineNeighbors(const unsigned* indices, std::size_t indices_size, index_t* neighbors, std::size_t neighbors_size) const {
   plumed_assert(indices_size==dimension_);
   unsigned nneigh=1<<dimension_; // same as unsigned(pow(2.0,dimension_));
   plumed_assert(neighbors_size>=nneigh);
@@ -535,18 +513,10 @@ unsigned GridLattice::splineNeighbors(const unsigned* indices, std::size_t indic
       nindices[inind++]=i0;
     }
     if(inind==dimension_) {
-      neighbors[nneighbors++]=static_cast<T>(getIndex(nindices.data(),dimension_));
+      neighbors[nneighbors++]=getIndex(nindices.data(),dimension_);
     }
   }
   return nneighbors;
-}
-
-unsigned GridLattice::getSplineNeighbors(const unsigned* indices, std::size_t indices_size, index_t* neighbors, std::size_t neighbors_size) const {
-  return splineNeighbors(indices,indices_size,neighbors,neighbors_size);
-}
-
-unsigned GridLattice::getSplineNeighbors(const unsigned* indices, std::size_t indices_size, unsigned* neighbors, std::size_t neighbors_size) const {
-  return splineNeighbors(indices,indices_size,neighbors,neighbors_size);
 }
 
 }

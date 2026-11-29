@@ -121,22 +121,18 @@ void GridCoordinatesObject::setBounds( const std::vector<std::string>& smin, con
   std::vector<double> min( dimension, 0.0 ), max( dimension, 0.0 ), dx( dimension, 0.0 );
   std::vector<unsigned> nbin( dimension, 0 );
 
-  bounds_set=(smin[0]!="auto" && smax[0]!="auto");
-  if( bounds_set ) {
-    for(unsigned i=1; i<dimension; ++i) {
-      if( smin[i]=="auto" || smax[i]=="auto" ) {
-        bounds_set=false;
-        break;
-      }
+  for(unsigned i=0; i<dimension; ++i) {
+    // the actions replace auto with the actual bounds before setting the grid
+    if( smin[i]=="auto" || smax[i]=="auto" ) {
+      plumed_merror("GRID_MIN and GRID_MAX must be set");
     }
   }
+  bounds_set=true;
   for(unsigned i=0; i<dimension; ++i) {
-    if( bounds_set ) {
-      Tools::convert( smin[i], min[i] );
-      Tools::convert( smax[i], max[i] );
-      if( max[i]<=min[i] ) {
-        plumed_merror("GRID_MAX should be larger than GRID_MIN");
-      }
+    Tools::convert( smin[i], min[i] );
+    Tools::convert( smax[i], max[i] );
+    if( max[i]<=min[i] ) {
+      plumed_merror("GRID_MAX should be larger than GRID_MIN");
     }
     if( spacing.size()==dimension && (spacing[i]<0 || (spacing[i]==0 && binsin.size()!=dimension)) ) {
       plumed_merror("GRID_SPACING should be positive");
@@ -144,7 +140,8 @@ void GridCoordinatesObject::setBounds( const std::vector<std::string>& smin, con
     if( spacing.size()==dimension && binsin.size()==dimension ) {
       if( spacing[i]==0 ) {
         nbin[i] = binsin[i];
-      } else if( bounds_set ) {
+        dx[i] = ( max[i] - min[i] ) / static_cast<double>( nbin[i] );
+      } else {
         double range = max[i] - min[i];
         nbin[i] = std::round( range / spacing[i]);
         dx[i]=spacing[i];
@@ -156,24 +153,20 @@ void GridCoordinatesObject::setBounds( const std::vector<std::string>& smin, con
     } else if( binsin.size()==dimension ) {
       nbin[i]=binsin[i];
       dx[i] = ( max[i] - min[i] ) / static_cast<double>( nbin[i] );
-    } else if( spacing.size()==dimension && bounds_set ) {
+    } else if( spacing.size()==dimension ) {
       // as in METAD: the grid ends at GRID_MAX, with a spacing not larger than GRID_SPACING
       nbin[i] = std::ceil(( max[i] - min[i] ) / spacing[i]);
       dx[i] = ( max[i] - min[i] ) / static_cast<double>( nbin[i] );
-    } else if( bounds_set ) {
+    } else {
       plumed_error();
     }
-    if( bounds_set && nbin[i]==0 ) {
+    if( nbin[i]==0 ) {
       plumed_merror("GRID_BIN should be at least 1");
     }
   }
-  if( bounds_set ) {
-    lattice.set( min, max, dx, nbin, smin, smax );
-  } else {
-    lattice.setUnbounded( smin, smax, nbin );
-  }
+  lattice.set( min, max, dx, nbin, smin, smax );
   setStrides();
-  if( spacing.size()!=dimension && bounds_set ) {
+  if( spacing.size()!=dimension ) {
     spacing=lattice.getSpacing();
   }
 }
@@ -375,29 +368,6 @@ void GridCoordinatesObject::getGridPointCoordinates( const std::size_t& ipoint, 
   }
 }
 
-void GridCoordinatesObject::putCoordinateAtValue( const std::size_t& ind, const double& val, std::vector<double>& coords ) const {
-  std::vector<double> point( dimension );
-  getGridPointCoordinates( ind, point );
-  if( gtype==flat ) {
-    if( coords.size()!=(dimension+1) ) {
-      coords.resize( (dimension+1) );
-    }
-    for(unsigned i=0; i<dimension; ++i) {
-      coords[i]=point[i];
-    }
-    coords[point.size()]=val;
-  } else if( gtype==fibonacci ) {
-    if( coords.size()!=3 ) {
-      coords.resize(3);
-    }
-    for(unsigned i=0; i<3; ++i) {
-      coords[i] = val*point[i];
-    }
-  } else {
-    plumed_error();
-  }
-}
-
 void GridCoordinatesObject::getFlatGridCoordinates( const std::size_t& ipoint, std::vector<unsigned>& tindices, std::vector<double>& x ) const {
   plumed_dbg_assert( gtype==flat );
   lattice.getIndices( ipoint, tindices.data(), dimension );
@@ -419,14 +389,6 @@ void GridCoordinatesObject::getFibonacciCoordinates( const std::size_t& ipoint, 
   for(unsigned j=0; j<3; ++j) {
     x[j] = x[j] / norm;
   }
-}
-
-void GridCoordinatesObject::getSplineNeighbors( const std::size_t& mybox, std::size_t& nneighbors, std::vector<std::size_t>& mysneigh ) const {
-  plumed_dbg_assert( gtype==flat );
-  mysneigh.resize( 1u<<dimension );
-  std::vector<unsigned> my_indices( dimension );
-  getIndices( mybox, my_indices );
-  nneighbors = lattice.getSplineNeighbors( my_indices.data(), dimension, mysneigh.data(), mysneigh.size() );
 }
 
 std::vector<std::string> GridCoordinatesObject::getMin() const {

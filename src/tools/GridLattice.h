@@ -176,8 +176,6 @@ public:
            const std::vector<unsigned> & nbins, const std::vector<std::string> & smin, const std::vector<std::string> & smax);
 /// Set the lattice from the bounds as strings and the number of bins: spacing=(max-min)/nbins
   void setFromBounds(const std::vector<std::string> & smin, const std::vector<std::string> & smax, const std::vector<unsigned> & nbins);
-/// Set only the bounds as strings and the number of bins, not the lattice (bounds not known yet, e.g. "auto")
-  void setUnbounded(const std::vector<std::string> & smin, const std::vector<std::string> & smax, const std::vector<unsigned> & nbins);
 /// Set the names of the directions (used in error messages)
   void setArgNames(const std::vector<std::string> & names);
 /// Change the range along non-periodic directions: lower[i] (upper[i]) points are added at the lower (upper) end of
@@ -281,7 +279,6 @@ public:
   std::vector<index_t> getNearestNeighbors(const std::vector<unsigned> &indices) const;
 /// get "neighbors" for spline: the 2^dimension corners of the cell above indices that are on the grid
   unsigned getSplineNeighbors(const unsigned* indices, std::size_t indices_size, index_t* neighbors, std::size_t neighbors_size) const;
-  unsigned getSplineNeighbors(const unsigned* indices, std::size_t indices_size, unsigned* neighbors, std::size_t neighbors_size) const;
 /// Spline interpolation at x: along each direction a cubic Hermite polynomial between the two points of the cell
 /// that contains x, from the values and derivatives at the corners of the cell. valueAndDerivatives(index,der)
 /// returns the value at the point index of the grid and writes its derivatives in der (dimension elements).
@@ -290,9 +287,6 @@ public:
   double splineInterpolation(const double* x, double* der, F&& valueAndDerivatives) const;
 
   template<unsigned d> friend class GridLatticeAccelerator;
-private:
-  template<typename T>
-  unsigned splineNeighbors(const unsigned* indices, std::size_t indices_size, T* neighbors, std::size_t neighbors_size) const;
 };
 
 inline
@@ -447,10 +441,8 @@ double GridLattice::splineInterpolation(const double* x, double* der, F&& valueA
     if(pbc_[j] && !(x[j]>=min_[j] && x[j]<max_[j])) {
       // a point outside the range of a periodic direction (e.g. at its upper end) has been brought back into the grid:
       // the cell is the same, but xfloor must be next to x
-      const double f=std::floor((x[j]-min_[j])/dx_[j]);
-      if(f!=static_cast<double>(indices[j])) {
-        xfloor[j]+=(f-static_cast<double>(indices[j]))*dx_[j];
-      }
+      // (the shift is an integer number of cells, zero when the point was in the range)
+      xfloor[j]+=(std::floor((x[j]-min_[j])/dx_[j])-static_cast<double>(indices[j]))*dx_[j];
     }
   }
   // the corners of the cell (up to 2^dimension, on the stack up to dimension 4)

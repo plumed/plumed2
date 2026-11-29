@@ -106,8 +106,6 @@ public:
 /// Get the coordinates for a point in the grid
   void getGridPointCoordinates( const std::size_t&, std::vector<double>& ) const ;
   void getGridPointCoordinates( const std::size_t&, std::vector<unsigned>&, std::vector<double>& ) const ;
-/// Create a coordinate that has this value of the grid
-  void putCoordinateAtValue( const std::size_t&, const double&, std::vector<double>& ) const ;
 /// Get the dimensionality of the function
   unsigned getDimension() const ;
 /// Is the grid periodic in the ith direction
@@ -137,8 +135,6 @@ public:
 /// Get the neighbors for a set of indices of a point
   void getNeighbors( const std::vector<unsigned>& indices, const std::vector<unsigned>& nneigh,
                      std::size_t& num_neighbors, std::vector<std::size_t>& neighbors ) const ;
-/// Get the points neighboring a particular spline point
-  void getSplineNeighbors( const std::size_t& mybox, std::size_t& nneighbors, std::vector<std::size_t>& mysneigh ) const ;
 /// Get the spacing between grid points
   const std::vector<double>& getGridSpacing() const ;
 /// Get the stride (the distance between the grid points of an index)

@@ -132,6 +132,11 @@ ReadGridInSetup::ReadGridInSetup(const ActionOptions&ao):
     parseVector("GRID_MIN",gmin);
     std::vector<std::string> gmax(gmin.size());
     parseVector("GRID_MAX",gmax);
+    for(unsigned i=0; i<gmin.size(); ++i) {
+      if( gmin[i]=="auto" || gmax[i]=="auto" ) {
+        error("GRID_MIN and GRID_MAX must be set to evaluate FUNC on a grid");
+      }
+    }
     std::vector<std::size_t> gbin(gmin.size());
     parseVector("GRID_BIN",gbin);
     std::vector<double> spacing(gmin.size());

@@ -31,3 +31,25 @@ spline at 0.3 -3.14159: -0.9100000000 der 0.6000000000 0.0000000000 exact -0.910
 spline at 0.3 6: 1.0438238031 der 0.5922583215 0.3135388521 exact 1.0501702867
 GridBase spline: same
 spline outside: error
+neighbours of indices 2 3: 11 12 13 16 17 18 21 22 23
+nearest neighbours of indices 0 0: 1 25 5
+neighbours of nan: error
+copy: same
+same lattice: other dimension 0, other periodic bins 0
+dimension 1: 2 points, last at 0.5, index 1
+dimension 2: 4 points, last at 0.5, index 3
+dimension 3: 8 points, last at 0.5, index 7
+dimension 4: 16 points, last at 0.5, index 15
+dimension 5: 32 points, last at 0.5, index 31
+dimension 6: 64 points, last at 0.5, index 63
+dimension 7: 128 points, last at 0.5, index 127
+dimension 8: 256 points, last at 0.5, index 255
+dimension 9: 512 points, last at 0.5, index 511
+dimension 10: 1024 points, last at 0.5, index 1023
+dimension 11: 2048 points, last at 0.5, index 2047
+dimension 12: 4096 points, last at 0.5, index 4095
+dimension 13: 8192 points, last at 0.5, index 8191
+dimension 14: 16384 points, last at 0.5, index 16383
+dimension 15: 32768 points, last at 0.5, index 32767
+dimension 16: 65536 points, last at 0.5, index 65535
+dimension 17: error

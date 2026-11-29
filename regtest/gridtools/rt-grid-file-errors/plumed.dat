@@ -1,0 +1,9 @@
+d: DISTANCE ATOMS=1,3
+# a sparse METAD grid written to a file (only the points that have been touched)
+m: METAD ARG=d SIGMA=0.05 HEIGHT=1 PACE=1 GRID_MIN=0 GRID_MAX=2 GRID_BIN=40 GRID_SPARSE GRID_WFILE=sparse.grid GRID_WSTRIDE=1 FMT=%10.5f
+# GRID_SPACING=0 with GRID_BIN: the spacing is given by GRID_BIN
+rg: REFERENCE_GRID GRID_MIN=0 GRID_MAX=0.25 GRID_BIN=5 GRID_SPACING=0 FUNC=x VAR=x PERIODIC=NO
+DUMPGRID ARG=rg FILE=rg.grid FMT=%10.5f
+# d is 0.1, 0.2 and 0.3: the last one is outside the grid and gives zero
+f: EVALUATE_FUNCTION_FROM_GRID GRID=rg ARG=d ZERO_OUTSIDE_GRID_RANGE
+PRINT ARG=d,f FILE=colvar FMT=%10.5f

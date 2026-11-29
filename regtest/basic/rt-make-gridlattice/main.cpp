@@ -155,5 +155,40 @@ int main() {
   } catch(const PLMD::Exception& e) {
     out << "spline outside: error\n";
   }
+
+  // overloads with vectors of indices (GridBase interface)
+  out << "neighbours of indices 2 3: " << str(g.getNeighbors(std::vector<unsigned>({2,3}),std::vector<unsigned>({1,1})).data(),9) << "\n";
+  const std::vector<GridLattice::index_t> nearest=g.getNearestNeighbors(std::vector<unsigned>({0,0}));
+  out << "nearest neighbours of indices 0 0: " << str(nearest.data(),nearest.size()) << "\n";
+  try {
+    g.getNeighbors(std::vector<double>({std::numeric_limits<double>::quiet_NaN(),0.0}),std::vector<unsigned>({1,1}));
+  } catch(const PLMD::Exception& e) {
+    out << "neighbours of nan: error\n";
+  }
+  // a copy has its own accelerator and the same geometry
+  const GridLattice copy(g);
+  bool samecopy=copy.onSameLattice(g) && copy.getNumberOfPoints()==g.getNumberOfPoints();
+  for(GridLattice::index_t i=0; i<g.getNumberOfPoints(); ++i) {
+    samecopy=samecopy && copy.getPoint(i)==g.getPoint(i);
+  }
+  out << "copy: " << (samecopy ? "same" : "DIFFERENT") << "\n";
+  // not on the same lattice: other dimension, or other number of points along a periodic direction
+  GridLattice g1({false});
+  g1.setFromBounds({"-1"},{"1"},{4});
+  GridLattice g7({false,true});
+  g7.setFromBounds({"-1","-pi"},{"1","pi"},{4,7});
+  out << "same lattice: other dimension " << g.onSameLattice(g1) << ", other periodic bins " << g.onSameLattice(g7) << "\n";
+  // from 1 to 16 dimensions (one accelerator for each), and no more
+  for(unsigned dim=1; dim<=17; ++dim) {
+    try {
+      GridLattice gd(std::vector<bool>(dim,true));
+      gd.setFromBounds(std::vector<std::string>(dim,"0"),std::vector<std::string>(dim,"1"),std::vector<unsigned>(dim,2));
+      const std::vector<unsigned> last(dim,1);
+      out << "dimension " << dim << ": " << gd.getNumberOfPoints() << " points, last at " << num(gd.getPoint(last)[dim-1])
+          << ", index " << gd.getIndex(last.data(),dim) << "\n";
+    } catch(const PLMD::Exception& e) {
+      out << "dimension " << dim << ": error\n";
+    }
+  }
   return 0;
 }
