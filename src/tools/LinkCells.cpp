@@ -274,7 +274,8 @@ void LinkCells::resetCollection(LinkCells::CellCollection &collection,
   // with any number of threads
   OpenMP::parallel(nt,[&]() {
     // 1. the cell of each atom (and its position wrapped in the box)
-    #pragma omp for schedule(static) reduction(+:invalid)
+    unsigned omp_invalid=0;
+    #pragma omp for schedule(static) nowait
     for(unsigned i=0; i<nat; ++i) {
       // as findCellUnchecked and wrapPosition
       Vector fpos=matmul3( invBoxT, nopbc ? pos[i]-origin : pos[i] );
@@ -284,9 +285,13 @@ void LinkCells::resetCollection(LinkCells::CellCollection &collection,
         allwrapped[i]=( nopbc ? pos[i] : matmul3( boxT, fpos ) );
       }
       if( mycell>=ncellstot ) {
-        invalid++;
+        omp_invalid++;
       }
     }
+    #pragma omp atomic
+    invalid+=omp_invalid;
+    // the total is read by all the threads below
+    #pragma omp barrier
     // the loops over the ranges work whatever the number of threads of the team
     if( invalid==0 ) {
       // 2. the number of atoms in each cell, and in each range

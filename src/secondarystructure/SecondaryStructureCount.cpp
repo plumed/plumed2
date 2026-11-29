@@ -276,7 +276,8 @@ void SecondaryStructureCount::calculate() {
     std::vector<double>& myder( omp_derivatives[t] );
     std::array<Vector,maxAtomsInSegment> pos;
     std::array<double,2*sscount::segmentDerivatives> der;
-    #pragma omp for reduction(+:value)
+    double omp_value=0.0;
+    #pragma omp for
     for(unsigned i=rank; i<npairs; i+=stride) {
       const unsigned s1=pairs[i].first, s2=pairs[i].second;
       if( skip && !sscount::segmentActive( x, s1, s2, pbc, strands_cutoff, rad, skipDistance ) ) {
@@ -285,8 +286,8 @@ void SecondaryStructureCount::calculate() {
       sscount::segmentPositions( x, s1, s2, pbc, !alpha, pos );
       unsigned best=0;
       double g=0.0;
-      value += usedrmsd ? sscount::segmentSwitch( drmsd, nstructures, switchingFunction, pos, der, best, g )
-               : sscount::segmentSwitch( rmsd, nstructures, switchingFunction, pos, der, best, g );
+      omp_value += usedrmsd ? sscount::segmentSwitch( drmsd, nstructures, switchingFunction, pos, der, best, g )
+                   : sscount::segmentSwitch( rmsd, nstructures, switchingFunction, pos, der, best, g );
       if( g==0.0 ) {
         continue;
       }
@@ -301,6 +302,8 @@ void SecondaryStructureCount::calculate() {
         myder[3*natoms+j] += g*d[3*maxAtomsInSegment+j];
       }
     }
+    #pragma omp atomic
+    value+=omp_value;
     // the sum of the buffers, in the same order for each derivative
     #pragma omp for
     for(unsigned j=0; j<nder; ++j) {

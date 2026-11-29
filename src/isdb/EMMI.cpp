@@ -1620,13 +1620,14 @@ void EMMI::calculate_overlap() {
   } else {
     // one array per thread, summed in thread order (reproducible results)
     std::vector< std::vector<double> > ovmd_t(nt, std::vector<double>(ovmd_.size(),0.0));
-    OpenMP::parallel(nt,[&]() {
+    #pragma omp parallel num_threads(nt)
+    {
       std::vector<double> & ovmd_l = ovmd_t[OpenMP::getThreadNum()];
       #pragma omp for schedule(static)
       for(unsigned i=nl_begin_; i<nl_end_; ++i) {
         overlap(i,ovmd_l);
       }
-    });
+    }
     for(unsigned t=0; t<nt; ++t) {
       for(unsigned id=0; id<ovmd_.size(); ++id) {
         ovmd_[id] += ovmd_t[t][id];
@@ -1924,13 +1925,14 @@ void EMMI::calculate() {
     // one array per thread, summed in thread order (reproducible results)
     std::vector< std::vector<Vector> > atom_der_t(nt, std::vector<Vector>(atom_der_.size()));
     std::vector<Tensor> virial_t(nt);
-    OpenMP::parallel(nt,[&]() {
+    #pragma omp parallel num_threads(nt)
+    {
       const unsigned t=OpenMP::getThreadNum();
       #pragma omp for schedule(static)
       for(unsigned i=nl_begin_; i<nl_end_; ++i) {
         derivative(i, atom_der_t[t], virial_t[t]);
       }
-    });
+    }
     for(unsigned t=0; t<nt; ++t) {
       for(unsigned im=0; im<atom_der_.size(); ++im) {
         atom_der_[im] += atom_der_t[t][im];

@@ -1555,12 +1555,15 @@ void LCPO::updateList(const std::vector<Vector> &pos) {
     const unsigned nlcpo = atoms_.size();
     bool moved = false;
     OpenMP::parallel(OpenMP::getNumThreads(),[&]() {
-      #pragma omp for reduction(||:moved)
+      bool omp_moved=false;
+      #pragma omp for
       for(unsigned a=0; a<nlcpo; ++a) {
         if(modulo2(delta(ref_pos_[a], pos[atoms_[a]])) >= maxd*maxd) {
-          moved = true;
+          omp_moved = true;
         }
       }
+      #pragma omp critical
+      moved=moved || omp_moved;
     });
     if(moved) {
       buildCandidates(pos);

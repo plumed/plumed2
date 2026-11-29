@@ -500,15 +500,18 @@ void EffectiveEnergyDrift::update() {
 
   double eed_tmp=eed;
   OpenMP::parallel(OpenMP::getGoodNumThreads(positions),[&]() {
-    #pragma omp for reduction(+:eed_tmp)
+    double omp_eed_tmp=0.0;
+    #pragma omp for
     for(unsigned i=0; i<nLocalAtoms; i++) {
       Vector dst=delta(pPositions[i],positions[i]);
       if(pbc)
         for(unsigned k=0; k<3; k++) {
           dst[k]=Tools::pbc(dst[k]);
         }
-      eed_tmp += dotProduct(dst, forces[i]+pForces[i])*0.5;
+      omp_eed_tmp += dotProduct(dst, forces[i]+pForces[i])*0.5;
     }
+    #pragma omp atomic
+    eed_tmp+=omp_eed_tmp;
   });
 
   eed=eed_tmp;

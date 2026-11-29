@@ -1889,10 +1889,13 @@ double MetaD::getBias(const std::vector<double>& cv) {
     const unsigned nhills=(nlist_.enabled ? nlist_.index.size() : hills_.size());
 
     OpenMP::parallel(nt,[&]() {
-      #pragma omp for reduction(+:bias) nowait
+      double omp_bias=0.0;
+      #pragma omp for nowait
       for(unsigned i=rank; i<nhills; i+=stride) {
-        bias+=evaluateHill(cv,nlist_.enabled ? nlist_.index[i] : i);
+        omp_bias+=evaluateHill(cv,nlist_.enabled ? nlist_.index[i] : i);
       }
+      #pragma omp atomic
+      bias+=omp_bias;
     });
     comm.Sum(bias);
   }

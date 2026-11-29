@@ -122,15 +122,21 @@ void parallelFor(const std::size_t n,[[maybe_unused]] const unsigned nt,F&& body
 }
 
 /// body() run by each thread of a parallel region of nt threads, or called directly when nt==1.
-/// Inside body use orphaned constructs (omp for, critical, barrier, single, a reduction on an
-/// omp for): called outside a region they run as a team of one thread, with the iterations in
-/// the same order. Called inside an active region (by one of its threads) the region is opened
-/// anyway, as a team of one, so that the constructs of body do not bind to the outer team.
+/// Inside body use orphaned constructs (omp for, critical, atomic, barrier, single): called outside
+/// a region they run as a team of one thread, with the iterations in the same order. Called inside
+/// an active region (by one of its threads) the region is opened anyway, as a team of one, so that
+/// the constructs of body do not bind to the outer team. A variable of the caller cannot appear in a
+/// reduction clause inside body (clang rejects it): each thread sums into its own variable and adds
+/// it with omp atomic (or critical), as below. With one thread this gives the same result as a reduction.
 /// \code
+/// double sum=0.0;
 /// OpenMP::parallel(nt,[&]() {
 ///   std::vector<double> mine(n,0.0);
-///   #pragma omp for
+///   double mysum=0.0;
+///   #pragma omp for nowait
 ///   for(unsigned i=0; i<ntasks; ++i) { ... }
+///   #pragma omp atomic
+///   sum+=mysum;
 ///   #pragma omp critical
 ///   ...
 /// });

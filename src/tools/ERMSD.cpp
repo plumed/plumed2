@@ -344,7 +344,8 @@ double ERMSD::calculate(const std::vector<Vector>& positions, const Pbc&,
   OpenMP::parallel(nt,[&]() {
     std::vector<Vector> privateDerivatives(nt>1 ? natoms : 0);
     auto& output=nt>1 ? privateDerivatives : derivatives;
-    #pragma omp for schedule(static) reduction(+:sum)
+    double omp_sum=0.0;
+    #pragma omp for schedule(static)
     for(unsigned i=rank; i<nresidues; i+=stride) {
       const auto& refs=referenceRows[i];
       std::size_t ref=0;
@@ -363,13 +364,13 @@ double ERMSD::calculate(const std::vector<Vector>& positions, const Pbc&,
         }
         const Vector diff=delta(centers[i],centers[j]);
         if(diff.modulo2()>=cutoff*cutoff/4.) {
-          sum+=reference.modulo2();
+          omp_sum+=reference.modulo2();
           continue;
         }
         std::array<TensorGeneric<4,3>,6> dg;
         const Vector4d g=pairValue(i,diff,frames,&dg);
         const Vector4d dd=delta(reference,g);
-        sum+=dd.modulo2();
+        omp_sum+=dd.modulo2();
         // Outside the ellipsoid dg is zero-initialized. Avoid its contraction.
         if(g.modulo2()>0.) {
           for(unsigned k=0; k<3; ++k) {
@@ -379,6 +380,8 @@ double ERMSD::calculate(const std::vector<Vector>& positions, const Pbc&,
         }
       }
     }
+    #pragma omp atomic
+    sum+=omp_sum;
     #pragma omp critical
     if(nt>1) {
       for(unsigned k=0; k<natoms; ++k) {

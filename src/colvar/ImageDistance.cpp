@@ -464,7 +464,8 @@ void ImageDistance::calculate() {
   // dynamically schedules those rows within each rank; only winners are stored.
   OpenMP::parallel(nt,[&]() {
     Minimum local=best;
-    #pragma omp for schedule(dynamic,1) reduction(|:invalid)
+    int omp_invalid=0;
+    #pragma omp for schedule(dynamic,1)
     for(unsigned row=0; row<rows; ++row) {
       const unsigned i=rank+row*size;
       if(spatial) {
@@ -474,11 +475,13 @@ void ImageDistance::calculate() {
       } else {
         for(unsigned j=i+1; j<n; ++j) {
           if(!searchPair(getPosition(j)-getPosition(i),i,j,basis,reciprocal,g,local)) {
-            invalid=1;
+            omp_invalid=1;
           }
         }
       }
     }
+    #pragma omp atomic
+    invalid|=omp_invalid;
     minima[OpenMP::getThreadNum()]=local;
   });
   // Never throw from an OpenMP worker or let one rank leave a collective early.

@@ -67,16 +67,25 @@ double sumWithBuffers(unsigned nt,unsigned n,int& calls,int& maxlevel) {
   return sum;
 }
 
-// sum of 0..n-1 with a reduction on an orphaned loop, then a barrier and a single section
-double sumWithReduction(unsigned nt,unsigned n,int& singles) {
+// sum of 0..n-1 with an atomic sum of the threads, a barrier after which every thread reads the
+// total, and a single section
+double sumWithAtomic(unsigned nt,unsigned n,int& singles,int& sawTotal) {
   double sum=0.0;
   singles=0;
+  sawTotal=0;
   OpenMP::parallel(nt,[&]() {
-    #pragma omp for schedule(static) reduction(+:sum)
+    double mine=0.0;
+    #pragma omp for schedule(static) nowait
     for(unsigned i=0; i<n; ++i) {
-      sum+=i;
+      mine+=i;
     }
+    #pragma omp atomic
+    sum+=mine;
     #pragma omp barrier
+    if(sum==0.5*n*(n-1)) {
+      #pragma omp atomic
+      sawTotal++;
+    }
     #pragma omp single
     singles++;
   });
@@ -126,12 +135,12 @@ int main() {
   double s2=sumWithBuffers(2,n,calls,maxlevel);
   out << "2 threads: right sum " << tf(s2==exact) << ", a call per thread " << tf(calls==expected(2)) << "\n";
 
-  out << "parallel with a reduction, barrier and single\n";
-  int singles=0;
-  double r1=sumWithReduction(1,n,singles);
-  out << "1 thread: right sum " << tf(r1==exact) << ", one single " << tf(singles==1) << "\n";
-  double r2=sumWithReduction(2,n,singles);
-  out << "2 threads: right sum " << tf(r2==exact) << ", one single " << tf(singles==1) << "\n";
+  out << "parallel with an atomic sum, barrier and single\n";
+  int singles=0, saw=0;
+  double r1=sumWithAtomic(1,n,singles,saw);
+  out << "1 thread: right sum " << tf(r1==exact) << ", total seen " << tf(saw==1) << ", one single " << tf(singles==1) << "\n";
+  double r2=sumWithAtomic(2,n,singles,saw);
+  out << "2 threads: right sum " << tf(r2==exact) << ", total seen by each thread " << tf(saw==expected(2)) << ", one single " << tf(singles==1) << "\n";
 
   out << "called with one thread by each thread of an active region of 2 threads\n";
   std::vector<double> sums(2,0.0), fors(2,0.0);

@@ -641,7 +641,8 @@ void ContactMap::calculate() {
   }
   OpenMP::parallel(nt,[&]() {
     Tensor omp_virial;
-    #pragma omp for reduction(+:cv) nowait
+    double omp_cv=0.0;
+    #pragma omp for nowait
     for(unsigned i=rank; i<ncontacts; i+=stride) {
       const Vector distance=(pbc ? pbcDistance(getPosition(i),getPosition(ncontacts+i))
                              : delta(getPosition(i),getPosition(ncontacts+i)));
@@ -650,13 +651,15 @@ void ContactMap::calculate() {
       Vector der = weight[i]*dfunc*distance;
       if(docmdist) {
         der *= 2.*coord;
-        cv  += coord*coord;
+        omp_cv  += coord*coord;
       } else {
-        cv  += coord;
+        omp_cv  += coord;
       }
       deriv[i] = der;
       omp_virial -= Tensor(distance,der);
     }
+    #pragma omp atomic
+    cv+=omp_cv;
     #pragma omp critical
     virial += omp_virial;
   });
