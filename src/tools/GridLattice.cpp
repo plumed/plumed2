@@ -491,7 +491,7 @@ std::vector<GridLattice::index_t> GridLattice::getNearestNeighbors(const std::ve
 
 unsigned GridLattice::getSplineNeighbors(const unsigned* indices, std::size_t indices_size, index_t* neighbors, std::size_t neighbors_size) const {
   plumed_assert(indices_size==dimension_);
-  unsigned nneigh=1<<dimension_; // same as unsigned(pow(2.0,dimension_));
+  unsigned nneigh=1<<dimension_; // 2^dimension_
   plumed_assert(neighbors_size>=nneigh);
 
   unsigned nneighbors = 0;
