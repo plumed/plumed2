@@ -269,8 +269,7 @@ void EEFSolv::calculate() {
     nt=1;
   }
 
-  #pragma omp parallel num_threads(nt)
-  {
+  OpenMP::parallel(nt,[&]() {
     std::vector<Vector> deriv_omp(size, Vector(0,0,0));
     #pragma omp for reduction(+:bias) nowait
     for (unsigned i=rank; i<size; i+=stride) {
@@ -362,7 +361,7 @@ void EEFSolv::calculate() {
         deriv[i]+=deriv_omp[i];
       }
     }
-  }
+  });
 
   if(!serial) {
     comm.Sum(bias);

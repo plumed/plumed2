@@ -272,8 +272,7 @@ void LinkCells::resetCollection(LinkCells::CellCollection &collection,
   // loops. No exceptions inside the parallel region: invalid cells are checked after it
   // the loops over the atoms are shared by the team, the loops over the ranges work
   // with any number of threads
-  #pragma omp parallel num_threads(nt)
-  {
+  OpenMP::parallel(nt,[&]() {
     // 1. the cell of each atom (and its position wrapped in the box)
     #pragma omp for schedule(static) reduction(+:invalid)
     for(unsigned i=0; i<nat; ++i) {
@@ -342,7 +341,7 @@ void LinkCells::resetCollection(LinkCells::CellCollection &collection,
         }
       }
     }
-  }
+  });
   if( invalid>0 ) {
     for(unsigned i=0; i<nat; ++i) {
       if( allcells[i]>=ncellstot ) {
@@ -611,13 +610,9 @@ void LinkCells::createNeighborList( unsigned nat,
   // write here and to read for whoever uses the lists.
   std::vector<unsigned> nneigh( pos.size() );
   unsigned maxneigh=1;
-#ifdef _OPENMP
-  // without OpenMP nt would be unused (an error with -Werror)
   // the search of the neighbors of an atom costs much more than reading it (see OpenMP.h)
   const unsigned nt=OpenMP::getGoodNumThreads( pos.size(), minAtomsPerThreadNeighborList );
-#endif
-  #pragma omp parallel num_threads(nt)
-  {
+  OpenMP::parallel(nt,[&]() {
     // the lists found by this thread
     std::vector<unsigned> found;
     // one more element: a candidate is written before it is known if it is kept
@@ -683,7 +678,7 @@ void LinkCells::createNeighborList( unsigned nat,
                 nlist.begin()+lstart);
       next += nneigh[i];
     }
-  }
+  });
 }
 
 unsigned LinkCells::CellCollection::getMaximimumCombination(const unsigned numCells) const {

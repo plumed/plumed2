@@ -1882,22 +1882,18 @@ double MetaD::getBias(const std::vector<double>& cv) {
   if(grid_) {
     bias=BiasGrid_->getBias(cv);
   } else {
-#ifdef _OPENMP
-    //nt is unused if openmp is not declared
     const unsigned nt=OpenMP::getNumThreads();
-#endif //_OPENMP
     unsigned stride=comm.Get_size();
     unsigned rank=comm.Get_rank();
     // with the neighbor list only the listed hills are summed
     const unsigned nhills=(nlist_.enabled ? nlist_.index.size() : hills_.size());
 
-    #pragma omp parallel num_threads(nt)
-    {
+    OpenMP::parallel(nt,[&]() {
       #pragma omp for reduction(+:bias) nowait
       for(unsigned i=rank; i<nhills; i+=stride) {
         bias+=evaluateHill(cv,nlist_.enabled ? nlist_.index[i] : i);
       }
-    }
+    });
     comm.Sum(bias);
   }
 
@@ -2571,10 +2567,9 @@ void MetaD::updateNlist() {
   if(hills_.size()<2*nt) {
     nt=1;
   }
-  #pragma omp parallel for num_threads(nt)
-  for(unsigned k=0; k<hills_.size(); k++) {
+  OpenMP::parallelFor(hills_.size(),nt,[&](unsigned k) {
     inlist[k]=(kernel_.getDistance2(cv,hills_[k])<=nlist_.param[0]*dp2cutoff);
-  }
+  });
   nlist_.index.clear();
   for(unsigned k=0; k<hills_.size(); k++) {
     if(inlist[k]) {

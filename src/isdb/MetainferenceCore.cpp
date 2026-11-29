@@ -929,8 +929,7 @@ double MetainferenceCore::getEnergySP(const std::vector<double> &mean, const std
   const double sss    = sigma[0]*sigma[0] + sm2;
 
   double ene = 0.0;
-  #pragma omp parallel num_threads(OpenMP::getNumThreads()) shared(ene)
-  {
+  OpenMP::parallel(OpenMP::getNumThreads(),[&]() {
     #pragma omp for reduction( + : ene)
     for(unsigned i=0; i<narg; ++i) {
       const double dev = scale*mean[i]-parameters[i]+offset;
@@ -941,7 +940,7 @@ double MetainferenceCore::getEnergySP(const std::vector<double> &mean, const std
         ene += std::log(2.0*a2);
       }
     }
-  }
+  });
   // add one single Jeffrey's prior and one normalisation per data point
   ene += 0.5*std::log(sss) + static_cast<double>(narg)*0.5*std::log(0.5*pi*pi/ss2);
   if(doscale_ || doregres_zero_) {
@@ -957,8 +956,7 @@ double MetainferenceCore::getEnergySPE(const std::vector<double> &mean, const st
                                        const double scale, const double offset) {
   const double scale2 = scale*scale;
   double ene = 0.0;
-  #pragma omp parallel num_threads(OpenMP::getNumThreads()) shared(ene)
-  {
+  OpenMP::parallel(OpenMP::getNumThreads(),[&]() {
     #pragma omp for reduction( + : ene)
     for(unsigned i=0; i<narg; ++i) {
       const double sm2 = sigma_mean2_[i];
@@ -978,15 +976,14 @@ double MetainferenceCore::getEnergySPE(const std::vector<double> &mean, const st
         ene += 0.5*std::log(sss);
       }
     }
-  }
+  });
   return kbt_ * ene;
 }
 
 double MetainferenceCore::getEnergyMIGEN(const std::vector<double> &mean, const std::vector<double> &ftilde, const std::vector<double> &sigma,
     const double scale, const double offset) {
   double ene = 0.0;
-  #pragma omp parallel num_threads(OpenMP::getNumThreads()) shared(ene)
-  {
+  OpenMP::parallel(OpenMP::getNumThreads(),[&]() {
     #pragma omp for reduction( + : ene)
     for(unsigned i=0; i<narg; ++i) {
       const double inv_sb2  = 1./(sigma[i]*sigma[i]);
@@ -1015,7 +1012,7 @@ double MetainferenceCore::getEnergyMIGEN(const std::vector<double> &mean, const 
         ene += jeffreys;
       }
     }
-  }
+  });
   return kbt_ * ene;
 }
 
@@ -1026,14 +1023,13 @@ double MetainferenceCore::getEnergyGJ(const std::vector<double> &mean, const std
   const double inv_sss = 1./(sigma[0]*sigma[0] + sigma_mean2_[0]);
 
   double ene = 0.0;
-  #pragma omp parallel num_threads(OpenMP::getNumThreads()) shared(ene)
-  {
+  OpenMP::parallel(OpenMP::getNumThreads(),[&]() {
     #pragma omp for reduction( + : ene)
     for(unsigned i=0; i<narg; ++i) {
       double dev = scale*mean[i]-parameters[i]+offset;
       ene += 0.5*dev*dev*inv_s2;
     }
-  }
+  });
   const double normalisation = -0.5*std::log(0.5/pi*inv_s2);
   const double jeffreys = -0.5*std::log(2.*inv_sss);
   // add Jeffrey's prior in case one sigma for all data points + one normalisation per datapoint
@@ -1053,8 +1049,7 @@ double MetainferenceCore::getEnergyGJE(const std::vector<double> &mean, const st
   const double scale2 = scale*scale;
 
   double ene = 0.0;
-  #pragma omp parallel num_threads(OpenMP::getNumThreads()) shared(ene)
-  {
+  OpenMP::parallel(OpenMP::getNumThreads(),[&]() {
     #pragma omp for reduction( + : ene)
     for(unsigned i=0; i<narg; ++i) {
       const double inv_s2  = 1./(sigma[i]*sigma[i] + scale2*sigma_mean2_[i]);
@@ -1071,7 +1066,7 @@ double MetainferenceCore::getEnergyGJE(const std::vector<double> &mean, const st
         ene += jeffreys;
       }
     }
-  }
+  });
   return kbt_ * ene;
 }
 
@@ -1165,8 +1160,7 @@ void MetainferenceCore::moveTilde(const std::vector<double> &mean_, double &old_
   // calculate new energy: the normalisations and the priors do not depend on ftilde,
   // so only the change of the deviations is needed
   double diff = 0.0;
-  #pragma omp parallel num_threads(OpenMP::getNumThreads()) shared(diff)
-  {
+  OpenMP::parallel(OpenMP::getNumThreads(),[&]() {
     #pragma omp for reduction( + : diff)
     for(unsigned i=0; i<narg; ++i) {
       const double inv_sb2  = 1./(sigma_[i]*sigma_[i]);
@@ -1184,7 +1178,7 @@ void MetainferenceCore::moveTilde(const std::vector<double> &mean_, double &old_
       const double devm_old = mean_[i] - ftilde_[i];
       diff += 0.5*(devb_new*devb_new-devb_old*devb_old)*inv_sb2 + 0.5*(devm_new*devm_new-devm_old*devm_old)*inv_sm2;
     }
-  }
+  });
   const double new_energy = old_energy + kbt_*diff;
 
   // accept or reject
@@ -1523,8 +1517,7 @@ void MetainferenceCore::getEnergyForceSP(const std::vector<double> &mean, const 
   std::vector<double> f(narg,0);
 
   if(master) {
-    #pragma omp parallel num_threads(OpenMP::getNumThreads())
-    {
+    OpenMP::parallel(OpenMP::getNumThreads(),[&]() {
       #pragma omp for
       for(unsigned i=0; i<narg; ++i) {
         const double dev = scale_*mean[i]-parameters[i]+offset_;
@@ -1538,7 +1531,7 @@ void MetainferenceCore::getEnergyForceSP(const std::vector<double> &mean, const 
           f[i] = -scale_*dev*(1./a2);
         }
       }
-    }
+    });
     // collect contribution to forces and energy from other replicas
     if(nrep_>1) {
       multi_sim_comm.Sum(&f[0],narg);
@@ -1565,8 +1558,7 @@ void MetainferenceCore::getEnergyForceSPE(const std::vector<double> &mean, const
   std::vector<double> f(narg,0);
 
   if(master) {
-    #pragma omp parallel num_threads(OpenMP::getNumThreads())
-    {
+    OpenMP::parallel(OpenMP::getNumThreads(),[&]() {
       #pragma omp for
       for(unsigned i=0; i<narg; ++i) {
         const double sm2 = sigma_mean2_[i];
@@ -1582,7 +1574,7 @@ void MetainferenceCore::getEnergyForceSPE(const std::vector<double> &mean, const
           f[i] = -scale_*dev*(1./a2);
         }
       }
-    }
+    });
     // collect contribution to forces and energy from other replicas
     if(nrep_>1) {
       multi_sim_comm.Sum(&f[0],narg);
@@ -1616,8 +1608,7 @@ void MetainferenceCore::getEnergyForceGJ(const std::vector<double> &mean, const 
   comm.Sum(inv_s2);
 
   double w_tmp = 0.;
-  #pragma omp parallel num_threads(OpenMP::getNumThreads()) shared(w_tmp)
-  {
+  OpenMP::parallel(OpenMP::getNumThreads(),[&]() {
     #pragma omp for reduction( + : w_tmp)
     for(unsigned i=0; i<narg; ++i) {
       const double dev = scale_*mean[i]-parameters[i]+offset_;
@@ -1625,7 +1616,7 @@ void MetainferenceCore::getEnergyForceGJ(const std::vector<double> &mean, const 
       metader_[i] = kbt_*dmean_x[i]*mult;
       w_tmp += kbt_*dmean_b[i]*mult;
     }
-  }
+  });
 
   if(do_reweight_) {
     biasDer_ = w_tmp;
@@ -1649,8 +1640,7 @@ void MetainferenceCore::getEnergyForceGJE(const std::vector<double> &mean, const
   comm.Sum(&inv_s2[0],sigma_.size());
 
   double w_tmp = 0.;
-  #pragma omp parallel num_threads(OpenMP::getNumThreads()) shared(w_tmp)
-  {
+  OpenMP::parallel(OpenMP::getNumThreads(),[&]() {
     #pragma omp for reduction( + : w_tmp)
     for(unsigned i=0; i<narg; ++i) {
       const double dev  = scale_*mean[i]-parameters[i]+offset_;
@@ -1658,7 +1648,7 @@ void MetainferenceCore::getEnergyForceGJE(const std::vector<double> &mean, const
       metader_[i] = kbt_*dmean_x[i]*mult;
       w_tmp += kbt_*dmean_b[i]*mult;
     }
-  }
+  });
 
   if(do_reweight_) {
     biasDer_ = w_tmp;
@@ -1682,15 +1672,14 @@ void MetainferenceCore::getEnergyForceMIGEN(const std::vector<double> &mean, con
   comm.Sum(&dev[0],dev.size());
 
   double dene_b = 0.;
-  #pragma omp parallel num_threads(OpenMP::getNumThreads()) shared(dene_b)
-  {
+  OpenMP::parallel(OpenMP::getNumThreads(),[&]() {
     #pragma omp for reduction( + : dene_b)
     for(unsigned i=0; i<narg; ++i) {
       const double dene_x  = kbt_*inv_s2[i]*dmean_x[i]*dev[i];
       dene_b += kbt_*inv_s2[i]*dmean_b[i]*dev[i];
       metader_[i] = dene_x;
     }
-  }
+  });
 
   if(do_reweight_) {
     biasDer_ = dene_b;

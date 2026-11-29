@@ -58,7 +58,7 @@ Value::Value(ActionWithValue* av,
   setShape( ss );
 }
 
-void Value::clearDerivatives( const bool force, [[maybe_unused]] const unsigned nt ) {
+void Value::clearDerivatives( const bool force, const unsigned nt ) {
   if( !force && (valtype==constant || valtype==average) ) {
     return;
   }
@@ -67,10 +67,9 @@ void Value::clearDerivatives( const bool force, [[maybe_unused]] const unsigned 
   const std::size_t first=shape.size()>0 ? 0 : 1;
   const std::size_t n=data.size();
   double* const d=data.data();
-  #pragma omp parallel for num_threads(nt)
-  for(std::size_t i=first; i<n; ++i) {
-    d[i]=0.0;
-  }
+  OpenMP::parallelFor(n>first ? n-first : 0,nt,[&](std::size_t i) {
+    d[first+i]=0.0;
+  });
 }
 
 void Value::setValType( const std::string& vtype ) {

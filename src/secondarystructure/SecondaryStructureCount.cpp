@@ -261,8 +261,7 @@ void SecondaryStructureCount::calculate() {
   // The buffers of the threads are cleared and summed with loops over the nt buffers and over the derivatives
   // shared between the threads: all the nt buffers are summed, and fewer threads may run (OpenMP may give fewer
   // than nt, and without OpenMP a single one runs, while nt still comes from PLUMED_NUM_THREADS)
-  #pragma omp parallel num_threads(nt) reduction(+:value)
-  {
+  OpenMP::parallel(nt,[&]() {
     #pragma omp for
     for(unsigned t=0; t<nt; ++t) {
       omp_derivatives[t].assign( nder, 0.0 );
@@ -277,7 +276,7 @@ void SecondaryStructureCount::calculate() {
     std::vector<double>& myder( omp_derivatives[t] );
     std::array<Vector,maxAtomsInSegment> pos;
     std::array<double,2*sscount::segmentDerivatives> der;
-    #pragma omp for
+    #pragma omp for reduction(+:value)
     for(unsigned i=rank; i<npairs; i+=stride) {
       const unsigned s1=pairs[i].first, s2=pairs[i].second;
       if( skip && !sscount::segmentActive( x, s1, s2, pbc, strands_cutoff, rad, skipDistance ) ) {
@@ -311,7 +310,7 @@ void SecondaryStructureCount::calculate() {
       }
       derivatives[j]=sum;
     }
-  }
+  });
   if( stride>1 ) {
     comm.Sum( value );
     comm.Sum( derivatives );

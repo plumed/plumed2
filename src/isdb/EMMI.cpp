@@ -1495,8 +1495,7 @@ void EMMI::update_neighbor_list() {
   const unsigned nt = OpenMP::getNumThreads();
   std::vector< std::vector<unsigned> > nl_t(nt);
 
-  #pragma omp parallel num_threads(nt)
-  {
+  OpenMP::parallel(nt,[&]() {
     std::vector<unsigned> & nl_l = nl_t[OpenMP::getThreadNum()];
     // overlaps and atoms (a map keyed by the overlap lost the atoms with the same tabulated overlap)
     std::vector< std::pair<double,unsigned> > ov_l;
@@ -1546,7 +1545,7 @@ void EMMI::update_neighbor_list() {
         nl_l.push_back(id*GMM_m_size+ov_l[i].second);
       }
     }
-  }
+  });
   // local neighbor list, in the order of the GMM components
   std::vector<unsigned> nl_l;
   for(unsigned t=0; t<nt; ++t) {
@@ -1621,14 +1620,13 @@ void EMMI::calculate_overlap() {
   } else {
     // one array per thread, summed in thread order (reproducible results)
     std::vector< std::vector<double> > ovmd_t(nt, std::vector<double>(ovmd_.size(),0.0));
-    #pragma omp parallel num_threads(nt)
-    {
+    OpenMP::parallel(nt,[&]() {
       std::vector<double> & ovmd_l = ovmd_t[OpenMP::getThreadNum()];
       #pragma omp for schedule(static)
       for(unsigned i=nl_begin_; i<nl_end_; ++i) {
         overlap(i,ovmd_l);
       }
-    }
+    });
     for(unsigned t=0; t<nt; ++t) {
       for(unsigned id=0; id<ovmd_.size(); ++id) {
         ovmd_[id] += ovmd_t[t][id];
@@ -1926,14 +1924,13 @@ void EMMI::calculate() {
     // one array per thread, summed in thread order (reproducible results)
     std::vector< std::vector<Vector> > atom_der_t(nt, std::vector<Vector>(atom_der_.size()));
     std::vector<Tensor> virial_t(nt);
-    #pragma omp parallel num_threads(nt)
-    {
+    OpenMP::parallel(nt,[&]() {
       const unsigned t=OpenMP::getThreadNum();
       #pragma omp for schedule(static)
       for(unsigned i=nl_begin_; i<nl_end_; ++i) {
         derivative(i, atom_der_t[t], virial_t[t]);
       }
-    }
+    });
     for(unsigned t=0; t<nt; ++t) {
       for(unsigned im=0; im<atom_der_.size(); ++im) {
         atom_der_[im] += atom_der_t[t][im];

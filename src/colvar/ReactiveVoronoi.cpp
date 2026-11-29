@@ -1242,14 +1242,13 @@ SoftVoronoiBase::Assignment SoftVoronoiBase::computeAssignment(const bool wait) 
   } else {
     std::vector<double> threadNormalization(
       numberOfThreads*assigned_.size(),0.0);
-    #pragma omp parallel for num_threads(numberOfThreads)
-    for(unsigned p=0; p<result.pairs.size(); ++p) {
+    OpenMP::parallelFor(result.pairs.size(),numberOfThreads,[&](unsigned p) {
       const unsigned thread=OpenMP::getThreadNum();
       PairData& pair=result.pairs[p];
       pair.weight=std::exp(pair.score-maximumScore[pair.assigned]);
       threadNormalization[thread*assigned_.size()+pair.assigned]+=
         pair.weight;
-    }
+    });
     for(unsigned thread=0; thread<numberOfThreads; ++thread) {
       for(unsigned j=0; j<assigned_.size(); ++j) {
         normalization[j]+=
@@ -1277,14 +1276,13 @@ SoftVoronoiBase::Assignment SoftVoronoiBase::computeAssignment(const bool wait) 
   } else {
     std::vector<double> threadOccupancy(
       numberOfThreads*centers_.size(),0.0);
-    #pragma omp parallel for num_threads(numberOfThreads)
-    for(unsigned p=0; p<result.pairs.size(); ++p) {
+    OpenMP::parallelFor(result.pairs.size(),numberOfThreads,[&](unsigned p) {
       const unsigned thread=OpenMP::getThreadNum();
       PairData& pair=result.pairs[p];
       pair.weight/=normalization[pair.assigned];
       threadOccupancy[thread*centers_.size()+pair.center]+=
         pair.weight;
-    }
+    });
     for(unsigned thread=0; thread<numberOfThreads; ++thread) {
       for(unsigned i=0; i<centers_.size(); ++i) {
         result.occupancy[i]+=
@@ -1348,13 +1346,12 @@ void SoftVoronoiBase::addAssignmentDerivatives(
   } else {
     std::vector<double> threadMeanDerivative(
       numberOfThreads*assigned_.size(),0.0);
-    #pragma omp parallel for num_threads(numberOfThreads)
-    for(unsigned p=0; p<assignment.pairs.size(); ++p) {
+    OpenMP::parallelFor(assignment.pairs.size(),numberOfThreads,[&](unsigned p) {
       const unsigned thread=OpenMP::getThreadNum();
       const PairData& pair=assignment.pairs[p];
       threadMeanDerivative[thread*assigned_.size()+pair.assigned]+=
         derivativeByDefect[pair.center]*pair.weight;
-    }
+    });
     for(unsigned thread=0; thread<numberOfThreads; ++thread) {
       for(unsigned j=0; j<assigned_.size(); ++j) {
         meanDerivative[j]+=
@@ -1382,8 +1379,7 @@ void SoftVoronoiBase::addAssignmentDerivatives(
     std::vector<std::vector<Vector>> threadDerivatives(
                                     numberOfThreads,std::vector<Vector>(derivatives.size()));
     std::vector<Tensor> threadVirials(numberOfThreads);
-    #pragma omp parallel for num_threads(numberOfThreads)
-    for(unsigned p=0; p<assignment.pairs.size(); ++p) {
+    OpenMP::parallelFor(assignment.pairs.size(),numberOfThreads,[&](unsigned p) {
       const unsigned thread=OpenMP::getThreadNum();
       const PairData& pair=assignment.pairs[p];
       const double radialDerivative=
@@ -1395,7 +1391,7 @@ void SoftVoronoiBase::addAssignmentDerivatives(
       threadDerivatives[thread][pair.center]-=pairDerivative;
       threadDerivatives[thread][assignedIndex]+=pairDerivative;
       threadVirials[thread]-=Tensor(pairDerivative,pair.distance);
-    }
+    });
     for(unsigned thread=0; thread<numberOfThreads; ++thread) {
       for(unsigned i=0; i<derivatives.size(); ++i) {
         derivatives[i]+=threadDerivatives[thread][i];

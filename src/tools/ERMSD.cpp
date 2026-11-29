@@ -82,8 +82,7 @@ void ERMSD::makeFrames(const std::vector<Vector>& positions,
   if(nresidues/10<nt) {
     nt=1;
   }
-  #pragma omp parallel for num_threads(nt) schedule(static)
-  for(unsigned res_idx=0; res_idx<natoms/3; res_idx++) {
+  OpenMP::parallelFor(natoms/3,nt,[&](unsigned res_idx) {
 
     const unsigned at_idx = 3*res_idx;
     std::array<Vector,3> pos;
@@ -145,7 +144,7 @@ void ERMSD::makeFrames(const std::vector<Vector>& positions,
 
     // End derivatives ///////
 
-  }
+  });
 
 }
 
@@ -342,11 +341,10 @@ double ERMSD::calculate(const std::vector<Vector>& positions, const Pbc&,
     nt=1;
   }
   double sum=0.;
-  #pragma omp parallel num_threads(nt) reduction(+:sum)
-  {
+  OpenMP::parallel(nt,[&]() {
     std::vector<Vector> privateDerivatives(nt>1 ? natoms : 0);
     auto& output=nt>1 ? privateDerivatives : derivatives;
-    #pragma omp for schedule(static)
+    #pragma omp for schedule(static) reduction(+:sum)
     for(unsigned i=rank; i<nresidues; i+=stride) {
       const auto& refs=referenceRows[i];
       std::size_t ref=0;
@@ -387,7 +385,7 @@ double ERMSD::calculate(const std::vector<Vector>& positions, const Pbc&,
         derivatives[k]+=privateDerivatives[k];
       }
     }
-  }
+  });
   communicator->Sum(sum);
   communicator->Sum(&derivatives[0][0],3*natoms);
   const double ermsd=std::sqrt(sum/nresidues);

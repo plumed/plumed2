@@ -384,11 +384,10 @@ void EffectiveEnergyDrift::update() {
   if(pbc) {
     Tensor B=tpbc.getBox();
     Tensor IB=tpbc.getInvBox();
-    #pragma omp parallel for num_threads(OpenMP::getGoodNumThreads(positions))
-    for(unsigned i=0; i<positions.size(); ++i) {
+    OpenMP::parallelFor(positions.size(),OpenMP::getGoodNumThreads(positions),[&](unsigned i) {
       positions[i]=matmul(positions[i],IB);
       forces[i]=matmul(B,forces[i]);
-    }
+    });
     box=B;
     Tensor virial;
     Value* boxValue = pbc_action->copyOutput(0);
@@ -500,15 +499,17 @@ void EffectiveEnergyDrift::update() {
   //compute the effective energy drift on local atoms
 
   double eed_tmp=eed;
-  #pragma omp parallel for reduction(+:eed_tmp) num_threads(OpenMP::getGoodNumThreads(positions))
-  for(unsigned i=0; i<nLocalAtoms; i++) {
-    Vector dst=delta(pPositions[i],positions[i]);
-    if(pbc)
-      for(unsigned k=0; k<3; k++) {
-        dst[k]=Tools::pbc(dst[k]);
-      }
-    eed_tmp += dotProduct(dst, forces[i]+pForces[i])*0.5;
-  }
+  OpenMP::parallel(OpenMP::getGoodNumThreads(positions),[&]() {
+    #pragma omp for reduction(+:eed_tmp)
+    for(unsigned i=0; i<nLocalAtoms; i++) {
+      Vector dst=delta(pPositions[i],positions[i]);
+      if(pbc)
+        for(unsigned k=0; k<3; k++) {
+          dst[k]=Tools::pbc(dst[k]);
+        }
+      eed_tmp += dotProduct(dst, forces[i]+pForces[i])*0.5;
+    }
+  });
 
   eed=eed_tmp;
 

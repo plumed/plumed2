@@ -139,5 +139,13 @@ unsigned getThreadNum() {
 #endif
 }
 
+bool inParallel() {
+#if defined(_OPENMP)
+  return omp_in_parallel();
+#else
+  return false;
+#endif
+}
+
 }//namespace OpenMP
 }//namespace PLMD

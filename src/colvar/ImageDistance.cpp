@@ -462,10 +462,9 @@ void ImageDistance::calculate() {
   int invalid=0;
   // Cyclic rows balance the triangular pair space across MPI ranks. OpenMP
   // dynamically schedules those rows within each rank; only winners are stored.
-  #pragma omp parallel num_threads(nt) reduction(|:invalid)
-  {
+  OpenMP::parallel(nt,[&]() {
     Minimum local=best;
-    #pragma omp for schedule(dynamic,1)
+    #pragma omp for schedule(dynamic,1) reduction(|:invalid)
     for(unsigned row=0; row<rows; ++row) {
       const unsigned i=rank+row*size;
       if(spatial) {
@@ -481,7 +480,7 @@ void ImageDistance::calculate() {
       }
     }
     minima[OpenMP::getThreadNum()]=local;
-  }
+  });
   // Never throw from an OpenMP worker or let one rank leave a collective early.
   if(!serial) {
     comm.Max(invalid);

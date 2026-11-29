@@ -210,11 +210,10 @@ void CoordinationBase::sumAndSetDerivatives() {
   comm.Sum(&mpiDeriv[0][0],3*mpiDeriv.size());
   const unsigned n=mpiDeriv.size();
   // all the threads or one, see OpenMP.h
-  [[maybe_unused]] const unsigned nt=OpenMP::getGoodNumThreads(mpiDeriv);
-  #pragma omp parallel for num_threads(nt)
-  for(unsigned i=0; i<n; ++i) {
+  const unsigned nt=OpenMP::getGoodNumThreads(mpiDeriv);
+  OpenMP::parallelFor(n,nt,[&](unsigned i) {
     setAtomsDerivatives(i,mpiDeriv[i]);
-  }
+  });
 }
 
 namespace {
@@ -246,7 +245,7 @@ void CoordinationBase::calculateBlocks() {
   // the result does not depend on the number of threads: threads only with a block each
   // and at least 4096 pairs each (see OpenMP.h)
   const std::size_t npairs=std::size_t(b1-b0)*rowsPerBlock*ncols/(singleGroup?2:1);
-  [[maybe_unused]] const unsigned nt=b1-b0<OpenMP::getNumThreads() ? 1 : OpenMP::getGoodNumThreads(npairs,4096);
+  const unsigned nt=b1-b0<OpenMP::getNumThreads() ? 1 : OpenMP::getGoodNumThreads(npairs,4096);
 
   blockColumns.resize(std::size_t(nblocks)*ncols);
   blockValue.assign(nblocks,0.0);
@@ -258,8 +257,7 @@ void CoordinationBase::calculateBlocks() {
   const double cut2=pairCutoff2();
   const Vector* const pos=getPositions().data();
 
-  #pragma omp parallel num_threads(nt)
-  {
+  OpenMP::parallel(nt,[&]() {
     std::array<Vector,coordinationBatch> distances;
     std::array<unsigned,coordinationBatch> batchRow,batchCol;
     std::vector<Vector> rowDeriv(rowsPerBlock);
@@ -356,7 +354,7 @@ void CoordinationBase::calculateBlocks() {
       }
       addAtomDerivatives(toBuffer,colBase+c,d);
     }
-  }
+  });
 
   double ncoord=0.0;
   Tensor virial;
@@ -405,8 +403,7 @@ void CoordinationBase::calculateList() {
   const double cut2=pairCutoff2();
   const Vector* const pos=getPositions().data();
 
-  #pragma omp parallel num_threads(nt)
-  {
+  OpenMP::parallel(nt,[&]() {
     const unsigned t=OpenMP::getThreadNum();
     threadUsed[t]=1;
     auto & deriv=threadDeriv[t];
@@ -473,7 +470,7 @@ void CoordinationBase::calculateList() {
       }
       addAtomDerivatives(toBuffer,i,d);
     }
-  }
+  });
 
   double ncoord=0.0;
   Tensor virial;

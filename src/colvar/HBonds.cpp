@@ -405,8 +405,7 @@ void HBonds::calculate() {
   Tensor virial;
   double nhb=0.0;
 
-  #pragma omp parallel num_threads(nt)
-  {
+  OpenMP::parallel(nt,[&]() {
     std::vector<Vector> omp_deriv(nt>1 ? natoms : 0);
     Tensor omp_virial;
     std::vector<Vector> & myderiv(nt>1 ? omp_deriv : deriv);
@@ -479,7 +478,7 @@ void HBonds::calculate() {
         virial+=omp_virial;
       }
     }
-  }
+  });
 
   if(!serial) {
     comm.Sum(nhb);

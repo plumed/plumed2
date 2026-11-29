@@ -622,8 +622,7 @@ void ParallelTaskManager<T>::runAllTasks() {
     // an exception must not leave an OpenMP parallel region (it calls std::terminate):
     // the first one thrown by a task is stored and thrown again after the region
     std::exception_ptr exception;
-    #pragma omp parallel num_threads(nt)
-    {
+    OpenMP::parallel(nt,[&]() {
       std::vector<precision> buffer( workspace_size );
       std::vector<precision> derivatives( nderivatives_per_task );
       #pragma omp for nowait
@@ -646,7 +645,7 @@ void ParallelTaskManager<T>::runAllTasks() {
           }
         }
       }
-    }
+    });
     calculateLoop.record(start,nlocal,nt);
     if( exception ) {
       std::rethrow_exception( exception );
@@ -740,8 +739,7 @@ void ParallelTaskManager<T>::applyForces( std::vector<double>& forcesForApply, b
     const auto start=OpenMP::TimedLoop::now();
     // the per-thread buffers are sized at setup, and the number of threads cannot grow after init
     plumed_massert( nt<=omp_forces.size(), "more OpenMP threads than when " + action->getLabel() + " was set up" );
-    #pragma omp parallel num_threads(nt)
-    {
+    OpenMP::parallel(nt,[&]() {
       const unsigned t=OpenMP::getThreadNum();
       omp_forces[t].assign( omp_forces[t].size(), 0.0 );
       std::vector<precision> buffer( workspace_size );
@@ -830,7 +828,7 @@ void ParallelTaskManager<T>::applyForces( std::vector<double>& forcesForApply, b
 
       #pragma omp critical
       gatherThreads( ForceOutput::create(omp_forces[t], forcesForApply ) );
-    }
+    });
     forcesLoop.record(start,nlocal,nt);
     forces.update();
     // MPI Gather everything (this must be extended to the gpu thing, after makning it mpi-aware)
