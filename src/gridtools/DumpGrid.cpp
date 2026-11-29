@@ -25,6 +25,7 @@
 #include "core/PlumedMain.h"
 #include "core/ActionWithGrid.h"
 #include "tools/OFile.h"
+#include "tools/GridFile.h"
 
 namespace PLMD {
 namespace gridtools {
@@ -455,43 +456,28 @@ void DumpGrid::update() {
     }
   } else {
     Value* gval=getPntrToArgument(0);
+    std::vector<std::string> argn( ag->getGridCoordinateNames() );
+    if( mygrid.getGridType()=="flat" ) {
+      // the same writer as the grids of METAD (GridFile.h), in the style of DUMPGRID
+      GridFileWriter writer( ofile, mygrid.getLattice(), argn, gval->getName(), GridFileWriter::Style::bins, true, fmt );
+      std::vector<double> der( gval->getRank() );
+      for(std::size_t i=0; i<gval->getNumberOfValues(); ++i) {
+        for(unsigned j=0; j<gval->getRank(); ++j) {
+          der[j]=gval->getGridDerivative(i,j);
+        }
+        writer.write( i, gval->get(i), der.data() );
+      }
+      return;
+    }
+    plumed_assert( mygrid.getGridType()=="fibonacci" );
     std::vector<double> xx( gval->getRank() );
     std::vector<unsigned> ind( gval->getRank() );
-    std::vector<std::string> argn( ag->getGridCoordinateNames() );
-    if( mygrid.getGridType()=="fibonacci" ) {
-      ofile.addConstantField("nbins");
-    } else {
-      plumed_assert( mygrid.getGridType()=="flat" );
-      for(unsigned i=0; i<gval->getRank(); ++i) {
-        ofile.addConstantField("min_" + argn[i] );
-        ofile.addConstantField("max_" + argn[i] );
-        ofile.addConstantField("nbins_" + argn[i] );
-        ofile.addConstantField("periodic_" + argn[i] );
-      }
-    }
-
-    for(unsigned i=0; i<gval->getNumberOfValues(); ++i) {
+    ofile.addConstantField("nbins");
+    for(std::size_t i=0; i<gval->getNumberOfValues(); ++i) {
       // Retrieve and print the grid coordinates
       mygrid.getGridPointCoordinates( i, ind, xx );
-      if(i>0 && gval->getRank()==2 && ind[gval->getRank()-2]==0) {
-        ofile.printf("\n");
-      }
       ofile.fmtField(fmt);
-      if( mygrid.getGridType()=="fibonacci" ) {
-        ofile.printField("nbins", static_cast<int>(gval->getNumberOfValues()) );
-      } else {
-        for(unsigned j=0; j<gval->getRank(); ++j) {
-          ofile.printField("min_" + argn[j], mygrid.getMin()[j] );
-          ofile.printField("max_" + argn[j], mygrid.getMax()[j] );
-          ofile.printField("nbins_" + argn[j], static_cast<int>(mygrid.getNbin(false)[j]) );
-          if( mygrid.isPeriodic(j) ) {
-            ofile.printField("periodic_" + argn[j], "true" );
-          } else {
-            ofile.printField("periodic_" + argn[j], "false" );
-          }
-        }
-      }
-      // Print the grid coordinates
+      ofile.printField("nbins", static_cast<int>(gval->getNumberOfValues()) );
       for(unsigned j=0; j<gval->getRank(); ++j) {
         ofile.fmtField(fmt);
         ofile.printField(argn[j],xx[j]);

@@ -34,6 +34,16 @@ std::string num(double x) {
   return buf;
 }
 
+// fewer digits, for results that depend on the order of the floating point operations (FMA, libm)
+std::string approx(double x) {
+  if(std::fabs(x)<1e-10) {
+    x=0.0;
+  }
+  char buf[64];
+  std::snprintf(buf,sizeof(buf),"%.10f",x);
+  return buf;
+}
+
 int main() {
   tee out("output");
   // x: non-periodic, from -1 to 1 with 4 bins (5 points); y: periodic, from -pi to pi with 6 bins (6 points)
@@ -120,8 +130,8 @@ int main() {
   for(const auto& p : std::vector<std::vector<double>>({{0.1,0.3},{-0.77,2.9},{0.99,-3.1},{0.3,3.14159265358979},{0.3,-3.14159265358979},{0.3,6.0}})) {
     double d[2];
     const double v=g.splineInterpolation(p.data(),d,f);
-    out << "spline at " << p[0] << " " << p[1] << ": " << num(v) << " der " << num(d[0]) << " " << num(d[1])
-        << " exact " << num(std::cos(p[1])+p[0]*p[0]) << "\n";
+    out << "spline at " << p[0] << " " << p[1] << ": " << approx(v) << " der " << approx(d[0]) << " " << approx(d[1])
+        << " exact " << approx(std::cos(p[1])+p[0]*p[0]) << "\n";
   }
   // GridBase gives the same spline from its own values and derivatives
   Grid sgrid("f",{"x","y"},{"-1","-pi"},{"1","pi"},{4,6},true,true,{false,true},{"0.","-pi"},{"0.","pi"});

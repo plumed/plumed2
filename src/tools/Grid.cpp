@@ -21,6 +21,7 @@
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 
 #include "Grid.h"
+#include "GridFile.h"
 #include "Tools.h"
 #include "core/Value.h"
 #include "File.h"
@@ -176,15 +177,6 @@ void GridBase::addValueAndDerivatives(index_t index, double value, const double*
   addValueAndDerivatives(index,value,d);
 }
 
-void GridBase::writeHeader(OFile& ofile) {
-  for(unsigned i=0; i<dimension_; ++i) {
-    ofile.addConstantField("min_" + argnames[i]);
-    ofile.addConstantField("max_" + argnames[i]);
-    ofile.addConstantField("nbins_" + argnames[i]);
-    ofile.addConstantField("periodic_" + argnames[i]);
-  }
-}
-
 void Grid::clear() {
   grid_.assign(maxsize_,0.0);
   if(usederiv_) {
@@ -193,42 +185,11 @@ void Grid::clear() {
 }
 
 void Grid::writeToFile(OFile& ofile) {
-  std::vector<double> xx(dimension_);
+  GridFileWriter writer(ofile,*this,argnames,funcname,GridFileWriter::Style::points,usederiv_," "+fmt_);
   std::vector<double> der(dimension_);
-  double f;
-  writeHeader(ofile);
   for(index_t i=0; i<getSize(); ++i) {
-    xx=getPoint(i);
-    if(usederiv_) {
-      f=getValueAndDerivatives(i,der);
-    } else {
-      f=getValue(i);
-    }
-    if(i>0 && dimension_>1 && getIndices(i)[dimension_-2]==0) {
-      ofile.printf("\n");
-    }
-    for(unsigned j=0; j<dimension_; ++j) {
-      ofile.printField("min_" + argnames[j], str_min_[j] );
-      ofile.printField("max_" + argnames[j], str_max_[j] );
-      ofile.printField("nbins_" + argnames[j], static_cast<int>(nbin_[j]) );
-      if( pbc_[j] ) {
-        ofile.printField("periodic_" + argnames[j], "true" );
-      } else {
-        ofile.printField("periodic_" + argnames[j], "false" );
-      }
-    }
-    for(unsigned j=0; j<dimension_; ++j) {
-      ofile.fmtField(" "+fmt_);
-      ofile.printField(argnames[j],xx[j]);
-    }
-    ofile.fmtField(" "+fmt_);
-    ofile.printField(funcname,f);
-    if(usederiv_)
-      for(unsigned j=0; j<dimension_; ++j) {
-        ofile.fmtField(" "+fmt_);
-        ofile.printField("der_" + argnames[j],der[j]);
-      }
-    ofile.printField();
+    const double f = usederiv_ ? getValueAndDerivatives(i,der) : getValue(i);
+    writer.write(i,f,der.data());
   }
 }
 
@@ -253,11 +214,7 @@ std::unique_ptr<GridBase> GridBase::create(const std::string& funcl, const std::
 std::unique_ptr<GridBase> GridBase::create(const std::string& funcl, const std::vector<Value*> & args, IFile& ifile, bool dosparse, bool dospline, bool doder) {
   std::unique_ptr<GridBase> grid;
   unsigned nvar=args.size();
-  bool hasder=false;
-  std::string pstring;
-  std::vector<int> gbin1(nvar);
-  std::vector<unsigned> gbin(nvar);
-  std::vector<std::string> labels(nvar),gmin(nvar),gmax(nvar);
+  std::vector<std::string> labels(nvar);
   std::vector<std::string> fieldnames;
   ifile.scanFieldList( fieldnames );
 
@@ -283,36 +240,19 @@ std::unique_ptr<GridBase> GridBase::create(const std::string& funcl, const std::
       }
     }
   }
-// And read the stuff from the header
-  if( !ifile.FieldExist( funcl ) ) {
-    std::string fields;
-    for(const auto & f : fieldnames) {
-      fields += " " + f;
-    }
-    plumed_merror("there is no column labelled " + funcl + " in the grid file " + ifile.getPath() + " (its columns are:" + fields + "). "
-                  "The column is named after the label of the action that wrote the grid: check that the action has the same label");
-  }
+// And read the stuff from the header (both styles of grid files: GridBase and DUMPGRID, see GridFile.h)
+  GridFileReader reader(ifile,funcl,labels);
+  std::vector<unsigned> gbin(reader.getBins());
   for(unsigned i=0; i<args.size(); ++i) {
-    ifile.scanField( "min_" + labels[i], gmin[i]);
-    ifile.scanField( "max_" + labels[i], gmax[i]);
-    ifile.scanField( "periodic_" + labels[i], pstring );
-    ifile.scanField( "nbins_" + labels[i], gbin1[i]);
-    plumed_assert( gbin1[i]>0 );
     if( args[i]->isPeriodic() ) {
-      plumed_massert( pstring=="true", "input value is periodic but grid is not");
+      plumed_massert( reader.getIsPeriodic()[i], "input value is periodic but grid is not");
       std::string pmin, pmax;
       args[i]->getDomain( pmin, pmax );
-      gbin[i]=gbin1[i];
-      if( pmin!=gmin[i] || pmax!=gmax[i] ) {
+      if( pmin!=reader.getMin()[i] || pmax!=reader.getMax()[i] ) {
         plumed_merror("mismatch between grid boundaries and periods of values");
       }
     } else {
-      gbin[i]=gbin1[i]-1;  // Note header in grid file indicates one more bin that there should be when data is not periodic
-      plumed_massert( pstring=="false", "input value is not periodic but grid is");
-    }
-    hasder=ifile.FieldExist( "der_" + labels[i] );
-    if( doder && !hasder ) {
-      plumed_merror("missing derivatives from grid file");
+      plumed_massert( !reader.getIsPeriodic()[i], "input value is not periodic but grid is");
     }
     for(unsigned j=0; j<fieldnames.size(); ++j) {
       for(unsigned k=i+1; k<args.size(); ++k) {
@@ -325,29 +265,22 @@ std::unique_ptr<GridBase> GridBase::create(const std::string& funcl, const std::
       }
     }
   }
+  if( doder && !reader.hasDerivatives() ) {
+    plumed_merror("missing derivatives from grid file");
+  }
 
   if(!dosparse) {
-    grid=Tools::make_unique<Grid>(funcl,args,gmin,gmax,gbin,dospline,doder);
+    grid=Tools::make_unique<Grid>(funcl,args,reader.getMin(),reader.getMax(),gbin,dospline,doder);
   } else {
-    grid=Tools::make_unique<SparseGrid>(funcl,args,gmin,gmax,gbin,dospline,doder);
+    grid=Tools::make_unique<SparseGrid>(funcl,args,reader.getMin(),reader.getMax(),gbin,dospline,doder);
   }
 
   std::vector<double> xx(nvar),dder(nvar);
   std::vector<double> dx=grid->getDx();
-  double f,x;
-  while( ifile.scanField(funcl,f) ) {
+  double f;
+  while( reader.next(xx,f,dder) ) {
     for(unsigned i=0; i<nvar; ++i) {
-      ifile.scanField(labels[i],x);
-      xx[i]=x+dx[i]/2.0;
-      ifile.scanField( "min_" + labels[i], gmin[i]);
-      ifile.scanField( "max_" + labels[i], gmax[i]);
-      ifile.scanField( "nbins_" + labels[i], gbin1[i]);
-      ifile.scanField( "periodic_" + labels[i], pstring );
-    }
-    if(hasder) {
-      for(unsigned i=0; i<nvar; ++i) {
-        ifile.scanField( "der_" + labels[i], dder[i] );
-      }
+      xx[i]+=dx[i]/2.0;
     }
     index_t index=grid->getIndex(xx);
     if(doder) {
@@ -355,7 +288,6 @@ std::unique_ptr<GridBase> GridBase::create(const std::string& funcl, const std::
     } else {
       grid->setValue(index,f);
     }
-    ifile.scanField();
   }
   return grid;
 }
@@ -739,42 +671,12 @@ void SparseGrid::addValueAndDerivatives(index_t index, double value, const doubl
 }
 
 void SparseGrid::writeToFile(OFile& ofile) {
-  std::vector<double> xx(dimension_);
+  GridFileWriter writer(ofile,*this,argnames,funcname,GridFileWriter::Style::points,usederiv_," "+fmt_);
   std::vector<double> der(dimension_);
-  double f;
-  writeHeader(ofile);
-  ofile.fmtField(" "+fmt_);
   for(const auto & it : map_) {
-    index_t i=it.first;
-    xx=getPoint(i);
-    if(usederiv_) {
-      f=getValueAndDerivatives(i,der);
-    } else {
-      f=getValue(i);
-    }
-    if(i>0 && dimension_>1 && getIndices(i)[dimension_-2]==0) {
-      ofile.printf("\n");
-    }
-    for(unsigned j=0; j<dimension_; ++j) {
-      ofile.printField("min_" + argnames[j], str_min_[j] );
-      ofile.printField("max_" + argnames[j], str_max_[j] );
-      ofile.printField("nbins_" + argnames[j], static_cast<int>(nbin_[j]) );
-      if( pbc_[j] ) {
-        ofile.printField("periodic_" + argnames[j], "true" );
-      } else {
-        ofile.printField("periodic_" + argnames[j], "false" );
-      }
-    }
-    for(unsigned j=0; j<dimension_; ++j) {
-      ofile.printField(argnames[j],xx[j]);
-    }
-    ofile.printField(funcname, f);
-    if(usederiv_) {
-      for(unsigned j=0; j<dimension_; ++j) {
-        ofile.printField("der_" + argnames[j],der[j]);
-      }
-    }
-    ofile.printField();
+    const index_t i=it.first;
+    const double f = usederiv_ ? getValueAndDerivatives(i,der) : getValue(i);
+    writer.write(i,f,der.data());
   }
 }
 

@@ -142,8 +142,6 @@ public:
     return usederiv_;
   }
 
-/// write header for grid file
-  void writeHeader(OFile& file);
 
 /// read grid from file
   static std::unique_ptr<GridBase> create(const std::string&,const std::vector<Value*>&,IFile&,bool,bool,bool);
