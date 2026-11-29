@@ -170,15 +170,15 @@ cat > README.md << EOF
 Precompiled manual for PLUMED ${BRANCH}
 -----------------------------
 
-This repository hosts a precompiled manual for [PLUMED](http://www.plumed.org) ${BRANCH},
+This repository hosts a precompiled manual for [PLUMED](https://www.plumed.org) ${BRANCH},
 git revision [$hash](https://github.com/${GIT_OWNER}/${GIT_REPO}/commit/$hash).
 
-To browse the manual you should go [here](http://${GIT_OWNER}.github.io/${WHAT}-${BRANCH}).
+To browse the manual you should go [here](https://${GIT_OWNER}.github.io/${WHAT}-${BRANCH}).
 
 You can also download a full copy of the manual for offline access
-at [this link](http://github.com/${GIT_OWNER}/${WHAT}-${BRANCH}/archive/gh-pages.zip).
+at [this link](https://github.com/${GIT_OWNER}/${WHAT}-${BRANCH}/archive/gh-pages.zip).
 
-This manual has been compiled on [GitHub Actions](http://github.com/${GIT_OWNER}/${GIT_REPO}/actions) on $(date).
+This manual has been compiled on [GitHub Actions](https://github.com/${GIT_OWNER}/${GIT_REPO}/actions) on $(date).
 
 EOF
 
@@ -195,15 +195,15 @@ cat > README.md << EOF
 Coverage scan for PLUMED ${BRANCH}
 -----------------------------
 
-This repository hosts the coverage scan for [PLUMED](http://www.plumed.org) ${BRANCH},
+This repository hosts the coverage scan for [PLUMED](https://www.plumed.org) ${BRANCH},
 git revision [$hash](https://github.com/${GIT_OWNER}/${GIT_REPO}/commit/$hash).
 
-Coverage scan done on [GitHub Actions](http://github.com/${GIT_OWNER}/${GIT_REPO}/actions) on $(date).
+Coverage scan done on [GitHub Actions](https://github.com/${GIT_OWNER}/${GIT_REPO}/actions) on $(date).
 
-To browse the scan you should go [here](http://${GIT_OWNER}.github.io/${WHAT}-${BRANCH}).
+To browse the scan you should go [here](https://${GIT_OWNER}.github.io/${WHAT}-${BRANCH}).
 
 You can also download a full copy of the scan for offline access
-at [this link](http://github.com/${GIT_OWNER}/${WHAT}-${BRANCH}/archive/gh-pages.zip).
+at [this link](https://github.com/${GIT_OWNER}/${WHAT}-${BRANCH}/archive/gh-pages.zip).
 EOF
 esac
 
