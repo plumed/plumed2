@@ -24,6 +24,7 @@
 
 #include "Exception.h"
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <memory>
 #include <string>
@@ -281,6 +282,12 @@ public:
 /// get "neighbors" for spline: the 2^dimension corners of the cell above indices that are on the grid
   unsigned getSplineNeighbors(const unsigned* indices, std::size_t indices_size, index_t* neighbors, std::size_t neighbors_size) const;
   unsigned getSplineNeighbors(const unsigned* indices, std::size_t indices_size, unsigned* neighbors, std::size_t neighbors_size) const;
+/// Spline interpolation at x: along each direction a cubic Hermite polynomial between the two points of the cell
+/// that contains x, from the values and derivatives at the corners of the cell. valueAndDerivatives(index,der)
+/// returns the value at the point index of the grid and writes its derivatives in der (dimension elements).
+/// The derivatives of the interpolated function are written in der; error if x is outside the grid.
+  template<class F>
+  double splineInterpolation(const double* x, double* der, F&& valueAndDerivatives) const;
 
   template<unsigned d> friend class GridLatticeAccelerator;
 private:
@@ -417,6 +424,86 @@ void GridLattice::getPoint(const std::vector<double> & x,std::vector<double> & p
   std::array<unsigned,maxdim> indices;
   getIndices(x,indices.data(),dimension_);
   getPoint(indices.data(),dimension_,point.data(),point.size());
+}
+
+template<class F>
+double GridLattice::splineInterpolation(const double* x, double* der, F&& valueAndDerivatives) const {
+  double X,X2,X3,value=0.0;
+  std::array<double,maxdim> fd, C, D, dder;
+  for(unsigned i=0; i<dimension_; ++i) {
+    der[i]=0.0;
+  }
+  std::array<unsigned,maxdim> indices;
+  getIndices(x,indices.data(),dimension_);
+  for(unsigned j=0; j<dimension_; ++j) {
+    if(indices[j]>=nbin_[j]) {
+      plumed_error() << "Looking for a value outside the grid along the " << j << " dimension"
+                     << (j<argnames.size() ? " (arg name: "+argnames[j]+")" : std::string());
+    }
+  }
+  std::array<double,maxdim> xfloor;
+  getPoint(indices.data(),dimension_,xfloor.data(),dimension_);
+  for(unsigned j=0; j<dimension_; ++j) {
+    if(pbc_[j] && !(x[j]>=min_[j] && x[j]<max_[j])) {
+      // a point outside the range of a periodic direction (e.g. at its upper end) has been brought back into the grid:
+      // the cell is the same, but xfloor must be next to x
+      const double f=std::floor((x[j]-min_[j])/dx_[j]);
+      if(f!=static_cast<double>(indices[j])) {
+        xfloor[j]+=(f-static_cast<double>(indices[j]))*dx_[j];
+      }
+    }
+  }
+  // the corners of the cell (up to 2^dimension, on the stack up to dimension 4)
+  std::array<index_t,16> local;
+  std::vector<index_t> heap;
+  index_t* neigh=local.data();
+  const std::size_t nmax=std::size_t(1)<<dimension_;
+  if(nmax>local.size()) {
+    heap.resize(nmax);
+    neigh=heap.data();
+  }
+  const unsigned nneigh=getSplineNeighbors(indices.data(),dimension_,neigh,nmax);
+
+// loop over neighbors
+  std::array<unsigned,maxdim> nindices;
+  for(unsigned int ipoint=0; ipoint<nneigh; ++ipoint) {
+    double grid=valueAndDerivatives(neigh[ipoint],dder.data());
+    getIndices(neigh[ipoint],nindices.data(),dimension_);
+    double ff=1.0;
+
+    for(unsigned j=0; j<dimension_; ++j) {
+      int x0=1;
+      if(nindices[j]==indices[j]) {
+        x0=0;
+      }
+      double dx=dx_[j];
+      X=std::abs((x[j]-xfloor[j])/dx-(double)x0);
+      X2=X*X;
+      X3=X2*X;
+      double yy;
+      if(std::abs(grid)<0.0000001) {
+        yy=0.0;
+      } else {
+        yy=-dder[j]/grid;
+      }
+      C[j]=(1.0-3.0*X2+2.0*X3) - (x0?-1.0:1.0)*yy*(X-2.0*X2+X3)*dx;
+      D[j]=( -6.0*X +6.0*X2) - (x0?-1.0:1.0)*yy*(1.0-4.0*X +3.0*X2)*dx;
+      D[j]*=(x0?-1.0:1.0)/dx;
+      ff*=C[j];
+    }
+    for(unsigned j=0; j<dimension_; ++j) {
+      fd[j]=D[j];
+      for(unsigned i=0; i<dimension_; ++i)
+        if(i!=j) {
+          fd[j]*=C[i];
+        }
+    }
+    value+=grid*ff;
+    for(unsigned j=0; j<dimension_; ++j) {
+      der[j]+=grid*fd[j];
+    }
+  }
+  return value;
 }
 
 inline

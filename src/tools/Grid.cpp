@@ -26,7 +26,6 @@
 #include "File.h"
 #include "Exception.h"
 #include "Checkpoint.h"
-#include "small_vector/small_vector.h"
 
 #include <vector>
 #include <limits>
@@ -148,62 +147,9 @@ double GridBase::getValueAndDerivatives(const std::vector<double> & x, std::vect
   plumed_dbg_assert(der.size()==dimension_ && usederiv_);
 
   if(dospline_) {
-    double X,X2,X3,value;
-    std::array<double,maxdim> fd, C, D;
-    std::array<double,maxdim> dder;
-// reset
-    value=0.0;
-    for(unsigned int i=0; i<dimension_; ++i) {
-      der[i]=0.0;
-    }
-
-    std::array<unsigned,maxdim> indices;
-    getIndices(x, indices.data(),dimension_);
-    std::array<double,maxdim> xfloor;
-    getPoint(indices.data(), dimension_, xfloor.data(),dimension_);
-    gch::small_vector<index_t,16> neigh(1<<dimension_); // pow(2,dimension_); up to dimension 4 will stay on stack
-    auto nneigh = getSplineNeighbors(indices.data(),dimension_, neigh.data(), neigh.size());
-
-// loop over neighbors
-    std::array<unsigned,maxdim> nindices;
-    for(unsigned int ipoint=0; ipoint<nneigh; ++ipoint) {
-      double grid=getValueAndDerivatives(neigh[ipoint],dder.data(),dimension_);
-      getIndices(neigh[ipoint], nindices.data(), dimension_);
-      double ff=1.0;
-
-      for(unsigned j=0; j<dimension_; ++j) {
-        int x0=1;
-        if(nindices[j]==indices[j]) {
-          x0=0;
-        }
-        double dx=getDx(j);
-        X=std::abs((x[j]-xfloor[j])/dx-(double)x0);
-        X2=X*X;
-        X3=X2*X;
-        double yy;
-        if(std::abs(grid)<0.0000001) {
-          yy=0.0;
-        } else {
-          yy=-dder[j]/grid;
-        }
-        C[j]=(1.0-3.0*X2+2.0*X3) - (x0?-1.0:1.0)*yy*(X-2.0*X2+X3)*dx;
-        D[j]=( -6.0*X +6.0*X2) - (x0?-1.0:1.0)*yy*(1.0-4.0*X +3.0*X2)*dx;
-        D[j]*=(x0?-1.0:1.0)/dx;
-        ff*=C[j];
-      }
-      for(unsigned j=0; j<dimension_; ++j) {
-        fd[j]=D[j];
-        for(unsigned i=0; i<dimension_; ++i)
-          if(i!=j) {
-            fd[j]*=C[i];
-          }
-      }
-      value+=grid*ff;
-      for(unsigned j=0; j<dimension_; ++j) {
-        der[j]+=grid*fd[j];
-      }
-    }
-    return value;
+    return splineInterpolation(x.data(),der.data(),[this](index_t index,double* d) {
+      return getValueAndDerivatives(index,d,dimension_);
+    });
   } else {
     return getValueAndDerivatives(getIndex(x),der);
   }

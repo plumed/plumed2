@@ -114,6 +114,11 @@ public:
   bool isPeriodic( const unsigned& i ) const ;
 /// Get the number of grid points for each dimension
   std::vector<std::size_t> getNbin( const bool& shape ) const ;
+/// The geometry of a flat grid
+  const GridLattice& getLattice() const {
+    plumed_dbg_assert( gtype==flat );
+    return lattice;
+  }
 /// Get the vector containing the minimum value of the grid in each dimension
   std::vector<std::string> getMin() const ;
 /// The minimum of the grid in each dimension as a double

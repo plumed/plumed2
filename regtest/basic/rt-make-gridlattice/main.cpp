@@ -2,6 +2,7 @@
 #include "plumed/tools/Grid.h"
 #include "plumed/tools/GridCoordinatesObject.h"
 #include "testUtils.h"
+#include <cmath>
 #include <cstdio>
 #include <iostream>
 #include <limits>
@@ -107,5 +108,42 @@ int main() {
     same=same && nn==bn.size() && std::equal(bn.begin(),bn.end(),gn.begin());
   }
   out << "GridBase and GridCoordinatesObject: " << (same ? "same" : "DIFFERENT") << "\n";
+
+  // spline interpolation of f=cos(y)+x^2 (y periodic), from its values and derivatives at the points
+  auto f=[&](GridLattice::index_t index,double* d) {
+    std::vector<double> p(2);
+    g.getPoint(index,p);
+    d[0]=2*p[0];
+    d[1]=-std::sin(p[1]);
+    return std::cos(p[1])+p[0]*p[0];
+  };
+  for(const auto& p : std::vector<std::vector<double>>({{0.1,0.3},{-0.77,2.9},{0.99,-3.1},{0.3,3.14159265358979},{0.3,-3.14159265358979},{0.3,6.0}})) {
+    double d[2];
+    const double v=g.splineInterpolation(p.data(),d,f);
+    out << "spline at " << p[0] << " " << p[1] << ": " << num(v) << " der " << num(d[0]) << " " << num(d[1])
+        << " exact " << num(std::cos(p[1])+p[0]*p[0]) << "\n";
+  }
+  // GridBase gives the same spline from its own values and derivatives
+  Grid sgrid("f",{"x","y"},{"-1","-pi"},{"1","pi"},{4,6},true,true,{false,true},{"0.","-pi"},{"0.","pi"});
+  for(GridLattice::index_t i=0; i<sgrid.getNumberOfPoints(); ++i) {
+    std::vector<double> d(2);
+    const double v=f(i,d.data());
+    sgrid.setValueAndDerivatives(i,v,d);
+  }
+  bool samespline=true;
+  for(const auto& p : std::vector<std::vector<double>>({{0.1,0.3},{-0.77,2.9},{0.99,-3.1}})) {
+    std::vector<double> d1(2), d2(2);
+    const double v1=sgrid.getValueAndDerivatives(p,d1);
+    const double v2=g.splineInterpolation(p.data(),d2.data(),f);
+    samespline=samespline && v1==v2 && d1==d2;
+  }
+  out << "GridBase spline: " << (samespline ? "same" : "DIFFERENT") << "\n";
+  try {
+    const double outside[2]= {1.6,0.0};
+    double d[2];
+    g.splineInterpolation(outside,d,f);
+  } catch(const PLMD::Exception& e) {
+    out << "spline outside: error\n";
+  }
   return 0;
 }
