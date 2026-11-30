@@ -1,0 +1,4 @@
+type=make
+plumed_language=c11
+plumed_link=runtime
+plumed_needs="tools:dlopen"

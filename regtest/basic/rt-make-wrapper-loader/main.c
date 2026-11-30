@@ -1,0 +1,60 @@
+/* Embed the C wrapper so its private ownership policy can be checked without
+   depending on a platform loader's independent kernel-retention decisions. */
+#define __PLUMED_WRAPPER_IMPLEMENTATION 1
+#define __PLUMED_WRAPPER_EXTERN 0
+#define __PLUMED_WRAPPER_LINK_RUNTIME 1
+#include "plumed/wrapper/Plumed.h"
+
+static void require(int condition) {
+  if(!condition) {
+    abort();
+  }
+}
+static void set_policy(const char* value) {
+#ifdef _WIN32
+  _putenv_s("PLUMED_LOAD_DLCLOSE",value ? value : "");
+#else
+  if(value) {
+    setenv("PLUMED_LOAD_DLCLOSE",value,1);
+  } else {
+    unsetenv("PLUMED_LOAD_DLCLOSE");
+  }
+#endif
+}
+static void check(plumed p,int expected) {
+  plumed reference;
+  plumed_implementation* impl=(plumed_implementation*)p.p;
+  require(plumed_valid(p));
+  require(impl->dlclose==expected);
+  reference=plumed_create_reference(p);
+  require(plumed_use_count(p)==2);
+  plumed_finalize(p);
+  require(plumed_use_count(reference)==1);
+  plumed_finalize(reference);
+}
+int main(void) {
+  const char* path=getenv("PLUMED_KERNEL");
+  const char* policies[3]={NULL,"yes","no"};
+  int i;
+  FILE* output;
+  require(path!=NULL);
+  for(i=0; i<3; ++i) {
+    void* handle;
+    int close_owned=i!=2;
+    set_policy(policies[i]);
+    check(plumed_create(),close_owned);
+    check(plumed_create_dlopen(path),close_owned);
+    check(plumed_create_dlopen2(path,__PLUMED_WRAPPER_RTLD_NOW|__PLUMED_WRAPPER_RTLD_LOCAL),close_owned);
+    handle=plumed_dlopen(path,__PLUMED_WRAPPER_RTLD_NOW|__PLUMED_WRAPPER_RTLD_LOCAL);
+    require(handle!=NULL);
+    check(plumed_create_dlsym(handle),0);
+    require(plumed_dlsym(handle,"plumed_symbol_table")!=NULL);
+    require(plumed_dlclose(handle)==0);
+  }
+  set_policy(NULL);
+  output=fopen("output","w");
+  require(output!=NULL);
+  fputs("OK\n",output);
+  fclose(output);
+  return 0;
+}

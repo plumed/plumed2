@@ -4946,6 +4946,7 @@ plumed plumed_create_dlopen2(const char*path,int mode) {
   plumed p;
   /* pointer to implementation */
   plumed_implementation* pimpl;
+  char* load_dlclose;
   /* handler */
   void* dlhandle;
   dlhandle=__PLUMED_WRAPPER_CXX_NULLPTR;
@@ -4959,6 +4960,10 @@ plumed plumed_create_dlopen2(const char*path,int mode) {
     pimpl=__PLUMED_WRAPPER_STATIC_CAST(plumed_implementation*, p.p);
     /* make sure the handler is closed when plumed is finalized */
     pimpl->dlclose=1;
+    load_dlclose=__PLUMED_GETENV("PLUMED_LOAD_DLCLOSE");
+    if(load_dlclose && !__PLUMED_WRAPPER_STD strcmp(load_dlclose,"no")) {
+      pimpl->dlclose=0;
+    }
     return p;
   }
 #else
