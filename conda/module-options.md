@@ -73,6 +73,21 @@ needed, and they can include only headers of modules that the including module
 uses. The headers of gpu_cuda_hip used in this way (`cuda_to_hip.cuh` and
 `cudaHelpers.cuh`) follow this rule.
 
+A `toolchain: openacc` module can list core sources that nvc++ compiles again
+into the module library, because the module needs the device code of the
+functions they define:
+
+```yaml
+use: [core, tools, colvar]
+recompile: [tools/Pbc.cpp, colvar/ColvarInput.cpp]
+```
+
+Each entry is `module/File.cpp`, with the module in `use`. The kernel keeps its
+own copies, compiled by the C++ compiler; the module library is linked with
+`-Bsymbolic`, so that it always calls its own ones. These sources must not hold
+state that the module and the kernel have to share. `recompile` is ordinary YAML,
+read only by the extension build (`extensions/build.py`).
+
 For portable readers, the build fields have a deliberately restricted syntax:
 exactly one top-level line `type: VALUE` and one `use: [name, other-name]`, at
 most one `toolchain: VALUE`, one `placement: VALUE` and one `include: [name]`, with

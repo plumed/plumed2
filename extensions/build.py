@@ -46,6 +46,10 @@ soext = config["SOEXT"]
 cuda_backend = config.get("EXTENSION_CUDA_BACKEND", "nvcc")
 cuda_compiler = shlex.split(config.get("EXTENSION_CUDA_COMPILER", "")) or [cuda_backend]
 cudart = config.get("EXTENSION_CUDART", "shared")
+# Modules with "toolchain: openacc": see extensions/configure.py
+nvcxx = shlex.split(config.get("EXTENSION_NVCXX", "")) or ["nvc++"]
+acctarget = config.get("EXTENSION_ACCTARGET", "gpu")
+nvcxxflags = shlex.split(config.get("EXTENSION_NVCXXFLAGS", ""))
 
 # Installed kernel headers are immutable, but an installed older extension must
 # not hide the source headers of another extension being rebuilt in this tree.
@@ -136,9 +140,9 @@ for module in selected:
     visit(module)
 
 
-def run(command):
+def run(command, env=None):
     print(shlex.join(map(str, command)), flush=True)
-    subprocess.run(list(map(str, command)), check=True)
+    subprocess.run(list(map(str, command)), check=True, env=env)
 
 
 header_hash = hashlib.sha256()
@@ -160,7 +164,7 @@ headers = header_hash.hexdigest()
 
 
 def compile_source(task):
-    command, source, obj = task
+    command, source, obj, env = task
     signature = hashlib.sha256(
         (json.dumps(list(map(str, command))) + headers + build_id).encode()
         + source.read_bytes()
@@ -168,7 +172,7 @@ def compile_source(task):
     stamp = obj.with_suffix(".signature")
     if obj.exists() and stamp.exists() and stamp.read_text() == signature:
         return
-    run(command)
+    run(command, env)
     stamp.write_text(signature)
 
 
@@ -298,6 +302,108 @@ def cuda_settings():
     return cuda_toolchain
 
 
+openacc_toolchain = {}
+
+
+def openacc_settings():
+    """Compiler, flags, link flags and registration variant of the openacc toolchain."""
+    if openacc_toolchain:
+        return openacc_toolchain
+    compiler_ = nvcxx
+    env = None
+    if any(flag.startswith("-D__PLUMED_HAS_MPI") for flag in cppflags):
+        # the MPI wrapper of the base (without a launcher such as ccache), calling
+        # nvc++: these variables are read by the OpenMPI, MPICH and Intel MPI
+        # wrappers; a value already set in the environment takes precedence
+        launcher = Path(compiler[0]).name in ("ccache", "sccache")
+        compiler_ = compiler[1:] if launcher else compiler
+        env = dict(os.environ)
+        for variable in ("OMPI_CXX", "MPICH_CXX", "I_MPI_CXX"):
+            env.setdefault(variable, shlex.join(nvcxx))
+    target = ["-acc=" + acctarget]
+    macros = ["-D__PLUMED_HAS_OPENACC=1"]
+    # code that is only needed with GPUs (e.g. keeping the CUDA context of the MD code)
+    if "gpu" in acctarget.split(","):
+        macros.append("-DPLUMED_OPENACC_GPU")
+    version = subprocess.check_output([*nvcxx, "--version"], text=True, env=env)
+    release = re.search(r"nvc\+\+ ([0-9]+\.[0-9]+)", version)
+    if not release:
+        raise SystemExit(f"cannot read the NVHPC version from {nvcxx[0]}")
+    if "gpu" in acctarget.split(","):
+        # the CUDA version of the device code, when it is chosen with -gpu=...,cudaX.Y
+        cuda = re.search(r"-gpu=\S*cuda([0-9]+\.[0-9]+)", " ".join(nvcxxflags))
+        suffix = "_cuda" + cuda[1] if cuda else ""
+    else:
+        suffix = "_host"
+    openacc_toolchain.update(
+        compiler=compiler_,
+        env=env,
+        flags=[*nvcxxflags, *target],
+        macros=macros,
+        # -static-nvidia keeps the NVIDIA runtime private to the library (otherwise,
+        # with a kernel built with GCC and OpenMP, the acc_* calls resolve to libgomp).
+        # nodelete: the static runtime is finalized when the library is unloaded,
+        # which would invalidate the GPU memory of the MD code (PLUMED unloads the
+        # libraries when it is destroyed, MD codes destroy PLUMED before freeing
+        # their own GPU memory). -Bsymbolic: the module calls its own copies of the
+        # recompiled core sources (see recompile in module.yml), never the ones of
+        # the kernel, whose OpenACC directives were ignored by the C++ compiler.
+        link=[
+            *nvcxxflags,
+            *target,
+            "-static-nvidia",
+            *([] if soext == "dylib" else ["-Wl,-z,nodelete", "-Wl,-Bsymbolic"]),
+        ],
+        variant=os.environ.get(
+            "PLUMED_EXTENSION_VARIANT", "nvhpc" + release[1] + suffix
+        ),
+    )
+    return openacc_toolchain
+
+
+def nvcxx_compatible(flags):
+    """The C++ flags of the base without those that nvc++ must not get.
+
+    The kernel is compiled by the C++ compiler and uses its OpenMP runtime: the
+    module must not bring NVIDIA's (one OpenMP runtime per process). nvc++ does
+    not know the other flags."""
+    dropped = ("-fno-gnu-unique", "-Wno-unknown-pragmas", "-fconcepts")
+    return [
+        flag
+        for flag in flags
+        if flag not in dropped
+        and not flag.startswith(("-fopenmp", "-qopenmp", "-fiopenmp", "-mp="))
+        and flag not in ("-openmp", "-mp")
+    ]
+
+
+def check_recompiled_binding(library, objects):
+    """Fail if a recompiled core symbol can be resolved to another library at runtime."""
+    nm = shlex.split(os.environ.get("NM", "nm"))
+    defined = {
+        line.split()[-1]
+        for line in subprocess.check_output(
+            [*nm, "--defined-only", "--extern-only", *map(str, objects)], text=True
+        ).splitlines()
+        if len(line.split()) == 3
+    }
+    relocations = subprocess.check_output(
+        [os.environ.get("READELF", "readelf"), "-rW", str(library)], text=True
+    )
+    unbound = sorted(
+        {
+            fields[4].split("@")[0]
+            for fields in map(str.split, relocations.splitlines())
+            if len(fields) >= 5 and fields[4].split("@")[0] in defined
+        }
+    )
+    if unbound:
+        raise SystemExit(
+            f"{library.name}: recompiled core symbols resolved at runtime: "
+            + " ".join(unbound)
+        )
+
+
 for name in order:
     directory = work / name
     directory.mkdir(exist_ok=True)
@@ -306,6 +412,10 @@ for name in order:
     cuda_sources = (
         sorted((root / "src" / name).glob("*.cu")) if toolchain == "cuda" else []
     )
+    # core sources compiled again by nvc++ into the module (recompile in module.yml)
+    recompiled = [
+        root / "src" / source for source in catalog["modules"][name]["recompile"]
+    ]
     identity = directory / "module_identity.cpp"
     policy = catalog["modules"][name]["conda"] if conda_build else {}
     module_env = build_environment(
@@ -314,6 +424,8 @@ for name in order:
     module_cppflags = cppflags + shlex.split(module_env.get("CPPFLAGS", ""))
     if toolchain == "cuda":
         module_cppflags.append(cuda_settings()["macro"])
+    elif toolchain == "openacc":
+        module_cppflags += openacc_settings()["macros"]
     module_cxxflags = cxxflags + shlex.split(module_env.get("CXXFLAGS", ""))
     module_ldflags = flags("LDFLAGS") + shlex.split(module_env.get("LDFLAGS", ""))
     module_probes = probes
@@ -349,11 +461,26 @@ for name in order:
         )
     )
     objects = []
+    recompiled_objects = []
     tasks = []
-    for source in [*sources, *cuda_sources, identity]:
+    for source in [*sources, *cuda_sources, *recompiled, identity]:
         obj = directory / (source.stem + ".o")
+        if source in recompiled:
+            obj = directory / (source.parent.name + "-" + source.stem + ".o")
+            recompiled_objects.append(obj)
         objects.append(obj)
-        if source.suffix == ".cu":
+        env = None
+        if toolchain == "openacc":
+            # every source, including the module identity, is compiled by nvc++
+            settings = openacc_settings()
+            language = [
+                *settings["compiler"],
+                *module_cppflags,
+                *nvcxx_compatible(module_cxxflags),
+                *settings["flags"],
+            ]
+            env = settings["env"]
+        elif source.suffix == ".cu":
             settings = cuda_settings()
             language = [
                 *cuda_compiler,
@@ -383,6 +510,7 @@ for name in order:
                 ],
                 source,
                 obj,
+                env,
             )
         )
     with ThreadPoolExecutor(max_workers=int(os.environ.get("CPU_COUNT", "8"))) as pool:
@@ -398,10 +526,12 @@ for name in order:
             "-Wl,-rpath," + str(base / "lib"),
         ]
     else:
+        # -soname=name and -rpath=dir as single tokens: nvc++ passes the words of
+        # -Wl,a,b to the linker one by one, but would read "name" as an input file
         search = [
-            "-Wl,-soname," + library.name,
-            "-Wl,-rpath,$ORIGIN",
-            "-Wl,-rpath," + str(base / "lib"),
+            "-Wl,-soname=" + library.name,
+            "-Wl,-rpath=$ORIGIN",
+            "-Wl,-rpath=" + str(base / "lib"),
             "-Wl,-z,defs",
         ]
     # PyTorch keeps metatomic/tensor custom-class methods in a static registry.
@@ -430,9 +560,16 @@ for name in order:
             if symbols
         ],
     }
+    if toolchain == "openacc":
+        settings = openacc_settings()
+        module_linker = [*settings["compiler"], *linker[len(compiler) :]]
+        # the module must not link the OpenMP runtime of the kernel (see openacc_settings)
+        module_runtime = [flag for flag in runtime_flags if flag == "-pthread"]
+    else:
+        module_linker, module_runtime = linker, runtime_flags
     run(
         [
-            *linker,
+            *module_linker,
             *module_ldflags,
             *search,
             "-L" + str(base / "lib"),
@@ -441,7 +578,7 @@ for name in order:
             *objects,
             *dependencies_libs,
             base_kernel,
-            *runtime_flags,
+            *module_runtime,
             *[
                 flag
                 for flag in module_cxxflags
@@ -457,12 +594,17 @@ for name in order:
                     )
                 )
                 and flag not in runtime_flags
+                and toolchain != "openacc"
             ],
             *native_flags,
             *numeric_flags,
             *(cuda_settings()["link"] if toolchain == "cuda" else []),
-        ]
+            *(openacc_settings()["link"] if toolchain == "openacc" else []),
+        ],
+        openacc_settings()["env"] if toolchain == "openacc" else None,
     )
+    if recompiled_objects and soext != "dylib":
+        check_recompiled_binding(library, recompiled_objects)
     if soext == "dylib":
         kernel_id = (
             subprocess.check_output(["otool", "-D", str(base_kernel)], text=True)
@@ -479,7 +621,13 @@ for name in order:
             ]
         )
     registration = work / f"{name}.plumed"
-    variant = f"variant {cuda_settings()['variant']}\n" if toolchain == "cuda" else ""
+    variant = (
+        f"variant {cuda_settings()['variant']}\n"
+        if toolchain == "cuda"
+        else f"variant {openacc_settings()['variant']}\n"
+        if toolchain == "openacc"
+        else ""
+    )
     registration.write_text(
         f"module {name}\nbuild {build_id}\n{variant}library ../../{library.name}\n"
         + "requires "

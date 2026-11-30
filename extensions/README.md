@@ -271,6 +271,38 @@ stops with an error); `python extensions/tests/gpu_voronoi.py --prefix
 "$CONDA_PREFIX" --cuda-version 12.9 --gpu` compares the GPU with the CPU on a GPU,
 and also needs `plumed-ext-gpu-cuda-hip` (for `plumed cuda-devices`).
 
+### Modules compiled with nvc++ (`toolchain: openacc`)
+
+The modules with `toolchain: openacc` (always with `placement: extension`) are
+compiled and linked by nvc++ of the NVIDIA HPC SDK, against a base built by
+another C++ compiler (e.g. GCC): mixing objects of the two compilers in one library
+would mean two OpenMP runtimes. `NVCXX` is the compiler (default `nvc++`, not an
+MPI wrapper: with an MPI base the MPI wrapper of the base is used, calling
+`NVCXX`). `ACCTARGET` lists the OpenACC targets (default `gpu`; `host` runs the
+kernels serially on the CPU, without a GPU, as the CI does; `gpu,host` builds
+both in one library). `NVCXXFLAGS` is added to every compile and link (e.g.
+`-gpu=ccall,cuda13.0`). The compiler flags of the base are used without
+`-fno-gnu-unique`, `-Wno-unknown-pragmas`, `-fconcepts` and the OpenMP flags.
+The library is linked with `-acc -static-nvidia` (the NVIDIA runtime stays
+private to the library), `-z nodelete` and `-Bsymbolic`. The registration declares
+the variant `nvhpc<version>_cuda<version>` (the CUDA version when it is chosen
+with `-gpu=...,cudaX.Y`, otherwise `nvhpc<version>`; `nvhpc<version>_host`
+without the gpu target), and the library exports the feature `openacc`.
+Building these modules needs Python 3 and PyYAML, as every extension.
+
+```sh
+ACCTARGET=gpu ./configure --with-extension-base=/path/to/base \
+  --enable-extension-modules=gpu_openacc --prefix=/path/to/extensions
+make
+make install
+```
+
+The core sources listed in `recompile` in the `module.yml` (e.g. `tools/Pbc.cpp`)
+are compiled again by nvc++ into the module library, which needs the device code
+of the functions they define. The kernel keeps its own copies; `-Bsymbolic` makes
+the module always call its own ones, and the build stops if the library has a
+dynamic relocation against one of them.
+
 ### OpenACC parallel task manager plugin
 
 `plumed-ext-openacc-ptm` is built against the exact main kernel with an external
