@@ -58,6 +58,18 @@ public:
   virtual void backward(const double* sensitivity, double* derivatives, double* virial) = 0;
 };
 
+/// Optional capability of an assignment backend. The two selections are stored
+/// consecutively; firstSize == selection.size() requests unique within-group pairs.
+class ReactiveVoronoiDistanceBackend {
+public:
+  struct Row {
+    double sensitivity, gradient[3], value, virial[9];
+  };
+  virtual ~ReactiveVoronoiDistanceBackend() = default;
+  virtual void distanceRows(const std::vector<unsigned>& selection, unsigned firstSize,
+                            const std::vector<double>& defects, std::vector<Row>& rows) = 0;
+};
+
 using ReactiveVoronoiBackendFactory = std::unique_ptr<ReactiveVoronoiBackend>(*)(int centers,
                                       int assigned, int device);
 using ReactiveVoronoiBackendRegister = RegisterBase<ReactiveVoronoiBackendFactory>;

@@ -52,7 +52,8 @@ sums are done in a fixed order (no atomic additions of floating-point numbers), 
 The assignment is started on the GPU in advance, so that it can overlap with the work of other actions (see PLUMED\_LAUNCH
 in [the page on actions](actions.md)), and its derivatives are computed when the action is reached.
 
-OPES, the scalar reductions, the direct distance and position terms and their virial contributions are computed on the
-CPU: VORONOI_DISTANCE therefore includes a reduction over the pairs of centers on the CPU. PLUMED receives the positions
+For large VORONOI_DISTANCE groups, one warp per selected center evaluates its pair contributions to the value, defect
+sensitivities, coordinate derivatives and virial. Small groups use the host pair loop. OPES, coordination reductions
+and direct position terms run on the CPU. PLUMED receives the positions
 and returns the forces through host memory, so each step pays for a round trip of the data: for small selections the CPU
 backend can be faster. Choose the backend with matched numerical checks and timings of the actual workload.

@@ -1654,8 +1654,8 @@ BACKEND=CUDA explicitly requests CUDA. BACKEND=AUTO selects CUDA if the
 backend is available and supports the calculation, and otherwise uses CPU. The log shows the
 selected backend. CUDA supports a single MPI rank with axis-aligned
 orthorhombic PBC or NOPBC. CUDA NLIST reuses the CPU-built candidate list and
-applies the same cutoff at each evaluation. OPES, scalar reductions and direct
-distance/position terms execute on CPU. The CUDA sums are done in a fixed order,
+applies the same cutoff at each evaluation. Large VORONOI_DISTANCE pair sums and their direct derivatives use the GPU.
+Small pair sums, other scalar reductions and OPES run on the CPU. The CUDA sums are done in a fixed order,
 so the results are the same at every run, but they can differ from the CPU ones
 in the last digits. With CUDA or AUTO the assignment on the
 GPU is started in advance, so that it can overlap with the work of other actions
@@ -2105,7 +2105,10 @@ If the full input uses OPES, enable the optional module as described on the
 //+ENDPLUMEDOC
 
 class VoronoiDistance : public SoftVoronoiBase {
-  std::vector<std::pair<unsigned,unsigned> > reductionPairs_;
+  std::uint64_t pairCount_=0;
+  std::vector<unsigned> selection_;
+  unsigned firstSize_=0;
+  std::vector<ReactiveVoronoiDistanceBackend::Row> rows_;
 
 public:
   explicit VoronoiDistance(const ActionOptions&);
@@ -2131,39 +2134,26 @@ VoronoiDistance::VoronoiDistance(const ActionOptions& ao):
   std::vector<AtomNumber> group2Atoms;
   parseAtomList("GROUP1",group1Atoms);
   parseAtomList("GROUP2",group2Atoms);
-  const std::vector<unsigned> group1=
-    mapSelection(group1Atoms,"GROUP1",false);
-
+  selection_=mapSelection(group1Atoms,"GROUP1",false);
+  firstSize_=selection_.size();
   if(group2Atoms.empty()) {
-    if(group1.size()<2) {
+    if(firstSize_<2) {
       error("GROUP1 must contain at least two atoms when GROUP2 is omitted");
     }
-    for(unsigned i=0; i<group1.size(); ++i) {
-      for(unsigned j=i+1; j<group1.size(); ++j) {
-        reductionPairs_.push_back(
-          std::make_pair(group1[i],group1[j]));
-      }
-    }
+    pairCount_=static_cast<std::uint64_t>(firstSize_)*(firstSize_-1)/2;
   } else {
-    const std::vector<unsigned> group2=
-      mapSelection(group2Atoms,"GROUP2",false);
-    std::set<unsigned> group1Ids(group1.begin(),group1.end());
-    for(unsigned j=0; j<group2.size(); ++j) {
-      if(group1Ids.count(group2[j])>0) {
+    const auto group2=mapSelection(group2Atoms,"GROUP2",false);
+    std::set<unsigned> group1Ids(selection_.begin(),selection_.end());
+    for(unsigned center : group2) {
+      if(group1Ids.count(center)>0) {
         error("GROUP1 and GROUP2 must be disjoint");
       }
     }
-    for(unsigned i=0; i<group1.size(); ++i) {
-      for(unsigned j=0; j<group2.size(); ++j) {
-        reductionPairs_.push_back(
-          std::make_pair(group1[i],group2[j]));
-      }
-    }
+    selection_.insert(selection_.end(),group2.begin(),group2.end());
+    pairCount_=static_cast<std::uint64_t>(firstSize_)*group2.size();
   }
-
   finishSetup("VORONOI_DISTANCE");
-  log.printf("  reducing %u explicit center pairs\n",
-             static_cast<unsigned>(reductionPairs_.size()));
+  log.printf("  reducing %llu explicit center pairs\n",static_cast<unsigned long long>(pairCount_));
 }
 
 void VoronoiDistance::calculate() {
@@ -2174,30 +2164,55 @@ void VoronoiDistance::calculate() {
   Tensor virial;
   double value=0.0;
 
-  // The reducer is small for the intended explicit groups.  Evaluate its
-  // scalar and q derivatives redundantly; only rank zero owns direct forces.
-  const bool directOwner=ownsDirectDerivatives();
-  for(unsigned p=0; p<reductionPairs_.size(); ++p) {
-    const unsigned i=reductionPairs_[p].first;
-    const unsigned k=reductionPairs_[p].second;
-    const Vector distance=pbc_ ?
-                          pbcDistance(getPosition(i),getPosition(k)) :
-                          delta(getPosition(i),getPosition(k));
-    const double length=distance.modulo();
-    if(!std::isfinite(length) ||
-        length<=std::numeric_limits<double>::epsilon()) {
-      error("a GROUP1-GROUP2 center distance is zero or non-finite");
+  auto* reducer=dynamic_cast<ReactiveVoronoiDistanceBackend*>(assignment.cuda.get());
+  // Amortize the GPU launch and the partial results returned for each center.
+  // A highly asymmetric cross group has little pair work per returned row.
+  const auto minGpuPairs=1024ULL+4ULL*selection_.size();
+  if(reducer && pairCount_>=minGpuPairs) {
+    try {
+      reducer->distanceRows(selection_,firstSize_,defect,rows_);
+    } catch(const std::exception& failure) {
+      error(std::string(failure.what())+" step="+std::to_string(getStep()));
     }
+    for(unsigned row=0; row<selection_.size(); ++row) {
+      const auto& partial=rows_[row];
+      const unsigned center=selection_[row];
+      value+=partial.value;
+      derivativeByDefect[center]=partial.sensitivity;
+      for(unsigned i=0; i<3; ++i) {
+        derivatives[center][i]=partial.gradient[i];
+        for(unsigned j=0; j<3; ++j) {
+          virial(i,j)+=partial.virial[3*i+j];
+        }
+      }
+    }
+  } else {
+    const bool directOwner=ownsDirectDerivatives();
+    const bool within=(firstSize_==selection_.size());
+    for(unsigned row=0; row<firstSize_; ++row) {
+      const unsigned i=selection_[row];
+      for(unsigned col=within ? row+1 : firstSize_; col<selection_.size(); ++col) {
+        const unsigned k=selection_[col];
+        const Vector distance=pbc_ ?
+                              pbcDistance(getPosition(i),getPosition(k)) :
+                              delta(getPosition(i),getPosition(k));
+        const double length=distance.modulo();
+        if(!std::isfinite(length) ||
+            length<=std::numeric_limits<double>::epsilon()) {
+          error("a GROUP1-GROUP2 center distance is zero or non-finite");
+        }
 
-    value-=length*defect[i]*defect[k];
-    derivativeByDefect[i]-=length*defect[k];
-    derivativeByDefect[k]-=length*defect[i];
-    if(directOwner) {
-      const Vector pairDerivative=
-        (-defect[i]*defect[k]/length)*distance;
-      derivatives[i]-=pairDerivative;
-      derivatives[k]+=pairDerivative;
-      virial-=Tensor(pairDerivative,distance);
+        value-=length*defect[i]*defect[k];
+        derivativeByDefect[i]-=length*defect[k];
+        derivativeByDefect[k]-=length*defect[i];
+        if(directOwner) {
+          const Vector pairDerivative=
+            (-defect[i]*defect[k]/length)*distance;
+          derivatives[i]-=pairDerivative;
+          derivatives[k]+=pairDerivative;
+          virial-=Tensor(pairDerivative,distance);
+        }
+      }
     }
   }
 

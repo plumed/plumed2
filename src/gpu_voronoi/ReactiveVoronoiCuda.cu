@@ -34,6 +34,7 @@
 #include "gpu_cuda_hip/cudaHelpers.cuh"
 #include <algorithm>
 #include <climits>
+#include <cfloat>
 #include <cmath>
 #include <stdexcept>
 #include <vector>
@@ -323,7 +324,72 @@ __global__ void backwardCenterKernel(Data data) {
   }
 }
 
-class ReactiveVoronoiCuda final : public colvar::ReactiveVoronoiBackend {
+using DistanceRow = colvar::ReactiveVoronoiDistanceBackend::Row;
+
+// Each warp owns one center. Visit each pair from both endpoints to gather
+// derivatives without floating-point atomics. Only its first endpoint tallies
+// the value and virial. Keep the input orientation even at a half-box tie.
+__global__ void distanceRowsKernel(Data data, const unsigned* selection, int firstSize,
+                                   int count, const double* defects, DistanceRow* rows) {
+  const int row=blockIdx.x;
+  const unsigned center=selection[row];
+  const bool within=(firstSize==count);
+  const int begin=within || row>=firstSize ? 0 : firstSize;
+  const int end=within || row<firstSize ? count : firstSize;
+  DistanceRow sum{};
+  for(int other=begin+threadIdx.x; other<end; other+=blockDim.x) {
+    if(other==row) {
+      continue;
+    }
+    const bool first=row<other;
+    const unsigned partner=selection[other];
+    const unsigned i=first ? center : partner;
+    const unsigned k=first ? partner : center;
+    double displacement[3], squared=0;
+    for(int axis=0; axis<3; ++axis) {
+      double dx=data.positions[3*k+axis]-data.positions[3*i+axis];
+      if(data.pbc) {
+        dx=Tools::pbc(__dmul_rn(dx,data.inverseBox[axis]))*data.box[axis];
+      }
+      displacement[axis]=dx;
+      squared+=dx*dx;
+    }
+    const double length=sqrt(squared);
+    if(!isfinite(length) || length<=DBL_EPSILON) {
+      atomicMin(data.invalid,0ULL);
+      continue;
+    }
+    sum.sensitivity-=length*defects[partner];
+    const double factor=-defects[i]*defects[k]/length;
+    for(int a=0; a<3; ++a) {
+      const double gradient=factor*displacement[a];
+      sum.gradient[a]+=first ? -gradient : gradient;
+      if(first) {
+        for(int b=0; b<3; ++b) {
+          sum.virial[3*a+b]-=gradient*displacement[b];
+        }
+      }
+    }
+    if(first) {
+      sum.value-=length*defects[i]*defects[k];
+    }
+  }
+  // The single-warp specialization needs no shared scratch memory.
+  sum.value=reduce<neighborThreads>(sum.value,false,nullptr);
+  sum.sensitivity=reduce<neighborThreads>(sum.sensitivity,false,nullptr);
+  for(double& x : sum.gradient) {
+    x=reduce<neighborThreads>(x,false,nullptr);
+  }
+  for(double& x : sum.virial) {
+    x=reduce<neighborThreads>(x,false,nullptr);
+  }
+  if(threadIdx.x==0) {
+    rows[row]=sum;
+  }
+}
+
+class ReactiveVoronoiCuda final : public colvar::ReactiveVoronoiBackend,
+  public colvar::ReactiveVoronoiDistanceBackend {
   /// Declared first, so that it is destroyed last: the destructor enters it, so
   /// that the buffers are freed on their GPU, and the GPU of the caller is given
   /// back only after that
@@ -338,6 +404,8 @@ class ReactiveVoronoiCuda final : public colvar::ReactiveVoronoiBackend {
   deviceBuffer<double> normalization_;
   deviceBuffer<double> sensitivity_;
   deviceBuffer<double> mean_;
+  deviceBuffer<unsigned> distanceSelection_;
+  deviceBuffer<DistanceRow> distanceRows_;
   deviceBuffer<double> derivatives_;
   deviceBuffer<double> virialPartials_;
   deviceBuffer<double> virial_;
@@ -526,6 +594,30 @@ public:
                            };
     throw colvar::ReactiveVoronoiBackend::InvalidPair(pair/numAssigned_,pair%numAssigned_,
         reasons[invalid%failureKinds]);
+  }
+
+  void distanceRows(const std::vector<unsigned>& selection, unsigned firstSize,
+                    const std::vector<double>& defects, std::vector<DistanceRow>& rows) override {
+    CUDAHELPERS::deviceGuard guard(device_);
+    distanceSelection_.resize(selection.size());
+    distanceRows_.resize(selection.size());
+    rows.resize(selection.size());
+    cudaCheck(cudaMemcpyAsync(distanceSelection_.data(),selection.data(),selection.size()*sizeof(unsigned),
+                              cudaMemcpyHostToDevice,stream_),"copy distance groups");
+    // The backward pass uploads its own sensitivity before it reads this buffer.
+    cudaCheck(cudaMemcpyAsync(sensitivity_.data(),defects.data(),defects.size()*sizeof(double),
+                              cudaMemcpyHostToDevice,stream_),"copy defects");
+    distanceRowsKernel<<<selection.size(),neighborThreads,0,stream_>>>(
+      data_,distanceSelection_.data(),firstSize,selection.size(),sensitivity_.data(),distanceRows_.data());
+    cudaCheck(cudaGetLastError(),"distance rows kernel");
+    cudaCheck(cudaMemcpyAsync(rows.data(),distanceRows_.data(),rows.size()*sizeof(DistanceRow),
+                              cudaMemcpyDeviceToHost,stream_),"copy distance rows");
+    cudaCheck(cudaMemcpyAsync(hostInvalid_.data(),invalid_.data(),sizeof(unsigned long long),
+                              cudaMemcpyDeviceToHost,stream_),"copy distance status");
+    cudaCheck(cudaStreamSynchronize(stream_),"cudaStreamSynchronize");
+    if(hostInvalid_[0]!=noFailure) {
+      throw std::runtime_error("a GROUP1-GROUP2 center distance is zero or non-finite");
+    }
   }
 
   void backward(const double* sensitivity, double* derivatives, double* virial) override {
