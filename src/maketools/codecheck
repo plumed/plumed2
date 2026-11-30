@@ -150,18 +150,24 @@ fi
     # list for plumedcheck. Included headers remain visible to cppcheck.
     cppfiles=$(grep -E -v '/(lapack|blas|lepton|asmjit|xdrfile|small_vector|thread_mpi)/' <<< "$files" || true)
     srcfiles=$(grep -E -v -s '/plugins/' <<< "$cppfiles" || true)
-    # The CUDA sources of the modules with toolchain cuda are not compiled by the usual builds
-    # (e.g. --enable-modules=all), so their module may have no links to the headers of the
-    # other modules: they are checked on their own, finding those headers in src.
-    cudafiles=$(grep -E '\.cuh?$' <<< "$srcfiles" || true)
-    srcfiles=$(grep -E -v '\.cuh?$' <<< "$srcfiles" || true)
+    # The CUDA sources of the modules with toolchain cuda, and the sources of the modules with
+    # toolchain openacc, are not compiled by the usual builds (e.g. --enable-modules=all), so their
+    # module may have no links to the headers of the other modules: they are checked on their own,
+    # finding those headers in src.
+    openacc=$(for declaration in "${basedir}"/src/*/module.yml; do
+      if [[ $("${basedir}/src/maketools/module-header" toolchain "$declaration") == openacc ]]; then
+        printf '|/%s/' "$(basename "$(dirname "$declaration")")"
+      fi
+    done)
+    otherfiles=$(grep -E "\.cuh?\$${openacc}" <<< "$srcfiles" || true)
+    srcfiles=$(grep -E -v "\.cuh?\$${openacc}" <<< "$srcfiles" || true)
     if [[ -n $srcfiles ]];then
      # shellcheck disable=SC2086
       docheck "${builddir_src[@]}" $srcfiles
     fi
-    if [[ -n $cudafiles ]];then
+    if [[ -n $otherfiles ]];then
      # shellcheck disable=SC2086
-      docheck "${builddir_src[@]}" -I "${basedir}/src" $cudafiles
+      docheck "${builddir_src[@]}" -I "${basedir}/src" $otherfiles
     fi
     pluginfiles=$(grep -E '/plugins/' <<< "$cppfiles" || true)
     if [[ -n $pluginfiles ]];then
