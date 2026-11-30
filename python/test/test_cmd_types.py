@@ -134,7 +134,7 @@ class TestBufferSafety(unittest.TestCase):
             p.cmd("setForces", forces)
             p.cmd("setVirial", virial)
             p.cmd("calc")
-            self.assertTrue(np.all(output > 0))
+            np.testing.assert_allclose(output, [2.0, 3.0])
 
 
 class TestExceptions(unittest.TestCase):
@@ -142,7 +142,9 @@ class TestExceptions(unittest.TestCase):
         with plumed.Plumed() as p:
             for mode in (0, 1):
                 p.cmd("setNestedExceptions", mode)
-                with self.assertRaisesRegex(RuntimeError, "test_nested_empty") as raised:
+                with self.assertRaisesRegex(
+                    RuntimeError, "test_nested_empty"
+                ) as raised:
                     p.cmd("throw", "test_nested_empty")
                 self.assertIsNone(raised.exception.__cause__)
 

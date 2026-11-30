@@ -1,0 +1,41 @@
+#include "plumed/wrapper/Plumed.h"
+#include <cstring>
+#include <cstdlib>
+
+static int allocations=0;
+static int calls=0;
+extern "C" plumed plumed_create_reference(plumed p) {
+  return p;
+}
+extern "C" void plumed_finalize(plumed) {}
+extern "C" void* plumed_malloc(std::size_t size) {
+  ++allocations;
+  return std::malloc(size);
+}
+extern "C" void plumed_free(void* ptr) {
+  std::free(ptr);
+}
+extern "C" void plumed_cmd_safe_nothrow(plumed,const char* key,plumed_safeptr safe,plumed_nothrow_handler) {
+  if(safe.opt || safe.nelem!=1 || ((safe.flags>>25)&7)!=1) {
+    std::abort();
+  }
+  // Typed reads also exercise alignment under UBSan, including older kernels.
+  if(std::strcmp(key,"int")==0) {
+    if(*static_cast<const int*>(safe.ptr)!=17) {
+      std::abort();
+    }
+  } else if(*static_cast<const long double*>(safe.ptr)!=1.25L) {
+    std::abort();
+  }
+  ++calls;
+}
+int main() {
+  plumed handle;
+  handle.p=0;
+  PLMD::Plumed p(handle);
+  for(int i=0; i<10000; ++i) {
+    p.cmd("int",17);
+    p.cmd("long double",1.25L);
+  }
+  return allocations || calls!=20000;
+}

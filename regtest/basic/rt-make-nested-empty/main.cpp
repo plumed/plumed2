@@ -24,10 +24,12 @@ int main() {
     if(!caught) {
       throw std::runtime_error("null nested exception was not translated");
     }
-    for(const char* message : {"test_nested_empty","test_nested1","test_nested2","test_nested3"}) {
-      plumed_safeptr safe={message,0,nullptr,0,nullptr};
+    for(const char* message : {
+          "test_nested_empty","test_nested1","test_nested2","test_nested3"
+        }) {
+      plumed_safeptr safe= {message,0,nullptr,0,nullptr};
       int count=0;
-      plumed_nothrow_handler handler={&count,rejectNested};
+      plumed_nothrow_handler handler= {&count,rejectNested};
       plumed_cmd_safe_nothrow(p,"throw",safe,handler);
       if(count!=1) {
         throw std::runtime_error("handler without nested storage was not respected");

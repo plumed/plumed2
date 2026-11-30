@@ -47,7 +47,7 @@ static void check_function_conversion(void) {
 }
 int main(void) {
   const char* path=getenv("PLUMED_KERNEL");
-  const char* policies[3]={NULL,"yes","no"};
+  const char* policies[3]= {NULL,"yes","no"};
   int i;
   FILE* output;
   require(path!=NULL);
