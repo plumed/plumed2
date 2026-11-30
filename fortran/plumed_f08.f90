@@ -284,6 +284,7 @@ module plumed_f08_module
   ! this type holds the information associated to a thrown exception
   type :: plumed_error
     integer                         :: code=0
+    ! Unallocated if allocating the error message failed (code 11400).
     character(len = :), allocatable :: what
     ! nested error, if present
     type(plumed_error), allocatable :: nested
@@ -444,21 +445,24 @@ module plumed_f08_module
        type(c_ptr),        pointer :: opt(:)
        character(len=1, kind=C_CHAR), pointer :: opt_key
        type(c_ptr),        pointer :: error_nested
-       integer :: i,j
+       integer :: i,j,allocation_status
        call c_f_pointer(error_ptr,error)
        error%code=code
-       if (.not. C_associated(what_ptr)) then
-         error%what=""
-       else
+       i=1
+       if (C_associated(what_ptr)) then
          call C_F_pointer(what_ptr, p_chars, [huge(0)])
          do i = 1, huge(0)
            if (p_chars(i) == C_NULL_CHAR) exit
          enddo
-         allocate(character(i-1) :: error%what)
-         do j = 1,i-1
-           error%what(j:j)=p_chars(j)
-         enddo
        endif
+       allocate(character(i-1) :: error%what, stat=allocation_status)
+       if (allocation_status /= 0) then
+         error%code=11400 ! std::bad_alloc, without allocating another message
+         return
+       endif
+       do j = 1,i-1
+         error%what(j:j)=p_chars(j)
+       enddo
        if (C_associated(opt_ptr)) then
          call C_F_pointer(opt_ptr,opt, [huge(0)])
          do i = 1, huge(0),2
@@ -467,8 +471,10 @@ module plumed_f08_module
              call C_F_pointer(opt(i),opt_key)
              if (opt_key == "n") then
                call C_F_pointer(opt(i+1),error_nested)
-               allocate(error%nested)
-               error_nested=c_loc(error%nested)
+               error_nested=c_null_ptr
+               allocate(error%nested, stat=allocation_status)
+               if (allocation_status == 0) error_nested=c_loc(error%nested)
+               ! On failure keep the outer error and stop nested translation.
                exit ! make sure only the first "n" pointer is used
              endif
            endif
@@ -2645,13 +2651,22 @@ module plumed_f08_module
        class(plumed_error),target,intent(out) :: this
        class(plumed_error),target,intent(in)  :: that
        type(plumed_error), pointer :: that_ptr, this_ptr
+       integer :: allocation_status
        that_ptr => that
        this_ptr => this
        do
          this_ptr%code = that_ptr%code
-         this_ptr%what = that_ptr%what
+         if(allocated(that_ptr%what)) then
+           allocate(character(len(that_ptr%what)) :: this_ptr%what, stat=allocation_status)
+           if(allocation_status /= 0) then
+             this_ptr%code=11400
+             exit
+           endif
+           this_ptr%what(:) = that_ptr%what
+         endif
          if(.not. allocated(that_ptr%nested)) exit
-         allocate(this_ptr%nested)
+         allocate(this_ptr%nested, stat=allocation_status)
+         if(allocation_status /= 0) exit
          this_ptr => this_ptr%nested
          that_ptr => that_ptr%nested
        end do
