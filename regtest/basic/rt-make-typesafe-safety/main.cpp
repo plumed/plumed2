@@ -24,7 +24,39 @@ template<class T> static void scalar(T value) {
   require(legacy.get<T>()==value);
 }
 
+template<class Destination, class Source> static void conversion(Source source) {
+  PLMD::TypesafePtr p(source);
+  bool accepted=true;
+  try {
+    p.get<Destination>();
+  } catch(const PLMD::ExceptionTypeError&) {
+    accepted=false;
+  }
+  require(accepted==std::is_convertible<Source,Destination>::value);
+}
+
+template<class Source> static void pointerMatrix(Source source) {
+  conversion<int*>(source);
+  conversion<const int*>(source);
+  conversion<int**>(source);
+  conversion<int*const*>(source);
+  conversion<const int**>(source);
+  conversion<const int*const*>(source);
+}
+
 int main() {
+  int value=17;
+  int* pointer=&value;
+  const int* constPointer=&value;
+  int*const fixedPointer=&value;
+  const int*const fixedConstPointer=&value;
+  pointerMatrix(value);
+  pointerMatrix(&value);
+  pointerMatrix(static_cast<const int*>(&value));
+  pointerMatrix(&pointer);
+  pointerMatrix(&fixedPointer);
+  pointerMatrix(&constPointer);
+  pointerMatrix(&fixedConstPointer);
   scalar<int>(17);
   scalar<double>(1.25);
   scalar<long double>(1.25L);

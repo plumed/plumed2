@@ -397,6 +397,9 @@ private:
             }
           }
         } else {
+          if(cons<4) {
+            throw ExceptionTypeError() << "This command expects a pointer-to-pointer. It received a value or pointer instead"<<extra_msg();
+          }
           if(!std::is_const<T_noptr>::value) {
             if(cons!=4 && cons!=5) {
               throw ExceptionTypeError() << "This command expects T*const* pointer, and can only receive T**  or T*const* pointers"<<extra_msg();
