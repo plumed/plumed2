@@ -232,6 +232,11 @@ int main() {
   }
 
   double raw=0;
+  std::size_t unknown_shape[]= {0};
+  p.cmd("explicit-unknown-shape",&raw,unknown_shape);
+  if(captured.ptr!=&raw || !shape_is(0)) {
+    return 32;
+  }
   p.cmd("raw",&raw);
 #if __PLUMED_WRAPPER_CXX_DETECT_SHAPES_STRICT
   if(!shape_is(1)) {

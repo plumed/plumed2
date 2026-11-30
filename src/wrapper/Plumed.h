@@ -3505,7 +3505,8 @@ private:
   template<typename Key,typename T, typename std::enable_if<wrapper::is_custom_array<typename std::remove_reference<T>::type>::value, int>::type = 0>
   void cmd_helper(Key && key,T&& val) {
     std::size_t shape[] { wrapper::custom_array_size<T>(), 0 };
-    cmd_helper_with_shape(std::forward<Key>(key),wrapper::custom_array_cast(std::addressof(val)),shape, std::is_rvalue_reference<T&&>::value);
+    auto ptr=wrapper::custom_array_cast(std::addressof(val));
+    cmd_helper_with_shape(std::forward<Key>(key),shape[0] ? ptr : decltype(ptr)(),shape, std::is_rvalue_reference<T&&>::value);
   }
 
 /// cmd_helper with size/data val (typically, std::vector, std::string, small_vector, etc)
@@ -3513,7 +3514,9 @@ private:
   template<typename Key,typename T, typename std::enable_if<!wrapper::is_custom_array<typename std::remove_reference<T>::type>::value && wrapper::has_size_and_data<T>::value, int>::type = 0>
   void cmd_helper(Key && key,T&& val) {
     std::size_t shape[] { wrapper::size(val), 0 };
-    cmd_helper_with_shape(std::forward<Key>(key),val.data(),shape, std::is_rvalue_reference<T&&>::value);
+    // Zero cannot distinguish empty storage from an unknown capacity in the ABI.
+    auto ptr=val.data();
+    cmd_helper_with_shape(std::forward<Key>(key),shape[0] ? ptr : decltype(ptr)(),shape, std::is_rvalue_reference<T&&>::value);
   }
 
 /// cmd_helper with raw pointer val
@@ -3559,6 +3562,9 @@ private:
   template<typename Key,typename T, typename std::enable_if<wrapper::is_custom_array<T>::value, int>::type = 0>
   void cmd_helper_with_shape(Key && key,T* val, __PLUMED_WRAPPER_STD size_t* shape,bool nocopy=false) {
     auto newptr=wrapper::custom_array_cast(val);
+    if(wrapper::custom_array_size<T>()==0) {
+      newptr=nullptr;
+    }
     auto newshape=append_size(shape,wrapper::custom_array_size<T>());
     cmd_helper_with_shape(std::forward<Key>(key),newptr,newshape.data(),nocopy);
   }
@@ -3569,9 +3575,8 @@ private:
   void cmd_helper_with_shape(Key && key,T* val, __PLUMED_WRAPPER_STD size_t* shape,bool nocopy=false) {
     static_assert(!wrapper::has_size_and_data<T>::value,
                   "cmd cannot flatten nested dynamic containers");
-    // Zero terminates shape metadata and cannot encode an empty extent.
-    // Never expose nonnull empty storage as a buffer with unknown capacity.
-    SafePtr s(shape[0] ? val : static_cast<T*>(nullptr),0,shape);
+    // Explicit shape metadata may be unknown; inferred empties were nulled above.
+    SafePtr s(val,0,shape);
     if(nocopy) {
       s.safeptr.flags |= 0x10000000;
     }
