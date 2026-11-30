@@ -236,6 +236,9 @@ cdef class Plumed:
             self.cmd_float(ckey, val)
             return
          if HAS_NUMPY and isinstance(val, np.ndarray) :
+            # No copies: commands can write through or retain this pointer.
+            if not val.flags.c_contiguous:
+               raise ValueError("ndarrays must be C-contiguous")
             # See https://numpy.org/doc/stable/user/basics.types.html
             if( val.dtype==np.double):
                self.cmd_ndarray_double(ckey, val)
