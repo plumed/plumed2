@@ -21,16 +21,18 @@
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #ifndef __PLUMED_symfunc_NeighborSums_h
 #define __PLUMED_symfunc_NeighborSums_h
-/*
+/** \file
 Sums over the neighbours of each atom, computed in one pass without building the contact matrix.
 
-For each atom i of the rows (GROUP, or GROUPA) these actions compute vectors
-S_k(i) = sum_j f_k(d_ij), where d_ij is the minimum image of r_j-r_i, j runs over
-the columns (GROUP, or GROUPB), and f_k is a function of the pair:
+For each atom \f$i\f$ of the rows (GROUP, or GROUPA) these actions compute the vectors
+\f$S_k(i) = \sum_j f_k(\mathbf{d}_{ij})\f$, where \f$\mathbf{d}_{ij}\f$ is the minimum image of
+\f$\mathbf{r}_j-\mathbf{r}_i\f$, \f$j\f$ runs over the columns (GROUP, or GROUPB), and \f$f_k\f$ is a
+function of the pair:
 
-- ContactPairs (COORDINATIONNUMBER_SUMS, Qn_DENOM_SUMS): f = w(|d|), the switching function.
-  S is the coordination number, as MATRIX_VECTOR_PRODUCT of CONTACT_MATRIX with a vector of ones.
-- SphericalHarmonicPairs (Qn_SUMS): the components rm-[m] and im-[m] are w Re/Im Y_lm(d) as computed
+- ContactPairs (COORDINATIONNUMBER_SUMS, Qn_DENOM_SUMS): \f$f = w(|\mathbf{d}|)\f$, the switching function.
+  \f$S\f$ is the coordination number, as MATRIX_VECTOR_PRODUCT of CONTACT_MATRIX with a vector of ones.
+- SphericalHarmonicPairs (Qn_SUMS): the components rm-[m] and im-[m] are
+  \f$w\,\mathrm{Re}\,Y_{lm}(\mathbf{d})\f$ and \f$w\,\mathrm{Im}\,Y_{lm}(\mathbf{d})\f$, as computed
   by SPHERICAL_HARMONIC: as MATRIX_VECTOR_PRODUCT of the SPHERICAL_HARMONIC of a CONTACT_MATRIX
   with COMPONENTS with a vector of ones.
 
@@ -42,15 +44,18 @@ The neighbours are found with the link cells (LinkCellsView, forEachNeighbor): t
 of the neighbours comes from the cells, without Pbc. When the box is too small for that
 (LinkCells::cellsFixImages is false), or without D_MAX, all the pairs are computed with Pbc::distance.
 
-Forces: for the force G_k(i) on S_k(i), the pair (i,j) contributes g = sum_k G_k(i) df_k/dd
-to the force on j, -g to the force on i and -d (x) g to the derivative with respect to the box.
-With GROUP (the rows are the columns) the force on atom i is instead gathered from its own
-neighbours: f_k(-d) = p f_k(d), with parity p = 1 for w and (-1)^l for w Y_lm, so the terms of
-the rows of i and of its neighbour j are -sum_k [G_k(i) + p G_k(j)] df_k(d_ij)/dd. Every thread
+Forces: for the force \f$G_k(i)\f$ on \f$S_k(i)\f$, the pair \f$(i,j)\f$ contributes
+\f$\mathbf{g} = \sum_k G_k(i)\,\partial f_k/\partial\mathbf{d}\f$ to the force on \f$j\f$,
+\f$-\mathbf{g}\f$ to the force on \f$i\f$ and \f$-\mathbf{d}\otimes\mathbf{g}\f$ to the derivative
+with respect to the box.
+With GROUP (the rows are the columns) the force on atom \f$i\f$ is instead gathered from its own
+neighbours: \f$f_k(-\mathbf{d}) = p\,f_k(\mathbf{d})\f$, with parity \f$p=1\f$ for \f$w\f$ and
+\f$p=(-1)^l\f$ for \f$w\,Y_{lm}\f$, so the terms of the rows of \f$i\f$ and of its neighbour \f$j\f$ are
+\f$-\sum_k [G_k(i) + p\,G_k(j)]\,\partial f_k(\mathbf{d}_{ij})/\partial\mathbf{d}\f$. Every thread
 (or GPU thread) writes only the force on its own atom: no atomics and no buffers, and the result
 does not depend on the number of threads. Each directed pair is then counted from both ends, so
-its contribution to the virial is half of -d (x) g. The sums over k are contracted pair by pair
-(PF::contract), without storing the derivatives of all the components.
+its contribution to the virial is half of \f$-\mathbf{d}\otimes\mathbf{g}\f$. The sums over \f$k\f$ are
+contracted pair by pair (PF::contract), without storing the derivatives of all the components.
 
 With few rows (without GROUP) the cells are not built: sorting all the columns into cells costs
 more than one distance per column. The columns are then split in blocks (parts of the search,
@@ -76,11 +81,11 @@ results of each row are summed in order, so they do not depend on the number of 
 namespace PLMD {
 namespace symfunc {
 
-/// The pairs of COORDINATIONNUMBER_SUMS (and Qn_DENOM_SUMS): f = w
+/// The pairs of COORDINATIONNUMBER_SUMS (and Qn_DENOM_SUMS): \f$f = w\f$
 struct ContactPairs {
   SwitchingFunctionAccelerable switchingFunction;
   unsigned ncomponents=1;
-  /// f(-d) = parity f(d)
+  /// \f$f(-\mathbf{d}) = p\,f(\mathbf{d})\f$, with \f$p\f$ = parity
   double parity=1.0;
   /// the coordination number as one more sum: not available (it is the sum)
   bool addDenominator() {
@@ -94,7 +99,7 @@ struct ContactPairs {
   std::vector<std::string> componentNames() const {
     return {};
   }
-  /// Adds the values of the pair with vector d (and d2=|d|^2) to sum.
+  /// Adds the values of the pair with vector \f$\mathbf{d}\f$ (and d2 \f$=|\mathbf{d}|^2\f$) to sum.
   /// Returns false if the pair does not contribute
 #pragma acc routine seq
   bool addValues( const Vector&, const double d2, double* sum ) const {
@@ -106,7 +111,7 @@ struct ContactPairs {
     sum[0] += w;
     return true;
   }
-  /// g = sum_k a_k df_k/dd, with a_k = A[k] + p B[k] (a_k = A[k] if B is null).
+  /// \f$\mathbf{g} = \sum_k a_k\,\partial f_k/\partial\mathbf{d}\f$, with \f$a_k\f$ = A[k] + p B[k] (\f$a_k\f$ = A[k] if B is null).
   /// Returns false if the pair does not contribute
 #pragma acc routine seq
   bool contract( const Vector& d, const double d2, const double* A, const double* B, const double p, Vector& g ) const {
@@ -131,16 +136,16 @@ struct ContactPairs {
 #endif // _OPENACC
 };
 
-/// The pairs of Q1_SUMS,...,Q6_SUMS: f = w Re/Im Y_lm(d), with l from the name of the action
+/// The pairs of Q1_SUMS,...,Q6_SUMS: \f$f = w\,\mathrm{Re}\,Y_{lm}(\mathbf{d})\f$ and \f$w\,\mathrm{Im}\,Y_{lm}(\mathbf{d})\f$, with \f$l\f$ from the name of the action
 struct SphericalHarmonicPairs {
   SwitchingFunctionAccelerable switchingFunction;
   SphericalHarmonic harmonic;
-  /// number of spherical harmonic components, 2(2l+1)
+  /// number of spherical harmonic components, \f$2(2l+1)\f$
   unsigned nharmonics=0;
   /// the harmonics, and the switching function (the coordination number) if withDenominator
   unsigned ncomponents=0;
   bool withDenominator=false;
-  /// f(-d) = parity f(d) for the harmonics: Y_lm(-r) = (-1)^l Y_lm(r) (the switching function has parity 1)
+  /// \f$f(-\mathbf{d}) = p\,f(\mathbf{d})\f$, with \f$p\f$ = parity, for the harmonics: \f$Y_{lm}(-\mathbf{r}) = (-1)^l\,Y_{lm}(\mathbf{r})\f$ (the switching function has parity 1)
   double parity=1.0;
   /// the coordination number as one more sum, after the harmonics (the denominator of Q1,...,Q6)
   bool addDenominator() {
@@ -184,7 +189,7 @@ struct SphericalHarmonicPairs {
     }
     return names;
   }
-  /// Adds the values of the pair with vector d (and d2=|d|^2) to sum, as SphericalHarmonic::calc
+  /// Adds the values of the pair with vector \f$\mathbf{d}\f$ (and d2 \f$=|\mathbf{d}|^2\f$) to sum, as SphericalHarmonic::calc
   /// computes them. Returns false if the pair does not contribute
 #pragma acc routine seq
   bool addValues( const Vector& d, const double d2, double* sum ) const {
@@ -223,10 +228,10 @@ struct SphericalHarmonicPairs {
     }
     return true;
   }
-  /// g = sum_k a_k df_k/dd, with a_k = A[k] + p B[k] (a_k = A[k] if B is null), computed one m
-  /// at a time without storing the derivatives of the components. As in SphericalHarmonic::calc,
-  /// with f_k = w Y_k: df_k/dd = w dY_k/dd + Y_k dw/dd. With the denominator f = w has parity 1:
-  /// its a is A + B. Returns false if the pair does not contribute
+  /// \f$\mathbf{g} = \sum_k a_k\,\partial f_k/\partial\mathbf{d}\f$, with \f$a_k\f$ = A[k] + p B[k] (\f$a_k\f$ = A[k] if B is null),
+  /// computed one \f$m\f$ at a time without storing the derivatives of the components. As in SphericalHarmonic::calc,
+  /// with \f$f_k = w\,Y_k\f$: \f$\partial f_k/\partial\mathbf{d} = w\,\partial Y_k/\partial\mathbf{d} + Y_k\,\partial w/\partial\mathbf{d}\f$.
+  /// With the denominator \f$f = w\f$ has parity 1: its \f$a\f$ is A + B. Returns false if the pair does not contribute
 #pragma acc routine seq
   bool contract( const Vector& d, const double d2, const double* A, const double* B, const double p, Vector& g ) const {
     double dfunc;
