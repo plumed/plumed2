@@ -19,10 +19,10 @@ void plumed_cmd_safe(Handle p,const char* key,SafePtr safe) {
   if(strcmp(key,"values")==0) {
     int* values=(int*)safe.ptr;
     captured_values=values && values[0]==1 && values[1]==3;
-    if(captured_values) {
-      values[0]=11;
-      values[1]=13;
-    }
+  } else if(strcmp(key,"output")==0) {
+    int* values=(int*)safe.ptr;
+    values[0]=11;
+    values[2]=13;
   }
 }
 int captured_empty_buffer(void) {

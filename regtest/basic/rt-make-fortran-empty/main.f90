@@ -26,6 +26,9 @@ program main
   storage=reshape([1_c_int,2_c_int,3_c_int,4_c_int],[2,2])
   call plumed_f_cmd(p,"values"//c_null_char,storage(1:2:2,:))
   if(captured_correct_values()/=1) stop 6
+  ! Packed strided input need only remain readable during the call. Output
+  ! copy-back from the helper function's temporary is compiler-dependent.
+  call plumed_f_cmd(p,"output"//c_null_char,storage)
   if(storage(1,1)/=11.or.storage(1,2)/=13) stop 7
   if(storage(2,1)/=2.or.storage(2,2)/=4) stop 8
   call plumed_f_finalize(p)

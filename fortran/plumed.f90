@@ -386,8 +386,8 @@ module plumed_module
       integer(kind=c_size_t) :: pass_shape(2)
       pass_shape=(/1,0/)
        ! Let the kernel derive the element count using overflow-safe arithmetic.
-         ! Keep construction in this statement: a noncontiguous val may be packed
-         ! into a temporary that must survive until cmd and its writes complete.
+         ! Keep construction in this statement, as in the original interface:
+         ! splitting it may release a compiler-packed temporary before cmd.
          call plumed_cmd_safe(plumed_f2c(p),key, &
            plumed_f_safeptr_int_scalar(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
     end subroutine plumed_f_cmd_integer_0_0
@@ -413,8 +413,8 @@ module plumed_module
          pass_shape=0
          call plumed_cmd_safe(plumed_f2c(p),key,safe)
        else
-         ! Keep construction in this statement: a noncontiguous val may be packed
-         ! into a temporary that must survive until cmd and its writes complete.
+         ! Keep construction in this statement, as in the original interface:
+         ! splitting it may release a compiler-packed temporary before cmd.
          call plumed_cmd_safe(plumed_f2c(p),key, &
            plumed_f_safeptr_int(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
        endif
@@ -442,8 +442,8 @@ module plumed_module
          pass_shape=0
          call plumed_cmd_safe(plumed_f2c(p),key,safe)
        else
-         ! Keep construction in this statement: a noncontiguous val may be packed
-         ! into a temporary that must survive until cmd and its writes complete.
+         ! Keep construction in this statement, as in the original interface:
+         ! splitting it may release a compiler-packed temporary before cmd.
          call plumed_cmd_safe(plumed_f2c(p),key, &
            plumed_f_safeptr_int(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
        endif
@@ -472,8 +472,8 @@ module plumed_module
          pass_shape=0
          call plumed_cmd_safe(plumed_f2c(p),key,safe)
        else
-         ! Keep construction in this statement: a noncontiguous val may be packed
-         ! into a temporary that must survive until cmd and its writes complete.
+         ! Keep construction in this statement, as in the original interface:
+         ! splitting it may release a compiler-packed temporary before cmd.
          call plumed_cmd_safe(plumed_f2c(p),key, &
            plumed_f_safeptr_int(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
        endif
@@ -503,8 +503,8 @@ module plumed_module
          pass_shape=0
          call plumed_cmd_safe(plumed_f2c(p),key,safe)
        else
-         ! Keep construction in this statement: a noncontiguous val may be packed
-         ! into a temporary that must survive until cmd and its writes complete.
+         ! Keep construction in this statement, as in the original interface:
+         ! splitting it may release a compiler-packed temporary before cmd.
          call plumed_cmd_safe(plumed_f2c(p),key, &
            plumed_f_safeptr_int(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
        endif
@@ -523,8 +523,8 @@ module plumed_module
       integer(kind=c_size_t) :: pass_shape(2)
       pass_shape=(/1,0/)
        ! Let the kernel derive the element count using overflow-safe arithmetic.
-         ! Keep construction in this statement: a noncontiguous val may be packed
-         ! into a temporary that must survive until cmd and its writes complete.
+         ! Keep construction in this statement, as in the original interface:
+         ! splitting it may release a compiler-packed temporary before cmd.
          call plumed_cmd_safe(plumed_f2c(p),key, &
            plumed_f_safeptr_short_scalar(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
     end subroutine plumed_f_cmd_integer_1_0
@@ -550,8 +550,8 @@ module plumed_module
          pass_shape=0
          call plumed_cmd_safe(plumed_f2c(p),key,safe)
        else
-         ! Keep construction in this statement: a noncontiguous val may be packed
-         ! into a temporary that must survive until cmd and its writes complete.
+         ! Keep construction in this statement, as in the original interface:
+         ! splitting it may release a compiler-packed temporary before cmd.
          call plumed_cmd_safe(plumed_f2c(p),key, &
            plumed_f_safeptr_short(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
        endif
@@ -579,8 +579,8 @@ module plumed_module
          pass_shape=0
          call plumed_cmd_safe(plumed_f2c(p),key,safe)
        else
-         ! Keep construction in this statement: a noncontiguous val may be packed
-         ! into a temporary that must survive until cmd and its writes complete.
+         ! Keep construction in this statement, as in the original interface:
+         ! splitting it may release a compiler-packed temporary before cmd.
          call plumed_cmd_safe(plumed_f2c(p),key, &
            plumed_f_safeptr_short(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
        endif
@@ -609,8 +609,8 @@ module plumed_module
          pass_shape=0
          call plumed_cmd_safe(plumed_f2c(p),key,safe)
        else
-         ! Keep construction in this statement: a noncontiguous val may be packed
-         ! into a temporary that must survive until cmd and its writes complete.
+         ! Keep construction in this statement, as in the original interface:
+         ! splitting it may release a compiler-packed temporary before cmd.
          call plumed_cmd_safe(plumed_f2c(p),key, &
            plumed_f_safeptr_short(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
        endif
@@ -640,8 +640,8 @@ module plumed_module
          pass_shape=0
          call plumed_cmd_safe(plumed_f2c(p),key,safe)
        else
-         ! Keep construction in this statement: a noncontiguous val may be packed
-         ! into a temporary that must survive until cmd and its writes complete.
+         ! Keep construction in this statement, as in the original interface:
+         ! splitting it may release a compiler-packed temporary before cmd.
          call plumed_cmd_safe(plumed_f2c(p),key, &
            plumed_f_safeptr_short(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
        endif
@@ -660,8 +660,8 @@ module plumed_module
       integer(kind=c_size_t) :: pass_shape(2)
       pass_shape=(/1,0/)
        ! Let the kernel derive the element count using overflow-safe arithmetic.
-         ! Keep construction in this statement: a noncontiguous val may be packed
-         ! into a temporary that must survive until cmd and its writes complete.
+         ! Keep construction in this statement, as in the original interface:
+         ! splitting it may release a compiler-packed temporary before cmd.
          call plumed_cmd_safe(plumed_f2c(p),key, &
            plumed_f_safeptr_long_scalar(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
     end subroutine plumed_f_cmd_integer_2_0
@@ -687,8 +687,8 @@ module plumed_module
          pass_shape=0
          call plumed_cmd_safe(plumed_f2c(p),key,safe)
        else
-         ! Keep construction in this statement: a noncontiguous val may be packed
-         ! into a temporary that must survive until cmd and its writes complete.
+         ! Keep construction in this statement, as in the original interface:
+         ! splitting it may release a compiler-packed temporary before cmd.
          call plumed_cmd_safe(plumed_f2c(p),key, &
            plumed_f_safeptr_long(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
        endif
@@ -716,8 +716,8 @@ module plumed_module
          pass_shape=0
          call plumed_cmd_safe(plumed_f2c(p),key,safe)
        else
-         ! Keep construction in this statement: a noncontiguous val may be packed
-         ! into a temporary that must survive until cmd and its writes complete.
+         ! Keep construction in this statement, as in the original interface:
+         ! splitting it may release a compiler-packed temporary before cmd.
          call plumed_cmd_safe(plumed_f2c(p),key, &
            plumed_f_safeptr_long(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
        endif
@@ -746,8 +746,8 @@ module plumed_module
          pass_shape=0
          call plumed_cmd_safe(plumed_f2c(p),key,safe)
        else
-         ! Keep construction in this statement: a noncontiguous val may be packed
-         ! into a temporary that must survive until cmd and its writes complete.
+         ! Keep construction in this statement, as in the original interface:
+         ! splitting it may release a compiler-packed temporary before cmd.
          call plumed_cmd_safe(plumed_f2c(p),key, &
            plumed_f_safeptr_long(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
        endif
@@ -777,8 +777,8 @@ module plumed_module
          pass_shape=0
          call plumed_cmd_safe(plumed_f2c(p),key,safe)
        else
-         ! Keep construction in this statement: a noncontiguous val may be packed
-         ! into a temporary that must survive until cmd and its writes complete.
+         ! Keep construction in this statement, as in the original interface:
+         ! splitting it may release a compiler-packed temporary before cmd.
          call plumed_cmd_safe(plumed_f2c(p),key, &
            plumed_f_safeptr_long(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
        endif
@@ -797,8 +797,8 @@ module plumed_module
       integer(kind=c_size_t) :: pass_shape(2)
       pass_shape=(/1,0/)
        ! Let the kernel derive the element count using overflow-safe arithmetic.
-         ! Keep construction in this statement: a noncontiguous val may be packed
-         ! into a temporary that must survive until cmd and its writes complete.
+         ! Keep construction in this statement, as in the original interface:
+         ! splitting it may release a compiler-packed temporary before cmd.
          call plumed_cmd_safe(plumed_f2c(p),key, &
            plumed_f_safeptr_float_scalar(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
     end subroutine plumed_f_cmd_real_0_0
@@ -824,8 +824,8 @@ module plumed_module
          pass_shape=0
          call plumed_cmd_safe(plumed_f2c(p),key,safe)
        else
-         ! Keep construction in this statement: a noncontiguous val may be packed
-         ! into a temporary that must survive until cmd and its writes complete.
+         ! Keep construction in this statement, as in the original interface:
+         ! splitting it may release a compiler-packed temporary before cmd.
          call plumed_cmd_safe(plumed_f2c(p),key, &
            plumed_f_safeptr_float(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
        endif
@@ -853,8 +853,8 @@ module plumed_module
          pass_shape=0
          call plumed_cmd_safe(plumed_f2c(p),key,safe)
        else
-         ! Keep construction in this statement: a noncontiguous val may be packed
-         ! into a temporary that must survive until cmd and its writes complete.
+         ! Keep construction in this statement, as in the original interface:
+         ! splitting it may release a compiler-packed temporary before cmd.
          call plumed_cmd_safe(plumed_f2c(p),key, &
            plumed_f_safeptr_float(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
        endif
@@ -883,8 +883,8 @@ module plumed_module
          pass_shape=0
          call plumed_cmd_safe(plumed_f2c(p),key,safe)
        else
-         ! Keep construction in this statement: a noncontiguous val may be packed
-         ! into a temporary that must survive until cmd and its writes complete.
+         ! Keep construction in this statement, as in the original interface:
+         ! splitting it may release a compiler-packed temporary before cmd.
          call plumed_cmd_safe(plumed_f2c(p),key, &
            plumed_f_safeptr_float(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
        endif
@@ -914,8 +914,8 @@ module plumed_module
          pass_shape=0
          call plumed_cmd_safe(plumed_f2c(p),key,safe)
        else
-         ! Keep construction in this statement: a noncontiguous val may be packed
-         ! into a temporary that must survive until cmd and its writes complete.
+         ! Keep construction in this statement, as in the original interface:
+         ! splitting it may release a compiler-packed temporary before cmd.
          call plumed_cmd_safe(plumed_f2c(p),key, &
            plumed_f_safeptr_float(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
        endif
@@ -934,8 +934,8 @@ module plumed_module
       integer(kind=c_size_t) :: pass_shape(2)
       pass_shape=(/1,0/)
        ! Let the kernel derive the element count using overflow-safe arithmetic.
-         ! Keep construction in this statement: a noncontiguous val may be packed
-         ! into a temporary that must survive until cmd and its writes complete.
+         ! Keep construction in this statement, as in the original interface:
+         ! splitting it may release a compiler-packed temporary before cmd.
          call plumed_cmd_safe(plumed_f2c(p),key, &
            plumed_f_safeptr_double_scalar(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
     end subroutine plumed_f_cmd_real_1_0
@@ -961,8 +961,8 @@ module plumed_module
          pass_shape=0
          call plumed_cmd_safe(plumed_f2c(p),key,safe)
        else
-         ! Keep construction in this statement: a noncontiguous val may be packed
-         ! into a temporary that must survive until cmd and its writes complete.
+         ! Keep construction in this statement, as in the original interface:
+         ! splitting it may release a compiler-packed temporary before cmd.
          call plumed_cmd_safe(plumed_f2c(p),key, &
            plumed_f_safeptr_double(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
        endif
@@ -990,8 +990,8 @@ module plumed_module
          pass_shape=0
          call plumed_cmd_safe(plumed_f2c(p),key,safe)
        else
-         ! Keep construction in this statement: a noncontiguous val may be packed
-         ! into a temporary that must survive until cmd and its writes complete.
+         ! Keep construction in this statement, as in the original interface:
+         ! splitting it may release a compiler-packed temporary before cmd.
          call plumed_cmd_safe(plumed_f2c(p),key, &
            plumed_f_safeptr_double(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
        endif
@@ -1020,8 +1020,8 @@ module plumed_module
          pass_shape=0
          call plumed_cmd_safe(plumed_f2c(p),key,safe)
        else
-         ! Keep construction in this statement: a noncontiguous val may be packed
-         ! into a temporary that must survive until cmd and its writes complete.
+         ! Keep construction in this statement, as in the original interface:
+         ! splitting it may release a compiler-packed temporary before cmd.
          call plumed_cmd_safe(plumed_f2c(p),key, &
            plumed_f_safeptr_double(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
        endif
@@ -1051,8 +1051,8 @@ module plumed_module
          pass_shape=0
          call plumed_cmd_safe(plumed_f2c(p),key,safe)
        else
-         ! Keep construction in this statement: a noncontiguous val may be packed
-         ! into a temporary that must survive until cmd and its writes complete.
+         ! Keep construction in this statement, as in the original interface:
+         ! splitting it may release a compiler-packed temporary before cmd.
          call plumed_cmd_safe(plumed_f2c(p),key, &
            plumed_f_safeptr_double(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
        endif

@@ -289,8 +289,8 @@ module plumed_module
          call plumed_cmd_safe(plumed_f2c(p),key,safe)
        else
 #: endif
-         ! Keep construction in this statement: a noncontiguous val may be packed
-         ! into a temporary that must survive until cmd and its writes complete.
+         ! Keep construction in this statement, as in the original interface:
+         ! splitting it may release a compiler-packed temporary before cmd.
          call plumed_cmd_safe(plumed_f2c(p),key, &
            plumed_f_safeptr_${cname(k)}$${scalar}$(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
 #: if r>0
