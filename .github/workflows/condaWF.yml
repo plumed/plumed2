@@ -51,7 +51,7 @@ jobs:
       run: |
         source activate base
         python extensions/conda_recipe.py
-        mapfile -t nvhpc_versions < <(python -c 'import yaml; print("\n".join(str(v) for v in yaml.safe_load(open("conda/plumed-openacc/conda_build_config.yaml"))["nvhpc_version"]))')
+        mapfile -t nvhpc_versions < <(python -c 'import yaml; print("\n".join(str(v) for v in yaml.safe_load(open("conda/plumed-gpu-openacc/conda_build_config.yaml"))["nvhpc_version"]))')
         test "${#nvhpc_versions[@]}" -gt 0
         for nvhpc_version in "${nvhpc_versions[@]}"; do
           bash conda/fetch-nvhpc.sh "$nvhpc_version" "$RUNNER_TEMP/plumed-nvhpc"

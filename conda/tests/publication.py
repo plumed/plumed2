@@ -27,7 +27,7 @@ recipes = (
     "plumed-pycv",
     "plumed-gpu-cuda-hip",
     "plumed-gpu-voronoi",
-    "plumed-openacc",
+    "plumed-gpu-openacc",
 )
 # Select escaping by filename: these recipes are YAML, so dependency operators
 # such as >= must stay literal. HTML/XML templates would still be escaped.
@@ -79,7 +79,7 @@ for revision in (0, 201001):
             "plumed-pycv",
             "plumed-gpu-cuda-hip",
             "plumed-gpu-voronoi",
-            "plumed-openacc",
+            "plumed-gpu-openacc",
         ):
             for target in (
                 "linux-64",

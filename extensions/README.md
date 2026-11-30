@@ -108,8 +108,9 @@ identity translation unit and registration file before the plugin's own build:
 
 ```sh
 python3 extensions/register.py --plumed /path/to/base/bin/plumed \
-  --module openacc_ptm --variant nvhpc25.11 --features OPENACC \
-  --library ../../plumedOpenACC.so --output plugin-registration
+  --module pycv --variant python3.13 --features PYTHON_EMBED \
+  --library ../../python3.13/site-packages/pycv/PythonCVInterface.so \
+  --output plugin-registration
 ```
 
 Compile `plugin-registration/module_identity.cpp` into the plugin library, link
@@ -305,18 +306,23 @@ of the functions they define. The kernel keeps its own copies; `-Bsymbolic` make
 the module always call its own ones, and the build stops if the library has a
 dynamic relocation against one of them.
 
-### OpenACC parallel task manager plugin
+### OpenACC module
 
-`plumed-ext-openacc-ptm` is built against the exact main kernel with an external
-NVHPC SDK. The initial recipe targets Linux x86-64 with NVHPC 25.11/CUDA 13.0.
-It produces one library containing NVIDIA GPU and serial-host targets, with
-machine code for multiple GPU architectures. These are runtime choices within
-one package, not alternative device-specific packages. AMD and Apple GPUs are
-not supported by this compiler backend.
+`plumed-ext-gpu-openacc` (module `gpu_openacc`, `toolchain: openacc`) is built
+against the exact main kernel with an external NVHPC SDK, through the extension
+route above (`conda/plumed-gpu-openacc/build.sh`). The initial recipe targets
+Linux x86-64 with NVHPC 25.11/CUDA 13.0. It produces one library containing
+NVIDIA GPU and serial-host targets (`ACCTARGET=gpu,host`), with machine code for
+multiple GPU architectures. These are runtime choices within one package, not
+alternative device-specific packages. AMD and Apple GPUs are not supported by
+this compiler backend. The module needs `symfunc`, which is not in the main
+kernel: the package depends on `plumed-ext-symfunc`, whose library it links.
+Before PLUMED 2.11 was released these actions were in the `openaccPTM`
+plugin (package `plumed-ext-openacc-ptm`, never released).
 
-The native module name is `openacc_ptm`. It autoloads normally, or can be loaded
-with `LOAD MODULE=openacc_ptm` / `plumed --load-module=openacc_ptm ...` when
-`PLUMED_AUTOLOAD=0`. `plumed modules --has openacc_ptm` checks availability and
+The module autoloads normally, or can be loaded with `LOAD MODULE=gpu_openacc` /
+`plumed --load-module=gpu_openacc ...` when `PLUMED_AUTOLOAD=0`.
+`plumed modules --has gpu_openacc` checks availability and
 `plumed modules --has-feature openacc` checks the visible compiled feature.
 
 Select the execution target with `NVCOMPILER_ACC_DEVICE_TYPE=HOST` or `NVIDIA`.
@@ -334,7 +340,7 @@ bash conda/fetch-nvhpc.sh 25.11 /path/to/private-sdk
 export NVHPC_HOME=/path/to/private-sdk/opt/nvidia/hpc_sdk
 export VERSION=2.11.0dev0
 python extensions/conda_recipe.py
-conda-build -c local -c conda-forge conda/plumed-openacc
+conda-build -c local -c conda-forge conda/plumed-gpu-openacc
 ```
 
 The fetch helper downloads the official SDK, verifies its published SHA256 and
@@ -347,12 +353,12 @@ multi-target binary with host execution, testing both autoload and explicit
 loading. To require GPU execution of those same comparisons, run:
 
 ```sh
-python extensions/tests/openacc.py --prefix "$CONDA_PREFIX" --device nvidia
+python extensions/tests/gpu_openacc.py --prefix "$CONDA_PREFIX" --device nvidia
 ```
 
 GPU mode requires `nvidia-smi` and checks NVIDIA runtime kernel-launch messages,
 so CPU fallback cannot count as a GPU test. Host results do not validate device
-code or transfers. `bash conda/run-openacc-test.sh` separately checks fresh
+code or transfers. `bash conda/run-gpu-openacc-test.sh` separately checks fresh
 installation/removal, absence of runtime compiler dependencies, and unchanged
 main kernel bytes.
 

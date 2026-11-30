@@ -139,7 +139,7 @@ class ModuleOptions(unittest.TestCase):
             ("cuda-devices", "gpu_cuda_hip"),
             ("PYCVINTERFACE", "plugins/pycv"),
             ("PYFUNCTION", "plugins/pycv"),
-            ("DISTANCE_VECTORACC", "plugins/openaccPTM"),
+            ("DISTANCE_VECTORACC", "gpu_openacc"),
         ):
             self.assertIn('"' + action + '", "' + module + '"', text)
 
@@ -294,20 +294,18 @@ class ModuleOptions(unittest.TestCase):
         policy = self.policy(
             "conda:\n  cxxflags:\n  - -DTEST=1\n  ldflags:\n  - -Wl,--as-needed\n  make_args:\n  - EXTRA=selected\n"
         )
-        catalog = {"modules": {}, "plugins": {"openacc_ptm": {"conda": policy}}}
+        catalog = {"modules": {}, "plugins": {"example": {"conda": policy}}}
         (self.root / "Makefile").write_text(
-            'include Makefile.conf\nall:\n\t@echo "$(CXXFLAGS)|$(NVLDSHARED)|$(EXTRA)" > recorded\n'
+            'include Makefile.conf\nall:\n\t@echo "$(CXXFLAGS)|$(LDFLAGS)|$(EXTRA)" > recorded\n'
         )
-        (self.root / "Makefile.conf").write_text("CXXFLAGS=-O2\nNVLDSHARED=linker\n")
+        (self.root / "Makefile.conf").write_text("CXXFLAGS=-O2\nLDFLAGS=linker\n")
         previous = Path.cwd()
         try:
             os.chdir(self.root)
             # Set target explicitly so this backend unit test runs on macOS too.
             env = dict(os.environ, target_platform="linux-64")
             self.assertEqual(
-                run_build(
-                    catalog, "openacc_ptm", ["make", "NVLDSHARED=custom-linker"], env
-                ),
+                run_build(catalog, "example", ["make", "LDFLAGS=custom-linker"], env),
                 0,
             )
         finally:
@@ -398,7 +396,7 @@ class ModuleOptions(unittest.TestCase):
             source / "src/maketools/module_header.py",
             tree / "src/maketools/module_header.py",
         )
-        for plugin in ("pycv", "openaccPTM"):
+        for plugin in ("pycv",):
             (tree / "plugins" / plugin / "src").mkdir(parents=True)
         for module, kind in (
             ("tools", "always"),

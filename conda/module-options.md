@@ -160,7 +160,7 @@ The example illustrates syntax, not verified SDK/CUDA combinations.
 
 Module dimensions override platform template dimensions. Conflicting dimensions
 in a shared recipe are errors. Native extension outputs share one build
-context; Python/CUDA/OpenACC plugins have separate recipes. Variant keys take
+context; the Python plugin and the CUDA and OpenACC modules have separate recipes. Variant keys take
 part in build hashes; every extension pins the exact main kernel build.
 Platform defaults remain in `conda_build_config.yaml.in` templates.
 

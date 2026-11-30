@@ -76,5 +76,5 @@ done
 
 # An externally supplied SDK enables the optional OpenACC build stage.
 if [[ $(uname) == Linux && $(uname -m) == x86_64 && -n ${NVHPC_HOME:-} ]]; then
-  bash run-openacc-test.sh
+  bash run-gpu-openacc-test.sh
 fi

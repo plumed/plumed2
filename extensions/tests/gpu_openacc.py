@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the installed multi-target OpenACC library on host or NVIDIA hardware."""
+"""Check the installed gpu_openacc module (OpenACC, multi-target) on host or NVIDIA hardware."""
 
 import argparse
 import os
@@ -30,9 +30,9 @@ if args.device == "nvidia":
     environment["NVCOMPILER_ACC_NOTIFY"] = "1"
 for mode in ("autoload", "explicit"):
     env = dict(environment, PLUMED_AUTOLOAD="1" if mode == "autoload" else "0")
-    command = [program] + ([] if mode == "autoload" else ["--load-module=openacc_ptm"])
+    command = [program] + ([] if mode == "autoload" else ["--load-module=gpu_openacc"])
     subprocess.run(
-        [*command, "modules", "-q", "--has", "openacc_ptm"],
+        [*command, "modules", "-q", "--has", "gpu_openacc"],
         env=env,
         check=True,
         timeout=30,
@@ -55,32 +55,27 @@ for mode in ("autoload", "explicit"):
         assert "USEGPU" in result.stdout, action
 assert (
     subprocess.run(
-        [program, "modules", "-q", "--has", "openacc_ptm"],
+        [program, "modules", "-q", "--has", "gpu_openacc"],
         env=dict(environment, PLUMED_AUTOLOAD="0"),
         check=False,
         timeout=30,
     ).returncode
     == 1
 )
-with tempfile.TemporaryDirectory(prefix="plumed-openacc-regressions-") as scratch:
+with tempfile.TemporaryDirectory(prefix="plumed-gpu-openacc-regressions-") as scratch:
     regtest = Path(scratch) / "regtest"
     regtest.mkdir()
     (regtest / "scripts").symlink_to(
         source / "regtest/scripts", target_is_directory=True
     )
     (regtest / "trajectories").symlink_to(
-        source / "plugins/openaccPTM/regtest/trajectories", target_is_directory=True
+        source / "regtest/trajectories", target_is_directory=True
     )
     for mode in ("autoload", "explicit"):
-        for group, name in (
-            ("targetGPU", "rt-GPU-DISTANCE"),
-            ("targetSAXS", "rt-GPU-saxs-chi2-deriv"),
-        ):
+        for name in ("rt-GPU-DISTANCE", "rt-GPU-saxs-chi2-deriv"):
             fixture = regtest / mode / name
-            shutil.copytree(
-                source / "plugins/openaccPTM/regtest" / group / name, fixture
-            )
-            if group == "targetSAXS":
+            shutil.copytree(source / "regtest/gpu_openacc" / name, fixture)
+            if name == "rt-GPU-saxs-chi2-deriv":
                 # Relocate the original fixture's shared CPU references/input.
                 for path in (source / "regtest/isdb/rt-saxs-chi2-deriv").iterdir():
                     if path.name.endswith(".reference") or path.name == "twoatom.pdb":
@@ -94,13 +89,11 @@ with tempfile.TemporaryDirectory(prefix="plumed-openacc-regressions-") as scratc
                     )
                     + "\n"
                 )
-            input_path = fixture / "plumed.dat"
-            input_path.write_text(
-                input_path.read_text().replace(
-                    "LOAD FILE=../../../../plumedOpenACC.so",
-                    "LOAD MODULE=openacc_ptm" if mode == "explicit" else "",
+            if mode == "explicit":
+                input_path = fixture / "plumed.dat"
+                input_path.write_text(
+                    "LOAD MODULE=gpu_openacc\n" + input_path.read_text()
                 )
-            )
             result = subprocess.run(
                 ["bash", str(source / "regtest/scripts/run")],
                 cwd=fixture,
@@ -108,6 +101,8 @@ with tempfile.TemporaryDirectory(prefix="plumed-openacc-regressions-") as scratc
                     environment,
                     PLUMED_AUTOLOAD="0" if mode == "explicit" else "1",
                     PLUMED_PROGRAM_NAME=program,
+                    # the module is required: run, never skip
+                    PLUMED_REGTEST_FORCE_REQUIREMENTS="yes",
                 ),
                 capture_output=True,
                 text=True,

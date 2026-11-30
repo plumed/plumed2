@@ -37,7 +37,6 @@ def validate_backend(policy, backend, directory):
         "pycv": {"cmake_args"},
         "cuda": set(),
         "openacc": set(),
-        "openacc_ptm": {"make_args"},
     }[backend]
     for key in {"configure_flags", "make_args", "cmake_args"} - supported:
         if policy[key]:

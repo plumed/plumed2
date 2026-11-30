@@ -219,10 +219,6 @@ def run_build(catalog, module, command, environment=None):
                 if not values:
                     continue
                 variable = key.upper()
-                if key == "ldflags":
-                    variable = {
-                        "openacc_ptm": "NVLDSHARED",
-                    }.get(module, variable)
                 addition = shlex.join(values)
                 found = False
                 for index, argument in enumerate(command):
