@@ -17,7 +17,9 @@ make install
 ```
 
 This builds VES, PAMM and its hard adjmat dependency; it does not rebuild or
-install a kernel. Python 3 is needed for this build interface, not at runtime.
+install a kernel. A hard dependency already installed as an extension of the base,
+for the same build (e.g. by an earlier `make install`, or by the conda package
+`plumed-ext-adjmat`), is linked instead of being built again, unless it is selected. Python 3 is needed for this build interface, not at runtime.
 The installed base supplies its compiler flags and public headers. An explicitly
 set CXX/CXXFLAGS/CPPFLAGS can adapt paths/toolchain activation for a package build;
 it remains the builder's responsibility to preserve C++ ABI compatibility.

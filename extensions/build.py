@@ -105,6 +105,24 @@ def dependencies(name):
     ]
 
 
+# Dependencies already installed as extensions of the base, for its build (e.g. the
+# conda package plumed-ext-symfunc): linked, not built again unless they are selected.
+installed = {}
+for registration in sorted((base / "lib/plumed/plugins").glob("*.plumed")):
+    fields = dict(
+        line.split(" ", 1)
+        for line in registration.read_text().splitlines()
+        if " " in line
+    )
+    library = base / "lib" / f"libplumed-ext-{registration.stem}.{soext}"
+    if (
+        registration.stem in catalog["modules"]
+        and registration.stem not in selected
+        and fields.get("build") == build_id
+        and library.exists()
+    ):
+        installed[registration.stem] = library
+
 order = []
 visiting = set()
 
@@ -116,7 +134,8 @@ def visit(name):
         raise SystemExit(f"cyclic module dependency: {name}")
     visiting.add(name)
     for dep in dependencies(name):
-        visit(dep)
+        if dep not in installed:
+            visit(dep)
     visiting.remove(name)
     order.append(name)
 
@@ -126,7 +145,7 @@ conda_build = os.environ.get("PLUMED_CONDA_BUILD") == "1"
 
 def available(name):
     return supported(catalog["modules"][name]["conda"]) and all(
-        available(dep) for dep in dependencies(name)
+        dep in installed or available(dep) for dep in dependencies(name)
     )
 
 
@@ -517,7 +536,8 @@ for name in order:
         list(pool.map(compile_source, tasks))
     library = work / f"libplumed-ext-{name}.{soext}"
     dependencies_libs = [
-        work / f"libplumed-ext-{dep}.{soext}" for dep in dependencies(name)
+        installed.get(dep, work / f"libplumed-ext-{dep}.{soext}")
+        for dep in dependencies(name)
     ]
     if soext == "dylib":
         search = [
