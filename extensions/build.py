@@ -330,6 +330,15 @@ def cuda_settings():
 openacc_toolchain = {}
 
 
+def openacc_exports():
+    """The version script of the openacc modules: only their identity is exported."""
+    script = work / "openacc-exports.map"
+    text = "{\n  global:\n    plumed_module_*;\n    plumed_dependency_anchor_*;\n  local:\n    *;\n};\n"
+    if not script.is_file() or script.read_text() != text:
+        script.write_text(text)
+    return script
+
+
 def openacc_settings():
     """Compiler, flags, link flags and registration variant of the openacc toolchain."""
     if openacc_toolchain:
@@ -373,11 +382,24 @@ def openacc_settings():
         # their own GPU memory). -Bsymbolic: the module calls its own copies of the
         # recompiled core sources (see recompile in module.yml), never the ones of
         # the kernel, whose OpenACC directives were ignored by the C++ compiler.
+        # The version script keeps these copies, and the ones of the templates of
+        # the modules it uses, out of the dynamic symbol table: other libraries must
+        # not call them (e.g. symfunc, installed as an extension, ran its CPU sums
+        # with the copies compiled by nvc++, without OpenMP); only the identity of
+        # the module (plumed_module_*, plumed_dependency_anchor_*) is exported.
         link=[
             *nvcxxflags,
             *target,
             "-static-nvidia",
-            *([] if soext == "dylib" else ["-Wl,-z,nodelete", "-Wl,-Bsymbolic"]),
+            *(
+                []
+                if soext == "dylib"
+                else [
+                    "-Wl,-z,nodelete",
+                    "-Wl,-Bsymbolic",
+                    "-Wl,--version-script=" + str(openacc_exports()),
+                ]
+            ),
         ],
         variant=os.environ.get(
             "PLUMED_EXTENSION_VARIANT", "nvhpc" + release[1] + suffix
