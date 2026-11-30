@@ -79,20 +79,28 @@ struct Data {
   bool pbc=false;
 };
 
+// Reduce the 32 lanes in descending offset order. Lane zero holds the result.
+__device__ double warpReduce(double value, bool maximum) {
+  for(int offset=16; offset; offset/=2) {
+    const double other=__shfl_down_sync(warpMask(),value,offset,32);
+    value=maximum ? fmax(value,other) : value+other;
+  }
+  return value;
+}
+
 template<int threads>
 __device__ double reduce(double value, bool maximum, double* scratch) {
   const int thread=threadIdx.x;
   if constexpr(threads==neighborThreads) {
     // a single warp of 32 threads (half a wavefront on AMD GPUs)
-    for(int offset=threads/2; offset; offset/=2) {
-      const double other=__shfl_down_sync(warpMask(),value,offset,32);
-      value=maximum ? fmax(value,other) : value+other;
-    }
+    value=warpReduce(value,maximum);
     return __shfl_sync(warpMask(),value,0,32);
   }
   scratch[thread]=value;
   __syncthreads();
-  for(int offset=threads/2; offset; offset/=2) {
+  // Combine warps first to keep the same FP64 reduction tree as earlier GPU versions.
+  // Only the last 32 partials need shuffles.
+  for(int offset=threads/2; offset>=32; offset/=2) {
     if(thread<offset) {
       scratch[thread]=maximum ?
                       fmax(scratch[thread],scratch[thread+offset]) :
@@ -100,6 +108,13 @@ __device__ double reduce(double value, bool maximum, double* scratch) {
     }
     __syncthreads();
   }
+  if(thread<32) {
+    const double result=warpReduce(scratch[thread],maximum);
+    if(thread==0) {
+      scratch[0]=result;
+    }
+  }
+  __syncthreads();
   const double result=scratch[0];
   __syncthreads();
   return result;
