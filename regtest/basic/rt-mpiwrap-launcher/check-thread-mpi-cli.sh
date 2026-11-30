@@ -111,4 +111,20 @@ if ((status==0 || status==124)); then
 fi
 grep -q "PLUMED thread-MPI rank 1 failed: stopping all the ranks" "$tmp/failure/failure.err"
 
-echo "thread-MPI CLI launch, benchmark distribution, rank handoff, CHDIR guard and rank failure passed"
+# A tool can also fail by returning a nonzero status instead of throwing.
+# Rank 0 waits in a collective while rank 1 returns 7.
+cp "$(dirname "$0")/return-status.cpp.in" "$tmp/return-status.cpp"
+(cd "$tmp" && "$plumed" mklib return-status.cpp >mklib.out 2>mklib.err)
+library="$tmp/return-status.so"
+if [[ ! -f $library ]]; then library="$tmp/return-status.dylib"; fi
+test -f "$library"
+status=0
+(cd "$tmp" && timeout 120 "$plumed" --tmpi-threads 2 --load "$library" \
+  return-status-probe >return-status.out 2>return-status.err) || status=$?
+if ((status==0 || status==124)); then
+  echo "thread-MPI did not stop after a nonzero rank return (exit status $status)" >&2
+  exit 1
+fi
+grep -q "PLUMED thread-MPI rank 1 failed: stopping all the ranks" "$tmp/return-status.err"
+
+echo "thread-MPI CLI launch, benchmark distribution, rank handoff, CHDIR guard and rank failures passed"
