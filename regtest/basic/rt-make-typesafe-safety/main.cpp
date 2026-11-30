@@ -57,6 +57,24 @@ int main() {
   pointerMatrix(&fixedPointer);
   pointerMatrix(&constPointer);
   pointerMatrix(&fixedConstPointer);
+  const auto limit=std::numeric_limits<std::size_t>::max();
+  const std::size_t hugeShape[]= {limit/2+1,2,0};
+  PLMD::TypesafePtr huge(&value,0,hugeShape);
+  require(huge.getNelem()==limit);
+  const std::size_t unknownRows[]= {limit,3,0};
+  PLMD::TypesafePtr unknown(&value,0,unknownRows);
+  require(unknown.getNelem()==limit);
+  require(unknown.get<int*>({2,3})==&value);
+  PLMD::TypesafePtr small(&value,1);
+  bool overflowRejected=false;
+  try {
+    small.get<int*>({limit/2+1,2});
+  } catch(const PLMD::ExceptionTypeError&) {
+    overflowRejected=true;
+  }
+  require(overflowRejected);
+  // Signed -1 still means unlimited, rather than an invalid dimension.
+  require(unknown.get<int*>({-1,3})==&value);
   scalar<int>(17);
   scalar<double>(1.25);
   scalar<long double>(1.25L);

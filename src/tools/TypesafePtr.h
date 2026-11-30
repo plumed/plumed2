@@ -95,6 +95,13 @@ class TypesafePtr {
     SizeLike(long long int dim): size(std::size_t(dim)) {}
   };
 
+  // Saturate instead of wrapping: SIZE_MAX (also from negative dimensions)
+  // intentionally denotes an unknown/effectively unlimited number of elements.
+  static std::size_t shape_product(std::size_t a, std::size_t b) {
+    const auto limit=std::numeric_limits<std::size_t>::max();
+    return b && a>limit/b ? limit : a*b;
+  }
+
   inline void init_shape(const std::size_t* shape) {
     myshape[0]=0;
     if(shape && *shape>0) {
@@ -105,7 +112,7 @@ class TypesafePtr {
         if(*shape==0) {
           break;
         }
-        nelem_*=*shape;
+        nelem_=shape_product(nelem_,*shape);
         shape++;
       }
       plumed_assert(i<myshape.size()); // check that last element is actually zero
@@ -434,7 +441,7 @@ private:
         if(shape[i]==0) {
           break;
         }
-        nelem*=shape[i];
+        nelem=shape_product(nelem,shape[i]);
       }
     }
     // check number of elements
