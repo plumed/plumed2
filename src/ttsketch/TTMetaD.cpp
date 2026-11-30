@@ -794,13 +794,15 @@ double TTMetaD::getHeight(const std::vector<double>& cv) {
 double TTMetaD::getBias(const std::vector<double>& cv) {
   double bias = this->vbDense_.empty() ? 0.0 : this->vbDense_.eval(this->sketch_basis_, cv, this->sketch_conv_, nullptr);
   unsigned nt = OpenMP::getNumThreads();
-  #pragma omp parallel num_threads(nt)
-  {
-    #pragma omp for reduction(+:bias) nowait
+  OpenMP::parallel(nt,[&]() {
+    double omp_bias=0.0;
+    #pragma omp for nowait
     for(unsigned i = 0; i < hills_.size(); ++i) {
-      bias += evaluateGaussian(cv, this->hills_[i]);
+      omp_bias += evaluateGaussian(cv, this->hills_[i]);
     }
-  }
+    #pragma omp atomic
+    bias+=omp_bias;
+  });
   return bias;
 }
 
