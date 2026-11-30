@@ -391,7 +391,9 @@ def import_from(root, out, astyle, options, metadata):
         elif out.resolve() == PROVENANCE.parent:
             # Migrate the original import layout, which predates the file list.
             previous_files = [
-                p.name for p in list(out.glob("*.cpp")) + list(out.glob("*.h"))
+                p.name
+                for p in list(out.glob("*.cpp")) + list(out.glob("*.h"))
+                if p.name != "pthreads_lifetime.h"
             ]
         elif list(out.glob("*.cpp")) or list(out.glob("*.h")):
             raise SystemExit(

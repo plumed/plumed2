@@ -1,5 +1,4 @@
 #ifdef __PLUMED_HAS_THREAD_MPI
-#include "pthreads_lifetime.h"
 /*
    This source code file is part of thread_mpi.
    Written by Sander Pronk, Erik Lindahl, and possibly others.
@@ -73,6 +72,7 @@ namespace thread_mpi {
 } // namespace thread_mpi
 } // namespace PLMD
 #include <pthread.h>
+#include "pthreads_lifetime.h"
 namespace PLMD {
 namespace thread_mpi {
 

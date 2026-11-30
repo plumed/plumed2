@@ -1,23 +1,25 @@
 --- a/pthreads.cpp
 +++ b/pthreads.cpp
-@@ -1,4 +1,5 @@
- #ifdef __PLUMED_HAS_THREAD_MPI
+@@ -72,6 +72,7 @@
+ } // namespace thread_mpi
+ } // namespace PLMD
+ #include <pthread.h>
 +#include "pthreads_lifetime.h"
- /*
-    This source code file is part of thread_mpi.
-    Written by Sander Pronk, Erik Lindahl, and possibly others.
+ namespace PLMD {
+ namespace thread_mpi {
+
 @@ -145,6 +146,7 @@
  static pthread_mutex_t thread_id_mutex = PTHREAD_MUTEX_INITIALIZER;
  static pthread_key_t   thread_id_key;
  static int             thread_id_key_initialized = 0;
 +static HostThreadIds host_thread_ids(thread_id_key, thread_id_key_initialized);
- 
- 
- 
+
+
+
 @@ -171,17 +173,6 @@
    return ret;
  }
- 
+
 -/* destructor for thread ids */
 -static void tMPI_Destroy_thread_id(void* thread_id) {
 -  struct tMPI_Thread *thread = (struct tMPI_Thread*)thread_id;
@@ -45,7 +47,7 @@
 @@ -211,11 +205,11 @@
      /* initialize and set the thread id thread-specific variable */
      struct tMPI_Thread *th;
- 
+
 -    thread_id_key_initialized = 1;
 -    ret = pthread_key_create(&thread_id_key, tMPI_Destroy_thread_id);
 +    ret = pthread_key_create(&thread_id_key, NULL);
