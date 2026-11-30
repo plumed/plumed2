@@ -9,6 +9,6 @@ tags:
   GRIDANALYSIS: actions that take a function computed on a grid in input
 
 # Packaging options: see conda/module-options.md.
-# OpenACC acceleration is compiled separately in plugins/openaccPTM.
+# OpenACC acceleration is in the gpu_openacc module (an extension compiled with nvc++).
 # This CPU module does not require the NVIDIA HPC SDK.
 conda: {}

@@ -2574,7 +2574,7 @@ int Mdrunner::mdrunner()
         // Only release GPU when not using torch, as torch keeps some device handles that
         // only get cleaned up on process exit
         // PLUMED: the GPU is not released when PLUMED is used. Like torch, the GPU runtimes of
-        // PLUMED plugins (e.g. the statically linked OpenACC runtime of plugins/openaccPTM) keep
+        // PLUMED plugins (e.g. the statically linked OpenACC runtime of the gpu_openacc module) keep
         // device allocations that are only freed at process exit: resetting the device first
         // makes them fail with CUDA_ERROR_CONTEXT_IS_DESTROYED.
         if (GMX_GPU && !GMX_TORCH && !opt2bSet("-plumed", filenames.size(), filenames.data()))

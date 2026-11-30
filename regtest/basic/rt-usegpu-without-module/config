@@ -1,7 +1,7 @@
 type=driver
 arg="--plumed plumed.dat --ixyz traj.xyz"
 export PLUMED_STACK_TRACE=no
-# USEGPU without the openaccPTM plugin: the GPU versions of the actions are provided by the plugin,
+# USEGPU without the gpu_openacc module: the GPU versions of the actions are provided by the module,
 # so each bad_NAME.dat must be rejected with an error message containing the text below
 function plumed_regtest_after(){
   rm -f errors
@@ -19,9 +19,9 @@ function plumed_regtest_after(){
       echo "$name: NOT REJECTED PROPERLY" >> errors
     fi
   done <<'EOT'
-distances is provided by the plugin in plugins/openaccPTM of the PLUMED sources
-position_atoms is provided by the plugin in plugins/openaccPTM of the PLUMED sources
-saxs it is provided by the plugin in plugins/openaccPTM of the PLUMED sources
-vector USEGPU can not be used here: the GPU versions of the actions are provided by the openaccPTM plugin
+distances is provided by module "gpu_openacc", which is built separately with the NVIDIA HPC SDK
+position_atoms is provided by module "gpu_openacc", which is built separately with the NVIDIA HPC SDK
+saxs it is provided by the gpu_openacc module, which is built separately with the NVIDIA HPC SDK
+vector USEGPU can not be used here: the GPU versions of the actions are provided by the gpu_openacc module
 EOT
 }

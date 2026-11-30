@@ -67,8 +67,8 @@ inline bool gpuRuntime (PLMD::GpuDevice::Runtime &runtime) {
 }
 
 /// @brief chooses the GPU of an action and writes it in its log. The choice is
-/// made by PLUMED (PLMD::GpuDevice in core/GpuDevice.h), as for the openaccPTM
-/// plugin: the GPU assigned to PLUMED by the MD code (cmd "setGpuDeviceId"),
+/// made by PLUMED (PLMD::GpuDevice in core/GpuDevice.h), as for the gpu_openacc
+/// module: the GPU assigned to PLUMED by the MD code (cmd "setGpuDeviceId"),
 /// otherwise the GPU the MD code is using, otherwise, with several GPUs, the rank
 /// of the process in its node modulo the number of GPUs, otherwise the current
 /// one of the CUDA runtime (by default the first one).

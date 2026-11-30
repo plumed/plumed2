@@ -38,7 +38,7 @@ namespace PLMD {
 namespace secondarystructure {
 
 /// The calculation of a single segment of ALPHARMSD_SCALAR, ANTIBETARMSD_SCALAR and PARABETARMSD_SCALAR. These functions
-/// are used both by SecondaryStructureCount and by its GPU version in the openaccPTM plugin, so that the two give the same result.
+/// are used both by SecondaryStructureCount and by its GPU version in the gpu_openacc module, so that the two give the same result.
 /// A segment is given by the first atoms of its two halves of 15 atoms (strands): for a helix they are consecutive.
 namespace sscount {
 
@@ -149,7 +149,7 @@ double segmentSwitch( const I& input, const unsigned nstructures, const SW& swit
 
 /// The number of segments that are similar to an alpha helix or to a beta sheet, computed in a single action
 /// (ALPHARMSD_SCALAR, ANTIBETARMSD_SCALAR and PARABETARMSD_SCALAR, see ALPHARMSD, ANTIBETARMSD and PARABETARMSD).
-/// The openaccPTM plugin derives the GPU version from it.
+/// The gpu_openacc module derives the GPU version from it.
 class SecondaryStructureCount : public Colvar {
 protected:
   /// ALPHARMSD: the segments are six consecutive residues, made whole as a chain

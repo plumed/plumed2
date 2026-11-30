@@ -62,7 +62,7 @@ ActionWithMatrix::ActionWithMatrix(const ActionOptions&ao):
 }
 
 void ActionWithMatrix::checkThreadGatherWithMPI( const bool serial ) {
-  // the GPU versions (openaccPTM plugin) parallelise the low memory gathering with MPI
+  // the GPU versions (gpu_openacc module) parallelise the low memory gathering with MPI
   if( no_thread_gather && comm.Get_size()>1 && !serial && getName().find("ACC")==std::string::npos ) {
     error("AVOID_THREAD_GATHER cannot be used with more than one MPI process unless SERIAL is also used (the low memory gathering of the forces is not parallelised with MPI)");
   }

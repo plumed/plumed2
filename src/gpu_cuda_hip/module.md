@@ -42,7 +42,7 @@ With conda, this module is installed separately, in a package for each CUDA vers
 
 The tests are in `regtest/gpu_cuda_hip`. The tests in `nogpu` (input errors, the error when there is no GPU) run everywhere
 the module is compiled; the others need a GPU, and are reported as not applicable where `plumed cuda-devices` finds none.
-On a node with GPUs, `plugins/openaccPTM/gpucheck` checks that the actions leave the GPU of the MD code alone.
+On a node with GPUs, `regtest/gpucheck` checks that the actions leave the GPU of the MD code alone.
 
 ## Code shared with other modules
 

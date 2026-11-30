@@ -191,12 +191,13 @@ Python wheels on Linux and macOS, but not on Windows. Plugins can be:
 * the [gpu_cuda_hip](src/gpu_cuda_hip/module.md) module (coordination number on
   NVIDIA GPUs with CUDA and AMD GPUs with HIP), compiled into PLUMED with
   `./configure --enable-modules=+gpu_cuda_hip` (nvcc or hipcc is needed);
-* the plugins in the [plugins](plugins) directory, each with its own README and
-  build instructions: [pycv](plugins/pycv/README.md) (collective variables and
-  functions written in Python, installed with `pip`) and
-  [openaccPTM](plugins/openaccPTM/README.md) (collective variables on
-  GPUs with OpenACC, including SAXS and SANS), compiled with `./configure` and
-  `make` in its directory.
+* the [gpu_openacc](src/gpu_openacc/module.md) module (collective variables on
+  GPUs with OpenACC, including SAXS and SANS), built with the NVIDIA HPC SDK as
+  an extension of an installed PLUMED
+  (`./configure --with-extension-base=... --enable-extension-modules=gpu_openacc`);
+* the plugin in the [plugins](plugins) directory, with its own README and build
+  instructions: [pycv](plugins/pycv/README.md) (collective variables and
+  functions written in Python, installed with `pip`).
 
 Python package and other packages
 ---------------------------------

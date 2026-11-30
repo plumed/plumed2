@@ -19,7 +19,7 @@ for module in ../*/module.yml ../../plugins/*/; do
   # the actions of a plugin are recorded as provided by "plugins/<name>" (see ActionRegister::create)
   [[ $moduledir == ../../plugins/* ]] && modulename=plugins/$modulename
   {
-    # plugins may keep their sources in a src subfolder (e.g. openaccPTM)
+    # plugins may keep their sources in a src subfolder (e.g. pycv)
     for file in "$moduledir"/*.cpp "$moduledir"/*.cu "$moduledir"/src/*.cpp "$moduledir"/src/*.cu; do
       # skip the unexpanded globs
       [[ -e "$file" ]] || continue

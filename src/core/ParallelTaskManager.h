@@ -395,7 +395,7 @@ protected:
 /// This holds data for that the underlying action needs to do the calculation
   input_type actiondata;
 /// Incremented whenever actiondata may have changed, i.e. by setActionInput and by the non-const
-/// getActionInput: the GPU task manager of the openaccPTM plugin copies actiondata to the device
+/// getActionInput: the GPU task manager of the gpu_openacc module copies actiondata to the device
 /// again only when this changes
   unsigned long actiondata_generation=0;
 //// This is used internally to get the number of elements in the value stash
@@ -458,7 +458,7 @@ template <class T>
 void ParallelTaskManager<T>::registerKeywords( Keywords& keys ) {
   keys.addFlag("SERIAL",false,"do the calculation in serial.  Do not parallelize");
   keys.addFlag("USEGPU",false,"run this calculation on the GPU");
-  keys.addLinkInDocForFlag("USEGPU","plugin_openaccPTM.md");
+  keys.addLinkInDocForFlag("USEGPU","module_gpu_openacc.md");
   keys.addLinkInDocForFlag("SERIAL", "actions.md");
 }
 
@@ -472,11 +472,11 @@ ParallelTaskManager<T>::ParallelTaskManager(ActionWithVector* av):
   nthreaded_forces(0),
   myinput(ParallelActionsInput::create(av->getPbc())),
   workspace_size(0) {
-  // the GPU versions are other actions, provided by the openaccPTM plugin, to which the
+  // the GPU versions are other actions, provided by the gpu_openacc module, to which the
   // shortcuts redirect the input with USEGPU: USEGPU never gets here for them
   action->parseFlag("USEGPU",useacc);
   if( useacc ) {
-    action->error("USEGPU can not be used here: the GPU versions of the actions are provided by the openaccPTM plugin, see its documentation");
+    action->error("USEGPU can not be used here: the GPU versions of the actions are provided by the gpu_openacc module, see its documentation");
   }
   action->parseFlag("SERIAL",serial);
   if( serial ) {
@@ -609,7 +609,7 @@ void ParallelTaskManager<T>::runAllTasks() {
   }
   if( useacc ) {
     // there should not be any available path to get here
-    plumed_merror("to use the USEGPU flag you need to LOAD a plugin like \"openaccPTM\"");
+    plumed_merror("to use the USEGPU flag you need the gpu_openacc module");
   } else {
     // Get the MPI details
     unsigned stride=comm.Get_size();
@@ -731,7 +731,7 @@ void ParallelTaskManager<T>::applyForces( std::vector<double>& forcesForApply, b
 
   if( useacc ) {
     // there should not be any available path to get here
-    plumed_merror("to use the USEGPU flag you need to LOAD a plugin like \"openaccPTM\"");
+    plumed_merror("to use the USEGPU flag you need the gpu_openacc module");
   } else {
     // Get the MPI details
     unsigned stride=comm.Get_size();

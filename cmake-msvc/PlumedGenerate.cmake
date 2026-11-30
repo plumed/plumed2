@@ -52,7 +52,7 @@ function(plumed_make_module_map src_root out_file)
     endif()
     get_filename_component(_mod "${_moddir}" NAME)
     # the actions of a plugin are recorded as provided by "plugins/<name>", and
-    # its sources may be in a src subfolder (e.g. openaccPTM)
+    # its sources may be in a src subfolder (e.g. pycv)
     if(_moddir MATCHES "/plugins/[^/]+$")
       set(_mod "plugins/${_mod}")
     endif()

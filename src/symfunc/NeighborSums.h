@@ -36,7 +36,7 @@ function of the pair:
   by SPHERICAL_HARMONIC: as MATRIX_VECTOR_PRODUCT of the SPHERICAL_HARMONIC of a CONTACT_MATRIX
   with COMPONENTS with a vector of ones.
 
-The COORDINATIONNUMBER and Q1,...,Q6 shortcuts use them when there is no MASK. The openaccPTM plugin
+The COORDINATIONNUMBER and Q1,...,Q6 shortcuts use them when there is no MASK. The gpu_openacc module
 derives its GPU versions (*_SUMSACC) from the action defined here, and runs the same kernels
 (neighborSumsRow, neighborForcesRow) on the GPU.
 
@@ -506,7 +506,7 @@ public:
 };
 
 /// The action: COORDINATIONNUMBER_SUMS, Qn_SUMS on the CPU (OpenMP, MPI).
-/// The openaccPTM plugin derives from it and overrides computeSums and computeForces
+/// The gpu_openacc module derives from it and overrides computeSums and computeForces
 template <class PF>
 class NeighborSums :
   public ActionWithVector,
