@@ -385,7 +385,8 @@ module plumed_module
       integer(KIND=c_int)                            :: val
       integer(kind=c_size_t) :: pass_shape(2)
       pass_shape=(/1,0/)
-       ! Let the kernel derive the element count using overflow-safe arithmetic.
+       ! The old product included the terminating zero. Preserve that zero count;
+       ! the kernel derives bounds from the shape using overflow-safe arithmetic.
          ! Keep construction in this statement, as in the original interface:
          ! splitting it may release a compiler-packed temporary before cmd.
          call plumed_cmd_safe(plumed_f2c(p),key, &
@@ -406,7 +407,8 @@ module plumed_module
       integer(kind=c_size_t) :: pass_shape(2)
       pass_shape(1)=size(val,1)
       pass_shape(2)=0
-       ! Let the kernel derive the element count using overflow-safe arithmetic.
+       ! The old product included the terminating zero. Preserve that zero count;
+       ! the kernel derives bounds from the shape using overflow-safe arithmetic.
        if(any(pass_shape(1:1)==0)) then
          safe=plumed_f_safeptr_int(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
          safe%ptr=c_null_ptr
@@ -435,7 +437,8 @@ module plumed_module
       pass_shape(1)=size(val,2)
       pass_shape(2)=size(val,1)
       pass_shape(3)=0
-       ! Let the kernel derive the element count using overflow-safe arithmetic.
+       ! The old product included the terminating zero. Preserve that zero count;
+       ! the kernel derives bounds from the shape using overflow-safe arithmetic.
        if(any(pass_shape(1:2)==0)) then
          safe=plumed_f_safeptr_int(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
          safe%ptr=c_null_ptr
@@ -465,7 +468,8 @@ module plumed_module
       pass_shape(2)=size(val,2)
       pass_shape(3)=size(val,1)
       pass_shape(4)=0
-       ! Let the kernel derive the element count using overflow-safe arithmetic.
+       ! The old product included the terminating zero. Preserve that zero count;
+       ! the kernel derives bounds from the shape using overflow-safe arithmetic.
        if(any(pass_shape(1:3)==0)) then
          safe=plumed_f_safeptr_int(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
          safe%ptr=c_null_ptr
@@ -496,7 +500,8 @@ module plumed_module
       pass_shape(3)=size(val,2)
       pass_shape(4)=size(val,1)
       pass_shape(5)=0
-       ! Let the kernel derive the element count using overflow-safe arithmetic.
+       ! The old product included the terminating zero. Preserve that zero count;
+       ! the kernel derives bounds from the shape using overflow-safe arithmetic.
        if(any(pass_shape(1:4)==0)) then
          safe=plumed_f_safeptr_int(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
          safe%ptr=c_null_ptr
@@ -522,7 +527,8 @@ module plumed_module
       integer(KIND=c_short)                            :: val
       integer(kind=c_size_t) :: pass_shape(2)
       pass_shape=(/1,0/)
-       ! Let the kernel derive the element count using overflow-safe arithmetic.
+       ! The old product included the terminating zero. Preserve that zero count;
+       ! the kernel derives bounds from the shape using overflow-safe arithmetic.
          ! Keep construction in this statement, as in the original interface:
          ! splitting it may release a compiler-packed temporary before cmd.
          call plumed_cmd_safe(plumed_f2c(p),key, &
@@ -543,7 +549,8 @@ module plumed_module
       integer(kind=c_size_t) :: pass_shape(2)
       pass_shape(1)=size(val,1)
       pass_shape(2)=0
-       ! Let the kernel derive the element count using overflow-safe arithmetic.
+       ! The old product included the terminating zero. Preserve that zero count;
+       ! the kernel derives bounds from the shape using overflow-safe arithmetic.
        if(any(pass_shape(1:1)==0)) then
          safe=plumed_f_safeptr_short(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
          safe%ptr=c_null_ptr
@@ -572,7 +579,8 @@ module plumed_module
       pass_shape(1)=size(val,2)
       pass_shape(2)=size(val,1)
       pass_shape(3)=0
-       ! Let the kernel derive the element count using overflow-safe arithmetic.
+       ! The old product included the terminating zero. Preserve that zero count;
+       ! the kernel derives bounds from the shape using overflow-safe arithmetic.
        if(any(pass_shape(1:2)==0)) then
          safe=plumed_f_safeptr_short(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
          safe%ptr=c_null_ptr
@@ -602,7 +610,8 @@ module plumed_module
       pass_shape(2)=size(val,2)
       pass_shape(3)=size(val,1)
       pass_shape(4)=0
-       ! Let the kernel derive the element count using overflow-safe arithmetic.
+       ! The old product included the terminating zero. Preserve that zero count;
+       ! the kernel derives bounds from the shape using overflow-safe arithmetic.
        if(any(pass_shape(1:3)==0)) then
          safe=plumed_f_safeptr_short(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
          safe%ptr=c_null_ptr
@@ -633,7 +642,8 @@ module plumed_module
       pass_shape(3)=size(val,2)
       pass_shape(4)=size(val,1)
       pass_shape(5)=0
-       ! Let the kernel derive the element count using overflow-safe arithmetic.
+       ! The old product included the terminating zero. Preserve that zero count;
+       ! the kernel derives bounds from the shape using overflow-safe arithmetic.
        if(any(pass_shape(1:4)==0)) then
          safe=plumed_f_safeptr_short(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
          safe%ptr=c_null_ptr
@@ -659,7 +669,8 @@ module plumed_module
       integer(KIND=c_long)                            :: val
       integer(kind=c_size_t) :: pass_shape(2)
       pass_shape=(/1,0/)
-       ! Let the kernel derive the element count using overflow-safe arithmetic.
+       ! The old product included the terminating zero. Preserve that zero count;
+       ! the kernel derives bounds from the shape using overflow-safe arithmetic.
          ! Keep construction in this statement, as in the original interface:
          ! splitting it may release a compiler-packed temporary before cmd.
          call plumed_cmd_safe(plumed_f2c(p),key, &
@@ -680,7 +691,8 @@ module plumed_module
       integer(kind=c_size_t) :: pass_shape(2)
       pass_shape(1)=size(val,1)
       pass_shape(2)=0
-       ! Let the kernel derive the element count using overflow-safe arithmetic.
+       ! The old product included the terminating zero. Preserve that zero count;
+       ! the kernel derives bounds from the shape using overflow-safe arithmetic.
        if(any(pass_shape(1:1)==0)) then
          safe=plumed_f_safeptr_long(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
          safe%ptr=c_null_ptr
@@ -709,7 +721,8 @@ module plumed_module
       pass_shape(1)=size(val,2)
       pass_shape(2)=size(val,1)
       pass_shape(3)=0
-       ! Let the kernel derive the element count using overflow-safe arithmetic.
+       ! The old product included the terminating zero. Preserve that zero count;
+       ! the kernel derives bounds from the shape using overflow-safe arithmetic.
        if(any(pass_shape(1:2)==0)) then
          safe=plumed_f_safeptr_long(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
          safe%ptr=c_null_ptr
@@ -739,7 +752,8 @@ module plumed_module
       pass_shape(2)=size(val,2)
       pass_shape(3)=size(val,1)
       pass_shape(4)=0
-       ! Let the kernel derive the element count using overflow-safe arithmetic.
+       ! The old product included the terminating zero. Preserve that zero count;
+       ! the kernel derives bounds from the shape using overflow-safe arithmetic.
        if(any(pass_shape(1:3)==0)) then
          safe=plumed_f_safeptr_long(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
          safe%ptr=c_null_ptr
@@ -770,7 +784,8 @@ module plumed_module
       pass_shape(3)=size(val,2)
       pass_shape(4)=size(val,1)
       pass_shape(5)=0
-       ! Let the kernel derive the element count using overflow-safe arithmetic.
+       ! The old product included the terminating zero. Preserve that zero count;
+       ! the kernel derives bounds from the shape using overflow-safe arithmetic.
        if(any(pass_shape(1:4)==0)) then
          safe=plumed_f_safeptr_long(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
          safe%ptr=c_null_ptr
@@ -796,7 +811,8 @@ module plumed_module
       real(KIND=c_float)                            :: val
       integer(kind=c_size_t) :: pass_shape(2)
       pass_shape=(/1,0/)
-       ! Let the kernel derive the element count using overflow-safe arithmetic.
+       ! The old product included the terminating zero. Preserve that zero count;
+       ! the kernel derives bounds from the shape using overflow-safe arithmetic.
          ! Keep construction in this statement, as in the original interface:
          ! splitting it may release a compiler-packed temporary before cmd.
          call plumed_cmd_safe(plumed_f2c(p),key, &
@@ -817,7 +833,8 @@ module plumed_module
       integer(kind=c_size_t) :: pass_shape(2)
       pass_shape(1)=size(val,1)
       pass_shape(2)=0
-       ! Let the kernel derive the element count using overflow-safe arithmetic.
+       ! The old product included the terminating zero. Preserve that zero count;
+       ! the kernel derives bounds from the shape using overflow-safe arithmetic.
        if(any(pass_shape(1:1)==0)) then
          safe=plumed_f_safeptr_float(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
          safe%ptr=c_null_ptr
@@ -846,7 +863,8 @@ module plumed_module
       pass_shape(1)=size(val,2)
       pass_shape(2)=size(val,1)
       pass_shape(3)=0
-       ! Let the kernel derive the element count using overflow-safe arithmetic.
+       ! The old product included the terminating zero. Preserve that zero count;
+       ! the kernel derives bounds from the shape using overflow-safe arithmetic.
        if(any(pass_shape(1:2)==0)) then
          safe=plumed_f_safeptr_float(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
          safe%ptr=c_null_ptr
@@ -876,7 +894,8 @@ module plumed_module
       pass_shape(2)=size(val,2)
       pass_shape(3)=size(val,1)
       pass_shape(4)=0
-       ! Let the kernel derive the element count using overflow-safe arithmetic.
+       ! The old product included the terminating zero. Preserve that zero count;
+       ! the kernel derives bounds from the shape using overflow-safe arithmetic.
        if(any(pass_shape(1:3)==0)) then
          safe=plumed_f_safeptr_float(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
          safe%ptr=c_null_ptr
@@ -907,7 +926,8 @@ module plumed_module
       pass_shape(3)=size(val,2)
       pass_shape(4)=size(val,1)
       pass_shape(5)=0
-       ! Let the kernel derive the element count using overflow-safe arithmetic.
+       ! The old product included the terminating zero. Preserve that zero count;
+       ! the kernel derives bounds from the shape using overflow-safe arithmetic.
        if(any(pass_shape(1:4)==0)) then
          safe=plumed_f_safeptr_float(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
          safe%ptr=c_null_ptr
@@ -933,7 +953,8 @@ module plumed_module
       real(KIND=c_double)                            :: val
       integer(kind=c_size_t) :: pass_shape(2)
       pass_shape=(/1,0/)
-       ! Let the kernel derive the element count using overflow-safe arithmetic.
+       ! The old product included the terminating zero. Preserve that zero count;
+       ! the kernel derives bounds from the shape using overflow-safe arithmetic.
          ! Keep construction in this statement, as in the original interface:
          ! splitting it may release a compiler-packed temporary before cmd.
          call plumed_cmd_safe(plumed_f2c(p),key, &
@@ -954,7 +975,8 @@ module plumed_module
       integer(kind=c_size_t) :: pass_shape(2)
       pass_shape(1)=size(val,1)
       pass_shape(2)=0
-       ! Let the kernel derive the element count using overflow-safe arithmetic.
+       ! The old product included the terminating zero. Preserve that zero count;
+       ! the kernel derives bounds from the shape using overflow-safe arithmetic.
        if(any(pass_shape(1:1)==0)) then
          safe=plumed_f_safeptr_double(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
          safe%ptr=c_null_ptr
@@ -983,7 +1005,8 @@ module plumed_module
       pass_shape(1)=size(val,2)
       pass_shape(2)=size(val,1)
       pass_shape(3)=0
-       ! Let the kernel derive the element count using overflow-safe arithmetic.
+       ! The old product included the terminating zero. Preserve that zero count;
+       ! the kernel derives bounds from the shape using overflow-safe arithmetic.
        if(any(pass_shape(1:2)==0)) then
          safe=plumed_f_safeptr_double(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
          safe%ptr=c_null_ptr
@@ -1013,7 +1036,8 @@ module plumed_module
       pass_shape(2)=size(val,2)
       pass_shape(3)=size(val,1)
       pass_shape(4)=0
-       ! Let the kernel derive the element count using overflow-safe arithmetic.
+       ! The old product included the terminating zero. Preserve that zero count;
+       ! the kernel derives bounds from the shape using overflow-safe arithmetic.
        if(any(pass_shape(1:3)==0)) then
          safe=plumed_f_safeptr_double(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
          safe%ptr=c_null_ptr
@@ -1044,7 +1068,8 @@ module plumed_module
       pass_shape(3)=size(val,2)
       pass_shape(4)=size(val,1)
       pass_shape(5)=0
-       ! Let the kernel derive the element count using overflow-safe arithmetic.
+       ! The old product included the terminating zero. Preserve that zero count;
+       ! the kernel derives bounds from the shape using overflow-safe arithmetic.
        if(any(pass_shape(1:4)==0)) then
          safe=plumed_f_safeptr_double(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
          safe%ptr=c_null_ptr

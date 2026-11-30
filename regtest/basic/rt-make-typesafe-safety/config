@@ -1,4 +1,5 @@
 type=make
 function plumed_regtest_before() {
-  sh ../check.sh
+  $plumed_nompi info --configuration > scalar-configuration.mk
+  sh ../check.sh scalar-configuration.mk
 }

@@ -4795,7 +4795,8 @@ __PLUMED_WRAPPER_INTERNALS_END
 typedef struct {
   /* allows errors with pointers to be found when debugging */
   char magic[6];
-  /* Local reference count for old kernels and invalid objects. */
+  /* Local counter: long is required by MSVC interlocked intrinsics and preserves
+     the existing layout on supported LP64, LLP64 and ILP32 ABIs. */
   long refcount;
   /* handler to dlopened library. NULL if there was no library opened */
   void* dlhandle;
@@ -5518,6 +5519,10 @@ __PLUMED_WRAPPER_EXTERN_C_END
 #endif /*}*/
 
 /* END OF DEFINITIONS */
+
+#undef __PLUMED_WRAPPER_REFCOUNT_INC
+#undef __PLUMED_WRAPPER_REFCOUNT_DEC
+#undef __PLUMED_WRAPPER_REFCOUNT_LOAD
 
 /* MPIW_HOST_ADAPTER_PRELUDE_BEGIN */
 #if (__PLUMED_WRAPPER_MPI_PROVIDER_ADAPTER || __PLUMED_WRAPPER_MPI_HOST_ADAPTER) && !defined(PLUMED_MPIW_ADAPTER_PRELUDE_INCLUDED)

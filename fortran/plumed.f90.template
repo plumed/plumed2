@@ -280,7 +280,8 @@ module plumed_module
 #: endfor
       pass_shape(${r+1}$)=0
 #: endif
-       ! Let the kernel derive the element count using overflow-safe arithmetic.
+       ! The old product included the terminating zero. Preserve that zero count;
+       ! the kernel derives bounds from the shape using overflow-safe arithmetic.
 #: if r>0
        if(any(pass_shape(1:${r}$)==0)) then
          safe=plumed_f_safeptr_${cname(k)}$(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
