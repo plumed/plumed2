@@ -608,16 +608,7 @@ void Pbc::makeWhole(std::vector<Vector>& pos, const std::size_t nlinks,
     sh[1]=-static_cast<int>(n1);
     sh[2]=-static_cast<int>(n2);
   };
-  if(nt>1) {
-    #pragma omp parallel for num_threads(nt)
-    for(std::size_t l=0; l<nlinks; ++l) {
-      linkShift(l);
-    }
-  } else {
-    for(std::size_t l=0; l<nlinks; ++l) {
-      linkShift(l);
-    }
-  }
+  OpenMP::parallelFor(nlinks,nt,linkShift);
   // total shift of each atom: exact integer sums, parents before children
   for(std::size_t l=0; l<nlinks; ++l) {
     const auto & sp = shift[par(l)];
@@ -634,16 +625,7 @@ void Pbc::makeWhole(std::vector<Vector>& pos, const std::size_t nlinks,
       }
     }
   };
-  if(nt>1) {
-    #pragma omp parallel for num_threads(nt)
-    for(std::size_t i=0; i<pos.size(); ++i) {
-      move(i);
-    }
-  } else {
-    for(std::size_t i=0; i<pos.size(); ++i) {
-      move(i);
-    }
-  }
+  OpenMP::parallelFor(pos.size(),nt,move);
 }
 
 }

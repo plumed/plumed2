@@ -1197,8 +1197,7 @@ void SAXS::sasa_calculate(std::vector<bool> &solv_res) {
   // requested) are empty and are skipped
   std::vector<double> sasares(nres, 0.);
   std::vector< std::vector<double> > sasares_t(nt);
-  #pragma omp parallel num_threads(nt)
-  {
+  OpenMP::parallel(nt,[&]() {
     std::vector<double> & private_sasares = sasares_t[OpenMP::getThreadNum()];
     private_sasares.assign(nres, 0.);
     #pragma omp for schedule(static)
@@ -1210,7 +1209,7 @@ void SAXS::sasa_calculate(std::vector<bool> &solv_res) {
         }
       }
     }
-  }
+  });
   for (unsigned t = 0; t < nt; ++t) {
     if(sasares_t[t].empty()) {
       continue;
@@ -1273,8 +1272,7 @@ void SAXS::debye_cpu(const std::vector<Vector> &pos, std::vector<double> &sum, s
   // partial sums of the threads other than the first one, added in thread order
   std::vector< std::vector<Vector> > deriv_t(nt);
   std::vector< std::vector<double> > sum_t(nt);
-  #pragma omp parallel num_threads(nt)
-  {
+  OpenMP::parallel(nt,[&]() {
     const unsigned t = OpenMP::getThreadNum();
     if(t>0) {
       deriv_t[t].assign(deriv.size(),Vector(0,0,0));
@@ -1305,7 +1303,7 @@ void SAXS::debye_cpu(const std::vector<Vector> &pos, std::vector<double> &sum, s
         }
       }
     }
-  }
+  });
   // only the threads that actually ran have filled their buffers: without OpenMP
   // (or when the runtime gives fewer threads than requested) the others are empty
   std::vector<unsigned> filled;
@@ -1319,12 +1317,11 @@ void SAXS::debye_cpu(const std::vector<Vector> &pos, std::vector<double> &sum, s
     }
   }
   if(!filled.empty()) {
-    #pragma omp parallel for num_threads(nt)
-    for(unsigned i=0; i<deriv.size(); ++i) {
+    OpenMP::parallelFor(deriv.size(),nt,[&](unsigned i) {
       for(const auto t : filled) {
         deriv[i] += deriv_t[t][i];
       }
-    }
+    });
   }
 }
 
@@ -1371,8 +1368,7 @@ void SAXS::calculate_cpu(std::vector<Vector> &pos, std::vector<Vector> &deriv, c
     // (with USEGPU and DOSCORE the derivatives stay on the GPU: the weights of
     // the contraction are smeared instead, see calculate)
     const unsigned nsmear = (usegpu_ && getDoScore()) ? 0 : size;
-    #pragma omp parallel for num_threads(OpenMP::getNumThreads()) schedule(static)
-    for (unsigned i=0; i<nsmear; i++) {
+    OpenMP::parallelFor(nsmear,OpenMP::getNumThreads(),[&](unsigned i) {
       std::vector<Vector> old_deriv_i(numq);
       for (unsigned l=0; l<numq; l++) {
         old_deriv_i[l] = deriv[l*size+i];
@@ -1384,7 +1380,7 @@ void SAXS::calculate_cpu(std::vector<Vector> &pos, std::vector<Vector> &deriv, c
         }
         deriv[k*size+i] = d;
       }
-    }
+    });
   } else {
     for (unsigned k=0; k<numq; ++k) {
       sum[k]+=FF_rank[k];
@@ -1724,8 +1720,7 @@ void SAXS::calculate() {
       Tools::convert(k,num);
       qval[k]=getPntrToComponent("q-"+num);
     }
-    #pragma omp parallel for num_threads(OpenMP::getNumThreads()) schedule(static)
-    for(unsigned atom_id=0; atom_id<size; ++atom_id) {
+    OpenMP::parallelFor(size,OpenMP::getNumThreads(),[&](unsigned atom_id) {
       const unsigned bead_id = bead_of(atom_id);
       const double w = weight(atom_id);
       Vector chi2_d;
@@ -1740,14 +1735,13 @@ void SAXS::calculate() {
       if(chi2) {
         chi2_atom_deriv[atom_id] = chi2_d;
       }
-    }
+    });
     std::vector<Tensor> deriv_box(numq);
-    #pragma omp parallel for num_threads(OpenMP::getNumThreads()) schedule(static)
-    for(unsigned k=0; k<numq; ++k) {
+    OpenMP::parallelFor(numq,OpenMP::getNumThreads(),[&](unsigned k) {
       for(unsigned b=0; b<beads_size; ++b) {
         deriv_box[k] += Tensor(beads_pos[b], bd_deriv[k*beads_size+b]);
       }
-    }
+    });
     for(unsigned k=0; k<numq; ++k) {
       if(chi2) {
         chi2_box_deriv += chi2_dq[k]*deriv_box[k];
@@ -1780,24 +1774,22 @@ void SAXS::calculate() {
         backend_->contract(w, score_deriv);
       }
     } else {
-      #pragma omp parallel for num_threads(OpenMP::getNumThreads())
-      for(unsigned i=0; i<beads_size; ++i) {
+      OpenMP::parallelFor(beads_size,OpenMP::getNumThreads(),[&](unsigned i) {
         for(unsigned k=0; k<numq; ++k) {
           score_deriv[i] += getMetaDer(k)*bd_deriv[k*beads_size+i];
         }
-      }
+      });
     }
     // calculate_cpu does not sum the derivatives over the ranks with DOSCORE
     if(reduce_) {
       comm.Sum(&score_deriv[0][0], 3*score_deriv.size());
     }
     Value* val=getPntrToComponent("score");
-    #pragma omp parallel for num_threads(OpenMP::getNumThreads()) schedule(static)
-    for(unsigned atom_id=0; atom_id<size; ++atom_id) {
+    OpenMP::parallelFor(size,OpenMP::getNumThreads(),[&](unsigned atom_id) {
       const Vector & sd = score_deriv[bead_of(atom_id)];
       const double w = weight(atom_id);
       setAtomsDerivatives(val, atom_id, Vector(w*sd[0], w*sd[1], w*sd[2]));
-    }
+    });
     Tensor deriv_box;
     for(unsigned b=0; b<beads_size; ++b) {
       deriv_box += Tensor(beads_pos[b], score_deriv[b]);
@@ -2207,8 +2199,7 @@ void SAXS::resolution_function() {
   const unsigned numq = q_list.size();
 
   // only OpenMP because numq might be smaller than the number of ranks
-  #pragma omp parallel for num_threads(OpenMP::getNumThreads())
-  for (unsigned i=0; i<numq; i++) {
+  OpenMP::parallelFor(numq,OpenMP::getNumThreads(),[&](unsigned i) {
     double qi = q_list[i];
     double dq = 6*sigma_res[i]/(Nj-1);
     double sigma_sq = sigma_res[i]*sigma_res[i];
@@ -2220,7 +2211,7 @@ void SAXS::resolution_function() {
       qj_list[i][j] = qj;
       Rij[i][j] = (qj/sigma_sq)*std::exp(-0.5*(qj - qi)*(qj - qi)/sigma_sq)*I0exp;
     }
-  }
+  });
 }
 
 // i0e function from cephes

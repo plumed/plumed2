@@ -1509,13 +1509,15 @@ void LCPO::buildCandidates(const std::vector<Vector> &pos) {
   const auto collection = cells.getCollection(lcpo_pos, atoms_, true);
   const LinkCellsView view = cells.getView(collection, false);
   std::vector<std::vector<unsigned> > rows(natoms);
-  #pragma omp parallel for num_threads(OpenMP::getNumThreads()) schedule(dynamic,64)
-  for(unsigned a=0; a<nlcpo; ++a) {
-    const unsigned i = atoms_[a];
-    CollectCandidates collect{rows[i], i, param_[i][0], param_, view.lists};
-    forEachCandidate(view, pos[i], collect);
-    std::sort(rows[i].begin(), rows[i].end());
-  }
+  OpenMP::parallel(OpenMP::getNumThreads(),[&]() {
+    #pragma omp for schedule(dynamic,64)
+    for(unsigned a=0; a<nlcpo; ++a) {
+      const unsigned i = atoms_[a];
+      CollectCandidates collect{rows[i], i, param_[i][0], param_, view.lists};
+      forEachCandidate(view, pos[i], collect);
+      std::sort(rows[i].begin(), rows[i].end());
+    }
+  });
   cand_off_.assign(natoms+1,0);
   for(unsigned i=0; i<natoms; ++i) {
     cand_off_[i+1] = cand_off_[i]+rows[i].size();
@@ -1552,12 +1554,17 @@ void LCPO::updateList(const std::vector<Vector> &pos) {
     const double maxd = 0.45*lcpo_skin/10.;
     const unsigned nlcpo = atoms_.size();
     bool moved = false;
-    #pragma omp parallel for num_threads(OpenMP::getNumThreads()) reduction(||:moved)
-    for(unsigned a=0; a<nlcpo; ++a) {
-      if(modulo2(delta(ref_pos_[a], pos[atoms_[a]])) >= maxd*maxd) {
-        moved = true;
+    OpenMP::parallel(OpenMP::getNumThreads(),[&]() {
+      bool omp_moved=false;
+      #pragma omp for
+      for(unsigned a=0; a<nlcpo; ++a) {
+        if(modulo2(delta(ref_pos_[a], pos[atoms_[a]])) >= maxd*maxd) {
+          omp_moved = true;
+        }
       }
-    }
+      #pragma omp critical
+      moved=moved || omp_moved;
+    });
     if(moved) {
       buildCandidates(pos);
     }
@@ -1566,39 +1573,43 @@ void LCPO::updateList(const std::vector<Vector> &pos) {
   // directed pair, with the same expressions as in the original LCPO loop
   cand_d_.resize(cand_idx_.size());
   off_.assign(natoms+1,0);
-  #pragma omp parallel for num_threads(OpenMP::getNumThreads()) schedule(dynamic,64)
-  for(unsigned i=0; i<natoms; ++i) {
-    std::size_t n = 0;
-    for(std::size_t e=cand_off_[i]; e<cand_off_[i+1]; ++e) {
-      const unsigned j = cand_idx_[e];
-      const double d_ij = modulo(delta(pos[i], pos[j]))*10.;
-      cand_d_[e] = d_ij;
-      if(d_ij < param_[i][0]+param_[j][0]) {
-        n++;
+  OpenMP::parallel(OpenMP::getNumThreads(),[&]() {
+    #pragma omp for schedule(dynamic,64)
+    for(unsigned i=0; i<natoms; ++i) {
+      std::size_t n = 0;
+      for(std::size_t e=cand_off_[i]; e<cand_off_[i+1]; ++e) {
+        const unsigned j = cand_idx_[e];
+        const double d_ij = modulo(delta(pos[i], pos[j]))*10.;
+        cand_d_[e] = d_ij;
+        if(d_ij < param_[i][0]+param_[j][0]) {
+          n++;
+        }
       }
+      off_[i+1] = n;
     }
-    off_[i+1] = n;
-  }
+  });
   for(unsigned i=0; i<natoms; ++i) {
     off_[i+1] += off_[i];
   }
   idx_.resize(off_[natoms]);
   term_.resize(off_[natoms]);
-  #pragma omp parallel for num_threads(OpenMP::getNumThreads()) schedule(dynamic,64)
-  for(unsigned i=0; i<natoms; ++i) {
-    std::size_t n = off_[i];
-    for(std::size_t e=cand_off_[i]; e<cand_off_[i+1]; ++e) {
-      const unsigned j = cand_idx_[e];
-      const double d_ij = cand_d_[e];
-      if(d_ij < param_[i][0]+param_[j][0]) {
-        const double ri = param_[i][0];
-        const double rj = param_[j][0];
-        idx_[n] = j;
-        term_[n] = (2.*pi*ri*(ri-d_ij/2.-((ri*ri-rj*rj)/(2.*d_ij))));
-        n++;
+  OpenMP::parallel(OpenMP::getNumThreads(),[&]() {
+    #pragma omp for schedule(dynamic,64)
+    for(unsigned i=0; i<natoms; ++i) {
+      std::size_t n = off_[i];
+      for(std::size_t e=cand_off_[i]; e<cand_off_[i+1]; ++e) {
+        const unsigned j = cand_idx_[e];
+        const double d_ij = cand_d_[e];
+        if(d_ij < param_[i][0]+param_[j][0]) {
+          const double ri = param_[i][0];
+          const double rj = param_[j][0];
+          idx_[n] = j;
+          term_[n] = (2.*pi*ri*(ri-d_ij/2.-((ri*ri-rj*rj)/(2.*d_ij))));
+          n++;
+        }
       }
     }
-  }
+  });
 }
 
 // calculates SASA according to LCPO algorithm
@@ -1607,8 +1618,7 @@ void LCPO::computeAreas(const std::vector<Vector> &pos, unsigned first, unsigned
   updateList(pos);
   atom_area.assign(natoms, 0.);
   const unsigned narea = area_atoms_.size();
-  #pragma omp parallel num_threads(OpenMP::getNumThreads())
-  {
+  OpenMP::parallel(OpenMP::getNumThreads(),[&]() {
     // all bits set for the neighbours of atom i, 0 otherwise
     std::vector<std::uint64_t> is_neighbor(natoms, 0);
     #pragma omp for schedule(dynamic,64)
@@ -1647,7 +1657,7 @@ void LCPO::computeAreas(const std::vector<Vector> &pos, unsigned first, unsigned
       }
       atom_area[i] = (param_[i][1]*S1+param_[i][2]*Aij+param_[i][3]*Ajk+param_[i][4]*Aijk);
     }
-  }
+  });
 }
 
 }//namespace isdb

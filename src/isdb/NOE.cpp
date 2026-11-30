@@ -235,8 +235,7 @@ void NOE::calculate() {
   const unsigned ngasz=nga.size();
   std::vector<Vector> deriv(tot_size, Vector{0,0,0});
 
-  #pragma omp parallel for num_threads(OpenMP::getNumThreads())
-  for(unsigned i=0; i<ngasz; i++) {
+  OpenMP::parallelFor(ngasz,OpenMP::getNumThreads(),[&](unsigned i) {
     Tensor dervir;
     double noe=0;
     const unsigned index=nga_offset_[i];
@@ -271,7 +270,7 @@ void NOE::calculate() {
     } else {
       setCalcData(i, noe);
     }
-  }
+  });
 
   if(getDoScore()) {
     /* Metainference */

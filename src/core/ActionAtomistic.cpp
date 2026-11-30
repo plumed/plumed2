@@ -483,13 +483,11 @@ void ActionAtomistic::retrieveAtoms( const bool& force ) {
     const std::size_t* const kk=a.second.data();
     const std::size_t n=a.second.size();
     Vector* const pos=actionPositions.data()+j;
-    [[maybe_unused]] const unsigned nt=atomCopyThreads(n);
-    #pragma omp parallel for num_threads(nt)
-    for(std::size_t i=0; i<n; ++i) {
+    OpenMP::parallelFor(n,atomCopyThreads(n),[&](std::size_t i) {
       pos[i][0] = xp[kk[i]];
       pos[i][1] = yp[kk[i]];
       pos[i][2] = zp[kk[i]];
-    }
+    });
     if( copyMassesAndCharges ) {
       const auto & ch=chargev[nn]->data;
       const auto & ma=masv[nn]->data;
@@ -524,13 +522,11 @@ void ActionAtomistic::setForcesOnAtoms(const std::vector<double>& forcesToApply,
     const std::size_t n=a.second.size();
     const double* const f=forcesToApply.data()+ind;
     // an atom requested twice would be written by two threads
-    [[maybe_unused]] const unsigned nt=atomsAreUnique ? atomCopyThreads(n) : 1;
-    #pragma omp parallel for num_threads(nt)
-    for(std::size_t i=0; i<n; ++i) {
+    OpenMP::parallelFor(n,atomsAreUnique ? atomCopyThreads(n) : 1,[&](std::size_t i) {
       xp[kk[i]] += f[3*i];
       yp[kk[i]] += f[3*i+1];
       zp[kk[i]] += f[3*i+2];
-    }
+    });
     ind+=3*n;
   }
 

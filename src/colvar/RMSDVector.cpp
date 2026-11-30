@@ -478,8 +478,7 @@ void RMSDVector::applyNonZeroRankForces( std::vector<double>& outforces ) {
   const unsigned nt=forcesLoop.getNumThreads(nlocal);
   const auto start=OpenMP::TimedLoop::now();
 
-  #pragma omp parallel num_threads(nt)
-  {
+  OpenMP::parallel(nt,[&]() {
     unsigned nderivatives_per_component = getNumberOfDerivatives();
     std::vector<double> omp_forces( nderivatives_per_component, 0.0 );
     std::vector<double> buffer( 0 );
@@ -510,7 +509,7 @@ void RMSDVector::applyNonZeroRankForces( std::vector<double>& outforces ) {
     for(unsigned i=0; i<outforces.size(); ++i) {
       outforces[i] += omp_forces[i];
     }
-  }
+  });
   forcesLoop.record(start,nlocal,nt);
   // MPI Gather everything (this must be extended to the gpu thing, after makning it mpi-aware)
   if( !taskmanager.runInSerial() ) {

@@ -27,14 +27,10 @@
 
 namespace PLMD {
 
-#ifdef _OPENMP
-/// Number of threads used to copy n elements between the arrays of the MD code and PLUMED
-/// (see OpenMP.h: PLUMED is called once per step, often with the threads asleep).
-/// It is called outside the pragmas (and only with OpenMP), so that the call is visible also to static analysis.
+/// Number of threads used to copy n elements between the arrays of the MD code and PLUMED (see OpenMP.h)
 static unsigned getCopyNumThreads( const std::size_t& n ) {
   return OpenMP::getGoodNumThreads<double>( nullptr, n );
 }
-#endif
 
 template<typename T>
 static void getPointer(const TypesafePtr & p, const std::vector<std::size_t>& shape, const unsigned& start, const unsigned& stride, T*&pp ) {
@@ -201,13 +197,10 @@ void DataPassingObjectTyped<T>::share_data( const unsigned& j, const unsigned& k
   const T* pp=nullptr;
   getPointer( v, s, start, stride, pp );
   std::vector<double> & d=value->data;
-#ifdef _OPENMP
-  const unsigned nt=getCopyNumThreads(k-j);
-#endif
-  #pragma omp parallel for num_threads(nt)
-  for(unsigned i=j; i<k; ++i) {
+  OpenMP::parallelFor(k-j,getCopyNumThreads(k-j),[&](std::size_t n) {
+    const std::size_t i=j+n;
     d[i]=unit*pp[i*stride];
-  }
+  });
 }
 
 template <class T>
@@ -215,13 +208,9 @@ void DataPassingObjectTyped<T>::share_data( std::vector<double>& values ) const 
   std::vector<std::size_t> maxel(1,values.size());
   const T* pp=nullptr;
   getPointer( v, maxel, start, stride, pp );
-#ifdef _OPENMP
-  const unsigned nt=getCopyNumThreads(values.size());
-#endif
-  #pragma omp parallel for num_threads(nt)
-  for(unsigned i=0; i<values.size(); ++i) {
+  OpenMP::parallelFor(values.size(),getCopyNumThreads(values.size()),[&](std::size_t i) {
     values[i]=unit*pp[i*stride];
-  }
+  });
 }
 
 template <class T>
@@ -250,13 +239,9 @@ void DataPassingObjectTyped<T>::add_force( Value* value ) {
   T* pp=nullptr;
   getPointer( f, value->getShape(), start, stride, pp );
   unsigned nvals=value->getNumberOfValues();
-#ifdef _OPENMP
-  const unsigned nt=getCopyNumThreads(nvals);
-#endif
-  #pragma omp parallel for num_threads(nt)
-  for(unsigned i=0; i<nvals; ++i) {
+  OpenMP::parallelFor(nvals,getCopyNumThreads(nvals),[&](std::size_t i) {
     pp[i*stride] += funit*T(value->getForce(i));
-  }
+  });
 }
 
 template <class T>
@@ -265,13 +250,9 @@ void DataPassingObjectTyped<T>::add_force( const std::vector<int>& index, Value*
   std::vector<std::size_t> s(1,index.size());
   T* pp=nullptr;
   getPointer( f, s, start, stride, pp );
-#ifdef _OPENMP
-  const unsigned nt=getCopyNumThreads(index.size());
-#endif
-  #pragma omp parallel for num_threads(nt)
-  for(unsigned i=0; i<index.size(); ++i) {
+  OpenMP::parallelFor(index.size(),getCopyNumThreads(index.size()),[&](std::size_t i) {
     pp[i*stride] += funit*T(value->getForce(index[i]));
-  }
+  });
 }
 
 template <class T>
@@ -303,13 +284,9 @@ void DataPassingObjectTyped<T>::rescale_force( const unsigned& n, const double& 
   if( !pp ) {
     return;
   }
-#ifdef _OPENMP
-  const unsigned nt=getCopyNumThreads(n);
-#endif
-  #pragma omp parallel for num_threads(nt)
-  for(unsigned i=0; i<n; ++i) {
+  OpenMP::parallelFor(n,getCopyNumThreads(n),[&](std::size_t i) {
     pp[i*stride] *= T(factor);
-  }
+  });
 }
 
 }

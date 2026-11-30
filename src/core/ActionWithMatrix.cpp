@@ -234,12 +234,7 @@ void ActionWithMatrix::matrixStashToValuesImpl( const std::vector<unsigned>& par
     }
   }
   const Value* first = getPntrToComponent(0);
-#ifdef _OPENMP
-  // without OpenMP nt would be unused (an error with -Werror)
-  const unsigned nt = OpenMP::getGoodNumThreads( stash );
-#endif
-  #pragma omp parallel for num_threads(nt) schedule(static)
-  for(unsigned i=0; i<nrows; ++i) {
+  OpenMP::parallelFor(nrows,OpenMP::getGoodNumThreads( stash ),[&](std::size_t i) {
     const std::size_t row = partialTaskList[i];
     const unsigned ncr = first->getRowLength(row);
 #ifndef NDEBUG
@@ -260,7 +255,7 @@ void ActionWithMatrix::matrixStashToValuesImpl( const std::vector<unsigned>& par
         myval->applyPeriodicity( dst+j );
       }
     }
-  }
+  });
 }
 
 template <typename T>
@@ -294,12 +289,7 @@ void ActionWithMatrix::matrixForcesToStashImpl( const std::vector<unsigned>& par
     return;
   }
   const unsigned nrows = partialTaskList.size();
-#ifdef _OPENMP
-  // without OpenMP nt would be unused (an error with -Werror)
-  const unsigned nt = OpenMP::getGoodNumThreads( stash );
-#endif
-  #pragma omp parallel for num_threads(nt) schedule(static)
-  for(unsigned i=0; i<nrows; ++i) {
+  OpenMP::parallelFor(nrows,OpenMP::getGoodNumThreads( stash ),[&](std::size_t i) {
     const std::size_t row = partialTaskList[i];
     const unsigned ncr = first->getRowLength(row);
 #ifndef NDEBUG
@@ -314,7 +304,7 @@ void ActionWithMatrix::matrixForcesToStashImpl( const std::vector<unsigned>& par
         dst[j*ncomp+k] = force[k][src+j];
       }
     }
-  }
+  });
 }
 
 void ActionWithMatrix::transferStashToValues( const std::vector<unsigned>& partialTaskList, const std::vector<double>& stash ) {
