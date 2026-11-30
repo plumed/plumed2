@@ -21,12 +21,12 @@
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 
 #include "Grid.h"
+#include "GridFile.h"
 #include "Tools.h"
 #include "core/Value.h"
 #include "File.h"
 #include "Exception.h"
 #include "Checkpoint.h"
-#include "small_vector/small_vector.h"
 
 #include <vector>
 #include <limits>
@@ -40,183 +40,6 @@
 
 namespace PLMD {
 
-constexpr std::size_t GridBase::maxdim;
-
-template<unsigned dimension_>
-class Accelerator final:
-  public Grid::AcceleratorBase {
-
-public:
-
-  unsigned getDimension() const override {
-    return dimension_;
-  }
-
-  std::vector<GridBase::index_t> getNeighbors(const GridBase& grid, const std::vector<unsigned> & nbin_,const std::vector<bool> & pbc_,const unsigned* indices,std::size_t indices_size,const std::vector<unsigned> &nneigh)const override {
-    plumed_dbg_assert(indices_size==dimension_ && nneigh.size()==dimension_);
-
-    std::vector<Grid::index_t> neighbors;
-    std::array<unsigned,dimension_> small_bin;
-    std::array<unsigned,dimension_> small_indices;
-    std::array<unsigned,dimension_> tmp_indices;
-
-    unsigned small_nbin=1;
-    for(unsigned j=0; j<dimension_; ++j) {
-      small_bin[j]=(2*nneigh[j]+1);
-      // along a periodic direction a neighborhood larger than the grid would visit
-      // some points more than once: visit each point of the grid exactly once instead
-      if(pbc_[j] && small_bin[j]>nbin_[j]) {
-        small_bin[j]=nbin_[j];
-      }
-      small_nbin*=small_bin[j];
-    }
-    neighbors.reserve(small_nbin);
-
-    for(unsigned j=0; j<dimension_; j++) {
-      small_indices[j]=0;
-    }
-
-    for(unsigned index=0; index<small_nbin; ++index) {
-      unsigned ll=0;
-      for(unsigned i=0; i<dimension_; ++i) {
-        int i0=small_indices[i]-nneigh[i]+indices[i];
-        if(!pbc_[i] && i0<0) {
-          continue;
-        }
-        if(!pbc_[i] && i0>=static_cast<int>(nbin_[i])) {
-          continue;
-        }
-        if( pbc_[i] ) {
-          const int n=nbin_[i];
-          i0=((i0%n)+n)%n;
-        }
-        tmp_indices[ll]=static_cast<unsigned>(i0);
-        ll++;
-      }
-      if(ll==dimension_) {
-        neighbors.push_back(getIndex(grid,nbin_,&tmp_indices[0],dimension_));
-      }
-
-      small_indices[0]++;
-      for(unsigned j=0; j<dimension_-1; j++)
-        if(small_indices[j]==small_bin[j]) {
-          small_indices[j]=0;
-          small_indices[j+1]++;
-        }
-    }
-    return neighbors;
-  }
-
-  // we are flattening arrays using a column-major order
-  GridBase::index_t getIndex(const GridBase& grid, const std::vector<unsigned> & nbin_,const unsigned* indices,std::size_t indices_size) const override {
-    for(unsigned int i=0; i<dimension_; i++)
-      if(indices[i]>=nbin_[i]) {
-        plumed_error() << "Looking for a value outside the grid along the " << i << " dimension (arg name: "<<grid.getArgNames()[i]<<")";
-      }
-    auto index=indices[dimension_-1];
-    for(unsigned int i=dimension_-1; i>0; --i) {
-      index=index*nbin_[i-1]+indices[i-1];
-    }
-    return index;
-  }
-
-  // The points are computed as min+i*dx with two roundings, also when the compiler
-  // would contract the expression into a fused multiply-add (clang does by default on arm64,
-  // gcc on any architecture with FMA). With a single rounding the last point of a grid
-  // from -4 to 4 with 300 bins is 4.000000000000001, i.e. outside the grid boundary.
-#if defined(__GNUC__) && !defined(__clang__)
-  __attribute__((optimize("fp-contract=off")))
-#endif
-  void getPoint(const std::vector<double> & min_,const std::vector<double> & dx_, const unsigned* indices,std::size_t indices_size,double* point,std::size_t point_size) const override {
-#if defined(__clang__)
-#pragma clang fp contract(off)
-#endif
-    for(unsigned int i=0; i<dimension_; ++i) {
-      point[i]=min_[i]+(double)(indices[i])*dx_[i];
-    }
-  }
-
-  void getIndices(const std::vector<double> & min_,const std::vector<double> & dx_, const std::vector<double> & x, unsigned* rindex_data,std::size_t rindex_size) const override {
-    plumed_dbg_assert(x.size()==dimension_);
-    plumed_dbg_assert(rindex_size==dimension_);
-    for(unsigned int i=0; i<dimension_; ++i) {
-      const double f=std::floor((x[i]-min_[i])/dx_[i]);
-      // converting a negative (or too large) double to unsigned is undefined behavior:
-      // on x86 it gave a huge index (and getIndex raised an error), on arm64 it gives 0
-      // (i.e. the value of the first bin). Map it explicitly to an invalid index.
-      rindex_data[i] = (f>=0.0 && f<double(std::numeric_limits<unsigned>::max())) ?
-                       static_cast<unsigned>(f) : std::numeric_limits<unsigned>::max();
-    }
-  }
-
-
-  // we are flattening arrays using a column-major order
-  void getIndices(const std::vector<unsigned> & nbin_, GridBase::index_t index, unsigned* indices, std::size_t indices_size) const override {
-    plumed_assert(indices_size==dimension_)<<indices_size;
-    for(unsigned int i=0; i<dimension_-1; ++i) {
-      indices[i]=index%nbin_[i];
-      index/=nbin_[i];
-    }
-    indices[dimension_-1]=index;
-  }
-
-};
-
-std::unique_ptr<Grid::AcceleratorBase> Grid::AcceleratorBase::create(unsigned dim) {
-// I do this by enumeration.
-// Maybe can be simplified using the preprocessor, but I am not sure it's worth it
-  if(dim==1) {
-    return std::make_unique<Accelerator<1>>();
-  }
-  if(dim==2) {
-    return std::make_unique<Accelerator<2>>();
-  }
-  if(dim==3) {
-    return std::make_unique<Accelerator<3>>();
-  }
-  if(dim==4) {
-    return std::make_unique<Accelerator<4>>();
-  }
-  if(dim==5) {
-    return std::make_unique<Accelerator<5>>();
-  }
-  if(dim==6) {
-    return std::make_unique<Accelerator<6>>();
-  }
-  if(dim==7) {
-    return std::make_unique<Accelerator<7>>();
-  }
-  if(dim==8) {
-    return std::make_unique<Accelerator<8>>();
-  }
-  if(dim==9) {
-    return std::make_unique<Accelerator<9>>();
-  }
-  if(dim==10) {
-    return std::make_unique<Accelerator<10>>();
-  }
-  if(dim==11) {
-    return std::make_unique<Accelerator<11>>();
-  }
-  if(dim==12) {
-    return std::make_unique<Accelerator<12>>();
-  }
-  if(dim==13) {
-    return std::make_unique<Accelerator<13>>();
-  }
-  if(dim==14) {
-    return std::make_unique<Accelerator<14>>();
-  }
-  if(dim==15) {
-    return std::make_unique<Accelerator<15>>();
-  }
-  if(dim==16) {
-    return std::make_unique<Accelerator<16>>();
-  }
-// no need to go beyond this
-  plumed_error();
-}
-
 GridBase::GridBase(const std::string& funcl, const std::vector<Value*> & args, const std::vector<std::string> & gmin,
                    const std::vector<std::string> & gmax, const std::vector<unsigned> & nbin, bool dospline, bool usederiv) {
 // various checks
@@ -225,22 +48,15 @@ GridBase::GridBase(const std::string& funcl, const std::vector<Value*> & args, c
   plumed_massert(args.size()==nbin.size(),"number of bins on input do not match number of arguments");
   plumed_massert(args.size()==gmax.size(),"grid max dimensions in input do not match number of arguments");
   unsigned dim=gmax.size();
-  std::vector<std::string> names;
-  std::vector<bool> isperiodic;
-  std::vector<std::string> pmin,pmax;
-  names.resize( dim );
-  isperiodic.resize( dim );
-  pmin.resize( dim );
-  pmax.resize( dim );
+  // (vectors built with their size: gcc 13 at -O3 warns about a vector<bool> resized from empty, -Warray-bounds false positive)
+  std::vector<std::string> names( dim );
+  std::vector<bool> isperiodic( dim, false );
+  std::vector<std::string> pmin( dim, "0." ), pmax( dim, "0." );
   for(unsigned int i=0; i<dim; ++i) {
     names[i]=args[i]->getName();
     if( args[i]->isPeriodic() ) {
       isperiodic[i]=true;
       args[i]->getDomain( pmin[i], pmax[i] );
-    } else {
-      isperiodic[i]=false;
-      pmin[i]="0.";
-      pmax[i]="0.";
     }
   }
 // this is a value-independent initializator
@@ -263,100 +79,28 @@ void GridBase::Init(const std::string& funcl, const std::vector<std::string> &na
   plumed_massert(names.size()==gmin.size(),"grid dimensions in input do not match number of arguments");
   plumed_massert(names.size()==nbin.size(),"grid dimensions in input do not match number of arguments");
   plumed_massert(names.size()==gmax.size(),"grid dimensions in input do not match number of arguments");
-  dimension_=gmax.size();
-  accelerator=AcceleratorHandler(dimension_);
-  str_min_=gmin;
-  str_max_=gmax;
-  argnames.resize( dimension_ );
-  min_.resize( dimension_ );
-  max_.resize( dimension_ );
-  pbc_.resize( dimension_ );
-  for(unsigned int i=0; i<dimension_; ++i) {
-    argnames[i]=names[i];
+  static_cast<GridLattice&>(*this)=GridLattice(isperiodic);
+  setArgNames(names);
+  funcname=funcl;
+  // the range of a periodic direction is its domain
+  std::vector<std::string> smin(gmin), smax(gmax);
+  for(unsigned int i=0; i<names.size(); ++i) {
     if( isperiodic[i] ) {
-      pbc_[i]=true;
-      str_min_[i]=pmin[i];
-      str_max_[i]=pmax[i];
-    } else {
-      pbc_[i]=false;
+      smin[i]=pmin[i];
+      smax[i]=pmax[i];
     }
-    Tools::convert(str_min_[i],min_[i]);
-    Tools::convert(str_max_[i],max_[i]);
-    funcname=funcl;
-    plumed_massert(max_[i]>min_[i],"maximum in grid must be larger than minimum");
-    plumed_massert(nbin[i]>0,"number of grid points must be greater than zero");
   }
-  nbin_=nbin;
   dospline_=dospline;
   usederiv_=usederiv;
   if(dospline_) {
     plumed_assert(dospline_==usederiv_);
   }
-  maxsize_=1;
-  for(unsigned int i=0; i<dimension_; ++i) {
-    dx_.push_back( (max_[i]-min_[i])/static_cast<double>( nbin_[i] ) );
-    if( !pbc_[i] ) {
-      max_[i] += dx_[i];
-      nbin_[i] += 1;
-    }
-    maxsize_*=nbin_[i];
-  }
-}
-
-bool GridBase::isInside(const std::vector<double> & x) const {
-  plumed_dbg_assert(x.size()==dimension_);
-  for(unsigned i=0; i<dimension_; ++i) {
-    if(!pbc_[i]) {
-      // same arithmetic as getIndices (false also for a NaN)
-      const double k=std::floor((x[i]-min_[i])/dx_[i]);
-      if(!(k>=0.0 && k<static_cast<double>(nbin_[i]))) {
-        return false;
-      }
-    }
-  }
-  return true;
-}
-
-namespace {
-/// bound of a resized grid as a string: 12 significant digits, so that the files do not depend on the last digits of
-/// the bounds, which can differ between platforms (e.g. with fused multiply-add); when a grid is read from a file
-/// its lattice is compared with a tolerance
-std::string boundString(double x) {
-  char buffer[64];
-  std::snprintf(buffer,sizeof(buffer),"%.12g",x);
-  return buffer;
-}
+  setFromBounds(smin,smax,nbin);
 }
 
 void GridBase::resize(const std::vector<long long> & lower, const std::vector<long long> & upper) {
-  plumed_assert(lower.size()==dimension_ && upper.size()==dimension_);
   const std::vector<unsigned> oldnbin(nbin_);
-  std::vector<unsigned> newnbin(nbin_);
-  double newsize=1.0;
-  for(unsigned i=0; i<dimension_; ++i) {
-    if(lower[i]!=0 || upper[i]!=0) {
-      plumed_massert(!pbc_[i],"periodic directions of a grid cannot be resized");
-      const long long n=static_cast<long long>(nbin_[i])+lower[i]+upper[i];
-      plumed_massert(n>=2 && n<=static_cast<long long>(std::numeric_limits<unsigned>::max()),"invalid number of grid points after resizing");
-      newnbin[i]=static_cast<unsigned>(n);
-    }
-    newsize*=newnbin[i];
-  }
-  plumed_massert(newsize<static_cast<double>(std::numeric_limits<index_t>::max()),"too many grid points after resizing");
-  for(unsigned i=0; i<dimension_; ++i) {
-    if(lower[i]!=0 || upper[i]!=0) {
-      min_[i]-=static_cast<double>(lower[i])*dx_[i];
-      max_[i]+=static_cast<double>(upper[i])*dx_[i];
-      nbin_[i]=newnbin[i];
-      // as in the input of a non-periodic grid, the maximum is the last point
-      str_min_[i]=boundString(min_[i]);
-      str_max_[i]=boundString(max_[i]-dx_[i]);
-    }
-  }
-  maxsize_=1;
-  for(unsigned i=0; i<dimension_; ++i) {
-    maxsize_*=nbin_[i];
-  }
+  extend(lower,upper);
   resizeData(oldnbin,lower);
 }
 
@@ -375,97 +119,6 @@ void SparseGrid::forEachStoredPoint(const std::function<void(index_t,double)> & 
 
 void GridBase::resizeData(const std::vector<unsigned> & oldnbin, const std::vector<long long> & shift) {
   plumed_merror("this kind of grid cannot be resized");
-}
-
-std::vector<std::string> GridBase::getMin() const {
-  return str_min_;
-}
-
-std::vector<std::string> GridBase::getMax() const {
-  return str_max_;
-}
-
-std::vector<double> GridBase::getDx() const {
-  return dx_;
-}
-
-double GridBase::getDx(index_t j) const {
-  return dx_[j];
-}
-
-double GridBase::getBinVolume() const {
-  double vol=1.;
-  for(unsigned i=0; i<dx_.size(); ++i) {
-    vol*=dx_[i];
-  }
-  return vol;
-}
-
-std::vector<bool> GridBase::getIsPeriodic() const {
-  return pbc_;
-}
-
-std::vector<unsigned> GridBase::getNbin() const {
-  return nbin_;
-}
-
-std::vector<std::string> GridBase::getArgNames() const {
-  return argnames;
-}
-
-unsigned GridBase::getDimension() const {
-  return dimension_;
-}
-
-unsigned GridBase::getSplineNeighbors(const unsigned* indices, std::size_t indices_size, index_t* neighbors, std::size_t neighbors_size)const {
-  plumed_assert(indices_size==dimension_);
-  unsigned nneigh=1<<dimension_; // same as unsigned(pow(2.0,dimension_));
-  plumed_assert(neighbors_size==nneigh);
-
-  unsigned nneighbors = 0;
-
-  std::array<unsigned,maxdim> nindices;
-  unsigned inind;
-  for(unsigned int i=0; i<nneigh; ++i) {
-    unsigned tmp=i;
-    inind=0;
-    for(unsigned int j=0; j<dimension_; ++j) {
-      unsigned i0=tmp%2+indices[j];
-      tmp/=2;
-      if(!pbc_[j] && i0==nbin_[j]) {
-        continue;
-      }
-      if( pbc_[j] && i0==nbin_[j]) {
-        i0=0;
-      }
-      nindices[inind++]=i0;
-    }
-    if(inind==dimension_) {
-      neighbors[nneighbors++]=getIndex(nindices.data(),dimension_);
-    }
-  }
-  return nneighbors;
-}
-
-std::vector<GridBase::index_t> GridBase::getNearestNeighbors(const index_t index) const {
-  std::vector<index_t> nearest_neighs = std::vector<index_t>();
-  for (unsigned i = 0; i < dimension_; i++) {
-    std::vector<unsigned> neighsneeded = std::vector<unsigned>(dimension_, 0);
-    neighsneeded[i] = 1;
-    std::vector<index_t> singledim_nearest_neighs = getNeighbors(index, neighsneeded);
-    for (unsigned j = 0; j < singledim_nearest_neighs.size(); j++) {
-      index_t neigh = singledim_nearest_neighs[j];
-      if (neigh != index) {
-        nearest_neighs.push_back(neigh);
-      }
-    }
-  }
-  return nearest_neighs;
-}
-
-std::vector<GridBase::index_t> GridBase::getNearestNeighbors(const std::vector<unsigned> &indices) const {
-  plumed_dbg_assert(indices.size() == dimension_);
-  return getNearestNeighbors(getIndex(indices));
 }
 
 double GridBase::getValue(const std::vector<unsigned> & indices) const {
@@ -495,62 +148,9 @@ double GridBase::getValueAndDerivatives(const std::vector<double> & x, std::vect
   plumed_dbg_assert(der.size()==dimension_ && usederiv_);
 
   if(dospline_) {
-    double X,X2,X3,value;
-    std::array<double,maxdim> fd, C, D;
-    std::array<double,maxdim> dder;
-// reset
-    value=0.0;
-    for(unsigned int i=0; i<dimension_; ++i) {
-      der[i]=0.0;
-    }
-
-    std::array<unsigned,maxdim> indices;
-    getIndices(x, indices.data(),dimension_);
-    std::array<double,maxdim> xfloor;
-    getPoint(indices.data(), dimension_, xfloor.data(),dimension_);
-    gch::small_vector<index_t,16> neigh(1<<dimension_); // pow(2,dimension_); up to dimension 4 will stay on stack
-    auto nneigh = getSplineNeighbors(indices.data(),dimension_, neigh.data(), neigh.size());
-
-// loop over neighbors
-    std::array<unsigned,maxdim> nindices;
-    for(unsigned int ipoint=0; ipoint<nneigh; ++ipoint) {
-      double grid=getValueAndDerivatives(neigh[ipoint],dder.data(),dimension_);
-      getIndices(neigh[ipoint], nindices.data(), dimension_);
-      double ff=1.0;
-
-      for(unsigned j=0; j<dimension_; ++j) {
-        int x0=1;
-        if(nindices[j]==indices[j]) {
-          x0=0;
-        }
-        double dx=getDx(j);
-        X=std::abs((x[j]-xfloor[j])/dx-(double)x0);
-        X2=X*X;
-        X3=X2*X;
-        double yy;
-        if(std::abs(grid)<0.0000001) {
-          yy=0.0;
-        } else {
-          yy=-dder[j]/grid;
-        }
-        C[j]=(1.0-3.0*X2+2.0*X3) - (x0?-1.0:1.0)*yy*(X-2.0*X2+X3)*dx;
-        D[j]=( -6.0*X +6.0*X2) - (x0?-1.0:1.0)*yy*(1.0-4.0*X +3.0*X2)*dx;
-        D[j]*=(x0?-1.0:1.0)/dx;
-        ff*=C[j];
-      }
-      for(unsigned j=0; j<dimension_; ++j) {
-        fd[j]=D[j];
-        for(unsigned i=0; i<dimension_; ++i)
-          if(i!=j) {
-            fd[j]*=C[i];
-          }
-      }
-      value+=grid*ff;
-      for(unsigned j=0; j<dimension_; ++j) {
-        der[j]+=grid*fd[j];
-      }
-    }
-    return value;
+    return splineInterpolation(x.data(),der.data(),[this](index_t index,double* d) {
+      return getValueAndDerivatives(index,d,dimension_);
+    });
   } else {
     return getValueAndDerivatives(getIndex(x),der);
   }
@@ -577,15 +177,6 @@ void GridBase::addValueAndDerivatives(index_t index, double value, const double*
   addValueAndDerivatives(index,value,d);
 }
 
-void GridBase::writeHeader(OFile& ofile) {
-  for(unsigned i=0; i<dimension_; ++i) {
-    ofile.addConstantField("min_" + argnames[i]);
-    ofile.addConstantField("max_" + argnames[i]);
-    ofile.addConstantField("nbins_" + argnames[i]);
-    ofile.addConstantField("periodic_" + argnames[i]);
-  }
-}
-
 void Grid::clear() {
   grid_.assign(maxsize_,0.0);
   if(usederiv_) {
@@ -594,42 +185,11 @@ void Grid::clear() {
 }
 
 void Grid::writeToFile(OFile& ofile) {
-  std::vector<double> xx(dimension_);
+  GridFileWriter writer(ofile,*this,argnames,funcname,GridFileWriter::Style::points,usederiv_," "+fmt_);
   std::vector<double> der(dimension_);
-  double f;
-  writeHeader(ofile);
   for(index_t i=0; i<getSize(); ++i) {
-    xx=getPoint(i);
-    if(usederiv_) {
-      f=getValueAndDerivatives(i,der);
-    } else {
-      f=getValue(i);
-    }
-    if(i>0 && dimension_>1 && getIndices(i)[dimension_-2]==0) {
-      ofile.printf("\n");
-    }
-    for(unsigned j=0; j<dimension_; ++j) {
-      ofile.printField("min_" + argnames[j], str_min_[j] );
-      ofile.printField("max_" + argnames[j], str_max_[j] );
-      ofile.printField("nbins_" + argnames[j], static_cast<int>(nbin_[j]) );
-      if( pbc_[j] ) {
-        ofile.printField("periodic_" + argnames[j], "true" );
-      } else {
-        ofile.printField("periodic_" + argnames[j], "false" );
-      }
-    }
-    for(unsigned j=0; j<dimension_; ++j) {
-      ofile.fmtField(" "+fmt_);
-      ofile.printField(argnames[j],xx[j]);
-    }
-    ofile.fmtField(" "+fmt_);
-    ofile.printField(funcname,f);
-    if(usederiv_)
-      for(unsigned j=0; j<dimension_; ++j) {
-        ofile.fmtField(" "+fmt_);
-        ofile.printField("der_" + argnames[j],der[j]);
-      }
-    ofile.printField();
+    const double f = usederiv_ ? getValueAndDerivatives(i,der) : getValue(i);
+    writer.write(i,f,der.data());
   }
 }
 
@@ -654,11 +214,7 @@ std::unique_ptr<GridBase> GridBase::create(const std::string& funcl, const std::
 std::unique_ptr<GridBase> GridBase::create(const std::string& funcl, const std::vector<Value*> & args, IFile& ifile, bool dosparse, bool dospline, bool doder) {
   std::unique_ptr<GridBase> grid;
   unsigned nvar=args.size();
-  bool hasder=false;
-  std::string pstring;
-  std::vector<int> gbin1(nvar);
-  std::vector<unsigned> gbin(nvar);
-  std::vector<std::string> labels(nvar),gmin(nvar),gmax(nvar);
+  std::vector<std::string> labels(nvar);
   std::vector<std::string> fieldnames;
   ifile.scanFieldList( fieldnames );
 
@@ -684,36 +240,19 @@ std::unique_ptr<GridBase> GridBase::create(const std::string& funcl, const std::
       }
     }
   }
-// And read the stuff from the header
-  if( !ifile.FieldExist( funcl ) ) {
-    std::string fields;
-    for(const auto & f : fieldnames) {
-      fields += " " + f;
-    }
-    plumed_merror("there is no column labelled " + funcl + " in the grid file " + ifile.getPath() + " (its columns are:" + fields + "). "
-                  "The column is named after the label of the action that wrote the grid: check that the action has the same label");
-  }
+// And read the stuff from the header (both styles of grid files: GridBase and DUMPGRID, see GridFile.h)
+  GridFileReader reader(ifile,funcl,labels);
+  std::vector<unsigned> gbin(reader.getBins());
   for(unsigned i=0; i<args.size(); ++i) {
-    ifile.scanField( "min_" + labels[i], gmin[i]);
-    ifile.scanField( "max_" + labels[i], gmax[i]);
-    ifile.scanField( "periodic_" + labels[i], pstring );
-    ifile.scanField( "nbins_" + labels[i], gbin1[i]);
-    plumed_assert( gbin1[i]>0 );
     if( args[i]->isPeriodic() ) {
-      plumed_massert( pstring=="true", "input value is periodic but grid is not");
+      plumed_massert( reader.getIsPeriodic()[i], "input value is periodic but grid is not");
       std::string pmin, pmax;
       args[i]->getDomain( pmin, pmax );
-      gbin[i]=gbin1[i];
-      if( pmin!=gmin[i] || pmax!=gmax[i] ) {
+      if( pmin!=reader.getMin()[i] || pmax!=reader.getMax()[i] ) {
         plumed_merror("mismatch between grid boundaries and periods of values");
       }
     } else {
-      gbin[i]=gbin1[i]-1;  // Note header in grid file indicates one more bin that there should be when data is not periodic
-      plumed_massert( pstring=="false", "input value is not periodic but grid is");
-    }
-    hasder=ifile.FieldExist( "der_" + labels[i] );
-    if( doder && !hasder ) {
-      plumed_merror("missing derivatives from grid file");
+      plumed_massert( !reader.getIsPeriodic()[i], "input value is not periodic but grid is");
     }
     for(unsigned j=0; j<fieldnames.size(); ++j) {
       for(unsigned k=i+1; k<args.size(); ++k) {
@@ -726,29 +265,22 @@ std::unique_ptr<GridBase> GridBase::create(const std::string& funcl, const std::
       }
     }
   }
+  if( doder && !reader.hasDerivatives() ) {
+    plumed_merror("missing derivatives from grid file");
+  }
 
   if(!dosparse) {
-    grid=Tools::make_unique<Grid>(funcl,args,gmin,gmax,gbin,dospline,doder);
+    grid=Tools::make_unique<Grid>(funcl,args,reader.getMin(),reader.getMax(),gbin,dospline,doder);
   } else {
-    grid=Tools::make_unique<SparseGrid>(funcl,args,gmin,gmax,gbin,dospline,doder);
+    grid=Tools::make_unique<SparseGrid>(funcl,args,reader.getMin(),reader.getMax(),gbin,dospline,doder);
   }
 
   std::vector<double> xx(nvar),dder(nvar);
   std::vector<double> dx=grid->getDx();
-  double f,x;
-  while( ifile.scanField(funcl,f) ) {
+  double f;
+  while( reader.next(xx,f,dder) ) {
     for(unsigned i=0; i<nvar; ++i) {
-      ifile.scanField(labels[i],x);
-      xx[i]=x+dx[i]/2.0;
-      ifile.scanField( "min_" + labels[i], gmin[i]);
-      ifile.scanField( "max_" + labels[i], gmax[i]);
-      ifile.scanField( "nbins_" + labels[i], gbin1[i]);
-      ifile.scanField( "periodic_" + labels[i], pstring );
-    }
-    if(hasder) {
-      for(unsigned i=0; i<nvar; ++i) {
-        ifile.scanField( "der_" + labels[i], dder[i] );
-      }
+      xx[i]+=dx[i]/2.0;
     }
     index_t index=grid->getIndex(xx);
     if(doder) {
@@ -756,7 +288,6 @@ std::unique_ptr<GridBase> GridBase::create(const std::string& funcl, const std::
     } else {
       grid->setValue(index,f);
     }
-    ifile.scanField();
   }
   return grid;
 }
@@ -1140,42 +671,12 @@ void SparseGrid::addValueAndDerivatives(index_t index, double value, const doubl
 }
 
 void SparseGrid::writeToFile(OFile& ofile) {
-  std::vector<double> xx(dimension_);
+  GridFileWriter writer(ofile,*this,argnames,funcname,GridFileWriter::Style::points,usederiv_," "+fmt_);
   std::vector<double> der(dimension_);
-  double f;
-  writeHeader(ofile);
-  ofile.fmtField(" "+fmt_);
   for(const auto & it : map_) {
-    index_t i=it.first;
-    xx=getPoint(i);
-    if(usederiv_) {
-      f=getValueAndDerivatives(i,der);
-    } else {
-      f=getValue(i);
-    }
-    if(i>0 && dimension_>1 && getIndices(i)[dimension_-2]==0) {
-      ofile.printf("\n");
-    }
-    for(unsigned j=0; j<dimension_; ++j) {
-      ofile.printField("min_" + argnames[j], str_min_[j] );
-      ofile.printField("max_" + argnames[j], str_max_[j] );
-      ofile.printField("nbins_" + argnames[j], static_cast<int>(nbin_[j]) );
-      if( pbc_[j] ) {
-        ofile.printField("periodic_" + argnames[j], "true" );
-      } else {
-        ofile.printField("periodic_" + argnames[j], "false" );
-      }
-    }
-    for(unsigned j=0; j<dimension_; ++j) {
-      ofile.printField(argnames[j],xx[j]);
-    }
-    ofile.printField(funcname, f);
-    if(usederiv_) {
-      for(unsigned j=0; j<dimension_; ++j) {
-        ofile.printField("der_" + argnames[j],der[j]);
-      }
-    }
-    ofile.printField();
+    const index_t i=it.first;
+    const double f = usederiv_ ? getValueAndDerivatives(i,der) : getValue(i);
+    writer.write(i,f,der.data());
   }
 }
 

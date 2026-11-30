@@ -24,7 +24,7 @@
 
 #include "core/Value.h"
 #include "tools/MinimiseBase.h"
-#include "GridCoordinatesObject.h"
+#include "tools/GridCoordinatesObject.h"
 #include "Interpolator.h"
 #include <iostream>
 #include <memory>
@@ -90,7 +90,7 @@ bool GridSearch<FCLASS>::minimise( std::vector<double>& p, engf_pointer myfunc )
   unsigned pmin=0;
   double emin=(myclass_func->*myfunc)( coords, der );
   setGridElement( 0, emin, der );
-  for(unsigned i=1; i<mygrid.getNumberOfPoints(); ++i) {
+  for(std::size_t i=1; i<mygrid.getNumberOfPoints(); ++i) {
     mygrid.getGridPointCoordinates( i, coords );
     double eng = (myclass_func->*myfunc)( coords, der );
     setGridElement( i, eng, der );
@@ -104,7 +104,7 @@ bool GridSearch<FCLASS>::minimise( std::vector<double>& p, engf_pointer myfunc )
     myfgrid.getGridPointCoordinates( 0, coords );
     pmin=0;
     double eminVal = myinterp->splineInterpolation( coords, der );
-    for(unsigned i=1; i<myfgrid.getNumberOfPoints(); ++i) {
+    for(std::size_t i=1; i<myfgrid.getNumberOfPoints(); ++i) {
       myfgrid.getGridPointCoordinates( i, coords );
       const double eng = myinterp->splineInterpolation( coords, der );
       if( eng<eminVal ) {

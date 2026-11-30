@@ -1,0 +1,11 @@
+external_noder: rejected
+reference_noder: rejected
+external_pbc: rejected
+external_bins: rejected
+external_partial: rejected
+reference_nobounds: rejected
+spline_outside: rejected
+metad_limit: rejected
+kde_limit_place: rejected
+kde_limit_extend: rejected
+kde_noextent: rejected

@@ -20,7 +20,7 @@
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "core/ActionRegister.h"
-#include "ActionWithGrid.h"
+#include "core/ActionWithGrid.h"
 
 //+PLUMEDOC GRIDANALYSIS GET_VOLUME_ELEMENT
 /*
@@ -99,7 +99,7 @@ void GetGridVolumeElement::calculate() {
   ActionWithGrid* ag = dynamic_cast<ActionWithGrid*>( getPntrToArgument(0)->getPntrToAction() );
   plumed_assert( ag );
   const GridCoordinatesObject& mygrid = ag->getGridCoordinatesObject();
-  unsigned npoints = getPntrToArgument(0)->getNumberOfValues();
+  std::size_t npoints = getPntrToArgument(0)->getNumberOfValues();
   if( mygrid.getGridType()=="flat" ) {
     std::vector<double> vv( mygrid.getGridSpacing() );
     volume=vv[0];

@@ -1254,15 +1254,14 @@ void OnebeadMapping::assignBeadTypes(const PDB &pdb, const std::vector<AtomNumbe
 void OnebeadMapping::getBeadPositions(const std::vector<Vector> &pos, std::vector<Vector> &beads) const {
   const unsigned nbeads = getNumberOfBeads();
   beads.resize(nbeads);
-  #pragma omp parallel for num_threads(OpenMP::getNumThreads()) schedule(static)
-  for(unsigned r=0; r<nbeads; ++r) {
+  OpenMP::parallelFor(nbeads,OpenMP::getNumThreads(),[&](unsigned r) {
     Vector sum_pos(0,0,0);
     for(unsigned e=bead_off_[r]; e<bead_off_[r+1]; ++e) {
       const unsigned a = bead_atoms_[e];
       sum_pos += mass_[a] * pos[a];
     }
     beads[r] = sum_pos*bead_inv_mass_[r];
-  }
+  });
 }
 
 }

@@ -285,8 +285,7 @@ void NeighborList::update(const std::vector<Vector>& positions, const Pbc& pbc) 
     const std::size_t side=2*view.nsub+1;
     const std::size_t nsearched=side*side*side;
     const std::size_t maxcandidates=useShifts ? candidates.getMaximimumCombination(nsearched) : 0;
-    #pragma omp parallel num_threads(nt)
-    {
+    OpenMP::parallel(nt,[&]() {
       auto & private_flat_nl=thread_flat_nl[OpenMP::getThreadNum()];
       std::vector<unsigned> cells_required(cells.getNumberOfCells());
       // one more element: a candidate is written before it is known if it is kept
@@ -332,7 +331,7 @@ void NeighborList::update(const std::vector<Vector>& positions, const Pbc& pbc) 
           }
         }
       }
-    }
+    });
   } else {
     const std::size_t elementsPerRank = (nallpairs_+stride-1)/stride;
     const unsigned start= std::min<std::size_t>(rank*elementsPerRank,nallpairs_);
@@ -342,8 +341,7 @@ void NeighborList::update(const std::vector<Vector>& positions, const Pbc& pbc) 
     // PAIR lists are linear searches and also perform better without batching.
     const bool batchPbc=do_pbc_ && style_!=NNStyle::Pair && work/nt>=batchSize;
 
-    #pragma omp parallel num_threads(nt)
-    {
+    OpenMP::parallel(nt,[&]() {
       auto & private_flat_nl=thread_flat_nl[OpenMP::getThreadNum()];
       if(batchPbc) {
         // Bound the scratch space and keep enough batches for all threads.
@@ -379,7 +377,7 @@ void NeighborList::update(const std::vector<Vector>& positions, const Pbc& pbc) 
           }
         }
       }
-    }
+    });
   }
 
   // concatenate the lists of the threads, in thread order

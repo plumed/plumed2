@@ -13,8 +13,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
-from unittest import mock
 
 import yaml
 
@@ -118,7 +118,7 @@ class ModuleOptions(unittest.TestCase):
                 counts[path] = counts.get(path, 0) + 1
             return original(path, *args, **kwargs)
 
-        with mock.patch.object(Path, "read_text", read):
+        with unittest.mock.patch.object(Path, "read_text", read):
             catalog = generate_catalog(write=False)
         self.assertEqual(len(counts), len(catalog["modules"]) + len(catalog["plugins"]))
         self.assertTrue(all(count == 1 for count in counts.values()))
@@ -218,6 +218,21 @@ class ModuleOptions(unittest.TestCase):
         second["variants"]["python"] = [{"spec": "3.13"}]
         with self.assertRaises(ValueError):
             merge_policies([first, second])
+
+    def test_libtorch_modules_share_one_version(self):
+        # Native extensions are compiled in one environment, but each output
+        # solves its own host environment and pins its run requirements to it.
+        # An unversioned libtorch lets pytorch/isdb-pytorch follow a release that
+        # libmetatomic-torch does not support yet, so they cannot be co-installed.
+        specs = {
+            name: entry["spec"]
+            for name, module in generate_catalog(write=False)["modules"].items()
+            for entry in module["conda"]["host"]
+            if entry["spec"].split()[0] == "libtorch"
+        }
+        self.assertGreaterEqual(set(specs), {"pytorch", "isdb-pytorch", "metatomic"})
+        self.assertEqual(len(set(specs.values())), 1, specs)
+        self.assertNotEqual(next(iter(specs.values())).split()[1], "*", specs)
 
     def test_supported_platforms(self):
         policy = self.policy("conda:\n  platforms:\n  - linux-64\n  - linux-aarch64\n")

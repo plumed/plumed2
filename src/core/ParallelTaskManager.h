@@ -394,6 +394,10 @@ protected:
   std::size_t workspace_size;
 /// This holds data for that the underlying action needs to do the calculation
   input_type actiondata;
+/// Incremented whenever actiondata may have changed, i.e. by setActionInput and by the non-const
+/// getActionInput: the GPU task manager of the openaccPTM plugin copies actiondata to the device
+/// again only when this changes
+  unsigned long actiondata_generation=0;
 //// This is used internally to get the number of elements in the value stash
   std::size_t getValueStashSize() const ;
 /// This is used internally to gather the forces on the threads
@@ -414,6 +418,10 @@ public:
 /// Get the action input so we can use it
   input_type& getActionInput();
   const input_type& getActionInput() const ;
+/// A number that changes whenever the action input may have changed (see actiondata_generation)
+  unsigned long getActionInputGeneration() const {
+    return actiondata_generation;
+  }
 /// Is the calculation running in serial
   bool runInSerial() const {
     return serial;
@@ -544,10 +552,13 @@ void ParallelTaskManager<T>::setNForceScalars( const unsigned& n ) {
 template <class T>
 void ParallelTaskManager<T>::setActionInput( const input_type& adata ) {
   actiondata=adata;
+  ++actiondata_generation;
 }
 
 template <class T>
 typename ParallelTaskManager<T>::input_type& ParallelTaskManager<T>::getActionInput() {
+  // the caller may change the input through the reference
+  ++actiondata_generation;
   return actiondata;
 }
 
@@ -622,8 +633,7 @@ void ParallelTaskManager<T>::runAllTasks() {
     // an exception must not leave an OpenMP parallel region (it calls std::terminate):
     // the first one thrown by a task is stored and thrown again after the region
     std::exception_ptr exception;
-    #pragma omp parallel num_threads(nt)
-    {
+    OpenMP::parallel(nt,[&]() {
       std::vector<precision> buffer( workspace_size );
       std::vector<precision> derivatives( nderivatives_per_task );
       #pragma omp for nowait
@@ -646,7 +656,7 @@ void ParallelTaskManager<T>::runAllTasks() {
           }
         }
       }
-    }
+    });
     calculateLoop.record(start,nlocal,nt);
     if( exception ) {
       std::rethrow_exception( exception );
@@ -740,8 +750,7 @@ void ParallelTaskManager<T>::applyForces( std::vector<double>& forcesForApply, b
     const auto start=OpenMP::TimedLoop::now();
     // the per-thread buffers are sized at setup, and the number of threads cannot grow after init
     plumed_massert( nt<=omp_forces.size(), "more OpenMP threads than when " + action->getLabel() + " was set up" );
-    #pragma omp parallel num_threads(nt)
-    {
+    OpenMP::parallel(nt,[&]() {
       const unsigned t=OpenMP::getThreadNum();
       omp_forces[t].assign( omp_forces[t].size(), 0.0 );
       std::vector<precision> buffer( workspace_size );
@@ -830,7 +839,7 @@ void ParallelTaskManager<T>::applyForces( std::vector<double>& forcesForApply, b
 
       #pragma omp critical
       gatherThreads( ForceOutput::create(omp_forces[t], forcesForApply ) );
-    }
+    });
     forcesLoop.record(start,nlocal,nt);
     forces.update();
     // MPI Gather everything (this must be extended to the gpu thing, after makning it mpi-aware)

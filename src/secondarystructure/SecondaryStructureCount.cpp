@@ -261,8 +261,7 @@ void SecondaryStructureCount::calculate() {
   // The buffers of the threads are cleared and summed with loops over the nt buffers and over the derivatives
   // shared between the threads: all the nt buffers are summed, and fewer threads may run (OpenMP may give fewer
   // than nt, and without OpenMP a single one runs, while nt still comes from PLUMED_NUM_THREADS)
-  #pragma omp parallel num_threads(nt) reduction(+:value)
-  {
+  OpenMP::parallel(nt,[&]() {
     #pragma omp for
     for(unsigned t=0; t<nt; ++t) {
       omp_derivatives[t].assign( nder, 0.0 );
@@ -277,6 +276,7 @@ void SecondaryStructureCount::calculate() {
     std::vector<double>& myder( omp_derivatives[t] );
     std::array<Vector,maxAtomsInSegment> pos;
     std::array<double,2*sscount::segmentDerivatives> der;
+    double omp_value=0.0;
     #pragma omp for
     for(unsigned i=rank; i<npairs; i+=stride) {
       const unsigned s1=pairs[i].first, s2=pairs[i].second;
@@ -286,8 +286,8 @@ void SecondaryStructureCount::calculate() {
       sscount::segmentPositions( x, s1, s2, pbc, !alpha, pos );
       unsigned best=0;
       double g=0.0;
-      value += usedrmsd ? sscount::segmentSwitch( drmsd, nstructures, switchingFunction, pos, der, best, g )
-               : sscount::segmentSwitch( rmsd, nstructures, switchingFunction, pos, der, best, g );
+      omp_value += usedrmsd ? sscount::segmentSwitch( drmsd, nstructures, switchingFunction, pos, der, best, g )
+                   : sscount::segmentSwitch( rmsd, nstructures, switchingFunction, pos, der, best, g );
       if( g==0.0 ) {
         continue;
       }
@@ -302,6 +302,8 @@ void SecondaryStructureCount::calculate() {
         myder[3*natoms+j] += g*d[3*maxAtomsInSegment+j];
       }
     }
+    #pragma omp atomic
+    value+=omp_value;
     // the sum of the buffers, in the same order for each derivative
     #pragma omp for
     for(unsigned j=0; j<nder; ++j) {
@@ -311,7 +313,7 @@ void SecondaryStructureCount::calculate() {
       }
       derivatives[j]=sum;
     }
-  }
+  });
   if( stride>1 ) {
     comm.Sum( value );
     comm.Sum( derivatives );

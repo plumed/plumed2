@@ -7,9 +7,12 @@ dois: ["10.1021/acs.jpclett.0c00535", "10.1073/pnas.2113533118"]
 
 # Packaging options: see conda/module-options.md.
 # CPU packaging first; CUDA variants are a separate packaging dimension.
+# All LibTorch modules are compiled in one shared conda build environment and
+# must be co-installable: keep this libtorch version identical in pytorch,
+# isdb-pytorch and metatomic, at most the newest one with libmetatomic-torch builds.
 conda:
   requirements:
-    host: [libtorch * cpu_generic*]
+    host: [libtorch 2.14.* cpu_generic*]
     run: [libtorch * cpu_generic*]
   tests:
     regtests: [pytorch/rt-pytorch_model_strided]

@@ -405,13 +405,13 @@ void HBonds::calculate() {
   Tensor virial;
   double nhb=0.0;
 
-  #pragma omp parallel num_threads(nt)
-  {
+  OpenMP::parallel(nt,[&]() {
     std::vector<Vector> omp_deriv(nt>1 ? natoms : 0);
     Tensor omp_virial;
     std::vector<Vector> & myderiv(nt>1 ? omp_deriv : deriv);
     Tensor & myvirial(nt>1 ? omp_virial : virial);
-    #pragma omp for reduction(+:nhb) nowait
+    double omp_nhb=0.0;
+    #pragma omp for nowait
     for(unsigned p=start; p<end; ++p) {
       const auto [d,a]=nl->getClosePair(p);
       if(hfirst[d]==hfirst[d+1] || getAbsoluteIndex(d)==getAbsoluteIndex(a)) {
@@ -443,7 +443,7 @@ void HBonds::calculate() {
           continue;
         }
         double df=0.0;
-        nhb+=switchingFunction.calculate(s,df);
+        omp_nhb+=switchingFunction.calculate(s,df);
         // df is the derivative divided by s
         const double g=df*s;
         if(g==0.0) {
@@ -470,6 +470,8 @@ void HBonds::calculate() {
         myvirial-=Tensor(gu,u)+Tensor(gv,v);
       }
     }
+    #pragma omp atomic
+    nhb+=omp_nhb;
     if(nt>1) {
       #pragma omp critical
       {
@@ -479,7 +481,7 @@ void HBonds::calculate() {
         virial+=omp_virial;
       }
     }
-  }
+  });
 
   if(!serial) {
     comm.Sum(nhb);

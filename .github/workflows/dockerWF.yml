@@ -16,6 +16,7 @@ jobs:
 
   docker:
     runs-on: ubuntu-22.04
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:

@@ -20,6 +20,7 @@ jobs:
       contents: read
       security-events: write
     runs-on: ubuntu-22.04
+    timeout-minutes: 180
     steps:
     - uses: actions/checkout@v6
     - name: Set path

@@ -618,8 +618,7 @@ void ContactMap::calculate() {
 
   if(docomp) {
     // each contact writes only its own component
-    #pragma omp parallel for num_threads(nt)
-    for(unsigned i=0; i<ncontacts; ++i) {
+    OpenMP::parallelFor(ncontacts,nt,[&](unsigned i) {
       const Vector distance=(pbc ? pbcDistance(getPosition(i),getPosition(ncontacts+i))
                              : delta(getPosition(i),getPosition(ncontacts+i)));
       double dfunc=0.;
@@ -630,7 +629,7 @@ void ContactMap::calculate() {
       setAtomsDerivatives( val, ncontacts+i, der );
       setBoxDerivatives( val, -Tensor(distance,der) );
       val->set(coord);
-    }
+    });
     return;
   }
 
@@ -640,10 +639,10 @@ void ContactMap::calculate() {
     // each rank sets only its own contacts
     std::fill(deriv.begin(),deriv.end(),Vector(0.,0.,0.));
   }
-  #pragma omp parallel num_threads(nt)
-  {
+  OpenMP::parallel(nt,[&]() {
     Tensor omp_virial;
-    #pragma omp for reduction(+:cv) nowait
+    double omp_cv=0.0;
+    #pragma omp for nowait
     for(unsigned i=rank; i<ncontacts; i+=stride) {
       const Vector distance=(pbc ? pbcDistance(getPosition(i),getPosition(ncontacts+i))
                              : delta(getPosition(i),getPosition(ncontacts+i)));
@@ -652,16 +651,18 @@ void ContactMap::calculate() {
       Vector der = weight[i]*dfunc*distance;
       if(docmdist) {
         der *= 2.*coord;
-        cv  += coord*coord;
+        omp_cv  += coord*coord;
       } else {
-        cv  += coord;
+        omp_cv  += coord;
       }
       deriv[i] = der;
       omp_virial -= Tensor(distance,der);
     }
+    #pragma omp atomic
+    cv+=omp_cv;
     #pragma omp critical
     virial += omp_virial;
-  }
+  });
 
   if(!serial) {
     comm.Sum(cv);
@@ -669,11 +670,10 @@ void ContactMap::calculate() {
     comm.Sum(virial);
   }
 
-  #pragma omp parallel for num_threads(nt)
-  for(unsigned i=0; i<ncontacts; ++i) {
+  OpenMP::parallelFor(ncontacts,nt,[&](unsigned i) {
     setAtomsDerivatives(i,-deriv[i]);
     setAtomsDerivatives(ncontacts+i,deriv[i]);
-  }
+  });
   setValue           (cv);
   setBoxDerivatives  (virial);
 }

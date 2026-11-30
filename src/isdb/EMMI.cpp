@@ -1495,8 +1495,7 @@ void EMMI::update_neighbor_list() {
   const unsigned nt = OpenMP::getNumThreads();
   std::vector< std::vector<unsigned> > nl_t(nt);
 
-  #pragma omp parallel num_threads(nt)
-  {
+  OpenMP::parallel(nt,[&]() {
     std::vector<unsigned> & nl_l = nl_t[OpenMP::getThreadNum()];
     // overlaps and atoms (a map keyed by the overlap lost the atoms with the same tabulated overlap)
     std::vector< std::pair<double,unsigned> > ov_l;
@@ -1546,7 +1545,7 @@ void EMMI::update_neighbor_list() {
         nl_l.push_back(id*GMM_m_size+ov_l[i].second);
       }
     }
-  }
+  });
   // local neighbor list, in the order of the GMM components
   std::vector<unsigned> nl_l;
   for(unsigned t=0; t<nt; ++t) {

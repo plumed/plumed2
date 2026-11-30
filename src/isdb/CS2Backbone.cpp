@@ -1215,8 +1215,7 @@ void CS2Backbone::calculate() {
   }
 
   // a single loop over the chemical shifts of this rank
-  #pragma omp parallel num_threads(nt)
-  {
+  OpenMP::parallel(nt,[&]() {
     #pragma omp for schedule(dynamic)
     for(unsigned cs=cs_begin_; cs<cs_end_; cs++) {
       const unsigned kdx=cs_offset_[cs];
@@ -1489,7 +1488,7 @@ void CS2Backbone::calculate() {
       atom_counter += boxsize;
       all_shifts[cs] = shift;
     }
-  }
+  });
 
   if(!trial) {
     ++box_count;
@@ -1673,12 +1672,8 @@ void CS2Backbone::set_layout(const unsigned cs) {
 
 void CS2Backbone::update_neighb() {
   // cycle over chemical shifts
-#ifdef _OPENMP
-  //nt is unused if openmp is not declared
-  unsigned nt=OpenMP::getNumThreads();
-#endif //_OPENMP
-  #pragma omp parallel for num_threads(nt)
-  for(unsigned cs=0; cs<chemicalshifts.size(); cs++) {
+  const unsigned nt=OpenMP::getNumThreads();
+  OpenMP::parallelFor(chemicalshifts.size(),nt,[&](unsigned cs) {
     const unsigned boxsize = getNumberOfAtoms();
     chemicalshifts[cs].box_nb.clear();
     chemicalshifts[cs].box_nb.reserve(150);
@@ -1696,17 +1691,16 @@ void CS2Backbone::update_neighb() {
       }
     }
     chemicalshifts[cs].totcsatoms = chemicalshifts[cs].csatoms + chemicalshifts[cs].box_nb.size();
-  }
+  });
   // layout of the derivatives
   cs_offset_.assign(chemicalshifts.size()+1,0);
   for(unsigned cs=0; cs<chemicalshifts.size(); cs++) {
     cs_offset_[cs+1] = cs_offset_[cs] + chemicalshifts[cs].totcsatoms;
   }
   cs_atoms_.assign(cs_offset_.back(),0);
-  #pragma omp parallel for num_threads(nt)
-  for(unsigned cs=0; cs<chemicalshifts.size(); cs++) {
+  OpenMP::parallelFor(chemicalshifts.size(),nt,[&](unsigned cs) {
     set_layout(cs);
-  }
+  });
   // chemical shifts computed by this rank
   if(serial) {
     cs_begin_ = 0;

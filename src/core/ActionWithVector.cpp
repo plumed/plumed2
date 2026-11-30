@@ -417,17 +417,7 @@ void ActionWithVector::stashToValuesImpl( const std::vector<unsigned>& partialTa
       myval->applyPeriodicity(t);
     }
   };
-  const unsigned nt = OpenMP::getGoodNumThreads( stash );
-  if( nt>1 ) {
-    #pragma omp parallel for num_threads(nt) schedule(static)
-    for(std::size_t j=0; j<ntask; ++j) {
-      copyTask(j);
-    }
-  } else {
-    for(std::size_t j=0; j<ntask; ++j) {
-      copyTask(j);
-    }
-  }
+  OpenMP::parallelFor( ntask, OpenMP::getGoodNumThreads( stash ), copyTask );
 }
 
 template <typename T>
@@ -457,17 +447,7 @@ void ActionWithVector::forcesToStashImpl( const std::vector<unsigned>& partialTa
       dst[i] = force[i][t];
     }
   };
-  const unsigned nt = OpenMP::getGoodNumThreads( stash );
-  if( nt>1 ) {
-    #pragma omp parallel for num_threads(nt) schedule(static)
-    for(std::size_t j=0; j<ntask; ++j) {
-      copyTask(j);
-    }
-  } else {
-    for(std::size_t j=0; j<ntask; ++j) {
-      copyTask(j);
-    }
-  }
+  OpenMP::parallelFor( ntask, OpenMP::getGoodNumThreads( stash ), copyTask );
 }
 
 void ActionWithVector::transferStashToValues( const std::vector<unsigned>& partialTaskList, const std::vector<double>& stash ) {

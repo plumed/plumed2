@@ -1,0 +1,17 @@
+# Both styles of grid files (see tools/GridFile.h) are read by EXTERNAL (GridBase) and by REFERENCE_GRID (gridtools).
+# phi is periodic, d is not: the two styles differ in nbins_d (points or bins) and in the names of the derivatives.
+phi: TORSION ATOMS=5,7,9,15
+d: DISTANCE ATOMS=5,17
+# grid_points.dat: written by METAD (GRID_WFILE): nbins_d = number of points, derivatives der_phi, der_d
+m: EXTERNAL ARG=phi,d FILE=grid_points.dat
+rm: REFERENCE_GRID FILE=grid_points.dat VALUE=m.bias
+fm: EVALUATE_FUNCTION_FROM_GRID GRID=rm ARG=phi,d
+# grid_bins.dat: written by DUMPGRID: nbins_d = number of bins, derivatives dext.bias_phi, dext.bias_d
+ext: EXTERNAL ARG=phi,d FILE=grid_bins.dat
+rb: REFERENCE_GRID FILE=grid_bins.dat VALUE=ext.bias
+fb: EVALUATE_FUNCTION_FROM_GRID GRID=rb ARG=phi,d
+# the same spline from the same data: m.bias=fm and ext.bias=fb
+PRINT ARG=m.bias,fm,ext.bias,fb FILE=colvar FMT=%14.9f
+# the grids read by REFERENCE_GRID written again by DUMPGRID (nbins_d = 30 for both)
+DUMPGRID ARG=rm FILE=rm.grid FMT=%14.9f
+DUMPGRID ARG=rb FILE=rb.grid FMT=%14.9f

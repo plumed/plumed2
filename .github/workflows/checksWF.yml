@@ -21,6 +21,7 @@ jobs:
 
   rpath:
     runs-on: ubuntu-24.04
+    timeout-minutes: 180
     steps:
     - uses: actions/checkout@v6
     - name: Check Linux runtime paths and installation over an older release
@@ -28,6 +29,7 @@ jobs:
 
   module-declarations:
     runs-on: ubuntu-24.04
+    timeout-minutes: 180
     steps:
     - uses: actions/checkout@v6
     - name: Check default requirements and configure module selection
@@ -47,6 +49,7 @@ jobs:
   # saved here (same cache key) so that it does not compile again.
   build:
     runs-on: ubuntu-24.04
+    timeout-minutes: 180
     env:
       CC: clang
       CXX: clang++
@@ -92,6 +95,7 @@ jobs:
   # which are in cltools.
   modules-none:
     runs-on: ubuntu-24.04
+    timeout-minutes: 180
     steps:
     - uses: actions/checkout@v6
     - name: Build PLUMED with --enable-modules=none
@@ -105,6 +109,7 @@ jobs:
   # Here we check that it is consistent with the sources.
   check-plumed-c:
     runs-on: ubuntu-24.04
+    timeout-minutes: 180
     steps:
     - uses: actions/checkout@v6
     - name: Set up Python

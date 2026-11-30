@@ -299,10 +299,10 @@ void BAIES::read_data_file(const std::string datafile, const std::vector<AtomNum
 double BAIES::getGauss() {
   double ene = 0.0;
   // loop over atoms pairs
-  #pragma omp parallel num_threads(nt_) shared(ene)
-  {
+  OpenMP::parallel(nt_,[&]() {
     std::vector<Vector> omp_der(atom_der_.size());
-    #pragma omp for reduction( + : ene) nowait
+    double omp_ene=0.0;
+    #pragma omp for nowait
     for(unsigned i=0; i<atom_pairs_.size(); ++i) {
       // get indexes
       unsigned ii = atom_pairs_[i].first;
@@ -313,18 +313,20 @@ double BAIES::getGauss() {
       const double invvalue=1.0/value;
       // get energy
       double arg = ( value - mus_[i] ) / sigmas_[i];
-      ene += arg * arg;
+      omp_ene += arg * arg;
       // calculate derivatives
       double arg_der = kbt_ * arg / sigmas_[i];
       omp_der[ii] += - arg_der * invvalue * distance;
       omp_der[jj] +=   arg_der * invvalue * distance;
     }
+    #pragma omp atomic
+    ene+=omp_ene;
     // gather from tasks
     #pragma omp critical
     for(unsigned i=0; i<atom_der_.size(); ++i) {
       atom_der_[i]+=omp_der[i];
     }
-  }
+  });
   // missing Gaussian normalization constant
   return 0.5 * kbt_ * ene;
 }
@@ -332,10 +334,10 @@ double BAIES::getGauss() {
 double BAIES::getGaussJeffreys() {
   double ene = 0.0;
   // loop over all atom pairs
-  #pragma omp parallel num_threads(nt_) shared(ene)
-  {
+  OpenMP::parallel(nt_,[&]() {
     std::vector<Vector> omp_der(atom_der_.size());
-    #pragma omp for reduction( + : ene) nowait
+    double omp_ene=0.0;
+    #pragma omp for nowait
     for(unsigned i=0; i<atom_pairs_.size(); ++i) {
       // get indexes
       unsigned ii = atom_pairs_[i].first;
@@ -351,19 +353,21 @@ double BAIES::getGaussJeffreys() {
       double erfcontent = val_mu * inv_sigma * inv_sqrt2_;
       double erfval = std::erf(erfcontent);
       // increase energy
-      ene += -std::log( erfval * inv_val_mu );
+      omp_ene += -std::log( erfval * inv_val_mu );
       // calculate derivatives
       double arg_der = - kbt_ * val_mu * ( (sqrt2_pi_ * std::exp(-erfcontent * erfcontent) * inv_val_mu * inv_sigma ) - ( erfval * inv_val_mu * inv_val_mu ) ) / erfval ;
       // increase derivatives
       omp_der[ii] += - arg_der * invvalue * distance;
       omp_der[jj] +=   arg_der * invvalue * distance;
     }
+    #pragma omp atomic
+    ene+=omp_ene;
     // gather from tasks
     #pragma omp critical
     for(unsigned i=0; i<atom_der_.size(); ++i) {
       atom_der_[i]+=omp_der[i];
     }
-  }
+  });
   // missing normalization constants
   return kbt_ * ene;
 }
@@ -371,10 +375,10 @@ double BAIES::getGaussJeffreys() {
 double BAIES::getGaussCauchy() {
   double ene = 0.0;
   // loop over all atom pairs
-  #pragma omp parallel num_threads(nt_) shared(ene)
-  {
+  OpenMP::parallel(nt_,[&]() {
     std::vector<Vector> omp_der(atom_der_.size());
-    #pragma omp for reduction( + : ene) nowait
+    double omp_ene=0.0;
+    #pragma omp for nowait
     for(unsigned i=0; i<atom_pairs_.size(); ++i) {
       // get indexes
       unsigned ii = atom_pairs_[i].first;
@@ -386,28 +390,30 @@ double BAIES::getGaussCauchy() {
       // get energy
       double val_mu = value - mus_[i];
       double lncontent = 0.5*val_mu*val_mu + sigmas_[i]*sigmas_[i];
-      ene += std::log( lncontent );
+      omp_ene += std::log( lncontent );
       // calculate derivatives
       double arg_der =  kbt_ * val_mu / lncontent;
       omp_der[ii] += - arg_der * invvalue * distance;
       omp_der[jj] +=   arg_der * invvalue * distance;
     }
+    #pragma omp atomic
+    ene+=omp_ene;
     // gather from tasks
     #pragma omp critical
     for(unsigned i=0; i<atom_der_.size(); ++i) {
       atom_der_[i]+=omp_der[i];
     }
-  }
+  });
   return kbt_ * ene;
 }
 
 double BAIES::getLognorm() {
   double ene = 0.0;
   // loop over atoms pairs
-  #pragma omp parallel num_threads(nt_) shared(ene)
-  {
+  OpenMP::parallel(nt_,[&]() {
     std::vector<Vector> omp_der(atom_der_.size());
-    #pragma omp for reduction( + : ene) nowait
+    double omp_ene=0.0;
+    #pragma omp for nowait
     for(unsigned i=0; i<atom_pairs_.size(); ++i) {
       // get indexes
       unsigned ii = atom_pairs_[i].first;
@@ -418,28 +424,30 @@ double BAIES::getLognorm() {
       const double invvalue=1.0/value;
       // get energy
       double arg = ( std::log(value) - mus_[i] ) / sigmas_[i];
-      ene += arg * arg;
+      omp_ene += arg * arg;
       // calculate derivatives
       double arg_der = kbt_ * arg / (value * sigmas_[i]);
       omp_der[ii] += - arg_der * invvalue * distance;
       omp_der[jj] +=   arg_der * invvalue * distance;
     }
+    #pragma omp atomic
+    ene+=omp_ene;
     // gather from tasks
     #pragma omp critical
     for(unsigned i=0; i<atom_der_.size(); ++i) {
       atom_der_[i]+=omp_der[i];
     }
-  }
+  });
   return 0.5 * kbt_ * ene;
 }
 
 double BAIES::getLognormJeffreys() {
   double ene = 0.0;
   // loop over all atom pairs
-  #pragma omp parallel num_threads(nt_) shared(ene)
-  {
+  OpenMP::parallel(nt_,[&]() {
     std::vector<Vector> omp_der(atom_der_.size());
-    #pragma omp for reduction( + : ene) nowait
+    double omp_ene=0.0;
+    #pragma omp for nowait
     for(unsigned i=0; i<atom_pairs_.size(); ++i) {
       // get indexes
       unsigned ii = atom_pairs_[i].first;
@@ -455,7 +463,7 @@ double BAIES::getLognormJeffreys() {
       double erfcontent = val_mu * inv_sigma * inv_sqrt2_;
       double erfval = std::erf(erfcontent);
       // increase energy
-      ene += -std::log( erfval * inv_val_mu );
+      omp_ene += -std::log( erfval * inv_val_mu );
       // calculate derivatives
       double arg_der = - kbt_ * val_mu * ( (sqrt2_pi_ * std::exp(-erfcontent * erfcontent) * inv_val_mu * inv_sigma ) - ( erfval * inv_val_mu * inv_val_mu ) ) / erfval ;
       // chain rule
@@ -464,12 +472,14 @@ double BAIES::getLognormJeffreys() {
       omp_der[ii] += - arg_der * invvalue * distance;
       omp_der[jj] +=   arg_der * invvalue * distance;
     }
+    #pragma omp atomic
+    ene+=omp_ene;
     // gather from tasks
     #pragma omp critical
     for(unsigned i=0; i<atom_der_.size(); ++i) {
       atom_der_[i]+=omp_der[i];
     }
-  }
+  });
   // missing constants
   return kbt_ * ene;
 }
@@ -477,10 +487,10 @@ double BAIES::getLognormJeffreys() {
 double BAIES::getLognormCauchy() {
   double ene = 0.0;
   // loop over all atom pairs
-  #pragma omp parallel num_threads(nt_) shared(ene)
-  {
+  OpenMP::parallel(nt_,[&]() {
     std::vector<Vector> omp_der(atom_der_.size());
-    #pragma omp for reduction( + : ene) nowait
+    double omp_ene=0.0;
+    #pragma omp for nowait
     for(unsigned i=0; i<atom_pairs_.size(); ++i) {
       // get indexes
       unsigned ii = atom_pairs_[i].first;
@@ -492,18 +502,20 @@ double BAIES::getLognormCauchy() {
       // get energy
       double val_mu = std::log(value) - mus_[i];
       double lncontent = 0.5*val_mu*val_mu + sigmas_[i]*sigmas_[i];
-      ene += std::log( lncontent );
+      omp_ene += std::log( lncontent );
       // calculate derivatives
       double arg_der =  kbt_ * val_mu * invvalue / lncontent;
       omp_der[ii] += - arg_der * invvalue * distance;
       omp_der[jj] +=   arg_der * invvalue * distance;
     }
+    #pragma omp atomic
+    ene+=omp_ene;
     // gather from tasks
     #pragma omp critical
     for(unsigned i=0; i<atom_der_.size(); ++i) {
       atom_der_[i]+=omp_der[i];
     }
-  }
+  });
   // missing constants
   return kbt_ * ene;
 }
@@ -518,10 +530,9 @@ void BAIES::calculate() {
   pos_ = getPositions();
 
   // reset derivatives
-  #pragma omp parallel for num_threads(nt_)
-  for(unsigned i=0; i<atom_der_.size(); ++i) {
+  OpenMP::parallelFor(atom_der_.size(),nt_,[&](unsigned i) {
     atom_der_[i] = Vector(0,0,0);
-  }
+  });
 
   // calculate bAIes energy and derivatives
   double ene = 0.0;
@@ -556,20 +567,21 @@ void BAIES::calculate() {
   score->set(ene);
   // calculate virial
   Tensor virial;
-  // declare omp reduction for Tensors
-  #pragma omp declare reduction( sumTensor : Tensor : omp_out += omp_in )
-
-  #pragma omp parallel for num_threads(nt_) reduction (sumTensor : virial)
-  for(unsigned i=0; i<pos_.size(); ++i) {
-    virial += Tensor(pos_[i], -atom_der_[i]);
-  }
+  OpenMP::parallel(nt_,[&]() {
+    Tensor omp_virial;
+    #pragma omp for nowait
+    for(unsigned i=0; i<pos_.size(); ++i) {
+      omp_virial += Tensor(pos_[i], -atom_der_[i]);
+    }
+    #pragma omp critical
+    virial += omp_virial;
+  });
   // set virial
   setBoxDerivatives(score, virial);
   // set derivatives
-  #pragma omp parallel for num_threads(nt_)
-  for(unsigned i=0; i<atom_der_.size(); ++i) {
+  OpenMP::parallelFor(atom_der_.size(),nt_,[&](unsigned i) {
     setAtomsDerivatives(score, i, atom_der_[i]);
-  }
+  });
 }
 
 }

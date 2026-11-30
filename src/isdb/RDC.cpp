@@ -317,8 +317,7 @@ void RDC::calculate() {
   std::vector<Vector> dRDC(N/2, Vector{0.,0.,0.});
 
   /* RDC Calculations and forces */
-  #pragma omp parallel num_threads(OpenMP::getNumThreads())
-  {
+  OpenMP::parallel(OpenMP::getNumThreads(),[&]() {
     #pragma omp for
     for(unsigned r=0; r<N; r+=2) {
       const unsigned index=r/2;
@@ -357,7 +356,7 @@ void RDC::calculate() {
         setCalcData(index, rdc);
       }
     }
-  }
+  });
 
   if(getDoScore()) {
     /* Metainference */

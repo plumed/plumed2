@@ -136,7 +136,7 @@ FindContour::FindContour(const ActionOptions&ao):
     log.printf("  after first step a subset of only %u grid points around where the countour was found will be checked\n",gbuffer);
   }
 
-  gridtools::ActionWithGrid* ag=dynamic_cast<gridtools::ActionWithGrid*>( getPntrToArgument(0)->getPntrToAction() );
+  ActionWithGrid* ag=dynamic_cast<ActionWithGrid*>( getPntrToArgument(0)->getPntrToAction() );
   if( !ag ) {
     error("input action should be a grid");
   }
@@ -158,7 +158,8 @@ std::string FindContour::getOutputComponentDescription( const std::string& cname
 }
 
 void FindContour::calculate() {
-  if( firststep ) {
+  if( firststep || getPntrToArgument(0)->getNumberOfValues()!=ninput ) {
+    ninput=getPntrToArgument(0)->getNumberOfValues();
     std::vector<std::size_t> shape(1);
     shape[0] = getPntrToArgument(0)->getRank()*getPntrToArgument(0)->getNumberOfValues();
     for(unsigned i=0; i<getNumberOfComponents(); ++i) {
@@ -179,15 +180,15 @@ void FindContour::getNumberOfTasks( unsigned& ntasks ) {
   ntasks = active_cells.size();
 
   Value* gval=getPntrToArgument(0);
-  unsigned npoints = gval->getNumberOfValues();
+  std::size_t npoints = gval->getNumberOfValues();
   std::vector<unsigned> ind( gval->getRank() );
   std::vector<unsigned> ones( gval->getRank(), 1 );
   std::vector<std::size_t> nbin( getInputGridObject().getNbin( false ) );
-  unsigned num_neighbours;
-  std::vector<unsigned> neighbours;
+  std::size_t num_neighbours;
+  std::vector<std::size_t> neighbours;
 
   std::fill( active_cells.begin(), active_cells.end(), 0 );
-  for(unsigned i=0; i<npoints; ++i) {
+  for(std::size_t i=0; i<npoints; ++i) {
     // Get the index of the current grid point
     getInputGridObject().getIndices( i, ind );
     getInputGridObject().getNeighbors( ind, ones, num_neighbours, neighbours );
@@ -232,7 +233,7 @@ void FindContour::getArgumentInputData( std::vector<double>& inputdata ) const {
     inputdata.resize( 2*rank*ndata );
   }
   std::vector<double> point( getPntrToArgument(0)->getRank() );
-  for(unsigned i=0; i<getInputGridObject().getNumberOfPoints(); ++i) {
+  for(std::size_t i=0; i<getInputGridObject().getNumberOfPoints(); ++i) {
     getInputGridObject().getGridPointCoordinates( i, point );
     for(unsigned j=0; j<rank; ++j) {
       for(unsigned k=0; k<rank; ++k) {

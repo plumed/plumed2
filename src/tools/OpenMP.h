@@ -57,6 +57,9 @@ unsigned getNumThreads();
 /// Returns a unique thread identification number within the current team
 unsigned getThreadNum();
 
+/// Whether the caller is inside an active parallel region (false without OpenMP)
+bool inParallel();
+
 /// get cacheline size
 unsigned getCachelineSize();
 
@@ -90,7 +93,65 @@ thread, and an input with small actions is faster with one thread (PLUMED_NUM_TH
   getGoodNumThreads(n,minPerThread) with the number of elements each thread needs.
 - Loops whose elements have a cost that is not known in advance (the tasks of an action,
   from a fraction of a microsecond to milliseconds) use a TimedLoop.
+
+With one thread no parallel region is opened: with the GNU runtime a region costs about
+0.2 microseconds also with num_threads(1) (the if clause does not avoid it), which was 4% of
+a small PBMETAD run. The loops are written with parallelFor or parallel (below), which call
+the loop directly when nt==1.
 */
+
+/// for(i=0;i<n;++i) body(i) on nt threads (static schedule), or a plain loop when nt==1.
+/// The iterations must be independent. Without OpenMP it is the plain loop.
+/// \code
+/// OpenMP::parallelFor(n,OpenMP::getGoodNumThreads(v),[&](std::size_t i) { v[i]=0.0; });
+/// \endcode
+template<class F>
+void parallelFor(const std::size_t n,[[maybe_unused]] const unsigned nt,F&& body) {
+#ifdef _OPENMP
+  if(nt>1) {
+    #pragma omp parallel for num_threads(nt) schedule(static)
+    for(std::size_t i=0; i<n; ++i) {
+      body(i);
+    }
+    return;
+  }
+#endif
+  for(std::size_t i=0; i<n; ++i) {
+    body(i);
+  }
+}
+
+/// body() run by each thread of a parallel region of nt threads, or called directly when nt==1.
+/// Inside body use orphaned constructs (omp for, critical, atomic, barrier, single): called outside
+/// a region they run as a team of one thread, with the iterations in the same order. Called inside
+/// an active region (by one of its threads) the region is opened anyway, as a team of one, so that
+/// the constructs of body do not bind to the outer team. A variable of the caller cannot appear in a
+/// reduction clause inside body (clang rejects it): each thread sums into its own variable and adds
+/// it with omp atomic (or critical), as below. With one thread this gives the same result as a reduction.
+/// \code
+/// double sum=0.0;
+/// OpenMP::parallel(nt,[&]() {
+///   std::vector<double> mine(n,0.0);
+///   double mysum=0.0;
+///   #pragma omp for nowait
+///   for(unsigned i=0; i<ntasks; ++i) { ... }
+///   #pragma omp atomic
+///   sum+=mysum;
+///   #pragma omp critical
+///   ...
+/// });
+/// \endcode
+template<class F>
+void parallel([[maybe_unused]] const unsigned nt,F&& body) {
+#ifdef _OPENMP
+  if(nt>1 || inParallel()) {
+    #pragma omp parallel num_threads(nt)
+    body();
+    return;
+  }
+#endif
+  body();
+}
 
 /// All the threads for an array of n elements of type T (the first argument only gives the
 /// type) with at least 2*getCachelineSize() bytes per thread, else one.
