@@ -243,5 +243,5 @@ jobs:
           make -C regtest/$module
           .ci/check-nogpu-regtests regtest/$module
         done
-        # the program of the GPU checks (plugins/openaccPTM/gpucheck) is only compiled: running it needs GPUs
-        make -C plugins/openaccPTM/gpucheck USE_HIP=1 device_check
+        # the program of the GPU checks (regtest/gpucheck) is only compiled: running it needs GPUs
+        make -C regtest/gpucheck USE_HIP=1 device_check

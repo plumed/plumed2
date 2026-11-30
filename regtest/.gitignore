@@ -37,6 +37,7 @@
 !/gpu_cuda_hip
 !/gpu_voronoi
 !/gpu_openacc
+!/gpucheck
 !/opes
 !/tools
 !/sasa

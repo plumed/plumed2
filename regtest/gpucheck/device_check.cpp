@@ -20,25 +20,24 @@
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 /*
-Checks that the actions that run on a GPU (openaccPTM plugin, gpu_cuda_hip module)
+Checks that the actions that run on a GPU (modules gpu_openacc and gpu_cuda_hip)
 choose their GPU with the common rule and leave the GPU of the MD code alone (see
-src/ACCDevice.h here and src/gpu_cuda_hip/cudaHelpers.cuh). It needs a node with GPUs
-and is run by hand (not by the CI): "make check-gpu" in openaccPTM, or
-"make -C plugins/openaccPTM/gpucheck PLUGINS=gpu_cuda_hip" with the kernel in PLUMED_KERNEL.
+src/gpu_openacc/ACCDevice.h and src/gpu_cuda_hip/cudaHelpers.cuh). It needs a node with
+GPUs and is run by hand (not by the CI): "make -C regtest/gpucheck check", see the Makefile.
 
 The program plays the MD code: it selects a GPU with the CUDA runtime and keeps a
-buffer on it, as GROMACS does, then runs PLUMED with the actions of the plugins it
-is given, biased so that the forces are computed too:
-- openaccPTM (plumedOpenACC.*, loaded with LOAD FILE): a DISTANCE (task manager,
-  runAllTasks and applyForces) and a SAXS with CHI2 (backend compute and contract), with USEGPU;
-- gpu_cuda_hip (the module, in the kernel or installed as an extension, loaded with
-  LOAD MODULE): a CUDACOORDINATION.
+buffer on it, as GROMACS does, then runs PLUMED with the actions of the modules it
+is given (loaded with LOAD MODULE: in the kernel, or installed as extensions), biased
+so that the forces are computed too:
+- gpu_openacc: a DISTANCE (task manager, runAllTasks and applyForces) and a SAXS with CHI2
+  (backend compute and contract), with USEGPU;
+- gpu_cuda_hip: a CUDACOORDINATION.
 After every call to PLUMED, and after PLUMED is destroyed, the GPU of the caller
 must still be the current one and its buffer must still be usable.
 
-  device_check follow plugin...   caller on the last GPU, no setGpuDeviceId:
+  device_check follow module...   caller on the last GPU, no setGpuDeviceId:
                                   the actions must run on the caller's GPU
-  device_check md plugin...       caller on the last GPU, setGpuDeviceId 0:
+  device_check md module...       caller on the last GPU, setGpuDeviceId 0:
                                   the actions must run on GPU 0 (needs 2 GPUs)
 
 The GPU of each action is read from the PLUMED log ("<label> runs on GPU <n>").
@@ -86,10 +85,10 @@ void checkCaller(const int device, void* buffer, const std::size_t bytes, const 
 int main(int argc, char** argv) {
   const std::string mode = argc>1 ? argv[1] : "";
   if(argc<3 || (mode!="follow" && mode!="md")) {
-    std::fprintf(stderr, "usage: %s follow|md plugin.so [plugin.so...]\n", argv[0]);
+    std::fprintf(stderr, "usage: %s follow|md module [module...]\n", argv[0]);
     return 2;
   }
-  const std::vector<std::string> plugins(argv+2, argv+argc);
+  const std::vector<std::string> modules(argv+2, argv+argc);
   int ngpus=0;
   if(cudaGetDeviceCount(&ngpus)!=cudaSuccess || ngpus<1) {
     std::fprintf(stderr, "no GPU available\n");
@@ -123,14 +122,10 @@ int main(int argc, char** argv) {
     }
     p.cmd("init");
     checkCaller(callerGpu, buffer, bytes, "after init");
-    for(const auto & plugin : plugins) {
-      if(plugin=="gpu_cuda_hip") {
-        // a module: built into the kernel, or an extension found by its registration
-        p.cmd("readInputLine", "LOAD MODULE=gpu_cuda_hip");
-      } else {
-        p.cmd("readInputLine", ("LOAD FILE=" + plugin).c_str());
-      }
-      if(plugin.find("plumedOpenACC")!=std::string::npos) {
+    for(const auto & module : modules) {
+      // a module: built into the kernel, or an extension found by its registration
+      p.cmd("readInputLine", ("LOAD MODULE=" + module).c_str());
+      if(module=="gpu_openacc") {
         // a vector of distances: a single DISTANCE is computed on the CPU also with USEGPU
         p.cmd("readInputLine", "d: DISTANCE ATOMS1=1,2 ATOMS2=3,4 USEGPU");
         p.cmd("readInputLine", "dsum: SUM ARG=d PERIODIC=NO");
@@ -142,12 +137,12 @@ int main(int argc, char** argv) {
         p.cmd("readInputLine", "RESTRAINT ARG=s.chi2 AT=0 KAPPA=1");
         labels.push_back("d");
         labels.push_back("s");
-      } else if(plugin=="gpu_cuda_hip") {
+      } else if(module=="gpu_cuda_hip") {
         p.cmd("readInputLine", "c: CUDACOORDINATION GROUPA=1-4 R_0=0.3 D_MAX=1.0 NOPBC");
         p.cmd("readInputLine", "RESTRAINT ARG=c AT=0 KAPPA=1");
         labels.push_back("c");
       } else {
-        check(false, "known plugin " + plugin);
+        check(false, "known module " + module);
       }
     }
     checkCaller(callerGpu, buffer, bytes, "after the input");
