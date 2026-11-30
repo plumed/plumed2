@@ -1,0 +1,15 @@
+name: gpu_openacc
+type: default-off
+use: [core, tools, colvar, function, gridtools, isdb, matrixtools, secondarystructure, symfunc]
+# headers only (the matrix and volume actions of the GPU versions are templates): adjmat and volumes are not linked
+include: [adjmat, volumes]
+# compiled and linked by nvc++ (NVIDIA HPC SDK), only as an extension: see conda/module-options.md
+toolchain: openacc
+placement: extension
+# core sources compiled again by nvc++ into the module, that needs the device code of their functions
+recompile: [colvar/ColvarInput.cpp, tools/Pbc.cpp, tools/SwitchingFunction.cpp, tools/HistogramBead.cpp, gridtools/SumOfKernels.cpp]
+authors: Daniele Rapetti, Gareth Tribello and Carlo Camilloni
+description: versions of CVs in PLUMED that can run on the GPU using OpenACC parallelism, including the Debye sum of SAXS and SANS
+dois: []
+nlessons: 0
+searchterm: ""

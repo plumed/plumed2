@@ -19,8 +19,8 @@
    You should have received a copy of the GNU Lesser General Public License
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
-#include "plumed/volumes/VolumeAround.h"
-#include "plumed/core/ActionRegister.h"
+#include "volumes/VolumeAround.h"
+#include "core/ActionRegister.h"
 
 #include "ACCParallelTaskManager.h"
 namespace PLMD {

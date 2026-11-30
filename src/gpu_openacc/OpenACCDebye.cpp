@@ -19,9 +19,9 @@
    You should have received a copy of the GNU Lesser General Public License
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
-#include "plumed/isdb/SAXSDebyeBackend.h"
-#include "plumed/tools/OpenACC.h"
-#include "plumed/tools/Exception.h"
+#include "isdb/SAXSDebyeBackend.h"
+#include "tools/OpenACC.h"
+#include "tools/Exception.h"
 #include "ACCDevice.h"
 
 #include <openacc.h>
@@ -39,7 +39,7 @@ namespace isdb {
 namespace {
 
 /// The uploads and the kernels are queued in start(), the downloads and the wait are in finish()
-/// (another queue than the one of the other actions of the plugin, so that their work can overlap).
+/// (another queue than the one of the other actions of the module, so that their work can overlap).
 /// A download into pageable host memory returns only when it is done, i.e. after the kernels:
 /// queued in start(), it would make start() (and Action::launch()) wait for the GPU.
 constexpr int saxsQueue=2;

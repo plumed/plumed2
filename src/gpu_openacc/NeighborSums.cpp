@@ -33,14 +33,14 @@ searched on the GPU (LinkCellsView, forEachNeighbor). With GROUP the force on ea
 gathered from its own neighbours (no atomics); with GROUPA/GROUPB the forces on the columns are
 added with atomics.
 
-The COORDINATIONNUMBER and Q1,...,Q6 shortcuts use them with USEGPU when the plugin is loaded.
+The COORDINATIONNUMBER and Q1,...,Q6 shortcuts use them with USEGPU when the gpu_openacc module is loaded.
 With MPI the first process computes everything and sends the results to the others; with
 MULTIGPU (and without SERIAL) the rows are split in blocks between the processes, each using its
 GPU, and the results are summed.
 */
-#include "plumed/symfunc/NeighborSums.h"
-#include "plumed/core/ActionRegister.h"
-#include "plumed/tools/OpenACC.h"
+#include "symfunc/NeighborSums.h"
+#include "core/ActionRegister.h"
+#include "tools/OpenACC.h"
 
 #include "ACCDevice.h"
 #include "ACCParallelTaskManager.h"

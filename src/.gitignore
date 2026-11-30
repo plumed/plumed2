@@ -23,6 +23,7 @@
 !/gemmi
 !/gpu_cuda_hip
 !/gpu_voronoi
+!/gpu_openacc
 !/function
 !/generic
 !/gridtools

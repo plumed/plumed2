@@ -19,9 +19,9 @@
    You should have received a copy of the GNU Lesser General Public License
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
-#include "plumed/symfunc/SphericalHarmonic.h"
-#include "plumed/function/FunctionOfMatrix.h"
-#include "plumed/core/ActionRegister.h"
+#include "symfunc/SphericalHarmonic.h"
+#include "function/FunctionOfMatrix.h"
+#include "core/ActionRegister.h"
 
 #include "ACCParallelTaskManager.h"
 

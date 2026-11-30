@@ -19,9 +19,9 @@
    You should have received a copy of the GNU Lesser General Public License
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
-#include "plumed/secondarystructure/SecondaryStructureCount.h"
-#include "plumed/core/ActionRegister.h"
-#include "plumed/tools/OpenACC.h"
+#include "secondarystructure/SecondaryStructureCount.h"
+#include "core/ActionRegister.h"
+#include "tools/OpenACC.h"
 #include "ACCDevice.h"
 #include "ACCParallelTaskManager.h"
 

@@ -19,8 +19,8 @@
    You should have received a copy of the GNU Lesser General Public License
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
-#include "plumed/adjmat/ContactMatrix.h"
-#include "plumed/core/ActionRegister.h"
+#include "adjmat/ContactMatrix.h"
+#include "core/ActionRegister.h"
 
 #include "ACCParallelTaskManager.h"
 

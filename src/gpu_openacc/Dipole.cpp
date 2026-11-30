@@ -19,9 +19,9 @@
    You should have received a copy of the GNU Lesser General Public License
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
-#include "plumed/core/ActionRegister.h"
-#include "plumed/colvar/MultiColvarTemplate.h"
-#include "plumed/colvar/Dipole.h"
+#include "core/ActionRegister.h"
+#include "colvar/MultiColvarTemplate.h"
+#include "colvar/Dipole.h"
 
 #include "ACCParallelTaskManager.h"
 

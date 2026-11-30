@@ -19,20 +19,20 @@
    You should have received a copy of the GNU Lesser General Public License
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
-#ifndef __PLUMED_openaccPTM_ACCDevice_h
-#define __PLUMED_openaccPTM_ACCDevice_h
+#ifndef __PLUMED_gpu_openacc_ACCDevice_h
+#define __PLUMED_gpu_openacc_ACCDevice_h
 
 /*
-GPU selection in the openaccPTM plugin.
+GPU selection in the gpu_openacc module.
 
-The plugin runs in the process of the MD code, which may itself be using a GPU
+The module runs in the process of the MD code, which may itself be using a GPU
 (e.g. GROMACS with its data on the GPU). Two rules keep the two from interfering,
-and every part of the plugin follows them in the same way:
+and every part of the module follows them in the same way:
 
 1. Each action works on one GPU, held in an ACC::Device and chosen the first
    time it is needed with Device::resolve(action), which also writes it in the
    log of the action ("<label> runs on GPU <n> (<why>)"). The choice is made by
-   PLUMED (PLMD::GpuDevice in core/GpuDevice.h, the same for all the plugins): the
+   PLUMED (PLMD::GpuDevice in core/GpuDevice.h, the same for all the GPU modules): the
    GPU assigned to PLUMED by the MD code (cmd "setGpuDeviceId"), otherwise the GPU
    the MD code is using (the one of the CUDA context current in the calling
    thread), otherwise the one set with ACC_DEVICE_NUM, otherwise, with several
@@ -77,7 +77,7 @@ public:
 /// the caller its current CUDA context, see rule 2 above. The OpenACC runtime does
 /// not make its context current again before each operation, so this is done here.
 /// The OpenACC device number is not restored: the runtime is linked statically in
-/// the plugin, so it is not shared with the caller, and every use of it is in a
+/// the module, so it is not shared with the caller, and every use of it is in a
 /// DeviceScope that selects its own GPU. With device<0 nothing is done.
 class DeviceScope {
   void* prevCtx_=nullptr;

@@ -19,10 +19,10 @@
    You should have received a copy of the GNU Lesser General Public License
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
-#include "plumed/core/ActionRegister.h"
-#include "plumed/gridtools/KDE.h"
-#include "plumed/gridtools/KDEGridTools.h"
-#include "plumed/gridtools/SphericalKDEGridTools.h"
+#include "core/ActionRegister.h"
+#include "gridtools/KDE.h"
+#include "gridtools/KDEGridTools.h"
+#include "gridtools/SphericalKDEGridTools.h"
 
 #include "ACCParallelTaskManager.h"
 

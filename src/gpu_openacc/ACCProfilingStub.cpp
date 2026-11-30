@@ -20,16 +20,16 @@
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 
-// The NVIDIA OpenACC runtime, statically linked into the plugin with
+// The NVIDIA OpenACC runtime, statically linked into the module with
 // -static-nvidia, holds a weak reference to acc_register_library and calls it
 // at startup if it resolves (OpenACC profiling interface).
 // When PLUMED is built with GCC and -fopenmp, libgomp is already loaded in the
-// process before the plugin. libgomp exports an acc_register_library stub that
+// process before the module. libgomp exports an acc_register_library stub that
 // aborts with "libgomp: TODO", and the dynamic linker binds the weak reference
 // to it, so every run crashes at the first OpenACC call.
-// A hidden definition here is bound when the plugin is linked, so libgomp's
+// A hidden definition here is bound when the module is linked, so libgomp's
 // stub is never reached. As a consequence, OpenACC profiling tools that rely on
-// acc_register_library being found are not registered by the plugin.
+// acc_register_library being found are not registered by the module.
 // The function has C linkage, so the enclosing namespace does not affect the
 // symbol name; it is there to follow the PLUMED convention that every source
 // file lives in namespace PLMD.

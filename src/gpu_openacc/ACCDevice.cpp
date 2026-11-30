@@ -21,9 +21,9 @@
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "ACCDevice.h"
 
-#include "plumed/core/Action.h"
-#include "plumed/core/GpuDevice.h"
-#include "plumed/tools/Log.h"
+#include "core/Action.h"
+#include "core/GpuDevice.h"
+#include "tools/Log.h"
 
 #include <openacc.h>
 
@@ -40,8 +40,8 @@ namespace {
 
 /// The few functions of the CUDA driver needed to read and restore the CUDA
 /// context of the caller. They are taken from the driver library that is already
-/// loaded (by the caller or by the OpenACC runtime), so that the plugin does not
-/// depend on it at link time. Only with GPUs (PLUMED_OPENACC_GPU, set by the Makefile).
+/// loaded (by the caller or by the OpenACC runtime), so that the module does not
+/// depend on it at link time. Only with GPUs (PLUMED_OPENACC_GPU, set by the build when ACCTARGET has gpu).
 struct CudaDriver {
   typedef int (*getCurrent_t)(void**);
   typedef int (*setCurrent_t)(void*);

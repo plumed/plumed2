@@ -19,19 +19,19 @@
    You should have received a copy of the GNU Lesser General Public License
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
-#ifndef __PLUMED_acc_ParallelTaskManager_h
-#define __PLUMED_acc_ParallelTaskManager_h
-#include "plumed/core/ActionWithVector.h"
-#include "plumed/core/ActionWithMatrix.h"
-#include "plumed/core/ParallelTaskManager.h"
-#include "plumed/tools/Communicator.h"
-#include "plumed/tools/OpenMP.h"
-#include "plumed/tools/View.h"
-#include "plumed/tools/View2D.h"
+#ifndef __PLUMED_gpu_openacc_ACCParallelTaskManager_h
+#define __PLUMED_gpu_openacc_ACCParallelTaskManager_h
+#include "core/ActionWithVector.h"
+#include "core/ActionWithMatrix.h"
+#include "core/ParallelTaskManager.h"
+#include "tools/Communicator.h"
+#include "tools/OpenMP.h"
+#include "tools/View.h"
+#include "tools/View2D.h"
 
-#include "plumed/tools/ColvarOutput.h"
-#include "plumed/tools/OpenACC.h"
-#include "plumed/tools/Pbc.h"
+#include "tools/ColvarOutput.h"
+#include "tools/OpenACC.h"
+#include "tools/Pbc.h"
 #include "ACCDevice.h"
 
 #include <algorithm>
@@ -195,7 +195,7 @@ private:
 /// and sends the results to the others: by default, because each call has costs
 /// on the CPU (copies of the input, of the results and of the forces) that do
 /// not decrease with the number of processes, while the sums over the processes
-/// add more (see the README of the plugin)
+/// add more (see module.md)
   bool splitTasks() const {
     return multigpu && !serial && comm.Get_size()>1;
   }
@@ -762,4 +762,4 @@ void AccParallelTaskManager<T>::applyForces( std::vector<double>& forcesForApply
 }
 
 } // namespace PLMD
-#endif // __PLUMED_acc_ParallelTaskManager_h
+#endif // __PLUMED_gpu_openacc_ACCParallelTaskManager_h
