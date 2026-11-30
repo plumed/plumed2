@@ -13,7 +13,7 @@ set -x
 #
 # The metatomic-torch plugin is not released yet, so this is a commit of the
 # metatomic-core branch, which has it since metatensor/metatomic#379.
-METATOMIC_COMMIT=362bcec8efca669851dc1f06af057359f0f66dc5
+METATOMIC_COMMIT=a597d7ea6150e59092ceeefe39660112893dc719
 PYTHON_BIN="${PYTHON_BIN:-$(command -v python)}"
 
 # PLUMED's CI exports the flags linking the kernel against LibTorch. CMake hands
