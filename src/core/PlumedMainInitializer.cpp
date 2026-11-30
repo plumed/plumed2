@@ -427,6 +427,10 @@ static void translate_nested(plumed_nothrow_handler_x nothrow) {
   try {
     throw;
   } catch (const std::nested_exception & e) {
+    if(!e.nested_ptr()) {
+      translate_current(nothrow);
+      return;
+    }
 // If this exception has a nested one:
     auto nothrow_nested=nothrow;
     nothrow_nested.ptr=nullptr;

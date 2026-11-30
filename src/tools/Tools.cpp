@@ -836,10 +836,12 @@ static void process_all_exceptions(T&& f) {
   } catch(const std::nested_exception & e) {
     // If nested, we go recursive
     // notice that we apply function f only if exception is also a std::exception
-    try {
-      e.rethrow_nested();
-    } catch(...) {
-      process_all_exceptions(f);
+    if(e.nested_ptr()) {
+      try {
+        e.rethrow_nested();
+      } catch(...) {
+        process_all_exceptions(f);
+      }
     }
     auto d=dynamic_cast<const std::exception*>(&e);
     if(d) {

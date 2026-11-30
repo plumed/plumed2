@@ -138,6 +138,20 @@ class TestBufferSafety(unittest.TestCase):
 
 
 class TestExceptions(unittest.TestCase):
+    def test_null_nested_exception(self):
+        with plumed.Plumed() as p:
+            for mode in (0, 1):
+                p.cmd("setNestedExceptions", mode)
+                with self.assertRaisesRegex(RuntimeError, "test_nested_empty") as raised:
+                    p.cmd("throw", "test_nested_empty")
+                self.assertIsNone(raised.exception.__cause__)
+
+    def test_nested_exceptions(self):
+        with plumed.Plumed() as p:
+            with self.assertRaises(plumed.PlumedError) as raised:
+                p.cmd("throw", "test_nested1")
+            self.assertIsNotNone(raised.exception.__cause__.__cause__)
+
     def test_filesystem_error_paths(self):
         # the kernel passes the paths as native strings without a terminator
         # (wchar_t on Windows): they must be decoded with their length
