@@ -16,9 +16,8 @@ clean:
 	rm -fr automatic html latex *~ links-to-user-manual.md plumedcheck.md coverage.info coverage-full.info coverage-libs.info coverage coverage-libs
 
 coverage:
-	lcov -c -d ../src/ --output-file coverage.info
-# remove system headers:
-	lcov -r coverage.info "/opt/*" "/usr/*" "$(HOME)/opt/*" -o coverage-full.info
+# capture only sources under src/, including vendored libraries
+	lcov -c -d ../src/ --no-external --output-file coverage-full.info
 # remove third-party libraries
 	lcov -o coverage.info -r coverage-full.info "*/blas/*" "*/lapack/*" "*/molfile/*" "*/lepton/*" "*/asmjit/*" "*/xdrfile/*"
 # generate coverage
