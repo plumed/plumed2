@@ -554,16 +554,18 @@ void OPESexpanded::calculate() {
 
 //get diffMax, to avoid over/underflow
   double diffMax=-std::numeric_limits<double>::max();
-  #pragma omp parallel num_threads(NumOMP_)
-  {
-    #pragma omp for reduction(max:diffMax)
+  OpenMP::parallel(NumOMP_,[&]() {
+    double omp_diffMax=-std::numeric_limits<double>::max();
+    #pragma omp for
     for(unsigned i=0; i<deltaF_.size(); i++) {
       diff_[i]=(-getExpansion(i)+deltaF_[i]/kbt_);
-      if(diff_[i]>diffMax) {
-        diffMax=diff_[i];
+      if(diff_[i]>omp_diffMax) {
+        omp_diffMax=diff_[i];
       }
     }
-  }
+    #pragma omp critical
+    diffMax=std::max(diffMax,omp_diffMax);
+  });
   if(NumParallel_>1) {
     comm.Max(diffMax);
   }
@@ -681,28 +683,32 @@ void OPESexpanded::update() {
       //some copy and paste from calculate()
       //get diffMax, to avoid over/underflow
       double diffMax=-std::numeric_limits<double>::max();
-      #pragma omp parallel num_threads(NumOMP_)
-      {
-        #pragma omp for reduction(max:diffMax)
+      OpenMP::parallel(NumOMP_,[&]() {
+        double omp_diffMax=-std::numeric_limits<double>::max();
+        #pragma omp for
         for(unsigned i=0; i<deltaF_.size(); i++) {
           diff_[i]=(-getExpansion(i)+deltaF_[i]/kbt_);
-          if(diff_[i]>diffMax) {
-            diffMax=diff_[i];
+          if(diff_[i]>omp_diffMax) {
+            omp_diffMax=diff_[i];
           }
         }
-      }
+        #pragma omp critical
+        diffMax=std::max(diffMax,omp_diffMax);
+      });
       if(NumParallel_>1) {
         comm.Max(diffMax);
       }
       //calculate the bias
       double sum=0;
-      #pragma omp parallel num_threads(NumOMP_)
-      {
-        #pragma omp for reduction(+:sum) nowait
+      OpenMP::parallel(NumOMP_,[&]() {
+        double omp_sum=0.0;
+        #pragma omp for nowait
         for(unsigned i=0; i<deltaF_.size(); i++) {
-          sum+=std::exp(diff_[i]-diffMax);
+          omp_sum+=std::exp(diff_[i]-diffMax);
         }
-      }
+        #pragma omp atomic
+        sum+=omp_sum;
+      });
       if(NumParallel_>1) {
         comm.Sum(sum);
       }
@@ -939,8 +945,7 @@ void OPESexpanded::updateDeltaF(double bias) {
   } else {
     increment=kbt_*(std::log1p(std::exp(arg)));
   }
-  #pragma omp parallel num_threads(NumOMP_)
-  {
+  OpenMP::parallel(NumOMP_,[&]() {
     #pragma omp for
     for(unsigned i=0; i<deltaF_.size(); i++) {
       const double diff_i=(-getExpansion(i)+(bias-rct_+deltaF_[i])/kbt_-std::log(counter_-1.));
@@ -950,7 +955,7 @@ void OPESexpanded::updateDeltaF(double bias) {
         deltaF_[i]+=increment-kbt_*std::log1p(std::exp(diff_i));
       }
     }
-  }
+  });
   rct_+=increment+kbt_*std::log1p(-1./counter_);
 }
 
