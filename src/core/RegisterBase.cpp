@@ -20,6 +20,7 @@
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "RegisterBase.h"
+#include "tools/ThreadContext.h"
 
 #include <mutex>
 #if defined(__PLUMED_HAS_DLADDR) && defined(__PLUMED_HAS_DLOPEN)
@@ -30,9 +31,12 @@
 namespace PLMD {
 
 namespace {
-// A nontrivial TLS destructor would pin an otherwise unloadable kernel on ELF.
-// Context owns the heap snapshot and restores this pointer before freeing it.
-thread_local const std::vector<void*>* contextImages=nullptr;
+// Context owns the snapshot, so thread storage only borrows its address.
+struct RegistryContextTag;
+using RegistryContext=ThreadContext<const std::vector<void*>,RegistryContextTag>;
+const std::vector<void*>* currentImages() {
+  return RegistryContext::get();
+}
 class Singleton {
 public:
   /// Mutex to avoid simultaneous registrations from multiple threads
@@ -109,14 +113,14 @@ void Register::completeAllRegistrations(void* image) {
 std::vector<void*> Register::automaticImages() {
   std::lock_guard<std::mutex> lock(getSingleton().imagesMutex);
   auto result=getSingleton().automaticImages;
-  if(contextImages) {
-    result.insert(result.end(),contextImages->begin(),contextImages->end());
+  if(const auto* images=currentImages()) {
+    result.insert(result.end(),images->begin(),images->end());
   }
   return result;
 }
 
 void Register::setContextImages(const std::vector<void*>* images) {
-  contextImages=images;
+  RegistryContext::set(images);
 }
 
 void Register::setAutomaticImages(const std::vector<void*>& images) {

@@ -160,6 +160,7 @@ private:
   std::vector<BasisFunc> sketch_basis_;  // one BasisFunc per CV dimension
   unsigned sketch_count_;    // number of TT updates performed so far (starts at 1, increments after each update)
   MPS vb_;                   // current TT approximation of the accumulated bias (V_bias^TT)
+  DenseTT::Workspace vbWorkspace_;
   DenseTT vbDense_;          // plain-array copy of vb_ used to evaluate the bias (rebuilt by setVb())
   std::string ttfilename_;   // HDF5 file where the TTs are stored (TT_FILE, with replica suffix or in the walkers directory)
   std::vector<double> imin_; // INTERVAL_MIN
@@ -792,7 +793,7 @@ double TTMetaD::getHeight(const std::vector<double>& cv) {
 
 // Total bias = TT approximation of accumulated hills + sum of recently deposited Gaussians.
 double TTMetaD::getBias(const std::vector<double>& cv) {
-  double bias = this->vbDense_.empty() ? 0.0 : this->vbDense_.eval(this->sketch_basis_, cv, this->sketch_conv_, nullptr);
+  double bias = this->vbDense_.empty() ? 0.0 : this->vbDense_.eval(this->sketch_basis_, cv, this->sketch_conv_, nullptr, this->vbWorkspace_);
   unsigned nt = OpenMP::getNumThreads();
   OpenMP::parallel(nt,[&]() {
     double omp_bias=0.0;
@@ -809,7 +810,7 @@ double TTMetaD::getBias(const std::vector<double>& cv) {
 double TTMetaD::getBiasAndDerivatives(const std::vector<double>& cv, std::vector<double>& der) {
   double bias = 0.0;
   if (!this->vbDense_.empty()) {
-    bias = this->vbDense_.eval(this->sketch_basis_, cv, this->sketch_conv_, &der);
+    bias = this->vbDense_.eval(this->sketch_basis_, cv, this->sketch_conv_, &der, this->vbWorkspace_);
   } else {
     der.assign(this->d_, 0.0);
   }

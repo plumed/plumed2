@@ -175,11 +175,13 @@ DenseTT::DenseTT(const MPS& tt) {
   }
 }
 
-double DenseTT::eval(const std::vector<BasisFunc>& basis, const std::vector<double>& elements, bool conv, std::vector<double>* grad) const {
+double DenseTT::eval(const std::vector<BasisFunc>& basis, const std::vector<double>& elements, bool conv, std::vector<double>* grad, Workspace& workspace) const {
   const unsigned d = core_.size();
   // contracted cores: M[i] = sum_j core_i[:,j,:] phi_j(x_i), D[i] the same with dphi
-  thread_local std::vector<std::vector<double>> M, D;
-  thread_local std::vector<double> phi, dphi;
+  auto& M=workspace.M;
+  auto& D=workspace.D;
+  auto& phi=workspace.phi;
+  auto& dphi=workspace.dphi;
   M.resize(d);
   D.resize(d);
   for(unsigned i = 0; i < d; ++i) {
@@ -211,7 +213,8 @@ double DenseTT::eval(const std::vector<BasisFunc>& basis, const std::vector<doub
     }
   }
   // left sweep: left[i] = M[0]...M[i-1] (row vector of size r_i)
-  thread_local std::vector<std::vector<double>> left, right;
+  auto& left=workspace.left;
+  auto& right=workspace.right;
   left.resize(d + 1);
   left[0].assign(1, 1.0);
   for(unsigned i = 0; i < d; ++i) {

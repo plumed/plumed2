@@ -27,6 +27,7 @@ along with the METATOMIC-PLUMED module. If not, see <http://www.gnu.org/licenses
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
 
 // clang-format off
 #if defined(VESIN_SHARED)
@@ -204,10 +205,12 @@ void VESIN_API vesin_free(struct VesinNeighborList* neighbors);
 /// @param options options for the calculation
 /// @param neighbors non-NULL pointer to `VesinNeighborList` that will be used
 ///     to store the computed list of neighbors.
-/// @param error_message Pointer to a `char*` that wil be set to the error
-///     message if this function fails. This does not need to be freed when no
-///     longer needed.
-int VESIN_API vesin_neighbors(
+/// This PLUMED adaptation uses a distinct symbol because the upstream C API
+/// returns a pointer to thread-local storage instead of accepting a string.
+/// @param error_message Non-NULL pointer to caller-owned error storage.
+///     PLUMED uses a string here instead of the upstream thread-local buffer.
+///     Independent calls must supply independent strings.
+int VESIN_API plumed_vesin_neighbors(
     const double (*points)[3],
     size_t n_points,
     const double box[3][3],
@@ -215,7 +218,7 @@ int VESIN_API vesin_neighbors(
     VesinDevice device,
     struct VesinOptions options,
     struct VesinNeighborList* neighbors,
-    const char** error_message
+    std::string* error_message
 );
 
 #ifdef __cplusplus

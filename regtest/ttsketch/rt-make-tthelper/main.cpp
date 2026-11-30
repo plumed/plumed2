@@ -11,6 +11,8 @@
 #include <fstream>
 #include <functional>
 #include <random>
+#include <thread>
+#include <stdexcept>
 
 using namespace PLMD;
 using namespace PLMD::ttsketch;
@@ -134,17 +136,46 @@ int main() {
       basis.emplace_back(std::make_pair(0.0, 3.0), n, conv ? 0.1 : 0.0, kernel, 0.0);
       basis.emplace_back(std::make_pair(-1.0, 1.0), n, conv ? 0.05 : 0.0, kernel, 0.0);
       const DenseTT dense(tt);
+      DenseTT::Workspace workspace;
       double ev = 0.0, eg = 0.0;
       for(int k = 0; k < 20; ++k) {
         std::vector<double> x = {-3.0 + 0.3 * k, 0.15 * k, -1.0 + 0.1 * k};
         auto [val, grad] = ttEvalAndGrad(tt, basis, x, conv);
         std::vector<double> g;
-        const double v = dense.eval(basis, x, conv, &g);
+        const double v = dense.eval(basis, x, conv, &g, workspace);
         ev = std::max(ev, std::abs(v - val) / (1.0 + std::abs(val)));
         for(int i = 0; i < 3; ++i) {
           eg = std::max(eg, std::abs(g[i] - grad[i]) / (1.0 + std::abs(grad[i])));
         }
-        ev = std::max(ev, std::abs(dense.eval(basis, x, conv, nullptr) - val) / (1.0 + std::abs(val)));
+        ev = std::max(ev, std::abs(dense.eval(basis, x, conv, nullptr, workspace) - val) / (1.0 + std::abs(val)));
+      }
+      // One immutable evaluator can serve independent, explicitly owned workspaces.
+      const std::vector<double> probe = {-1.2, 0.9, 0.3};
+      std::vector<double> expected_gradient;
+      const double expected = dense.eval(basis, probe, conv, &expected_gradient, workspace);
+      std::vector<std::thread> workers;
+      bool passed[4] = {true, true, true, true};
+      for(unsigned worker = 0; worker < 4; ++worker) {
+        workers.emplace_back([&, worker] {
+          DenseTT::Workspace own_workspace;
+          std::vector<double> gradient;
+          for(unsigned repeat = 0; repeat < 20; ++repeat) {
+            const double value = dense.eval(basis, probe, conv, &gradient, own_workspace);
+            passed[worker] = passed[worker] && std::abs(value - expected) < 1e-12;
+            for(unsigned i = 0; i < gradient.size(); ++i) {
+              passed[worker] = passed[worker] && std::abs(gradient[i] - expected_gradient[i]) < 1e-12;
+            }
+            passed[worker] = passed[worker] && std::abs(dense.eval(basis, probe, conv, nullptr, own_workspace) - expected) < 1e-12;
+          }
+        });
+      }
+      for(auto& worker: workers) {
+        worker.join();
+      }
+      for(bool success: passed) {
+        if(!success) {
+          throw std::runtime_error("DenseTT concurrent workspaces differ");
+        }
       }
       ofs << "DenseTT kernel=" << kernel << " conv=" << conv << " value " << ok(ev < 1e-12) << " gradient " << ok(eg < 1e-12) << "\n";
     }

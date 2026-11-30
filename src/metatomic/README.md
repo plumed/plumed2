@@ -15,3 +15,9 @@ git clone https://github.com/Luthaf/vesin
 cd /path/to/plumed2/src/metaomic
 ./import.sh /path/to/vesin
 ```
+
+The bundled neighbor-list entry point is adapted as `plumed_vesin_neighbors`:
+it accepts a caller-owned `std::string` for errors instead of using upstream's
+thread-local `LAST_ERROR`. Preserve this adaptation when refreshing the bundled
+sources. The distinct symbol avoids binding a changed signature to an external
+copy of upstream vesin.

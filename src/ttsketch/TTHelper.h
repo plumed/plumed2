@@ -49,6 +49,12 @@ class DenseTT {
   std::vector<int> nbasis_;               // site dimensions n_1..n_d
   std::vector<std::vector<double>> core_; // the cores
 public:
+  // The caller owns and can reuse this workspace. Concurrent evaluations of
+  // the same immutable DenseTT must pass different workspaces.
+  struct Workspace {
+    std::vector<std::vector<double>> M, D, left, right;
+    std::vector<double> phi, dphi;
+  };
   DenseTT() = default;
   explicit DenseTT(const itensor::MPS& tt);
   bool empty() const {
@@ -70,7 +76,7 @@ public:
   }
   // Value of the TT at `elements`; if grad is not null it is resized to d and filled
   // with the gradient. Same result as ttEvalAndGrad(), at O(d n r^2) cost.
-  double eval(const std::vector<BasisFunc>& basis, const std::vector<double>& elements, bool conv, std::vector<double>* grad) const;
+  double eval(const std::vector<BasisFunc>& basis, const std::vector<double>& elements, bool conv, std::vector<double>* grad, Workspace& workspace) const;
 };
 std::pair<double, std::vector<double>>
                                     ttEvalAndGrad(const itensor::MPS& tt,

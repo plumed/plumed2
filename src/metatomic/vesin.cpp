@@ -1171,11 +1171,8 @@ void PLMD::metatomic::vesin::cuda::neighbors(
 #include <string>
 
 
-// used to store dynamically allocated error messages before giving a pointer
-// to them back to the user
-thread_local std::string LAST_ERROR;
-
-extern "C" int vesin_neighbors(
+// PLUMED adaptation: error storage belongs to the caller, not to a thread.
+extern "C" int plumed_vesin_neighbors(
     const double (*points)[3],
     size_t n_points,
     const double box[3][3],
@@ -1183,7 +1180,7 @@ extern "C" int vesin_neighbors(
     VesinDevice device,
     VesinOptions options,
     VesinNeighborList* neighbors,
-    const char** error_message
+    std::string* error_message
 ) {
     if (error_message == nullptr) {
         return EXIT_FAILURE;
@@ -1263,12 +1260,10 @@ extern "C" int vesin_neighbors(
             throw std::runtime_error("unknown device " + std::to_string(device.type));
         }
     } catch (const std::bad_alloc&) {
-        LAST_ERROR = "failed to allocate memory";
-        *error_message = LAST_ERROR.c_str();
+        *error_message = "failed to allocate memory";
         return EXIT_FAILURE;
     } catch (const std::exception& e) {
-        LAST_ERROR = e.what();
-        *error_message = LAST_ERROR.c_str();
+        *error_message = e.what();
         return EXIT_FAILURE;
     } catch (...) {
         *error_message = "fatal error: unknown type thrown as exception";
