@@ -20808,7 +20808,7 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
  *                raise ValueError("ndarrays must be aligned")
  *             if val.size == 0:             # <<<<<<<<<<<<<<
  *                raise ValueError("empty arrays are not supported by cmd")
- *             # See https://numpy.org/doc/stable/user/basics.types.html
+ *             # Pass constness as metadata. Older kernels accept the same valid inputs,
 */
     __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_size); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 287, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
@@ -20820,8 +20820,8 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
  *                raise ValueError("ndarrays must be aligned")
  *             if val.size == 0:
  *                raise ValueError("empty arrays are not supported by cmd")             # <<<<<<<<<<<<<<
- *             # See https://numpy.org/doc/stable/user/basics.types.html
- *             if( val.dtype==np.double):
+ *             # Pass constness as metadata. Older kernels accept the same valid inputs,
+ *             # without the constness checks provided by newer kernels.
 */
       __pyx_t_2 = NULL;
       __pyx_t_3 = 1;
@@ -20841,47 +20841,47 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
  *                raise ValueError("ndarrays must be aligned")
  *             if val.size == 0:             # <<<<<<<<<<<<<<
  *                raise ValueError("empty arrays are not supported by cmd")
- *             # See https://numpy.org/doc/stable/user/basics.types.html
+ *             # Pass constness as metadata. Older kernels accept the same valid inputs,
 */
     }
 
-    /* "plumed.pyx":290
- *                raise ValueError("empty arrays are not supported by cmd")
+    /* "plumed.pyx":292
+ *             # without the constness checks provided by newer kernels.
  *             # See https://numpy.org/doc/stable/user/basics.types.html
  *             if( val.dtype==np.double):             # <<<<<<<<<<<<<<
  *                self.cmd_ndarray_double(ckey, val)
  *             elif( val.dtype==np.intc ) :
 */
-    __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_dtype); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 290, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_dtype); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 292, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
-    __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_np); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 290, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_np); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 292, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
-    __pyx_t_9 = __Pyx_PyObject_GetAttrStr(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_double); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 290, __pyx_L1_error)
+    __pyx_t_9 = __Pyx_PyObject_GetAttrStr(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_double); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 292, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_9);
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-    __pyx_t_2 = PyObject_RichCompare(__pyx_t_1, __pyx_t_9, Py_EQ); __Pyx_XGOTREF(__pyx_t_2); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 290, __pyx_L1_error)
+    __pyx_t_2 = PyObject_RichCompare(__pyx_t_1, __pyx_t_9, Py_EQ); __Pyx_XGOTREF(__pyx_t_2); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 292, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
     __Pyx_DECREF(__pyx_t_9); __pyx_t_9 = 0;
-    __pyx_t_5 = __Pyx_PyObject_IsTrue(__pyx_t_2); if (unlikely((__pyx_t_5 < 0))) __PYX_ERR(0, 290, __pyx_L1_error)
+    __pyx_t_5 = __Pyx_PyObject_IsTrue(__pyx_t_2); if (unlikely((__pyx_t_5 < 0))) __PYX_ERR(0, 292, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
     if (__pyx_t_5) {
 
-      /* "plumed.pyx":291
+      /* "plumed.pyx":293
  *             # See https://numpy.org/doc/stable/user/basics.types.html
  *             if( val.dtype==np.double):
  *                self.cmd_ndarray_double(ckey, val)             # <<<<<<<<<<<<<<
  *             elif( val.dtype==np.intc ) :
  *                self.cmd_ndarray_int(ckey, val)
 */
-      __pyx_t_2 = __Pyx_PyBytes_FromString(__pyx_v_ckey); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 291, __pyx_L1_error)
+      __pyx_t_2 = __Pyx_PyBytes_FromString(__pyx_v_ckey); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 293, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
-      __pyx_t_9 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_ndarray_double(__pyx_v_self, __pyx_t_2, __pyx_v_val); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 291, __pyx_L1_error)
+      __pyx_t_9 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_ndarray_double(__pyx_v_self, __pyx_t_2, __pyx_v_val); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 293, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_9);
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
       __Pyx_DECREF(__pyx_t_9); __pyx_t_9 = 0;
 
-      /* "plumed.pyx":290
- *                raise ValueError("empty arrays are not supported by cmd")
+      /* "plumed.pyx":292
+ *             # without the constness checks provided by newer kernels.
  *             # See https://numpy.org/doc/stable/user/basics.types.html
  *             if( val.dtype==np.double):             # <<<<<<<<<<<<<<
  *                self.cmd_ndarray_double(ckey, val)
@@ -20890,42 +20890,42 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
       goto __pyx_L12;
     }
 
-    /* "plumed.pyx":292
+    /* "plumed.pyx":294
  *             if( val.dtype==np.double):
  *                self.cmd_ndarray_double(ckey, val)
  *             elif( val.dtype==np.intc ) :             # <<<<<<<<<<<<<<
  *                self.cmd_ndarray_int(ckey, val)
  *             elif( val.dtype==np.int_ ) :
 */
-    __pyx_t_9 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_dtype); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 292, __pyx_L1_error)
+    __pyx_t_9 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_dtype); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 294, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_9);
-    __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_np); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 292, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_np); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 294, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
-    __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_intc); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 292, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_intc); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 294, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-    __pyx_t_2 = PyObject_RichCompare(__pyx_t_9, __pyx_t_1, Py_EQ); __Pyx_XGOTREF(__pyx_t_2); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 292, __pyx_L1_error)
+    __pyx_t_2 = PyObject_RichCompare(__pyx_t_9, __pyx_t_1, Py_EQ); __Pyx_XGOTREF(__pyx_t_2); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 294, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_9); __pyx_t_9 = 0;
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-    __pyx_t_5 = __Pyx_PyObject_IsTrue(__pyx_t_2); if (unlikely((__pyx_t_5 < 0))) __PYX_ERR(0, 292, __pyx_L1_error)
+    __pyx_t_5 = __Pyx_PyObject_IsTrue(__pyx_t_2); if (unlikely((__pyx_t_5 < 0))) __PYX_ERR(0, 294, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
     if (__pyx_t_5) {
 
-      /* "plumed.pyx":293
+      /* "plumed.pyx":295
  *                self.cmd_ndarray_double(ckey, val)
  *             elif( val.dtype==np.intc ) :
  *                self.cmd_ndarray_int(ckey, val)             # <<<<<<<<<<<<<<
  *             elif( val.dtype==np.int_ ) :
  *                # np.int_ is 64 bit (if not np.intc), also on Windows with numpy>=2,
 */
-      __pyx_t_2 = __Pyx_PyBytes_FromString(__pyx_v_ckey); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 293, __pyx_L1_error)
+      __pyx_t_2 = __Pyx_PyBytes_FromString(__pyx_v_ckey); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 295, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
-      __pyx_t_1 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_ndarray_int(__pyx_v_self, __pyx_t_2, __pyx_v_val); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 293, __pyx_L1_error)
+      __pyx_t_1 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_ndarray_int(__pyx_v_self, __pyx_t_2, __pyx_v_val); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 295, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_1);
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
       __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
 
-      /* "plumed.pyx":292
+      /* "plumed.pyx":294
  *             if( val.dtype==np.double):
  *                self.cmd_ndarray_double(ckey, val)
  *             elif( val.dtype==np.intc ) :             # <<<<<<<<<<<<<<
@@ -20935,42 +20935,42 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
       goto __pyx_L12;
     }
 
-    /* "plumed.pyx":294
+    /* "plumed.pyx":296
  *             elif( val.dtype==np.intc ) :
  *                self.cmd_ndarray_int(ckey, val)
  *             elif( val.dtype==np.int_ ) :             # <<<<<<<<<<<<<<
  *                # np.int_ is 64 bit (if not np.intc), also on Windows with numpy>=2,
  *                # where long is 32 bit: pass it as long long
 */
-    __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_dtype); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 294, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_dtype); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 296, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
-    __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_np); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 294, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_np); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 296, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
-    __pyx_t_9 = __Pyx_PyObject_GetAttrStr(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_int); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 294, __pyx_L1_error)
+    __pyx_t_9 = __Pyx_PyObject_GetAttrStr(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_int); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 296, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_9);
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-    __pyx_t_2 = PyObject_RichCompare(__pyx_t_1, __pyx_t_9, Py_EQ); __Pyx_XGOTREF(__pyx_t_2); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 294, __pyx_L1_error)
+    __pyx_t_2 = PyObject_RichCompare(__pyx_t_1, __pyx_t_9, Py_EQ); __Pyx_XGOTREF(__pyx_t_2); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 296, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
     __Pyx_DECREF(__pyx_t_9); __pyx_t_9 = 0;
-    __pyx_t_5 = __Pyx_PyObject_IsTrue(__pyx_t_2); if (unlikely((__pyx_t_5 < 0))) __PYX_ERR(0, 294, __pyx_L1_error)
+    __pyx_t_5 = __Pyx_PyObject_IsTrue(__pyx_t_2); if (unlikely((__pyx_t_5 < 0))) __PYX_ERR(0, 296, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
     if (likely(__pyx_t_5)) {
 
-      /* "plumed.pyx":297
+      /* "plumed.pyx":299
  *                # np.int_ is 64 bit (if not np.intc), also on Windows with numpy>=2,
  *                # where long is 32 bit: pass it as long long
  *                self.cmd_ndarray_longlong(ckey, val)             # <<<<<<<<<<<<<<
  *             else :
  *                raise ValueError("ndarrays should be type np.double, np.intc, or np.int_")
 */
-      __pyx_t_2 = __Pyx_PyBytes_FromString(__pyx_v_ckey); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 297, __pyx_L1_error)
+      __pyx_t_2 = __Pyx_PyBytes_FromString(__pyx_v_ckey); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 299, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
-      __pyx_t_9 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_ndarray_longlong(__pyx_v_self, __pyx_t_2, __pyx_v_val); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 297, __pyx_L1_error)
+      __pyx_t_9 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_ndarray_longlong(__pyx_v_self, __pyx_t_2, __pyx_v_val); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 299, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_9);
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
       __Pyx_DECREF(__pyx_t_9); __pyx_t_9 = 0;
 
-      /* "plumed.pyx":294
+      /* "plumed.pyx":296
  *             elif( val.dtype==np.intc ) :
  *                self.cmd_ndarray_int(ckey, val)
  *             elif( val.dtype==np.int_ ) :             # <<<<<<<<<<<<<<
@@ -20980,7 +20980,7 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
       goto __pyx_L12;
     }
 
-    /* "plumed.pyx":299
+    /* "plumed.pyx":301
  *                self.cmd_ndarray_longlong(ckey, val)
  *             else :
  *                raise ValueError("ndarrays should be type np.double, np.intc, or np.int_")             # <<<<<<<<<<<<<<
@@ -20994,16 +20994,16 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
         PyObject *__pyx_callargs[2] = {__pyx_t_2, __pyx_mstate_global->__pyx_kp_u_ndarrays_should_be_type_np_doubl};
         __pyx_t_9 = __Pyx_PyObject_FastCall((PyObject*)(((PyTypeObject*)PyExc_ValueError)), __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (__pyx_t_3*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
         __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
-        if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 299, __pyx_L1_error)
+        if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 301, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_9);
       }
       __Pyx_Raise(__pyx_t_9, 0, 0, 0);
       __Pyx_DECREF(__pyx_t_9); __pyx_t_9 = 0;
-      __PYX_ERR(0, 299, __pyx_L1_error)
+      __PYX_ERR(0, 301, __pyx_L1_error)
     }
     __pyx_L12:;
 
-    /* "plumed.pyx":300
+    /* "plumed.pyx":302
  *             else :
  *                raise ValueError("ndarrays should be type np.double, np.intc, or np.int_")
  *             return             # <<<<<<<<<<<<<<
@@ -21023,34 +21023,34 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
 */
   }
 
-  /* "plumed.pyx":301
+  /* "plumed.pyx":303
  *                raise ValueError("ndarrays should be type np.double, np.intc, or np.int_")
  *             return
  *          if isinstance(val, array.array) :             # <<<<<<<<<<<<<<
  *             if len(val) == 0:
  *                raise ValueError("empty arrays are not supported by cmd")
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_9, __pyx_mstate_global->__pyx_n_u_array); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 301, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_9, __pyx_mstate_global->__pyx_n_u_array); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 303, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_9);
-  __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_t_9, __pyx_mstate_global->__pyx_n_u_array); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 301, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_t_9, __pyx_mstate_global->__pyx_n_u_array); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 303, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
   __Pyx_DECREF(__pyx_t_9); __pyx_t_9 = 0;
-  __pyx_t_5 = PyObject_IsInstance(__pyx_v_val, __pyx_t_2); if (unlikely(__pyx_t_5 == ((int)-1))) __PYX_ERR(0, 301, __pyx_L1_error)
+  __pyx_t_5 = PyObject_IsInstance(__pyx_v_val, __pyx_t_2); if (unlikely(__pyx_t_5 == ((int)-1))) __PYX_ERR(0, 303, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
   if (__pyx_t_5) {
 
-    /* "plumed.pyx":302
+    /* "plumed.pyx":304
  *             return
  *          if isinstance(val, array.array) :
  *             if len(val) == 0:             # <<<<<<<<<<<<<<
  *                raise ValueError("empty arrays are not supported by cmd")
  *             if( (val.typecode=="d" or val.typecode=="f") and val.itemsize==8):
 */
-    __pyx_t_10 = PyObject_Length(__pyx_v_val); if (unlikely(__pyx_t_10 == ((Py_ssize_t)-1))) __PYX_ERR(0, 302, __pyx_L1_error)
+    __pyx_t_10 = PyObject_Length(__pyx_v_val); if (unlikely(__pyx_t_10 == ((Py_ssize_t)-1))) __PYX_ERR(0, 304, __pyx_L1_error)
     __pyx_t_5 = (__pyx_t_10 == 0);
     if (unlikely(__pyx_t_5)) {
 
-      /* "plumed.pyx":303
+      /* "plumed.pyx":305
  *          if isinstance(val, array.array) :
  *             if len(val) == 0:
  *                raise ValueError("empty arrays are not supported by cmd")             # <<<<<<<<<<<<<<
@@ -21063,14 +21063,14 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
         PyObject *__pyx_callargs[2] = {__pyx_t_9, __pyx_mstate_global->__pyx_kp_u_empty_arrays_are_not_supported_b};
         __pyx_t_2 = __Pyx_PyObject_FastCall((PyObject*)(((PyTypeObject*)PyExc_ValueError)), __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (__pyx_t_3*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
         __Pyx_XDECREF(__pyx_t_9); __pyx_t_9 = 0;
-        if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 303, __pyx_L1_error)
+        if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 305, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_2);
       }
       __Pyx_Raise(__pyx_t_2, 0, 0, 0);
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-      __PYX_ERR(0, 303, __pyx_L1_error)
+      __PYX_ERR(0, 305, __pyx_L1_error)
 
-      /* "plumed.pyx":302
+      /* "plumed.pyx":304
  *             return
  *          if isinstance(val, array.array) :
  *             if len(val) == 0:             # <<<<<<<<<<<<<<
@@ -21079,24 +21079,24 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
 */
     }
 
-    /* "plumed.pyx":304
+    /* "plumed.pyx":306
  *             if len(val) == 0:
  *                raise ValueError("empty arrays are not supported by cmd")
  *             if( (val.typecode=="d" or val.typecode=="f") and val.itemsize==8):             # <<<<<<<<<<<<<<
  *                self.cmd_array_double(ckey, val)
  *             elif( (val.typecode=="i" or val.typecode=="I") ) :
 */
-    __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_typecode); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 304, __pyx_L1_error)
+    __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_typecode); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 306, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
-    __pyx_t_8 = (__Pyx_PyUnicode_Equals(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_d, Py_EQ)); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 304, __pyx_L1_error)
+    __pyx_t_8 = (__Pyx_PyUnicode_Equals(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_d, Py_EQ)); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 306, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
     if (!__pyx_t_8) {
     } else {
       goto __pyx_L17_next_and;
     }
-    __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_typecode); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 304, __pyx_L1_error)
+    __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_typecode); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 306, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
-    __pyx_t_8 = (__Pyx_PyUnicode_Equals(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_f, Py_EQ)); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 304, __pyx_L1_error)
+    __pyx_t_8 = (__Pyx_PyUnicode_Equals(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_f, Py_EQ)); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 306, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
     if (__pyx_t_8) {
     } else {
@@ -21104,29 +21104,29 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
       goto __pyx_L16_bool_binop_done;
     }
     __pyx_L17_next_and:;
-    __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_itemsize); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 304, __pyx_L1_error)
+    __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_itemsize); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 306, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
-    __pyx_t_8 = (__Pyx_PyLong_BoolEqObjC(__pyx_t_2, __pyx_mstate_global->__pyx_int_8, 8, 0)); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 304, __pyx_L1_error)
+    __pyx_t_8 = (__Pyx_PyLong_BoolEqObjC(__pyx_t_2, __pyx_mstate_global->__pyx_int_8, 8, 0)); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 306, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
     __pyx_t_5 = __pyx_t_8;
     __pyx_L16_bool_binop_done:;
     if (__pyx_t_5) {
 
-      /* "plumed.pyx":305
+      /* "plumed.pyx":307
  *                raise ValueError("empty arrays are not supported by cmd")
  *             if( (val.typecode=="d" or val.typecode=="f") and val.itemsize==8):
  *                self.cmd_array_double(ckey, val)             # <<<<<<<<<<<<<<
  *             elif( (val.typecode=="i" or val.typecode=="I") ) :
  *                self.cmd_array_int(ckey, val)
 */
-      __pyx_t_2 = __Pyx_PyBytes_FromString(__pyx_v_ckey); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 305, __pyx_L1_error)
+      __pyx_t_2 = __Pyx_PyBytes_FromString(__pyx_v_ckey); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 307, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
-      __pyx_t_9 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_array_double(__pyx_v_self, __pyx_t_2, __pyx_v_val); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 305, __pyx_L1_error)
+      __pyx_t_9 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_array_double(__pyx_v_self, __pyx_t_2, __pyx_v_val); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 307, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_9);
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
       __Pyx_DECREF(__pyx_t_9); __pyx_t_9 = 0;
 
-      /* "plumed.pyx":304
+      /* "plumed.pyx":306
  *             if len(val) == 0:
  *                raise ValueError("empty arrays are not supported by cmd")
  *             if( (val.typecode=="d" or val.typecode=="f") and val.itemsize==8):             # <<<<<<<<<<<<<<
@@ -21136,45 +21136,45 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
       goto __pyx_L15;
     }
 
-    /* "plumed.pyx":306
+    /* "plumed.pyx":308
  *             if( (val.typecode=="d" or val.typecode=="f") and val.itemsize==8):
  *                self.cmd_array_double(ckey, val)
  *             elif( (val.typecode=="i" or val.typecode=="I") ) :             # <<<<<<<<<<<<<<
  *                self.cmd_array_int(ckey, val)
  *             elif( (val.typecode=="l" or val.typecode=="L") ) :
 */
-    __pyx_t_9 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_typecode); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 306, __pyx_L1_error)
+    __pyx_t_9 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_typecode); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 308, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_9);
-    __pyx_t_8 = (__Pyx_PyUnicode_Equals(__pyx_t_9, __pyx_mstate_global->__pyx_n_u_i, Py_EQ)); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 306, __pyx_L1_error)
+    __pyx_t_8 = (__Pyx_PyUnicode_Equals(__pyx_t_9, __pyx_mstate_global->__pyx_n_u_i, Py_EQ)); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 308, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_9); __pyx_t_9 = 0;
     if (!__pyx_t_8) {
     } else {
       __pyx_t_5 = __pyx_t_8;
       goto __pyx_L19_bool_binop_done;
     }
-    __pyx_t_9 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_typecode); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 306, __pyx_L1_error)
+    __pyx_t_9 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_typecode); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 308, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_9);
-    __pyx_t_8 = (__Pyx_PyUnicode_Equals(__pyx_t_9, __pyx_mstate_global->__pyx_n_u_I, Py_EQ)); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 306, __pyx_L1_error)
+    __pyx_t_8 = (__Pyx_PyUnicode_Equals(__pyx_t_9, __pyx_mstate_global->__pyx_n_u_I, Py_EQ)); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 308, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_9); __pyx_t_9 = 0;
     __pyx_t_5 = __pyx_t_8;
     __pyx_L19_bool_binop_done:;
     if (__pyx_t_5) {
 
-      /* "plumed.pyx":307
+      /* "plumed.pyx":309
  *                self.cmd_array_double(ckey, val)
  *             elif( (val.typecode=="i" or val.typecode=="I") ) :
  *                self.cmd_array_int(ckey, val)             # <<<<<<<<<<<<<<
  *             elif( (val.typecode=="l" or val.typecode=="L") ) :
  *                self.cmd_array_long(ckey, val)
 */
-      __pyx_t_9 = __Pyx_PyBytes_FromString(__pyx_v_ckey); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 307, __pyx_L1_error)
+      __pyx_t_9 = __Pyx_PyBytes_FromString(__pyx_v_ckey); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 309, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_9);
-      __pyx_t_2 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_array_int(__pyx_v_self, __pyx_t_9, __pyx_v_val); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 307, __pyx_L1_error)
+      __pyx_t_2 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_array_int(__pyx_v_self, __pyx_t_9, __pyx_v_val); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 309, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
       __Pyx_DECREF(__pyx_t_9); __pyx_t_9 = 0;
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-      /* "plumed.pyx":306
+      /* "plumed.pyx":308
  *             if( (val.typecode=="d" or val.typecode=="f") and val.itemsize==8):
  *                self.cmd_array_double(ckey, val)
  *             elif( (val.typecode=="i" or val.typecode=="I") ) :             # <<<<<<<<<<<<<<
@@ -21184,45 +21184,45 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
       goto __pyx_L15;
     }
 
-    /* "plumed.pyx":308
+    /* "plumed.pyx":310
  *             elif( (val.typecode=="i" or val.typecode=="I") ) :
  *                self.cmd_array_int(ckey, val)
  *             elif( (val.typecode=="l" or val.typecode=="L") ) :             # <<<<<<<<<<<<<<
  *                self.cmd_array_long(ckey, val)
  *             else :
 */
-    __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_typecode); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 308, __pyx_L1_error)
+    __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_typecode); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 310, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
-    __pyx_t_8 = (__Pyx_PyUnicode_Equals(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_l, Py_EQ)); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 308, __pyx_L1_error)
+    __pyx_t_8 = (__Pyx_PyUnicode_Equals(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_l, Py_EQ)); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 310, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
     if (!__pyx_t_8) {
     } else {
       __pyx_t_5 = __pyx_t_8;
       goto __pyx_L21_bool_binop_done;
     }
-    __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_typecode); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 308, __pyx_L1_error)
+    __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_typecode); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 310, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
-    __pyx_t_8 = (__Pyx_PyUnicode_Equals(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_L, Py_EQ)); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 308, __pyx_L1_error)
+    __pyx_t_8 = (__Pyx_PyUnicode_Equals(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_L, Py_EQ)); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 310, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
     __pyx_t_5 = __pyx_t_8;
     __pyx_L21_bool_binop_done:;
     if (likely(__pyx_t_5)) {
 
-      /* "plumed.pyx":309
+      /* "plumed.pyx":311
  *                self.cmd_array_int(ckey, val)
  *             elif( (val.typecode=="l" or val.typecode=="L") ) :
  *                self.cmd_array_long(ckey, val)             # <<<<<<<<<<<<<<
  *             else :
  *                raise ValueError("arrays should be type double (size=8), int, or long")
 */
-      __pyx_t_2 = __Pyx_PyBytes_FromString(__pyx_v_ckey); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 309, __pyx_L1_error)
+      __pyx_t_2 = __Pyx_PyBytes_FromString(__pyx_v_ckey); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 311, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
-      __pyx_t_9 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_array_long(__pyx_v_self, __pyx_t_2, __pyx_v_val); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 309, __pyx_L1_error)
+      __pyx_t_9 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_array_long(__pyx_v_self, __pyx_t_2, __pyx_v_val); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 311, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_9);
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
       __Pyx_DECREF(__pyx_t_9); __pyx_t_9 = 0;
 
-      /* "plumed.pyx":308
+      /* "plumed.pyx":310
  *             elif( (val.typecode=="i" or val.typecode=="I") ) :
  *                self.cmd_array_int(ckey, val)
  *             elif( (val.typecode=="l" or val.typecode=="L") ) :             # <<<<<<<<<<<<<<
@@ -21232,7 +21232,7 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
       goto __pyx_L15;
     }
 
-    /* "plumed.pyx":311
+    /* "plumed.pyx":313
  *                self.cmd_array_long(ckey, val)
  *             else :
  *                raise ValueError("arrays should be type double (size=8), int, or long")             # <<<<<<<<<<<<<<
@@ -21246,16 +21246,16 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
         PyObject *__pyx_callargs[2] = {__pyx_t_2, __pyx_mstate_global->__pyx_kp_u_arrays_should_be_type_double_siz};
         __pyx_t_9 = __Pyx_PyObject_FastCall((PyObject*)(((PyTypeObject*)PyExc_ValueError)), __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (__pyx_t_3*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
         __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
-        if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 311, __pyx_L1_error)
+        if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 313, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_9);
       }
       __Pyx_Raise(__pyx_t_9, 0, 0, 0);
       __Pyx_DECREF(__pyx_t_9); __pyx_t_9 = 0;
-      __PYX_ERR(0, 311, __pyx_L1_error)
+      __PYX_ERR(0, 313, __pyx_L1_error)
     }
     __pyx_L15:;
 
-    /* "plumed.pyx":312
+    /* "plumed.pyx":314
  *             else :
  *                raise ValueError("arrays should be type double (size=8), int, or long")
  *             return             # <<<<<<<<<<<<<<
@@ -21266,7 +21266,7 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
     __pyx_r = Py_None; __Pyx_INCREF(Py_None);
     goto __pyx_L0;
 
-    /* "plumed.pyx":301
+    /* "plumed.pyx":303
  *                raise ValueError("ndarrays should be type np.double, np.intc, or np.int_")
  *             return
  *          if isinstance(val, array.array) :             # <<<<<<<<<<<<<<
@@ -21275,7 +21275,7 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
 */
   }
 
-  /* "plumed.pyx":313
+  /* "plumed.pyx":315
  *                raise ValueError("arrays should be type double (size=8), int, or long")
  *             return
  *          if isinstance(val, str ) :             # <<<<<<<<<<<<<<
@@ -21285,7 +21285,7 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
   __pyx_t_5 = PyUnicode_Check(__pyx_v_val); 
   if (__pyx_t_5) {
 
-    /* "plumed.pyx":315
+    /* "plumed.pyx":317
  *          if isinstance(val, str ) :
  *             # not in py_bytes, which keeps ckey alive
  *             py_val = val.encode() + b'\x00'  # Explicitly add null terminator             # <<<<<<<<<<<<<<
@@ -21299,17 +21299,17 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
       PyObject *__pyx_callargs[2] = {__pyx_t_2, NULL};
       __pyx_t_9 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_encode, __pyx_callargs+__pyx_t_3, (1-__pyx_t_3) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
       __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
-      if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 315, __pyx_L1_error)
+      if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 317, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_9);
     }
-    __pyx_t_2 = PyNumber_Add(__pyx_t_9, __pyx_mstate_global->__pyx_kp_b__6); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 315, __pyx_L1_error)
+    __pyx_t_2 = PyNumber_Add(__pyx_t_9, __pyx_mstate_global->__pyx_kp_b__6); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 317, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
     __Pyx_DECREF(__pyx_t_9); __pyx_t_9 = 0;
-    if (!(likely(PyBytes_CheckExact(__pyx_t_2))||((__pyx_t_2) == Py_None) || __Pyx_RaiseUnexpectedTypeError("bytes", __pyx_t_2))) __PYX_ERR(0, 315, __pyx_L1_error)
+    if (!(likely(PyBytes_CheckExact(__pyx_t_2))||((__pyx_t_2) == Py_None) || __Pyx_RaiseUnexpectedTypeError("bytes", __pyx_t_2))) __PYX_ERR(0, 317, __pyx_L1_error)
     __pyx_v_py_val = ((PyObject*)__pyx_t_2);
     __pyx_t_2 = 0;
 
-    /* "plumed.pyx":316
+    /* "plumed.pyx":318
  *             # not in py_bytes, which keeps ckey alive
  *             py_val = val.encode() + b'\x00'  # Explicitly add null terminator
  *             cval = py_val             # <<<<<<<<<<<<<<
@@ -21318,12 +21318,12 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
 */
     if (unlikely(__pyx_v_py_val == Py_None)) {
       PyErr_SetString(PyExc_TypeError, "expected bytes, NoneType found");
-      __PYX_ERR(0, 316, __pyx_L1_error)
+      __PYX_ERR(0, 318, __pyx_L1_error)
     }
-    __pyx_t_4 = __Pyx_PyBytes_AsWritableString(__pyx_v_py_val); if (unlikely((!__pyx_t_4) && PyErr_Occurred())) __PYX_ERR(0, 316, __pyx_L1_error)
+    __pyx_t_4 = __Pyx_PyBytes_AsWritableString(__pyx_v_py_val); if (unlikely((!__pyx_t_4) && PyErr_Occurred())) __PYX_ERR(0, 318, __pyx_L1_error)
     __pyx_v_cval = __pyx_t_4;
 
-    /* "plumed.pyx":318
+    /* "plumed.pyx":320
  *             cval = py_val
  *             # assume sizeof(char)=1
  *             self.cmd_low_level(ckey,cval,len(py_val), NULL,1 + type_integral + type_const_pointer + type_nocopy + type_not_mpi_comm)             # <<<<<<<<<<<<<<
@@ -21332,14 +21332,14 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
 */
     if (unlikely(__pyx_v_py_val == Py_None)) {
       PyErr_SetString(PyExc_TypeError, "object of type 'NoneType' has no len()");
-      __PYX_ERR(0, 318, __pyx_L1_error)
+      __PYX_ERR(0, 320, __pyx_L1_error)
     }
-    __pyx_t_10 = __Pyx_PyBytes_GET_SIZE(__pyx_v_py_val); if (unlikely(__pyx_t_10 == ((Py_ssize_t)-1))) __PYX_ERR(0, 318, __pyx_L1_error)
-    __pyx_t_2 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_low_level(__pyx_v_self, __pyx_v_ckey, __pyx_v_cval, __pyx_t_10, NULL, 0x36030001); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 318, __pyx_L1_error)
+    __pyx_t_10 = __Pyx_PyBytes_GET_SIZE(__pyx_v_py_val); if (unlikely(__pyx_t_10 == ((Py_ssize_t)-1))) __PYX_ERR(0, 320, __pyx_L1_error)
+    __pyx_t_2 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_low_level(__pyx_v_self, __pyx_v_ckey, __pyx_v_cval, __pyx_t_10, NULL, 0x36030001); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 320, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-    /* "plumed.pyx":319
+    /* "plumed.pyx":321
  *             # assume sizeof(char)=1
  *             self.cmd_low_level(ckey,cval,len(py_val), NULL,1 + type_integral + type_const_pointer + type_nocopy + type_not_mpi_comm)
  *             return             # <<<<<<<<<<<<<<
@@ -21350,7 +21350,7 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
     __pyx_r = Py_None; __Pyx_INCREF(Py_None);
     goto __pyx_L0;
 
-    /* "plumed.pyx":313
+    /* "plumed.pyx":315
  *                raise ValueError("arrays should be type double (size=8), int, or long")
  *             return
  *          if isinstance(val, str ) :             # <<<<<<<<<<<<<<
@@ -21359,67 +21359,67 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
 */
   }
 
-  /* "plumed.pyx":320
+  /* "plumed.pyx":322
  *             self.cmd_low_level(ckey,cval,len(py_val), NULL,1 + type_integral + type_const_pointer + type_nocopy + type_not_mpi_comm)
  *             return
  *          if 'mpi4py' in sys.modules:             # <<<<<<<<<<<<<<
  *             import mpi4py.MPI as MPI
  *             if isinstance(val, MPI.Comm):
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_sys); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 320, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_sys); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 322, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
-  __pyx_t_9 = __Pyx_PyObject_GetAttrStr(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_modules); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 320, __pyx_L1_error)
+  __pyx_t_9 = __Pyx_PyObject_GetAttrStr(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_modules); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 322, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_9);
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-  __pyx_t_5 = (__Pyx_PySequence_ContainsTF(__pyx_mstate_global->__pyx_n_u_mpi4py, __pyx_t_9, Py_EQ)); if (unlikely((__pyx_t_5 < 0))) __PYX_ERR(0, 320, __pyx_L1_error)
+  __pyx_t_5 = (__Pyx_PySequence_ContainsTF(__pyx_mstate_global->__pyx_n_u_mpi4py, __pyx_t_9, Py_EQ)); if (unlikely((__pyx_t_5 < 0))) __PYX_ERR(0, 322, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_9); __pyx_t_9 = 0;
   if (__pyx_t_5) {
 
-    /* "plumed.pyx":321
+    /* "plumed.pyx":323
  *             return
  *          if 'mpi4py' in sys.modules:
  *             import mpi4py.MPI as MPI             # <<<<<<<<<<<<<<
  *             if isinstance(val, MPI.Comm):
  *               self.cmd_mpi(ckey, val)
 */
-    __pyx_t_11 = __Pyx_Import(__pyx_mstate_global->__pyx_n_u_mpi4py_MPI, 0, 0, NULL, 0); if (unlikely(!__pyx_t_11)) __PYX_ERR(0, 321, __pyx_L1_error)
+    __pyx_t_11 = __Pyx_Import(__pyx_mstate_global->__pyx_n_u_mpi4py_MPI, 0, 0, NULL, 0); if (unlikely(!__pyx_t_11)) __PYX_ERR(0, 323, __pyx_L1_error)
     __pyx_t_12 = __Pyx_ImportFrom(__pyx_t_11, __pyx_mstate_global->__pyx_n_u_MPI);
     Py_DECREF(__pyx_t_11);
-    if (unlikely(!__pyx_t_12)) __PYX_ERR(0, 321, __pyx_L1_error)
+    if (unlikely(!__pyx_t_12)) __PYX_ERR(0, 323, __pyx_L1_error)
     __pyx_t_11 = __pyx_t_12;
     __pyx_t_9 = __pyx_t_11;
     __Pyx_GOTREF(__pyx_t_9);
     __pyx_v_MPI = __pyx_t_9;
     __pyx_t_9 = 0;
 
-    /* "plumed.pyx":322
+    /* "plumed.pyx":324
  *          if 'mpi4py' in sys.modules:
  *             import mpi4py.MPI as MPI
  *             if isinstance(val, MPI.Comm):             # <<<<<<<<<<<<<<
  *               self.cmd_mpi(ckey, val)
  *               return
 */
-    __pyx_t_9 = __Pyx_PyObject_GetAttrStr(__pyx_v_MPI, __pyx_mstate_global->__pyx_n_u_Comm); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 322, __pyx_L1_error)
+    __pyx_t_9 = __Pyx_PyObject_GetAttrStr(__pyx_v_MPI, __pyx_mstate_global->__pyx_n_u_Comm); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 324, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_9);
-    __pyx_t_5 = PyObject_IsInstance(__pyx_v_val, __pyx_t_9); if (unlikely(__pyx_t_5 == ((int)-1))) __PYX_ERR(0, 322, __pyx_L1_error)
+    __pyx_t_5 = PyObject_IsInstance(__pyx_v_val, __pyx_t_9); if (unlikely(__pyx_t_5 == ((int)-1))) __PYX_ERR(0, 324, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_9); __pyx_t_9 = 0;
     if (__pyx_t_5) {
 
-      /* "plumed.pyx":323
+      /* "plumed.pyx":325
  *             import mpi4py.MPI as MPI
  *             if isinstance(val, MPI.Comm):
  *               self.cmd_mpi(ckey, val)             # <<<<<<<<<<<<<<
  *               return
  *          raise ValueError("Unknown value type ({})".format(str(type(val))))
 */
-      __pyx_t_9 = __Pyx_PyBytes_FromString(__pyx_v_ckey); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 323, __pyx_L1_error)
+      __pyx_t_9 = __Pyx_PyBytes_FromString(__pyx_v_ckey); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 325, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_9);
-      __pyx_t_2 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_mpi(__pyx_v_self, __pyx_t_9, __pyx_v_val); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 323, __pyx_L1_error)
+      __pyx_t_2 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_mpi(__pyx_v_self, __pyx_t_9, __pyx_v_val); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 325, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
       __Pyx_DECREF(__pyx_t_9); __pyx_t_9 = 0;
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-      /* "plumed.pyx":324
+      /* "plumed.pyx":326
  *             if isinstance(val, MPI.Comm):
  *               self.cmd_mpi(ckey, val)
  *               return             # <<<<<<<<<<<<<<
@@ -21429,7 +21429,7 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
       __pyx_r = Py_None; __Pyx_INCREF(Py_None);
       goto __pyx_L0;
 
-      /* "plumed.pyx":322
+      /* "plumed.pyx":324
  *          if 'mpi4py' in sys.modules:
  *             import mpi4py.MPI as MPI
  *             if isinstance(val, MPI.Comm):             # <<<<<<<<<<<<<<
@@ -21438,7 +21438,7 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
 */
     }
 
-    /* "plumed.pyx":320
+    /* "plumed.pyx":322
  *             self.cmd_low_level(ckey,cval,len(py_val), NULL,1 + type_integral + type_const_pointer + type_nocopy + type_not_mpi_comm)
  *             return
  *          if 'mpi4py' in sys.modules:             # <<<<<<<<<<<<<<
@@ -21447,7 +21447,7 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
 */
   }
 
-  /* "plumed.pyx":325
+  /* "plumed.pyx":327
  *               self.cmd_mpi(ckey, val)
  *               return
  *          raise ValueError("Unknown value type ({})".format(str(type(val))))             # <<<<<<<<<<<<<<
@@ -21455,7 +21455,7 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
   __pyx_t_9 = NULL;
   __pyx_t_13 = __pyx_mstate_global->__pyx_kp_u_Unknown_value_type;
   __Pyx_INCREF(__pyx_t_13);
-  __pyx_t_14 = __Pyx_PyObject_Unicode(((PyObject *)Py_TYPE(__pyx_v_val))); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 325, __pyx_L1_error)
+  __pyx_t_14 = __Pyx_PyObject_Unicode(((PyObject *)Py_TYPE(__pyx_v_val))); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 327, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_14);
   __pyx_t_3 = 0;
   {
@@ -21463,7 +21463,7 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
     __pyx_t_1 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_format, __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_13); __pyx_t_13 = 0;
     __Pyx_DECREF(__pyx_t_14); __pyx_t_14 = 0;
-    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 325, __pyx_L1_error)
+    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 327, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
   }
   __pyx_t_3 = 1;
@@ -21472,12 +21472,12 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
     __pyx_t_2 = __Pyx_PyObject_FastCall((PyObject*)(((PyTypeObject*)PyExc_ValueError)), __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (__pyx_t_3*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_9); __pyx_t_9 = 0;
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-    if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 325, __pyx_L1_error)
+    if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 327, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
   }
   __Pyx_Raise(__pyx_t_2, 0, 0, 0);
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-  __PYX_ERR(0, 325, __pyx_L1_error)
+  __PYX_ERR(0, 327, __pyx_L1_error)
 
   /* "plumed.pyx":267
  *          cdef size_t comm_addr = MPI._addressof(val)
@@ -24370,25 +24370,25 @@ static int __Pyx_InitCachedConstants(__pyx_mstatetype *__pyx_mstate) {
 static int __Pyx_InitConstants(__pyx_mstatetype *__pyx_mstate) {
   CYTHON_UNUSED_VAR(__pyx_mstate);
   {
-    const struct { const unsigned int length: 10; } index[] = {{2},{68},{35},{54},{37},{60},{24},{52},{26},{34},{36},{36},{29},{33},{45},{22},{15},{179},{37},{35},{67},{30},{32},{23},{1},{1},{1},{1},{1},{8},{5},{51},{6},{15},{23},{25},{7},{37},{6},{12},{2},{6},{35},{9},{30},{48},{29},{24},{42},{54},{50},{8},{10},{9},{20},{32},{22},{14},{30},{37},{9},{5},{5},{4},{8},{9},{1},{1},{11},{3},{13},{6},{11},{16},{15},{24},{26},{10},{15},{20},{8},{15},{3},{10},{7},{15},{5},{18},{4},{20},{1},{12},{4},{9},{17},{18},{3},{5},{4},{1},{6},{8},{6},{5},{15},{6},{9},{9},{7},{5},{6},{11},{8},{1},{8},{5},{6},{7},{8},{6},{8},{3},{13},{12},{4},{1},{2},{10},{13},{14},{9},{5},{4},{4},{13},{5},{8},{6},{3},{1},{8},{4},{7},{4},{10},{7},{6},{10},{4},{8},{7},{4},{7},{2},{5},{3},{2},{4},{11},{8},{14},{3},{8},{6},{14},{11},{10},{19},{14},{12},{2},{10},{17},{13},{8},{7},{7},{4},{19},{16},{12},{10},{12},{19},{5},{4},{5},{4},{4},{6},{3},{8},{9},{4},{8},{5},{6},{6},{3},{5},{6},{12},{8},{5},{9},{1},{1},{7},{9},{9},{24},{536},{1}};
-    #if (CYTHON_COMPRESS_STRINGS) == 2 /* compression: bz2 (2028 bytes) */
-const char* const cstring = "BZh91AY&SY\277\310\263\331\000\001\n\377\377\357\367\377;\377\377\177\367\277\177\3730\277\377\377\372@@@@@@@@@@@@@\000@\000`\007n\273\235\315>\357^\354\320(\001\2554\t\267\2044D\t\251\352\236\3256\323$\315\000MM\201@\310\014\231\036\240\006\200\365\032=56\243G\251\232OS\300\247\243\323T\032\020\023\t\250\321O\324\236SOI\3524d4\000\007\250\000\000\320\320\000\000\000\003\324\001\025O\364\311\023\312\2312d4\300\232\032h\030\206\010\311\220h\000h\000\000\006\206\214&\200\004\246\210\004 &\215\032\230\232\022yOQ\3514z\217$\310\006@\000\000\000\000\0004\001\300\000\000\000\000\000\031\000\000\000\000\000\000\000\001\220\000J\"i2\247\372\247\225\037\212\237\246\224\364\324\365\003#\31244z d\000\030!\2022\014&&M2h\000*&{\210r\343\311\2276\\\351 \223T*I\020A\010Q*\231\020\202.\252\212\020\020\231\231\031\213\2078\330\350~#P\250\230\250\202\030\227V\036\030u\236\264\233]J\312?\364\231\240\027\226\032X \242\0243h/@,\t!\246\003-\315D\364\341\031E\361\177*q\237\"\243\1773\004\235\375\242MEh\240\275\024\252\200\331\025\230X\030\254\005\273\002\002;$C\364l\250\372\326v\242\000\3009\005|Q}(Fh\372\302)k\234\022&\352\2119\337\252n\356V\330\263\252\2471\002\346\021/JA\254\255F\226\260\277\017a\330\034\350]5\036[\321r\303\036\207\031X\365\322A\302}\253\353\250\337\350\304\216\2151/\363\257=O\262\205\336%\302d\311\336j%\014Z\266\234\254\232\010\255\2664\266\267\371\026)\215\3336N\247q\010\356\327\036\200\030\210\225\244\324\272\353\000*`\227^\346\231\322\203P\270\024\266\207\333\221\204\377:\363\232\016P\341jx\237\025p\014\347\256\300M*\3100t\325\224.K\2653q\362\242\224l\370P\251\006\n\264\3645\363\3125\035=\377\213\"\353\022\332\335\340\312\003\345tl\264\206#\036sK\2330\032aM\3227\336\345]x\302,g\002L$\347!@\266I\315\353\213\034\313`\005Q~\267\364\026\"\354b.\374}\315Fj\307\016\274\035Y\r\352\354\347mc9\214\241\3010\3106N\206M\200V\263\002\335}\024\221\230\242H97\334\366\332\024\352)+o\242\t\211|M\254\263\2326\026\311\314d\2511\002Lc\334\214\214\275(\336\036X\237\237\301ur]\355\2206""\326j{m\344\304\203\330CN8\257P\2111\342r\027\035Q\t\233\304)\r\016~2\331\202\230&`\013\305\320$\232\000F\330Z\270hJ2lMR\r\331qhlL!\204\366\206\035\004\026\265#T\332B\022\023\275\026j\310a&.\2524C\201\304T\332\321\244\363\314RBO\272\035\220e\006\301\364\247\030_w\363UG\250\014s\240R\2377\332\020pq\260\350\211\001X\027\231\002\020CS,9^\325E[\025U@:\312\274M]\334\205vtdJ\33402\2371|\177\021\325\350\206;C\310x|~\0379\264\356\371GY\2437a\337b$\302@\221 \356I/\233\331\303\227}r\2147F8W6 \2353\311P\245\003\332\030W\036\245\006w(\023;>\016\201\211o\002\335\305D~5\007\021\t\203\022\r\234\322*\035Sc>\341\335\217\341t\343\250\203p\340\335\252k5F1\340\245n\272B\334\370kj\233\332D`5M\320\3273\202\0312>,B\203m#9\216\315;\007v\276[\037\376\364\355B\205\343y\251>\376\271r\254\225h\334h\254MKb\252\347\313\256\022N\357Z\tD\316\331b4Q{:J\273\353*\236\224PF\303\"\220\007\374I\325\341\313M\273_\237@0\240V\316N\361\210\303\022zg\203Z\244\350\362v\3257\253\\\364\t\263\206}t\256\351\314\016#\252\361\214\326\306\363\373\357,\220\205~\212F\000,m\220\375\341\031\266\r]\360\344q\346U5\244w\255\266\031\246\001\2033\n\214\030\374dR2S8\262\021\320d\267\033\003\327\301\323\010\340\306\201\236;\362\236\r\227\362(\330\226\312_\270\2235\2746\233S6\271\346\245\2111J\201f\021Tq\020\304\034\033\217N\246\217?\031\310\311\330\241\311$%;P\273\027}\\)<\234mM\267[O\326\264\370\023:\320eRwm\206\213~\373x\270\226\226\341\260\204\220\227fy\214s\027\0145nN/\331\235M\t\347\276\330\336J\220h#\244\334\026Z\007\034\275m\224\235\326\264\334\362\222z'\267\016z\203\361)\234 ;\024\214o\206\203\312\371\033\367`'\225\340\247\243\267\323 \346(\311\3636\273z\003j\022\023\3636K\017\342U\261\317\305e\255\247\200\2431&<rf\312YO\252\341\2234t\363i\200\236\354;U\205\206\322\216\220\236;\321\234\246\320\230I\222\251\354T\221\352j\340\251=j\354\022\343\263\251_\rgp\273-F\267\332\032\337%\232!\r%\256\030\223\023\246\344$$\310~P\330\"\203lfUOv\034\301\2501\224-R\216i$\341\"\204t\022\022,\315J\252\025E\n\\\024\300\377\205\203\215""\023\350\346\211\240H\246T\344(\220\027\033u\247\326*\t\22391\346\t@\353\"1\244\230f\001\2303\"\321\262\302\2703\204\227\033\330\010R\201q\264\311\266\243X\210\255\216\244\222M\334\207\021\264\357\337\236Y^\365\363EwI\271\304\264\322\315\313\333\331\253I \271\355c\017\036=L}\017\203o\\k\243\322\262\3277\035\014\354\204v\260\233\245\230\202\303\346,\217\271@\203\222Qa\216\371\365\337 \215R\340\256\032\020-\247\221\010\341\310\304\375\320\"\023&\010\256P\315\264\261\227C\224\334w\240\210\206\214rUy\024\254\311!R\036q\244\234\235\265dx\265N\2256\325\365\206\357\006\2525\246\345$\332]8p\352=U{-\224\276[5J\206\266\035=Bi\315\306\264:\327\253?C&N\347\273\243\262\323+|c\241\240\323\2026\202nB\035%.\013i7$\331-\304\206\204\216\3477\t[\030\254\025{\323\315A\2616\245!\t3R\366\252\221&%\217\201H\270\375\\\366\324#4a$od\205@,6\272\222\307\006\273\352W\002Y\346L\223@\347\253_Z k!\210P\212\324*\326U\005%=\232\177\262\214N\022\022,\356R\351\372R\021\301A\024\365\221\005.\363\271\021\306V\3422KhOn\024p\034\224\027\310\372\355:\241h\262xl\030\037|\321\270\253j,b*,C%D\005u<)I\324QT\014\310\030\320\324s@Csq\331$(s\211\337\362\316\n\310\201\337T>\205\201\240i^\336~\0012Q\0242\016\220d\337\242*\303\177M\223\343\271\304E\366\005{x\310\\x^\344\341|dJKG\214a 4\220\2661\n `\350\347\335\033\343\313.T\327\266\334,\322=\242@\264<\000\306}\242\223\204B\013[\346+\216\014\332\024\230\"\371\301y\245m\233\375\241v\250\226|\365\265 \203C\343\007A}E[\016\354&\260\216\350\342{{\216\365J\265\306\324s\340\215oc\263\003\327a\014\256\034\206s\354?&|\315\016\306\360\272L\323\307\315\351\235\344`\022\366\226\305\352\315\"\3421\231\256\036[\354V\226\240\343\315\312\311;\326\220\251\377\305\334\221N\024$/\362,\366@";
-    PyObject *data = __Pyx_DecompressString(cstring, 2028, 2);
+    const struct { const unsigned int length: 10; } index[] = {{2},{68},{35},{54},{37},{60},{24},{52},{26},{34},{36},{36},{29},{33},{45},{22},{15},{179},{37},{35},{67},{30},{32},{23},{1},{1},{1},{1},{1},{8},{5},{51},{6},{15},{23},{25},{7},{37},{6},{12},{2},{6},{35},{9},{30},{48},{29},{24},{42},{54},{50},{8},{10},{9},{20},{32},{22},{14},{30},{37},{9},{5},{5},{4},{8},{9},{1},{1},{11},{3},{13},{6},{11},{16},{15},{24},{26},{10},{15},{20},{8},{15},{3},{10},{7},{15},{5},{18},{4},{20},{1},{12},{4},{9},{17},{18},{3},{5},{4},{1},{6},{8},{6},{5},{15},{6},{9},{9},{7},{5},{6},{11},{8},{1},{8},{5},{6},{7},{8},{6},{8},{3},{13},{12},{4},{1},{2},{10},{13},{14},{9},{5},{4},{4},{13},{5},{8},{6},{3},{1},{8},{4},{7},{4},{10},{7},{6},{10},{4},{8},{7},{4},{7},{2},{5},{3},{2},{4},{11},{8},{14},{3},{8},{6},{14},{11},{10},{19},{14},{12},{2},{10},{17},{13},{8},{7},{7},{4},{19},{16},{12},{10},{12},{19},{5},{4},{5},{4},{4},{6},{3},{8},{9},{4},{8},{5},{6},{6},{3},{5},{6},{12},{8},{5},{9},{1},{1},{7},{9},{9},{24},{538},{1}};
+    #if (CYTHON_COMPRESS_STRINGS) == 2 /* compression: bz2 (2012 bytes) */
+const char* const cstring = "BZh91AY&SY\271\317\245T\000\001\013\377\377\357\367\377;\377\377\177\367\277\177\3730\277\377\377\372@@@@@@@@@@@@@\000@\000`\007n\273\227\334w\236\267\267\273=\017)\000\000)\341\302QM\023F\251\3411=\024\317@!=4j\003 =CF\203@h4h\300\217Q\352a=\014I\350\323\325\006\246I\246S\320\236\242b\000\000\000\000\000\000\000\000\000\000\000\000\001\024\360\201)\350\3124\0324h\000\000\000\000\032\000\000\000\000\000\000\000Jh\204\304\020\324a4Sja'\265OQ\240\336\244\362\215\000=@\000\000\000\000\000\000\034\000\000\000\000\000\001\220\000\000\000\000\000\000\000\031\000\004\242\214\010\322\246\365O\312\236\233*\017D\003\322\036\243@4\032\0004\000\000\000\000\000\0008\352\321\370!\277\311z\376\013\374\254A\212\340\3420\305\212\021\265c\212\210b\2251\266\320!PT-\334\006\245\370\307!\260*&* \206%\316\257\000\374\337M\2516\332\225\224B\332H\007h\022\"\r$d\206\225Wj\221\004a\036(\36656\261\231t\276\\._g\"\3578h\3734\325\261\244j\357t\302>\347;\274#\027\232\337\004\027\300aX\200\216\211\230\375#\034\234\217\244\320\200\370(B|\r\354\366\301\021\26284\274\364M8\tq\220y\177N\267\221\035\370\025\244\225\250\303\321\0039P\302\037Tt\221\315\251\036\354QM\005\255\262I%\363*\005\274\024\303(!\232c\316\204,E\263:\216\t\027\217\240PF}>!\2029D\260q\032O(\024\nr\204\320\336\006\261\252F\213\306\006\370W']\370\233m\2618\2312.=\374\323hmM \204gu\370\374\030 \rQ\036\376\367\3673RK\375h\336\263PJ\237u\177Yt\343\223j\354\307\250T\222\350*\324v(\314\254\346\224\\\3072M\212\032t|0%f5\241\264\322Jy\3026\255z\3220\2377dw6\3557$\217\237/\275\035\343\212Y\324\262RR\332\265\215`\"(\311YK\004\355\367]\230I\2314b\214Zm6D\275NVYg\206'\000\231\256\365\370\204\343N\317\032x%\340\300\332\351bd\330\230\371\272M\307\273\237\"\242i\312\024D\200\344L\r&\004c\373\004a\320\035A\373\"\334V\177\312x\307`\217z\215#*\206\343OL`\265>\327%\314\361\276\215\270\223n>\027u\213\035\372\r\343\353\274\373\374VV%\331\266\006\334\315OKw^A\355!\247\034\227\254D\230\3629\003&=a\262\224\234ML+W\331-R\321\000\037\261\3115!\000\214q\202&""\233\220\343\034\n\010Y\023J\223\010a=a\207A\005kH\322m!\t\t\336\213%T0\223\010\305\030\214\311\245\000\214\374s}\014)\304\233ad\220\274\001\362\tC\315\330bZ\377&9\211\002\232\254\241L\032_g\003B\374\373`\200\263\006\356f \307a\232\346\2553\252*\335\207\r\240\336k\0216\032\365\212\314\350\304\225w\334e>\222\327\376\003\253Q\014v\207q\343\362\370\373\311e]2\211!\022\221Q\0066\202\250*\215\205UU]JO\301Q`c\311=\347\335\216\201\"'T\241-s\203\037\nD\206%![n\007IR\325\264\2047\001\345\341\031\262\231!h@\314BA\267\246F\001\316le\341\035\330\375\366N:\2105\034\033\265Md\250\305\374T\302\313\250+\302\355]&\365\221\027\r&\350k\031A\014\231\037\016!A\272\207\002\200\236yM\000\247\206TE\373C6 &5\244\241B\221H\222\230\202\305\275%b\320P\244C\202\341\217\251\t'w\302\202Q3\266W\214\324Z\256\222\303\243\t`z\021A\033LJ@\037\361'V\207+6\355~\031\201u\002\256Rw\213\305\330\223\323+\233\025'G\223\266\223|\032\307\234M\2243\354\246\032\316`r\035a\3122[[\277\335\371\244\204+q\244u\006\264\326\377\357\231\331\251\313\244\301\360\\m\234\237\037f\234/\330\201\t\"1\274\353\341d\222\214ir(\246\022\225\260\2544(/\235L\010T\022\2435\215\240\2568\326z\325ktu\243\021!\257\203Q\322H\231\035\001\2109\340A\005\036\245\302\210N`K\257\321\243\277\224\344b\354P\353I\tN\264,\305\237M\364\236.6\215\273cO\336V{\311\232\305\n^6)YR\333l6\027\020e\202P\242\252\212\270\245!\rA\020\241\037\021\263\307\024\236T6V\302\213F:r\241K\313\002\013P]N}nlW)S-\214W\242z\357\341\200?\"\231B\003\300\244_\242\032\0173\342tkp\2366\202\236~\337D\203\244\243'\310\334\355\347\r\310HO\322\330\253\277\221aS\207%\216\306\235\302\214\304\230\362\311\233\031c>v\014Y\243\253\247;\204\365\273\266\014+\266tt\204\361\331\031Jm\t\204\231,\017k\002G\255\246\365I\354V`\227-\274\325\256\325w\0132\320\330\373\203c\342\262D!\244\266C\022bt\325\t\t2\037\256\032\344Pm\254\313\004\366bnC\016\375\013\216\204\340\317P\315\005\272\014\314\326\350n<D\204\033\346\033\345\217\276\271\312\211\363s4\320$S\032u\212$\005\206\326\263\365\005A2g&<\306\201h""\314\217r\374\363\004\204\231\273\265\325\266\235\246R\307\243\251\215\233\tc\30158=\030\210\302\2474\222M\341C\210\334z\266\341,ml=x\303Y7\001,\363\253u\372v\351\234\220X\3717\273\307\227F>\177\263_~5\221\350X\354\233\216\206vB;XM\324\314K\226;\216f=\335\003\023m\005Ke\217\014s\032\021\334)\220\022]\230\225\032d\331\211\373`D&L\021\2060\315\270\251\217\027)\251\331\004D4_\255`\362)\204\311!R\036q\234\234\235t\304\362i:`n\301\366\006\276-(\325\233\224\223gd\341\277\231\356\225\252\266\322\330\355\322T60\351\360\t\24756!\326\3152\363\262d\356{z;,\361\257\3048\264\031\357F\340M\326!\322R\336\267\023rM\212\324\220\320\221\341sQ*\336\370A\203\332\236\275\006\274\332\224\204$\315KW\005\"LJ\376\305\"\303\363\341]\004d\213\244\216\206HT\002\243l\300\225\367\265\237E`%\226D\311@\036e\030\341P\207\245D\025\354\242\207\343-\346\377\201\277\376\350;]\214\326\263Fq\372Q\303B\322\026=\020S;g\231\030\217\256j\261!f'#@\315Ay\224\345\316{\001\300\327>z\235U\351OO\006\224y\036\006\331\"\377\006\314\032Z\244C\375\030k\t0\217/\327s0Ct\362\333$(s\221\352\371\247\006\022 w\322\0372\240\3204\255]\007\304y#6\250>\203\313\005b\3047::\253ocq\023lM\335-\206\201g\033\273\3330\027\230\304\303\346.\240t!\254q\225\203\203\237\233\306{\217E\014\232S\255ML\023\365I\346\231\342\024\345\321L\213\244\"t\376\246y\257\203\013tI:\202zrm,\035\263j\301Ay\263\272X\261a\200\340\347O\271b\313\365\331\234c\276nN\322\267\273\233c<\321\307]y\232\325\373X\247mB<\3516\032pE\203\"\245\034/\314\362>\217frp\372\351\314h<9#\020\332(D\034\002\017\300\020\231$\206\203\026\325\201\001(\201\210B\305\230\242\377\305\334\221N\024$.s\351U\000";
+    PyObject *data = __Pyx_DecompressString(cstring, 2012, 2);
     if (unlikely(!data)) __PYX_ERR(0, 1, __pyx_L1_error)
     const char* const bytes = __Pyx_PyBytes_AsString(data);
     #if !CYTHON_ASSUME_SAFE_MACROS
     if (likely(bytes)); else { Py_DECREF(data); __PYX_ERR(0, 1, __pyx_L1_error) }
     #endif
-    #elif (CYTHON_COMPRESS_STRINGS) != 0 /* compression: zlib (1853 bytes) */
-const char* const cstring = "x\332}VMO\034\311\0316r>\026\013\177\000\266\245$\312\246pb\203\023\030-\306K\234\310f5\306\263\312$6\213\215\260\264\271\224j\272\253\207\n\335UMW\3650\343(\322\0369\366\261\217}\354#G\216>\356\221\343\034\375\023\366'\344\251\352\236\017\014\211\0045\365\361V\325\373>\317\363\276\325\177%\3150$\276\210\270\324BIM\342\204{\334\027\262;\231$\017}\022\245\332\220\016'B\372\274\317}\302\244O\2442D\207\002\346/\323 \340\t\351\t~L|\305\265[\342\375XiN\264I\204\317\3656\223D\311p@\274\2043\303\t#\235j\2239`\206\010M<%\215\350\246*\325\270\204D<R\311\240\201]\366(\246\265\350Jb\024\301f\177\315\235SY\330+k\243\372\340\343D\030\326\tymP9\025$*\372\177{]X\344X\230\003b\0061'\313\365\274I\230\324.\214\311\226\312\014;\004\2402S\330\275\232\006LT TF\255(6\003\242\017\030\2166i\014\347\002\225\020o`\016\224l\260$a\203V\222`&T\314A\277\373z\377M\353\025\375G\353\335N\3535\001>1\303\225W\331\220C\236H\036\216m\332.\020\225\032\242\002\322Q\251\3645Ya}x\363\320\177\334\276\354sEb\032\307*1\334o\313\036\013\005\330V>_\265\004\302\030d/{\313\0047/\303i\013\310\362*\351b\327\310\270\n\013\234\271k\236\277q@\275\267@\301\205\035\005J\034\305\333.Z\213\213\317C\321\341\t\310\002\025V\036\270\304\351@\222\335\326\356\332\323gO\235\274\022\376/\\\257\341]\307\013\241\000\310\312\306\224\212\320\3402K\223n\220v@\006*%\222\303M\310#\206\335\364\006s\300%\321\334\330\016Yv\2342\203\270)\266\003\304\345\232\037\321\343v\367\267,\324\274\361\335\005\360\340r-T\346y\\\217\320\254\321\337z\361\244\261Y\351\272\006\021KU\240\033\265\211\323o\217\211\320\212r\225x\007\334;\264>'\237\261\314eO$J\202\030Cz,\021\326|\317\360\230Dl\340\016A\366}\340\211\232\320\271/\235\316\3418r\247\307\023\310\330\360\310\216U\307B\267/\017\245:\2268-Ly\245\353\225\177\377\347qck\371\3617\314\367\251\264\334X\244\235\002\201\333\201JC\337\336\343l}\225\332\343W\264\370\300_<{\274\n\212\315*q\n\204\374\300\350W}O\205\241\205\017Bj\260\216\367|*\207\355\271\025\270[\237O\217Rg\313\027\332F\300]v\324N\260\204_\324$""\351\240fD>w\3016(\357{<v7v=\262bu\330uif)\262i\301\373\006\010\272\0322)`BW\333}\013\220\215\207<\177A\276\272\224\204u.\215j\035\253R\312*\024\007\303\326\016\327Bq\310k\200\245_;=\332\261\2756\t\365\322\"\222\245+\271\177q\376\200Az\3002R\030\004V\025\223\334\034[~F\214\214\033\0257\253\266\013V<GK\325\007\253H\260\200\245\241!\224&\334O=N)\361S'\024\251\344\032\302\351\t\026b\325\023R\030,V\321l\305a\032q\277\021\017\372\r\232\244\210#\342\317\253\352\355_\240\363\362\234\275~\314\352\205\365\213\263\262\253\021\242\307\267\322\261tY\030*\317=\0106V\3423\303\032W\254VE\306\236X\277'\215\324\004k\353\233k!\267\235g\315\275\355v{[EQ+\014E\254\205\376[s\217\356\354\277\331\375\276\375\3725\004\243\244\253\236ov\333\027\262n\327\205\\\265\316\240\3526(\205\210xB\351d\334\267P\215\2075\260\225z\246\346Qk4J\314\245\025(\270\356\005BB\t\037@\312\356\240\217\377W(\177t\007\262}\307\203=~\224r\351q[=\033\223B\212\324\242H\330\004\345G\005\265\214F\310\320\252:9\364\230\036HO\250\206\247\022\274\000Br\335a\332ZH\037\332\247\225\274\251U\261\347\321\211R\275C>\200\030l\311\244t\324\351rc\223\305\016q\020\025(\231\t\363x\207y\207\210\305Cq4\036\n\213\357s\017\217\005\245\276\r\203V\272\364\255L]C\205\246\225\272\020\226\263\253q\345\022`\330'\240.{\334\202\357\032=\225\342#\330\203\021hA\310\272\032i\0331S?F\201\256<\010\264\215\013\246\251\364\250\365\036\177\315X\274\347\211\315%7S\021C\273\037D,\204O\251\210l\205\031\377\342\321KC~qT\r\360\\\271\017\004\233^6\335lTc\214\253\222R\327\225\nb\340\031R\0321\200\206\326\034\340\333\301~8D\016\200\372\232\372WG\261x\032\017\252\266\001yJ\026a\261n\253\002\200\024\002\017\222\037\243\211\201[<\000\244\n\361z\207\224\332\226ua\034\207\016\223\250\316bZ\375\306*\216\007\26430\\\343\027\204\301\020\262s\257\220N\243jT\003c\273\2164\327Ke,\274Cx\332\222#\273\236\373\260\262\0329JYX\371\230\360I\225\271\224\026\343\t\336\267\335\256\320 ?\341p\325\343P\263\315i\315\303\000I\263\303\261\344\267\306\314c\352\035g\341.j\207\250\010""\304L\r\013zu\205\233\3127zE\356U\027\200\026L\343e\306c\252\215\302\177\222\342\273b\000u\001\025\2341\026\266\r\336\376[=\271\357\013`\200\3514FU\342\300\316=\244\256\321\275ZWB\006\352\230%\322\226\266c!7\236\330\317Ona\352_\373\341\355p\366N6\363\303\314\360g7N\376\224\275\305\370\213\271\223\266\355\374\364\340\332\374R1S\334-`s\363\374\346\227\347_>=m\236\377\374\2679\306\277\313u\261\\.\226/K6\234\375M\276\376\323/\256\335\270y\362*\273\236\255\017\347\356d\267r\226\247E\253\\(\277>\235\031\316\335\034\316\316\235\374=cY\2327\355\362\027\371L~\077\077\272\274p#_\3127\213\371\361\202\237\377\261h\026\373\345\203\262\371i\356\366\211\3116\262\000\226\267\357e\377\314\217\n\234|\365\234\316\036\345\327\363\365\361\334'\034}=\333\314\027\362'p\376\366\342\371\342\243\202\025\275\362\355p\341^\366\036\223\357\340\214\235\376}\261^|[.MM#\260;w\317\027W\312\231\362~y\364ir\313\224\353-\353\261\275u)\373\372\302\275\303\271\371l1k\343\034Sl\024^\371\253\323\007\247\255\263\273g{\037g\177\\\370q\335]\371\007\004\370\276\\\037.\336\317D\236\000\355\275\362z\371\227\323\227\247\014\313\331V1_<*g\376\307\3527\305R\261Y\316_\355\025\020\273\227\355\345\277\004S\017\n\240\273\230\255\177\232\242f\261l\226\337\237o\306\347\361\210\2076\254\255\367\213wm4\037\362\371\374!\366.\ro-d+5/\267n\017g\335\322\371\2577N\377|\266t\266q\306\316\314\307\365\217\315\357\376\013BV:\352";
-    PyObject *data = __Pyx_DecompressString(cstring, 1853, 1);
+    #elif (CYTHON_COMPRESS_STRINGS) != 0 /* compression: zlib (1856 bytes) */
+const char* const cstring = "x\332}V\317O\034\311\0256r61\026\330\006lK\331(\233\302\211\rN`\264c\274\304\211lVc<\253\314\256\315b#,m.\245\232\356\3273\025\272\253\232\256\352a\206(\322\0369\366\261\217}\354#G\216>\356\221\343\034\375'\370O\310\253\252\236\037\030\022\tj\352\307\253\252\367\276\357{\257\372\357\244\021\206\304\347\021\010\305\245P$N\300\003\237\213\316d\222<\364I\224*M\332@\270\360\241\017>a\302'Bj\242B\216\346/\323 \200\204\3648\034\021_\202\262K\320\217\245\002\242t\302}P\333L\020)\302\001\361\022`\032\010#m\267Iw\231&\\\021O\n\315;\251L\025^B\"\210d2\250\341.s\024S\212w\004\321\222\340f\177\335\236\343,\314\225\225Qu\360Q\3025k\207P\0318\247\202DF\377o\257\r\213\034q\335%z\020\003Y\251\346u\302\204\262aL\26683\334\301\021*=\205\335\253i\300\270\003\301\0315\243X\017\210\3522<Z\2471:\027\310\204x\003\335\225\242\306\222\204\r\232I\2023\241d\026\372\335\327\373o\232\257\350\017\315w;\315\327\004\361\211\031^y\225\r9\200D@8\266i\331@d\252\211\014H[\246\302Wd\225\365\321\233\207\376\343\326e\237\035\211i\034\313D\203\337\022=\026rd[\372\260f\010Dc${\305[!x\363\n:m\000YY#\035\33452va!g\366\232\347o,P\357\rP\350\302\216DJ,\305\3336Z\203\213\017!oC\202d!\025F\036x\211\325\201 \273\315\335\365\247\317\236Zy%\360/\274^\241wm/D\005\240\254LL)\0175^fhR5\322\n\310@\246D\000\272\211\362\210\321nz\203\356\202 \n\264\351\220\025\313)\323\0307\305\355\010\342J\305\017\357\201\331\375\035\013\025\324~\274\000\036\272\\\t\225y\036\250\021\232\025\372[/\236\3246\235\256+\020q\311\005\272Q\231X\375\366\030\017\215(\327\210\327\005\357\300\370\234|\3062\210\036O\244@b4\351\261\204\033\363=\r1\211\330\300\036\202\331w\014\211\234\320\271/\254\316\321q\314\235\036$(c\r\221\031\313\266\201n_\034\010y$\360\2640\005\247\353\325\177\377\347qmk\345\361\267\314\367\2510\334\030\244\255\002\021\267\256LC\337\334cm}\231\232\343W\025?\206\027\317\036\257!\305z\215X\005\242\374\220\321\257\373\236\014C\003\037\n\251\306\332\336\363\251\0346\347:p\267>\237\036\245\316\226\317\225\211\000lvTN\260\004.j\222""\264\261fD>\330`k\024\372\036\304\366\306\216GV\215\016;6\315\014E&-\240\257\021A[C&\005\214+\267\3357\000\231x\310\363\027\344\353KIX\345\322\250\3261\227RF\241x0\332\232\341z\310\017\240\002X\370\225\323\243\035\333\353\223P/-b\262t\004\370\027\347\273\014\245\207XF\022\007\201Q\305$7\307\226\237\021#\342\232\343f\315t\221\025\317\322\342\372\310*&X\300\322P\023J\023\360S\017(%~j\205\"\244X\307pz\234\205\270\352q\3015.\272h\266\3420\215\300\257\305\203~\215&)\306\021\301sW\275\375\013t^\2363\327\217Y\275\260~qVt\024\206\350\301V:\226.\013C\351\331\007\301\304J|\246Y\355\212UWd\314\211\325{RKu\260^\337\\\017\301t\2365\366\266[\255m\031E\3150\344\261\342\352\037\215=\272\263\377f\367\247\326\353\327(\030)l\365|\263\333\272\220u\2736d\327Z\003\327\255Q\212\"\202\204\322\311\270o\240\032\017+`\235z\246\346\261\326(,1\227VP\301U/\340\002\225p\214\244\354\016\372\370\377\n\313\037\335A\331\276\203`\017\016S\020\036\230\352Y\233\024RL-\212\t\233`\371\221A%\243\0212\324U'\213\036S\003\341qY\363d\202/\000\027\240\332L\031\013\341\243\366\251\22375*\366<:Q\252w\000\003\024\203)\231\224\216:\035\320&Y\314\020\017\242\034Kf\302<h3\357\000c\361\2608j\017\013\213\357\203\207\217\005\245\276\t\203:]\372F\246\266\241\\Q\247.\014\313\332U\270\202@0\314\023P\225=0\340\333FM\245\370\010\366`\004Z\020\262\216\302\264\215\230\256\036\243@9\017\002e\342B\323Tx\324x\217\177\215\230\277\207\304\344\222\235q\304\320\3161\2179\367)\345\221\2510\343_|\364\322\020.\216\334\000\237+\373\201`\322\313\244\233\211j\214\261+)U]q\020#\236!\245\021C\320\260\325]\374v0\037\016\221\005\240\272\246\372UQ\314\237\306\003\327\326P\236\202E\270X\265\256\000`\n!\017\002\216\260\211\021\267x\200\220J\214\327;\240\324\264\254\203\306qh1\211\252,\246\3567\226q<\240\355\201\006\205\277H\030\032\242\354\354+\244\322\310\215*`L\327\222f{\251\210\271w\200\2366\305\310\256g?\254\214F\016S\026:\037\023\230T\231Ki1\236\200\276\351v\270B\362\023@W=@5\233\234V\020\006\2304;\200K~s\314<N\275\003\026\356b\355\340\216@""\234\251`\301^U\341\246\362\215^\221{\356\002\244\005\247\361e\306\307Ti\211\377I\212\337\025\003T\027\242\202g\214\205m\2027\377FO\366\373\0021\300\3514\306\252\004\210\235}Hm\243z\225\256\270\010\344\021K\204)mG\\l<1\237\237``\352_\373\371\355p\366N6\363\363\314\360W7O\376\222\275\305\361\215\271\223\226\351|zpma\271\230)\356\026h3\177>\377\325\371WOO\033\347_\374>\307\361\037rU\254\224K\345\313\222\rg\177\227\327?\375\372\332\315\371\223W\331\365\254>\234\273\223\335\312Y\236\026\315r\261\374\346tf87?\234\235;\371>cY\2327\314\362\215|&\277\237\037^^\270\231/\347\233\305\302x\301\317\377\\4\212\375\362A\331\3708w\373Dg\033Y\200\226\267\357e\377\314\017\013<\371\3529\225=\312\257\347\365\361\334\247\033\327\346\027\320\267\315|1\177\202\356\337^:_zT\260\242W\276\035.\336\313\336\343\344;t\307L\377\261\250\027\337\225\313S\323\030\332\235\273\347K\253\345Ly\277<\3748\271g\312\371\246\361\331\334\273\234}s\341\346\341\334B\266\224\265\360\034]l\024^\371\333\323\007\247\315\263\273g{\037f\177Y\374\245n\257\374\023\206\370\276\254\017\227\356g<O\020\357\275\362z\371\267\323\227\247\014\227\263\255b\241xT\316\374\217\325o\213\345b\263\\\270\332+\304\354^\266\227\377\006\271zP \276KY\375\343\0249Ke\243\374\351|3>\217GL\264\320\332x\277t\327Ds\234/\344\017q\357\362\360\326b\266Z1s\353\366p\326.\235\177\271q\372\327\263\345\263\2153v\246?\324?4~\374/\302b;\004";
+    PyObject *data = __Pyx_DecompressString(cstring, 1856, 1);
     if (unlikely(!data)) __PYX_ERR(0, 1, __pyx_L1_error)
     const char* const bytes = __Pyx_PyBytes_AsString(data);
     #if !CYTHON_ASSUME_SAFE_MACROS
     if (likely(bytes)); else { Py_DECREF(data); __PYX_ERR(0, 1, __pyx_L1_error) }
     #endif
-    #else /* compression: none (3494 bytes) */
-const char* const bytes = ": All dimensions preceding dimension %d must be indexed and not slicedBuffer view does not expose stridesCan only create a buffer that is contiguous in memory.Cannot assign to read-only memoryviewCannot create writable memory view from read-only memoryviewCannot index with type 'Cannot transpose memoryview with indirect dimensionsDimension %d is not directEmpty shape tuple for cython.arrayError loading PLUMED_KERNEL at path Error loading PLUMED kernel at path Index out of bounds (axis %d)Indirect dimensions not supportedInvalid mode, expected 'c' or 'fortran', got Invalid shape in axis <MemoryView of Note that Cython is deliberately stricter than PEP-484 and rejects subclasses of builtin types. If you need to pass subclasses then set the 'annotation_typing' directive to False.Out of bounds on buffer access (axis PLUMED >=2.6 only supports Python 3PLUMED not available, check your PLUMED_KERNEL environment variableStep may not be zero (axis %d)Unable to convert item to objectUnknown value type ({}).>')?add_note and arrays should be type double (size=8), int, or long at 0xcollections.abc<contiguous and direct><contiguous and indirect>disableempty arrays are not supported by cmdenable._exceptionsgc (got got differing extents in dimension isenableditemsize <= 0 for cython.arraykernel must be a path string or path-like objectndarrays must be C-contiguousndarrays must be alignedndarrays must have at most four dimensionsndarrays should be type np.double, np.intc, or np.int_no default __reduce__ due to non-trivial __cinit__ object>plumed.pyx._runtime<strided and direct><strided and direct or indirect><strided and indirect><stringsource>unable to allocate array data.unable to allocate shape and strides.utf-16-leutf-8ASCIICommEllipsisHAS_NUMPYILLeptonErrorMPIPLUMED_KERNELPlumedPlumedErrorPlumed.__enter__Plumed.__exit__Plumed.__reduce_cython__Plumed.__setstate_cython__Plumed.cmdPlumed.finalize__Pyx_PyDict_NextRefSequenceView.MemoryViewabc_addressofalignedallocate_bufferarrayasy""ncio.coroutinesbase_bundled_kernel_pathcc_contiguousckey__class____class_getitem__cline_in_tracebackcmdcountcvalddecode__dict__doubledtypedtype_is_objectencode__enter__enumerateenvironerrorerrors_exceptions__exit__ffinalizeflagsformatfortranfsdecodefspath__func__getgetApiVersion__getstate__gzipiid__import__import_module_import_moduleimportlibindexint_intc_is_coroutineitemsitemsizekernelkeyl__main__mathmemviewmode__module__modulesmpi4pympi4py.MPIname__name__ndarrayndim__new__npnumpyobjospack__package__platformplumed._plumedpoppy_bytespy_val__pyx_checksum__pyx_state__pyx_type__pyx_unpickle_Enum__pyx_vtable____qualname__re__reduce____reduce_cython____reduce_ex__registerreplacereshapeselfsetNestedExceptionssetRealPrecision__set_name__setdefault__setstate____setstate_cython__shapesizestartstepstopstructsys__test__tracebacktypetypecodetypesunpackupdatevalvaluevaluesversion_infowarningswin32writeablex\000\200Q\330\t\020\220\001\200\001\330\004\n\210+\220Q\200Q\330\010\014\210I\220Q\200Q\360\"\000\021!\240\001\240\024\240Q\330\t\r\320\r\036\320\0364\260A\320\005\035\230Q\330\t\037\230s\240'\250\023\250B\250a\330\t\033\2301\360\006\000\n\r\210D\220\003\2201\330\014\020\220\016\230a\230u\240E\250\022\2505\260\001\330\014\r\330\t\014\210J\220a\220u\230A\330\014\020\220\010\230\001\230\026\230q\330\014\r\330\t\014\210J\220a\220u\230A\330\014\020\220\n\230!\2306\240\021\330\014\r\330\t\014\210J\220d\230*\240A\240U\250\"\250A\340\014\017\210t\2203\220f\230A\330\017\025\220Z\230q\240\001\330\014\017\210t\2203\220f\230A\330\017\025\220Z\230q\240\001\330\014\017\210s\220&\230\003\2301\330\017\025\220Z\230q\240\001\340\014\020\220\003\2206\230\022\2302\230Q\330\017\023\320\023&\240a\240v\250Q\330\022\025\220V\2302\230R\230q\330\017\023\320\023#\2401\240F\250!\330\022\025\220V\2302\230R\230q\360\006\000\020\024\320\023(\250\001\250\026\250q\340\017\025\220Z\230q\240\001\330\014\r\330\t\014\210J\220a\220u\230E\240\021\330\014\017\210s\220!\2205\230\003\2301\330\017\025\220Z\230q\240""\001\330\014\021\220\023\220I\230R\230t\2403\240c\250\031\260\"\260E\270\024\270S\300\t\310\022\3101\330\017\023\320\023$\240A\240V\2501\330\023\026\220i\230r\240\024\240S\250\003\2509\260B\260a\330\017\023\220>\240\021\240&\250\001\330\023\026\220i\230r\240\024\240S\250\003\2509\260B\260a\330\017\023\220?\240!\2406\250\021\340\017\025\220Z\230q\240\001\330\014\r\330\t\014\210J\220a\220u\230A\340\014\025\220S\230\007\230s\240\"\240A\330\014\023\2201\340\014\020\220\016\230a\230u\240E\250\023\250A\250Y\3206p\320pq\330\014\r\330\t\014\210I\220S\230\003\2301\330\023\024\330\014\017\210z\230\021\230%\230s\240!\330\016\022\220(\230!\2306\240\021\330\016\017\330\t\017\210z\230\021\320\0323\2607\270!\2703\270a\270t\3001\300AO";
+    #else /* compression: none (3496 bytes) */
+const char* const bytes = ": All dimensions preceding dimension %d must be indexed and not slicedBuffer view does not expose stridesCan only create a buffer that is contiguous in memory.Cannot assign to read-only memoryviewCannot create writable memory view from read-only memoryviewCannot index with type 'Cannot transpose memoryview with indirect dimensionsDimension %d is not directEmpty shape tuple for cython.arrayError loading PLUMED_KERNEL at path Error loading PLUMED kernel at path Index out of bounds (axis %d)Indirect dimensions not supportedInvalid mode, expected 'c' or 'fortran', got Invalid shape in axis <MemoryView of Note that Cython is deliberately stricter than PEP-484 and rejects subclasses of builtin types. If you need to pass subclasses then set the 'annotation_typing' directive to False.Out of bounds on buffer access (axis PLUMED >=2.6 only supports Python 3PLUMED not available, check your PLUMED_KERNEL environment variableStep may not be zero (axis %d)Unable to convert item to objectUnknown value type ({}).>')?add_note and arrays should be type double (size=8), int, or long at 0xcollections.abc<contiguous and direct><contiguous and indirect>disableempty arrays are not supported by cmdenable._exceptionsgc (got got differing extents in dimension isenableditemsize <= 0 for cython.arraykernel must be a path string or path-like objectndarrays must be C-contiguousndarrays must be alignedndarrays must have at most four dimensionsndarrays should be type np.double, np.intc, or np.int_no default __reduce__ due to non-trivial __cinit__ object>plumed.pyx._runtime<strided and direct><strided and direct or indirect><strided and indirect><stringsource>unable to allocate array data.unable to allocate shape and strides.utf-16-leutf-8ASCIICommEllipsisHAS_NUMPYILLeptonErrorMPIPLUMED_KERNELPlumedPlumedErrorPlumed.__enter__Plumed.__exit__Plumed.__reduce_cython__Plumed.__setstate_cython__Plumed.cmdPlumed.finalize__Pyx_PyDict_NextRefSequenceView.MemoryViewabc_addressofalignedallocate_bufferarrayasy""ncio.coroutinesbase_bundled_kernel_pathcc_contiguousckey__class____class_getitem__cline_in_tracebackcmdcountcvalddecode__dict__doubledtypedtype_is_objectencode__enter__enumerateenvironerrorerrors_exceptions__exit__ffinalizeflagsformatfortranfsdecodefspath__func__getgetApiVersion__getstate__gzipiid__import__import_module_import_moduleimportlibindexint_intc_is_coroutineitemsitemsizekernelkeyl__main__mathmemviewmode__module__modulesmpi4pympi4py.MPIname__name__ndarrayndim__new__npnumpyobjospack__package__platformplumed._plumedpoppy_bytespy_val__pyx_checksum__pyx_state__pyx_type__pyx_unpickle_Enum__pyx_vtable____qualname__re__reduce____reduce_cython____reduce_ex__registerreplacereshapeselfsetNestedExceptionssetRealPrecision__set_name__setdefault__setstate____setstate_cython__shapesizestartstepstopstructsys__test__tracebacktypetypecodetypesunpackupdatevalvaluevaluesversion_infowarningswin32writeablex\000\200Q\330\t\020\220\001\200\001\330\004\n\210+\220Q\200Q\330\010\014\210I\220Q\200Q\360\"\000\021!\240\001\240\024\240Q\330\t\r\320\r\036\320\0364\260A\320\005\035\230Q\330\t\037\230s\240'\250\023\250B\250a\330\t\033\2301\360\006\000\n\r\210D\220\003\2201\330\014\020\220\016\230a\230u\240E\250\022\2505\260\001\330\014\r\330\t\014\210J\220a\220u\230A\330\014\020\220\010\230\001\230\026\230q\330\014\r\330\t\014\210J\220a\220u\230A\330\014\020\220\n\230!\2306\240\021\330\014\r\330\t\014\210J\220d\230*\240A\240U\250\"\250A\340\014\017\210t\2203\220f\230A\330\017\025\220Z\230q\240\001\330\014\017\210t\2203\220f\230A\330\017\025\220Z\230q\240\001\330\014\017\210s\220&\230\003\2301\330\017\025\220Z\230q\240\001\360\010\000\r\021\220\003\2206\230\022\2302\230Q\330\017\023\320\023&\240a\240v\250Q\330\022\025\220V\2302\230R\230q\330\017\023\320\023#\2401\240F\250!\330\022\025\220V\2302\230R\230q\360\006\000\020\024\320\023(\250\001\250\026\250q\340\017\025\220Z\230q\240\001\330\014\r\330\t\014\210J\220a\220u\230E\240\021\330\014\017\210s\220!\2205\230\003\2301\330\017\025\220Z\230q""\240\001\330\014\021\220\023\220I\230R\230t\2403\240c\250\031\260\"\260E\270\024\270S\300\t\310\022\3101\330\017\023\320\023$\240A\240V\2501\330\023\026\220i\230r\240\024\240S\250\003\2509\260B\260a\330\017\023\220>\240\021\240&\250\001\330\023\026\220i\230r\240\024\240S\250\003\2509\260B\260a\330\017\023\220?\240!\2406\250\021\340\017\025\220Z\230q\240\001\330\014\r\330\t\014\210J\220a\220u\230A\340\014\025\220S\230\007\230s\240\"\240A\330\014\023\2201\340\014\020\220\016\230a\230u\240E\250\023\250A\250Y\3206p\320pq\330\014\r\330\t\014\210I\220S\230\003\2301\330\023\024\330\014\017\210z\230\021\230%\230s\240!\330\016\022\220(\230!\2306\240\021\330\016\017\330\t\017\210z\230\021\320\0323\2607\270!\2703\270a\270t\3001\300AO";
     PyObject *data = NULL;
     CYTHON_UNUSED_VAR(__Pyx_DecompressString);
     #endif

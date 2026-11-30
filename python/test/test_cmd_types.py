@@ -110,6 +110,25 @@ class TestBufferSafety(unittest.TestCase):
                 p.cmd("getApiVersion", output)
             self.assertEqual(output[0], 0)
 
+    def test_readonly_input_with_legacy_api(self):
+        for api in (8, 9):
+            # Model the API-version query while keeping a real kernel for commands.
+            class VersionedPlumed(plumed.Plumed):
+                reported_api = api
+
+                def cmd(self, key, val=None):
+                    if key == "getApiVersion":
+                        val[0] = self.reported_api
+                        return
+                    return super().cmd(key, val)
+
+            with self.subTest(api=api), VersionedPlumed() as p:
+                values = np.array([2], dtype=np.intc)
+                values.flags.writeable = False
+                p.cmd("setNatoms", values)
+                self.assertFalse(values.flags.writeable)
+                self.assertEqual(values[0], 2)
+
     def test_contiguous_output(self):
         with plumed.Plumed() as p:
             output = np.zeros((1, 1), dtype=np.intc)

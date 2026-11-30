@@ -286,6 +286,8 @@ cdef class Plumed:
                raise ValueError("ndarrays must be aligned")
             if val.size == 0:
                raise ValueError("empty arrays are not supported by cmd")
+            # Pass constness as metadata. Older kernels accept the same valid inputs,
+            # without the constness checks provided by newer kernels.
             # See https://numpy.org/doc/stable/user/basics.types.html
             if( val.dtype==np.double):
                self.cmd_ndarray_double(ckey, val)
