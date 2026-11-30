@@ -32,12 +32,26 @@ static void check(plumed p,int expected) {
   require(plumed_use_count(reference)==1);
   plumed_finalize(reference);
 }
+static void* conversion_target(void) {
+  static int value;
+  return &value;
+}
+static void check_function_conversion(void) {
+  plumed_create_pointer function=conversion_target;
+  plumed_create_pointer recovered=NULL;
+  void* address=NULL;
+  require(sizeof(function)==sizeof(address));
+  memcpy(&address,&function,sizeof(address));
+  __PLUMED_WRAPPER_SEARCHF_CAST(plumed_create_pointer,recovered,address);
+  require(recovered()==function());
+}
 int main(void) {
   const char* path=getenv("PLUMED_KERNEL");
   const char* policies[3]={NULL,"yes","no"};
   int i;
   FILE* output;
   require(path!=NULL);
+  check_function_conversion();
   for(i=0; i<3; ++i) {
     void* handle;
     int close_owned=i!=2;

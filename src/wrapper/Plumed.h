@@ -4502,7 +4502,10 @@ __PLUMED_WRAPPER_INTERNALS_END
 #ifdef __cplusplus
 #define __PLUMED_WRAPPER_SEARCHF_CAST(functype,func,tmpptr) func=reinterpret_cast<functype>(tmpptr)
 #else
-#define __PLUMED_WRAPPER_SEARCHF_CAST(functype,func,tmpptr)  *(void **)&func=tmpptr
+#define __PLUMED_WRAPPER_SEARCHF_CAST(functype,func,tmpptr) do { \
+  assert(sizeof(func)==sizeof(tmpptr)); \
+  memcpy(&(func),&(tmpptr),sizeof(func)); \
+} while(0)
 #endif
 #define __PLUMED_SEARCH_FUNCTION(functype,tmpptr,handle,func,name,debug) \
   if(!func) { \
