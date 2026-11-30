@@ -59,7 +59,7 @@ std::unique_ptr<Action> ActionRegister::create(const std::vector<void*> & images
   if (getModuleMap().count(actionName)>0) {
     const auto & module=getModuleMap().at(actionName);
     if(module.rfind("plugins/",0)==0) {
-      // e.g. the actions of plugins/pycv
+      // the actions of a plugin in plugins/
       e << "\nAn Action named \""
         << actionName
         << "\" is provided by the plugin in "

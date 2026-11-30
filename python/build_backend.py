@@ -49,7 +49,7 @@ BUILD_INPUT_DIRS = (
     "cmake-msvc",
 )
 # build products that might be present in a developer tree
-BUILD_PRODUCTS = ("*.o", "*.d", "*.on", "*.off")
+BUILD_PRODUCTS = ("*.o", "*.d", "*.on", "*.off", "*.mod", "*.smod")
 
 
 def _verbose() -> bool:

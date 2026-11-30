@@ -337,47 +337,51 @@ private:
           cellatoms[fill[atomcell[iatom]]++]=iatom;
         }
       }
-      #   pragma omp parallel for num_threads(OpenMP::getNumThreads()) schedule(static,1)
-      for(int iatom=0; iatom<natoms-1; iatom++) {
-        const int ic=atomcell[iatom];
-        const int c0=ic/(ncells[1]*ncells[2]);
-        const int c1=(ic/ncells[2])%ncells[1];
-        const int c2=ic%ncells[2];
-        for(int d0=-1; d0<=1; d0++)
-          for(int d1=-1; d1<=1; d1++)
-            for(int d2=-1; d2<=1; d2++) {
-              const int jc=(((c0+d0+ncells[0])%ncells[0])*ncells[1]+(c1+d1+ncells[1])%ncells[1])*ncells[2]+(c2+d2+ncells[2])%ncells[2];
-              for(int jj=cellstart[jc]; jj<cellstart[jc+1]; jj++) {
-                const int jatom=cellatoms[jj];
-                if(jatom<=iatom) {
-                  continue;
+      OpenMP::parallel(OpenMP::getNumThreads(),[&]() {
+        #pragma omp for schedule(static,1)
+        for(int iatom=0; iatom<natoms-1; iatom++) {
+          const int ic=atomcell[iatom];
+          const int c0=ic/(ncells[1]*ncells[2]);
+          const int c1=(ic/ncells[2])%ncells[1];
+          const int c2=ic%ncells[2];
+          for(int d0=-1; d0<=1; d0++)
+            for(int d1=-1; d1<=1; d1++)
+              for(int d2=-1; d2<=1; d2++) {
+                const int jc=(((c0+d0+ncells[0])%ncells[0])*ncells[1]+(c1+d1+ncells[1])%ncells[1])*ncells[2]+(c2+d2+ncells[2])%ncells[2];
+                for(int jj=cellstart[jc]; jj<cellstart[jc+1]; jj++) {
+                  const int jatom=cellatoms[jj];
+                  if(jatom<=iatom) {
+                    continue;
+                  }
+                  auto distance=positions[iatom]-positions[jatom];
+                  Vector distance_pbc; // minimum-image distance of the two atoms
+                  pbc(cell,distance,distance_pbc);
+                  if(modulo2(distance_pbc)>listcutoff2) {
+                    continue;
+                  }
+                  list[iatom].push_back(jatom);
                 }
-                auto distance=positions[iatom]-positions[jatom];
-                Vector distance_pbc; // minimum-image distance of the two atoms
-                pbc(cell,distance,distance_pbc);
-                if(modulo2(distance_pbc)>listcutoff2) {
-                  continue;
-                }
-                list[iatom].push_back(jatom);
               }
-            }
-        std::sort(list[iatom].begin(),list[iatom].end());
-      }
+          std::sort(list[iatom].begin(),list[iatom].end());
+        }
+      });
       return;
     }
-    #   pragma omp parallel for num_threads(OpenMP::getNumThreads()) schedule(static,1)
-    for(int iatom=0; iatom<natoms-1; iatom++) {
-      for(int jatom=iatom+1; jatom<natoms; jatom++) {
-        auto distance=positions[iatom]-positions[jatom];
-        Vector distance_pbc; // minimum-image distance of the two atoms
-        pbc(cell,distance,distance_pbc);
+    OpenMP::parallel(OpenMP::getNumThreads(),[&]() {
+      #pragma omp for schedule(static,1)
+      for(int iatom=0; iatom<natoms-1; iatom++) {
+        for(int jatom=iatom+1; jatom<natoms; jatom++) {
+          auto distance=positions[iatom]-positions[jatom];
+          Vector distance_pbc; // minimum-image distance of the two atoms
+          pbc(cell,distance,distance_pbc);
 // if the interparticle distance is larger than the cutoff, skip
-        if(modulo2(distance_pbc)>listcutoff2) {
-          continue;
+          if(modulo2(distance_pbc)>listcutoff2) {
+            continue;
+          }
+          list[iatom].push_back(jatom);
         }
-        list[iatom].push_back(jatom);
       }
-    }
+    });
   }
 
   void compute_forces(const int natoms,double epsilon, double sigma,const std::vector<Vector>& positions,const double cell[3],
@@ -389,8 +393,7 @@ private:
     const unsigned nt=OpenMP::getNumThreads();
     std::vector<std::vector<Vector>> omp_forces_all(nt);
     std::vector<double> omp_engconf_all(nt,0.0);
-    #   pragma omp parallel num_threads(nt)
-    {
+    OpenMP::parallel(nt,[&]() {
       const unsigned tid=OpenMP::getThreadNum();
       std::vector<Vector>& omp_forces(omp_forces_all[tid]);
       omp_forces.assign(forces.size(),Vector(0.0,0.0,0.0));
@@ -420,7 +423,7 @@ private:
         }
       }
       omp_engconf_all[tid]=omp_engconf;
-    }
+    });
     engconf=0.0;
     for(int i=0; i<natoms; i++) {
       forces[i].zero();

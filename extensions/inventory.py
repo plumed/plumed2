@@ -178,19 +178,8 @@ def generate_catalog(write=True):
             ),
             directory,
         )
-    plugins = {}
-    for name, path in {
-        "pycv": "plugins/pycv",
-    }.items():
-        directory = ROOT / path
-        plugins[name] = {
-            "source": path,
-            "feature_guards": feature_guards(directory / "src"),
-            "conda": conda_requirements(directory),
-            "about": module_license(directory),
-        }
-        validate_backend(plugins[name]["conda"], name, directory)
-    result = {"schema": 2, "modules": modules, "plugins": plugins}
+    # every packaged code is now a module of src (the plugins of plugins/ are not packaged)
+    result = {"schema": 2, "modules": modules, "plugins": {}}
     if write:
         (ROOT / "extensions/catalog.json").write_text(
             json.dumps(result, indent=2, sort_keys=True) + "\n"

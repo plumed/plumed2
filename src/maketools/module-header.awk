@@ -1,8 +1,10 @@
 # Read only the deliberately restricted, top-level build fields in module.yml.
 # Keep the grammar in sync with module_header.py and PlumedModules.cmake.
 # type and use are required; toolchain (default cxx), placement (default any)
-# and include (default empty) are optional. toolchain openacc (nvc++) requires
-# placement extension: those modules are never compiled into the kernel.
+# and include (default empty) are optional. toolchain python: C++ sources that
+# embed a Python interpreter (one build per Python version). toolchain openacc
+# (nvc++) requires placement extension: those modules are never compiled into
+# the kernel.
 function fail(message) {
   print FILENAME ": " message > "/dev/stderr"
   bad=1
@@ -19,7 +21,7 @@ BEGIN { toolchain="cxx"; placement="any" }
     sub(/^use: \[/,"",use)
     sub(/\]$/,"",use)
     gsub(/, /," ",use)
-  } else if ($0 ~ /^toolchain: (cxx|cuda|openacc)$/) {
+  } else if ($0 ~ /^toolchain: (cxx|cuda|python|openacc)$/) {
     if (++nc != 1) fail("duplicate toolchain")
     toolchain=$2
   } else if ($0 ~ /^placement: (any|extension)$/) {
@@ -31,7 +33,7 @@ BEGIN { toolchain="cxx"; placement="any" }
     sub(/^include: \[/,"",included)
     sub(/\]$/,"",included)
     gsub(/, /," ",included)
-  } else fail("expected type: always/default-on/default-off, use: [core, tools], toolchain: cxx/cuda/openacc, placement: any/extension or include: [module]")
+  } else fail("expected type: always/default-on/default-off, use: [core, tools], toolchain: cxx/cuda/python/openacc, placement: any/extension or include: [module]")
 }
 END {
   if (nt != 1 || nu != 1) fail("exactly one type and use field required")

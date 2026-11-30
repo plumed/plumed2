@@ -38,6 +38,7 @@
 !/gpu_voronoi
 !/gpu_openacc
 !/gpucheck
+!/pycv
 !/opes
 !/tools
 !/sasa

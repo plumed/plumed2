@@ -85,7 +85,7 @@ Here's a description of the content of each file and directory in the root PLUME
     macports         : directory where Portfiles are generated
     new-manual       : user manual (MkDocs)
     patches          : patch scripts
-    plugins          : optional plugins (e.g. pycv)
+    plugins          : optional plugins, compiled with their own rules
     python           : python package (wrappers and pip packaging)
     pythonformatter.sh : formats the python code (as astyle for C++)
     regtest          : regression tests, including reference results
@@ -191,13 +191,13 @@ Python wheels on Linux and macOS, but not on Windows. Plugins can be:
 * the [gpu_cuda_hip](src/gpu_cuda_hip/module.md) module (coordination number on
   NVIDIA GPUs with CUDA and AMD GPUs with HIP), compiled into PLUMED with
   `./configure --enable-modules=+gpu_cuda_hip` (nvcc or hipcc is needed);
+* the [pycv](src/pycv/module.md) module (collective variables and functions
+  written in Python), built as an extension for one Python version against an
+  installed PLUMED (see [extensions](extensions/README.md));
 * the [gpu_openacc](src/gpu_openacc/module.md) module (collective variables on
   GPUs with OpenACC, including SAXS and SANS), built with the NVIDIA HPC SDK as
   an extension of an installed PLUMED
-  (`./configure --with-extension-base=... --enable-extension-modules=gpu_openacc`);
-* the plugin in the [plugins](plugins) directory, with its own README and build
-  instructions: [pycv](plugins/pycv/README.md) (collective variables and
-  functions written in Python, installed with `pip`).
+  (`./configure --with-extension-base=... --enable-extension-modules=gpu_openacc`).
 
 Python package and other packages
 ---------------------------------
