@@ -237,11 +237,11 @@ module plumed_module
        character(kind=c_char,len=*),  intent(in)    :: key
        character(kind=c_char,len=*)                 :: val
        integer(kind=c_size_t) :: pass_shape(2)
-       integer(kind=c_size_t) :: nelem
+       type(cplumed_safeptr) :: safe
        pass_shape=(/len(val),0/)
-       nelem=product(pass_shape)
-       call plumed_cmd_safe(plumed_f2c(p),key, &
-         plumed_f_safeptr_char(val,nelem,pass_shape,flags_ptr,c_null_ptr))
+       safe=plumed_f_safeptr_char(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
+       if(len(val)==0) safe%ptr=c_null_ptr
+       call plumed_cmd_safe(plumed_f2c(p),key,safe)
      end subroutine plumed_f_cmd_char
 
      subroutine plumed_f_gcmd_char(key,val)
@@ -260,7 +260,7 @@ module plumed_module
       character(kind=c_char,len=32), intent(in)    :: p
       character(kind=c_char,len=*),  intent(in)    :: key
       ${t}$(KIND=${k}$)                            :: val${ranksuffix(r)}$
-      integer(kind=c_size_t) :: nelem
+      type(cplumed_safeptr) :: safe
 #: if r==0
 #: set scalar = "_scalar"
       integer(kind=c_size_t) :: pass_shape(2)
@@ -273,9 +273,15 @@ module plumed_module
 #: endfor
       pass_shape(${r+1}$)=0
 #: endif
-       nelem=product(pass_shape)
-       call plumed_cmd_safe(plumed_f2c(p),key, &
-         plumed_f_safeptr_${cname(k)}$${scalar}$(val,nelem,pass_shape,flags_ptr,c_null_ptr))
+       ! Let the kernel derive the element count using overflow-safe arithmetic.
+       safe=plumed_f_safeptr_${cname(k)}$${scalar}$(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
+#: if r>0
+       if(any(pass_shape(1:${r}$)==0)) then
+         safe%ptr=c_null_ptr
+         pass_shape=0
+       endif
+#: endif
+       call plumed_cmd_safe(plumed_f2c(p),key,safe)
     end subroutine plumed_f_cmd_${t}$_${ik}$_${r}$
     subroutine plumed_f_gcmd_${t}$_${ik}$_${r}$(key,val)
       character(kind=c_char,len=*),  intent(in)    :: key
