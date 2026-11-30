@@ -386,8 +386,45 @@ def openacc_settings():
     return openacc_toolchain
 
 
-def base_libraries(flags):
-    """The -l flags as the libraries that the C++ compiler of the base links.
+def kernel_providers(symbols):
+    """The libraries loaded with the kernel that define some of the symbols.
+
+    -llapack can be found where the kernel does not take its LAPACK from: with
+    the NVIDIA HPC SDK in LIBRARY_PATH (as its environment modules do) the C++
+    compiler of the base finds the SDK's liblapack, whose routines are not in
+    that library itself, and a module linked with -z defs then misses them."""
+    if not symbols or soext == "dylib":
+        return []
+    nm = shlex.split(os.environ.get("NM", "nm"))
+    result = []
+    for line in subprocess.check_output(
+        ["ldd", str(base_kernel)], text=True
+    ).splitlines():
+        fields = line.split()
+        if "=>" not in fields or fields.index("=>") + 1 >= len(fields):
+            continue
+        path = fields[fields.index("=>") + 1]
+        if not os.path.isabs(path):
+            continue
+        defined = subprocess.run(
+            [*nm, "-D", "--defined-only", path],
+            text=True,
+            capture_output=True,
+            check=False,
+        ).stdout
+        names = {
+            entry.split()[-1].split("@", 1)[0].strip("_").lower()
+            for entry in defined.splitlines()
+            if entry.split()
+        }
+        if names & symbols:
+            result.append(path)
+    return result
+
+
+def base_libraries(flags, symbols=()):
+    """The -l flags as the libraries that the C++ compiler of the base links,
+    followed by the libraries of the kernel that define the numeric symbols.
 
     nvc++ searches its own library directories first, and the NVIDIA HPC SDK has
     its own BLAS and LAPACK (e.g. a liblapack without the symbols of the system
@@ -405,7 +442,9 @@ def base_libraries(flags):
             if os.path.isabs(path) and Path(path).exists():
                 flag = os.path.normpath(path)
         result.append(flag)
-    return result
+    return result + [
+        path for path in kernel_providers(set(symbols)) if path not in result
+    ]
 
 
 def nvcxx_compatible(flags):
@@ -773,7 +812,10 @@ for name in order:
                 and toolchain != "openacc"
             ],
             *(
-                base_libraries([*native_flags, *numeric_flags])
+                base_libraries(
+                    [*native_flags, *numeric_flags],
+                    [name for names in imported_numeric.values() for name in names],
+                )
                 if toolchain == "openacc"
                 else [*native_flags, *numeric_flags]
             ),
