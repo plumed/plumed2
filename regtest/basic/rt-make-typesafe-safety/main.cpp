@@ -36,6 +36,15 @@ template<class Destination, class Source> static void conversion(Source source) 
 }
 
 template<class Source> static void pointerMatrix(Source source) {
+  PLMD::TypesafePtr value(source);
+  bool scalarAccepted=true;
+  try {
+    require(value.get<int>()==17);
+  } catch(const PLMD::ExceptionTypeError&) {
+    scalarAccepted=false;
+  }
+  require(scalarAccepted==(std::is_same<Source,int>::value ||
+                          std::is_convertible<Source,const int*>::value));
   conversion<int*>(source);
   conversion<const int*>(source);
   conversion<int**>(source);
@@ -75,6 +84,13 @@ int main() {
   require(overflowRejected);
   // Signed -1 still means unlimited, rather than an invalid dimension.
   require(unknown.get<int*>({-1,3})==&value);
+  struct StoredObject {
+    std::string value;
+  } object {std::string(128,'x')};
+  PLMD::TypesafePtr opaque(&object);
+  const auto copied=opaque.get<StoredObject>();
+  require(copied.value==object.value && copied.value.data()!=object.value.data());
+  require(PLMD::TypesafePtr(17).get<const int>()==17);
   scalar<int>(17);
   scalar<double>(1.25);
   scalar<long double>(1.25L);

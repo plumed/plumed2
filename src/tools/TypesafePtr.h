@@ -480,12 +480,17 @@ public:
 
   template<typename T>
   typename std::enable_if<!std::is_pointer<T>::value,T>::type get() const {
-    // The scalar may live in byte storage (including in older wrappers).
-    // Copy into a live, aligned T instead of dereferencing a cast byte pointer.
     const auto ptr=get_priv<const T>(1,nullptr,true);
-    T value;
-    std::memcpy(&value,static_cast<const void*>(ptr),sizeof(T));
-    return value;
+    if constexpr(std::is_arithmetic<T>::value || std::is_enum<T>::value) {
+      // Scalars may live in byte storage, including in older wrappers.
+      // Copy into a live, aligned object instead of dereferencing that storage.
+      typename std::remove_cv<T>::type value;
+      std::memcpy(&value,static_cast<const void*>(ptr),sizeof(T));
+      return value;
+    } else {
+      // Preserve normal copy semantics for opaque, potentially nontrivial types.
+      return *ptr;
+    }
   }
 
   // this will make sure that a null character is present
