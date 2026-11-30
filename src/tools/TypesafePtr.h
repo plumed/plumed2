@@ -470,7 +470,12 @@ public:
 
   template<typename T>
   typename std::enable_if<!std::is_pointer<T>::value,T>::type get() const {
-    return *get_priv<const T>(1,nullptr,true);
+    // The scalar may live in byte storage (including in older wrappers).
+    // Copy into a live, aligned T instead of dereferencing a cast byte pointer.
+    const auto ptr=get_priv<const T>(1,nullptr,true);
+    T value;
+    std::memcpy(&value,static_cast<const void*>(ptr),sizeof(T));
+    return value;
   }
 
   // this will make sure that a null character is present
@@ -532,7 +537,7 @@ public:
   }
 
 private:
-  std::array<char,32> buffer;
+  alignas(long double) std::array<char,32> buffer;
   void* myptr=nullptr;
   std::size_t mynelem=0;
   std::array<std::size_t,maxrank+1> myshape; // make sure to initialize this!

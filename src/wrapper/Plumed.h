@@ -2768,7 +2768,10 @@ private:
     /// the plumed_safeptr object, derived classes depending on the
     /// argument type as a template parameter, and overloaded functions
     /// returning this derived class.
-    char buffer[32];
+    union {
+      char buffer[32];
+      long double buffer_alignment;
+    };
     /// Default constructor, nullptr
     SafePtr() __PLUMED_WRAPPER_CXX_NOEXCEPT {
       safeptr.ptr=__PLUMED_WRAPPER_CXX_NULLPTR;
@@ -2845,7 +2848,8 @@ private:
     safeptr.shape=__PLUMED_WRAPPER_CXX_NULLPTR; \
     safeptr.flags=sizeof(type) | (0x10000*(code)) | (0x2000000*1) | mpiCommExclusionFlag(val); \
     safeptr.opt=__PLUMED_WRAPPER_CXX_NULLPTR; \
-    __PLUMED_WRAPPER_STD memcpy(buffer,&val,sizeof(type)); \
+    /* Construct the scalar in aligned storage, also with C++98 wrappers. */ \
+    ::new (static_cast<void*>(buffer)) type(val); \
   }
 
 /// Here we create all the required instances
