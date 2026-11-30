@@ -1,0 +1,58 @@
+--- a/pthreads.cpp
++++ b/pthreads.cpp
+@@ -1,4 +1,5 @@
+ #ifdef __PLUMED_HAS_THREAD_MPI
++#include "pthreads_lifetime.h"
+ /*
+    This source code file is part of thread_mpi.
+    Written by Sander Pronk, Erik Lindahl, and possibly others.
+@@ -145,6 +146,7 @@
+ static pthread_mutex_t thread_id_mutex = PTHREAD_MUTEX_INITIALIZER;
+ static pthread_key_t   thread_id_key;
+ static int             thread_id_key_initialized = 0;
++static HostThreadIds host_thread_ids(thread_id_key, thread_id_key_initialized);
+ 
+ 
+ 
+@@ -171,17 +173,6 @@
+   return ret;
+ }
+ 
+-/* destructor for thread ids */
+-static void tMPI_Destroy_thread_id(void* thread_id) {
+-  struct tMPI_Thread *thread = (struct tMPI_Thread*)thread_id;
+-  if (!thread->started_by_tmpi) {
+-    /* if the thread is started by tMPI, it must be freed in the join()
+-       call. */
+-    free(thread_id);
+-  }
+-}
+-
+-
+ /* Set the thread id var for this thread
+     Returns a pointer to the thread object if succesful, NULL if ENOMEM */
+ static struct tMPI_Thread* tMPI_Set_thread_id_key(int started_by_tmpi) {
+@@ -193,6 +184,9 @@
+   }
+   th->th              = pthread_self();
+   th->started_by_tmpi = started_by_tmpi;
++  if (!started_by_tmpi && !host_thread_ids.adopt(th)) {
++    return NULL;
++  }
+   /* we ignore errors because any thread that needs this value will
+      re-generate it in the next iteration. */
+   pthread_setspecific(thread_id_key, th);
+@@ -211,11 +205,11 @@
+     /* initialize and set the thread id thread-specific variable */
+     struct tMPI_Thread *th;
+ 
+-    thread_id_key_initialized = 1;
+-    ret = pthread_key_create(&thread_id_key, tMPI_Destroy_thread_id);
++    ret = pthread_key_create(&thread_id_key, NULL);
+     if (ret != 0) {
+       goto err;
+     }
++    thread_id_key_initialized = 1;
+     th = tMPI_Set_thread_id_key(0);
+     if (th == NULL) {
+       ret = ENOMEM;
