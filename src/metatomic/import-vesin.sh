@@ -1,16 +1,19 @@
 #!/usr/bin/env bash
 
-version=$1
+set -e
 
 if (($# != 1)) ; then
 echo "usage: $0 <vesin-version>"
 exit 1
 fi
 
-rm -f vesin-single-build-v*.tar.gz
-wget https://github.com/Luthaf/vesin/releases/download/v$version/vesin-single-build-v$version.tar.gz
+version=$1
+cd "$(dirname "$0")"
 
-tar xf vesin-single-build-v$version.tar.gz
+rm -f vesin-single-build-v*.tar.gz
+curl -fL --retry 2 -O "https://github.com/Luthaf/vesin/releases/download/v$version/vesin-single-build-v$version.tar.gz"
+
+tar xf "vesin-single-build-v$version.tar.gz"
 
 mv vesin-single-build-nocuda.cpp vesin.cpp
 rm -f vesin-single-build.cpp
@@ -34,6 +37,10 @@ sed '1 s|^|/*INDENT-OFF*/\n#include "vesin.h"\n|
      s|using namespace PLMD::metatomic::vesin::cpu;|using namespace PLMD::metatomic::vesin;\nusing namespace PLMD::metatomic::vesin::cpu;|
     ' vesin.cpp > tmp
 mv tmp vesin.cpp
+
+# Keep PLUMED's caller-owned error storage and distinct C++ entry point.
+# Refuse a partial/fuzzy adaptation if the upstream source has changed.
+patch --batch --forward --fuzz=0 -p1 < vesin-workspace.patch
 
 cd ..
 ./header.sh metatomic

@@ -33,6 +33,9 @@ namespace PLMD {
 /// Entries are removed when the outermost scope ends. There is no native TLS,
 /// thread-exit callback, or ownership of calculation buffers in this registry.
 /// Tag must be private to the native image, e.g. an anonymous-namespace type.
+/// Otherwise template symbol merging/interposition can share storage across images.
+/// Lookups lock a mutex shared by this registry: use only on infrequent paths,
+/// such as loading, initialization and run completion, not calculation hot paths.
 template<typename T,typename Tag>
 class ThreadContext {
   struct Storage {

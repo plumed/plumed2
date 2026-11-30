@@ -1172,7 +1172,7 @@ void PLMD::metatomic::vesin::cuda::neighbors(
 
 
 // PLUMED adaptation: error storage belongs to the caller, not to a thread.
-extern "C" int plumed_vesin_neighbors(
+int PLMD::metatomic::vesin::plumed_vesin_neighbors(
     const double (*points)[3],
     size_t n_points,
     const double box[3][3],

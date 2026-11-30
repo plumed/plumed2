@@ -186,6 +186,10 @@ struct VESIN_API VesinNeighborList {
 /// `device`.
 void VESIN_API vesin_free(struct VesinNeighborList* neighbors);
 
+#ifdef __cplusplus
+} // extern "C"
+#endif
+
 /// Compute a neighbor list.
 ///
 /// The data is returned in a `VesinNeighborList`. For an initial call, the
@@ -223,7 +227,6 @@ int VESIN_API plumed_vesin_neighbors(
 
 #ifdef __cplusplus
 
-} // extern "C"
 } // namespace vesin
 } // namespace metatomic
 } // namespace PLMD

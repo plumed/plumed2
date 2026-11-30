@@ -144,11 +144,9 @@ void SecondaryStructureRMSDInput::calculateDistance( unsigned n,
     const SecondaryStructureRMSDInput& actiondata,
     const View<Vector> pos,
     ColvarOutput<double>& output ) {
-  // maxAtomsInSegment=30 covers six residues with five backbone atoms each
-  // (N, CA, CB, C, O): one alpha-helical segment or two beta strands of three
-  // residues. SecondaryStructureBase's constructor enforces this limit for
-  // explicit SEGMENT inputs too. At 30*3*8=720 bytes this task-owned stack
-  // buffer avoids heap allocation and TLS, with independent concurrent calls.
+  // The constructor enforces maxAtomsInSegment=30: six residues (one helix or
+  // two three-residue beta strands) x five atoms (N, CA, CB, C, O). This 720-byte
+  // stack buffer is private to each call and avoids heap allocation and TLS.
   std::array<Vector,maxAtomsInSegment> myderivs;
   output.values[n] = actiondata.myrmsd[n].calculate(
                        pos, View<Vector>(myderivs.data(),actiondata.natoms), false );
