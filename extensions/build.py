@@ -333,7 +333,9 @@ openacc_toolchain = {}
 def openacc_exports():
     """The version script of the openacc modules: only their identity is exported."""
     script = work / "openacc-exports.map"
-    text = "{\n  global:\n    plumed_module_*;\n    plumed_dependency_anchor_*;\n  local:\n    *;\n};\n"
+    # a named version node: nvc++ links the NVIDIA runtime with version scripts of its
+    # own, and ld refuses an anonymous one next to them
+    text = "PLUMED_MODULE {\n  global:\n    plumed_module_*;\n    plumed_dependency_anchor_*;\n  local:\n    *;\n};\n"
     if not script.is_file() or script.read_text() != text:
         script.write_text(text)
     return script
