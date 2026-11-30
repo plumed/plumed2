@@ -10,7 +10,10 @@
 namespace PLMD {
 namespace rtloadshortcut {
 
-typedef function::FunctionOfScalar<function::Combine> LocalCombine;
+// a type of this library: the registry attributes an action to the library that defines its creator,
+// and a creator also instantiated in the kernel (FunctionOfScalar<Combine>) can be the kernel's (macOS)
+struct LocalSum : public function::Combine {};
+typedef function::FunctionOfScalar<LocalSum> LocalCombine;
 PLUMED_REGISTER_ACTION(LocalCombine,"TWODIST_LOCALSUM")
 PLUMED_REGISTER_ACTION(LocalCombine,"TWODIST_SCALAR")
 
