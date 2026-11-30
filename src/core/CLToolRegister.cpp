@@ -50,7 +50,7 @@ std::unique_ptr<CLTool> CLToolRegister::create(const std::vector<void*> & images
   throw e <<"CL tool \"" << toolName << "\" is not known.";
 }
 
-CLToolRegister::ID CLToolRegister::add(std::string key,creator_pointer cp,keywords_pointer kp) {
+CLToolRegister::ID CLToolRegister::add(std::string key,creator_pointer cp,keywords_pointer kp,const void* anchor) {
   // this force each action to be registered as an uppercase string
   if ( std::any_of( std::begin( key ), std::end( key ), []( char c ) {
   return ( std::isupper( c ) )
@@ -59,7 +59,7 @@ CLToolRegister::ID CLToolRegister::add(std::string key,creator_pointer cp,keywor
 
   Keywords keys;
   kp(keys);
-  return RegisterBase::add(key,Pointers{cp,keys},reinterpret_cast<const void*>(cp));
+  return RegisterBase::add(key,Pointers{cp,keys},anchor?anchor:reinterpret_cast<const void*>(cp));
 }
 
 bool CLToolRegister::printManual( const std::string& cltool, const bool& spelling ) {

@@ -63,7 +63,8 @@ public:
 /// \param key The name of the directive to be used in the input file
 /// \param cp  A pointer to a function which creates an object of that class
 /// \param kp  A pointer to a function which returns the allowed keywords
-  ID add(std::string key,creator_pointer cp,keywords_pointer kp);
+/// \param anchor an address in the library that registers the tool (by default cp), see ActionRegister::add
+  ID add(std::string key,creator_pointer cp,keywords_pointer kp,const void* anchor=nullptr);
 /// Create an CLTool of the type indicated in the options
 /// \param ao object containing information for initialization, such as the full input line, a pointer to PlumedMain, etc
   std::unique_ptr<CLTool> create(const CLToolOptions&ao);
@@ -100,7 +101,7 @@ CLToolRegister& cltoolRegister();
     } \
   public: \
     classname##RegisterMe() : \
-      id(PLMD::cltoolRegister().add(directive,create,classname::registerKeywords)) \
+      id(PLMD::cltoolRegister().add(directive,create,classname::registerKeywords,this)) \
     {} \
     ~classname##RegisterMe(){PLMD::cltoolRegister().remove(id);} \
   } classname##RegisterMeObject; }
