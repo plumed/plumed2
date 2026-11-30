@@ -1,5 +1,6 @@
 #include "plumed/tools/RMSD.h"
 #include "plumed/tools/ThreadContext.h"
+#include "plumed/tools/OpenMP.h"
 #include <array>
 #include <atomic>
 #include <cmath>
@@ -120,6 +121,15 @@ int main() {
         for(auto& thread:threads) {
           thread.join();
         }
+        require(failures==0);
+        OpenMP::parallel(4,[&] {
+          try {
+            test(rmsd,positions,false);
+            test(rmsd,positions,true);
+          } catch(...) {
+            ++failures;
+          }
+        });
         require(failures==0);
       }
     }
