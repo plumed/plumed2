@@ -438,11 +438,16 @@ def check_recompiled_binding(library, objects):
             if len(fields) >= 5 and fields[4].split("@")[0] in defined
         }
     )
-    if unbound:
+    if not defined or unbound:
         raise SystemExit(
             f"{library.name}: recompiled core symbols resolved at runtime: "
-            + " ".join(unbound)
+            + (" ".join(unbound) if defined else "no symbol found in the objects")
         )
+    print(
+        f"{library.name}: the {len(defined)} symbols of the recompiled core sources"
+        " are bound to the copies in the library",
+        flush=True,
+    )
 
 
 for name in order:

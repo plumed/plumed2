@@ -329,13 +329,14 @@ jobs:
             make install
           )
           library="$HOME/opt/lib/libplumed-ext-gpu_openacc.so"
-          readelf -d "$library" | grep -E 'NEEDED|FLAGS'
-          # the NVIDIA runtime is linked statically, nodelete and -Bsymbolic (see extensions/build.py)
-          if readelf -d "$library" | grep NEEDED | grep -E 'lib(acc|nv|pg)'; then exit 1; fi
-          readelf -d "$library" | grep -q 'NODELETE'
-          readelf -d "$library" | grep -q 'SYMBOLIC'
-          grep -q "^variant nvhpc[0-9.]*_host$" "$HOME/opt/lib/plumed/plugins/gpu_openacc.plumed"
-          plumed modules --module gpu_openacc --has-feature openacc -q
+          readelf -d "$library" | grep -E 'NEEDED|FLAGS|SYMBOLIC'
+          cat "$HOME/opt/lib/plumed/plugins/gpu_openacc.plumed"
+          # the NVIDIA runtime is linked statically, and nodelete (see extensions/build.py, which also checks
+          # that the module calls its own copies of the recompiled core sources)
+          if readelf -d "$library" | grep NEEDED | grep -E 'lib(acc|nv|pg)'; then echo "shared NVIDIA runtime"; exit 1; fi
+          readelf -d "$library" | grep -q 'NODELETE' || { echo "no NODELETE"; exit 1; }
+          grep -q "^variant nvhpc[0-9.]*_host$" "$HOME/opt/lib/plumed/plugins/gpu_openacc.plumed" || { echo "wrong variant"; exit 1; }
+          plumed modules --module gpu_openacc --has-feature openacc -q || { echo "no feature openacc"; exit 1; }
           make -C regtest/gpu_openacc
           make -C regtest checkfail
           python3 extensions/tests/gpu_openacc.py --prefix "$HOME/opt" --device host
