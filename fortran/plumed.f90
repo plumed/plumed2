@@ -361,9 +361,14 @@ module plumed_module
        integer(kind=c_size_t) :: pass_shape(2)
        type(cplumed_safeptr) :: safe
        pass_shape=(/len(val),0/)
-       safe=plumed_f_safeptr_char(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
-       if(len(val)==0) safe%ptr=c_null_ptr
-       call plumed_cmd_safe(plumed_f2c(p),key,safe)
+       if(len(val)==0) then
+         safe=plumed_f_safeptr_char(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
+         safe%ptr=c_null_ptr
+         call plumed_cmd_safe(plumed_f2c(p),key,safe)
+       else
+         call plumed_cmd_safe(plumed_f2c(p),key, &
+           plumed_f_safeptr_char(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
+       endif
      end subroutine plumed_f_cmd_char
 
      subroutine plumed_f_gcmd_char(key,val)
@@ -378,12 +383,13 @@ module plumed_module
       character(kind=c_char,len=32), intent(in)    :: p
       character(kind=c_char,len=*),  intent(in)    :: key
       integer(KIND=c_int)                            :: val
-      type(cplumed_safeptr) :: safe
       integer(kind=c_size_t) :: pass_shape(2)
       pass_shape=(/1,0/)
        ! Let the kernel derive the element count using overflow-safe arithmetic.
-       safe=plumed_f_safeptr_int_scalar(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
-       call plumed_cmd_safe(plumed_f2c(p),key,safe)
+         ! Keep construction in this statement: a noncontiguous val may be packed
+         ! into a temporary that must survive until cmd and its writes complete.
+         call plumed_cmd_safe(plumed_f2c(p),key, &
+           plumed_f_safeptr_int_scalar(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
     end subroutine plumed_f_cmd_integer_0_0
     subroutine plumed_f_gcmd_integer_0_0(key,val)
       character(kind=c_char,len=*),  intent(in)    :: key
@@ -401,12 +407,17 @@ module plumed_module
       pass_shape(1)=size(val,1)
       pass_shape(2)=0
        ! Let the kernel derive the element count using overflow-safe arithmetic.
-       safe=plumed_f_safeptr_int(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
        if(any(pass_shape(1:1)==0)) then
+         safe=plumed_f_safeptr_int(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
          safe%ptr=c_null_ptr
          pass_shape=0
+         call plumed_cmd_safe(plumed_f2c(p),key,safe)
+       else
+         ! Keep construction in this statement: a noncontiguous val may be packed
+         ! into a temporary that must survive until cmd and its writes complete.
+         call plumed_cmd_safe(plumed_f2c(p),key, &
+           plumed_f_safeptr_int(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
        endif
-       call plumed_cmd_safe(plumed_f2c(p),key,safe)
     end subroutine plumed_f_cmd_integer_0_1
     subroutine plumed_f_gcmd_integer_0_1(key,val)
       character(kind=c_char,len=*),  intent(in)    :: key
@@ -425,12 +436,17 @@ module plumed_module
       pass_shape(2)=size(val,1)
       pass_shape(3)=0
        ! Let the kernel derive the element count using overflow-safe arithmetic.
-       safe=plumed_f_safeptr_int(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
        if(any(pass_shape(1:2)==0)) then
+         safe=plumed_f_safeptr_int(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
          safe%ptr=c_null_ptr
          pass_shape=0
+         call plumed_cmd_safe(plumed_f2c(p),key,safe)
+       else
+         ! Keep construction in this statement: a noncontiguous val may be packed
+         ! into a temporary that must survive until cmd and its writes complete.
+         call plumed_cmd_safe(plumed_f2c(p),key, &
+           plumed_f_safeptr_int(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
        endif
-       call plumed_cmd_safe(plumed_f2c(p),key,safe)
     end subroutine plumed_f_cmd_integer_0_2
     subroutine plumed_f_gcmd_integer_0_2(key,val)
       character(kind=c_char,len=*),  intent(in)    :: key
@@ -450,12 +466,17 @@ module plumed_module
       pass_shape(3)=size(val,1)
       pass_shape(4)=0
        ! Let the kernel derive the element count using overflow-safe arithmetic.
-       safe=plumed_f_safeptr_int(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
        if(any(pass_shape(1:3)==0)) then
+         safe=plumed_f_safeptr_int(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
          safe%ptr=c_null_ptr
          pass_shape=0
+         call plumed_cmd_safe(plumed_f2c(p),key,safe)
+       else
+         ! Keep construction in this statement: a noncontiguous val may be packed
+         ! into a temporary that must survive until cmd and its writes complete.
+         call plumed_cmd_safe(plumed_f2c(p),key, &
+           plumed_f_safeptr_int(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
        endif
-       call plumed_cmd_safe(plumed_f2c(p),key,safe)
     end subroutine plumed_f_cmd_integer_0_3
     subroutine plumed_f_gcmd_integer_0_3(key,val)
       character(kind=c_char,len=*),  intent(in)    :: key
@@ -476,12 +497,17 @@ module plumed_module
       pass_shape(4)=size(val,1)
       pass_shape(5)=0
        ! Let the kernel derive the element count using overflow-safe arithmetic.
-       safe=plumed_f_safeptr_int(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
        if(any(pass_shape(1:4)==0)) then
+         safe=plumed_f_safeptr_int(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
          safe%ptr=c_null_ptr
          pass_shape=0
+         call plumed_cmd_safe(plumed_f2c(p),key,safe)
+       else
+         ! Keep construction in this statement: a noncontiguous val may be packed
+         ! into a temporary that must survive until cmd and its writes complete.
+         call plumed_cmd_safe(plumed_f2c(p),key, &
+           plumed_f_safeptr_int(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
        endif
-       call plumed_cmd_safe(plumed_f2c(p),key,safe)
     end subroutine plumed_f_cmd_integer_0_4
     subroutine plumed_f_gcmd_integer_0_4(key,val)
       character(kind=c_char,len=*),  intent(in)    :: key
@@ -494,12 +520,13 @@ module plumed_module
       character(kind=c_char,len=32), intent(in)    :: p
       character(kind=c_char,len=*),  intent(in)    :: key
       integer(KIND=c_short)                            :: val
-      type(cplumed_safeptr) :: safe
       integer(kind=c_size_t) :: pass_shape(2)
       pass_shape=(/1,0/)
        ! Let the kernel derive the element count using overflow-safe arithmetic.
-       safe=plumed_f_safeptr_short_scalar(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
-       call plumed_cmd_safe(plumed_f2c(p),key,safe)
+         ! Keep construction in this statement: a noncontiguous val may be packed
+         ! into a temporary that must survive until cmd and its writes complete.
+         call plumed_cmd_safe(plumed_f2c(p),key, &
+           plumed_f_safeptr_short_scalar(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
     end subroutine plumed_f_cmd_integer_1_0
     subroutine plumed_f_gcmd_integer_1_0(key,val)
       character(kind=c_char,len=*),  intent(in)    :: key
@@ -517,12 +544,17 @@ module plumed_module
       pass_shape(1)=size(val,1)
       pass_shape(2)=0
        ! Let the kernel derive the element count using overflow-safe arithmetic.
-       safe=plumed_f_safeptr_short(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
        if(any(pass_shape(1:1)==0)) then
+         safe=plumed_f_safeptr_short(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
          safe%ptr=c_null_ptr
          pass_shape=0
+         call plumed_cmd_safe(plumed_f2c(p),key,safe)
+       else
+         ! Keep construction in this statement: a noncontiguous val may be packed
+         ! into a temporary that must survive until cmd and its writes complete.
+         call plumed_cmd_safe(plumed_f2c(p),key, &
+           plumed_f_safeptr_short(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
        endif
-       call plumed_cmd_safe(plumed_f2c(p),key,safe)
     end subroutine plumed_f_cmd_integer_1_1
     subroutine plumed_f_gcmd_integer_1_1(key,val)
       character(kind=c_char,len=*),  intent(in)    :: key
@@ -541,12 +573,17 @@ module plumed_module
       pass_shape(2)=size(val,1)
       pass_shape(3)=0
        ! Let the kernel derive the element count using overflow-safe arithmetic.
-       safe=plumed_f_safeptr_short(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
        if(any(pass_shape(1:2)==0)) then
+         safe=plumed_f_safeptr_short(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
          safe%ptr=c_null_ptr
          pass_shape=0
+         call plumed_cmd_safe(plumed_f2c(p),key,safe)
+       else
+         ! Keep construction in this statement: a noncontiguous val may be packed
+         ! into a temporary that must survive until cmd and its writes complete.
+         call plumed_cmd_safe(plumed_f2c(p),key, &
+           plumed_f_safeptr_short(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
        endif
-       call plumed_cmd_safe(plumed_f2c(p),key,safe)
     end subroutine plumed_f_cmd_integer_1_2
     subroutine plumed_f_gcmd_integer_1_2(key,val)
       character(kind=c_char,len=*),  intent(in)    :: key
@@ -566,12 +603,17 @@ module plumed_module
       pass_shape(3)=size(val,1)
       pass_shape(4)=0
        ! Let the kernel derive the element count using overflow-safe arithmetic.
-       safe=plumed_f_safeptr_short(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
        if(any(pass_shape(1:3)==0)) then
+         safe=plumed_f_safeptr_short(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
          safe%ptr=c_null_ptr
          pass_shape=0
+         call plumed_cmd_safe(plumed_f2c(p),key,safe)
+       else
+         ! Keep construction in this statement: a noncontiguous val may be packed
+         ! into a temporary that must survive until cmd and its writes complete.
+         call plumed_cmd_safe(plumed_f2c(p),key, &
+           plumed_f_safeptr_short(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
        endif
-       call plumed_cmd_safe(plumed_f2c(p),key,safe)
     end subroutine plumed_f_cmd_integer_1_3
     subroutine plumed_f_gcmd_integer_1_3(key,val)
       character(kind=c_char,len=*),  intent(in)    :: key
@@ -592,12 +634,17 @@ module plumed_module
       pass_shape(4)=size(val,1)
       pass_shape(5)=0
        ! Let the kernel derive the element count using overflow-safe arithmetic.
-       safe=plumed_f_safeptr_short(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
        if(any(pass_shape(1:4)==0)) then
+         safe=plumed_f_safeptr_short(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
          safe%ptr=c_null_ptr
          pass_shape=0
+         call plumed_cmd_safe(plumed_f2c(p),key,safe)
+       else
+         ! Keep construction in this statement: a noncontiguous val may be packed
+         ! into a temporary that must survive until cmd and its writes complete.
+         call plumed_cmd_safe(plumed_f2c(p),key, &
+           plumed_f_safeptr_short(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
        endif
-       call plumed_cmd_safe(plumed_f2c(p),key,safe)
     end subroutine plumed_f_cmd_integer_1_4
     subroutine plumed_f_gcmd_integer_1_4(key,val)
       character(kind=c_char,len=*),  intent(in)    :: key
@@ -610,12 +657,13 @@ module plumed_module
       character(kind=c_char,len=32), intent(in)    :: p
       character(kind=c_char,len=*),  intent(in)    :: key
       integer(KIND=c_long)                            :: val
-      type(cplumed_safeptr) :: safe
       integer(kind=c_size_t) :: pass_shape(2)
       pass_shape=(/1,0/)
        ! Let the kernel derive the element count using overflow-safe arithmetic.
-       safe=plumed_f_safeptr_long_scalar(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
-       call plumed_cmd_safe(plumed_f2c(p),key,safe)
+         ! Keep construction in this statement: a noncontiguous val may be packed
+         ! into a temporary that must survive until cmd and its writes complete.
+         call plumed_cmd_safe(plumed_f2c(p),key, &
+           plumed_f_safeptr_long_scalar(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
     end subroutine plumed_f_cmd_integer_2_0
     subroutine plumed_f_gcmd_integer_2_0(key,val)
       character(kind=c_char,len=*),  intent(in)    :: key
@@ -633,12 +681,17 @@ module plumed_module
       pass_shape(1)=size(val,1)
       pass_shape(2)=0
        ! Let the kernel derive the element count using overflow-safe arithmetic.
-       safe=plumed_f_safeptr_long(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
        if(any(pass_shape(1:1)==0)) then
+         safe=plumed_f_safeptr_long(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
          safe%ptr=c_null_ptr
          pass_shape=0
+         call plumed_cmd_safe(plumed_f2c(p),key,safe)
+       else
+         ! Keep construction in this statement: a noncontiguous val may be packed
+         ! into a temporary that must survive until cmd and its writes complete.
+         call plumed_cmd_safe(plumed_f2c(p),key, &
+           plumed_f_safeptr_long(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
        endif
-       call plumed_cmd_safe(plumed_f2c(p),key,safe)
     end subroutine plumed_f_cmd_integer_2_1
     subroutine plumed_f_gcmd_integer_2_1(key,val)
       character(kind=c_char,len=*),  intent(in)    :: key
@@ -657,12 +710,17 @@ module plumed_module
       pass_shape(2)=size(val,1)
       pass_shape(3)=0
        ! Let the kernel derive the element count using overflow-safe arithmetic.
-       safe=plumed_f_safeptr_long(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
        if(any(pass_shape(1:2)==0)) then
+         safe=plumed_f_safeptr_long(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
          safe%ptr=c_null_ptr
          pass_shape=0
+         call plumed_cmd_safe(plumed_f2c(p),key,safe)
+       else
+         ! Keep construction in this statement: a noncontiguous val may be packed
+         ! into a temporary that must survive until cmd and its writes complete.
+         call plumed_cmd_safe(plumed_f2c(p),key, &
+           plumed_f_safeptr_long(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
        endif
-       call plumed_cmd_safe(plumed_f2c(p),key,safe)
     end subroutine plumed_f_cmd_integer_2_2
     subroutine plumed_f_gcmd_integer_2_2(key,val)
       character(kind=c_char,len=*),  intent(in)    :: key
@@ -682,12 +740,17 @@ module plumed_module
       pass_shape(3)=size(val,1)
       pass_shape(4)=0
        ! Let the kernel derive the element count using overflow-safe arithmetic.
-       safe=plumed_f_safeptr_long(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
        if(any(pass_shape(1:3)==0)) then
+         safe=plumed_f_safeptr_long(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
          safe%ptr=c_null_ptr
          pass_shape=0
+         call plumed_cmd_safe(plumed_f2c(p),key,safe)
+       else
+         ! Keep construction in this statement: a noncontiguous val may be packed
+         ! into a temporary that must survive until cmd and its writes complete.
+         call plumed_cmd_safe(plumed_f2c(p),key, &
+           plumed_f_safeptr_long(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
        endif
-       call plumed_cmd_safe(plumed_f2c(p),key,safe)
     end subroutine plumed_f_cmd_integer_2_3
     subroutine plumed_f_gcmd_integer_2_3(key,val)
       character(kind=c_char,len=*),  intent(in)    :: key
@@ -708,12 +771,17 @@ module plumed_module
       pass_shape(4)=size(val,1)
       pass_shape(5)=0
        ! Let the kernel derive the element count using overflow-safe arithmetic.
-       safe=plumed_f_safeptr_long(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
        if(any(pass_shape(1:4)==0)) then
+         safe=plumed_f_safeptr_long(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
          safe%ptr=c_null_ptr
          pass_shape=0
+         call plumed_cmd_safe(plumed_f2c(p),key,safe)
+       else
+         ! Keep construction in this statement: a noncontiguous val may be packed
+         ! into a temporary that must survive until cmd and its writes complete.
+         call plumed_cmd_safe(plumed_f2c(p),key, &
+           plumed_f_safeptr_long(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
        endif
-       call plumed_cmd_safe(plumed_f2c(p),key,safe)
     end subroutine plumed_f_cmd_integer_2_4
     subroutine plumed_f_gcmd_integer_2_4(key,val)
       character(kind=c_char,len=*),  intent(in)    :: key
@@ -726,12 +794,13 @@ module plumed_module
       character(kind=c_char,len=32), intent(in)    :: p
       character(kind=c_char,len=*),  intent(in)    :: key
       real(KIND=c_float)                            :: val
-      type(cplumed_safeptr) :: safe
       integer(kind=c_size_t) :: pass_shape(2)
       pass_shape=(/1,0/)
        ! Let the kernel derive the element count using overflow-safe arithmetic.
-       safe=plumed_f_safeptr_float_scalar(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
-       call plumed_cmd_safe(plumed_f2c(p),key,safe)
+         ! Keep construction in this statement: a noncontiguous val may be packed
+         ! into a temporary that must survive until cmd and its writes complete.
+         call plumed_cmd_safe(plumed_f2c(p),key, &
+           plumed_f_safeptr_float_scalar(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
     end subroutine plumed_f_cmd_real_0_0
     subroutine plumed_f_gcmd_real_0_0(key,val)
       character(kind=c_char,len=*),  intent(in)    :: key
@@ -749,12 +818,17 @@ module plumed_module
       pass_shape(1)=size(val,1)
       pass_shape(2)=0
        ! Let the kernel derive the element count using overflow-safe arithmetic.
-       safe=plumed_f_safeptr_float(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
        if(any(pass_shape(1:1)==0)) then
+         safe=plumed_f_safeptr_float(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
          safe%ptr=c_null_ptr
          pass_shape=0
+         call plumed_cmd_safe(plumed_f2c(p),key,safe)
+       else
+         ! Keep construction in this statement: a noncontiguous val may be packed
+         ! into a temporary that must survive until cmd and its writes complete.
+         call plumed_cmd_safe(plumed_f2c(p),key, &
+           plumed_f_safeptr_float(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
        endif
-       call plumed_cmd_safe(plumed_f2c(p),key,safe)
     end subroutine plumed_f_cmd_real_0_1
     subroutine plumed_f_gcmd_real_0_1(key,val)
       character(kind=c_char,len=*),  intent(in)    :: key
@@ -773,12 +847,17 @@ module plumed_module
       pass_shape(2)=size(val,1)
       pass_shape(3)=0
        ! Let the kernel derive the element count using overflow-safe arithmetic.
-       safe=plumed_f_safeptr_float(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
        if(any(pass_shape(1:2)==0)) then
+         safe=plumed_f_safeptr_float(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
          safe%ptr=c_null_ptr
          pass_shape=0
+         call plumed_cmd_safe(plumed_f2c(p),key,safe)
+       else
+         ! Keep construction in this statement: a noncontiguous val may be packed
+         ! into a temporary that must survive until cmd and its writes complete.
+         call plumed_cmd_safe(plumed_f2c(p),key, &
+           plumed_f_safeptr_float(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
        endif
-       call plumed_cmd_safe(plumed_f2c(p),key,safe)
     end subroutine plumed_f_cmd_real_0_2
     subroutine plumed_f_gcmd_real_0_2(key,val)
       character(kind=c_char,len=*),  intent(in)    :: key
@@ -798,12 +877,17 @@ module plumed_module
       pass_shape(3)=size(val,1)
       pass_shape(4)=0
        ! Let the kernel derive the element count using overflow-safe arithmetic.
-       safe=plumed_f_safeptr_float(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
        if(any(pass_shape(1:3)==0)) then
+         safe=plumed_f_safeptr_float(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
          safe%ptr=c_null_ptr
          pass_shape=0
+         call plumed_cmd_safe(plumed_f2c(p),key,safe)
+       else
+         ! Keep construction in this statement: a noncontiguous val may be packed
+         ! into a temporary that must survive until cmd and its writes complete.
+         call plumed_cmd_safe(plumed_f2c(p),key, &
+           plumed_f_safeptr_float(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
        endif
-       call plumed_cmd_safe(plumed_f2c(p),key,safe)
     end subroutine plumed_f_cmd_real_0_3
     subroutine plumed_f_gcmd_real_0_3(key,val)
       character(kind=c_char,len=*),  intent(in)    :: key
@@ -824,12 +908,17 @@ module plumed_module
       pass_shape(4)=size(val,1)
       pass_shape(5)=0
        ! Let the kernel derive the element count using overflow-safe arithmetic.
-       safe=plumed_f_safeptr_float(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
        if(any(pass_shape(1:4)==0)) then
+         safe=plumed_f_safeptr_float(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
          safe%ptr=c_null_ptr
          pass_shape=0
+         call plumed_cmd_safe(plumed_f2c(p),key,safe)
+       else
+         ! Keep construction in this statement: a noncontiguous val may be packed
+         ! into a temporary that must survive until cmd and its writes complete.
+         call plumed_cmd_safe(plumed_f2c(p),key, &
+           plumed_f_safeptr_float(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
        endif
-       call plumed_cmd_safe(plumed_f2c(p),key,safe)
     end subroutine plumed_f_cmd_real_0_4
     subroutine plumed_f_gcmd_real_0_4(key,val)
       character(kind=c_char,len=*),  intent(in)    :: key
@@ -842,12 +931,13 @@ module plumed_module
       character(kind=c_char,len=32), intent(in)    :: p
       character(kind=c_char,len=*),  intent(in)    :: key
       real(KIND=c_double)                            :: val
-      type(cplumed_safeptr) :: safe
       integer(kind=c_size_t) :: pass_shape(2)
       pass_shape=(/1,0/)
        ! Let the kernel derive the element count using overflow-safe arithmetic.
-       safe=plumed_f_safeptr_double_scalar(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
-       call plumed_cmd_safe(plumed_f2c(p),key,safe)
+         ! Keep construction in this statement: a noncontiguous val may be packed
+         ! into a temporary that must survive until cmd and its writes complete.
+         call plumed_cmd_safe(plumed_f2c(p),key, &
+           plumed_f_safeptr_double_scalar(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
     end subroutine plumed_f_cmd_real_1_0
     subroutine plumed_f_gcmd_real_1_0(key,val)
       character(kind=c_char,len=*),  intent(in)    :: key
@@ -865,12 +955,17 @@ module plumed_module
       pass_shape(1)=size(val,1)
       pass_shape(2)=0
        ! Let the kernel derive the element count using overflow-safe arithmetic.
-       safe=plumed_f_safeptr_double(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
        if(any(pass_shape(1:1)==0)) then
+         safe=plumed_f_safeptr_double(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
          safe%ptr=c_null_ptr
          pass_shape=0
+         call plumed_cmd_safe(plumed_f2c(p),key,safe)
+       else
+         ! Keep construction in this statement: a noncontiguous val may be packed
+         ! into a temporary that must survive until cmd and its writes complete.
+         call plumed_cmd_safe(plumed_f2c(p),key, &
+           plumed_f_safeptr_double(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
        endif
-       call plumed_cmd_safe(plumed_f2c(p),key,safe)
     end subroutine plumed_f_cmd_real_1_1
     subroutine plumed_f_gcmd_real_1_1(key,val)
       character(kind=c_char,len=*),  intent(in)    :: key
@@ -889,12 +984,17 @@ module plumed_module
       pass_shape(2)=size(val,1)
       pass_shape(3)=0
        ! Let the kernel derive the element count using overflow-safe arithmetic.
-       safe=plumed_f_safeptr_double(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
        if(any(pass_shape(1:2)==0)) then
+         safe=plumed_f_safeptr_double(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
          safe%ptr=c_null_ptr
          pass_shape=0
+         call plumed_cmd_safe(plumed_f2c(p),key,safe)
+       else
+         ! Keep construction in this statement: a noncontiguous val may be packed
+         ! into a temporary that must survive until cmd and its writes complete.
+         call plumed_cmd_safe(plumed_f2c(p),key, &
+           plumed_f_safeptr_double(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
        endif
-       call plumed_cmd_safe(plumed_f2c(p),key,safe)
     end subroutine plumed_f_cmd_real_1_2
     subroutine plumed_f_gcmd_real_1_2(key,val)
       character(kind=c_char,len=*),  intent(in)    :: key
@@ -914,12 +1014,17 @@ module plumed_module
       pass_shape(3)=size(val,1)
       pass_shape(4)=0
        ! Let the kernel derive the element count using overflow-safe arithmetic.
-       safe=plumed_f_safeptr_double(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
        if(any(pass_shape(1:3)==0)) then
+         safe=plumed_f_safeptr_double(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
          safe%ptr=c_null_ptr
          pass_shape=0
+         call plumed_cmd_safe(plumed_f2c(p),key,safe)
+       else
+         ! Keep construction in this statement: a noncontiguous val may be packed
+         ! into a temporary that must survive until cmd and its writes complete.
+         call plumed_cmd_safe(plumed_f2c(p),key, &
+           plumed_f_safeptr_double(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
        endif
-       call plumed_cmd_safe(plumed_f2c(p),key,safe)
     end subroutine plumed_f_cmd_real_1_3
     subroutine plumed_f_gcmd_real_1_3(key,val)
       character(kind=c_char,len=*),  intent(in)    :: key
@@ -940,12 +1045,17 @@ module plumed_module
       pass_shape(4)=size(val,1)
       pass_shape(5)=0
        ! Let the kernel derive the element count using overflow-safe arithmetic.
-       safe=plumed_f_safeptr_double(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
        if(any(pass_shape(1:4)==0)) then
+         safe=plumed_f_safeptr_double(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr)
          safe%ptr=c_null_ptr
          pass_shape=0
+         call plumed_cmd_safe(plumed_f2c(p),key,safe)
+       else
+         ! Keep construction in this statement: a noncontiguous val may be packed
+         ! into a temporary that must survive until cmd and its writes complete.
+         call plumed_cmd_safe(plumed_f2c(p),key, &
+           plumed_f_safeptr_double(val,0_c_size_t,pass_shape,flags_ptr,c_null_ptr))
        endif
-       call plumed_cmd_safe(plumed_f2c(p),key,safe)
     end subroutine plumed_f_cmd_real_1_4
     subroutine plumed_f_gcmd_real_1_4(key,val)
       character(kind=c_char,len=*),  intent(in)    :: key
