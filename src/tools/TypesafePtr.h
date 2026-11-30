@@ -146,7 +146,7 @@ public:
     myptr(ptr),
     mynelem(nelem),
     myflags(flags) {
-    buffer[0]='\0';
+    buffer.bytes[0]='\0';
     init_shape(shape);
   }
 
@@ -164,12 +164,12 @@ public:
 
   TypesafePtr() {
     myshape[0]=0;
-    buffer[0]='\0';
+    buffer.bytes[0]='\0';
   }
 
   TypesafePtr(std::nullptr_t) {
     myshape[0]=0;
-    buffer[0]='\0';
+    buffer.bytes[0]='\0';
   }
 
 /// Macro that generate a constructor with given type and flags
@@ -180,7 +180,7 @@ public:
     myflags((flags_) | mpiCommExclusionFlag(ptr)) \
   { \
     init_shape(shape); \
-    buffer[0]='\0'; \
+    buffer.bytes[0]='\0'; \
   }
 
 /// Macro that uses __PLUMED_WRAPPER_TYPESAFEPTR_INNER to generate constructors with
@@ -199,16 +199,16 @@ public:
 /// Macro that generates the constructors from sized types (those of which sizeof can be computed).
 /// In addition to generating constructors with all pointer types, it generates a constructor to
 /// allow pass-by-value
-#define __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(type,code) \
+#define __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(type,code,member_) \
   __PLUMED_WRAPPER_TYPESAFEPTR(type,code,sizeof(type)) \
   TypesafePtr(type val, std::size_t nelem=0, const std::size_t* shape=nullptr): \
       mynelem(1), \
       myflags(sizeof(type) | (0x10000*(code)) | (0x2000000*1) | mpiCommExclusionFlag(val)) \
     { \
     plumed_assert(sizeof(type)<=32); \
-    myptr=&buffer[0]; \
+    buffer.member_=val; \
+    myptr=&buffer.member_; \
     myflags=sizeof(type) | (0x10000*(code)) | (0x2000000*1) | mpiCommExclusionFlag(val); \
-    std::memcpy(&buffer[0],&val,sizeof(type)); \
     init_shape(shape); \
   }
 
@@ -219,20 +219,20 @@ public:
 /// 5: FILE
 /// 0x100: unsigned
   __PLUMED_WRAPPER_TYPESAFEPTR_EMPTY(void,1)
-  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(char,(CHAR_MIN==0)*0x100+3)
-  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(signed char,3)
-  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(unsigned char,0x100+3)
-  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(short,3)
-  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(unsigned short,0x100+3)
-  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(int,3)
-  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(unsigned int,0x100+3)
-  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(long,3)
-  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(unsigned long,0x100+3)
-  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(long long,3)
-  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(unsigned long long,0x100+3)
-  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(float,4)
-  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(double,4)
-  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(long double,4)
+  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(char,(CHAR_MIN==0)*0x100+3,c)
+  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(signed char,3,sc)
+  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(unsigned char,0x100+3,uc)
+  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(short,3,s)
+  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(unsigned short,0x100+3,us)
+  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(int,3,i)
+  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(unsigned int,0x100+3,ui)
+  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(long,3,l)
+  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(unsigned long,0x100+3,ul)
+  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(long long,3,ll)
+  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(unsigned long long,0x100+3,ull)
+  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(float,4,f)
+  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(double,4,d)
+  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(long double,4,ld)
   __PLUMED_WRAPPER_TYPESAFEPTR_EMPTY(FILE,5)
   __PLUMED_WRAPPER_TYPESAFEPTR_EMPTY(mpiwrap::plumed_mpi_provider,6)
 
@@ -252,7 +252,7 @@ public:
 
   TypesafePtr(TypesafePtr&&other):
     buffer(other.buffer),
-    myptr(other.myptr==&other.buffer[0] ? &buffer[0] : other.myptr),
+    myptr(other.myptr==&other.buffer ? &buffer : other.myptr),
     mynelem(other.mynelem),
     myshape(other.myshape),
     myflags(other.myflags) {
@@ -262,7 +262,7 @@ public:
   TypesafePtr copy() const;
 
   TypesafePtr & operator=(TypesafePtr && other) {
-    myptr=(other.myptr==&other.buffer[0] ? &buffer[0] : other.myptr);
+    myptr=(other.myptr==&other.buffer ? &buffer : other.myptr);
     myflags=other.myflags;
     mynelem=other.mynelem;
     myshape=other.myshape;
@@ -552,7 +552,33 @@ public:
   }
 
 private:
-  alignas(long double) std::array<char,32> buffer;
+  // A live typed member is needed when getRaw() is forwarded to an older kernel.
+  // Trivial union copies also start the corresponding scalar lifetime on moves.
+  union ScalarStorage {
+    char bytes[32];
+    char c;
+    signed char sc;
+    unsigned char uc;
+    short s;
+    unsigned short us;
+    int i;
+    unsigned int ui;
+    long l;
+    unsigned long ul;
+    long long ll;
+    unsigned long long ull;
+    float f;
+    double d;
+    long double ld;
+    ScalarStorage() {
+      bytes[0]='\0';
+    }
+  };
+  static_assert(std::is_trivially_copy_constructible<ScalarStorage>::value,
+                "scalar storage must preserve union copy semantics");
+  static_assert(std::is_trivially_copy_assignable<ScalarStorage>::value,
+                "scalar storage must preserve union assignment semantics");
+  ScalarStorage buffer;
   void* myptr=nullptr;
   std::size_t mynelem=0;
   std::array<std::size_t,maxrank+1> myshape; // make sure to initialize this!

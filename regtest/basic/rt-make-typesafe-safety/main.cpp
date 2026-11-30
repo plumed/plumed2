@@ -13,10 +13,14 @@ static void require(bool condition) {
 template<class T> static void scalar(T value) {
   PLMD::TypesafePtr p(value);
   require(p.get<T>()==value);
+  // PlumedHandle can forward this raw address to a kernel with typed reads.
+  require(*static_cast<const T*>(p.getRaw())==value);
   PLMD::TypesafePtr moved(std::move(p));
   require(moved.get<T>()==value);
+  require(*static_cast<const T*>(moved.getRaw())==value);
   p=std::move(moved);
   require(p.get<T>()==value);
+  require(*static_cast<const T*>(p.getRaw())==value);
   // Older wrappers and the C API can supply unaligned byte storage by value.
   char bytes[sizeof(T)+1];
   std::memcpy(bytes+1,&value,sizeof(T));
@@ -44,7 +48,7 @@ template<class Source> static void pointerMatrix(Source source) {
     scalarAccepted=false;
   }
   require(scalarAccepted==(std::is_same<Source,int>::value ||
-                          std::is_convertible<Source,const int*>::value));
+                           std::is_convertible<Source,const int*>::value));
   conversion<int*>(source);
   conversion<const int*>(source);
   conversion<int**>(source);
@@ -91,6 +95,17 @@ int main() {
   const auto copied=opaque.get<StoredObject>();
   require(copied.value==object.value && copied.value.data()!=object.value.data());
   require(PLMD::TypesafePtr(17).get<const int>()==17);
+  scalar<char>(static_cast<char>(17));
+  scalar<signed char>(static_cast<signed char>(17));
+  scalar<unsigned char>(static_cast<unsigned char>(17));
+  scalar<short>(static_cast<short>(17));
+  scalar<unsigned short>(static_cast<unsigned short>(17));
+  scalar<unsigned int>(static_cast<unsigned int>(17));
+  scalar<long>(static_cast<long>(17));
+  scalar<unsigned long>(static_cast<unsigned long>(17));
+  scalar<long long>(static_cast<long long>(17));
+  scalar<unsigned long long>(static_cast<unsigned long long>(17));
+  scalar<float>(static_cast<float>(17));
   scalar<int>(17);
   scalar<double>(1.25);
   scalar<long double>(1.25L);
