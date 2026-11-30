@@ -2768,6 +2768,11 @@ private:
     /// the plumed_safeptr object, derived classes depending on the
     /// argument type as a template parameter, and overloaded functions
     /// returning this derived class.
+    /// The byte array supplies capacity; long double supplies the alignment
+    /// required by the supported arithmetic types on our target ABIs.
+    /// A union keeps this compatible with C++98, where alignas is unavailable.
+    /// The alignment member is never read: scalar constructors start the stored
+    /// object's lifetime with placement new in buffer.
     union {
       char buffer[32];
       long double buffer_alignment;
