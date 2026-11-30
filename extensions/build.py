@@ -185,8 +185,13 @@ headers = header_hash.hexdigest()
 
 def compile_source(task):
     command, source, obj, env = task
+    # the compiler that an MPI wrapper calls is part of the command
+    wrapped = [
+        (env or os.environ).get(variable, "")
+        for variable in ("OMPI_CXX", "MPICH_CXX", "I_MPI_CXX")
+    ]
     signature = hashlib.sha256(
-        (json.dumps(list(map(str, command))) + headers + build_id).encode()
+        (json.dumps([*map(str, command), *wrapped]) + headers + build_id).encode()
         + source.read_bytes()
     ).hexdigest()
     stamp = obj.with_suffix(".signature")
