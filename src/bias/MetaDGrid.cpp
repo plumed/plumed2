@@ -456,15 +456,8 @@ void MetaDBiasGrid::addHillToPoints(const MetaDGaussian& hill, const MetaDKernel
       }
     }
   };
-  if(nt==1) {
-    // no parallel region: with one thread it only costs time (libgomp sets up a team at every region, i.e. at every hill)
-    addBlock(0);
-  } else {
-    #pragma omp parallel for num_threads(nt) schedule(static,1)
-    for(unsigned block=0; block<nt; block++) {
-      addBlock(block);
-    }
-  }
+  // one block per thread (with one thread no parallel region is opened, see OpenMP.h)
+  OpenMP::parallelFor(nt,nt,addBlock);
 }
 
 double MetaDBiasGrid::getBias(const std::vector<double>& cv) const {
