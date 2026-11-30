@@ -380,6 +380,28 @@ def openacc_settings():
     return openacc_toolchain
 
 
+def base_libraries(flags):
+    """The -l flags as the libraries that the C++ compiler of the base links.
+
+    nvc++ searches its own library directories first, and the NVIDIA HPC SDK has
+    its own BLAS and LAPACK (e.g. a liblapack without the symbols of the system
+    one): the module must link the libraries of the kernel."""
+    launcher = Path(compiler[0]).name in ("ccache", "sccache")
+    base_compiler = compiler[1:] if launcher else compiler
+    search = [flag for flag in flags if flag.startswith("-L")]
+    result = []
+    for flag in flags:
+        if flag.startswith("-l"):
+            path = subprocess.check_output(
+                [*base_compiler, *search, f"-print-file-name=lib{flag[2:]}.{soext}"],
+                text=True,
+            ).strip()
+            if os.path.isabs(path) and Path(path).exists():
+                flag = os.path.normpath(path)
+        result.append(flag)
+    return result
+
+
 def nvcxx_compatible(flags):
     """The C++ flags of the base without those that nvc++ must not get.
 
@@ -616,8 +638,11 @@ for name in order:
                 and flag not in runtime_flags
                 and toolchain != "openacc"
             ],
-            *native_flags,
-            *numeric_flags,
+            *(
+                base_libraries([*native_flags, *numeric_flags])
+                if toolchain == "openacc"
+                else [*native_flags, *numeric_flags]
+            ),
             *(cuda_settings()["link"] if toolchain == "cuda" else []),
             *(openacc_settings()["link"] if toolchain == "openacc" else []),
         ],
