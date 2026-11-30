@@ -4785,8 +4785,8 @@ __PLUMED_WRAPPER_INTERNALS_END
 typedef struct {
   /* allows errors with pointers to be found when debugging */
   char magic[6];
-  /* reference count. this is only used with PLUMED<=2.8. Later versions have an internal thread-safe reference counter. */
-  int refcount;
+  /* Local reference count for old kernels and invalid objects. */
+  long refcount;
   /* handler to dlopened library. NULL if there was no library opened */
   void* dlhandle;
   /* non zero if, upon destruction, the library should be dlclosed */
@@ -4800,6 +4800,24 @@ typedef struct {
   /* pointer to plumed object */
   void* p;
 } plumed_implementation;
+
+/* Keep invalid objects safe to copy across threads too. This path is not used
+   for successful calls to modern kernels, which own their atomic counter.
+   Retain the serial fallback for compilers without atomic intrinsics. */
+#if defined(_MSC_VER)
+#include <intrin.h>
+#define __PLUMED_WRAPPER_REFCOUNT_INC(p) _InterlockedIncrement(p)
+#define __PLUMED_WRAPPER_REFCOUNT_DEC(p) _InterlockedDecrement(p)
+#define __PLUMED_WRAPPER_REFCOUNT_LOAD(p) _InterlockedCompareExchange(p,0,0)
+#elif defined(__clang__) || (defined(__GNUC__) && (__GNUC__*100+__GNUC_MINOR__>=401))
+#define __PLUMED_WRAPPER_REFCOUNT_INC(p) __sync_add_and_fetch(p,1)
+#define __PLUMED_WRAPPER_REFCOUNT_DEC(p) __sync_sub_and_fetch(p,1)
+#define __PLUMED_WRAPPER_REFCOUNT_LOAD(p) __sync_fetch_and_add(p,0)
+#else
+#define __PLUMED_WRAPPER_REFCOUNT_INC(p) (++*(p))
+#define __PLUMED_WRAPPER_REFCOUNT_DEC(p) (--*(p))
+#define __PLUMED_WRAPPER_REFCOUNT_LOAD(p) (*(p))
+#endif
 
 __PLUMED_WRAPPER_INTERNALS_BEGIN
 plumed_implementation* plumed_malloc_pimpl() {
@@ -4990,7 +5008,7 @@ plumed plumed_create_reference(plumed p) {
   if(pimpl->p && pimpl->table && pimpl->table->version>3) {
     pimpl->table->create_reference(pimpl->p);
   } else {
-    pimpl->refcount++;
+    __PLUMED_WRAPPER_REFCOUNT_INC(&pimpl->refcount);
   }
 #if __PLUMED_WRAPPER_DEBUG_REFCOUNT
   __PLUMED_FPRINTF(stderr,"refcount: increase at %p\n",__PLUMED_WRAPPER_STATIC_CAST(void*,pimpl));
@@ -5128,7 +5146,7 @@ void plumed_finalize(plumed p) {
       return;
     }
   } else {
-    if(--pimpl->refcount>0) {
+    if(__PLUMED_WRAPPER_REFCOUNT_DEC(&pimpl->refcount)>0) {
       return;
     }
   }
@@ -5182,7 +5200,7 @@ int plumed_use_count(plumed p) {
   if(pimpl->p && pimpl->table && pimpl->table->version>3) {
     return pimpl->table->use_count(pimpl->p);
   } else {
-    return pimpl->refcount;
+    return __PLUMED_WRAPPER_STATIC_CAST(int, __PLUMED_WRAPPER_REFCOUNT_LOAD(&pimpl->refcount));
   }
 }
 __PLUMED_WRAPPER_C_END
