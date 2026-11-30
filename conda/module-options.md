@@ -42,12 +42,18 @@ placement: any
 or `cuda`: the `.cu` files are compiled by nvcc, or by hipcc for AMD GPUs when
 PLUMED is configured with `--enable-hip`, and the `.cpp` files by the C++
 compiler. Either way the library is linked by the C++ compiler, so such a module
-can go into the kernel. `placement` is `any` (the default: into the kernel with
+can go into the kernel. `toolchain` can also be `openacc`: every source is compiled
+and the library is linked by nvc++ (NVIDIA HPC SDK). Objects compiled by nvc++ use
+NVIDIA's OpenMP runtime, which must not be mixed with the one of the kernel, so such
+a module is always a separate library: `toolchain: openacc` requires
+`placement: extension`. `placement` is `any` (the default: into the kernel with
 `--enable-modules`, or as an extension against an installed base) or `extension`
 (only as an extension). `--enable-modules=all` enables neither modules with a
 toolchain other than `cxx` nor `placement: extension` modules; a CUDA module is
 enabled only by name (`--enable-modules=+gpu_cuda_hip`), and only then does
-configure look for nvcc or hipcc. The CMake build never compiles them.
+configure look for nvcc or hipcc. A `placement: extension` module enabled by name
+is a configure error: it is built against an installed base (see
+`extensions/README.md`). The CMake build never compiles them.
 
 A module that uses only the headers of another module lists it in `include`:
 
