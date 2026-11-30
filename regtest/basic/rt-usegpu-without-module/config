@@ -20,8 +20,10 @@ function plumed_regtest_after(){
     fi
   done <<'EOT'
 distances is provided by module "gpu_openacc", which is built separately with the NVIDIA HPC SDK
+distances load it with LOAD MODULE=gpu_openacc before this action
 position_atoms is provided by module "gpu_openacc", which is built separately with the NVIDIA HPC SDK
 saxs it is provided by the gpu_openacc module, which is built separately with the NVIDIA HPC SDK
+saxs load it with LOAD MODULE=gpu_openacc before this action
 vector USEGPU can not be used here: the GPU versions of the actions are provided by the gpu_openacc module
 EOT
 }

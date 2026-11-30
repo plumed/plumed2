@@ -63,7 +63,7 @@ std::unique_ptr<SAXSDebyeBackend> SAXSDebyeBackendRegister::create(const std::st
   std::string selected=name;
   if(selected.empty()) {
     if(names.empty()) {
-      throw ExceptionRegisterError()<<"no GPU backend for SAXS/SANS is available: it is provided by the gpu_openacc module, which is built separately with the NVIDIA HPC SDK, against an installed PLUMED (see the documentation of the module)";
+      throw ExceptionRegisterError()<<"no GPU backend for SAXS/SANS is available: it is provided by the gpu_openacc module, which is built separately with the NVIDIA HPC SDK, against an installed PLUMED (see the documentation of the module): load it with LOAD MODULE=gpu_openacc before this action";
     }
     if(names.size()>1) {
       throw ExceptionRegisterError()<<"more than one GPU backend for SAXS/SANS is available, select one with GPU_BACKEND:"<<list;

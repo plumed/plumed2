@@ -71,7 +71,9 @@ std::unique_ptr<Action> ActionRegister::create(const std::vector<void*> & images
         << actionName
         << "\" is provided by module \""
         << module
-        << "\", which is built separately with the NVIDIA HPC SDK, against an installed PLUMED.\nPlease install it (see the documentation of the module).";
+        << "\", which is built separately with the NVIDIA HPC SDK, against an installed PLUMED.\nPlease install it (see the documentation of the module) and load it with LOAD MODULE="
+        << module
+        << " before this action.";
     } else {
       e << "\nAn Action named \""
         <<actionName

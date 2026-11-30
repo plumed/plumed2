@@ -5,12 +5,12 @@ the CPU versions.__ If you have experimented with these features on your own cal
 if your experience was negative.)
 
 Before PLUMED 2.11 was released these actions were in the `openaccPTM` plugin, loaded with
-`LOAD FILE=plumedOpenACC.so`: this is no longer needed, and such a line must be removed from the input.
+`LOAD FILE=plumedOpenACC.so`: replace that line with `LOAD MODULE=gpu_openacc` (see [Using the module](#using-the-module)).
 
 ## Installation
 
 The module is compiled by `nvc++`, the C++ compiler of the [NVIDIA HPC SDK](https://developer.nvidia.com/hpc-sdk), and
-only as an extension: a separate library, loaded when PLUMED starts, built against an installed PLUMED that was compiled
+only as an extension: a separate library, loaded with `LOAD MODULE=gpu_openacc`, built against an installed PLUMED that was compiled
 as usual (e.g. with GCC). It cannot go into the PLUMED kernel (`./configure --enable-modules=+gpu_openacc` stops with an
 error): the objects compiled by `nvc++` use NVIDIA's OpenMP runtime, which must not be mixed with the one of the kernel.
 Building it needs Python 3 and PyYAML. With PLUMED installed in `/path/to/plumed`:
@@ -21,8 +21,9 @@ make
 make install
 ```
 
-`make install` puts the library in `/path/to/plumed/lib` (or in the directory given with `--prefix`), where PLUMED finds
-and loads it. The other modules that it needs and that are not in the installed PLUMED (e.g. `symfunc`, which is not
+`make install` puts the library in `/path/to/plumed/lib` and its registration in `/path/to/plumed/lib/plumed/plugins`,
+where PLUMED finds it. With `--prefix=/other/path` they go to `/other/path/lib` and `/other/path/lib/plumed/plugins`: add the
+latter to `PLUMED_PLUGIN_PATH` (e.g. `export PLUMED_PLUGIN_PATH=/other/path/lib/plumed/plugins`). The other modules that it needs and that are not in the installed PLUMED (e.g. `symfunc`, which is not
 installed by default) are built as extensions too; the GPU versions of the actions of `adjmat` and `volumes` are
 used only when these modules are installed. Options, as environment variables of `./configure`:
 
@@ -38,8 +39,7 @@ used only when these modules are installed. Options, as environment variables of
   `module load`), point `nvc++` to it, so that the same C++ standard library is used:
   `NVCXXFLAGS=--gcc-toolchain=$(dirname $(dirname $(which g++)))`.
 
-The library is linked with the NVIDIA runtime included (`-static-nvidia`), so that it is private to the module, and
-the actions are available as soon as PLUMED is loaded. A few files of PLUMED (`tools/Pbc.cpp`,
+The library is linked with the NVIDIA runtime included (`-static-nvidia`), so that it is private to the module. A few files of PLUMED (`tools/Pbc.cpp`,
 `tools/SwitchingFunction.cpp`, `tools/HistogramBead.cpp`, `colvar/ColvarInput.cpp`, `gridtools/SumOfKernels.cpp`, listed
 in `recompile` in `module.yml`) are compiled again by `nvc++` into the module, which needs the GPU version of their
 functions.
@@ -72,12 +72,19 @@ alone.
 
 ## Using the module
 
-To compute an action on the GPU you add the `USEGPU` keyword to the list of keywords for that action. For example, to
-calculate a contact matrix using the GPU you would use the following input:
+To compute an action on the GPU you load the module with `LOAD MODULE=gpu_openacc` before the first action that uses it,
+and add the `USEGPU` keyword to the list of keywords for that action. For example, to calculate a contact matrix using the
+GPU you would use the following input:
 
 ```plumed
+LOAD MODULE=gpu_openacc
 CONTACT_MATRIX GROUP=1-1000 SWITCH={EXP D_0=0.2 R_0=0.1 D_MAX=0.66} USEGPU
 ```
+
+`LOAD MODULE` also loads the modules that `gpu_openacc` needs (`symfunc`). When the module is installed with the PLUMED that
+runs, PLUMED may also load it automatically at startup (unless `PLUMED_AUTOLOAD=0`), but the explicit `LOAD MODULE` makes
+the input work in both cases. The command line tools take `--load-module=gpu_openacc` (e.g.
+`plumed --load-module=gpu_openacc driver ...`).
 
 When PLUMED runs with MPI (e.g. an MD code with several MPI ranks, or `mpirun -np 4 plumed driver`), the actions with `USEGPU`
 are computed by the first rank, on its GPU, and the results are sent to the other ranks. With `MULTIGPU` (accepted by the actions
@@ -227,6 +234,7 @@ factors, solvent accessible surface (ONEBEAD), deuteration (SANS), resolution fu
 PLUMED as usual.
 
 ````
+LOAD MODULE=gpu_openacc
 MOLINFO STRUCTURE=template.pdb
 SAXS ...
   LABEL=saxs
