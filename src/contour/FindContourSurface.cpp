@@ -250,7 +250,7 @@ void FindContourSurface::calculate() {
 
     std::vector<unsigned> find( gridcoords.getDimension() );
     std::vector<unsigned> ind( gridcoords.getDimension() );
-    for(unsigned i=0; i<gridcoords.getNumberOfPoints(); ++i) {
+    for(std::size_t i=0; i<gridcoords.getNumberOfPoints(); ++i) {
       find.assign( find.size(), 0 );
       gridcoords.getIndices( i, ind );
       for(unsigned j=0; j<taskmanager.getActionInput().gdirs.size(); ++j) {

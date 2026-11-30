@@ -277,7 +277,7 @@ void InterpolateGrid::performTask( std::size_t task_index,
     std::vector<double> xfloor(dimension);
     std::vector<unsigned> indices(dimension), nindices(dimension), ind(dimension);
     gridobject.getIndices( args, indices );
-    unsigned nn=gridobject.getIndex(indices);
+    std::size_t nn=gridobject.getIndex(indices);
     gridobject.getGridPointCoordinates( nn, nindices, xfloor );
     output.derivatives[0] = 0;
     for(unsigned i=0; i<dimension; ++i) {

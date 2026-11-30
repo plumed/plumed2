@@ -44,7 +44,7 @@ public:
   static void writeCheckpoint( const SphericalKDEGridTools& g, const GridCoordinatesObject& gridobject, CheckpointWriter& w ) {}
   static void readCheckpoint( SphericalKDEGridTools& g, GridCoordinatesObject& gridobject, Value* myval, CheckpointReader& r ) {}
   static void getDiscreteSupport( const SphericalKDEGridTools& g, const UniversalVonMisses& p, const View<const double>& shape, std::vector<unsigned>& nneigh, GridCoordinatesObject& gridobject );
-  static void getNeighbors( const UniversalVonMisses& p, View<double> at, const GridCoordinatesObject& gridobject, const std::vector<unsigned>& nneigh, unsigned& num_neighbors, std::vector<unsigned>& neighbors );
+  static void getNeighbors( const UniversalVonMisses& p, View<double> at, const GridCoordinatesObject& gridobject, const std::vector<unsigned>& nneigh, std::size_t& num_neighbors, std::vector<std::size_t>& neighbors );
 };
 
 }
