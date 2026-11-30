@@ -4368,18 +4368,17 @@ int plumed_dlclose(void*handle) {
 __PLUMED_WRAPPER_INTERNALS_END
 
 /**
-  Message describing the last error, as dlerror. Not thread safe, as dlerror on some systems.
+  Message describing the last error, using caller-owned storage on Windows.
 */
 __PLUMED_WRAPPER_INTERNALS_BEGIN
-const char* plumed_dlerror(void) {
-  static char message[512];
+const char* plumed_dlerror(char* message,__PLUMED_WRAPPER_STD size_t capacity) {
   DWORD error;
   DWORD length;
   char digits[16];
   int ndigits;
   error=GetLastError();
   length=FormatMessageA(FORMAT_MESSAGE_FROM_SYSTEM|FORMAT_MESSAGE_IGNORE_INSERTS,__PLUMED_WRAPPER_CXX_NULLPTR,
-                        error,0,message,sizeof(message),__PLUMED_WRAPPER_CXX_NULLPTR);
+                        error,0,message,__PLUMED_WRAPPER_STATIC_CAST(DWORD, capacity),__PLUMED_WRAPPER_CXX_NULLPTR);
   while(length>0 && (message[length-1]=='\n' || message[length-1]=='\r' || message[length-1]==' ')) {
     message[--length]='\0';
   }
@@ -4421,7 +4420,9 @@ int plumed_dlclose(void*handle) {
 __PLUMED_WRAPPER_INTERNALS_END
 
 __PLUMED_WRAPPER_INTERNALS_BEGIN
-const char* plumed_dlerror(void) {
+const char* plumed_dlerror(char* message,__PLUMED_WRAPPER_STD size_t capacity) {
+  (void) message;
+  (void) capacity;
   return dlerror();
 }
 __PLUMED_WRAPPER_INTERNALS_END
@@ -4439,6 +4440,7 @@ It is first declared then defined to make sure it is a regular C static function
 __PLUMED_WRAPPER_INTERNALS_BEGIN
 void* plumed_attempt_dlopen(const char*path,int mode) {
   char* pathcopy;
+  char error_message[512];
   void* p;
   char* pc;
   __PLUMED_WRAPPER_STD size_t strlenpath;
@@ -4450,7 +4452,7 @@ void* plumed_attempt_dlopen(const char*path,int mode) {
   strlenpath=0;
   pos=0;
   found=0;
-  plumed_dlerror();
+  plumed_dlerror(error_message,sizeof(error_message));
   p=plumed_dlopen(path,mode);
   if(!p) {
     /*
@@ -4460,7 +4462,7 @@ void* plumed_attempt_dlopen(const char*path,int mode) {
       not visible. All the other cases (either PLUMED>=2.5 or symbols in the main executable visible)
       should work correctly without entering here.
     */
-    __PLUMED_FPRINTF(stderr,"+++ An error occurred. Message from dlopen(): %s +++\n",plumed_dlerror());
+    __PLUMED_FPRINTF(stderr,"+++ An error occurred. Message from dlopen(): %s +++\n",plumed_dlerror(error_message,sizeof(error_message)));
     strlenpath=__PLUMED_WRAPPER_STD strlen(path);
     pathcopy=__PLUMED_WRAPPER_STATIC_CAST(char*, plumed_malloc(strlenpath+1));
     if(!pathcopy) {
@@ -4484,10 +4486,10 @@ void* plumed_attempt_dlopen(const char*path,int mode) {
       __PLUMED_WRAPPER_STD memmove(pc, pc+6, __PLUMED_WRAPPER_STD strlen(pc)-5);
       __PLUMED_FPRINTF(stderr,"+++ This error is expected if you are trying to load a kernel <=2.4\n");
       __PLUMED_FPRINTF(stderr,"+++ Trying %s +++\n",pathcopy);
-      plumed_dlerror();
+      plumed_dlerror(error_message,sizeof(error_message));
       p=plumed_dlopen(pathcopy,mode);
       if(!p) {
-        __PLUMED_FPRINTF(stderr,"+++ An error occurred. Message from dlopen(): %s +++\n",plumed_dlerror());
+        __PLUMED_FPRINTF(stderr,"+++ An error occurred. Message from dlopen(): %s +++\n",plumed_dlerror(error_message,sizeof(error_message)));
       }
     }
     plumed_free(pathcopy);
