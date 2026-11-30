@@ -1623,8 +1623,9 @@ Before using NLIST in production:
 Auxiliary replica-exchange and no-force evaluations refresh the candidate list
 for their coordinates, including off NL_STRIDE. The first ordinary evaluation
 after a trial also rebuilds its list; repeated dependency preparation preserves
-that pending rebuild. Shared assignments are reused within one geometry
-evaluation, including between actions with different KAPPA values.
+that pending rebuild. Compatible actions can reuse the geometry and candidate
+list in the same evaluation. They reuse assignment weights and occupancies when
+KAPPA also matches.
 
 For a fixed box, the half-skin displacement check ensures that a pair cannot
 cross NL_CUTOFF before it was present in the buffered candidate list.  A
