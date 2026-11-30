@@ -23,9 +23,11 @@ device_check: device_check.cpp
 	$(CUDACXX) -std=c++17 -I$(PLUMED_INCLUDE_DIR) -D__PLUMED_WRAPPER_IMPLEMENTATION=1 -D__PLUMED_HAS_DLOPEN -D__PLUMED_WRAPPER_LINK_RUNTIME=1 $< -o $@ -ldl
 
 # The kernel is loaded at runtime (PLUMED_KERNEL), as the MD codes do: by default the
-# one of the plumed in the PATH (set by sourceme.sh in a build tree). The modules then
-# need the symbols of the kernel to be global.
-PLUMED_KERNEL ?= $(abspath $(shell plumed --no-mpi info --root)/../libplumedKernel.so)
+# one of the plumed in the PATH, installed (root/../libplumedKernel.so) or in a build
+# tree (root/src/lib/libplumedKernel.so). The modules then need the symbols of the
+# kernel to be global.
+PLUMED_ROOT = $(shell plumed --no-mpi info --root)
+PLUMED_KERNEL ?= $(abspath $(firstword $(wildcard $(PLUMED_ROOT)/../libplumedKernel.so $(PLUMED_ROOT)/src/lib/libplumedKernel.so)))
 check: device_check
 	PLUMED_KERNEL="$(PLUMED_KERNEL)" PLUMED_LOAD_NAMESPACE=GLOBAL ./device_check follow $(MODULES)
 	PLUMED_KERNEL="$(PLUMED_KERNEL)" PLUMED_LOAD_NAMESPACE=GLOBAL ./device_check md $(MODULES)
