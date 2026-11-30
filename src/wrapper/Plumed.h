@@ -3569,7 +3569,9 @@ private:
   void cmd_helper_with_shape(Key && key,T* val, __PLUMED_WRAPPER_STD size_t* shape,bool nocopy=false) {
     static_assert(!wrapper::has_size_and_data<T>::value,
                   "cmd cannot flatten nested dynamic containers");
-    SafePtr s(val,0,shape);
+    // Zero terminates shape metadata and cannot encode an empty extent.
+    // Never expose nonnull empty storage as a buffer with unknown capacity.
+    SafePtr s(shape[0] ? val : static_cast<T*>(nullptr),0,shape);
     if(nocopy) {
       s.safeptr.flags |= 0x10000000;
     }

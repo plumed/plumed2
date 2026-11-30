@@ -545,11 +545,18 @@ module plumed_f08_module
       type(cplumed_nothrow_handler) :: nothrow
       integer(kind=c_size_t) :: nelem
       integer(kind=c_size_t) :: pass_shape(max(size(valshape) + 1, 2))
+      type(c_ptr) :: safe_valptr
 
       if (size(valshape) == 0) then
         pass_shape(:) = [1, 0]
       else
         pass_shape(:) = [valshape(size(valshape):1:-1), 0]
+      endif
+      ! Zero terminates the shape ABI; an empty array must not look unbounded.
+      safe_valptr=valptr
+      if (any(valshape == 0)) then
+        safe_valptr=c_null_ptr
+        pass_shape=0
       endif
       nelem=0
       flags = flags_ptr
@@ -563,7 +570,7 @@ module plumed_f08_module
         nothrow%handler=c_null_funptr
       endif
       call plumed_cmd_safe_nothrow(p, key, &
-         plumed_f_safeptr_int(valptr, nelem, pass_shape, flags, c_null_ptr), nothrow)
+         plumed_f_safeptr_int(safe_valptr, nelem, pass_shape, flags, c_null_ptr), nothrow)
 
     end subroutine plumed_f_cmd_integer_0
     subroutine plumed_f_cmd_integer_1(p, key, valptr, valshape, const, nocopy, error)
@@ -579,11 +586,18 @@ module plumed_f08_module
       type(cplumed_nothrow_handler) :: nothrow
       integer(kind=c_size_t) :: nelem
       integer(kind=c_size_t) :: pass_shape(max(size(valshape) + 1, 2))
+      type(c_ptr) :: safe_valptr
 
       if (size(valshape) == 0) then
         pass_shape(:) = [1, 0]
       else
         pass_shape(:) = [valshape(size(valshape):1:-1), 0]
+      endif
+      ! Zero terminates the shape ABI; an empty array must not look unbounded.
+      safe_valptr=valptr
+      if (any(valshape == 0)) then
+        safe_valptr=c_null_ptr
+        pass_shape=0
       endif
       nelem=0
       flags = flags_ptr
@@ -597,7 +611,7 @@ module plumed_f08_module
         nothrow%handler=c_null_funptr
       endif
       call plumed_cmd_safe_nothrow(p, key, &
-         plumed_f_safeptr_short(valptr, nelem, pass_shape, flags, c_null_ptr), nothrow)
+         plumed_f_safeptr_short(safe_valptr, nelem, pass_shape, flags, c_null_ptr), nothrow)
 
     end subroutine plumed_f_cmd_integer_1
     subroutine plumed_f_cmd_integer_2(p, key, valptr, valshape, const, nocopy, error)
@@ -613,11 +627,18 @@ module plumed_f08_module
       type(cplumed_nothrow_handler) :: nothrow
       integer(kind=c_size_t) :: nelem
       integer(kind=c_size_t) :: pass_shape(max(size(valshape) + 1, 2))
+      type(c_ptr) :: safe_valptr
 
       if (size(valshape) == 0) then
         pass_shape(:) = [1, 0]
       else
         pass_shape(:) = [valshape(size(valshape):1:-1), 0]
+      endif
+      ! Zero terminates the shape ABI; an empty array must not look unbounded.
+      safe_valptr=valptr
+      if (any(valshape == 0)) then
+        safe_valptr=c_null_ptr
+        pass_shape=0
       endif
       nelem=0
       flags = flags_ptr
@@ -631,7 +652,7 @@ module plumed_f08_module
         nothrow%handler=c_null_funptr
       endif
       call plumed_cmd_safe_nothrow(p, key, &
-         plumed_f_safeptr_long(valptr, nelem, pass_shape, flags, c_null_ptr), nothrow)
+         plumed_f_safeptr_long(safe_valptr, nelem, pass_shape, flags, c_null_ptr), nothrow)
 
     end subroutine plumed_f_cmd_integer_2
     subroutine plumed_f_cmd_real_0(p, key, valptr, valshape, const, nocopy, error)
@@ -647,11 +668,18 @@ module plumed_f08_module
       type(cplumed_nothrow_handler) :: nothrow
       integer(kind=c_size_t) :: nelem
       integer(kind=c_size_t) :: pass_shape(max(size(valshape) + 1, 2))
+      type(c_ptr) :: safe_valptr
 
       if (size(valshape) == 0) then
         pass_shape(:) = [1, 0]
       else
         pass_shape(:) = [valshape(size(valshape):1:-1), 0]
+      endif
+      ! Zero terminates the shape ABI; an empty array must not look unbounded.
+      safe_valptr=valptr
+      if (any(valshape == 0)) then
+        safe_valptr=c_null_ptr
+        pass_shape=0
       endif
       nelem=0
       flags = flags_ptr
@@ -665,7 +693,7 @@ module plumed_f08_module
         nothrow%handler=c_null_funptr
       endif
       call plumed_cmd_safe_nothrow(p, key, &
-         plumed_f_safeptr_float(valptr, nelem, pass_shape, flags, c_null_ptr), nothrow)
+         plumed_f_safeptr_float(safe_valptr, nelem, pass_shape, flags, c_null_ptr), nothrow)
 
     end subroutine plumed_f_cmd_real_0
     subroutine plumed_f_cmd_real_1(p, key, valptr, valshape, const, nocopy, error)
@@ -681,11 +709,18 @@ module plumed_f08_module
       type(cplumed_nothrow_handler) :: nothrow
       integer(kind=c_size_t) :: nelem
       integer(kind=c_size_t) :: pass_shape(max(size(valshape) + 1, 2))
+      type(c_ptr) :: safe_valptr
 
       if (size(valshape) == 0) then
         pass_shape(:) = [1, 0]
       else
         pass_shape(:) = [valshape(size(valshape):1:-1), 0]
+      endif
+      ! Zero terminates the shape ABI; an empty array must not look unbounded.
+      safe_valptr=valptr
+      if (any(valshape == 0)) then
+        safe_valptr=c_null_ptr
+        pass_shape=0
       endif
       nelem=0
       flags = flags_ptr
@@ -699,7 +734,7 @@ module plumed_f08_module
         nothrow%handler=c_null_funptr
       endif
       call plumed_cmd_safe_nothrow(p, key, &
-         plumed_f_safeptr_double(valptr, nelem, pass_shape, flags, c_null_ptr), nothrow)
+         plumed_f_safeptr_double(safe_valptr, nelem, pass_shape, flags, c_null_ptr), nothrow)
 
     end subroutine plumed_f_cmd_real_1
 

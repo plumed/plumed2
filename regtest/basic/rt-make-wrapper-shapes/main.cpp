@@ -138,7 +138,7 @@ int main() {
   }
   std::array<double,0> zero;
   p.cmd("zero",zero);
-  if(captured.ptr!=zero.data() || !shape_is(0)) {
+  if(captured.ptr!=nullptr || !shape_is(0)) {
     return 4;
   }
   std::array<double,6> hooked_array= {{}};
@@ -184,8 +184,19 @@ int main() {
   }
   const std::vector<double> empty;
   p.cmd("empty",empty);
-  if(captured.ptr!=empty.data() || !shape_is(0)) {
+  if(captured.ptr!=nullptr || !shape_is(0)) {
     return 13;
+  }
+  std::vector<double> reserved;
+  reserved.reserve(8);
+  p.cmd("reserved-empty",reserved);
+  if(captured.ptr!=nullptr || !shape_is(0)) {
+    return 30;
+  }
+  std::vector<std::array<double,0> > inner_empty_rows(2);
+  p.cmd("empty-inner",inner_empty_rows);
+  if(captured.ptr!=nullptr || !shape_is(0)) {
+    return 31;
   }
   WrapperMutableBuffer mutable_buffer= {{}};
   p.cmd("mutable-data-lvalue",mutable_buffer);

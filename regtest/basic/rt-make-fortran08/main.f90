@@ -12,4 +12,5 @@ PROGRAM main
   call p%cmd("init")
   call p%finalize()
   call TESTFULL()
+  call TESTEMPTY()
 END PROGRAM main
