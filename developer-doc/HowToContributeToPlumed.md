@@ -133,9 +133,11 @@ way must stay header-only. Tests that need a GPU add `plumed_needs_device=cuda` 
 (see \ref regtests).
 
 A module whose C++ code embeds a Python interpreter (with pybind11, as src/pycv) adds
-`toolchain: python` and `placement: extension`: it is never compiled into the kernel, and it is
-built against an installed base once for each Python version, with the Python chosen at configure
-(`./configure --with-extension-base=... --enable-extension-modules=pycv PYTHON_BIN=python3.12`).
+`toolchain: python`. It is built for the Python chosen at configure, either against an installed
+base (`./configure --with-extension-base=... --enable-extension-modules=pycv PYTHON_BIN=python3.12`)
+or into the kernel when enabled by name (`./configure --enable-modules=+pycv PYTHON_BIN=python3.12`).
+The kernel then links libpython and works with that Python version only. `--enable-modules=all`
+does not select these modules. Add `placement: extension` only to disallow the kernel build.
 
 The Makefile contains the executable build rules, usually just:
 

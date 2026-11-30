@@ -15,7 +15,7 @@ for test in "$dir"/rt-*/; do
   if ! test -f "$report"; then
     echo "+ ERROR in $test: the test did not run"
     fail=1
-  elif grep -q -e FAILURE -e NOT_APPLICABLE -e "SKIP_ON_CI found!" "$report"; then
+  elif grep -q -e FAILURE -e NOT_APPLICABLE -e DEFERRED -e "SKIP_ON_CI found!" "$report"; then
     echo "+ ERROR in $report: failed or skipped"
     cat "$report"
     fail=1
