@@ -58,6 +58,85 @@ class TestIntegerArrays(unittest.TestCase):
             self.assertEqual(shape[0], 2)
 
 
+@unittest.skipUnless(HAS_NUMPY, "requires numpy")
+class TestBufferSafety(unittest.TestCase):
+    def test_noncontiguous_arrays(self):
+        for dtype in (np.double, np.intc, np.int_):
+            base = np.zeros((4, 3), dtype=dtype)
+            for values in (np.asfortranarray(base), base.T, base[::2], base[:, ::2]):
+                with (
+                    self.subTest(dtype=dtype, strides=values.strides),
+                    plumed.Plumed() as p,
+                ):
+                    with self.assertRaisesRegex(ValueError, "C-contiguous"):
+                        p.cmd("getApiVersion", values)
+                    # Retained pointers must be rejected before reaching the kernel too.
+                    with self.assertRaisesRegex(ValueError, "C-contiguous"):
+                        p.cmd("setPositions", values)
+
+    def test_unaligned_arrays(self):
+        for dtype in (np.double, np.intc, np.int_):
+            values = np.ndarray((2,), dtype=dtype, buffer=bytearray(32), offset=1)
+            self.assertFalse(values.flags.aligned)
+            with (
+                self.subTest(dtype=dtype),
+                plumed.Plumed() as p,
+                self.assertRaisesRegex(ValueError, "aligned"),
+            ):
+                p.cmd("getApiVersion", values)
+
+    def test_empty_arrays(self):
+        values = [array.array(code) for code in ("d", "i", "l")]
+        for dtype in (np.double, np.intc, np.int_):
+            values.extend(
+                np.empty(shape, dtype=dtype) for shape in ((0,), (0, 3), (3, 0))
+            )
+        with plumed.Plumed() as p:
+            for value in values:
+                with (
+                    self.subTest(type=type(value), shape=getattr(value, "shape", None)),
+                    self.assertRaisesRegex(ValueError, "empty"),
+                ):
+                    p.cmd("getApiVersion", value)
+
+    def test_readonly_arrays(self):
+        with plumed.Plumed() as p:
+            natoms = np.array([2], dtype=np.intc)
+            natoms.flags.writeable = False
+            p.cmd("setNatoms", natoms)
+            output = np.zeros(1, dtype=np.intc)
+            output.flags.writeable = False
+            with self.assertRaises(TypeError):
+                p.cmd("getApiVersion", output)
+            self.assertEqual(output[0], 0)
+
+    def test_contiguous_output(self):
+        with plumed.Plumed() as p:
+            output = np.zeros((1, 1), dtype=np.intc)
+            # getApiVersion expects one element; use the linear view for that command.
+            p.cmd("getApiVersion", output.reshape(-1))
+            self.assertGreater(output[0, 0], 0)
+
+    def test_retained_output(self):
+        with distance_kernel() as p:
+            output = np.zeros(2, dtype=np.double)
+            p.cmd("getDataRank d", np.zeros(1, dtype=np.int_))
+            p.cmd("setMemoryForData d", output)
+            positions = np.array(
+                [[0.0, 0.0, 0.0], [2.0, 0.0, 0.0], [0.0, 0.0, 0.0], [3.0, 0.0, 0.0]]
+            )
+            forces = np.zeros_like(positions)
+            virial = np.zeros((3, 3))
+            p.cmd("setStep", 0)
+            p.cmd("setPositions", positions)
+            masses = np.ones(4)
+            p.cmd("setMasses", masses)
+            p.cmd("setForces", forces)
+            p.cmd("setVirial", virial)
+            p.cmd("calc")
+            self.assertTrue(np.all(output > 0))
+
+
 class TestExceptions(unittest.TestCase):
     def test_filesystem_error_paths(self):
         # the kernel passes the paths as native strings without a terminator

@@ -205,6 +205,7 @@ cdef class Plumed:
          safe.nelem=nelem
          safe.shape=shape
          safe.flags=flags
+         safe.opt=NULL
          cplumed.plumed_error_init(&error)
          nothrow.ptr=&error
          nothrow.handler=cplumed.plumed_error_set
@@ -217,32 +218,35 @@ cdef class Plumed:
            finally:
              cplumed.plumed_error_finalize(error)
      cdef cmd_ndarray_double(self, ckey, val):
-         cdef double [:] abuffer = val.ravel()
+         cdef const double [::1] abuffer = val.reshape(-1)
          cdef size_t ashape[5]
          shape=val.shape
-         assert len(shape)<5
+         if len(shape)>=5:
+            raise ValueError("ndarrays must have at most four dimensions")
          for i in range(len(shape)):
             ashape[i]=shape[i]
          ashape[len(shape)]=0
-         self.cmd_low_level(ckey,&abuffer[0], 0, & ashape[0], sizeof(abuffer[0]) + type_real +  type_pointer + type_not_mpi_comm)
+         self.cmd_low_level(ckey,&abuffer[0], val.size, & ashape[0], sizeof(abuffer[0]) + type_real + (type_pointer if val.flags.writeable else type_const_pointer) + type_not_mpi_comm)
      cdef cmd_ndarray_int(self, ckey, val):
-         cdef int [:] abuffer = val.ravel()
+         cdef const int [::1] abuffer = val.reshape(-1)
          cdef size_t ashape[5]
          shape=val.shape
-         assert len(shape)<5
+         if len(shape)>=5:
+            raise ValueError("ndarrays must have at most four dimensions")
          for i in range(len(shape)):
             ashape[i]=shape[i]
          ashape[len(shape)]=0
-         self.cmd_low_level(ckey,&abuffer[0], 0, & ashape[0], sizeof(abuffer[0]) + type_integral +  type_pointer + type_not_mpi_comm)
+         self.cmd_low_level(ckey,&abuffer[0], val.size, & ashape[0], sizeof(abuffer[0]) + type_integral + (type_pointer if val.flags.writeable else type_const_pointer) + type_not_mpi_comm)
      cdef cmd_ndarray_longlong(self, ckey, val):
-         cdef long long [:] abuffer = val.ravel()
+         cdef const long long [::1] abuffer = val.reshape(-1)
          cdef size_t ashape[5]
          shape=val.shape
-         assert len(shape)<5
+         if len(shape)>=5:
+            raise ValueError("ndarrays must have at most four dimensions")
          for i in range(len(shape)):
             ashape[i]=shape[i]
          ashape[len(shape)]=0
-         self.cmd_low_level(ckey,&abuffer[0], 0, & ashape[0], sizeof(abuffer[0]) + type_integral +  type_pointer + type_not_mpi_comm)
+         self.cmd_low_level(ckey,&abuffer[0], val.size, & ashape[0], sizeof(abuffer[0]) + type_integral + (type_pointer if val.flags.writeable else type_const_pointer) + type_not_mpi_comm)
      cdef cmd_array_double(self, ckey, val):
          cdef double [:] abuffer = val
          self.cmd_low_level(ckey,&abuffer[0], len(abuffer), NULL, sizeof(abuffer[0]) + type_real +  type_pointer + type_not_mpi_comm)
@@ -275,6 +279,13 @@ cdef class Plumed:
             self.cmd_float(ckey, val)
             return
          if HAS_NUMPY and isinstance(val, np.ndarray) :
+            # No copies: commands can write through or retain this pointer.
+            if not val.flags.c_contiguous:
+               raise ValueError("ndarrays must be C-contiguous")
+            if not val.flags.aligned:
+               raise ValueError("ndarrays must be aligned")
+            if val.size == 0:
+               raise ValueError("empty arrays are not supported by cmd")
             # See https://numpy.org/doc/stable/user/basics.types.html
             if( val.dtype==np.double):
                self.cmd_ndarray_double(ckey, val)
@@ -288,6 +299,8 @@ cdef class Plumed:
                raise ValueError("ndarrays should be type np.double, np.intc, or np.int_")
             return
          if isinstance(val, array.array) :
+            if len(val) == 0:
+               raise ValueError("empty arrays are not supported by cmd")
             if( (val.typecode=="d" or val.typecode=="f") and val.itemsize==8):
                self.cmd_array_double(ckey, val)
             elif( (val.typecode=="i" or val.typecode=="I") ) :

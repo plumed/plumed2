@@ -2801,17 +2801,23 @@ static int __Pyx_ValidateAndInit_memviewslice(
                 PyObject *original_obj);
 
 /* ObjectToMemviewSlice.proto */
+static CYTHON_INLINE __Pyx_memviewslice __Pyx_PyObject_to_MemoryviewSlice_dc_double__const__(PyObject *, int writable_flag);
+
+/* ObjectToMemviewSlice.proto */
+static CYTHON_INLINE __Pyx_memviewslice __Pyx_PyObject_to_MemoryviewSlice_dc_int__const__(PyObject *, int writable_flag);
+
+/* ObjectToMemviewSlice.proto */
+static CYTHON_INLINE __Pyx_memviewslice __Pyx_PyObject_to_MemoryviewSlice_dc_PY_LONG_LONG__const__(PyObject *, int writable_flag);
+
+/* ObjectToMemviewSlice.proto */
 static CYTHON_INLINE __Pyx_memviewslice __Pyx_PyObject_to_MemoryviewSlice_ds_double(PyObject *, int writable_flag);
-
-/* ObjectToMemviewSlice.proto */
-static CYTHON_INLINE __Pyx_memviewslice __Pyx_PyObject_to_MemoryviewSlice_ds_int(PyObject *, int writable_flag);
-
-/* ObjectToMemviewSlice.proto */
-static CYTHON_INLINE __Pyx_memviewslice __Pyx_PyObject_to_MemoryviewSlice_ds_PY_LONG_LONG(PyObject *, int writable_flag);
 
 /* MemviewDtypeToObject.proto */
 static CYTHON_INLINE PyObject *__pyx_memview_get_double(const char *itemp);
 static CYTHON_INLINE int __pyx_memview_set_double(char *itemp, PyObject *obj);
+
+/* ObjectToMemviewSlice.proto */
+static CYTHON_INLINE __Pyx_memviewslice __Pyx_PyObject_to_MemoryviewSlice_ds_int(PyObject *, int writable_flag);
 
 /* MemviewDtypeToObject.proto */
 static CYTHON_INLINE PyObject *__pyx_memview_get_int(const char *itemp);
@@ -3017,9 +3023,11 @@ static void __pyx_memoryview_slice_assign_scalar(__Pyx_memviewslice *, int, size
 static void __pyx_memoryview__slice_assign_scalar(char *, Py_ssize_t *, Py_ssize_t *, int, size_t, void *); /*proto*/
 static PyObject *__pyx_unpickle_Enum__set_state(struct __pyx_MemviewEnum_obj *, PyObject *); /*proto*/
 /* #### Code section: typeinfo ### */
+static const __Pyx_TypeInfo __Pyx_TypeInfo_double__const__ = { "const double", NULL, sizeof(double const ), { 0 }, 0, 'R', 0, 0 };
+static const __Pyx_TypeInfo __Pyx_TypeInfo_int__const__ = { "const int", NULL, sizeof(int const ), { 0 }, 0, __PYX_IS_UNSIGNED(int const ) ? 'U' : 'I', __PYX_IS_UNSIGNED(int const ), 0 };
+static const __Pyx_TypeInfo __Pyx_TypeInfo_PY_LONG_LONG__const__ = { "const long long", NULL, sizeof(PY_LONG_LONG const ), { 0 }, 0, __PYX_IS_UNSIGNED(PY_LONG_LONG const ) ? 'U' : 'I', __PYX_IS_UNSIGNED(PY_LONG_LONG const ), 0 };
 static const __Pyx_TypeInfo __Pyx_TypeInfo_double = { "double", NULL, sizeof(double), { 0 }, 0, 'R', 0, 0 };
 static const __Pyx_TypeInfo __Pyx_TypeInfo_int = { "int", NULL, sizeof(int), { 0 }, 0, __PYX_IS_UNSIGNED(int) ? 'U' : 'I', __PYX_IS_UNSIGNED(int), 0 };
-static const __Pyx_TypeInfo __Pyx_TypeInfo_PY_LONG_LONG = { "long long", NULL, sizeof(PY_LONG_LONG), { 0 }, 0, __PYX_IS_UNSIGNED(PY_LONG_LONG) ? 'U' : 'I', __PYX_IS_UNSIGNED(PY_LONG_LONG), 0 };
 static const __Pyx_TypeInfo __Pyx_TypeInfo_long = { "long", NULL, sizeof(long), { 0 }, 0, __PYX_IS_UNSIGNED(long) ? 'U' : 'I', __PYX_IS_UNSIGNED(long), 0 };
 /* #### Code section: before_global_var ### */
 #define __Pyx_MODULE_NAME "plumed._plumed"
@@ -3128,7 +3136,7 @@ typedef struct {
   PyObject *__pyx_slice[1];
   PyObject *__pyx_tuple[5];
   PyObject *__pyx_codeobj_tab[6];
-  PyObject *__pyx_string_tab[206];
+  PyObject *__pyx_string_tab[213];
   PyObject *__pyx_number_tab[7];
 /* #### Code section: module_state_contents ### */
 /* CommonTypesMetaclass.module_state_decls */
@@ -3207,175 +3215,182 @@ static __pyx_mstatetype * const __pyx_mstate_global = &__pyx_mstate_global_stati
 #define __pyx_kp_u_contiguous_and_direct __pyx_string_tab[34]
 #define __pyx_kp_u_contiguous_and_indirect __pyx_string_tab[35]
 #define __pyx_kp_u_disable __pyx_string_tab[36]
-#define __pyx_kp_u_enable __pyx_string_tab[37]
-#define __pyx_kp_u_exceptions __pyx_string_tab[38]
-#define __pyx_kp_u_gc __pyx_string_tab[39]
-#define __pyx_kp_u_got __pyx_string_tab[40]
-#define __pyx_kp_u_got_differing_extents_in_dimensi __pyx_string_tab[41]
-#define __pyx_kp_u_isenabled __pyx_string_tab[42]
-#define __pyx_kp_u_itemsize_0_for_cython_array __pyx_string_tab[43]
-#define __pyx_kp_u_kernel_must_be_a_path_string_or __pyx_string_tab[44]
-#define __pyx_kp_u_ndarrays_should_be_type_np_doubl __pyx_string_tab[45]
-#define __pyx_kp_u_no_default___reduce___due_to_non __pyx_string_tab[46]
-#define __pyx_kp_u_object __pyx_string_tab[47]
-#define __pyx_kp_u_plumed_pyx __pyx_string_tab[48]
-#define __pyx_kp_u_runtime __pyx_string_tab[49]
-#define __pyx_kp_u_strided_and_direct __pyx_string_tab[50]
-#define __pyx_kp_u_strided_and_direct_or_indirect __pyx_string_tab[51]
-#define __pyx_kp_u_strided_and_indirect __pyx_string_tab[52]
-#define __pyx_kp_u_stringsource __pyx_string_tab[53]
-#define __pyx_kp_u_unable_to_allocate_array_data __pyx_string_tab[54]
-#define __pyx_kp_u_unable_to_allocate_shape_and_str __pyx_string_tab[55]
-#define __pyx_kp_u_utf_16_le __pyx_string_tab[56]
-#define __pyx_kp_u_utf_8 __pyx_string_tab[57]
-#define __pyx_n_u_ASCII __pyx_string_tab[58]
-#define __pyx_n_u_Comm __pyx_string_tab[59]
-#define __pyx_n_u_Ellipsis __pyx_string_tab[60]
-#define __pyx_n_u_HAS_NUMPY __pyx_string_tab[61]
-#define __pyx_n_u_I __pyx_string_tab[62]
-#define __pyx_n_u_L __pyx_string_tab[63]
-#define __pyx_n_u_LeptonError __pyx_string_tab[64]
-#define __pyx_n_u_MPI __pyx_string_tab[65]
-#define __pyx_n_u_PLUMED_KERNEL __pyx_string_tab[66]
-#define __pyx_n_u_Plumed __pyx_string_tab[67]
-#define __pyx_n_u_PlumedError __pyx_string_tab[68]
-#define __pyx_n_u_Plumed___enter __pyx_string_tab[69]
-#define __pyx_n_u_Plumed___exit __pyx_string_tab[70]
-#define __pyx_n_u_Plumed___reduce_cython __pyx_string_tab[71]
-#define __pyx_n_u_Plumed___setstate_cython __pyx_string_tab[72]
-#define __pyx_n_u_Plumed_cmd __pyx_string_tab[73]
-#define __pyx_n_u_Plumed_finalize __pyx_string_tab[74]
-#define __pyx_n_u_Pyx_PyDict_NextRef __pyx_string_tab[75]
-#define __pyx_n_u_Sequence __pyx_string_tab[76]
-#define __pyx_n_u_View_MemoryView __pyx_string_tab[77]
-#define __pyx_n_u_abc __pyx_string_tab[78]
-#define __pyx_n_u_addressof __pyx_string_tab[79]
-#define __pyx_n_u_allocate_buffer __pyx_string_tab[80]
-#define __pyx_n_u_array __pyx_string_tab[81]
-#define __pyx_n_u_asyncio_coroutines __pyx_string_tab[82]
-#define __pyx_n_u_base __pyx_string_tab[83]
-#define __pyx_n_u_bundled_kernel_path __pyx_string_tab[84]
-#define __pyx_n_u_c __pyx_string_tab[85]
-#define __pyx_n_u_ckey __pyx_string_tab[86]
-#define __pyx_n_u_class __pyx_string_tab[87]
-#define __pyx_n_u_class_getitem __pyx_string_tab[88]
-#define __pyx_n_u_cline_in_traceback __pyx_string_tab[89]
-#define __pyx_n_u_cmd __pyx_string_tab[90]
-#define __pyx_n_u_count __pyx_string_tab[91]
-#define __pyx_n_u_cval __pyx_string_tab[92]
-#define __pyx_n_u_d __pyx_string_tab[93]
-#define __pyx_n_u_decode __pyx_string_tab[94]
-#define __pyx_n_u_dict __pyx_string_tab[95]
-#define __pyx_n_u_double __pyx_string_tab[96]
-#define __pyx_n_u_dtype __pyx_string_tab[97]
-#define __pyx_n_u_dtype_is_object __pyx_string_tab[98]
-#define __pyx_n_u_encode __pyx_string_tab[99]
-#define __pyx_n_u_enter __pyx_string_tab[100]
-#define __pyx_n_u_enumerate __pyx_string_tab[101]
-#define __pyx_n_u_environ __pyx_string_tab[102]
-#define __pyx_n_u_error __pyx_string_tab[103]
-#define __pyx_n_u_errors __pyx_string_tab[104]
-#define __pyx_n_u_exceptions_2 __pyx_string_tab[105]
-#define __pyx_n_u_exit __pyx_string_tab[106]
-#define __pyx_n_u_f __pyx_string_tab[107]
-#define __pyx_n_u_finalize __pyx_string_tab[108]
-#define __pyx_n_u_flags __pyx_string_tab[109]
-#define __pyx_n_u_format __pyx_string_tab[110]
-#define __pyx_n_u_fortran __pyx_string_tab[111]
-#define __pyx_n_u_fsdecode __pyx_string_tab[112]
-#define __pyx_n_u_fspath __pyx_string_tab[113]
-#define __pyx_n_u_func __pyx_string_tab[114]
-#define __pyx_n_u_get __pyx_string_tab[115]
-#define __pyx_n_u_getApiVersion __pyx_string_tab[116]
-#define __pyx_n_u_getstate __pyx_string_tab[117]
-#define __pyx_n_u_gzip __pyx_string_tab[118]
-#define __pyx_n_u_i __pyx_string_tab[119]
-#define __pyx_n_u_id __pyx_string_tab[120]
-#define __pyx_n_u_import __pyx_string_tab[121]
-#define __pyx_n_u_import_module __pyx_string_tab[122]
-#define __pyx_n_u_import_module_2 __pyx_string_tab[123]
-#define __pyx_n_u_importlib __pyx_string_tab[124]
-#define __pyx_n_u_index __pyx_string_tab[125]
-#define __pyx_n_u_int __pyx_string_tab[126]
-#define __pyx_n_u_intc __pyx_string_tab[127]
-#define __pyx_n_u_is_coroutine __pyx_string_tab[128]
-#define __pyx_n_u_items __pyx_string_tab[129]
-#define __pyx_n_u_itemsize __pyx_string_tab[130]
-#define __pyx_n_u_kernel __pyx_string_tab[131]
-#define __pyx_n_u_key __pyx_string_tab[132]
-#define __pyx_n_u_l __pyx_string_tab[133]
-#define __pyx_n_u_main __pyx_string_tab[134]
-#define __pyx_n_u_math __pyx_string_tab[135]
-#define __pyx_n_u_memview __pyx_string_tab[136]
-#define __pyx_n_u_mode __pyx_string_tab[137]
-#define __pyx_n_u_module __pyx_string_tab[138]
-#define __pyx_n_u_modules __pyx_string_tab[139]
-#define __pyx_n_u_mpi4py __pyx_string_tab[140]
-#define __pyx_n_u_mpi4py_MPI __pyx_string_tab[141]
-#define __pyx_n_u_name __pyx_string_tab[142]
-#define __pyx_n_u_name_2 __pyx_string_tab[143]
-#define __pyx_n_u_ndarray __pyx_string_tab[144]
-#define __pyx_n_u_ndim __pyx_string_tab[145]
-#define __pyx_n_u_new __pyx_string_tab[146]
-#define __pyx_n_u_np __pyx_string_tab[147]
-#define __pyx_n_u_numpy __pyx_string_tab[148]
-#define __pyx_n_u_obj __pyx_string_tab[149]
-#define __pyx_n_u_os __pyx_string_tab[150]
-#define __pyx_n_u_pack __pyx_string_tab[151]
-#define __pyx_n_u_package __pyx_string_tab[152]
-#define __pyx_n_u_platform __pyx_string_tab[153]
-#define __pyx_n_u_plumed__plumed __pyx_string_tab[154]
-#define __pyx_n_u_pop __pyx_string_tab[155]
-#define __pyx_n_u_py_bytes __pyx_string_tab[156]
-#define __pyx_n_u_py_val __pyx_string_tab[157]
-#define __pyx_n_u_pyx_checksum __pyx_string_tab[158]
-#define __pyx_n_u_pyx_state __pyx_string_tab[159]
-#define __pyx_n_u_pyx_type __pyx_string_tab[160]
-#define __pyx_n_u_pyx_unpickle_Enum __pyx_string_tab[161]
-#define __pyx_n_u_pyx_vtable __pyx_string_tab[162]
-#define __pyx_n_u_qualname __pyx_string_tab[163]
-#define __pyx_n_u_ravel __pyx_string_tab[164]
-#define __pyx_n_u_re __pyx_string_tab[165]
-#define __pyx_n_u_reduce __pyx_string_tab[166]
-#define __pyx_n_u_reduce_cython __pyx_string_tab[167]
-#define __pyx_n_u_reduce_ex __pyx_string_tab[168]
-#define __pyx_n_u_register __pyx_string_tab[169]
-#define __pyx_n_u_replace __pyx_string_tab[170]
-#define __pyx_n_u_self __pyx_string_tab[171]
-#define __pyx_n_u_setNestedExceptions __pyx_string_tab[172]
-#define __pyx_n_u_setRealPrecision __pyx_string_tab[173]
-#define __pyx_n_u_set_name __pyx_string_tab[174]
-#define __pyx_n_u_setdefault __pyx_string_tab[175]
-#define __pyx_n_u_setstate __pyx_string_tab[176]
-#define __pyx_n_u_setstate_cython __pyx_string_tab[177]
-#define __pyx_n_u_shape __pyx_string_tab[178]
-#define __pyx_n_u_size __pyx_string_tab[179]
-#define __pyx_n_u_start __pyx_string_tab[180]
-#define __pyx_n_u_step __pyx_string_tab[181]
-#define __pyx_n_u_stop __pyx_string_tab[182]
-#define __pyx_n_u_struct __pyx_string_tab[183]
-#define __pyx_n_u_sys __pyx_string_tab[184]
-#define __pyx_n_u_test __pyx_string_tab[185]
-#define __pyx_n_u_traceback __pyx_string_tab[186]
-#define __pyx_n_u_type __pyx_string_tab[187]
-#define __pyx_n_u_typecode __pyx_string_tab[188]
-#define __pyx_n_u_types __pyx_string_tab[189]
-#define __pyx_n_u_unpack __pyx_string_tab[190]
-#define __pyx_n_u_update __pyx_string_tab[191]
-#define __pyx_n_u_val __pyx_string_tab[192]
-#define __pyx_n_u_value __pyx_string_tab[193]
-#define __pyx_n_u_values __pyx_string_tab[194]
-#define __pyx_n_u_version_info __pyx_string_tab[195]
-#define __pyx_n_u_warnings __pyx_string_tab[196]
-#define __pyx_n_u_win32 __pyx_string_tab[197]
-#define __pyx_n_u_x __pyx_string_tab[198]
-#define __pyx_kp_b__6 __pyx_string_tab[199]
-#define __pyx_kp_b_iso88591_Q __pyx_string_tab[200]
-#define __pyx_kp_b_iso88591_Q_2 __pyx_string_tab[201]
-#define __pyx_kp_b_iso88591_Q_IQ __pyx_string_tab[202]
-#define __pyx_kp_b_iso88591_Q_Q_4A __pyx_string_tab[203]
-#define __pyx_kp_b_iso88591_Q_s_Ba_1_D_1_auE_5_JauA_q_JauA __pyx_string_tab[204]
-#define __pyx_n_b_O __pyx_string_tab[205]
+#define __pyx_kp_u_empty_arrays_are_not_supported_b __pyx_string_tab[37]
+#define __pyx_kp_u_enable __pyx_string_tab[38]
+#define __pyx_kp_u_exceptions __pyx_string_tab[39]
+#define __pyx_kp_u_gc __pyx_string_tab[40]
+#define __pyx_kp_u_got __pyx_string_tab[41]
+#define __pyx_kp_u_got_differing_extents_in_dimensi __pyx_string_tab[42]
+#define __pyx_kp_u_isenabled __pyx_string_tab[43]
+#define __pyx_kp_u_itemsize_0_for_cython_array __pyx_string_tab[44]
+#define __pyx_kp_u_kernel_must_be_a_path_string_or __pyx_string_tab[45]
+#define __pyx_kp_u_ndarrays_must_be_C_contiguous __pyx_string_tab[46]
+#define __pyx_kp_u_ndarrays_must_be_aligned __pyx_string_tab[47]
+#define __pyx_kp_u_ndarrays_must_have_at_most_four __pyx_string_tab[48]
+#define __pyx_kp_u_ndarrays_should_be_type_np_doubl __pyx_string_tab[49]
+#define __pyx_kp_u_no_default___reduce___due_to_non __pyx_string_tab[50]
+#define __pyx_kp_u_object __pyx_string_tab[51]
+#define __pyx_kp_u_plumed_pyx __pyx_string_tab[52]
+#define __pyx_kp_u_runtime __pyx_string_tab[53]
+#define __pyx_kp_u_strided_and_direct __pyx_string_tab[54]
+#define __pyx_kp_u_strided_and_direct_or_indirect __pyx_string_tab[55]
+#define __pyx_kp_u_strided_and_indirect __pyx_string_tab[56]
+#define __pyx_kp_u_stringsource __pyx_string_tab[57]
+#define __pyx_kp_u_unable_to_allocate_array_data __pyx_string_tab[58]
+#define __pyx_kp_u_unable_to_allocate_shape_and_str __pyx_string_tab[59]
+#define __pyx_kp_u_utf_16_le __pyx_string_tab[60]
+#define __pyx_kp_u_utf_8 __pyx_string_tab[61]
+#define __pyx_n_u_ASCII __pyx_string_tab[62]
+#define __pyx_n_u_Comm __pyx_string_tab[63]
+#define __pyx_n_u_Ellipsis __pyx_string_tab[64]
+#define __pyx_n_u_HAS_NUMPY __pyx_string_tab[65]
+#define __pyx_n_u_I __pyx_string_tab[66]
+#define __pyx_n_u_L __pyx_string_tab[67]
+#define __pyx_n_u_LeptonError __pyx_string_tab[68]
+#define __pyx_n_u_MPI __pyx_string_tab[69]
+#define __pyx_n_u_PLUMED_KERNEL __pyx_string_tab[70]
+#define __pyx_n_u_Plumed __pyx_string_tab[71]
+#define __pyx_n_u_PlumedError __pyx_string_tab[72]
+#define __pyx_n_u_Plumed___enter __pyx_string_tab[73]
+#define __pyx_n_u_Plumed___exit __pyx_string_tab[74]
+#define __pyx_n_u_Plumed___reduce_cython __pyx_string_tab[75]
+#define __pyx_n_u_Plumed___setstate_cython __pyx_string_tab[76]
+#define __pyx_n_u_Plumed_cmd __pyx_string_tab[77]
+#define __pyx_n_u_Plumed_finalize __pyx_string_tab[78]
+#define __pyx_n_u_Pyx_PyDict_NextRef __pyx_string_tab[79]
+#define __pyx_n_u_Sequence __pyx_string_tab[80]
+#define __pyx_n_u_View_MemoryView __pyx_string_tab[81]
+#define __pyx_n_u_abc __pyx_string_tab[82]
+#define __pyx_n_u_addressof __pyx_string_tab[83]
+#define __pyx_n_u_aligned __pyx_string_tab[84]
+#define __pyx_n_u_allocate_buffer __pyx_string_tab[85]
+#define __pyx_n_u_array __pyx_string_tab[86]
+#define __pyx_n_u_asyncio_coroutines __pyx_string_tab[87]
+#define __pyx_n_u_base __pyx_string_tab[88]
+#define __pyx_n_u_bundled_kernel_path __pyx_string_tab[89]
+#define __pyx_n_u_c __pyx_string_tab[90]
+#define __pyx_n_u_c_contiguous __pyx_string_tab[91]
+#define __pyx_n_u_ckey __pyx_string_tab[92]
+#define __pyx_n_u_class __pyx_string_tab[93]
+#define __pyx_n_u_class_getitem __pyx_string_tab[94]
+#define __pyx_n_u_cline_in_traceback __pyx_string_tab[95]
+#define __pyx_n_u_cmd __pyx_string_tab[96]
+#define __pyx_n_u_count __pyx_string_tab[97]
+#define __pyx_n_u_cval __pyx_string_tab[98]
+#define __pyx_n_u_d __pyx_string_tab[99]
+#define __pyx_n_u_decode __pyx_string_tab[100]
+#define __pyx_n_u_dict __pyx_string_tab[101]
+#define __pyx_n_u_double __pyx_string_tab[102]
+#define __pyx_n_u_dtype __pyx_string_tab[103]
+#define __pyx_n_u_dtype_is_object __pyx_string_tab[104]
+#define __pyx_n_u_encode __pyx_string_tab[105]
+#define __pyx_n_u_enter __pyx_string_tab[106]
+#define __pyx_n_u_enumerate __pyx_string_tab[107]
+#define __pyx_n_u_environ __pyx_string_tab[108]
+#define __pyx_n_u_error __pyx_string_tab[109]
+#define __pyx_n_u_errors __pyx_string_tab[110]
+#define __pyx_n_u_exceptions_2 __pyx_string_tab[111]
+#define __pyx_n_u_exit __pyx_string_tab[112]
+#define __pyx_n_u_f __pyx_string_tab[113]
+#define __pyx_n_u_finalize __pyx_string_tab[114]
+#define __pyx_n_u_flags __pyx_string_tab[115]
+#define __pyx_n_u_format __pyx_string_tab[116]
+#define __pyx_n_u_fortran __pyx_string_tab[117]
+#define __pyx_n_u_fsdecode __pyx_string_tab[118]
+#define __pyx_n_u_fspath __pyx_string_tab[119]
+#define __pyx_n_u_func __pyx_string_tab[120]
+#define __pyx_n_u_get __pyx_string_tab[121]
+#define __pyx_n_u_getApiVersion __pyx_string_tab[122]
+#define __pyx_n_u_getstate __pyx_string_tab[123]
+#define __pyx_n_u_gzip __pyx_string_tab[124]
+#define __pyx_n_u_i __pyx_string_tab[125]
+#define __pyx_n_u_id __pyx_string_tab[126]
+#define __pyx_n_u_import __pyx_string_tab[127]
+#define __pyx_n_u_import_module __pyx_string_tab[128]
+#define __pyx_n_u_import_module_2 __pyx_string_tab[129]
+#define __pyx_n_u_importlib __pyx_string_tab[130]
+#define __pyx_n_u_index __pyx_string_tab[131]
+#define __pyx_n_u_int __pyx_string_tab[132]
+#define __pyx_n_u_intc __pyx_string_tab[133]
+#define __pyx_n_u_is_coroutine __pyx_string_tab[134]
+#define __pyx_n_u_items __pyx_string_tab[135]
+#define __pyx_n_u_itemsize __pyx_string_tab[136]
+#define __pyx_n_u_kernel __pyx_string_tab[137]
+#define __pyx_n_u_key __pyx_string_tab[138]
+#define __pyx_n_u_l __pyx_string_tab[139]
+#define __pyx_n_u_main __pyx_string_tab[140]
+#define __pyx_n_u_math __pyx_string_tab[141]
+#define __pyx_n_u_memview __pyx_string_tab[142]
+#define __pyx_n_u_mode __pyx_string_tab[143]
+#define __pyx_n_u_module __pyx_string_tab[144]
+#define __pyx_n_u_modules __pyx_string_tab[145]
+#define __pyx_n_u_mpi4py __pyx_string_tab[146]
+#define __pyx_n_u_mpi4py_MPI __pyx_string_tab[147]
+#define __pyx_n_u_name __pyx_string_tab[148]
+#define __pyx_n_u_name_2 __pyx_string_tab[149]
+#define __pyx_n_u_ndarray __pyx_string_tab[150]
+#define __pyx_n_u_ndim __pyx_string_tab[151]
+#define __pyx_n_u_new __pyx_string_tab[152]
+#define __pyx_n_u_np __pyx_string_tab[153]
+#define __pyx_n_u_numpy __pyx_string_tab[154]
+#define __pyx_n_u_obj __pyx_string_tab[155]
+#define __pyx_n_u_os __pyx_string_tab[156]
+#define __pyx_n_u_pack __pyx_string_tab[157]
+#define __pyx_n_u_package __pyx_string_tab[158]
+#define __pyx_n_u_platform __pyx_string_tab[159]
+#define __pyx_n_u_plumed__plumed __pyx_string_tab[160]
+#define __pyx_n_u_pop __pyx_string_tab[161]
+#define __pyx_n_u_py_bytes __pyx_string_tab[162]
+#define __pyx_n_u_py_val __pyx_string_tab[163]
+#define __pyx_n_u_pyx_checksum __pyx_string_tab[164]
+#define __pyx_n_u_pyx_state __pyx_string_tab[165]
+#define __pyx_n_u_pyx_type __pyx_string_tab[166]
+#define __pyx_n_u_pyx_unpickle_Enum __pyx_string_tab[167]
+#define __pyx_n_u_pyx_vtable __pyx_string_tab[168]
+#define __pyx_n_u_qualname __pyx_string_tab[169]
+#define __pyx_n_u_re __pyx_string_tab[170]
+#define __pyx_n_u_reduce __pyx_string_tab[171]
+#define __pyx_n_u_reduce_cython __pyx_string_tab[172]
+#define __pyx_n_u_reduce_ex __pyx_string_tab[173]
+#define __pyx_n_u_register __pyx_string_tab[174]
+#define __pyx_n_u_replace __pyx_string_tab[175]
+#define __pyx_n_u_reshape __pyx_string_tab[176]
+#define __pyx_n_u_self __pyx_string_tab[177]
+#define __pyx_n_u_setNestedExceptions __pyx_string_tab[178]
+#define __pyx_n_u_setRealPrecision __pyx_string_tab[179]
+#define __pyx_n_u_set_name __pyx_string_tab[180]
+#define __pyx_n_u_setdefault __pyx_string_tab[181]
+#define __pyx_n_u_setstate __pyx_string_tab[182]
+#define __pyx_n_u_setstate_cython __pyx_string_tab[183]
+#define __pyx_n_u_shape __pyx_string_tab[184]
+#define __pyx_n_u_size __pyx_string_tab[185]
+#define __pyx_n_u_start __pyx_string_tab[186]
+#define __pyx_n_u_step __pyx_string_tab[187]
+#define __pyx_n_u_stop __pyx_string_tab[188]
+#define __pyx_n_u_struct __pyx_string_tab[189]
+#define __pyx_n_u_sys __pyx_string_tab[190]
+#define __pyx_n_u_test __pyx_string_tab[191]
+#define __pyx_n_u_traceback __pyx_string_tab[192]
+#define __pyx_n_u_type __pyx_string_tab[193]
+#define __pyx_n_u_typecode __pyx_string_tab[194]
+#define __pyx_n_u_types __pyx_string_tab[195]
+#define __pyx_n_u_unpack __pyx_string_tab[196]
+#define __pyx_n_u_update __pyx_string_tab[197]
+#define __pyx_n_u_val __pyx_string_tab[198]
+#define __pyx_n_u_value __pyx_string_tab[199]
+#define __pyx_n_u_values __pyx_string_tab[200]
+#define __pyx_n_u_version_info __pyx_string_tab[201]
+#define __pyx_n_u_warnings __pyx_string_tab[202]
+#define __pyx_n_u_win32 __pyx_string_tab[203]
+#define __pyx_n_u_writeable __pyx_string_tab[204]
+#define __pyx_n_u_x __pyx_string_tab[205]
+#define __pyx_kp_b__6 __pyx_string_tab[206]
+#define __pyx_kp_b_iso88591_Q __pyx_string_tab[207]
+#define __pyx_kp_b_iso88591_Q_2 __pyx_string_tab[208]
+#define __pyx_kp_b_iso88591_Q_IQ __pyx_string_tab[209]
+#define __pyx_kp_b_iso88591_Q_Q_4A __pyx_string_tab[210]
+#define __pyx_kp_b_iso88591_Q_s_Ba_1_D_1_auE_5_JauA_q_JauA __pyx_string_tab[211]
+#define __pyx_n_b_O __pyx_string_tab[212]
 #define __pyx_int_0 __pyx_number_tab[0]
 #define __pyx_int_neg_1 __pyx_number_tab[1]
 #define __pyx_int_1 __pyx_number_tab[2]
@@ -3410,7 +3425,7 @@ static CYTHON_SMALL_CODE int __pyx_m_clear(PyObject *m) {
   for (int i=0; i<1; ++i) { Py_CLEAR(clear_module_state->__pyx_slice[i]); }
   for (int i=0; i<5; ++i) { Py_CLEAR(clear_module_state->__pyx_tuple[i]); }
   for (int i=0; i<6; ++i) { Py_CLEAR(clear_module_state->__pyx_codeobj_tab[i]); }
-  for (int i=0; i<206; ++i) { Py_CLEAR(clear_module_state->__pyx_string_tab[i]); }
+  for (int i=0; i<213; ++i) { Py_CLEAR(clear_module_state->__pyx_string_tab[i]); }
   for (int i=0; i<7; ++i) { Py_CLEAR(clear_module_state->__pyx_number_tab[i]); }
 /* #### Code section: module_state_clear_contents ### */
 /* CommonTypesMetaclass.module_state_clear */
@@ -3447,7 +3462,7 @@ static CYTHON_SMALL_CODE int __pyx_m_traverse(PyObject *m, visitproc visit, void
   for (int i=0; i<1; ++i) { __Pyx_VISIT_CONST(traverse_module_state->__pyx_slice[i]); }
   for (int i=0; i<5; ++i) { __Pyx_VISIT_CONST(traverse_module_state->__pyx_tuple[i]); }
   for (int i=0; i<6; ++i) { __Pyx_VISIT_CONST(traverse_module_state->__pyx_codeobj_tab[i]); }
-  for (int i=0; i<206; ++i) { __Pyx_VISIT_CONST(traverse_module_state->__pyx_string_tab[i]); }
+  for (int i=0; i<213; ++i) { __Pyx_VISIT_CONST(traverse_module_state->__pyx_string_tab[i]); }
   for (int i=0; i<7; ++i) { __Pyx_VISIT_CONST(traverse_module_state->__pyx_number_tab[i]); }
 /* #### Code section: module_state_traverse_contents ### */
 /* CommonTypesMetaclass.module_state_traverse */
@@ -19038,7 +19053,7 @@ static PyObject *__pyx_f_6plumed_7_plumed_6Plumed_cmd_low_level(struct __pyx_obj
  *          safe.nelem=nelem
  *          safe.shape=shape             # <<<<<<<<<<<<<<
  *          safe.flags=flags
- *          cplumed.plumed_error_init(&error)
+ *          safe.opt=NULL
 */
   __pyx_v_safe.shape = __pyx_v_shape;
 
@@ -19046,22 +19061,31 @@ static PyObject *__pyx_f_6plumed_7_plumed_6Plumed_cmd_low_level(struct __pyx_obj
  *          safe.nelem=nelem
  *          safe.shape=shape
  *          safe.flags=flags             # <<<<<<<<<<<<<<
+ *          safe.opt=NULL
  *          cplumed.plumed_error_init(&error)
- *          nothrow.ptr=&error
 */
   __pyx_v_safe.flags = __pyx_v_flags;
 
   /* "plumed.pyx":208
  *          safe.shape=shape
  *          safe.flags=flags
+ *          safe.opt=NULL             # <<<<<<<<<<<<<<
+ *          cplumed.plumed_error_init(&error)
+ *          nothrow.ptr=&error
+*/
+  __pyx_v_safe.opt = NULL;
+
+  /* "plumed.pyx":209
+ *          safe.flags=flags
+ *          safe.opt=NULL
  *          cplumed.plumed_error_init(&error)             # <<<<<<<<<<<<<<
  *          nothrow.ptr=&error
  *          nothrow.handler=cplumed.plumed_error_set
 */
   plumed_error_init((&__pyx_v_error));
 
-  /* "plumed.pyx":209
- *          safe.flags=flags
+  /* "plumed.pyx":210
+ *          safe.opt=NULL
  *          cplumed.plumed_error_init(&error)
  *          nothrow.ptr=&error             # <<<<<<<<<<<<<<
  *          nothrow.handler=cplumed.plumed_error_set
@@ -19069,7 +19093,7 @@ static PyObject *__pyx_f_6plumed_7_plumed_6Plumed_cmd_low_level(struct __pyx_obj
 */
   __pyx_v_nothrow.ptr = (&__pyx_v_error);
 
-  /* "plumed.pyx":210
+  /* "plumed.pyx":211
  *          cplumed.plumed_error_init(&error)
  *          nothrow.ptr=&error
  *          nothrow.handler=cplumed.plumed_error_set             # <<<<<<<<<<<<<<
@@ -19078,7 +19102,7 @@ static PyObject *__pyx_f_6plumed_7_plumed_6Plumed_cmd_low_level(struct __pyx_obj
 */
   __pyx_v_nothrow.handler = plumed_error_set;
 
-  /* "plumed.pyx":212
+  /* "plumed.pyx":213
  *          nothrow.handler=cplumed.plumed_error_set
  *          # see https://github.com/plumed/plumed2/pull/1129#issuecomment-2410867829
  *          with cython.nogil:             # <<<<<<<<<<<<<<
@@ -19091,7 +19115,7 @@ static PyObject *__pyx_f_6plumed_7_plumed_6Plumed_cmd_low_level(struct __pyx_obj
       __Pyx_FastGIL_Remember();
       /*try:*/ {
 
-        /* "plumed.pyx":213
+        /* "plumed.pyx":214
  *          # see https://github.com/plumed/plumed2/pull/1129#issuecomment-2410867829
  *          with cython.nogil:
  *             cplumed.plumed_cmd_safe_nothrow(self.c_plumed,ckey,safe,nothrow)             # <<<<<<<<<<<<<<
@@ -19101,7 +19125,7 @@ static PyObject *__pyx_f_6plumed_7_plumed_6Plumed_cmd_low_level(struct __pyx_obj
         plumed_cmd_safe_nothrow(__pyx_v_self->c_plumed, __pyx_v_ckey, __pyx_v_safe, __pyx_v_nothrow);
       }
 
-      /* "plumed.pyx":212
+      /* "plumed.pyx":213
  *          nothrow.handler=cplumed.plumed_error_set
  *          # see https://github.com/plumed/plumed2/pull/1129#issuecomment-2410867829
  *          with cython.nogil:             # <<<<<<<<<<<<<<
@@ -19118,7 +19142,7 @@ static PyObject *__pyx_f_6plumed_7_plumed_6Plumed_cmd_low_level(struct __pyx_obj
       }
   }
 
-  /* "plumed.pyx":214
+  /* "plumed.pyx":215
  *          with cython.nogil:
  *             cplumed.plumed_cmd_safe_nothrow(self.c_plumed,ckey,safe,nothrow)
  *          if(error.code):             # <<<<<<<<<<<<<<
@@ -19128,7 +19152,7 @@ static PyObject *__pyx_f_6plumed_7_plumed_6Plumed_cmd_low_level(struct __pyx_obj
   __pyx_t_1 = (__pyx_v_error.code != 0);
   if (__pyx_t_1) {
 
-    /* "plumed.pyx":215
+    /* "plumed.pyx":216
  *             cplumed.plumed_cmd_safe_nothrow(self.c_plumed,ckey,safe,nothrow)
  *          if(error.code):
  *            try:             # <<<<<<<<<<<<<<
@@ -19137,24 +19161,24 @@ static PyObject *__pyx_f_6plumed_7_plumed_6Plumed_cmd_low_level(struct __pyx_obj
 */
     /*try:*/ {
 
-      /* "plumed.pyx":216
+      /* "plumed.pyx":217
  *          if(error.code):
  *            try:
  *              self.raise_exception(error)             # <<<<<<<<<<<<<<
  *            finally:
  *              cplumed.plumed_error_finalize(error)
 */
-      __pyx_t_2 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->raise_exception(__pyx_v_self, __pyx_v_error); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 216, __pyx_L8_error)
+      __pyx_t_2 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->raise_exception(__pyx_v_self, __pyx_v_error); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 217, __pyx_L8_error)
       __Pyx_GOTREF(__pyx_t_2);
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
     }
 
-    /* "plumed.pyx":218
+    /* "plumed.pyx":219
  *              self.raise_exception(error)
  *            finally:
  *              cplumed.plumed_error_finalize(error)             # <<<<<<<<<<<<<<
  *      cdef cmd_ndarray_double(self, ckey, val):
- *          cdef double [:] abuffer = val.ravel()
+ *          cdef const double [::1] abuffer = val.reshape(-1)
 */
     /*finally:*/ {
       /*normal exit:*/{
@@ -19194,7 +19218,7 @@ static PyObject *__pyx_f_6plumed_7_plumed_6Plumed_cmd_low_level(struct __pyx_obj
       __pyx_L9:;
     }
 
-    /* "plumed.pyx":214
+    /* "plumed.pyx":215
  *          with cython.nogil:
  *             cplumed.plumed_cmd_safe_nothrow(self.c_plumed,ckey,safe,nothrow)
  *          if(error.code):             # <<<<<<<<<<<<<<
@@ -19224,11 +19248,11 @@ static PyObject *__pyx_f_6plumed_7_plumed_6Plumed_cmd_low_level(struct __pyx_obj
   return __pyx_r;
 }
 
-/* "plumed.pyx":219
+/* "plumed.pyx":220
  *            finally:
  *              cplumed.plumed_error_finalize(error)
  *      cdef cmd_ndarray_double(self, ckey, val):             # <<<<<<<<<<<<<<
- *          cdef double [:] abuffer = val.ravel()
+ *          cdef const double [::1] abuffer = val.reshape(-1)
  *          cdef size_t ashape[5]
 */
 
@@ -19251,15 +19275,16 @@ static PyObject *__pyx_f_6plumed_7_plumed_6Plumed_cmd_ndarray_double(struct __py
   Py_ssize_t __pyx_t_10;
   int __pyx_t_11;
   Py_ssize_t __pyx_t_12;
+  size_t __pyx_t_13;
   int __pyx_lineno = 0;
   const char *__pyx_filename = NULL;
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("cmd_ndarray_double", 0);
 
-  /* "plumed.pyx":220
+  /* "plumed.pyx":221
  *              cplumed.plumed_error_finalize(error)
  *      cdef cmd_ndarray_double(self, ckey, val):
- *          cdef double [:] abuffer = val.ravel()             # <<<<<<<<<<<<<<
+ *          cdef const double [::1] abuffer = val.reshape(-1)             # <<<<<<<<<<<<<<
  *          cdef size_t ashape[5]
  *          shape=val.shape
 */
@@ -19267,94 +19292,114 @@ static PyObject *__pyx_f_6plumed_7_plumed_6Plumed_cmd_ndarray_double(struct __py
   __Pyx_INCREF(__pyx_t_2);
   __pyx_t_3 = 0;
   {
-    PyObject *__pyx_callargs[2] = {__pyx_t_2, NULL};
-    __pyx_t_1 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_ravel, __pyx_callargs+__pyx_t_3, (1-__pyx_t_3) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
+    PyObject *__pyx_callargs[2] = {__pyx_t_2, __pyx_mstate_global->__pyx_int_neg_1};
+    __pyx_t_1 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_reshape, __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
-    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 220, __pyx_L1_error)
+    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 221, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
   }
-  __pyx_t_4 = __Pyx_PyObject_to_MemoryviewSlice_ds_double(__pyx_t_1, PyBUF_WRITABLE); if (unlikely(!__pyx_t_4.memview)) __PYX_ERR(0, 220, __pyx_L1_error)
+  __pyx_t_4 = __Pyx_PyObject_to_MemoryviewSlice_dc_double__const__(__pyx_t_1, 0); if (unlikely(!__pyx_t_4.memview)) __PYX_ERR(0, 221, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
   __pyx_v_abuffer = __pyx_t_4;
   __pyx_t_4.memview = NULL;
   __pyx_t_4.data = NULL;
 
-  /* "plumed.pyx":222
- *          cdef double [:] abuffer = val.ravel()
+  /* "plumed.pyx":223
+ *          cdef const double [::1] abuffer = val.reshape(-1)
  *          cdef size_t ashape[5]
  *          shape=val.shape             # <<<<<<<<<<<<<<
- *          assert len(shape)<5
- *          for i in range(len(shape)):
+ *          if len(shape)>=5:
+ *             raise ValueError("ndarrays must have at most four dimensions")
 */
-  __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_shape); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 222, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_shape); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 223, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   __pyx_v_shape = __pyx_t_1;
   __pyx_t_1 = 0;
 
-  /* "plumed.pyx":223
+  /* "plumed.pyx":224
  *          cdef size_t ashape[5]
  *          shape=val.shape
- *          assert len(shape)<5             # <<<<<<<<<<<<<<
+ *          if len(shape)>=5:             # <<<<<<<<<<<<<<
+ *             raise ValueError("ndarrays must have at most four dimensions")
+ *          for i in range(len(shape)):
+*/
+  __pyx_t_5 = PyObject_Length(__pyx_v_shape); if (unlikely(__pyx_t_5 == ((Py_ssize_t)-1))) __PYX_ERR(0, 224, __pyx_L1_error)
+  __pyx_t_6 = (__pyx_t_5 >= 5);
+  if (unlikely(__pyx_t_6)) {
+
+    /* "plumed.pyx":225
+ *          shape=val.shape
+ *          if len(shape)>=5:
+ *             raise ValueError("ndarrays must have at most four dimensions")             # <<<<<<<<<<<<<<
  *          for i in range(len(shape)):
  *             ashape[i]=shape[i]
 */
-  #ifndef CYTHON_WITHOUT_ASSERTIONS
-  if (unlikely(__pyx_assertions_enabled())) {
-    __pyx_t_5 = PyObject_Length(__pyx_v_shape); if (unlikely(__pyx_t_5 == ((Py_ssize_t)-1))) __PYX_ERR(0, 223, __pyx_L1_error)
-    __pyx_t_6 = (__pyx_t_5 < 5);
-    if (unlikely(!__pyx_t_6)) {
-      __Pyx_Raise(((PyObject *)(((PyTypeObject*)PyExc_AssertionError))), 0, 0, 0);
-      __PYX_ERR(0, 223, __pyx_L1_error)
+    __pyx_t_2 = NULL;
+    __pyx_t_3 = 1;
+    {
+      PyObject *__pyx_callargs[2] = {__pyx_t_2, __pyx_mstate_global->__pyx_kp_u_ndarrays_must_have_at_most_four};
+      __pyx_t_1 = __Pyx_PyObject_FastCall((PyObject*)(((PyTypeObject*)PyExc_ValueError)), __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (__pyx_t_3*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
+      __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
+      if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 225, __pyx_L1_error)
+      __Pyx_GOTREF(__pyx_t_1);
     }
-  }
-  #else
-  if ((1)); else __PYX_ERR(0, 223, __pyx_L1_error)
-  #endif
+    __Pyx_Raise(__pyx_t_1, 0, 0, 0);
+    __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
+    __PYX_ERR(0, 225, __pyx_L1_error)
 
-  /* "plumed.pyx":224
+    /* "plumed.pyx":224
+ *          cdef size_t ashape[5]
  *          shape=val.shape
- *          assert len(shape)<5
+ *          if len(shape)>=5:             # <<<<<<<<<<<<<<
+ *             raise ValueError("ndarrays must have at most four dimensions")
+ *          for i in range(len(shape)):
+*/
+  }
+
+  /* "plumed.pyx":226
+ *          if len(shape)>=5:
+ *             raise ValueError("ndarrays must have at most four dimensions")
  *          for i in range(len(shape)):             # <<<<<<<<<<<<<<
  *             ashape[i]=shape[i]
  *          ashape[len(shape)]=0
 */
-  __pyx_t_5 = PyObject_Length(__pyx_v_shape); if (unlikely(__pyx_t_5 == ((Py_ssize_t)-1))) __PYX_ERR(0, 224, __pyx_L1_error)
+  __pyx_t_5 = PyObject_Length(__pyx_v_shape); if (unlikely(__pyx_t_5 == ((Py_ssize_t)-1))) __PYX_ERR(0, 226, __pyx_L1_error)
   __pyx_t_7 = __pyx_t_5;
   for (__pyx_t_8 = 0; __pyx_t_8 < __pyx_t_7; __pyx_t_8+=1) {
     __pyx_v_i = __pyx_t_8;
 
-    /* "plumed.pyx":225
- *          assert len(shape)<5
+    /* "plumed.pyx":227
+ *             raise ValueError("ndarrays must have at most four dimensions")
  *          for i in range(len(shape)):
  *             ashape[i]=shape[i]             # <<<<<<<<<<<<<<
  *          ashape[len(shape)]=0
- *          self.cmd_low_level(ckey,&abuffer[0], 0, & ashape[0], sizeof(abuffer[0]) + type_real +  type_pointer + type_not_mpi_comm)
+ *          self.cmd_low_level(ckey,&abuffer[0], val.size, & ashape[0], sizeof(abuffer[0]) + type_real + (type_pointer if val.flags.writeable else type_const_pointer) + type_not_mpi_comm)
 */
-    __pyx_t_1 = __Pyx_GetItemInt(__pyx_v_shape, __pyx_v_i, Py_ssize_t, 1, PyLong_FromSsize_t, 0, 1, 1, 1, __Pyx_ReferenceSharing_OwnStrongReference); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 225, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_GetItemInt(__pyx_v_shape, __pyx_v_i, Py_ssize_t, 1, PyLong_FromSsize_t, 0, 1, 1, 1, __Pyx_ReferenceSharing_OwnStrongReference); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 227, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
-    __pyx_t_3 = __Pyx_PyLong_As_size_t(__pyx_t_1); if (unlikely((__pyx_t_3 == (size_t)-1) && PyErr_Occurred())) __PYX_ERR(0, 225, __pyx_L1_error)
+    __pyx_t_3 = __Pyx_PyLong_As_size_t(__pyx_t_1); if (unlikely((__pyx_t_3 == (size_t)-1) && PyErr_Occurred())) __PYX_ERR(0, 227, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
     (__pyx_v_ashape[__pyx_v_i]) = __pyx_t_3;
   }
 
-  /* "plumed.pyx":226
+  /* "plumed.pyx":228
  *          for i in range(len(shape)):
  *             ashape[i]=shape[i]
  *          ashape[len(shape)]=0             # <<<<<<<<<<<<<<
- *          self.cmd_low_level(ckey,&abuffer[0], 0, & ashape[0], sizeof(abuffer[0]) + type_real +  type_pointer + type_not_mpi_comm)
+ *          self.cmd_low_level(ckey,&abuffer[0], val.size, & ashape[0], sizeof(abuffer[0]) + type_real + (type_pointer if val.flags.writeable else type_const_pointer) + type_not_mpi_comm)
  *      cdef cmd_ndarray_int(self, ckey, val):
 */
-  __pyx_t_5 = PyObject_Length(__pyx_v_shape); if (unlikely(__pyx_t_5 == ((Py_ssize_t)-1))) __PYX_ERR(0, 226, __pyx_L1_error)
+  __pyx_t_5 = PyObject_Length(__pyx_v_shape); if (unlikely(__pyx_t_5 == ((Py_ssize_t)-1))) __PYX_ERR(0, 228, __pyx_L1_error)
   (__pyx_v_ashape[__pyx_t_5]) = 0;
 
-  /* "plumed.pyx":227
+  /* "plumed.pyx":229
  *             ashape[i]=shape[i]
  *          ashape[len(shape)]=0
- *          self.cmd_low_level(ckey,&abuffer[0], 0, & ashape[0], sizeof(abuffer[0]) + type_real +  type_pointer + type_not_mpi_comm)             # <<<<<<<<<<<<<<
+ *          self.cmd_low_level(ckey,&abuffer[0], val.size, & ashape[0], sizeof(abuffer[0]) + type_real + (type_pointer if val.flags.writeable else type_const_pointer) + type_not_mpi_comm)             # <<<<<<<<<<<<<<
  *      cdef cmd_ndarray_int(self, ckey, val):
- *          cdef int [:] abuffer = val.ravel()
+ *          cdef const int [::1] abuffer = val.reshape(-1)
 */
-  __pyx_t_9 = __Pyx_PyObject_AsString(__pyx_v_ckey); if (unlikely((!__pyx_t_9) && PyErr_Occurred())) __PYX_ERR(0, 227, __pyx_L1_error)
+  __pyx_t_9 = __Pyx_PyObject_AsString(__pyx_v_ckey); if (unlikely((!__pyx_t_9) && PyErr_Occurred())) __PYX_ERR(0, 229, __pyx_L1_error)
   __pyx_t_10 = 0;
   __pyx_t_11 = -1;
   if (__pyx_t_10 < 0) {
@@ -19363,9 +19408,13 @@ static PyObject *__pyx_f_6plumed_7_plumed_6Plumed_cmd_ndarray_double(struct __py
   } else if (unlikely(__pyx_t_10 >= __pyx_v_abuffer.shape[0])) __pyx_t_11 = 0;
   if (unlikely(__pyx_t_11 != -1)) {
     __Pyx_RaiseBufferIndexError(__pyx_t_11);
-    __PYX_ERR(0, 227, __pyx_L1_error)
+    __PYX_ERR(0, 229, __pyx_L1_error)
   }
-  if (unlikely(!__pyx_v_abuffer.memview)) { __Pyx_RaiseUnboundLocalError("abuffer"); __PYX_ERR(0, 227, __pyx_L1_error) }
+  __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_size); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 229, __pyx_L1_error)
+  __Pyx_GOTREF(__pyx_t_1);
+  __pyx_t_3 = __Pyx_PyLong_As_size_t(__pyx_t_1); if (unlikely((__pyx_t_3 == (size_t)-1) && PyErr_Occurred())) __PYX_ERR(0, 229, __pyx_L1_error)
+  __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
+  if (unlikely(!__pyx_v_abuffer.memview)) { __Pyx_RaiseUnboundLocalError("abuffer"); __PYX_ERR(0, 229, __pyx_L1_error) }
   __pyx_t_12 = 0;
   __pyx_t_11 = -1;
   if (__pyx_t_12 < 0) {
@@ -19374,17 +19423,29 @@ static PyObject *__pyx_f_6plumed_7_plumed_6Plumed_cmd_ndarray_double(struct __py
   } else if (unlikely(__pyx_t_12 >= __pyx_v_abuffer.shape[0])) __pyx_t_11 = 0;
   if (unlikely(__pyx_t_11 != -1)) {
     __Pyx_RaiseBufferIndexError(__pyx_t_11);
-    __PYX_ERR(0, 227, __pyx_L1_error)
+    __PYX_ERR(0, 229, __pyx_L1_error)
   }
-  __pyx_t_1 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_low_level(__pyx_v_self, __pyx_t_9, (&(*((double *) ( /* dim=0 */ (__pyx_v_abuffer.data + __pyx_t_10 * __pyx_v_abuffer.strides[0]) )))), 0, (&(__pyx_v_ashape[0])), ((((sizeof((*((double *) ( /* dim=0 */ (__pyx_v_abuffer.data + __pyx_t_12 * __pyx_v_abuffer.strides[0]) ))))) + 0x40000) + 0x4000000) + 0x20000000)); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 227, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_flags); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 229, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
+  __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_writeable); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 229, __pyx_L1_error)
+  __Pyx_GOTREF(__pyx_t_2);
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
+  __pyx_t_6 = __Pyx_PyObject_IsTrue(__pyx_t_2); if (unlikely((__pyx_t_6 < 0))) __PYX_ERR(0, 229, __pyx_L1_error)
+  __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
+  if (__pyx_t_6) {
+    __pyx_t_13 = 0x4000000;
+  } else {
+    __pyx_t_13 = 0x6000000;
+  }
+  __pyx_t_2 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_low_level(__pyx_v_self, __pyx_t_9, (&(*((double const  *) ( /* dim=0 */ ((char *) (((double const  *) __pyx_v_abuffer.data) + __pyx_t_10)) )))), __pyx_t_3, (&(__pyx_v_ashape[0])), ((((sizeof((*((double const  *) ( /* dim=0 */ ((char *) (((double const  *) __pyx_v_abuffer.data) + __pyx_t_12)) ))))) + 0x40000) + __pyx_t_13) + 0x20000000)); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 229, __pyx_L1_error)
+  __Pyx_GOTREF(__pyx_t_2);
+  __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-  /* "plumed.pyx":219
+  /* "plumed.pyx":220
  *            finally:
  *              cplumed.plumed_error_finalize(error)
  *      cdef cmd_ndarray_double(self, ckey, val):             # <<<<<<<<<<<<<<
- *          cdef double [:] abuffer = val.ravel()
+ *          cdef const double [::1] abuffer = val.reshape(-1)
  *          cdef size_t ashape[5]
 */
 
@@ -19405,11 +19466,11 @@ static PyObject *__pyx_f_6plumed_7_plumed_6Plumed_cmd_ndarray_double(struct __py
   return __pyx_r;
 }
 
-/* "plumed.pyx":228
+/* "plumed.pyx":230
  *          ashape[len(shape)]=0
- *          self.cmd_low_level(ckey,&abuffer[0], 0, & ashape[0], sizeof(abuffer[0]) + type_real +  type_pointer + type_not_mpi_comm)
+ *          self.cmd_low_level(ckey,&abuffer[0], val.size, & ashape[0], sizeof(abuffer[0]) + type_real + (type_pointer if val.flags.writeable else type_const_pointer) + type_not_mpi_comm)
  *      cdef cmd_ndarray_int(self, ckey, val):             # <<<<<<<<<<<<<<
- *          cdef int [:] abuffer = val.ravel()
+ *          cdef const int [::1] abuffer = val.reshape(-1)
  *          cdef size_t ashape[5]
 */
 
@@ -19432,15 +19493,16 @@ static PyObject *__pyx_f_6plumed_7_plumed_6Plumed_cmd_ndarray_int(struct __pyx_o
   Py_ssize_t __pyx_t_10;
   int __pyx_t_11;
   Py_ssize_t __pyx_t_12;
+  size_t __pyx_t_13;
   int __pyx_lineno = 0;
   const char *__pyx_filename = NULL;
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("cmd_ndarray_int", 0);
 
-  /* "plumed.pyx":229
- *          self.cmd_low_level(ckey,&abuffer[0], 0, & ashape[0], sizeof(abuffer[0]) + type_real +  type_pointer + type_not_mpi_comm)
+  /* "plumed.pyx":231
+ *          self.cmd_low_level(ckey,&abuffer[0], val.size, & ashape[0], sizeof(abuffer[0]) + type_real + (type_pointer if val.flags.writeable else type_const_pointer) + type_not_mpi_comm)
  *      cdef cmd_ndarray_int(self, ckey, val):
- *          cdef int [:] abuffer = val.ravel()             # <<<<<<<<<<<<<<
+ *          cdef const int [::1] abuffer = val.reshape(-1)             # <<<<<<<<<<<<<<
  *          cdef size_t ashape[5]
  *          shape=val.shape
 */
@@ -19448,94 +19510,114 @@ static PyObject *__pyx_f_6plumed_7_plumed_6Plumed_cmd_ndarray_int(struct __pyx_o
   __Pyx_INCREF(__pyx_t_2);
   __pyx_t_3 = 0;
   {
-    PyObject *__pyx_callargs[2] = {__pyx_t_2, NULL};
-    __pyx_t_1 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_ravel, __pyx_callargs+__pyx_t_3, (1-__pyx_t_3) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
+    PyObject *__pyx_callargs[2] = {__pyx_t_2, __pyx_mstate_global->__pyx_int_neg_1};
+    __pyx_t_1 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_reshape, __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
-    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 229, __pyx_L1_error)
+    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 231, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
   }
-  __pyx_t_4 = __Pyx_PyObject_to_MemoryviewSlice_ds_int(__pyx_t_1, PyBUF_WRITABLE); if (unlikely(!__pyx_t_4.memview)) __PYX_ERR(0, 229, __pyx_L1_error)
+  __pyx_t_4 = __Pyx_PyObject_to_MemoryviewSlice_dc_int__const__(__pyx_t_1, 0); if (unlikely(!__pyx_t_4.memview)) __PYX_ERR(0, 231, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
   __pyx_v_abuffer = __pyx_t_4;
   __pyx_t_4.memview = NULL;
   __pyx_t_4.data = NULL;
 
-  /* "plumed.pyx":231
- *          cdef int [:] abuffer = val.ravel()
+  /* "plumed.pyx":233
+ *          cdef const int [::1] abuffer = val.reshape(-1)
  *          cdef size_t ashape[5]
  *          shape=val.shape             # <<<<<<<<<<<<<<
- *          assert len(shape)<5
- *          for i in range(len(shape)):
+ *          if len(shape)>=5:
+ *             raise ValueError("ndarrays must have at most four dimensions")
 */
-  __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_shape); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 231, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_shape); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 233, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   __pyx_v_shape = __pyx_t_1;
   __pyx_t_1 = 0;
 
-  /* "plumed.pyx":232
+  /* "plumed.pyx":234
  *          cdef size_t ashape[5]
  *          shape=val.shape
- *          assert len(shape)<5             # <<<<<<<<<<<<<<
+ *          if len(shape)>=5:             # <<<<<<<<<<<<<<
+ *             raise ValueError("ndarrays must have at most four dimensions")
+ *          for i in range(len(shape)):
+*/
+  __pyx_t_5 = PyObject_Length(__pyx_v_shape); if (unlikely(__pyx_t_5 == ((Py_ssize_t)-1))) __PYX_ERR(0, 234, __pyx_L1_error)
+  __pyx_t_6 = (__pyx_t_5 >= 5);
+  if (unlikely(__pyx_t_6)) {
+
+    /* "plumed.pyx":235
+ *          shape=val.shape
+ *          if len(shape)>=5:
+ *             raise ValueError("ndarrays must have at most four dimensions")             # <<<<<<<<<<<<<<
  *          for i in range(len(shape)):
  *             ashape[i]=shape[i]
 */
-  #ifndef CYTHON_WITHOUT_ASSERTIONS
-  if (unlikely(__pyx_assertions_enabled())) {
-    __pyx_t_5 = PyObject_Length(__pyx_v_shape); if (unlikely(__pyx_t_5 == ((Py_ssize_t)-1))) __PYX_ERR(0, 232, __pyx_L1_error)
-    __pyx_t_6 = (__pyx_t_5 < 5);
-    if (unlikely(!__pyx_t_6)) {
-      __Pyx_Raise(((PyObject *)(((PyTypeObject*)PyExc_AssertionError))), 0, 0, 0);
-      __PYX_ERR(0, 232, __pyx_L1_error)
+    __pyx_t_2 = NULL;
+    __pyx_t_3 = 1;
+    {
+      PyObject *__pyx_callargs[2] = {__pyx_t_2, __pyx_mstate_global->__pyx_kp_u_ndarrays_must_have_at_most_four};
+      __pyx_t_1 = __Pyx_PyObject_FastCall((PyObject*)(((PyTypeObject*)PyExc_ValueError)), __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (__pyx_t_3*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
+      __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
+      if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 235, __pyx_L1_error)
+      __Pyx_GOTREF(__pyx_t_1);
     }
-  }
-  #else
-  if ((1)); else __PYX_ERR(0, 232, __pyx_L1_error)
-  #endif
+    __Pyx_Raise(__pyx_t_1, 0, 0, 0);
+    __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
+    __PYX_ERR(0, 235, __pyx_L1_error)
 
-  /* "plumed.pyx":233
+    /* "plumed.pyx":234
+ *          cdef size_t ashape[5]
  *          shape=val.shape
- *          assert len(shape)<5
+ *          if len(shape)>=5:             # <<<<<<<<<<<<<<
+ *             raise ValueError("ndarrays must have at most four dimensions")
+ *          for i in range(len(shape)):
+*/
+  }
+
+  /* "plumed.pyx":236
+ *          if len(shape)>=5:
+ *             raise ValueError("ndarrays must have at most four dimensions")
  *          for i in range(len(shape)):             # <<<<<<<<<<<<<<
  *             ashape[i]=shape[i]
  *          ashape[len(shape)]=0
 */
-  __pyx_t_5 = PyObject_Length(__pyx_v_shape); if (unlikely(__pyx_t_5 == ((Py_ssize_t)-1))) __PYX_ERR(0, 233, __pyx_L1_error)
+  __pyx_t_5 = PyObject_Length(__pyx_v_shape); if (unlikely(__pyx_t_5 == ((Py_ssize_t)-1))) __PYX_ERR(0, 236, __pyx_L1_error)
   __pyx_t_7 = __pyx_t_5;
   for (__pyx_t_8 = 0; __pyx_t_8 < __pyx_t_7; __pyx_t_8+=1) {
     __pyx_v_i = __pyx_t_8;
 
-    /* "plumed.pyx":234
- *          assert len(shape)<5
+    /* "plumed.pyx":237
+ *             raise ValueError("ndarrays must have at most four dimensions")
  *          for i in range(len(shape)):
  *             ashape[i]=shape[i]             # <<<<<<<<<<<<<<
  *          ashape[len(shape)]=0
- *          self.cmd_low_level(ckey,&abuffer[0], 0, & ashape[0], sizeof(abuffer[0]) + type_integral +  type_pointer + type_not_mpi_comm)
+ *          self.cmd_low_level(ckey,&abuffer[0], val.size, & ashape[0], sizeof(abuffer[0]) + type_integral + (type_pointer if val.flags.writeable else type_const_pointer) + type_not_mpi_comm)
 */
-    __pyx_t_1 = __Pyx_GetItemInt(__pyx_v_shape, __pyx_v_i, Py_ssize_t, 1, PyLong_FromSsize_t, 0, 1, 1, 1, __Pyx_ReferenceSharing_OwnStrongReference); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 234, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_GetItemInt(__pyx_v_shape, __pyx_v_i, Py_ssize_t, 1, PyLong_FromSsize_t, 0, 1, 1, 1, __Pyx_ReferenceSharing_OwnStrongReference); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 237, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
-    __pyx_t_3 = __Pyx_PyLong_As_size_t(__pyx_t_1); if (unlikely((__pyx_t_3 == (size_t)-1) && PyErr_Occurred())) __PYX_ERR(0, 234, __pyx_L1_error)
+    __pyx_t_3 = __Pyx_PyLong_As_size_t(__pyx_t_1); if (unlikely((__pyx_t_3 == (size_t)-1) && PyErr_Occurred())) __PYX_ERR(0, 237, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
     (__pyx_v_ashape[__pyx_v_i]) = __pyx_t_3;
   }
 
-  /* "plumed.pyx":235
+  /* "plumed.pyx":238
  *          for i in range(len(shape)):
  *             ashape[i]=shape[i]
  *          ashape[len(shape)]=0             # <<<<<<<<<<<<<<
- *          self.cmd_low_level(ckey,&abuffer[0], 0, & ashape[0], sizeof(abuffer[0]) + type_integral +  type_pointer + type_not_mpi_comm)
+ *          self.cmd_low_level(ckey,&abuffer[0], val.size, & ashape[0], sizeof(abuffer[0]) + type_integral + (type_pointer if val.flags.writeable else type_const_pointer) + type_not_mpi_comm)
  *      cdef cmd_ndarray_longlong(self, ckey, val):
 */
-  __pyx_t_5 = PyObject_Length(__pyx_v_shape); if (unlikely(__pyx_t_5 == ((Py_ssize_t)-1))) __PYX_ERR(0, 235, __pyx_L1_error)
+  __pyx_t_5 = PyObject_Length(__pyx_v_shape); if (unlikely(__pyx_t_5 == ((Py_ssize_t)-1))) __PYX_ERR(0, 238, __pyx_L1_error)
   (__pyx_v_ashape[__pyx_t_5]) = 0;
 
-  /* "plumed.pyx":236
+  /* "plumed.pyx":239
  *             ashape[i]=shape[i]
  *          ashape[len(shape)]=0
- *          self.cmd_low_level(ckey,&abuffer[0], 0, & ashape[0], sizeof(abuffer[0]) + type_integral +  type_pointer + type_not_mpi_comm)             # <<<<<<<<<<<<<<
+ *          self.cmd_low_level(ckey,&abuffer[0], val.size, & ashape[0], sizeof(abuffer[0]) + type_integral + (type_pointer if val.flags.writeable else type_const_pointer) + type_not_mpi_comm)             # <<<<<<<<<<<<<<
  *      cdef cmd_ndarray_longlong(self, ckey, val):
- *          cdef long long [:] abuffer = val.ravel()
+ *          cdef const long long [::1] abuffer = val.reshape(-1)
 */
-  __pyx_t_9 = __Pyx_PyObject_AsString(__pyx_v_ckey); if (unlikely((!__pyx_t_9) && PyErr_Occurred())) __PYX_ERR(0, 236, __pyx_L1_error)
+  __pyx_t_9 = __Pyx_PyObject_AsString(__pyx_v_ckey); if (unlikely((!__pyx_t_9) && PyErr_Occurred())) __PYX_ERR(0, 239, __pyx_L1_error)
   __pyx_t_10 = 0;
   __pyx_t_11 = -1;
   if (__pyx_t_10 < 0) {
@@ -19544,9 +19626,13 @@ static PyObject *__pyx_f_6plumed_7_plumed_6Plumed_cmd_ndarray_int(struct __pyx_o
   } else if (unlikely(__pyx_t_10 >= __pyx_v_abuffer.shape[0])) __pyx_t_11 = 0;
   if (unlikely(__pyx_t_11 != -1)) {
     __Pyx_RaiseBufferIndexError(__pyx_t_11);
-    __PYX_ERR(0, 236, __pyx_L1_error)
+    __PYX_ERR(0, 239, __pyx_L1_error)
   }
-  if (unlikely(!__pyx_v_abuffer.memview)) { __Pyx_RaiseUnboundLocalError("abuffer"); __PYX_ERR(0, 236, __pyx_L1_error) }
+  __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_size); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 239, __pyx_L1_error)
+  __Pyx_GOTREF(__pyx_t_1);
+  __pyx_t_3 = __Pyx_PyLong_As_size_t(__pyx_t_1); if (unlikely((__pyx_t_3 == (size_t)-1) && PyErr_Occurred())) __PYX_ERR(0, 239, __pyx_L1_error)
+  __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
+  if (unlikely(!__pyx_v_abuffer.memview)) { __Pyx_RaiseUnboundLocalError("abuffer"); __PYX_ERR(0, 239, __pyx_L1_error) }
   __pyx_t_12 = 0;
   __pyx_t_11 = -1;
   if (__pyx_t_12 < 0) {
@@ -19555,17 +19641,29 @@ static PyObject *__pyx_f_6plumed_7_plumed_6Plumed_cmd_ndarray_int(struct __pyx_o
   } else if (unlikely(__pyx_t_12 >= __pyx_v_abuffer.shape[0])) __pyx_t_11 = 0;
   if (unlikely(__pyx_t_11 != -1)) {
     __Pyx_RaiseBufferIndexError(__pyx_t_11);
-    __PYX_ERR(0, 236, __pyx_L1_error)
+    __PYX_ERR(0, 239, __pyx_L1_error)
   }
-  __pyx_t_1 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_low_level(__pyx_v_self, __pyx_t_9, (&(*((int *) ( /* dim=0 */ (__pyx_v_abuffer.data + __pyx_t_10 * __pyx_v_abuffer.strides[0]) )))), 0, (&(__pyx_v_ashape[0])), ((((sizeof((*((int *) ( /* dim=0 */ (__pyx_v_abuffer.data + __pyx_t_12 * __pyx_v_abuffer.strides[0]) ))))) + 0x30000) + 0x4000000) + 0x20000000)); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 236, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_flags); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 239, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
+  __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_writeable); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 239, __pyx_L1_error)
+  __Pyx_GOTREF(__pyx_t_2);
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
+  __pyx_t_6 = __Pyx_PyObject_IsTrue(__pyx_t_2); if (unlikely((__pyx_t_6 < 0))) __PYX_ERR(0, 239, __pyx_L1_error)
+  __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
+  if (__pyx_t_6) {
+    __pyx_t_13 = 0x4000000;
+  } else {
+    __pyx_t_13 = 0x6000000;
+  }
+  __pyx_t_2 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_low_level(__pyx_v_self, __pyx_t_9, (&(*((int const  *) ( /* dim=0 */ ((char *) (((int const  *) __pyx_v_abuffer.data) + __pyx_t_10)) )))), __pyx_t_3, (&(__pyx_v_ashape[0])), ((((sizeof((*((int const  *) ( /* dim=0 */ ((char *) (((int const  *) __pyx_v_abuffer.data) + __pyx_t_12)) ))))) + 0x30000) + __pyx_t_13) + 0x20000000)); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 239, __pyx_L1_error)
+  __Pyx_GOTREF(__pyx_t_2);
+  __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-  /* "plumed.pyx":228
+  /* "plumed.pyx":230
  *          ashape[len(shape)]=0
- *          self.cmd_low_level(ckey,&abuffer[0], 0, & ashape[0], sizeof(abuffer[0]) + type_real +  type_pointer + type_not_mpi_comm)
+ *          self.cmd_low_level(ckey,&abuffer[0], val.size, & ashape[0], sizeof(abuffer[0]) + type_real + (type_pointer if val.flags.writeable else type_const_pointer) + type_not_mpi_comm)
  *      cdef cmd_ndarray_int(self, ckey, val):             # <<<<<<<<<<<<<<
- *          cdef int [:] abuffer = val.ravel()
+ *          cdef const int [::1] abuffer = val.reshape(-1)
  *          cdef size_t ashape[5]
 */
 
@@ -19586,11 +19684,11 @@ static PyObject *__pyx_f_6plumed_7_plumed_6Plumed_cmd_ndarray_int(struct __pyx_o
   return __pyx_r;
 }
 
-/* "plumed.pyx":237
+/* "plumed.pyx":240
  *          ashape[len(shape)]=0
- *          self.cmd_low_level(ckey,&abuffer[0], 0, & ashape[0], sizeof(abuffer[0]) + type_integral +  type_pointer + type_not_mpi_comm)
+ *          self.cmd_low_level(ckey,&abuffer[0], val.size, & ashape[0], sizeof(abuffer[0]) + type_integral + (type_pointer if val.flags.writeable else type_const_pointer) + type_not_mpi_comm)
  *      cdef cmd_ndarray_longlong(self, ckey, val):             # <<<<<<<<<<<<<<
- *          cdef long long [:] abuffer = val.ravel()
+ *          cdef const long long [::1] abuffer = val.reshape(-1)
  *          cdef size_t ashape[5]
 */
 
@@ -19613,15 +19711,16 @@ static PyObject *__pyx_f_6plumed_7_plumed_6Plumed_cmd_ndarray_longlong(struct __
   Py_ssize_t __pyx_t_10;
   int __pyx_t_11;
   Py_ssize_t __pyx_t_12;
+  size_t __pyx_t_13;
   int __pyx_lineno = 0;
   const char *__pyx_filename = NULL;
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("cmd_ndarray_longlong", 0);
 
-  /* "plumed.pyx":238
- *          self.cmd_low_level(ckey,&abuffer[0], 0, & ashape[0], sizeof(abuffer[0]) + type_integral +  type_pointer + type_not_mpi_comm)
+  /* "plumed.pyx":241
+ *          self.cmd_low_level(ckey,&abuffer[0], val.size, & ashape[0], sizeof(abuffer[0]) + type_integral + (type_pointer if val.flags.writeable else type_const_pointer) + type_not_mpi_comm)
  *      cdef cmd_ndarray_longlong(self, ckey, val):
- *          cdef long long [:] abuffer = val.ravel()             # <<<<<<<<<<<<<<
+ *          cdef const long long [::1] abuffer = val.reshape(-1)             # <<<<<<<<<<<<<<
  *          cdef size_t ashape[5]
  *          shape=val.shape
 */
@@ -19629,94 +19728,114 @@ static PyObject *__pyx_f_6plumed_7_plumed_6Plumed_cmd_ndarray_longlong(struct __
   __Pyx_INCREF(__pyx_t_2);
   __pyx_t_3 = 0;
   {
-    PyObject *__pyx_callargs[2] = {__pyx_t_2, NULL};
-    __pyx_t_1 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_ravel, __pyx_callargs+__pyx_t_3, (1-__pyx_t_3) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
+    PyObject *__pyx_callargs[2] = {__pyx_t_2, __pyx_mstate_global->__pyx_int_neg_1};
+    __pyx_t_1 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_reshape, __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
-    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 238, __pyx_L1_error)
+    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 241, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
   }
-  __pyx_t_4 = __Pyx_PyObject_to_MemoryviewSlice_ds_PY_LONG_LONG(__pyx_t_1, PyBUF_WRITABLE); if (unlikely(!__pyx_t_4.memview)) __PYX_ERR(0, 238, __pyx_L1_error)
+  __pyx_t_4 = __Pyx_PyObject_to_MemoryviewSlice_dc_PY_LONG_LONG__const__(__pyx_t_1, 0); if (unlikely(!__pyx_t_4.memview)) __PYX_ERR(0, 241, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
   __pyx_v_abuffer = __pyx_t_4;
   __pyx_t_4.memview = NULL;
   __pyx_t_4.data = NULL;
 
-  /* "plumed.pyx":240
- *          cdef long long [:] abuffer = val.ravel()
+  /* "plumed.pyx":243
+ *          cdef const long long [::1] abuffer = val.reshape(-1)
  *          cdef size_t ashape[5]
  *          shape=val.shape             # <<<<<<<<<<<<<<
- *          assert len(shape)<5
- *          for i in range(len(shape)):
+ *          if len(shape)>=5:
+ *             raise ValueError("ndarrays must have at most four dimensions")
 */
-  __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_shape); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 240, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_shape); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 243, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   __pyx_v_shape = __pyx_t_1;
   __pyx_t_1 = 0;
 
-  /* "plumed.pyx":241
+  /* "plumed.pyx":244
  *          cdef size_t ashape[5]
  *          shape=val.shape
- *          assert len(shape)<5             # <<<<<<<<<<<<<<
+ *          if len(shape)>=5:             # <<<<<<<<<<<<<<
+ *             raise ValueError("ndarrays must have at most four dimensions")
+ *          for i in range(len(shape)):
+*/
+  __pyx_t_5 = PyObject_Length(__pyx_v_shape); if (unlikely(__pyx_t_5 == ((Py_ssize_t)-1))) __PYX_ERR(0, 244, __pyx_L1_error)
+  __pyx_t_6 = (__pyx_t_5 >= 5);
+  if (unlikely(__pyx_t_6)) {
+
+    /* "plumed.pyx":245
+ *          shape=val.shape
+ *          if len(shape)>=5:
+ *             raise ValueError("ndarrays must have at most four dimensions")             # <<<<<<<<<<<<<<
  *          for i in range(len(shape)):
  *             ashape[i]=shape[i]
 */
-  #ifndef CYTHON_WITHOUT_ASSERTIONS
-  if (unlikely(__pyx_assertions_enabled())) {
-    __pyx_t_5 = PyObject_Length(__pyx_v_shape); if (unlikely(__pyx_t_5 == ((Py_ssize_t)-1))) __PYX_ERR(0, 241, __pyx_L1_error)
-    __pyx_t_6 = (__pyx_t_5 < 5);
-    if (unlikely(!__pyx_t_6)) {
-      __Pyx_Raise(((PyObject *)(((PyTypeObject*)PyExc_AssertionError))), 0, 0, 0);
-      __PYX_ERR(0, 241, __pyx_L1_error)
+    __pyx_t_2 = NULL;
+    __pyx_t_3 = 1;
+    {
+      PyObject *__pyx_callargs[2] = {__pyx_t_2, __pyx_mstate_global->__pyx_kp_u_ndarrays_must_have_at_most_four};
+      __pyx_t_1 = __Pyx_PyObject_FastCall((PyObject*)(((PyTypeObject*)PyExc_ValueError)), __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (__pyx_t_3*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
+      __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
+      if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 245, __pyx_L1_error)
+      __Pyx_GOTREF(__pyx_t_1);
     }
-  }
-  #else
-  if ((1)); else __PYX_ERR(0, 241, __pyx_L1_error)
-  #endif
+    __Pyx_Raise(__pyx_t_1, 0, 0, 0);
+    __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
+    __PYX_ERR(0, 245, __pyx_L1_error)
 
-  /* "plumed.pyx":242
+    /* "plumed.pyx":244
+ *          cdef size_t ashape[5]
  *          shape=val.shape
- *          assert len(shape)<5
+ *          if len(shape)>=5:             # <<<<<<<<<<<<<<
+ *             raise ValueError("ndarrays must have at most four dimensions")
+ *          for i in range(len(shape)):
+*/
+  }
+
+  /* "plumed.pyx":246
+ *          if len(shape)>=5:
+ *             raise ValueError("ndarrays must have at most four dimensions")
  *          for i in range(len(shape)):             # <<<<<<<<<<<<<<
  *             ashape[i]=shape[i]
  *          ashape[len(shape)]=0
 */
-  __pyx_t_5 = PyObject_Length(__pyx_v_shape); if (unlikely(__pyx_t_5 == ((Py_ssize_t)-1))) __PYX_ERR(0, 242, __pyx_L1_error)
+  __pyx_t_5 = PyObject_Length(__pyx_v_shape); if (unlikely(__pyx_t_5 == ((Py_ssize_t)-1))) __PYX_ERR(0, 246, __pyx_L1_error)
   __pyx_t_7 = __pyx_t_5;
   for (__pyx_t_8 = 0; __pyx_t_8 < __pyx_t_7; __pyx_t_8+=1) {
     __pyx_v_i = __pyx_t_8;
 
-    /* "plumed.pyx":243
- *          assert len(shape)<5
+    /* "plumed.pyx":247
+ *             raise ValueError("ndarrays must have at most four dimensions")
  *          for i in range(len(shape)):
  *             ashape[i]=shape[i]             # <<<<<<<<<<<<<<
  *          ashape[len(shape)]=0
- *          self.cmd_low_level(ckey,&abuffer[0], 0, & ashape[0], sizeof(abuffer[0]) + type_integral +  type_pointer + type_not_mpi_comm)
+ *          self.cmd_low_level(ckey,&abuffer[0], val.size, & ashape[0], sizeof(abuffer[0]) + type_integral + (type_pointer if val.flags.writeable else type_const_pointer) + type_not_mpi_comm)
 */
-    __pyx_t_1 = __Pyx_GetItemInt(__pyx_v_shape, __pyx_v_i, Py_ssize_t, 1, PyLong_FromSsize_t, 0, 1, 1, 1, __Pyx_ReferenceSharing_OwnStrongReference); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 243, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_GetItemInt(__pyx_v_shape, __pyx_v_i, Py_ssize_t, 1, PyLong_FromSsize_t, 0, 1, 1, 1, __Pyx_ReferenceSharing_OwnStrongReference); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 247, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
-    __pyx_t_3 = __Pyx_PyLong_As_size_t(__pyx_t_1); if (unlikely((__pyx_t_3 == (size_t)-1) && PyErr_Occurred())) __PYX_ERR(0, 243, __pyx_L1_error)
+    __pyx_t_3 = __Pyx_PyLong_As_size_t(__pyx_t_1); if (unlikely((__pyx_t_3 == (size_t)-1) && PyErr_Occurred())) __PYX_ERR(0, 247, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
     (__pyx_v_ashape[__pyx_v_i]) = __pyx_t_3;
   }
 
-  /* "plumed.pyx":244
+  /* "plumed.pyx":248
  *          for i in range(len(shape)):
  *             ashape[i]=shape[i]
  *          ashape[len(shape)]=0             # <<<<<<<<<<<<<<
- *          self.cmd_low_level(ckey,&abuffer[0], 0, & ashape[0], sizeof(abuffer[0]) + type_integral +  type_pointer + type_not_mpi_comm)
+ *          self.cmd_low_level(ckey,&abuffer[0], val.size, & ashape[0], sizeof(abuffer[0]) + type_integral + (type_pointer if val.flags.writeable else type_const_pointer) + type_not_mpi_comm)
  *      cdef cmd_array_double(self, ckey, val):
 */
-  __pyx_t_5 = PyObject_Length(__pyx_v_shape); if (unlikely(__pyx_t_5 == ((Py_ssize_t)-1))) __PYX_ERR(0, 244, __pyx_L1_error)
+  __pyx_t_5 = PyObject_Length(__pyx_v_shape); if (unlikely(__pyx_t_5 == ((Py_ssize_t)-1))) __PYX_ERR(0, 248, __pyx_L1_error)
   (__pyx_v_ashape[__pyx_t_5]) = 0;
 
-  /* "plumed.pyx":245
+  /* "plumed.pyx":249
  *             ashape[i]=shape[i]
  *          ashape[len(shape)]=0
- *          self.cmd_low_level(ckey,&abuffer[0], 0, & ashape[0], sizeof(abuffer[0]) + type_integral +  type_pointer + type_not_mpi_comm)             # <<<<<<<<<<<<<<
+ *          self.cmd_low_level(ckey,&abuffer[0], val.size, & ashape[0], sizeof(abuffer[0]) + type_integral + (type_pointer if val.flags.writeable else type_const_pointer) + type_not_mpi_comm)             # <<<<<<<<<<<<<<
  *      cdef cmd_array_double(self, ckey, val):
  *          cdef double [:] abuffer = val
 */
-  __pyx_t_9 = __Pyx_PyObject_AsString(__pyx_v_ckey); if (unlikely((!__pyx_t_9) && PyErr_Occurred())) __PYX_ERR(0, 245, __pyx_L1_error)
+  __pyx_t_9 = __Pyx_PyObject_AsString(__pyx_v_ckey); if (unlikely((!__pyx_t_9) && PyErr_Occurred())) __PYX_ERR(0, 249, __pyx_L1_error)
   __pyx_t_10 = 0;
   __pyx_t_11 = -1;
   if (__pyx_t_10 < 0) {
@@ -19725,9 +19844,13 @@ static PyObject *__pyx_f_6plumed_7_plumed_6Plumed_cmd_ndarray_longlong(struct __
   } else if (unlikely(__pyx_t_10 >= __pyx_v_abuffer.shape[0])) __pyx_t_11 = 0;
   if (unlikely(__pyx_t_11 != -1)) {
     __Pyx_RaiseBufferIndexError(__pyx_t_11);
-    __PYX_ERR(0, 245, __pyx_L1_error)
+    __PYX_ERR(0, 249, __pyx_L1_error)
   }
-  if (unlikely(!__pyx_v_abuffer.memview)) { __Pyx_RaiseUnboundLocalError("abuffer"); __PYX_ERR(0, 245, __pyx_L1_error) }
+  __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_size); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 249, __pyx_L1_error)
+  __Pyx_GOTREF(__pyx_t_1);
+  __pyx_t_3 = __Pyx_PyLong_As_size_t(__pyx_t_1); if (unlikely((__pyx_t_3 == (size_t)-1) && PyErr_Occurred())) __PYX_ERR(0, 249, __pyx_L1_error)
+  __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
+  if (unlikely(!__pyx_v_abuffer.memview)) { __Pyx_RaiseUnboundLocalError("abuffer"); __PYX_ERR(0, 249, __pyx_L1_error) }
   __pyx_t_12 = 0;
   __pyx_t_11 = -1;
   if (__pyx_t_12 < 0) {
@@ -19736,17 +19859,29 @@ static PyObject *__pyx_f_6plumed_7_plumed_6Plumed_cmd_ndarray_longlong(struct __
   } else if (unlikely(__pyx_t_12 >= __pyx_v_abuffer.shape[0])) __pyx_t_11 = 0;
   if (unlikely(__pyx_t_11 != -1)) {
     __Pyx_RaiseBufferIndexError(__pyx_t_11);
-    __PYX_ERR(0, 245, __pyx_L1_error)
+    __PYX_ERR(0, 249, __pyx_L1_error)
   }
-  __pyx_t_1 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_low_level(__pyx_v_self, __pyx_t_9, (&(*((PY_LONG_LONG *) ( /* dim=0 */ (__pyx_v_abuffer.data + __pyx_t_10 * __pyx_v_abuffer.strides[0]) )))), 0, (&(__pyx_v_ashape[0])), ((((sizeof((*((PY_LONG_LONG *) ( /* dim=0 */ (__pyx_v_abuffer.data + __pyx_t_12 * __pyx_v_abuffer.strides[0]) ))))) + 0x30000) + 0x4000000) + 0x20000000)); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 245, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_flags); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 249, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
+  __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_writeable); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 249, __pyx_L1_error)
+  __Pyx_GOTREF(__pyx_t_2);
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
+  __pyx_t_6 = __Pyx_PyObject_IsTrue(__pyx_t_2); if (unlikely((__pyx_t_6 < 0))) __PYX_ERR(0, 249, __pyx_L1_error)
+  __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
+  if (__pyx_t_6) {
+    __pyx_t_13 = 0x4000000;
+  } else {
+    __pyx_t_13 = 0x6000000;
+  }
+  __pyx_t_2 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_low_level(__pyx_v_self, __pyx_t_9, (&(*((PY_LONG_LONG const  *) ( /* dim=0 */ ((char *) (((PY_LONG_LONG const  *) __pyx_v_abuffer.data) + __pyx_t_10)) )))), __pyx_t_3, (&(__pyx_v_ashape[0])), ((((sizeof((*((PY_LONG_LONG const  *) ( /* dim=0 */ ((char *) (((PY_LONG_LONG const  *) __pyx_v_abuffer.data) + __pyx_t_12)) ))))) + 0x30000) + __pyx_t_13) + 0x20000000)); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 249, __pyx_L1_error)
+  __Pyx_GOTREF(__pyx_t_2);
+  __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-  /* "plumed.pyx":237
+  /* "plumed.pyx":240
  *          ashape[len(shape)]=0
- *          self.cmd_low_level(ckey,&abuffer[0], 0, & ashape[0], sizeof(abuffer[0]) + type_integral +  type_pointer + type_not_mpi_comm)
+ *          self.cmd_low_level(ckey,&abuffer[0], val.size, & ashape[0], sizeof(abuffer[0]) + type_integral + (type_pointer if val.flags.writeable else type_const_pointer) + type_not_mpi_comm)
  *      cdef cmd_ndarray_longlong(self, ckey, val):             # <<<<<<<<<<<<<<
- *          cdef long long [:] abuffer = val.ravel()
+ *          cdef const long long [::1] abuffer = val.reshape(-1)
  *          cdef size_t ashape[5]
 */
 
@@ -19767,9 +19902,9 @@ static PyObject *__pyx_f_6plumed_7_plumed_6Plumed_cmd_ndarray_longlong(struct __
   return __pyx_r;
 }
 
-/* "plumed.pyx":246
+/* "plumed.pyx":250
  *          ashape[len(shape)]=0
- *          self.cmd_low_level(ckey,&abuffer[0], 0, & ashape[0], sizeof(abuffer[0]) + type_integral +  type_pointer + type_not_mpi_comm)
+ *          self.cmd_low_level(ckey,&abuffer[0], val.size, & ashape[0], sizeof(abuffer[0]) + type_integral + (type_pointer if val.flags.writeable else type_const_pointer) + type_not_mpi_comm)
  *      cdef cmd_array_double(self, ckey, val):             # <<<<<<<<<<<<<<
  *          cdef double [:] abuffer = val
  *          self.cmd_low_level(ckey,&abuffer[0], len(abuffer), NULL, sizeof(abuffer[0]) + type_real +  type_pointer + type_not_mpi_comm)
@@ -19791,26 +19926,26 @@ static PyObject *__pyx_f_6plumed_7_plumed_6Plumed_cmd_array_double(struct __pyx_
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("cmd_array_double", 0);
 
-  /* "plumed.pyx":247
- *          self.cmd_low_level(ckey,&abuffer[0], 0, & ashape[0], sizeof(abuffer[0]) + type_integral +  type_pointer + type_not_mpi_comm)
+  /* "plumed.pyx":251
+ *          self.cmd_low_level(ckey,&abuffer[0], val.size, & ashape[0], sizeof(abuffer[0]) + type_integral + (type_pointer if val.flags.writeable else type_const_pointer) + type_not_mpi_comm)
  *      cdef cmd_array_double(self, ckey, val):
  *          cdef double [:] abuffer = val             # <<<<<<<<<<<<<<
  *          self.cmd_low_level(ckey,&abuffer[0], len(abuffer), NULL, sizeof(abuffer[0]) + type_real +  type_pointer + type_not_mpi_comm)
  *      cdef cmd_array_int(self, ckey, val):
 */
-  __pyx_t_1 = __Pyx_PyObject_to_MemoryviewSlice_ds_double(__pyx_v_val, PyBUF_WRITABLE); if (unlikely(!__pyx_t_1.memview)) __PYX_ERR(0, 247, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_PyObject_to_MemoryviewSlice_ds_double(__pyx_v_val, PyBUF_WRITABLE); if (unlikely(!__pyx_t_1.memview)) __PYX_ERR(0, 251, __pyx_L1_error)
   __pyx_v_abuffer = __pyx_t_1;
   __pyx_t_1.memview = NULL;
   __pyx_t_1.data = NULL;
 
-  /* "plumed.pyx":248
+  /* "plumed.pyx":252
  *      cdef cmd_array_double(self, ckey, val):
  *          cdef double [:] abuffer = val
  *          self.cmd_low_level(ckey,&abuffer[0], len(abuffer), NULL, sizeof(abuffer[0]) + type_real +  type_pointer + type_not_mpi_comm)             # <<<<<<<<<<<<<<
  *      cdef cmd_array_int(self, ckey, val):
  *          cdef int [:] abuffer = val
 */
-  __pyx_t_2 = __Pyx_PyObject_AsString(__pyx_v_ckey); if (unlikely((!__pyx_t_2) && PyErr_Occurred())) __PYX_ERR(0, 248, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_PyObject_AsString(__pyx_v_ckey); if (unlikely((!__pyx_t_2) && PyErr_Occurred())) __PYX_ERR(0, 252, __pyx_L1_error)
   __pyx_t_3 = 0;
   __pyx_t_4 = -1;
   if (__pyx_t_3 < 0) {
@@ -19819,10 +19954,10 @@ static PyObject *__pyx_f_6plumed_7_plumed_6Plumed_cmd_array_double(struct __pyx_
   } else if (unlikely(__pyx_t_3 >= __pyx_v_abuffer.shape[0])) __pyx_t_4 = 0;
   if (unlikely(__pyx_t_4 != -1)) {
     __Pyx_RaiseBufferIndexError(__pyx_t_4);
-    __PYX_ERR(0, 248, __pyx_L1_error)
+    __PYX_ERR(0, 252, __pyx_L1_error)
   }
   __pyx_t_5 = __Pyx_MemoryView_Len(__pyx_v_abuffer); 
-  if (unlikely(!__pyx_v_abuffer.memview)) { __Pyx_RaiseUnboundLocalError("abuffer"); __PYX_ERR(0, 248, __pyx_L1_error) }
+  if (unlikely(!__pyx_v_abuffer.memview)) { __Pyx_RaiseUnboundLocalError("abuffer"); __PYX_ERR(0, 252, __pyx_L1_error) }
   __pyx_t_6 = 0;
   __pyx_t_4 = -1;
   if (__pyx_t_6 < 0) {
@@ -19831,15 +19966,15 @@ static PyObject *__pyx_f_6plumed_7_plumed_6Plumed_cmd_array_double(struct __pyx_
   } else if (unlikely(__pyx_t_6 >= __pyx_v_abuffer.shape[0])) __pyx_t_4 = 0;
   if (unlikely(__pyx_t_4 != -1)) {
     __Pyx_RaiseBufferIndexError(__pyx_t_4);
-    __PYX_ERR(0, 248, __pyx_L1_error)
+    __PYX_ERR(0, 252, __pyx_L1_error)
   }
-  __pyx_t_7 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_low_level(__pyx_v_self, __pyx_t_2, (&(*((double *) ( /* dim=0 */ (__pyx_v_abuffer.data + __pyx_t_3 * __pyx_v_abuffer.strides[0]) )))), __pyx_t_5, NULL, ((((sizeof((*((double *) ( /* dim=0 */ (__pyx_v_abuffer.data + __pyx_t_6 * __pyx_v_abuffer.strides[0]) ))))) + 0x40000) + 0x4000000) + 0x20000000)); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 248, __pyx_L1_error)
+  __pyx_t_7 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_low_level(__pyx_v_self, __pyx_t_2, (&(*((double *) ( /* dim=0 */ (__pyx_v_abuffer.data + __pyx_t_3 * __pyx_v_abuffer.strides[0]) )))), __pyx_t_5, NULL, ((((sizeof((*((double *) ( /* dim=0 */ (__pyx_v_abuffer.data + __pyx_t_6 * __pyx_v_abuffer.strides[0]) ))))) + 0x40000) + 0x4000000) + 0x20000000)); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 252, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_7);
   __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
 
-  /* "plumed.pyx":246
+  /* "plumed.pyx":250
  *          ashape[len(shape)]=0
- *          self.cmd_low_level(ckey,&abuffer[0], 0, & ashape[0], sizeof(abuffer[0]) + type_integral +  type_pointer + type_not_mpi_comm)
+ *          self.cmd_low_level(ckey,&abuffer[0], val.size, & ashape[0], sizeof(abuffer[0]) + type_integral + (type_pointer if val.flags.writeable else type_const_pointer) + type_not_mpi_comm)
  *      cdef cmd_array_double(self, ckey, val):             # <<<<<<<<<<<<<<
  *          cdef double [:] abuffer = val
  *          self.cmd_low_level(ckey,&abuffer[0], len(abuffer), NULL, sizeof(abuffer[0]) + type_real +  type_pointer + type_not_mpi_comm)
@@ -19860,7 +19995,7 @@ static PyObject *__pyx_f_6plumed_7_plumed_6Plumed_cmd_array_double(struct __pyx_
   return __pyx_r;
 }
 
-/* "plumed.pyx":249
+/* "plumed.pyx":253
  *          cdef double [:] abuffer = val
  *          self.cmd_low_level(ckey,&abuffer[0], len(abuffer), NULL, sizeof(abuffer[0]) + type_real +  type_pointer + type_not_mpi_comm)
  *      cdef cmd_array_int(self, ckey, val):             # <<<<<<<<<<<<<<
@@ -19884,26 +20019,26 @@ static PyObject *__pyx_f_6plumed_7_plumed_6Plumed_cmd_array_int(struct __pyx_obj
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("cmd_array_int", 0);
 
-  /* "plumed.pyx":250
+  /* "plumed.pyx":254
  *          self.cmd_low_level(ckey,&abuffer[0], len(abuffer), NULL, sizeof(abuffer[0]) + type_real +  type_pointer + type_not_mpi_comm)
  *      cdef cmd_array_int(self, ckey, val):
  *          cdef int [:] abuffer = val             # <<<<<<<<<<<<<<
  *          self.cmd_low_level(ckey,&abuffer[0], len(abuffer), NULL, sizeof(abuffer[0]) + type_integral +  type_pointer + type_not_mpi_comm)
  *      cdef cmd_array_long(self, ckey, val):
 */
-  __pyx_t_1 = __Pyx_PyObject_to_MemoryviewSlice_ds_int(__pyx_v_val, PyBUF_WRITABLE); if (unlikely(!__pyx_t_1.memview)) __PYX_ERR(0, 250, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_PyObject_to_MemoryviewSlice_ds_int(__pyx_v_val, PyBUF_WRITABLE); if (unlikely(!__pyx_t_1.memview)) __PYX_ERR(0, 254, __pyx_L1_error)
   __pyx_v_abuffer = __pyx_t_1;
   __pyx_t_1.memview = NULL;
   __pyx_t_1.data = NULL;
 
-  /* "plumed.pyx":251
+  /* "plumed.pyx":255
  *      cdef cmd_array_int(self, ckey, val):
  *          cdef int [:] abuffer = val
  *          self.cmd_low_level(ckey,&abuffer[0], len(abuffer), NULL, sizeof(abuffer[0]) + type_integral +  type_pointer + type_not_mpi_comm)             # <<<<<<<<<<<<<<
  *      cdef cmd_array_long(self, ckey, val):
  *          cdef long [:] abuffer = val
 */
-  __pyx_t_2 = __Pyx_PyObject_AsString(__pyx_v_ckey); if (unlikely((!__pyx_t_2) && PyErr_Occurred())) __PYX_ERR(0, 251, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_PyObject_AsString(__pyx_v_ckey); if (unlikely((!__pyx_t_2) && PyErr_Occurred())) __PYX_ERR(0, 255, __pyx_L1_error)
   __pyx_t_3 = 0;
   __pyx_t_4 = -1;
   if (__pyx_t_3 < 0) {
@@ -19912,10 +20047,10 @@ static PyObject *__pyx_f_6plumed_7_plumed_6Plumed_cmd_array_int(struct __pyx_obj
   } else if (unlikely(__pyx_t_3 >= __pyx_v_abuffer.shape[0])) __pyx_t_4 = 0;
   if (unlikely(__pyx_t_4 != -1)) {
     __Pyx_RaiseBufferIndexError(__pyx_t_4);
-    __PYX_ERR(0, 251, __pyx_L1_error)
+    __PYX_ERR(0, 255, __pyx_L1_error)
   }
   __pyx_t_5 = __Pyx_MemoryView_Len(__pyx_v_abuffer); 
-  if (unlikely(!__pyx_v_abuffer.memview)) { __Pyx_RaiseUnboundLocalError("abuffer"); __PYX_ERR(0, 251, __pyx_L1_error) }
+  if (unlikely(!__pyx_v_abuffer.memview)) { __Pyx_RaiseUnboundLocalError("abuffer"); __PYX_ERR(0, 255, __pyx_L1_error) }
   __pyx_t_6 = 0;
   __pyx_t_4 = -1;
   if (__pyx_t_6 < 0) {
@@ -19924,13 +20059,13 @@ static PyObject *__pyx_f_6plumed_7_plumed_6Plumed_cmd_array_int(struct __pyx_obj
   } else if (unlikely(__pyx_t_6 >= __pyx_v_abuffer.shape[0])) __pyx_t_4 = 0;
   if (unlikely(__pyx_t_4 != -1)) {
     __Pyx_RaiseBufferIndexError(__pyx_t_4);
-    __PYX_ERR(0, 251, __pyx_L1_error)
+    __PYX_ERR(0, 255, __pyx_L1_error)
   }
-  __pyx_t_7 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_low_level(__pyx_v_self, __pyx_t_2, (&(*((int *) ( /* dim=0 */ (__pyx_v_abuffer.data + __pyx_t_3 * __pyx_v_abuffer.strides[0]) )))), __pyx_t_5, NULL, ((((sizeof((*((int *) ( /* dim=0 */ (__pyx_v_abuffer.data + __pyx_t_6 * __pyx_v_abuffer.strides[0]) ))))) + 0x30000) + 0x4000000) + 0x20000000)); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 251, __pyx_L1_error)
+  __pyx_t_7 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_low_level(__pyx_v_self, __pyx_t_2, (&(*((int *) ( /* dim=0 */ (__pyx_v_abuffer.data + __pyx_t_3 * __pyx_v_abuffer.strides[0]) )))), __pyx_t_5, NULL, ((((sizeof((*((int *) ( /* dim=0 */ (__pyx_v_abuffer.data + __pyx_t_6 * __pyx_v_abuffer.strides[0]) ))))) + 0x30000) + 0x4000000) + 0x20000000)); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 255, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_7);
   __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
 
-  /* "plumed.pyx":249
+  /* "plumed.pyx":253
  *          cdef double [:] abuffer = val
  *          self.cmd_low_level(ckey,&abuffer[0], len(abuffer), NULL, sizeof(abuffer[0]) + type_real +  type_pointer + type_not_mpi_comm)
  *      cdef cmd_array_int(self, ckey, val):             # <<<<<<<<<<<<<<
@@ -19953,7 +20088,7 @@ static PyObject *__pyx_f_6plumed_7_plumed_6Plumed_cmd_array_int(struct __pyx_obj
   return __pyx_r;
 }
 
-/* "plumed.pyx":252
+/* "plumed.pyx":256
  *          cdef int [:] abuffer = val
  *          self.cmd_low_level(ckey,&abuffer[0], len(abuffer), NULL, sizeof(abuffer[0]) + type_integral +  type_pointer + type_not_mpi_comm)
  *      cdef cmd_array_long(self, ckey, val):             # <<<<<<<<<<<<<<
@@ -19977,26 +20112,26 @@ static PyObject *__pyx_f_6plumed_7_plumed_6Plumed_cmd_array_long(struct __pyx_ob
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("cmd_array_long", 0);
 
-  /* "plumed.pyx":253
+  /* "plumed.pyx":257
  *          self.cmd_low_level(ckey,&abuffer[0], len(abuffer), NULL, sizeof(abuffer[0]) + type_integral +  type_pointer + type_not_mpi_comm)
  *      cdef cmd_array_long(self, ckey, val):
  *          cdef long [:] abuffer = val             # <<<<<<<<<<<<<<
  *          self.cmd_low_level(ckey,&abuffer[0], len(abuffer), NULL, sizeof(abuffer[0]) + type_integral +  type_pointer + type_not_mpi_comm)
  *      cdef cmd_float(self, ckey, double val ):
 */
-  __pyx_t_1 = __Pyx_PyObject_to_MemoryviewSlice_ds_long(__pyx_v_val, PyBUF_WRITABLE); if (unlikely(!__pyx_t_1.memview)) __PYX_ERR(0, 253, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_PyObject_to_MemoryviewSlice_ds_long(__pyx_v_val, PyBUF_WRITABLE); if (unlikely(!__pyx_t_1.memview)) __PYX_ERR(0, 257, __pyx_L1_error)
   __pyx_v_abuffer = __pyx_t_1;
   __pyx_t_1.memview = NULL;
   __pyx_t_1.data = NULL;
 
-  /* "plumed.pyx":254
+  /* "plumed.pyx":258
  *      cdef cmd_array_long(self, ckey, val):
  *          cdef long [:] abuffer = val
  *          self.cmd_low_level(ckey,&abuffer[0], len(abuffer), NULL, sizeof(abuffer[0]) + type_integral +  type_pointer + type_not_mpi_comm)             # <<<<<<<<<<<<<<
  *      cdef cmd_float(self, ckey, double val ):
  *          self.cmd_low_level(ckey,&val, 1, NULL, sizeof(val) + type_real +  type_value + type_not_mpi_comm)
 */
-  __pyx_t_2 = __Pyx_PyObject_AsString(__pyx_v_ckey); if (unlikely((!__pyx_t_2) && PyErr_Occurred())) __PYX_ERR(0, 254, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_PyObject_AsString(__pyx_v_ckey); if (unlikely((!__pyx_t_2) && PyErr_Occurred())) __PYX_ERR(0, 258, __pyx_L1_error)
   __pyx_t_3 = 0;
   __pyx_t_4 = -1;
   if (__pyx_t_3 < 0) {
@@ -20005,10 +20140,10 @@ static PyObject *__pyx_f_6plumed_7_plumed_6Plumed_cmd_array_long(struct __pyx_ob
   } else if (unlikely(__pyx_t_3 >= __pyx_v_abuffer.shape[0])) __pyx_t_4 = 0;
   if (unlikely(__pyx_t_4 != -1)) {
     __Pyx_RaiseBufferIndexError(__pyx_t_4);
-    __PYX_ERR(0, 254, __pyx_L1_error)
+    __PYX_ERR(0, 258, __pyx_L1_error)
   }
   __pyx_t_5 = __Pyx_MemoryView_Len(__pyx_v_abuffer); 
-  if (unlikely(!__pyx_v_abuffer.memview)) { __Pyx_RaiseUnboundLocalError("abuffer"); __PYX_ERR(0, 254, __pyx_L1_error) }
+  if (unlikely(!__pyx_v_abuffer.memview)) { __Pyx_RaiseUnboundLocalError("abuffer"); __PYX_ERR(0, 258, __pyx_L1_error) }
   __pyx_t_6 = 0;
   __pyx_t_4 = -1;
   if (__pyx_t_6 < 0) {
@@ -20017,13 +20152,13 @@ static PyObject *__pyx_f_6plumed_7_plumed_6Plumed_cmd_array_long(struct __pyx_ob
   } else if (unlikely(__pyx_t_6 >= __pyx_v_abuffer.shape[0])) __pyx_t_4 = 0;
   if (unlikely(__pyx_t_4 != -1)) {
     __Pyx_RaiseBufferIndexError(__pyx_t_4);
-    __PYX_ERR(0, 254, __pyx_L1_error)
+    __PYX_ERR(0, 258, __pyx_L1_error)
   }
-  __pyx_t_7 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_low_level(__pyx_v_self, __pyx_t_2, (&(*((long *) ( /* dim=0 */ (__pyx_v_abuffer.data + __pyx_t_3 * __pyx_v_abuffer.strides[0]) )))), __pyx_t_5, NULL, ((((sizeof((*((long *) ( /* dim=0 */ (__pyx_v_abuffer.data + __pyx_t_6 * __pyx_v_abuffer.strides[0]) ))))) + 0x30000) + 0x4000000) + 0x20000000)); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 254, __pyx_L1_error)
+  __pyx_t_7 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_low_level(__pyx_v_self, __pyx_t_2, (&(*((long *) ( /* dim=0 */ (__pyx_v_abuffer.data + __pyx_t_3 * __pyx_v_abuffer.strides[0]) )))), __pyx_t_5, NULL, ((((sizeof((*((long *) ( /* dim=0 */ (__pyx_v_abuffer.data + __pyx_t_6 * __pyx_v_abuffer.strides[0]) ))))) + 0x30000) + 0x4000000) + 0x20000000)); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 258, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_7);
   __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
 
-  /* "plumed.pyx":252
+  /* "plumed.pyx":256
  *          cdef int [:] abuffer = val
  *          self.cmd_low_level(ckey,&abuffer[0], len(abuffer), NULL, sizeof(abuffer[0]) + type_integral +  type_pointer + type_not_mpi_comm)
  *      cdef cmd_array_long(self, ckey, val):             # <<<<<<<<<<<<<<
@@ -20046,7 +20181,7 @@ static PyObject *__pyx_f_6plumed_7_plumed_6Plumed_cmd_array_long(struct __pyx_ob
   return __pyx_r;
 }
 
-/* "plumed.pyx":255
+/* "plumed.pyx":259
  *          cdef long [:] abuffer = val
  *          self.cmd_low_level(ckey,&abuffer[0], len(abuffer), NULL, sizeof(abuffer[0]) + type_integral +  type_pointer + type_not_mpi_comm)
  *      cdef cmd_float(self, ckey, double val ):             # <<<<<<<<<<<<<<
@@ -20064,19 +20199,19 @@ static PyObject *__pyx_f_6plumed_7_plumed_6Plumed_cmd_float(struct __pyx_obj_6pl
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("cmd_float", 0);
 
-  /* "plumed.pyx":256
+  /* "plumed.pyx":260
  *          self.cmd_low_level(ckey,&abuffer[0], len(abuffer), NULL, sizeof(abuffer[0]) + type_integral +  type_pointer + type_not_mpi_comm)
  *      cdef cmd_float(self, ckey, double val ):
  *          self.cmd_low_level(ckey,&val, 1, NULL, sizeof(val) + type_real +  type_value + type_not_mpi_comm)             # <<<<<<<<<<<<<<
  *      cdef cmd_int(self, ckey, int val):
  *          self.cmd_low_level(ckey,&val, 1, NULL, sizeof(val) + type_integral +  type_value + type_not_mpi_comm)
 */
-  __pyx_t_1 = __Pyx_PyObject_AsString(__pyx_v_ckey); if (unlikely((!__pyx_t_1) && PyErr_Occurred())) __PYX_ERR(0, 256, __pyx_L1_error)
-  __pyx_t_2 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_low_level(__pyx_v_self, __pyx_t_1, (&__pyx_v_val), 1, NULL, ((((sizeof(__pyx_v_val)) + 0x40000) + 0x2000000) + 0x20000000)); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 256, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_PyObject_AsString(__pyx_v_ckey); if (unlikely((!__pyx_t_1) && PyErr_Occurred())) __PYX_ERR(0, 260, __pyx_L1_error)
+  __pyx_t_2 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_low_level(__pyx_v_self, __pyx_t_1, (&__pyx_v_val), 1, NULL, ((((sizeof(__pyx_v_val)) + 0x40000) + 0x2000000) + 0x20000000)); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 260, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-  /* "plumed.pyx":255
+  /* "plumed.pyx":259
  *          cdef long [:] abuffer = val
  *          self.cmd_low_level(ckey,&abuffer[0], len(abuffer), NULL, sizeof(abuffer[0]) + type_integral +  type_pointer + type_not_mpi_comm)
  *      cdef cmd_float(self, ckey, double val ):             # <<<<<<<<<<<<<<
@@ -20097,7 +20232,7 @@ static PyObject *__pyx_f_6plumed_7_plumed_6Plumed_cmd_float(struct __pyx_obj_6pl
   return __pyx_r;
 }
 
-/* "plumed.pyx":257
+/* "plumed.pyx":261
  *      cdef cmd_float(self, ckey, double val ):
  *          self.cmd_low_level(ckey,&val, 1, NULL, sizeof(val) + type_real +  type_value + type_not_mpi_comm)
  *      cdef cmd_int(self, ckey, int val):             # <<<<<<<<<<<<<<
@@ -20115,19 +20250,19 @@ static PyObject *__pyx_f_6plumed_7_plumed_6Plumed_cmd_int(struct __pyx_obj_6plum
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("cmd_int", 0);
 
-  /* "plumed.pyx":258
+  /* "plumed.pyx":262
  *          self.cmd_low_level(ckey,&val, 1, NULL, sizeof(val) + type_real +  type_value + type_not_mpi_comm)
  *      cdef cmd_int(self, ckey, int val):
  *          self.cmd_low_level(ckey,&val, 1, NULL, sizeof(val) + type_integral +  type_value + type_not_mpi_comm)             # <<<<<<<<<<<<<<
  *      cdef cmd_mpi(self, ckey, val):
  *          import mpi4py.MPI as MPI
 */
-  __pyx_t_1 = __Pyx_PyObject_AsString(__pyx_v_ckey); if (unlikely((!__pyx_t_1) && PyErr_Occurred())) __PYX_ERR(0, 258, __pyx_L1_error)
-  __pyx_t_2 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_low_level(__pyx_v_self, __pyx_t_1, (&__pyx_v_val), 1, NULL, ((((sizeof(__pyx_v_val)) + 0x30000) + 0x2000000) + 0x20000000)); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 258, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_PyObject_AsString(__pyx_v_ckey); if (unlikely((!__pyx_t_1) && PyErr_Occurred())) __PYX_ERR(0, 262, __pyx_L1_error)
+  __pyx_t_2 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_low_level(__pyx_v_self, __pyx_t_1, (&__pyx_v_val), 1, NULL, ((((sizeof(__pyx_v_val)) + 0x30000) + 0x2000000) + 0x20000000)); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 262, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-  /* "plumed.pyx":257
+  /* "plumed.pyx":261
  *      cdef cmd_float(self, ckey, double val ):
  *          self.cmd_low_level(ckey,&val, 1, NULL, sizeof(val) + type_real +  type_value + type_not_mpi_comm)
  *      cdef cmd_int(self, ckey, int val):             # <<<<<<<<<<<<<<
@@ -20148,7 +20283,7 @@ static PyObject *__pyx_f_6plumed_7_plumed_6Plumed_cmd_int(struct __pyx_obj_6plum
   return __pyx_r;
 }
 
-/* "plumed.pyx":259
+/* "plumed.pyx":263
  *      cdef cmd_int(self, ckey, int val):
  *          self.cmd_low_level(ckey,&val, 1, NULL, sizeof(val) + type_integral +  type_value + type_not_mpi_comm)
  *      cdef cmd_mpi(self, ckey, val):             # <<<<<<<<<<<<<<
@@ -20172,24 +20307,24 @@ static PyObject *__pyx_f_6plumed_7_plumed_6Plumed_cmd_mpi(struct __pyx_obj_6plum
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("cmd_mpi", 0);
 
-  /* "plumed.pyx":260
+  /* "plumed.pyx":264
  *          self.cmd_low_level(ckey,&val, 1, NULL, sizeof(val) + type_integral +  type_value + type_not_mpi_comm)
  *      cdef cmd_mpi(self, ckey, val):
  *          import mpi4py.MPI as MPI             # <<<<<<<<<<<<<<
  *          cdef size_t comm_addr = MPI._addressof(val)
  *          self.cmd_low_level(ckey,<void*>comm_addr, 0, NULL, type_void +  type_const_pointer)
 */
-  __pyx_t_2 = __Pyx_Import(__pyx_mstate_global->__pyx_n_u_mpi4py_MPI, 0, 0, NULL, 0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 260, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_Import(__pyx_mstate_global->__pyx_n_u_mpi4py_MPI, 0, 0, NULL, 0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 264, __pyx_L1_error)
   __pyx_t_3 = __Pyx_ImportFrom(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_MPI);
   Py_DECREF(__pyx_t_2);
-  if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 260, __pyx_L1_error)
+  if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 264, __pyx_L1_error)
   __pyx_t_2 = __pyx_t_3;
   __pyx_t_1 = __pyx_t_2;
   __Pyx_GOTREF(__pyx_t_1);
   __pyx_v_MPI = __pyx_t_1;
   __pyx_t_1 = 0;
 
-  /* "plumed.pyx":261
+  /* "plumed.pyx":265
  *      cdef cmd_mpi(self, ckey, val):
  *          import mpi4py.MPI as MPI
  *          cdef size_t comm_addr = MPI._addressof(val)             # <<<<<<<<<<<<<<
@@ -20203,26 +20338,26 @@ static PyObject *__pyx_f_6plumed_7_plumed_6Plumed_cmd_mpi(struct __pyx_obj_6plum
     PyObject *__pyx_callargs[2] = {__pyx_t_4, __pyx_v_val};
     __pyx_t_1 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_addressof, __pyx_callargs+__pyx_t_5, (2-__pyx_t_5) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_4); __pyx_t_4 = 0;
-    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 261, __pyx_L1_error)
+    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 265, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
   }
-  __pyx_t_5 = __Pyx_PyLong_As_size_t(__pyx_t_1); if (unlikely((__pyx_t_5 == (size_t)-1) && PyErr_Occurred())) __PYX_ERR(0, 261, __pyx_L1_error)
+  __pyx_t_5 = __Pyx_PyLong_As_size_t(__pyx_t_1); if (unlikely((__pyx_t_5 == (size_t)-1) && PyErr_Occurred())) __PYX_ERR(0, 265, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
   __pyx_v_comm_addr = __pyx_t_5;
 
-  /* "plumed.pyx":262
+  /* "plumed.pyx":266
  *          import mpi4py.MPI as MPI
  *          cdef size_t comm_addr = MPI._addressof(val)
  *          self.cmd_low_level(ckey,<void*>comm_addr, 0, NULL, type_void +  type_const_pointer)             # <<<<<<<<<<<<<<
  *      def cmd( self, key, val=None ):
  *          cdef bytes py_bytes = key.encode() + b'\x00'  # Explicitly add null terminator
 */
-  __pyx_t_6 = __Pyx_PyObject_AsString(__pyx_v_ckey); if (unlikely((!__pyx_t_6) && PyErr_Occurred())) __PYX_ERR(0, 262, __pyx_L1_error)
-  __pyx_t_1 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_low_level(__pyx_v_self, __pyx_t_6, ((void *)__pyx_v_comm_addr), 0, NULL, 0x6010000); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 262, __pyx_L1_error)
+  __pyx_t_6 = __Pyx_PyObject_AsString(__pyx_v_ckey); if (unlikely((!__pyx_t_6) && PyErr_Occurred())) __PYX_ERR(0, 266, __pyx_L1_error)
+  __pyx_t_1 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_low_level(__pyx_v_self, __pyx_t_6, ((void *)__pyx_v_comm_addr), 0, NULL, 0x6010000); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 266, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
 
-  /* "plumed.pyx":259
+  /* "plumed.pyx":263
  *      cdef cmd_int(self, ckey, int val):
  *          self.cmd_low_level(ckey,&val, 1, NULL, sizeof(val) + type_integral +  type_value + type_not_mpi_comm)
  *      cdef cmd_mpi(self, ckey, val):             # <<<<<<<<<<<<<<
@@ -20245,7 +20380,7 @@ static PyObject *__pyx_f_6plumed_7_plumed_6Plumed_cmd_mpi(struct __pyx_obj_6plum
   return __pyx_r;
 }
 
-/* "plumed.pyx":263
+/* "plumed.pyx":267
  *          cdef size_t comm_addr = MPI._addressof(val)
  *          self.cmd_low_level(ckey,<void*>comm_addr, 0, NULL, type_void +  type_const_pointer)
  *      def cmd( self, key, val=None ):             # <<<<<<<<<<<<<<
@@ -20293,35 +20428,35 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   {
     PyObject ** const __pyx_pyargnames[] = {&__pyx_mstate_global->__pyx_n_u_key,&__pyx_mstate_global->__pyx_n_u_val,0};
     const Py_ssize_t __pyx_kwds_len = (__pyx_kwds) ? __Pyx_NumKwargs_FASTCALL(__pyx_kwds) : 0;
-    if (unlikely(__pyx_kwds_len) < 0) __PYX_ERR(0, 263, __pyx_L3_error)
+    if (unlikely(__pyx_kwds_len) < 0) __PYX_ERR(0, 267, __pyx_L3_error)
     if (__pyx_kwds_len > 0) {
       switch (__pyx_nargs) {
         case  2:
         values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 263, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 267, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  1:
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 263, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 267, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  0: break;
         default: goto __pyx_L5_argtuple_error;
       }
       const Py_ssize_t kwd_pos_args = __pyx_nargs;
-      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "cmd", 0) < (0)) __PYX_ERR(0, 263, __pyx_L3_error)
+      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "cmd", 0) < (0)) __PYX_ERR(0, 267, __pyx_L3_error)
       if (!values[1]) values[1] = __Pyx_NewRef(((PyObject *)Py_None));
       for (Py_ssize_t i = __pyx_nargs; i < 1; i++) {
-        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("cmd", 0, 1, 2, i); __PYX_ERR(0, 263, __pyx_L3_error) }
+        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("cmd", 0, 1, 2, i); __PYX_ERR(0, 267, __pyx_L3_error) }
       }
     } else {
       switch (__pyx_nargs) {
         case  2:
         values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 263, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 267, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  1:
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 263, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 267, __pyx_L3_error)
         break;
         default: goto __pyx_L5_argtuple_error;
       }
@@ -20332,7 +20467,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   }
   goto __pyx_L6_skip;
   __pyx_L5_argtuple_error:;
-  __Pyx_RaiseArgtupleInvalid("cmd", 0, 1, 2, __pyx_nargs); __PYX_ERR(0, 263, __pyx_L3_error)
+  __Pyx_RaiseArgtupleInvalid("cmd", 0, 1, 2, __pyx_nargs); __PYX_ERR(0, 267, __pyx_L3_error)
   __pyx_L6_skip:;
   goto __pyx_L4_argument_unpacking_done;
   __pyx_L3_error:;
@@ -20380,7 +20515,7 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("cmd", 0);
 
-  /* "plumed.pyx":264
+  /* "plumed.pyx":268
  *          self.cmd_low_level(ckey,<void*>comm_addr, 0, NULL, type_void +  type_const_pointer)
  *      def cmd( self, key, val=None ):
  *          cdef bytes py_bytes = key.encode() + b'\x00'  # Explicitly add null terminator             # <<<<<<<<<<<<<<
@@ -20394,17 +20529,17 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
     PyObject *__pyx_callargs[2] = {__pyx_t_2, NULL};
     __pyx_t_1 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_encode, __pyx_callargs+__pyx_t_3, (1-__pyx_t_3) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
-    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 264, __pyx_L1_error)
+    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 268, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
   }
-  __pyx_t_2 = PyNumber_Add(__pyx_t_1, __pyx_mstate_global->__pyx_kp_b__6); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 264, __pyx_L1_error)
+  __pyx_t_2 = PyNumber_Add(__pyx_t_1, __pyx_mstate_global->__pyx_kp_b__6); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 268, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-  if (!(likely(PyBytes_CheckExact(__pyx_t_2))||((__pyx_t_2) == Py_None) || __Pyx_RaiseUnexpectedTypeError("bytes", __pyx_t_2))) __PYX_ERR(0, 264, __pyx_L1_error)
+  if (!(likely(PyBytes_CheckExact(__pyx_t_2))||((__pyx_t_2) == Py_None) || __Pyx_RaiseUnexpectedTypeError("bytes", __pyx_t_2))) __PYX_ERR(0, 268, __pyx_L1_error)
   __pyx_v_py_bytes = ((PyObject*)__pyx_t_2);
   __pyx_t_2 = 0;
 
-  /* "plumed.pyx":265
+  /* "plumed.pyx":269
  *      def cmd( self, key, val=None ):
  *          cdef bytes py_bytes = key.encode() + b'\x00'  # Explicitly add null terminator
  *          cdef char* ckey = py_bytes             # <<<<<<<<<<<<<<
@@ -20413,12 +20548,12 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
 */
   if (unlikely(__pyx_v_py_bytes == Py_None)) {
     PyErr_SetString(PyExc_TypeError, "expected bytes, NoneType found");
-    __PYX_ERR(0, 265, __pyx_L1_error)
+    __PYX_ERR(0, 269, __pyx_L1_error)
   }
-  __pyx_t_4 = __Pyx_PyBytes_AsWritableString(__pyx_v_py_bytes); if (unlikely((!__pyx_t_4) && PyErr_Occurred())) __PYX_ERR(0, 265, __pyx_L1_error)
+  __pyx_t_4 = __Pyx_PyBytes_AsWritableString(__pyx_v_py_bytes); if (unlikely((!__pyx_t_4) && PyErr_Occurred())) __PYX_ERR(0, 269, __pyx_L1_error)
   __pyx_v_ckey = __pyx_t_4;
 
-  /* "plumed.pyx":268
+  /* "plumed.pyx":272
  *          cdef char* cval
  *          cdef bytes py_val
  *          if val is None :             # <<<<<<<<<<<<<<
@@ -20428,18 +20563,18 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
   __pyx_t_5 = (__pyx_v_val == Py_None);
   if (__pyx_t_5) {
 
-    /* "plumed.pyx":269
+    /* "plumed.pyx":273
  *          cdef bytes py_val
  *          if val is None :
  *             self.cmd_low_level(ckey,NULL,0,NULL,type_nullptr)             # <<<<<<<<<<<<<<
  *             return
  *          if isinstance(val, int ):
 */
-    __pyx_t_2 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_low_level(__pyx_v_self, __pyx_v_ckey, NULL, 0, NULL, 0x20000); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 269, __pyx_L1_error)
+    __pyx_t_2 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_low_level(__pyx_v_self, __pyx_v_ckey, NULL, 0, NULL, 0x20000); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 273, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-    /* "plumed.pyx":270
+    /* "plumed.pyx":274
  *          if val is None :
  *             self.cmd_low_level(ckey,NULL,0,NULL,type_nullptr)
  *             return             # <<<<<<<<<<<<<<
@@ -20450,7 +20585,7 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
     __pyx_r = Py_None; __Pyx_INCREF(Py_None);
     goto __pyx_L0;
 
-    /* "plumed.pyx":268
+    /* "plumed.pyx":272
  *          cdef char* cval
  *          cdef bytes py_val
  *          if val is None :             # <<<<<<<<<<<<<<
@@ -20459,7 +20594,7 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
 */
   }
 
-  /* "plumed.pyx":271
+  /* "plumed.pyx":275
  *             self.cmd_low_level(ckey,NULL,0,NULL,type_nullptr)
  *             return
  *          if isinstance(val, int ):             # <<<<<<<<<<<<<<
@@ -20469,22 +20604,22 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
   __pyx_t_5 = PyLong_Check(__pyx_v_val); 
   if (__pyx_t_5) {
 
-    /* "plumed.pyx":272
+    /* "plumed.pyx":276
  *             return
  *          if isinstance(val, int ):
  *             self.cmd_int(ckey, val)             # <<<<<<<<<<<<<<
  *             return
  *          if isinstance(val, float ) :
 */
-    __pyx_t_2 = __Pyx_PyBytes_FromString(__pyx_v_ckey); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 272, __pyx_L1_error)
+    __pyx_t_2 = __Pyx_PyBytes_FromString(__pyx_v_ckey); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 276, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
-    __pyx_t_6 = __Pyx_PyLong_As_int(__pyx_v_val); if (unlikely((__pyx_t_6 == (int)-1) && PyErr_Occurred())) __PYX_ERR(0, 272, __pyx_L1_error)
-    __pyx_t_1 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_int(__pyx_v_self, __pyx_t_2, __pyx_t_6); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 272, __pyx_L1_error)
+    __pyx_t_6 = __Pyx_PyLong_As_int(__pyx_v_val); if (unlikely((__pyx_t_6 == (int)-1) && PyErr_Occurred())) __PYX_ERR(0, 276, __pyx_L1_error)
+    __pyx_t_1 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_int(__pyx_v_self, __pyx_t_2, __pyx_t_6); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 276, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
 
-    /* "plumed.pyx":273
+    /* "plumed.pyx":277
  *          if isinstance(val, int ):
  *             self.cmd_int(ckey, val)
  *             return             # <<<<<<<<<<<<<<
@@ -20495,7 +20630,7 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
     __pyx_r = Py_None; __Pyx_INCREF(Py_None);
     goto __pyx_L0;
 
-    /* "plumed.pyx":271
+    /* "plumed.pyx":275
  *             self.cmd_low_level(ckey,NULL,0,NULL,type_nullptr)
  *             return
  *          if isinstance(val, int ):             # <<<<<<<<<<<<<<
@@ -20504,7 +20639,7 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
 */
   }
 
-  /* "plumed.pyx":274
+  /* "plumed.pyx":278
  *             self.cmd_int(ckey, val)
  *             return
  *          if isinstance(val, float ) :             # <<<<<<<<<<<<<<
@@ -20514,33 +20649,33 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
   __pyx_t_5 = PyFloat_Check(__pyx_v_val); 
   if (__pyx_t_5) {
 
-    /* "plumed.pyx":275
+    /* "plumed.pyx":279
  *             return
  *          if isinstance(val, float ) :
  *             self.cmd_float(ckey, val)             # <<<<<<<<<<<<<<
  *             return
  *          if HAS_NUMPY and isinstance(val, np.ndarray) :
 */
-    __pyx_t_1 = __Pyx_PyBytes_FromString(__pyx_v_ckey); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 275, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyBytes_FromString(__pyx_v_ckey); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 279, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
-    __pyx_t_7 = __Pyx_PyFloat_AsDouble(__pyx_v_val); if (unlikely((__pyx_t_7 == (double)-1) && PyErr_Occurred())) __PYX_ERR(0, 275, __pyx_L1_error)
-    __pyx_t_2 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_float(__pyx_v_self, __pyx_t_1, __pyx_t_7); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 275, __pyx_L1_error)
+    __pyx_t_7 = __Pyx_PyFloat_AsDouble(__pyx_v_val); if (unlikely((__pyx_t_7 == (double)-1) && PyErr_Occurred())) __PYX_ERR(0, 279, __pyx_L1_error)
+    __pyx_t_2 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_float(__pyx_v_self, __pyx_t_1, __pyx_t_7); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 279, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-    /* "plumed.pyx":276
+    /* "plumed.pyx":280
  *          if isinstance(val, float ) :
  *             self.cmd_float(ckey, val)
  *             return             # <<<<<<<<<<<<<<
  *          if HAS_NUMPY and isinstance(val, np.ndarray) :
- *             # See https://numpy.org/doc/stable/user/basics.types.html
+ *             # No copies: commands can write through or retain this pointer.
 */
     __Pyx_XDECREF(__pyx_r);
     __pyx_r = Py_None; __Pyx_INCREF(Py_None);
     goto __pyx_L0;
 
-    /* "plumed.pyx":274
+    /* "plumed.pyx":278
  *             self.cmd_int(ckey, val)
  *             return
  *          if isinstance(val, float ) :             # <<<<<<<<<<<<<<
@@ -20549,169 +20684,303 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
 */
   }
 
-  /* "plumed.pyx":277
+  /* "plumed.pyx":281
  *             self.cmd_float(ckey, val)
  *             return
  *          if HAS_NUMPY and isinstance(val, np.ndarray) :             # <<<<<<<<<<<<<<
- *             # See https://numpy.org/doc/stable/user/basics.types.html
- *             if( val.dtype==np.double):
+ *             # No copies: commands can write through or retain this pointer.
+ *             if not val.flags.c_contiguous:
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_HAS_NUMPY); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 277, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_HAS_NUMPY); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 281, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
-  __pyx_t_8 = __Pyx_PyObject_IsTrue(__pyx_t_2); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 277, __pyx_L1_error)
+  __pyx_t_8 = __Pyx_PyObject_IsTrue(__pyx_t_2); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 281, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
   if (__pyx_t_8) {
   } else {
     __pyx_t_5 = __pyx_t_8;
     goto __pyx_L7_bool_binop_done;
   }
-  __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_np); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 277, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_np); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 281, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
-  __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_ndarray); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 277, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_ndarray); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 281, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-  __pyx_t_8 = PyObject_IsInstance(__pyx_v_val, __pyx_t_1); if (unlikely(__pyx_t_8 == ((int)-1))) __PYX_ERR(0, 277, __pyx_L1_error)
+  __pyx_t_8 = PyObject_IsInstance(__pyx_v_val, __pyx_t_1); if (unlikely(__pyx_t_8 == ((int)-1))) __PYX_ERR(0, 281, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
   __pyx_t_5 = __pyx_t_8;
   __pyx_L7_bool_binop_done:;
   if (__pyx_t_5) {
 
-    /* "plumed.pyx":279
+    /* "plumed.pyx":283
  *          if HAS_NUMPY and isinstance(val, np.ndarray) :
+ *             # No copies: commands can write through or retain this pointer.
+ *             if not val.flags.c_contiguous:             # <<<<<<<<<<<<<<
+ *                raise ValueError("ndarrays must be C-contiguous")
+ *             if not val.flags.aligned:
+*/
+    __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_flags); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 283, __pyx_L1_error)
+    __Pyx_GOTREF(__pyx_t_1);
+    __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_c_contiguous); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 283, __pyx_L1_error)
+    __Pyx_GOTREF(__pyx_t_2);
+    __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
+    __pyx_t_5 = __Pyx_PyObject_IsTrue(__pyx_t_2); if (unlikely((__pyx_t_5 < 0))) __PYX_ERR(0, 283, __pyx_L1_error)
+    __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
+    __pyx_t_8 = (!__pyx_t_5);
+    if (unlikely(__pyx_t_8)) {
+
+      /* "plumed.pyx":284
+ *             # No copies: commands can write through or retain this pointer.
+ *             if not val.flags.c_contiguous:
+ *                raise ValueError("ndarrays must be C-contiguous")             # <<<<<<<<<<<<<<
+ *             if not val.flags.aligned:
+ *                raise ValueError("ndarrays must be aligned")
+*/
+      __pyx_t_1 = NULL;
+      __pyx_t_3 = 1;
+      {
+        PyObject *__pyx_callargs[2] = {__pyx_t_1, __pyx_mstate_global->__pyx_kp_u_ndarrays_must_be_C_contiguous};
+        __pyx_t_2 = __Pyx_PyObject_FastCall((PyObject*)(((PyTypeObject*)PyExc_ValueError)), __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (__pyx_t_3*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
+        __Pyx_XDECREF(__pyx_t_1); __pyx_t_1 = 0;
+        if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 284, __pyx_L1_error)
+        __Pyx_GOTREF(__pyx_t_2);
+      }
+      __Pyx_Raise(__pyx_t_2, 0, 0, 0);
+      __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
+      __PYX_ERR(0, 284, __pyx_L1_error)
+
+      /* "plumed.pyx":283
+ *          if HAS_NUMPY and isinstance(val, np.ndarray) :
+ *             # No copies: commands can write through or retain this pointer.
+ *             if not val.flags.c_contiguous:             # <<<<<<<<<<<<<<
+ *                raise ValueError("ndarrays must be C-contiguous")
+ *             if not val.flags.aligned:
+*/
+    }
+
+    /* "plumed.pyx":285
+ *             if not val.flags.c_contiguous:
+ *                raise ValueError("ndarrays must be C-contiguous")
+ *             if not val.flags.aligned:             # <<<<<<<<<<<<<<
+ *                raise ValueError("ndarrays must be aligned")
+ *             if val.size == 0:
+*/
+    __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_flags); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 285, __pyx_L1_error)
+    __Pyx_GOTREF(__pyx_t_2);
+    __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_aligned); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 285, __pyx_L1_error)
+    __Pyx_GOTREF(__pyx_t_1);
+    __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
+    __pyx_t_8 = __Pyx_PyObject_IsTrue(__pyx_t_1); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 285, __pyx_L1_error)
+    __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
+    __pyx_t_5 = (!__pyx_t_8);
+    if (unlikely(__pyx_t_5)) {
+
+      /* "plumed.pyx":286
+ *                raise ValueError("ndarrays must be C-contiguous")
+ *             if not val.flags.aligned:
+ *                raise ValueError("ndarrays must be aligned")             # <<<<<<<<<<<<<<
+ *             if val.size == 0:
+ *                raise ValueError("empty arrays are not supported by cmd")
+*/
+      __pyx_t_2 = NULL;
+      __pyx_t_3 = 1;
+      {
+        PyObject *__pyx_callargs[2] = {__pyx_t_2, __pyx_mstate_global->__pyx_kp_u_ndarrays_must_be_aligned};
+        __pyx_t_1 = __Pyx_PyObject_FastCall((PyObject*)(((PyTypeObject*)PyExc_ValueError)), __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (__pyx_t_3*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
+        __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
+        if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 286, __pyx_L1_error)
+        __Pyx_GOTREF(__pyx_t_1);
+      }
+      __Pyx_Raise(__pyx_t_1, 0, 0, 0);
+      __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
+      __PYX_ERR(0, 286, __pyx_L1_error)
+
+      /* "plumed.pyx":285
+ *             if not val.flags.c_contiguous:
+ *                raise ValueError("ndarrays must be C-contiguous")
+ *             if not val.flags.aligned:             # <<<<<<<<<<<<<<
+ *                raise ValueError("ndarrays must be aligned")
+ *             if val.size == 0:
+*/
+    }
+
+    /* "plumed.pyx":287
+ *             if not val.flags.aligned:
+ *                raise ValueError("ndarrays must be aligned")
+ *             if val.size == 0:             # <<<<<<<<<<<<<<
+ *                raise ValueError("empty arrays are not supported by cmd")
+ *             # See https://numpy.org/doc/stable/user/basics.types.html
+*/
+    __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_size); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 287, __pyx_L1_error)
+    __Pyx_GOTREF(__pyx_t_1);
+    __pyx_t_5 = (__Pyx_PyLong_BoolEqObjC(__pyx_t_1, __pyx_mstate_global->__pyx_int_0, 0, 0)); if (unlikely((__pyx_t_5 < 0))) __PYX_ERR(0, 287, __pyx_L1_error)
+    __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
+    if (unlikely(__pyx_t_5)) {
+
+      /* "plumed.pyx":288
+ *                raise ValueError("ndarrays must be aligned")
+ *             if val.size == 0:
+ *                raise ValueError("empty arrays are not supported by cmd")             # <<<<<<<<<<<<<<
+ *             # See https://numpy.org/doc/stable/user/basics.types.html
+ *             if( val.dtype==np.double):
+*/
+      __pyx_t_2 = NULL;
+      __pyx_t_3 = 1;
+      {
+        PyObject *__pyx_callargs[2] = {__pyx_t_2, __pyx_mstate_global->__pyx_kp_u_empty_arrays_are_not_supported_b};
+        __pyx_t_1 = __Pyx_PyObject_FastCall((PyObject*)(((PyTypeObject*)PyExc_ValueError)), __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (__pyx_t_3*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
+        __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
+        if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 288, __pyx_L1_error)
+        __Pyx_GOTREF(__pyx_t_1);
+      }
+      __Pyx_Raise(__pyx_t_1, 0, 0, 0);
+      __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
+      __PYX_ERR(0, 288, __pyx_L1_error)
+
+      /* "plumed.pyx":287
+ *             if not val.flags.aligned:
+ *                raise ValueError("ndarrays must be aligned")
+ *             if val.size == 0:             # <<<<<<<<<<<<<<
+ *                raise ValueError("empty arrays are not supported by cmd")
+ *             # See https://numpy.org/doc/stable/user/basics.types.html
+*/
+    }
+
+    /* "plumed.pyx":290
+ *                raise ValueError("empty arrays are not supported by cmd")
  *             # See https://numpy.org/doc/stable/user/basics.types.html
  *             if( val.dtype==np.double):             # <<<<<<<<<<<<<<
  *                self.cmd_ndarray_double(ckey, val)
  *             elif( val.dtype==np.intc ) :
 */
-    __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_dtype); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 279, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_dtype); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 290, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
-    __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_np); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 279, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_np); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 290, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
-    __pyx_t_9 = __Pyx_PyObject_GetAttrStr(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_double); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 279, __pyx_L1_error)
+    __pyx_t_9 = __Pyx_PyObject_GetAttrStr(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_double); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 290, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_9);
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-    __pyx_t_2 = PyObject_RichCompare(__pyx_t_1, __pyx_t_9, Py_EQ); __Pyx_XGOTREF(__pyx_t_2); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 279, __pyx_L1_error)
+    __pyx_t_2 = PyObject_RichCompare(__pyx_t_1, __pyx_t_9, Py_EQ); __Pyx_XGOTREF(__pyx_t_2); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 290, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
     __Pyx_DECREF(__pyx_t_9); __pyx_t_9 = 0;
-    __pyx_t_5 = __Pyx_PyObject_IsTrue(__pyx_t_2); if (unlikely((__pyx_t_5 < 0))) __PYX_ERR(0, 279, __pyx_L1_error)
+    __pyx_t_5 = __Pyx_PyObject_IsTrue(__pyx_t_2); if (unlikely((__pyx_t_5 < 0))) __PYX_ERR(0, 290, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
     if (__pyx_t_5) {
 
-      /* "plumed.pyx":280
+      /* "plumed.pyx":291
  *             # See https://numpy.org/doc/stable/user/basics.types.html
  *             if( val.dtype==np.double):
  *                self.cmd_ndarray_double(ckey, val)             # <<<<<<<<<<<<<<
  *             elif( val.dtype==np.intc ) :
  *                self.cmd_ndarray_int(ckey, val)
 */
-      __pyx_t_2 = __Pyx_PyBytes_FromString(__pyx_v_ckey); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 280, __pyx_L1_error)
+      __pyx_t_2 = __Pyx_PyBytes_FromString(__pyx_v_ckey); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 291, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
-      __pyx_t_9 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_ndarray_double(__pyx_v_self, __pyx_t_2, __pyx_v_val); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 280, __pyx_L1_error)
+      __pyx_t_9 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_ndarray_double(__pyx_v_self, __pyx_t_2, __pyx_v_val); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 291, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_9);
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
       __Pyx_DECREF(__pyx_t_9); __pyx_t_9 = 0;
 
-      /* "plumed.pyx":279
- *          if HAS_NUMPY and isinstance(val, np.ndarray) :
+      /* "plumed.pyx":290
+ *                raise ValueError("empty arrays are not supported by cmd")
  *             # See https://numpy.org/doc/stable/user/basics.types.html
  *             if( val.dtype==np.double):             # <<<<<<<<<<<<<<
  *                self.cmd_ndarray_double(ckey, val)
  *             elif( val.dtype==np.intc ) :
 */
-      goto __pyx_L9;
+      goto __pyx_L12;
     }
 
-    /* "plumed.pyx":281
+    /* "plumed.pyx":292
  *             if( val.dtype==np.double):
  *                self.cmd_ndarray_double(ckey, val)
  *             elif( val.dtype==np.intc ) :             # <<<<<<<<<<<<<<
  *                self.cmd_ndarray_int(ckey, val)
  *             elif( val.dtype==np.int_ ) :
 */
-    __pyx_t_9 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_dtype); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 281, __pyx_L1_error)
+    __pyx_t_9 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_dtype); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 292, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_9);
-    __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_np); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 281, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_np); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 292, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
-    __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_intc); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 281, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_intc); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 292, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-    __pyx_t_2 = PyObject_RichCompare(__pyx_t_9, __pyx_t_1, Py_EQ); __Pyx_XGOTREF(__pyx_t_2); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 281, __pyx_L1_error)
+    __pyx_t_2 = PyObject_RichCompare(__pyx_t_9, __pyx_t_1, Py_EQ); __Pyx_XGOTREF(__pyx_t_2); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 292, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_9); __pyx_t_9 = 0;
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-    __pyx_t_5 = __Pyx_PyObject_IsTrue(__pyx_t_2); if (unlikely((__pyx_t_5 < 0))) __PYX_ERR(0, 281, __pyx_L1_error)
+    __pyx_t_5 = __Pyx_PyObject_IsTrue(__pyx_t_2); if (unlikely((__pyx_t_5 < 0))) __PYX_ERR(0, 292, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
     if (__pyx_t_5) {
 
-      /* "plumed.pyx":282
+      /* "plumed.pyx":293
  *                self.cmd_ndarray_double(ckey, val)
  *             elif( val.dtype==np.intc ) :
  *                self.cmd_ndarray_int(ckey, val)             # <<<<<<<<<<<<<<
  *             elif( val.dtype==np.int_ ) :
  *                # np.int_ is 64 bit (if not np.intc), also on Windows with numpy>=2,
 */
-      __pyx_t_2 = __Pyx_PyBytes_FromString(__pyx_v_ckey); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 282, __pyx_L1_error)
+      __pyx_t_2 = __Pyx_PyBytes_FromString(__pyx_v_ckey); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 293, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
-      __pyx_t_1 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_ndarray_int(__pyx_v_self, __pyx_t_2, __pyx_v_val); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 282, __pyx_L1_error)
+      __pyx_t_1 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_ndarray_int(__pyx_v_self, __pyx_t_2, __pyx_v_val); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 293, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_1);
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
       __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
 
-      /* "plumed.pyx":281
+      /* "plumed.pyx":292
  *             if( val.dtype==np.double):
  *                self.cmd_ndarray_double(ckey, val)
  *             elif( val.dtype==np.intc ) :             # <<<<<<<<<<<<<<
  *                self.cmd_ndarray_int(ckey, val)
  *             elif( val.dtype==np.int_ ) :
 */
-      goto __pyx_L9;
+      goto __pyx_L12;
     }
 
-    /* "plumed.pyx":283
+    /* "plumed.pyx":294
  *             elif( val.dtype==np.intc ) :
  *                self.cmd_ndarray_int(ckey, val)
  *             elif( val.dtype==np.int_ ) :             # <<<<<<<<<<<<<<
  *                # np.int_ is 64 bit (if not np.intc), also on Windows with numpy>=2,
  *                # where long is 32 bit: pass it as long long
 */
-    __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_dtype); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 283, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_dtype); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 294, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
-    __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_np); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 283, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_np); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 294, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
-    __pyx_t_9 = __Pyx_PyObject_GetAttrStr(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_int); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 283, __pyx_L1_error)
+    __pyx_t_9 = __Pyx_PyObject_GetAttrStr(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_int); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 294, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_9);
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-    __pyx_t_2 = PyObject_RichCompare(__pyx_t_1, __pyx_t_9, Py_EQ); __Pyx_XGOTREF(__pyx_t_2); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 283, __pyx_L1_error)
+    __pyx_t_2 = PyObject_RichCompare(__pyx_t_1, __pyx_t_9, Py_EQ); __Pyx_XGOTREF(__pyx_t_2); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 294, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
     __Pyx_DECREF(__pyx_t_9); __pyx_t_9 = 0;
-    __pyx_t_5 = __Pyx_PyObject_IsTrue(__pyx_t_2); if (unlikely((__pyx_t_5 < 0))) __PYX_ERR(0, 283, __pyx_L1_error)
+    __pyx_t_5 = __Pyx_PyObject_IsTrue(__pyx_t_2); if (unlikely((__pyx_t_5 < 0))) __PYX_ERR(0, 294, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
     if (likely(__pyx_t_5)) {
 
-      /* "plumed.pyx":286
+      /* "plumed.pyx":297
  *                # np.int_ is 64 bit (if not np.intc), also on Windows with numpy>=2,
  *                # where long is 32 bit: pass it as long long
  *                self.cmd_ndarray_longlong(ckey, val)             # <<<<<<<<<<<<<<
  *             else :
  *                raise ValueError("ndarrays should be type np.double, np.intc, or np.int_")
 */
-      __pyx_t_2 = __Pyx_PyBytes_FromString(__pyx_v_ckey); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 286, __pyx_L1_error)
+      __pyx_t_2 = __Pyx_PyBytes_FromString(__pyx_v_ckey); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 297, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
-      __pyx_t_9 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_ndarray_longlong(__pyx_v_self, __pyx_t_2, __pyx_v_val); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 286, __pyx_L1_error)
+      __pyx_t_9 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_ndarray_longlong(__pyx_v_self, __pyx_t_2, __pyx_v_val); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 297, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_9);
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
       __Pyx_DECREF(__pyx_t_9); __pyx_t_9 = 0;
 
-      /* "plumed.pyx":283
+      /* "plumed.pyx":294
  *             elif( val.dtype==np.intc ) :
  *                self.cmd_ndarray_int(ckey, val)
  *             elif( val.dtype==np.int_ ) :             # <<<<<<<<<<<<<<
  *                # np.int_ is 64 bit (if not np.intc), also on Windows with numpy>=2,
  *                # where long is 32 bit: pass it as long long
 */
-      goto __pyx_L9;
+      goto __pyx_L12;
     }
 
-    /* "plumed.pyx":288
+    /* "plumed.pyx":299
  *                self.cmd_ndarray_longlong(ckey, val)
  *             else :
  *                raise ValueError("ndarrays should be type np.double, np.intc, or np.int_")             # <<<<<<<<<<<<<<
@@ -20725,205 +20994,245 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
         PyObject *__pyx_callargs[2] = {__pyx_t_2, __pyx_mstate_global->__pyx_kp_u_ndarrays_should_be_type_np_doubl};
         __pyx_t_9 = __Pyx_PyObject_FastCall((PyObject*)(((PyTypeObject*)PyExc_ValueError)), __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (__pyx_t_3*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
         __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
-        if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 288, __pyx_L1_error)
+        if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 299, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_9);
       }
       __Pyx_Raise(__pyx_t_9, 0, 0, 0);
       __Pyx_DECREF(__pyx_t_9); __pyx_t_9 = 0;
-      __PYX_ERR(0, 288, __pyx_L1_error)
+      __PYX_ERR(0, 299, __pyx_L1_error)
     }
-    __pyx_L9:;
+    __pyx_L12:;
 
-    /* "plumed.pyx":289
+    /* "plumed.pyx":300
  *             else :
  *                raise ValueError("ndarrays should be type np.double, np.intc, or np.int_")
  *             return             # <<<<<<<<<<<<<<
  *          if isinstance(val, array.array) :
- *             if( (val.typecode=="d" or val.typecode=="f") and val.itemsize==8):
+ *             if len(val) == 0:
 */
     __Pyx_XDECREF(__pyx_r);
     __pyx_r = Py_None; __Pyx_INCREF(Py_None);
     goto __pyx_L0;
 
-    /* "plumed.pyx":277
+    /* "plumed.pyx":281
  *             self.cmd_float(ckey, val)
  *             return
  *          if HAS_NUMPY and isinstance(val, np.ndarray) :             # <<<<<<<<<<<<<<
- *             # See https://numpy.org/doc/stable/user/basics.types.html
- *             if( val.dtype==np.double):
+ *             # No copies: commands can write through or retain this pointer.
+ *             if not val.flags.c_contiguous:
 */
   }
 
-  /* "plumed.pyx":290
+  /* "plumed.pyx":301
  *                raise ValueError("ndarrays should be type np.double, np.intc, or np.int_")
  *             return
  *          if isinstance(val, array.array) :             # <<<<<<<<<<<<<<
- *             if( (val.typecode=="d" or val.typecode=="f") and val.itemsize==8):
- *                self.cmd_array_double(ckey, val)
+ *             if len(val) == 0:
+ *                raise ValueError("empty arrays are not supported by cmd")
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_9, __pyx_mstate_global->__pyx_n_u_array); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 290, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_9, __pyx_mstate_global->__pyx_n_u_array); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 301, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_9);
-  __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_t_9, __pyx_mstate_global->__pyx_n_u_array); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 290, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_t_9, __pyx_mstate_global->__pyx_n_u_array); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 301, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
   __Pyx_DECREF(__pyx_t_9); __pyx_t_9 = 0;
-  __pyx_t_5 = PyObject_IsInstance(__pyx_v_val, __pyx_t_2); if (unlikely(__pyx_t_5 == ((int)-1))) __PYX_ERR(0, 290, __pyx_L1_error)
+  __pyx_t_5 = PyObject_IsInstance(__pyx_v_val, __pyx_t_2); if (unlikely(__pyx_t_5 == ((int)-1))) __PYX_ERR(0, 301, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
   if (__pyx_t_5) {
 
-    /* "plumed.pyx":291
+    /* "plumed.pyx":302
  *             return
  *          if isinstance(val, array.array) :
+ *             if len(val) == 0:             # <<<<<<<<<<<<<<
+ *                raise ValueError("empty arrays are not supported by cmd")
+ *             if( (val.typecode=="d" or val.typecode=="f") and val.itemsize==8):
+*/
+    __pyx_t_10 = PyObject_Length(__pyx_v_val); if (unlikely(__pyx_t_10 == ((Py_ssize_t)-1))) __PYX_ERR(0, 302, __pyx_L1_error)
+    __pyx_t_5 = (__pyx_t_10 == 0);
+    if (unlikely(__pyx_t_5)) {
+
+      /* "plumed.pyx":303
+ *          if isinstance(val, array.array) :
+ *             if len(val) == 0:
+ *                raise ValueError("empty arrays are not supported by cmd")             # <<<<<<<<<<<<<<
+ *             if( (val.typecode=="d" or val.typecode=="f") and val.itemsize==8):
+ *                self.cmd_array_double(ckey, val)
+*/
+      __pyx_t_9 = NULL;
+      __pyx_t_3 = 1;
+      {
+        PyObject *__pyx_callargs[2] = {__pyx_t_9, __pyx_mstate_global->__pyx_kp_u_empty_arrays_are_not_supported_b};
+        __pyx_t_2 = __Pyx_PyObject_FastCall((PyObject*)(((PyTypeObject*)PyExc_ValueError)), __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (__pyx_t_3*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
+        __Pyx_XDECREF(__pyx_t_9); __pyx_t_9 = 0;
+        if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 303, __pyx_L1_error)
+        __Pyx_GOTREF(__pyx_t_2);
+      }
+      __Pyx_Raise(__pyx_t_2, 0, 0, 0);
+      __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
+      __PYX_ERR(0, 303, __pyx_L1_error)
+
+      /* "plumed.pyx":302
+ *             return
+ *          if isinstance(val, array.array) :
+ *             if len(val) == 0:             # <<<<<<<<<<<<<<
+ *                raise ValueError("empty arrays are not supported by cmd")
+ *             if( (val.typecode=="d" or val.typecode=="f") and val.itemsize==8):
+*/
+    }
+
+    /* "plumed.pyx":304
+ *             if len(val) == 0:
+ *                raise ValueError("empty arrays are not supported by cmd")
  *             if( (val.typecode=="d" or val.typecode=="f") and val.itemsize==8):             # <<<<<<<<<<<<<<
  *                self.cmd_array_double(ckey, val)
  *             elif( (val.typecode=="i" or val.typecode=="I") ) :
 */
-    __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_typecode); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 291, __pyx_L1_error)
+    __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_typecode); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 304, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
-    __pyx_t_8 = (__Pyx_PyUnicode_Equals(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_d, Py_EQ)); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 291, __pyx_L1_error)
+    __pyx_t_8 = (__Pyx_PyUnicode_Equals(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_d, Py_EQ)); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 304, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
     if (!__pyx_t_8) {
     } else {
-      goto __pyx_L13_next_and;
+      goto __pyx_L17_next_and;
     }
-    __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_typecode); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 291, __pyx_L1_error)
+    __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_typecode); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 304, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
-    __pyx_t_8 = (__Pyx_PyUnicode_Equals(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_f, Py_EQ)); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 291, __pyx_L1_error)
+    __pyx_t_8 = (__Pyx_PyUnicode_Equals(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_f, Py_EQ)); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 304, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
     if (__pyx_t_8) {
     } else {
       __pyx_t_5 = __pyx_t_8;
-      goto __pyx_L12_bool_binop_done;
+      goto __pyx_L16_bool_binop_done;
     }
-    __pyx_L13_next_and:;
-    __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_itemsize); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 291, __pyx_L1_error)
+    __pyx_L17_next_and:;
+    __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_itemsize); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 304, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
-    __pyx_t_8 = (__Pyx_PyLong_BoolEqObjC(__pyx_t_2, __pyx_mstate_global->__pyx_int_8, 8, 0)); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 291, __pyx_L1_error)
+    __pyx_t_8 = (__Pyx_PyLong_BoolEqObjC(__pyx_t_2, __pyx_mstate_global->__pyx_int_8, 8, 0)); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 304, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
     __pyx_t_5 = __pyx_t_8;
-    __pyx_L12_bool_binop_done:;
+    __pyx_L16_bool_binop_done:;
     if (__pyx_t_5) {
 
-      /* "plumed.pyx":292
- *          if isinstance(val, array.array) :
+      /* "plumed.pyx":305
+ *                raise ValueError("empty arrays are not supported by cmd")
  *             if( (val.typecode=="d" or val.typecode=="f") and val.itemsize==8):
  *                self.cmd_array_double(ckey, val)             # <<<<<<<<<<<<<<
  *             elif( (val.typecode=="i" or val.typecode=="I") ) :
  *                self.cmd_array_int(ckey, val)
 */
-      __pyx_t_2 = __Pyx_PyBytes_FromString(__pyx_v_ckey); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 292, __pyx_L1_error)
+      __pyx_t_2 = __Pyx_PyBytes_FromString(__pyx_v_ckey); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 305, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
-      __pyx_t_9 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_array_double(__pyx_v_self, __pyx_t_2, __pyx_v_val); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 292, __pyx_L1_error)
+      __pyx_t_9 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_array_double(__pyx_v_self, __pyx_t_2, __pyx_v_val); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 305, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_9);
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
       __Pyx_DECREF(__pyx_t_9); __pyx_t_9 = 0;
 
-      /* "plumed.pyx":291
- *             return
- *          if isinstance(val, array.array) :
+      /* "plumed.pyx":304
+ *             if len(val) == 0:
+ *                raise ValueError("empty arrays are not supported by cmd")
  *             if( (val.typecode=="d" or val.typecode=="f") and val.itemsize==8):             # <<<<<<<<<<<<<<
  *                self.cmd_array_double(ckey, val)
  *             elif( (val.typecode=="i" or val.typecode=="I") ) :
 */
-      goto __pyx_L11;
+      goto __pyx_L15;
     }
 
-    /* "plumed.pyx":293
+    /* "plumed.pyx":306
  *             if( (val.typecode=="d" or val.typecode=="f") and val.itemsize==8):
  *                self.cmd_array_double(ckey, val)
  *             elif( (val.typecode=="i" or val.typecode=="I") ) :             # <<<<<<<<<<<<<<
  *                self.cmd_array_int(ckey, val)
  *             elif( (val.typecode=="l" or val.typecode=="L") ) :
 */
-    __pyx_t_9 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_typecode); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 293, __pyx_L1_error)
+    __pyx_t_9 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_typecode); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 306, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_9);
-    __pyx_t_8 = (__Pyx_PyUnicode_Equals(__pyx_t_9, __pyx_mstate_global->__pyx_n_u_i, Py_EQ)); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 293, __pyx_L1_error)
+    __pyx_t_8 = (__Pyx_PyUnicode_Equals(__pyx_t_9, __pyx_mstate_global->__pyx_n_u_i, Py_EQ)); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 306, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_9); __pyx_t_9 = 0;
     if (!__pyx_t_8) {
     } else {
       __pyx_t_5 = __pyx_t_8;
-      goto __pyx_L15_bool_binop_done;
+      goto __pyx_L19_bool_binop_done;
     }
-    __pyx_t_9 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_typecode); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 293, __pyx_L1_error)
+    __pyx_t_9 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_typecode); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 306, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_9);
-    __pyx_t_8 = (__Pyx_PyUnicode_Equals(__pyx_t_9, __pyx_mstate_global->__pyx_n_u_I, Py_EQ)); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 293, __pyx_L1_error)
+    __pyx_t_8 = (__Pyx_PyUnicode_Equals(__pyx_t_9, __pyx_mstate_global->__pyx_n_u_I, Py_EQ)); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 306, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_9); __pyx_t_9 = 0;
     __pyx_t_5 = __pyx_t_8;
-    __pyx_L15_bool_binop_done:;
+    __pyx_L19_bool_binop_done:;
     if (__pyx_t_5) {
 
-      /* "plumed.pyx":294
+      /* "plumed.pyx":307
  *                self.cmd_array_double(ckey, val)
  *             elif( (val.typecode=="i" or val.typecode=="I") ) :
  *                self.cmd_array_int(ckey, val)             # <<<<<<<<<<<<<<
  *             elif( (val.typecode=="l" or val.typecode=="L") ) :
  *                self.cmd_array_long(ckey, val)
 */
-      __pyx_t_9 = __Pyx_PyBytes_FromString(__pyx_v_ckey); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 294, __pyx_L1_error)
+      __pyx_t_9 = __Pyx_PyBytes_FromString(__pyx_v_ckey); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 307, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_9);
-      __pyx_t_2 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_array_int(__pyx_v_self, __pyx_t_9, __pyx_v_val); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 294, __pyx_L1_error)
+      __pyx_t_2 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_array_int(__pyx_v_self, __pyx_t_9, __pyx_v_val); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 307, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
       __Pyx_DECREF(__pyx_t_9); __pyx_t_9 = 0;
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-      /* "plumed.pyx":293
+      /* "plumed.pyx":306
  *             if( (val.typecode=="d" or val.typecode=="f") and val.itemsize==8):
  *                self.cmd_array_double(ckey, val)
  *             elif( (val.typecode=="i" or val.typecode=="I") ) :             # <<<<<<<<<<<<<<
  *                self.cmd_array_int(ckey, val)
  *             elif( (val.typecode=="l" or val.typecode=="L") ) :
 */
-      goto __pyx_L11;
+      goto __pyx_L15;
     }
 
-    /* "plumed.pyx":295
+    /* "plumed.pyx":308
  *             elif( (val.typecode=="i" or val.typecode=="I") ) :
  *                self.cmd_array_int(ckey, val)
  *             elif( (val.typecode=="l" or val.typecode=="L") ) :             # <<<<<<<<<<<<<<
  *                self.cmd_array_long(ckey, val)
  *             else :
 */
-    __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_typecode); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 295, __pyx_L1_error)
+    __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_typecode); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 308, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
-    __pyx_t_8 = (__Pyx_PyUnicode_Equals(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_l, Py_EQ)); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 295, __pyx_L1_error)
+    __pyx_t_8 = (__Pyx_PyUnicode_Equals(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_l, Py_EQ)); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 308, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
     if (!__pyx_t_8) {
     } else {
       __pyx_t_5 = __pyx_t_8;
-      goto __pyx_L17_bool_binop_done;
+      goto __pyx_L21_bool_binop_done;
     }
-    __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_typecode); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 295, __pyx_L1_error)
+    __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_val, __pyx_mstate_global->__pyx_n_u_typecode); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 308, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
-    __pyx_t_8 = (__Pyx_PyUnicode_Equals(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_L, Py_EQ)); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 295, __pyx_L1_error)
+    __pyx_t_8 = (__Pyx_PyUnicode_Equals(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_L, Py_EQ)); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 308, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
     __pyx_t_5 = __pyx_t_8;
-    __pyx_L17_bool_binop_done:;
+    __pyx_L21_bool_binop_done:;
     if (likely(__pyx_t_5)) {
 
-      /* "plumed.pyx":296
+      /* "plumed.pyx":309
  *                self.cmd_array_int(ckey, val)
  *             elif( (val.typecode=="l" or val.typecode=="L") ) :
  *                self.cmd_array_long(ckey, val)             # <<<<<<<<<<<<<<
  *             else :
  *                raise ValueError("arrays should be type double (size=8), int, or long")
 */
-      __pyx_t_2 = __Pyx_PyBytes_FromString(__pyx_v_ckey); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 296, __pyx_L1_error)
+      __pyx_t_2 = __Pyx_PyBytes_FromString(__pyx_v_ckey); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 309, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
-      __pyx_t_9 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_array_long(__pyx_v_self, __pyx_t_2, __pyx_v_val); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 296, __pyx_L1_error)
+      __pyx_t_9 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_array_long(__pyx_v_self, __pyx_t_2, __pyx_v_val); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 309, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_9);
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
       __Pyx_DECREF(__pyx_t_9); __pyx_t_9 = 0;
 
-      /* "plumed.pyx":295
+      /* "plumed.pyx":308
  *             elif( (val.typecode=="i" or val.typecode=="I") ) :
  *                self.cmd_array_int(ckey, val)
  *             elif( (val.typecode=="l" or val.typecode=="L") ) :             # <<<<<<<<<<<<<<
  *                self.cmd_array_long(ckey, val)
  *             else :
 */
-      goto __pyx_L11;
+      goto __pyx_L15;
     }
 
-    /* "plumed.pyx":298
+    /* "plumed.pyx":311
  *                self.cmd_array_long(ckey, val)
  *             else :
  *                raise ValueError("arrays should be type double (size=8), int, or long")             # <<<<<<<<<<<<<<
@@ -20937,16 +21246,16 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
         PyObject *__pyx_callargs[2] = {__pyx_t_2, __pyx_mstate_global->__pyx_kp_u_arrays_should_be_type_double_siz};
         __pyx_t_9 = __Pyx_PyObject_FastCall((PyObject*)(((PyTypeObject*)PyExc_ValueError)), __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (__pyx_t_3*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
         __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
-        if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 298, __pyx_L1_error)
+        if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 311, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_9);
       }
       __Pyx_Raise(__pyx_t_9, 0, 0, 0);
       __Pyx_DECREF(__pyx_t_9); __pyx_t_9 = 0;
-      __PYX_ERR(0, 298, __pyx_L1_error)
+      __PYX_ERR(0, 311, __pyx_L1_error)
     }
-    __pyx_L11:;
+    __pyx_L15:;
 
-    /* "plumed.pyx":299
+    /* "plumed.pyx":312
  *             else :
  *                raise ValueError("arrays should be type double (size=8), int, or long")
  *             return             # <<<<<<<<<<<<<<
@@ -20957,16 +21266,16 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
     __pyx_r = Py_None; __Pyx_INCREF(Py_None);
     goto __pyx_L0;
 
-    /* "plumed.pyx":290
+    /* "plumed.pyx":301
  *                raise ValueError("ndarrays should be type np.double, np.intc, or np.int_")
  *             return
  *          if isinstance(val, array.array) :             # <<<<<<<<<<<<<<
- *             if( (val.typecode=="d" or val.typecode=="f") and val.itemsize==8):
- *                self.cmd_array_double(ckey, val)
+ *             if len(val) == 0:
+ *                raise ValueError("empty arrays are not supported by cmd")
 */
   }
 
-  /* "plumed.pyx":300
+  /* "plumed.pyx":313
  *                raise ValueError("arrays should be type double (size=8), int, or long")
  *             return
  *          if isinstance(val, str ) :             # <<<<<<<<<<<<<<
@@ -20976,7 +21285,7 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
   __pyx_t_5 = PyUnicode_Check(__pyx_v_val); 
   if (__pyx_t_5) {
 
-    /* "plumed.pyx":302
+    /* "plumed.pyx":315
  *          if isinstance(val, str ) :
  *             # not in py_bytes, which keeps ckey alive
  *             py_val = val.encode() + b'\x00'  # Explicitly add null terminator             # <<<<<<<<<<<<<<
@@ -20990,17 +21299,17 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
       PyObject *__pyx_callargs[2] = {__pyx_t_2, NULL};
       __pyx_t_9 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_encode, __pyx_callargs+__pyx_t_3, (1-__pyx_t_3) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
       __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
-      if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 302, __pyx_L1_error)
+      if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 315, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_9);
     }
-    __pyx_t_2 = PyNumber_Add(__pyx_t_9, __pyx_mstate_global->__pyx_kp_b__6); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 302, __pyx_L1_error)
+    __pyx_t_2 = PyNumber_Add(__pyx_t_9, __pyx_mstate_global->__pyx_kp_b__6); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 315, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
     __Pyx_DECREF(__pyx_t_9); __pyx_t_9 = 0;
-    if (!(likely(PyBytes_CheckExact(__pyx_t_2))||((__pyx_t_2) == Py_None) || __Pyx_RaiseUnexpectedTypeError("bytes", __pyx_t_2))) __PYX_ERR(0, 302, __pyx_L1_error)
+    if (!(likely(PyBytes_CheckExact(__pyx_t_2))||((__pyx_t_2) == Py_None) || __Pyx_RaiseUnexpectedTypeError("bytes", __pyx_t_2))) __PYX_ERR(0, 315, __pyx_L1_error)
     __pyx_v_py_val = ((PyObject*)__pyx_t_2);
     __pyx_t_2 = 0;
 
-    /* "plumed.pyx":303
+    /* "plumed.pyx":316
  *             # not in py_bytes, which keeps ckey alive
  *             py_val = val.encode() + b'\x00'  # Explicitly add null terminator
  *             cval = py_val             # <<<<<<<<<<<<<<
@@ -21009,12 +21318,12 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
 */
     if (unlikely(__pyx_v_py_val == Py_None)) {
       PyErr_SetString(PyExc_TypeError, "expected bytes, NoneType found");
-      __PYX_ERR(0, 303, __pyx_L1_error)
+      __PYX_ERR(0, 316, __pyx_L1_error)
     }
-    __pyx_t_4 = __Pyx_PyBytes_AsWritableString(__pyx_v_py_val); if (unlikely((!__pyx_t_4) && PyErr_Occurred())) __PYX_ERR(0, 303, __pyx_L1_error)
+    __pyx_t_4 = __Pyx_PyBytes_AsWritableString(__pyx_v_py_val); if (unlikely((!__pyx_t_4) && PyErr_Occurred())) __PYX_ERR(0, 316, __pyx_L1_error)
     __pyx_v_cval = __pyx_t_4;
 
-    /* "plumed.pyx":305
+    /* "plumed.pyx":318
  *             cval = py_val
  *             # assume sizeof(char)=1
  *             self.cmd_low_level(ckey,cval,len(py_val), NULL,1 + type_integral + type_const_pointer + type_nocopy + type_not_mpi_comm)             # <<<<<<<<<<<<<<
@@ -21023,14 +21332,14 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
 */
     if (unlikely(__pyx_v_py_val == Py_None)) {
       PyErr_SetString(PyExc_TypeError, "object of type 'NoneType' has no len()");
-      __PYX_ERR(0, 305, __pyx_L1_error)
+      __PYX_ERR(0, 318, __pyx_L1_error)
     }
-    __pyx_t_10 = __Pyx_PyBytes_GET_SIZE(__pyx_v_py_val); if (unlikely(__pyx_t_10 == ((Py_ssize_t)-1))) __PYX_ERR(0, 305, __pyx_L1_error)
-    __pyx_t_2 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_low_level(__pyx_v_self, __pyx_v_ckey, __pyx_v_cval, __pyx_t_10, NULL, 0x36030001); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 305, __pyx_L1_error)
+    __pyx_t_10 = __Pyx_PyBytes_GET_SIZE(__pyx_v_py_val); if (unlikely(__pyx_t_10 == ((Py_ssize_t)-1))) __PYX_ERR(0, 318, __pyx_L1_error)
+    __pyx_t_2 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_low_level(__pyx_v_self, __pyx_v_ckey, __pyx_v_cval, __pyx_t_10, NULL, 0x36030001); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 318, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-    /* "plumed.pyx":306
+    /* "plumed.pyx":319
  *             # assume sizeof(char)=1
  *             self.cmd_low_level(ckey,cval,len(py_val), NULL,1 + type_integral + type_const_pointer + type_nocopy + type_not_mpi_comm)
  *             return             # <<<<<<<<<<<<<<
@@ -21041,7 +21350,7 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
     __pyx_r = Py_None; __Pyx_INCREF(Py_None);
     goto __pyx_L0;
 
-    /* "plumed.pyx":300
+    /* "plumed.pyx":313
  *                raise ValueError("arrays should be type double (size=8), int, or long")
  *             return
  *          if isinstance(val, str ) :             # <<<<<<<<<<<<<<
@@ -21050,67 +21359,67 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
 */
   }
 
-  /* "plumed.pyx":307
+  /* "plumed.pyx":320
  *             self.cmd_low_level(ckey,cval,len(py_val), NULL,1 + type_integral + type_const_pointer + type_nocopy + type_not_mpi_comm)
  *             return
  *          if 'mpi4py' in sys.modules:             # <<<<<<<<<<<<<<
  *             import mpi4py.MPI as MPI
  *             if isinstance(val, MPI.Comm):
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_sys); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 307, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_sys); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 320, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
-  __pyx_t_9 = __Pyx_PyObject_GetAttrStr(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_modules); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 307, __pyx_L1_error)
+  __pyx_t_9 = __Pyx_PyObject_GetAttrStr(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_modules); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 320, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_9);
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-  __pyx_t_5 = (__Pyx_PySequence_ContainsTF(__pyx_mstate_global->__pyx_n_u_mpi4py, __pyx_t_9, Py_EQ)); if (unlikely((__pyx_t_5 < 0))) __PYX_ERR(0, 307, __pyx_L1_error)
+  __pyx_t_5 = (__Pyx_PySequence_ContainsTF(__pyx_mstate_global->__pyx_n_u_mpi4py, __pyx_t_9, Py_EQ)); if (unlikely((__pyx_t_5 < 0))) __PYX_ERR(0, 320, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_9); __pyx_t_9 = 0;
   if (__pyx_t_5) {
 
-    /* "plumed.pyx":308
+    /* "plumed.pyx":321
  *             return
  *          if 'mpi4py' in sys.modules:
  *             import mpi4py.MPI as MPI             # <<<<<<<<<<<<<<
  *             if isinstance(val, MPI.Comm):
  *               self.cmd_mpi(ckey, val)
 */
-    __pyx_t_11 = __Pyx_Import(__pyx_mstate_global->__pyx_n_u_mpi4py_MPI, 0, 0, NULL, 0); if (unlikely(!__pyx_t_11)) __PYX_ERR(0, 308, __pyx_L1_error)
+    __pyx_t_11 = __Pyx_Import(__pyx_mstate_global->__pyx_n_u_mpi4py_MPI, 0, 0, NULL, 0); if (unlikely(!__pyx_t_11)) __PYX_ERR(0, 321, __pyx_L1_error)
     __pyx_t_12 = __Pyx_ImportFrom(__pyx_t_11, __pyx_mstate_global->__pyx_n_u_MPI);
     Py_DECREF(__pyx_t_11);
-    if (unlikely(!__pyx_t_12)) __PYX_ERR(0, 308, __pyx_L1_error)
+    if (unlikely(!__pyx_t_12)) __PYX_ERR(0, 321, __pyx_L1_error)
     __pyx_t_11 = __pyx_t_12;
     __pyx_t_9 = __pyx_t_11;
     __Pyx_GOTREF(__pyx_t_9);
     __pyx_v_MPI = __pyx_t_9;
     __pyx_t_9 = 0;
 
-    /* "plumed.pyx":309
+    /* "plumed.pyx":322
  *          if 'mpi4py' in sys.modules:
  *             import mpi4py.MPI as MPI
  *             if isinstance(val, MPI.Comm):             # <<<<<<<<<<<<<<
  *               self.cmd_mpi(ckey, val)
  *               return
 */
-    __pyx_t_9 = __Pyx_PyObject_GetAttrStr(__pyx_v_MPI, __pyx_mstate_global->__pyx_n_u_Comm); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 309, __pyx_L1_error)
+    __pyx_t_9 = __Pyx_PyObject_GetAttrStr(__pyx_v_MPI, __pyx_mstate_global->__pyx_n_u_Comm); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 322, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_9);
-    __pyx_t_5 = PyObject_IsInstance(__pyx_v_val, __pyx_t_9); if (unlikely(__pyx_t_5 == ((int)-1))) __PYX_ERR(0, 309, __pyx_L1_error)
+    __pyx_t_5 = PyObject_IsInstance(__pyx_v_val, __pyx_t_9); if (unlikely(__pyx_t_5 == ((int)-1))) __PYX_ERR(0, 322, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_9); __pyx_t_9 = 0;
     if (__pyx_t_5) {
 
-      /* "plumed.pyx":310
+      /* "plumed.pyx":323
  *             import mpi4py.MPI as MPI
  *             if isinstance(val, MPI.Comm):
  *               self.cmd_mpi(ckey, val)             # <<<<<<<<<<<<<<
  *               return
  *          raise ValueError("Unknown value type ({})".format(str(type(val))))
 */
-      __pyx_t_9 = __Pyx_PyBytes_FromString(__pyx_v_ckey); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 310, __pyx_L1_error)
+      __pyx_t_9 = __Pyx_PyBytes_FromString(__pyx_v_ckey); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 323, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_9);
-      __pyx_t_2 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_mpi(__pyx_v_self, __pyx_t_9, __pyx_v_val); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 310, __pyx_L1_error)
+      __pyx_t_2 = ((struct __pyx_vtabstruct_6plumed_7_plumed_Plumed *)__pyx_v_self->__pyx_vtab)->cmd_mpi(__pyx_v_self, __pyx_t_9, __pyx_v_val); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 323, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
       __Pyx_DECREF(__pyx_t_9); __pyx_t_9 = 0;
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-      /* "plumed.pyx":311
+      /* "plumed.pyx":324
  *             if isinstance(val, MPI.Comm):
  *               self.cmd_mpi(ckey, val)
  *               return             # <<<<<<<<<<<<<<
@@ -21120,7 +21429,7 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
       __pyx_r = Py_None; __Pyx_INCREF(Py_None);
       goto __pyx_L0;
 
-      /* "plumed.pyx":309
+      /* "plumed.pyx":322
  *          if 'mpi4py' in sys.modules:
  *             import mpi4py.MPI as MPI
  *             if isinstance(val, MPI.Comm):             # <<<<<<<<<<<<<<
@@ -21129,7 +21438,7 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
 */
     }
 
-    /* "plumed.pyx":307
+    /* "plumed.pyx":320
  *             self.cmd_low_level(ckey,cval,len(py_val), NULL,1 + type_integral + type_const_pointer + type_nocopy + type_not_mpi_comm)
  *             return
  *          if 'mpi4py' in sys.modules:             # <<<<<<<<<<<<<<
@@ -21138,7 +21447,7 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
 */
   }
 
-  /* "plumed.pyx":312
+  /* "plumed.pyx":325
  *               self.cmd_mpi(ckey, val)
  *               return
  *          raise ValueError("Unknown value type ({})".format(str(type(val))))             # <<<<<<<<<<<<<<
@@ -21146,7 +21455,7 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
   __pyx_t_9 = NULL;
   __pyx_t_13 = __pyx_mstate_global->__pyx_kp_u_Unknown_value_type;
   __Pyx_INCREF(__pyx_t_13);
-  __pyx_t_14 = __Pyx_PyObject_Unicode(((PyObject *)Py_TYPE(__pyx_v_val))); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 312, __pyx_L1_error)
+  __pyx_t_14 = __Pyx_PyObject_Unicode(((PyObject *)Py_TYPE(__pyx_v_val))); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 325, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_14);
   __pyx_t_3 = 0;
   {
@@ -21154,7 +21463,7 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
     __pyx_t_1 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_format, __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_13); __pyx_t_13 = 0;
     __Pyx_DECREF(__pyx_t_14); __pyx_t_14 = 0;
-    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 312, __pyx_L1_error)
+    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 325, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
   }
   __pyx_t_3 = 1;
@@ -21163,14 +21472,14 @@ static PyObject *__pyx_pf_6plumed_7_plumed_6Plumed_12cmd(struct __pyx_obj_6plume
     __pyx_t_2 = __Pyx_PyObject_FastCall((PyObject*)(((PyTypeObject*)PyExc_ValueError)), __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (__pyx_t_3*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_9); __pyx_t_9 = 0;
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-    if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 312, __pyx_L1_error)
+    if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 325, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
   }
   __Pyx_Raise(__pyx_t_2, 0, 0, 0);
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-  __PYX_ERR(0, 312, __pyx_L1_error)
+  __PYX_ERR(0, 325, __pyx_L1_error)
 
-  /* "plumed.pyx":263
+  /* "plumed.pyx":267
  *          cdef size_t comm_addr = MPI._addressof(val)
  *          self.cmd_low_level(ckey,<void*>comm_addr, 0, NULL, type_void +  type_const_pointer)
  *      def cmd( self, key, val=None ):             # <<<<<<<<<<<<<<
@@ -23829,20 +24138,20 @@ __Pyx_RefNannySetupContext("PyInit__plumed", 0);
   if (__Pyx_SetItemOnTypeDict(__pyx_mstate_global->__pyx_ptype_6plumed_7_plumed_Plumed, __pyx_mstate_global->__pyx_n_u_exit, __pyx_t_13) < (0)) __PYX_ERR(0, 150, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_13); __pyx_t_13 = 0;
 
-  /* "plumed.pyx":263
+  /* "plumed.pyx":267
  *          cdef size_t comm_addr = MPI._addressof(val)
  *          self.cmd_low_level(ckey,<void*>comm_addr, 0, NULL, type_void +  type_const_pointer)
  *      def cmd( self, key, val=None ):             # <<<<<<<<<<<<<<
  *          cdef bytes py_bytes = key.encode() + b'\x00'  # Explicitly add null terminator
  *          cdef char* ckey = py_bytes
 */
-  __pyx_t_13 = __Pyx_CyFunction_New(&__pyx_mdef_6plumed_7_plumed_6Plumed_13cmd, __Pyx_CYFUNCTION_CCLASS, __pyx_mstate_global->__pyx_n_u_Plumed_cmd, NULL, __pyx_mstate_global->__pyx_n_u_plumed__plumed, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[3])); if (unlikely(!__pyx_t_13)) __PYX_ERR(0, 263, __pyx_L1_error)
+  __pyx_t_13 = __Pyx_CyFunction_New(&__pyx_mdef_6plumed_7_plumed_6Plumed_13cmd, __Pyx_CYFUNCTION_CCLASS, __pyx_mstate_global->__pyx_n_u_Plumed_cmd, NULL, __pyx_mstate_global->__pyx_n_u_plumed__plumed, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[3])); if (unlikely(!__pyx_t_13)) __PYX_ERR(0, 267, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_13);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_13);
   #endif
   __Pyx_CyFunction_SetDefaultsTuple(__pyx_t_13, __pyx_mstate_global->__pyx_tuple[4]);
-  if (__Pyx_SetItemOnTypeDict(__pyx_mstate_global->__pyx_ptype_6plumed_7_plumed_Plumed, __pyx_mstate_global->__pyx_n_u_cmd, __pyx_t_13) < (0)) __PYX_ERR(0, 263, __pyx_L1_error)
+  if (__Pyx_SetItemOnTypeDict(__pyx_mstate_global->__pyx_ptype_6plumed_7_plumed_Plumed, __pyx_mstate_global->__pyx_n_u_cmd, __pyx_t_13) < (0)) __PYX_ERR(0, 267, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_13); __pyx_t_13 = 0;
 
   /* "(tree fragment)":1
@@ -24002,14 +24311,14 @@ static int __Pyx_InitCachedConstants(__pyx_mstatetype *__pyx_mstate) {
   __Pyx_GOTREF(__pyx_mstate_global->__pyx_tuple[3]);
   __Pyx_GIVEREF(__pyx_mstate_global->__pyx_tuple[3]);
 
-  /* "plumed.pyx":263
+  /* "plumed.pyx":267
  *          cdef size_t comm_addr = MPI._addressof(val)
  *          self.cmd_low_level(ckey,<void*>comm_addr, 0, NULL, type_void +  type_const_pointer)
  *      def cmd( self, key, val=None ):             # <<<<<<<<<<<<<<
  *          cdef bytes py_bytes = key.encode() + b'\x00'  # Explicitly add null terminator
  *          cdef char* ckey = py_bytes
 */
-  __pyx_mstate_global->__pyx_tuple[4] = PyTuple_Pack(1, Py_None); if (unlikely(!__pyx_mstate_global->__pyx_tuple[4])) __PYX_ERR(0, 263, __pyx_L1_error)
+  __pyx_mstate_global->__pyx_tuple[4] = PyTuple_Pack(1, Py_None); if (unlikely(!__pyx_mstate_global->__pyx_tuple[4])) __PYX_ERR(0, 267, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_mstate_global->__pyx_tuple[4]);
   __Pyx_GIVEREF(__pyx_mstate_global->__pyx_tuple[4]);
   #if CYTHON_IMMORTAL_CONSTANTS
@@ -24061,34 +24370,34 @@ static int __Pyx_InitCachedConstants(__pyx_mstatetype *__pyx_mstate) {
 static int __Pyx_InitConstants(__pyx_mstatetype *__pyx_mstate) {
   CYTHON_UNUSED_VAR(__pyx_mstate);
   {
-    const struct { const unsigned int length: 9; } index[] = {{2},{68},{35},{54},{37},{60},{24},{52},{26},{34},{36},{36},{29},{33},{45},{22},{15},{179},{37},{35},{67},{30},{32},{23},{1},{1},{1},{1},{1},{8},{5},{51},{6},{15},{23},{25},{7},{6},{12},{2},{6},{35},{9},{30},{48},{54},{50},{8},{10},{9},{20},{32},{22},{14},{30},{37},{9},{5},{5},{4},{8},{9},{1},{1},{11},{3},{13},{6},{11},{16},{15},{24},{26},{10},{15},{20},{8},{15},{3},{10},{15},{5},{18},{4},{20},{1},{4},{9},{17},{18},{3},{5},{4},{1},{6},{8},{6},{5},{15},{6},{9},{9},{7},{5},{6},{11},{8},{1},{8},{5},{6},{7},{8},{6},{8},{3},{13},{12},{4},{1},{2},{10},{13},{14},{9},{5},{4},{4},{13},{5},{8},{6},{3},{1},{8},{4},{7},{4},{10},{7},{6},{10},{4},{8},{7},{4},{7},{2},{5},{3},{2},{4},{11},{8},{14},{3},{8},{6},{14},{11},{10},{19},{14},{12},{5},{2},{10},{17},{13},{8},{7},{4},{19},{16},{12},{10},{12},{19},{5},{4},{5},{4},{4},{6},{3},{8},{9},{4},{8},{5},{6},{6},{3},{5},{6},{12},{8},{5},{1},{1},{7},{9},{9},{24},{454},{1}};
-    #if (CYTHON_COMPRESS_STRINGS) == 2 /* compression: bz2 (1923 bytes) */
-const char* const cstring = "BZh91AY&SY}\345\254g\000\000\362\377\377\357\367\377;\377\377\177\367\277\177\3730\277\377\377\372@@@@@@@@@@@@@\000@\000`\007\016\2551\276q\020\024\000\024\000\341\r\024\321O\t\241\246\214\250\366T\333E3FDhz\203\324h=L\322\032\r\006\324\321\264\001\036\247\224\364jy\242\236\246\364\325\010\232R~\220\3056\232i\244\014\002\000\032\032\006F\000\214\206\200h\3104h0\032\214\0021\300\000\000\000\000\000\031\000\000\000\000\000\000\000\001\220\000Jh\200\200\2014\320\230\222m0\243\324\332\231\033D\323M\000\003@\000\000\000\365\r\006\232d\307\000\000\000\000\000\000d\000\000\000\000\000\000\000\006@\001)\250\232\215\2425O\024\3656M\2451\352\236\241\265\000\037\252\032\000\r\000\000\000\000\000\006\200\n\014\377\221\013\330qC\216\034\210\010P(\220\212(\302hP\310\204R\246&\231\024fF`\334t\026\034\357\310j\025\023\025\"]8<0\353-RmlVQ\377\344\331\005{\206T\035\227(\350RV\220\316\010\014\254\030\227A*(\351\020\213\202\344(\302wT\037\014k!K[\212t/\264\222/\257o1\233\373t\310\226\003\353D%\355@\364\267\352\274`\211\213\022<\317\365\261\313\335\256\203\304\244\213\022\240(\020y0%\270\315\221\307\232r\363\033!\020)Tf\210\034fK\204\255\214K\254\014-\001zc}K\3172j\270e\272\322\327B\246\177\203\204\256o\362\341#\237<%\356k\226\217\262\205\336%\3152s\274\324J\030\265m9Y4\021[l\312\234\275\307\357\036\317\217\306\274\036\253\277\255\360\317\252\026y\362\360~~\025\001C\005\336V\336h\036\014\3074'i'\345\365\272OB\204\200\335\033r \020IT\0038\025X#\263U#\007\242\244\361\276\376\307c\312\365$%[\201\"\226\302\373\232T\244\345\037I>\036\035v\245\006u&We\201\202`\247\252(\030\3464\232\250\006q\204K\3207\335\274\252\255\211M\315\010BP$\230\305\004\275\021\253}\237\330*\212\353`\002,M\245\211\005\257\022\007\3525\005[\002\247\025$\354\335H\341\027\007\225@p$\004\210\250\036,\000\222.\003qivGj4p+\1778N\374b7H\241\366\245\013\245\032o\262\257\035\274+\021\221\3245\322F\272p\362\304\211]\003d\246hW\256\212\211&;\217.\263X\323l\263H\034\0244\037\205l\007\311\216\363\220\271i\337\212\366\275\336\322""\366<\230W\262}\222\220a\361>\204NN%\242\313e\242\362\214\343)\232\327cR@\354'\2640\350 \265\255\032M\244!!;\321d\254\206\022b\352\351\335`\261/M\036\215e\317\017\205v\224\371G\375\026\247\267\257\262p\257\275\315\254\257\n\013e\\\355H\004\0037szV\004\340\255\322\005\214\313\030 \261=a\301\203V\020\304\247\021f\365\"\2139\023\222K\254\230e\013\344l\374G'A\r\236\031L\2329+.\025rMim\214\343A\207\310\302@\224\201RG7:\375:\t\321ii\277bv$-Q\336h\356k\251j\023i\326 \237\342\320~\336\365.\214~9\221Z\367`\2431\220\204\203M\322*\035\023c\036\350\230\363]8\352Pm\034\033\261MeC\017:\225\272\347\n\364\340\326\322o\003\340\032I\323\0262\202\0312=\210\2106\322X\314vi\330;\272\364\352\376\376\274\224%%\017\2669N\027~m\317ERjZ\252\256l:\241$\356\365\240\224L\354\226\021\326\242\366t\225w\326\247\225\023\021\260\304\234\001\357$\352\320\345\346\335\234s\003\0051Z\023\335\356\306OL\2605T\235\036N\332M\367Y\260=A3\262\331\245\267\316l\334\207S\345\031\255\255\351\372>)!\n\374\237\2407\317v\037\373y\334\334r\342Wds\314\371\235=v3&\306\201\t!\363\315\tjf\264\210\030Y\010\300N\257\027\003J'D#\231\214\203\034;\262\236\006\313\370\026\262[)xf\257\237Y4\361\261\343\245\2115*\005\201\0078\206\034\340\334\374\263h\364\371\347#\007b\207JHJv\273^\331\360\244\361v3m\273Z~KO\2013\270\203\032\223\273l3[\367\333\317\347--\303`\204\223u\345\220\307\002\341\203V\344\342\375yT\316yo\266\033\311R\014\304z\006\340\262\3149c\344\331I\335j\233\214\244\236\211\355\315\306\240\374\212e\010\016\305#\r\360\320|\354M\373\260%\215\340\247\227\267\325\220p(\312\221\211\265\333\312\033P\220\237\203Q`\375\345[\034y,u'\200Q\230\223\036\t\r\214\261\237M\303\026n\216\031\340\033\260\243\\X6tt\204\361\334\214\2456\204\302L\225O^\244\217CNeI\352\256\301.U\263Q\334*\3135\250d\366WD!\244\262\206$\304\351\265\t\t\010~\250k\221A\263\032\256\367bnC;\355\\s'\006z\206h/\260\314\315l\206\343\304HA\3250\343,}L\016TO\233\231\246\201\"\230\323\250Q&k\206\353O\254T\023&rc\315\210\026\214\310\361\365f\t\t\r\341\335\271\266\035\246R""\337\320\332\352k\217\024\324\342\364b\"\266:RI7\234\207F\363\273~2\306\367\257\305\212\356\223qK<\354u}\035\232g$\021\345M3\237\243C\035\r\344\273\362(\322S\352\240\340\023!\031\354&\216k4*\272Rc\341\3361f\320T\276\\z\264\033DxT\310\t.\274K\r2l\323\357\202!2\002+\2143n,c\311\312o\034w{\365*?YJ\314\222\025!\347\031\311\311\351\211\315\244\247Cm_P\335\360\263\243I\023\206\312\311\333\233\244\364VVV\303\\\3573F\035>\361\033\215P\353]2\362\262d\356x\250\342\317\013qg4\340\215\202n\221\004\270l%\004\214\026\322CBGu\315\242V\303\n\301W\275<t\033\t\265)\010I\232\363\264\026bXzT\213\217\321\315m\004d\214\022F\346HT\002\301\255Ia\301\256\372+\201,\262&J\000\361(\306\266\010zY\005\272\250\241\370\313\207\255\303\337\314v\273\031-\263G\204\367QBa\270\266\332\263\010\360\367\373/r\272\276}m\267\256\204\330\355\027\323\307\232\017H8\233\263\350\334r\267\004\375u\322\221#\255\265\221\207\257v\r/b!\375\250.$\302;\377y\314\301\r\243\241ps\234\355\361N\nH\201\3378|\213\000H\t\274\265g\0010K\246d\034 \301\277dU\216\346n\331\363\333\343\"\342\034\226\014\205\276K\274\006e\227dt\020\314C\000\200\013\332\343ll;;\256\325v\260\267\356\030\305\200!\356\223\227\304a\315\321LZ\305\2217\204\235\241f}s{\2707\374\001\363\376\370\244u\177\262>.\345-\341\325\370sI\025D\347\007\023\276~n=:\232\202\264\343\336owN(\235\341\2140\250\233\034\017\254\374\3729\371\\n\303\204\305<7\366\340\262\260#\3316\217Zi\027\303#Xu\276\305gbNZ\256\253HT\370\005\334\221N\024$\037yk\031\300";
-    PyObject *data = __Pyx_DecompressString(cstring, 1923, 2);
+    const struct { const unsigned int length: 10; } index[] = {{2},{68},{35},{54},{37},{60},{24},{52},{26},{34},{36},{36},{29},{33},{45},{22},{15},{179},{37},{35},{67},{30},{32},{23},{1},{1},{1},{1},{1},{8},{5},{51},{6},{15},{23},{25},{7},{37},{6},{12},{2},{6},{35},{9},{30},{48},{29},{24},{42},{54},{50},{8},{10},{9},{20},{32},{22},{14},{30},{37},{9},{5},{5},{4},{8},{9},{1},{1},{11},{3},{13},{6},{11},{16},{15},{24},{26},{10},{15},{20},{8},{15},{3},{10},{7},{15},{5},{18},{4},{20},{1},{12},{4},{9},{17},{18},{3},{5},{4},{1},{6},{8},{6},{5},{15},{6},{9},{9},{7},{5},{6},{11},{8},{1},{8},{5},{6},{7},{8},{6},{8},{3},{13},{12},{4},{1},{2},{10},{13},{14},{9},{5},{4},{4},{13},{5},{8},{6},{3},{1},{8},{4},{7},{4},{10},{7},{6},{10},{4},{8},{7},{4},{7},{2},{5},{3},{2},{4},{11},{8},{14},{3},{8},{6},{14},{11},{10},{19},{14},{12},{2},{10},{17},{13},{8},{7},{7},{4},{19},{16},{12},{10},{12},{19},{5},{4},{5},{4},{4},{6},{3},{8},{9},{4},{8},{5},{6},{6},{3},{5},{6},{12},{8},{5},{9},{1},{1},{7},{9},{9},{24},{536},{1}};
+    #if (CYTHON_COMPRESS_STRINGS) == 2 /* compression: bz2 (2028 bytes) */
+const char* const cstring = "BZh91AY&SY\277\310\263\331\000\001\n\377\377\357\367\377;\377\377\177\367\277\177\3730\277\377\377\372@@@@@@@@@@@@@\000@\000`\007n\273\235\315>\357^\354\320(\001\2554\t\267\2044D\t\251\352\236\3256\323$\315\000MM\201@\310\014\231\036\240\006\200\365\032=56\243G\251\232OS\300\247\243\323T\032\020\023\t\250\321O\324\236SOI\3524d4\000\007\250\000\000\320\320\000\000\000\003\324\001\025O\364\311\023\312\2312d4\300\232\032h\030\206\010\311\220h\000h\000\000\006\206\214&\200\004\246\210\004 &\215\032\230\232\022yOQ\3514z\217$\310\006@\000\000\000\000\0004\001\300\000\000\000\000\000\031\000\000\000\000\000\000\000\001\220\000J\"i2\247\372\247\225\037\212\237\246\224\364\324\365\003#\31244z d\000\030!\2022\014&&M2h\000*&{\210r\343\311\2276\\\351 \223T*I\020A\010Q*\231\020\202.\252\212\020\020\231\231\031\213\2078\330\350~#P\250\230\250\202\030\227V\036\030u\236\264\233]J\312?\364\231\240\027\226\032X \242\0243h/@,\t!\246\003-\315D\364\341\031E\361\177*q\237\"\243\1773\004\235\375\242MEh\240\275\024\252\200\331\025\230X\030\254\005\273\002\002;$C\364l\250\372\326v\242\000\3009\005|Q}(Fh\372\302)k\234\022&\352\2119\337\252n\356V\330\263\252\2471\002\346\021/JA\254\255F\226\260\277\017a\330\034\350]5\036[\321r\303\036\207\031X\365\322A\302}\253\353\250\337\350\304\216\2151/\363\257=O\262\205\336%\302d\311\336j%\014Z\266\234\254\232\010\255\2664\266\267\371\026)\215\3336N\247q\010\356\327\036\200\030\210\225\244\324\272\353\000*`\227^\346\231\322\203P\270\024\266\207\333\221\204\377:\363\232\016P\341jx\237\025p\014\347\256\300M*\3100t\325\224.K\2653q\362\242\224l\370P\251\006\n\264\3645\363\3125\035=\377\213\"\353\022\332\335\340\312\003\345tl\264\206#\036sK\2330\032aM\3227\336\345]x\302,g\002L$\347!@\266I\315\353\213\034\313`\005Q~\267\364\026\"\354b.\374}\315Fj\307\016\274\035Y\r\352\354\347mc9\214\241\3010\3106N\206M\200V\263\002\335}\024\221\230\242H97\334\366\332\024\352)+o\242\t\211|M\254\263\2326\026\311\314d\2511\002Lc\334\214\214\275(\336\036X\237\237\301ur]\355\2206""\326j{m\344\304\203\330CN8\257P\2111\342r\027\035Q\t\233\304)\r\016~2\331\202\230&`\013\305\320$\232\000F\330Z\270hJ2lMR\r\331qhlL!\204\366\206\035\004\026\265#T\332B\022\023\275\026j\310a&.\2524C\201\304T\332\321\244\363\314RBO\272\035\220e\006\301\364\247\030_w\363UG\250\014s\240R\2377\332\020pq\260\350\211\001X\027\231\002\020CS,9^\325E[\025U@:\312\274M]\334\205vtdJ\33402\2371|\177\021\325\350\206;C\310x|~\0379\264\356\371GY\2437a\337b$\302@\221 \356I/\233\331\303\227}r\2147F8W6 \2353\311P\245\003\332\030W\036\245\006w(\023;>\016\201\211o\002\335\305D~5\007\021\t\203\022\r\234\322*\035Sc>\341\335\217\341t\343\250\203p\340\335\252k5F1\340\245n\272B\334\370kj\233\332D`5M\320\3273\202\0312>,B\203m#9\216\315;\007v\276[\037\376\364\355B\205\343y\251>\376\271r\254\225h\334h\254MKb\252\347\313\256\022N\357Z\tD\316\331b4Q{:J\273\353*\236\224PF\303\"\220\007\374I\325\341\313M\273_\237@0\240V\316N\361\210\303\022zg\203Z\244\350\362v\3257\253\\\364\t\263\206}t\256\351\314\016#\252\361\214\326\306\363\373\357,\220\205~\212F\000,m\220\375\341\031\266\r]\360\344q\346U5\244w\255\266\031\246\001\2033\n\214\030\374dR2S8\262\021\320d\267\033\003\327\301\323\010\340\306\201\236;\362\236\r\227\362(\330\226\312_\270\2235\2746\233S6\271\346\245\2111J\201f\021Tq\020\304\034\033\217N\246\217?\031\310\311\330\241\311$%;P\273\027}\\)<\234mM\267[O\326\264\370\023:\320eRwm\206\213~\373x\270\226\226\341\260\204\220\227fy\214s\027\0145nN/\331\235M\t\347\276\330\336J\220h#\244\334\026Z\007\034\275m\224\235\326\264\334\362\222z'\267\016z\203\361)\234 ;\024\214o\206\203\312\371\033\367`'\225\340\247\243\267\323 \346(\311\3636\273z\003j\022\023\3636K\017\342U\261\317\305e\255\247\200\2431&<rf\312YO\252\341\2234t\363i\200\236\354;U\205\206\322\216\220\236;\321\234\246\320\230I\222\251\354T\221\352j\340\251=j\354\022\343\263\251_\rgp\273-F\267\332\032\337%\232!\r%\256\030\223\023\246\344$$\310~P\330\"\203lfUOv\034\301\2501\224-R\216i$\341\"\204t\022\022,\315J\252\025E\n\\\024\300\377\205\203\215""\023\350\346\211\240H\246T\344(\220\027\033u\247\326*\t\22391\346\t@\353\"1\244\230f\001\2303\"\321\262\302\2703\204\227\033\330\010R\201q\264\311\266\243X\210\255\216\244\222M\334\207\021\264\357\337\236Y^\365\363EwI\271\304\264\322\315\313\333\331\253I \271\355c\017\036=L}\017\203o\\k\243\322\262\3277\035\014\354\204v\260\233\245\230\202\303\346,\217\271@\203\222Qa\216\371\365\337 \215R\340\256\032\020-\247\221\010\341\310\304\375\320\"\023&\010\256P\315\264\261\227C\224\334w\240\210\206\214rUy\024\254\311!R\036q\244\234\235\265dx\265N\2256\325\365\206\357\006\2525\246\345$\332]8p\352=U{-\224\276[5J\206\266\035=Bi\315\306\264:\327\253?C&N\347\273\243\262\323+|c\241\240\323\2026\202nB\035%.\013i7$\331-\304\206\204\216\3477\t[\030\254\025{\323\315A\2616\245!\t3R\366\252\221&%\217\201H\270\375\\\366\324#4a$od\205@,6\272\222\307\006\273\352W\002Y\346L\223@\347\253_Z k!\210P\212\324*\326U\005%=\232\177\262\214N\022\022,\356R\351\372R\021\301A\024\365\221\005.\363\271\021\306V\3422KhOn\024p\034\224\027\310\372\355:\241h\262xl\030\037|\321\270\253j,b*,C%D\005u<)I\324QT\014\310\030\320\324s@Csq\331$(s\211\337\362\316\n\310\201\337T>\205\201\240i^\336~\0012Q\0242\016\220d\337\242*\303\177M\223\343\271\304E\366\005{x\310\\x^\344\341|dJKG\214a 4\220\2661\n `\350\347\335\033\343\313.T\327\266\334,\322=\242@\264<\000\306}\242\223\204B\013[\346+\216\014\332\024\230\"\371\301y\245m\233\375\241v\250\226|\365\265 \203C\343\007A}E[\016\354&\260\216\350\342{{\216\365J\265\306\324s\340\215oc\263\003\327a\014\256\034\206s\354?&|\315\016\306\360\272L\323\307\315\351\235\344`\022\366\226\305\352\315\"\3421\231\256\036[\354V\226\240\343\315\312\311;\326\220\251\377\305\334\221N\024$/\362,\366@";
+    PyObject *data = __Pyx_DecompressString(cstring, 2028, 2);
     if (unlikely(!data)) __PYX_ERR(0, 1, __pyx_L1_error)
     const char* const bytes = __Pyx_PyBytes_AsString(data);
     #if !CYTHON_ASSUME_SAFE_MACROS
     if (likely(bytes)); else { Py_DECREF(data); __PYX_ERR(0, 1, __pyx_L1_error) }
     #endif
-    #elif (CYTHON_COMPRESS_STRINGS) != 0 /* compression: zlib (1763 bytes) */
-const char* const cstring = "x\332}V\317o\034\267\025\266\340\244\215\014\371\207$\333@[4\245\334:+\267\322\"\262\034\325-l\005k{\203lk+\262\005\031H/\004w\206\273b4C\216\206\234\325\256\212\0029\352\270\3079\316q\216:\352\350c\216:\356\321\177B\376\204~$gW\253H-\240\345\220\217\217|\357}\357{\217\372;iD\021\tE\314\245\026Jj\222\244<\340\241\220\335s!y\030\2228\323\206\2649\0212\344}\036\022&C\"\225!:\022P\177\221u:<%=\301\017I\250\270v[\274\237(\315\2116\251\010\271~\311$Q2\032\220 \345\314p\302H\333\0372{\314\020\241I\240\244\021\335Le\032FH\314c\225\016\3528e\257bZ\213\256$F\021\034\016W\335=^\303\232\254\224\252\213\017SaX;\342\225\202w\252\223\252\370\377\235ua\221Ca\366\210\031$\234\324*\271I\231\324.\214\363#^\r'\004\2402S\330\275\232\006Lx\020\274R3N\314\200\350=\206\253M\226\300\271\216JI00{J\326Y\232\262A3M!\211\024s\320o\277\336}\323|E\377\331|\267\325|M\200O\302`\362*\035\262\317S\311\243\211N\313\005\2422CT\207\264U&CM\226Y\037\336<\014\037\265.\373\354\223\230%\211J\r\017[\262\307\"\201l\253\220\257\330\004B\031\311\256\0055\002\31358m\001\251\255\220.N\215\225}X\310\2313\363\354\215\003\352\275\005\n.l)\244\304\245\370\245\213\326\342\022\362H\264y\212d!\025\226\0360\342x \311vs{\365\311\323'\216^)\377\001\3465\274k\007\021\030\000Z\331\2302\021\031\030\263i\322u\322\352\220\201\312\210\344p\023\364H\2407}\300\354qI47vBj.\247\314 n\212\343\000\261V\345G\364\270=\375\r\2134\257\177w\001<\270\\\021\225\005\001\327c4+\3647\237?\256ox^W b\313\007\272^\2518\376\366\230\210,)WH\260\307\203}\353s\372\213,s\331\023\251\222H\214!=\226\n\253\276cxBb6p\227\240\372\216x\252\316\323\271+\035\317\3418j\247\307S\320\330\360\330\256U\333B\267+\367\245:\224\270-\312\270\347\365\362\277\377\363\250\276Y{\3645\013C*mn,\322\216\201\300mOeQh\3558\335Pe\366\372e-\216\370\363\247\217V\220b\263B\034\003A?d\364\313~\240\242\310\302\007\"\325Y;x6U\303\366^\017\356\346/\305\343\322\331\014\205\266\021p\027G\235\362~\300\023wY7 \313\226b]WA\026}\313x\3367\000\307\265\207\363\336$\264?\036\332\330\255\253""\344\331s\362\345\245\372\252\312d\334\306\230\257\026K>\\\014]\273\\\215\304>\257\260\223\341\325\240\310\244\356qY\261S \0228H\374\034\210\202\334\035\226E\206P\232\3620\0138\245$\314\\\222\244\222\253\260\327\023,\302n \2440\330\364\3466\223(\213yXO\006\375:M3\300\025\363g\276s\206\027\240\274,\263\346'\210^\330\277(\225]\r\322\005|3\233\320\206E\221\n\\3\266\261\222\220\031V\277b\327\027\270\275\261\352\345\365\314tV\3276V#n'O\033;/[\255\227*\216\233Q$\022-\364\267\215\035\272\265\373f\373\373\326\353\327\310\250\222\256s\275\331n]`\374\266\013\331\217N\301O\353\224\"\313<\245\364|\335\267PM\226\025\260>\275Sr\324\271Fy_\332\t\342\312J\275#$Z\326\021\222\262=\350\343\367\n\255\207n\201W\357xg\207\037d\\\006\334v\256\372y\023\003\255)\212%E\351\253\316\030\022\352[\202\203\215\351\201\014\204\252\007*E\333\025\222\3536\323VC\206`%\365\304\243\226_A\260\317\007\310\274\355M\224\216']n,u\355\022\207\251@oJY\300\333,\330\207\343\001\272\220\tP\301a\310\003teJC\3533\365$\014-'\335@\205\246\236J\210\301\351U r\211\310m\257\255\372\013\267H\273AO\025\334\030\343\316\030\241N\304\272\032E\0243Su\375\216\366\036t\264\215\005\252\231\014\250\365\036\177\215D\274\347\251\255G'\361Y\240\335#\221\010\021R*b\333\031'_\274.Y\304/\256\374\002\357\202{\211m-\331\332\262QMp\365\005^U\271\207\025xF\224\306\014\240a4{x\244\355\013\035;\000*3\325W\307\211x\222\014\374X\007\027%\213\261Y\215\276\332Q/\310\203\344\207\030\022\340\226\014\000\251B\274\301>\245vd]('\221\303$\256J\226\372o\242\222d@\333\003\3035\276H\030\024\3011\327\356u\026\373U\005\214\235\272\244\271Y&\023\021\354\303\323\246\034\353\365\334\1770\226#\007\031\213\274\217)\353\361(\345\347}\345R!L\004\274o\247]\241\301\200\224\303_<\\<\352\240>\2668das\222w\210\336q\026m\243M\010\237>H*P0\253\232\331Ti\321+\312\314\365\007\233\024\210\361\000\342\315\322F\341\227fx\276\007\340\0260\301\035\023Z\333\320\355\317\262\311=\343@\000\342,A\003\342@\316\275Wn\320\275\212UBv\324!K\245\355b\207B\256?\356_\373\361\355h\366\316p""\346\307\231\321'7\216\3772|\213\365gs\307-;\371\371\301\265\371\245b\246\270[@\347\346\331\315\317\317>\177r\3228\373\364\3679\326\177\310uQ+\027\313\027%\033\315\376._\373\371W\327n\334<~5\274>\\\033\315\335\031\336\312Y\236\025\315r\241\374\352df4ws4;w\374\217!\033fy\303n\177\226\317\344\367\363\203\313\0337\362\245|\243\230\237l\204\371\237\213F\261[>(\033\037\261}}\270\221/\344\217\341\300\355\305\263\305/\nV\364\312\267\243\205{\303\367\020\276\303\205V\374\307b\255\370\246\\\232\022\303\271;w\317\026\227\313\231\362~y\360\361\366\275\341\277\362\203\342\242_Mku~\2708l\341\204)\326\213\240\374\315\311\203\223\346\351\335\323\235\017\263?-\374\264\346.\377\023\334y_\256\215\026\357\017E\236\002\233\235\362z\371\267\223\027'\014\333\303\315b\276\370\242\234\371\037\273_\027K\305F9\177\265}\304wo\270\223\377\032\270>(\200\305\342p\355\343\024\220\213e\243\374\376l#9K\306\250\265\240}=\207'wGs\267\217\217\362\371\374!\316.\215n-\014\227+\024o\335\036\315\272\255\263\337\256\237\374\365t\351t\375\224\235\232\017k\037\032\337\375\027\350\343\333\365";
-    PyObject *data = __Pyx_DecompressString(cstring, 1763, 1);
+    #elif (CYTHON_COMPRESS_STRINGS) != 0 /* compression: zlib (1853 bytes) */
+const char* const cstring = "x\332}VMO\034\311\0316r>\026\013\177\000\266\245$\312\246pb\203\023\030-\306K\234\310f5\306\263\312$6\213\215\260\264\271\224j\272\253\207\n\335UMW\3650\343(\322\0369\366\261\217}\354#G\216>\356\221\343\034\375\023\366'\344\251\352\236\017\014\211\0045\365\361V\325\373>\317\363\276\325\177%\3150$\276\210\270\324BIM\342\204{\334\027\262;\231$\017}\022\245\332\220\016'B\372\274\317}\302\244O\2442D\207\002\346/\323 \340\t\351\t~L|\305\265[\342\375XiN\264I\204\317\3656\223D\311p@\274\2043\303\t#\235j\2239`\206\010M<%\215\350\246*\325\270\204D<R\311\240\201]\366(\246\265\350Jb\024\301f\177\315\235SY\330+k\243\372\340\343D\030\326\tymP9\025$*\372\177{]X\344X\230\003b\0061'\313\365\274I\230\324.\214\311\226\312\014;\004\2402S\330\275\232\006LT TF\255(6\003\242\017\030\2166i\014\347\002\225\020o`\016\224l\260$a\203V\222`&T\314A\277\373z\377M\353\025\375G\353\335N\3535\001>1\303\225W\331\220C\236H\036\216m\332.\020\225\032\242\002\322Q\251\3645Ya}x\363\320\177\334\276\354sEb\032\307*1\334o\313\036\013\005\330V>_\265\004\302\030d/{\313\0047/\303i\013\310\362*\351b\327\310\270\n\013\234\271k\236\277q@\275\267@\301\205\035\005J\034\305\333.Z\213\213\317C\321\341\t\310\002\025V\036\270\304\351@\222\335\326\356\332\323gO\235\274\022\376/\\\257\341]\307\013\241\000\310\312\306\224\212\320\3402K\223n\220v@\006*%\222\303M\310#\206\335\364\006s\300%\321\334\330\016Yv\2342\203\270)\266\003\304\345\232\037\321\343v\367\267,\324\274\361\335\005\360\340r-T\346y\\\217\320\254\321\337z\361\244\261Y\351\272\006\021KU\240\033\265\211\323o\217\211\320\212r\225x\007\334;\264>'\237\261\314eO$J\202\030Cz,\021\326|\317\360\230Dl\340\016A\366}\340\211\232\320\271/\235\316\3418r\247\307\023\310\330\360\310\216U\307B\267/\017\245:\2268-Ly\245\353\225\177\377\347qck\371\3617\314\367\251\264\334X\244\235\002\201\333\201JC\337\336\343l}\225\332\343W\264\370\300_<{\274\n\212\315*q\n\204\374\300\350W}O\205\241\205\017Bj\260\216\367|*\207\355\271\025\270[\237O\217Rg\313\027\332F\300]v\324N\260\204_\324$""\351\240fD>w\3016(\357{<v7v=\262bu\330uif)\262i\301\373\006\010\272\0322)`BW\333}\013\220\215\207<\177A\276\272\224\204u.\215j\035\253R\312*\024\007\303\326\016\327Bq\310k\200\245_;=\332\261\2756\t\365\322\"\222\245+\271\177q\376\200Az\3002R\030\004V\025\223\334\034[~F\214\214\033\0257\253\266\013V<GK\325\007\253H\260\200\245\241!\224&\334O=N)\361S'\024\251\344\032\302\351\t\026b\325\023R\030,V\321l\305a\032q\277\021\017\372\r\232\244\210#\342\317\253\352\355_\240\363\362\234\275~\314\352\205\365\213\263\262\253\021\242\307\267\322\261tY\030*\317=\0106V\3423\303\032W\254VE\306\236X\277'\215\324\004k\353\233k!\267\235g\315\275\355v{[EQ+\014E\254\205\376[s\217\356\354\277\331\375\276\375\3725\004\243\244\253\236ov\333\027\262n\327\205\\\265\316\240\3526(\205\210xB\351d\334\267P\215\2075\260\225z\246\346Qk4J\314\245\025(\270\356\005BB\t\037@\312\356\240\217\377W(\177t\007\262}\307\203=~\224r\351q[=\033\223B\212\324\242H\330\004\345G\005\265\214F\310\320\252:9\364\230\036HO\250\206\247\022\274\000Br\335a\332ZH\037\332\247\225\274\251U\261\347\321\211R\275C>\200\030l\311\244t\324\351rc\223\305\016q\020\025(\231\t\363x\207y\207\210\305Cq4\036\n\213\357s\017\217\005\245\276\r\203V\272\364\255L]C\205\246\225\272\020\226\263\253q\345\022`\330'\240.{\334\202\357\032=\225\342#\330\203\021hA\310\272\032i\0331S?F\201\256<\010\264\215\013\246\251\364\250\365\036\177\315X\274\347\211\315%7S\021C\273\037D,\204O\251\210l\205\031\377\342\321KC~qT\r\360\\\271\017\004\233^6\335lTc\214\253\222R\327\225\nb\340\031R\0321\200\206\326\034\340\333\301~8D\016\200\372\232\372WG\261x\032\017\252\266\001yJ\026a\261n\253\002\200\024\002\017\222\037\243\211\201[<\000\244\n\361z\207\224\332\226ua\034\207\016\223\250\316bZ\375\306*\216\007\26430\\\343\027\204\301\020\262s\257\220N\243jT\003c\273\2164\327Ke,\274Cx\332\222#\273\236\373\260\262\0329JYX\371\230\360I\225\271\224\026\343\t\336\267\335\256\320 ?\341p\325\343P\263\315i\315\303\000I\263\303\261\344\267\306\314c\352\035g\341.j\207\250\010""\304L\r\013zu\205\233\3127zE\356U\027\200\026L\343e\306c\252\215\302\177\222\342\273b\000u\001\025\2341\026\266\r\336\376[=\271\357\013`\200\3514FU\342\300\316=\244\256\321\275ZWB\006\352\230%\322\226\266c!7\236\330\317Ona\352_\373\341\355p\366N6\363\303\314\360g7N\376\224\275\305\370\213\271\223\266\355\374\364\340\332\374R1S\334-`s\363\374\346\227\347_>=m\236\377\374\2679\306\277\313u\261\\.\226/K6\234\375M\276\376\323/\256\335\270y\362*\273\236\255\017\347\356d\267r\226\247E\253\\(\277>\235\031\316\335\034\316\316\235\374=cY\2327\355\362\027\371L~\077\077\272\274p#_\3127\213\371\361\202\237\377\261h\026\373\345\203\262\371i\356\366\211\3116\262\000\226\267\357e\377\314\217\n\234|\365\234\316\036\345\327\363\365\361\334'\034}=\333\314\027\362'p\376\366\342\371\342\243\202\025\275\362\355p\341^\366\036\223\357\340\214\235\376}\261^|[.MM#\260;w\317\027W\312\231\362~y\364ir\313\224\353-\353\261\275u)\373\372\302\275\303\271\371l1k\343\034Sl\024^\371\253\323\007\247\255\263\273g{\037g\177\\\370q\335]\371\007\004\370\276\\\037.\336\317D\236\000\355\275\362z\371\227\323\227\247\014\313\331V1_<*g\376\307\3527\305R\261Y\316_\355\025\020\273\227\355\345\277\004S\017\n\240\273\230\255\177\232\242f\261l\226\337\237o\306\347\361\210\2076\254\255\367\213wm4\037\362\371\374!\366.\ro-d+5/\267n\017g\335\322\371\2577N\377|\266t\266q\306\316\314\307\365\217\315\357\376\013BV:\352";
+    PyObject *data = __Pyx_DecompressString(cstring, 1853, 1);
     if (unlikely(!data)) __PYX_ERR(0, 1, __pyx_L1_error)
     const char* const bytes = __Pyx_PyBytes_AsString(data);
     #if !CYTHON_ASSUME_SAFE_MACROS
     if (likely(bytes)); else { Py_DECREF(data); __PYX_ERR(0, 1, __pyx_L1_error) }
     #endif
-    #else /* compression: none (3250 bytes) */
-const char* const bytes = ": All dimensions preceding dimension %d must be indexed and not slicedBuffer view does not expose stridesCan only create a buffer that is contiguous in memory.Cannot assign to read-only memoryviewCannot create writable memory view from read-only memoryviewCannot index with type 'Cannot transpose memoryview with indirect dimensionsDimension %d is not directEmpty shape tuple for cython.arrayError loading PLUMED_KERNEL at path Error loading PLUMED kernel at path Index out of bounds (axis %d)Indirect dimensions not supportedInvalid mode, expected 'c' or 'fortran', got Invalid shape in axis <MemoryView of Note that Cython is deliberately stricter than PEP-484 and rejects subclasses of builtin types. If you need to pass subclasses then set the 'annotation_typing' directive to False.Out of bounds on buffer access (axis PLUMED >=2.6 only supports Python 3PLUMED not available, check your PLUMED_KERNEL environment variableStep may not be zero (axis %d)Unable to convert item to objectUnknown value type ({}).>')?add_note and arrays should be type double (size=8), int, or long at 0xcollections.abc<contiguous and direct><contiguous and indirect>disableenable._exceptionsgc (got got differing extents in dimension isenableditemsize <= 0 for cython.arraykernel must be a path string or path-like objectndarrays should be type np.double, np.intc, or np.int_no default __reduce__ due to non-trivial __cinit__ object>plumed.pyx._runtime<strided and direct><strided and direct or indirect><strided and indirect><stringsource>unable to allocate array data.unable to allocate shape and strides.utf-16-leutf-8ASCIICommEllipsisHAS_NUMPYILLeptonErrorMPIPLUMED_KERNELPlumedPlumedErrorPlumed.__enter__Plumed.__exit__Plumed.__reduce_cython__Plumed.__setstate_cython__Plumed.cmdPlumed.finalize__Pyx_PyDict_NextRefSequenceView.MemoryViewabc_addressofallocate_bufferarrayasyncio.coroutinesbase_bundled_kernel_pathcckey__class____class_getitem__cline_in_tracebackcmdcountcvalddecode__dict__doubledtypedtype_is_obje""ctencode__enter__enumerateenvironerrorerrors_exceptions__exit__ffinalizeflagsformatfortranfsdecodefspath__func__getgetApiVersion__getstate__gzipiid__import__import_module_import_moduleimportlibindexint_intc_is_coroutineitemsitemsizekernelkeyl__main__mathmemviewmode__module__modulesmpi4pympi4py.MPIname__name__ndarrayndim__new__npnumpyobjospack__package__platformplumed._plumedpoppy_bytespy_val__pyx_checksum__pyx_state__pyx_type__pyx_unpickle_Enum__pyx_vtable____qualname__ravelre__reduce____reduce_cython____reduce_ex__registerreplaceselfsetNestedExceptionssetRealPrecision__set_name__setdefault__setstate____setstate_cython__shapesizestartstepstopstructsys__test__tracebacktypetypecodetypesunpackupdatevalvaluevaluesversion_infowarningswin32x\000\200Q\330\t\020\220\001\200\001\330\004\n\210+\220Q\200Q\330\010\014\210I\220Q\200Q\360\"\000\021!\240\001\240\024\240Q\330\t\r\320\r\036\320\0364\260A\320\005\035\230Q\330\t\037\230s\240'\250\023\250B\250a\330\t\033\2301\360\006\000\n\r\210D\220\003\2201\330\014\020\220\016\230a\230u\240E\250\022\2505\260\001\330\014\r\330\t\014\210J\220a\220u\230A\330\014\020\220\010\230\001\230\026\230q\330\014\r\330\t\014\210J\220a\220u\230A\330\014\020\220\n\230!\2306\240\021\330\014\r\330\t\014\210J\220d\230*\240A\240U\250\"\250A\340\014\020\220\003\2206\230\022\2302\230Q\330\017\023\320\023&\240a\240v\250Q\330\022\025\220V\2302\230R\230q\330\017\023\320\023#\2401\240F\250!\330\022\025\220V\2302\230R\230q\360\006\000\020\024\320\023(\250\001\250\026\250q\340\017\025\220Z\230q\240\001\330\014\r\330\t\014\210J\220a\220u\230E\240\021\330\014\021\220\023\220I\230R\230t\2403\240c\250\031\260\"\260E\270\024\270S\300\t\310\022\3101\330\017\023\320\023$\240A\240V\2501\330\023\026\220i\230r\240\024\240S\250\003\2509\260B\260a\330\017\023\220>\240\021\240&\250\001\330\023\026\220i\230r\240\024\240S\250\003\2509\260B\260a\330\017\023\220?\240!\2406\250\021\340\017\025\220Z\230q\240\001\330\014\r\330\t\014\210J\220a\220u\230A\340\014\025\220S\230\007""\230s\240\"\240A\330\014\023\2201\340\014\020\220\016\230a\230u\240E\250\023\250A\250Y\3206p\320pq\330\014\r\330\t\014\210I\220S\230\003\2301\330\023\024\330\014\017\210z\230\021\230%\230s\240!\330\016\022\220(\230!\2306\240\021\330\016\017\330\t\017\210z\230\021\320\0323\2607\270!\2703\270a\270t\3001\300AO";
+    #else /* compression: none (3494 bytes) */
+const char* const bytes = ": All dimensions preceding dimension %d must be indexed and not slicedBuffer view does not expose stridesCan only create a buffer that is contiguous in memory.Cannot assign to read-only memoryviewCannot create writable memory view from read-only memoryviewCannot index with type 'Cannot transpose memoryview with indirect dimensionsDimension %d is not directEmpty shape tuple for cython.arrayError loading PLUMED_KERNEL at path Error loading PLUMED kernel at path Index out of bounds (axis %d)Indirect dimensions not supportedInvalid mode, expected 'c' or 'fortran', got Invalid shape in axis <MemoryView of Note that Cython is deliberately stricter than PEP-484 and rejects subclasses of builtin types. If you need to pass subclasses then set the 'annotation_typing' directive to False.Out of bounds on buffer access (axis PLUMED >=2.6 only supports Python 3PLUMED not available, check your PLUMED_KERNEL environment variableStep may not be zero (axis %d)Unable to convert item to objectUnknown value type ({}).>')?add_note and arrays should be type double (size=8), int, or long at 0xcollections.abc<contiguous and direct><contiguous and indirect>disableempty arrays are not supported by cmdenable._exceptionsgc (got got differing extents in dimension isenableditemsize <= 0 for cython.arraykernel must be a path string or path-like objectndarrays must be C-contiguousndarrays must be alignedndarrays must have at most four dimensionsndarrays should be type np.double, np.intc, or np.int_no default __reduce__ due to non-trivial __cinit__ object>plumed.pyx._runtime<strided and direct><strided and direct or indirect><strided and indirect><stringsource>unable to allocate array data.unable to allocate shape and strides.utf-16-leutf-8ASCIICommEllipsisHAS_NUMPYILLeptonErrorMPIPLUMED_KERNELPlumedPlumedErrorPlumed.__enter__Plumed.__exit__Plumed.__reduce_cython__Plumed.__setstate_cython__Plumed.cmdPlumed.finalize__Pyx_PyDict_NextRefSequenceView.MemoryViewabc_addressofalignedallocate_bufferarrayasy""ncio.coroutinesbase_bundled_kernel_pathcc_contiguousckey__class____class_getitem__cline_in_tracebackcmdcountcvalddecode__dict__doubledtypedtype_is_objectencode__enter__enumerateenvironerrorerrors_exceptions__exit__ffinalizeflagsformatfortranfsdecodefspath__func__getgetApiVersion__getstate__gzipiid__import__import_module_import_moduleimportlibindexint_intc_is_coroutineitemsitemsizekernelkeyl__main__mathmemviewmode__module__modulesmpi4pympi4py.MPIname__name__ndarrayndim__new__npnumpyobjospack__package__platformplumed._plumedpoppy_bytespy_val__pyx_checksum__pyx_state__pyx_type__pyx_unpickle_Enum__pyx_vtable____qualname__re__reduce____reduce_cython____reduce_ex__registerreplacereshapeselfsetNestedExceptionssetRealPrecision__set_name__setdefault__setstate____setstate_cython__shapesizestartstepstopstructsys__test__tracebacktypetypecodetypesunpackupdatevalvaluevaluesversion_infowarningswin32writeablex\000\200Q\330\t\020\220\001\200\001\330\004\n\210+\220Q\200Q\330\010\014\210I\220Q\200Q\360\"\000\021!\240\001\240\024\240Q\330\t\r\320\r\036\320\0364\260A\320\005\035\230Q\330\t\037\230s\240'\250\023\250B\250a\330\t\033\2301\360\006\000\n\r\210D\220\003\2201\330\014\020\220\016\230a\230u\240E\250\022\2505\260\001\330\014\r\330\t\014\210J\220a\220u\230A\330\014\020\220\010\230\001\230\026\230q\330\014\r\330\t\014\210J\220a\220u\230A\330\014\020\220\n\230!\2306\240\021\330\014\r\330\t\014\210J\220d\230*\240A\240U\250\"\250A\340\014\017\210t\2203\220f\230A\330\017\025\220Z\230q\240\001\330\014\017\210t\2203\220f\230A\330\017\025\220Z\230q\240\001\330\014\017\210s\220&\230\003\2301\330\017\025\220Z\230q\240\001\340\014\020\220\003\2206\230\022\2302\230Q\330\017\023\320\023&\240a\240v\250Q\330\022\025\220V\2302\230R\230q\330\017\023\320\023#\2401\240F\250!\330\022\025\220V\2302\230R\230q\360\006\000\020\024\320\023(\250\001\250\026\250q\340\017\025\220Z\230q\240\001\330\014\r\330\t\014\210J\220a\220u\230E\240\021\330\014\017\210s\220!\2205\230\003\2301\330\017\025\220Z\230q\240""\001\330\014\021\220\023\220I\230R\230t\2403\240c\250\031\260\"\260E\270\024\270S\300\t\310\022\3101\330\017\023\320\023$\240A\240V\2501\330\023\026\220i\230r\240\024\240S\250\003\2509\260B\260a\330\017\023\220>\240\021\240&\250\001\330\023\026\220i\230r\240\024\240S\250\003\2509\260B\260a\330\017\023\220?\240!\2406\250\021\340\017\025\220Z\230q\240\001\330\014\r\330\t\014\210J\220a\220u\230A\340\014\025\220S\230\007\230s\240\"\240A\330\014\023\2201\340\014\020\220\016\230a\230u\240E\250\023\250A\250Y\3206p\320pq\330\014\r\330\t\014\210I\220S\230\003\2301\330\023\024\330\014\017\210z\230\021\230%\230s\240!\330\016\022\220(\230!\2306\240\021\330\016\017\330\t\017\210z\230\021\320\0323\2607\270!\2703\270a\270t\3001\300AO";
     PyObject *data = NULL;
     CYTHON_UNUSED_VAR(__Pyx_DecompressString);
     #endif
     PyObject **stringtab = __pyx_mstate->__pyx_string_tab;
     Py_ssize_t pos = 0;
-    for (int i = 0; i < 199; i++) {
+    for (int i = 0; i < 206; i++) {
       Py_ssize_t bytes_length = index[i].length;
       PyObject *string = PyUnicode_DecodeUTF8(bytes + pos, bytes_length, NULL);
-      if (likely(string) && i >= 58) PyUnicode_InternInPlace(&string);
+      if (likely(string) && i >= 62) PyUnicode_InternInPlace(&string);
       if (unlikely(!string)) {
         Py_XDECREF(data);
         __PYX_ERR(0, 1, __pyx_L1_error)
@@ -24096,7 +24405,7 @@ const char* const bytes = ": All dimensions preceding dimension %d must be index
       stringtab[i] = string;
       pos += bytes_length;
     }
-    for (int i = 199; i < 206; i++) {
+    for (int i = 206; i < 213; i++) {
       Py_ssize_t bytes_length = index[i].length;
       PyObject *string = PyBytes_FromStringAndSize(bytes + pos, bytes_length);
       stringtab[i] = string;
@@ -24107,14 +24416,14 @@ const char* const bytes = ": All dimensions preceding dimension %d must be index
       }
     }
     Py_XDECREF(data);
-    for (Py_ssize_t i = 0; i < 206; i++) {
+    for (Py_ssize_t i = 0; i < 213; i++) {
       if (unlikely(PyObject_Hash(stringtab[i]) == -1)) {
         __PYX_ERR(0, 1, __pyx_L1_error)
       }
     }
     #if CYTHON_IMMORTAL_CONSTANTS
     {
-      PyObject **table = stringtab + 199;
+      PyObject **table = stringtab + 206;
       for (Py_ssize_t i=0; i<7; ++i) {
         #if CYTHON_COMPILING_IN_CPYTHON_FREETHREADING
         #if PY_VERSION_HEX < 0x030E0000
@@ -24203,7 +24512,7 @@ static int __Pyx_CreateCodeObjects(__pyx_mstatetype *__pyx_mstate) {
     __pyx_mstate_global->__pyx_codeobj_tab[2] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_plumed_pyx, __pyx_mstate->__pyx_n_u_exit, __pyx_mstate->__pyx_kp_b_iso88591_Q_IQ, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[2])) goto bad;
   }
   {
-    const __Pyx_PyCode_New_function_description descr = {3, 0, 0, 8, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 263};
+    const __Pyx_PyCode_New_function_description descr = {3, 0, 0, 8, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 267};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_self, __pyx_mstate->__pyx_n_u_key, __pyx_mstate->__pyx_n_u_val, __pyx_mstate->__pyx_n_u_py_bytes, __pyx_mstate->__pyx_n_u_ckey, __pyx_mstate->__pyx_n_u_cval, __pyx_mstate->__pyx_n_u_py_val, __pyx_mstate->__pyx_n_u_MPI};
     __pyx_mstate_global->__pyx_codeobj_tab[3] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_plumed_pyx, __pyx_mstate->__pyx_n_u_cmd, __pyx_mstate->__pyx_kp_b_iso88591_Q_s_Ba_1_D_1_auE_5_JauA_q_JauA, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[3])) goto bad;
   }
@@ -30513,18 +30822,18 @@ static const char* __Pyx_BufFmt_CheckString(__Pyx_BufFmt_Context* ctx, const cha
   }
   
 /* ObjectToMemviewSlice */
-  static CYTHON_INLINE __Pyx_memviewslice __Pyx_PyObject_to_MemoryviewSlice_ds_double(PyObject *obj, int writable_flag) {
+  static CYTHON_INLINE __Pyx_memviewslice __Pyx_PyObject_to_MemoryviewSlice_dc_double__const__(PyObject *obj, int writable_flag) {
       __Pyx_memviewslice result = __Pyx_MEMSLICE_INIT;
       __Pyx_BufFmt_StackElem stack[1];
-      int axes_specs[] = { (__Pyx_MEMVIEW_DIRECT | __Pyx_MEMVIEW_STRIDED) };
+      int axes_specs[] = { (__Pyx_MEMVIEW_DIRECT | __Pyx_MEMVIEW_CONTIG) };
       int retcode;
       if (obj == Py_None) {
           result.memview = (struct __pyx_memoryview_obj *) Py_None;
           return result;
       }
-      retcode = __Pyx_ValidateAndInit_memviewslice(axes_specs, 0,
-                                                   PyBUF_RECORDS_RO | writable_flag, 1,
-                                                   &__Pyx_TypeInfo_double, stack,
+      retcode = __Pyx_ValidateAndInit_memviewslice(axes_specs, __Pyx_IS_C_CONTIG,
+                                                   (PyBUF_C_CONTIGUOUS | PyBUF_FORMAT) | writable_flag, 1,
+                                                   &__Pyx_TypeInfo_double__const__, stack,
                                                    &result, obj);
       if (unlikely(retcode == -1))
           goto __pyx_fail;
@@ -30558,18 +30867,18 @@ static const char* __Pyx_BufFmt_CheckString(__Pyx_BufFmt_Context* ctx, const cha
       }
   
 /* ObjectToMemviewSlice */
-  static CYTHON_INLINE __Pyx_memviewslice __Pyx_PyObject_to_MemoryviewSlice_ds_int(PyObject *obj, int writable_flag) {
+  static CYTHON_INLINE __Pyx_memviewslice __Pyx_PyObject_to_MemoryviewSlice_dc_int__const__(PyObject *obj, int writable_flag) {
       __Pyx_memviewslice result = __Pyx_MEMSLICE_INIT;
       __Pyx_BufFmt_StackElem stack[1];
-      int axes_specs[] = { (__Pyx_MEMVIEW_DIRECT | __Pyx_MEMVIEW_STRIDED) };
+      int axes_specs[] = { (__Pyx_MEMVIEW_DIRECT | __Pyx_MEMVIEW_CONTIG) };
       int retcode;
       if (obj == Py_None) {
           result.memview = (struct __pyx_memoryview_obj *) Py_None;
           return result;
       }
-      retcode = __Pyx_ValidateAndInit_memviewslice(axes_specs, 0,
-                                                   PyBUF_RECORDS_RO | writable_flag, 1,
-                                                   &__Pyx_TypeInfo_int, stack,
+      retcode = __Pyx_ValidateAndInit_memviewslice(axes_specs, __Pyx_IS_C_CONTIG,
+                                                   (PyBUF_C_CONTIGUOUS | PyBUF_FORMAT) | writable_flag, 1,
+                                                   &__Pyx_TypeInfo_int__const__, stack,
                                                    &result, obj);
       if (unlikely(retcode == -1))
           goto __pyx_fail;
@@ -30581,7 +30890,30 @@ static const char* __Pyx_BufFmt_CheckString(__Pyx_BufFmt_Context* ctx, const cha
   }
   
 /* ObjectToMemviewSlice */
-  static CYTHON_INLINE __Pyx_memviewslice __Pyx_PyObject_to_MemoryviewSlice_ds_PY_LONG_LONG(PyObject *obj, int writable_flag) {
+  static CYTHON_INLINE __Pyx_memviewslice __Pyx_PyObject_to_MemoryviewSlice_dc_PY_LONG_LONG__const__(PyObject *obj, int writable_flag) {
+      __Pyx_memviewslice result = __Pyx_MEMSLICE_INIT;
+      __Pyx_BufFmt_StackElem stack[1];
+      int axes_specs[] = { (__Pyx_MEMVIEW_DIRECT | __Pyx_MEMVIEW_CONTIG) };
+      int retcode;
+      if (obj == Py_None) {
+          result.memview = (struct __pyx_memoryview_obj *) Py_None;
+          return result;
+      }
+      retcode = __Pyx_ValidateAndInit_memviewslice(axes_specs, __Pyx_IS_C_CONTIG,
+                                                   (PyBUF_C_CONTIGUOUS | PyBUF_FORMAT) | writable_flag, 1,
+                                                   &__Pyx_TypeInfo_PY_LONG_LONG__const__, stack,
+                                                   &result, obj);
+      if (unlikely(retcode == -1))
+          goto __pyx_fail;
+      return result;
+  __pyx_fail:
+      result.memview = NULL;
+      result.data = NULL;
+      return result;
+  }
+  
+/* ObjectToMemviewSlice */
+  static CYTHON_INLINE __Pyx_memviewslice __Pyx_PyObject_to_MemoryviewSlice_ds_double(PyObject *obj, int writable_flag) {
       __Pyx_memviewslice result = __Pyx_MEMSLICE_INIT;
       __Pyx_BufFmt_StackElem stack[1];
       int axes_specs[] = { (__Pyx_MEMVIEW_DIRECT | __Pyx_MEMVIEW_STRIDED) };
@@ -30592,7 +30924,7 @@ static const char* __Pyx_BufFmt_CheckString(__Pyx_BufFmt_Context* ctx, const cha
       }
       retcode = __Pyx_ValidateAndInit_memviewslice(axes_specs, 0,
                                                    PyBUF_RECORDS_RO | writable_flag, 1,
-                                                   &__Pyx_TypeInfo_PY_LONG_LONG, stack,
+                                                   &__Pyx_TypeInfo_double, stack,
                                                    &result, obj);
       if (unlikely(retcode == -1))
           goto __pyx_fail;
@@ -30613,6 +30945,29 @@ static const char* __Pyx_BufFmt_CheckString(__Pyx_BufFmt_Context* ctx, const cha
           return 0;
       *(double *) itemp = value;
       return 1;
+  }
+  
+/* ObjectToMemviewSlice */
+  static CYTHON_INLINE __Pyx_memviewslice __Pyx_PyObject_to_MemoryviewSlice_ds_int(PyObject *obj, int writable_flag) {
+      __Pyx_memviewslice result = __Pyx_MEMSLICE_INIT;
+      __Pyx_BufFmt_StackElem stack[1];
+      int axes_specs[] = { (__Pyx_MEMVIEW_DIRECT | __Pyx_MEMVIEW_STRIDED) };
+      int retcode;
+      if (obj == Py_None) {
+          result.memview = (struct __pyx_memoryview_obj *) Py_None;
+          return result;
+      }
+      retcode = __Pyx_ValidateAndInit_memviewslice(axes_specs, 0,
+                                                   PyBUF_RECORDS_RO | writable_flag, 1,
+                                                   &__Pyx_TypeInfo_int, stack,
+                                                   &result, obj);
+      if (unlikely(retcode == -1))
+          goto __pyx_fail;
+      return result;
+  __pyx_fail:
+      result.memview = NULL;
+      result.data = NULL;
+      return result;
   }
   
 /* MemviewDtypeToObject */
