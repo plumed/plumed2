@@ -13,10 +13,12 @@ cmake --build /tmp/thread-mpi-build
 ctest --test-dir /tmp/thread-mpi-build --output-on-failure
 ```
 
-CMake registers 15 tests: launch, MPI bindings, and internal-launcher checks at
+CMake registers 16 tests: launch, MPI bindings, and internal-launcher checks at
 1, 2, and 4 ranks; callback-exception and unlaunched-serial checks; runtime
 dispatch at 1, 2, and 4 ranks; and an injected-provider smoke test across a
-host/kernel DSO boundary. The fixture sources stay here. CMake compiles the
+host/kernel DSO boundary; and an unload regression with surviving caller
+threads, native image unmapping and pthread-key reuse across many lifetimes.
+The fixture sources stay here. CMake compiles the
 imported runtime from `src/thread_mpi` and the wrapper sources from
 `src/mpiwrap`.
 

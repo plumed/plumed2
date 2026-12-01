@@ -15,7 +15,13 @@ includes, and places C++ declarations and definitions in `PLMD::thread_mpi`.
 When flattened basenames collide, it derives stable names from their source
 roles and directory paths. Imported translation units retain the
 `__PLUMED_HAS_THREAD_MPI` guard. The importer formats generated C++ and headers
-with the project's required `astyle` options.
+with the project's required `astyle` options. It then applies
+[`pthreads-lifetime.patch`](pthreads-lifetime.patch), failing on conflicting
+upstream changes. The patch removes thread-exit callbacks into PLUMED and makes
+the library own host-thread identities and its pthread key until unload.
+Identities belonging to short-lived host threads are retained until library
+unload; rank threads created by tMPI still release their identities in join.
+Upstream checksums continue to describe the original sources before this patch.
 Archive extraction accepts regular files only, rejects paths outside its
 temporary directory, and never follows archive symlinks or hard links.
 

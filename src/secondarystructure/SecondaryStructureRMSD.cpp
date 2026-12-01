@@ -144,11 +144,12 @@ void SecondaryStructureRMSDInput::calculateDistance( unsigned n,
     const SecondaryStructureRMSDInput& actiondata,
     const View<Vector> pos,
     ColvarOutput<double>& output ) {
-  // RMSD::calculate needs a std::vector for the derivatives: one per thread is reused,
-  // instead of allocating it for every segment and structure
-  thread_local std::vector<Vector> myderivs;
-  myderivs.resize( actiondata.natoms );
-  output.values[n] = actiondata.myrmsd[n].calculate( pos, myderivs, false );
+  // The constructor enforces maxAtomsInSegment=30: six residues (one helix or
+  // two three-residue beta strands) x five atoms (N, CA, CB, C, O). This 720-byte
+  // stack buffer is private to each call and avoids heap allocation and TLS.
+  std::array<Vector,maxAtomsInSegment> myderivs;
+  output.values[n] = actiondata.myrmsd[n].calculate(
+                       pos, View<Vector>(myderivs.data(),actiondata.natoms), false );
 
   if( noderiv ) {
     return;

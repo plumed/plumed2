@@ -5,6 +5,7 @@
 !/*.cpp
 !/*.h
 !/*.sh
+!/*.patch
 !/Makefile
 !/README.md
 !/COPYRIGHT

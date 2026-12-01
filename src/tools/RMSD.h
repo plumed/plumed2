@@ -143,12 +143,30 @@ public:
                          std::vector<Vector>& derivatives,
                          std::vector<Vector>& displacement,
                          bool squared=false)const;
+  double simpleAlignment(const std::vector<double>& alignTo,
+                         const std::vector<double>& displaceFrom,
+                         const View<Vector> positions,
+                         const std::vector<Vector>& ref,
+                         View<Vector> derivatives,
+                         View<Vector> displacement,
+                         bool squared=false)const;
   template <bool safe,bool alEqDis>
   double optimalAlignment(const std::vector<double>& alignTo,
                           const std::vector<double>& displaceFrom,
                           const View<Vector> positions,
                           const std::vector<Vector>& ref,
-                          std::vector<Vector>& DDistDPos, bool squared=false)const;
+                          std::vector<Vector>& DDistDPos, bool squared=false)const {
+    DDistDPos.resize(ref.size());
+    return optimalAlignment<safe,alEqDis>(alignTo,displaceFrom,positions,ref,
+                                          make_view(DDistDPos),squared);
+  }
+
+  template <bool safe,bool alEqDis>
+  double optimalAlignment(const std::vector<double>& alignTo,
+                          const std::vector<double>& displaceFrom,
+                          const View<Vector> positions,
+                          const std::vector<Vector>& ref,
+                          View<Vector> DDistDPos, bool squared=false)const;
 
   template <bool safe, bool alEqDis>
   double optimalAlignmentWithCloseStructure(const std::vector<double>& alignTo,
@@ -240,6 +258,10 @@ public:
 //#pragma acc routine
   double calculate(const View<Vector> positions,
                    std::vector<Vector>&derivatives,
+                   bool squared=false)const;
+  /// The caller supplies exactly one derivative entry per reference atom.
+  double calculate(const View<Vector> positions,
+                   View<Vector> derivatives,
                    bool squared=false)const;
   double calculate(const std::vector<Vector>& positions,
                    std::vector<Vector>&derivatives,

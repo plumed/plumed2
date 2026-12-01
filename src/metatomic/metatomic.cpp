@@ -275,8 +275,8 @@ metatensor_torch::TensorBlock NeighborListCalculator::compute(
     vesin_options.return_vectors = true;
     vesin_options.algorithm = vesin::VesinAutoAlgorithm;
 
-    const char* error_message = nullptr;
-    int status = vesin_neighbors(
+    std::string error_message;
+    int status = plumed_vesin_neighbors(
         reinterpret_cast<const double (*)[3]>(positions.data()),
         positions.size(),
         reinterpret_cast<const double (*)[3]>(&cell(0, 0)),

@@ -32,6 +32,7 @@
 #include "../mpiwrap/mpiwrap.h"
 #include <string>
 #include <cstring>
+#include "tools/ThreadContext.h"
 #include <cstdlib>
 #include <cstdio>
 #include <climits>
@@ -48,7 +49,11 @@ namespace PLMD {
 namespace {
 
 // True in the thread of a rank started by --tmpi-threads (runThreadMPICommand)
-thread_local bool threadMPIRank=false;
+struct ThreadMPIRankTag;
+using RankContext=ThreadContext<const bool,ThreadMPIRankTag>;
+bool threadMPIRank() {
+  return RankContext::get()!=nullptr;
+}
 
 // How long a rank whose command line tool failed waits for the other ranks
 constexpr auto threadMPIRankFailureTimeout=std::chrono::seconds(10);
@@ -88,7 +93,7 @@ ThreadMPIRanksCompletion threadMPIRanksCompletion;
 // the ranks are stopped, as the launcher does when an exception reaches it and
 // as mpirun does when a process fails
 void finishThreadMPIRank(Communicator& pc,bool failed) {
-  if(!threadMPIRank || pc.Get_size()<=1) {
+  if(!threadMPIRank() || pc.Get_size()<=1) {
     return;
   }
   if(!threadMPIRanksCompletion.finish(pc.Get_size(),failed)) {
@@ -136,9 +141,9 @@ int runThreadMPICommand(int, const void *native_world, std::size_t native_size,
   }
   command.cmd("setArgv",argv.data());
   int result=0;
-  threadMPIRank=true;
+  const bool rank=true;
+  RankContext::Scope rankScope(&rank);
   command.cmd("run",&result);
-  threadMPIRank=false;
   return result;
 }
 #endif

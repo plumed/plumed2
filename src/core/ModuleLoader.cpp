@@ -25,6 +25,7 @@
 #include "config/Config.h"
 #include "tools/DLLoader.h"
 #include "tools/Exception.h"
+#include "tools/ThreadContext.h"
 #include "tools/FileTools.h"
 #include <algorithm>
 #include <cstdlib>
@@ -48,9 +49,12 @@ struct ModuleLoaderContextData {
 
 namespace {
 namespace fs=std::filesystem;
-// Context owns this heap snapshot and restores its parent before freeing it.
-// Keep TLS trivial: a TLS destructor would pin the kernel on ELF.
-thread_local const ModuleLoaderContextData* contextData=nullptr;
+// Context owns the snapshot and restores its parent before freeing it.
+struct ModuleContextTag;
+using ModuleContext=ThreadContext<const ModuleLoaderContextData,ModuleContextTag>;
+const ModuleLoaderContextData* currentContext() {
+  return ModuleContext::get();
+}
 struct Module {
   std::string name, build, variant;
   fs::path library;
@@ -251,8 +255,8 @@ struct State {
       if(retained) {
         visible.insert(visible.end(),retained->getHandles().begin(),retained->getHandles().end());
       }
-      if(contextData) {
-        visible.insert(visible.end(),contextData->images.begin(),contextData->images.end());
+      if(const auto* context=currentContext()) {
+        visible.insert(visible.end(),context->images.begin(),context->images.end());
       }
       auto image=staged.load(pathToUTF8(fs::canonical(module.library)));
 #ifdef __PLUMED_HAS_DLOPEN
@@ -326,19 +330,24 @@ ModuleLoader::Lifetime::~Lifetime() {
 }
 
 ModuleLoader::Context::Context(const DLLoader& loader):
-  data(std::make_unique<ModuleLoaderContextData>(loader)), previous(contextData) {
-  contextData=data.get();
+  data(std::make_unique<ModuleLoaderContextData>(loader)), previous(currentContext()) {
   Register::setContextImages(&data->images);
+  try {
+    ModuleContext::set(data.get());
+  } catch(...) {
+    Register::setContextImages(previous?&previous->images:nullptr);
+    throw;
+  }
 }
 
 ModuleLoader::Context::~Context() {
-  contextData=previous;
+  ModuleContext::set(previous);
   Register::setContextImages(previous?&previous->images:nullptr);
 }
 
 void ModuleLoader::inheritContext(DLLoader& loader) {
-  if(contextData) {
-    for(const auto& name:contextData->modules) {
+  if(const auto* context=currentContext()) {
+    for(const auto& name:context->modules) {
       load(name,loader);
     }
   }

@@ -225,18 +225,24 @@ void RMSD::setDisplace(const std::vector<double>& displaceFrom,
 /// This is the main workhorse for rmsd that decides to use specific optimal alignment versions
 ///
 double RMSD::calculate(const View<Vector> positions,
-                       std::vector<Vector>&derivatives,
+                       std::vector<Vector>& derivatives,
+                       const bool squared)const {
+  derivatives.resize(reference.size());
+  return calculate(positions,make_view(derivatives),squared);
+}
+
+double RMSD::calculate(const View<Vector> positions,
+                       View<Vector> derivatives,
                        const bool squared)const {
 
+  plumed_assert(derivatives.size()==reference.size());
   double ret=0.;
 
   switch(alignmentMethod) {
   case SIMPLE : {
-    //	do a simple alignment without rotation. The displacements are not returned:
-    // one buffer per thread is reused instead of allocating it at every call
-    thread_local std::vector<Vector> displacement;
-    displacement.resize( derivatives.size() );
-    ret=simpleAlignment(align,displace,positions,reference,derivatives,displacement,squared);
+    // Each displacement is consumed before the corresponding derivative is
+    // written, so the derivative buffer can also hold the temporary displacement.
+    ret=simpleAlignment(align,displace,positions,reference,derivatives,derivatives,squared);
     break;
   }
   case OPTIMAL_FAST : {
@@ -513,6 +519,17 @@ double RMSD::simpleAlignment(const std::vector<double>& alignTo,
                              std::vector<Vector>& derivatives,
                              std::vector<Vector>& displacement,
                              const bool squared)const {
+  return simpleAlignment(alignTo,displaceFrom,positions,ref,
+                         make_view(derivatives),make_view(displacement),squared);
+}
+
+double RMSD::simpleAlignment(const std::vector<double>& alignTo,
+                             const std::vector<double>& displaceFrom,
+                             const View<Vector> positions,
+                             const std::vector<Vector>& ref,
+                             View<Vector> derivatives,
+                             View<Vector> displacement,
+                             const bool squared)const {
 
   double dist(0);
   unsigned n=ref.size();
@@ -561,7 +578,7 @@ double RMSD::optimalAlignment(const std::vector<double>& alignTo,
                               const std::vector<double>& displaceFrom,
                               const View<Vector> positions,
                               const std::vector<Vector>& ref,
-                              std::vector<Vector>& derivatives, const bool squared)const {
+                              View<Vector> derivatives, const bool squared)const {
   const unsigned n=ref.size();
 // This is the trace of positions*positions + ref*reference
   double rr00(0);
@@ -569,7 +586,7 @@ double RMSD::optimalAlignment(const std::vector<double>& alignTo,
 // This is positions*ref
   Tensor rr01;
 
-  derivatives.resize(n);
+  plumed_assert(derivatives.size()==n);
 
   Vector cpositions;
 
@@ -763,7 +780,7 @@ double RMSD::optimalAlignment(const std::vector<double>& align,
                               const std::vector<double>& displace,
                               const View<Vector> positions,
                               const std::vector<Vector>& reference,
-                              std::vector<Vector>& derivatives,
+                              View<Vector> derivatives,
                               const bool squared) const {
   RMSDCoreData cd(align,displace,make_view(positions),reference);
 
@@ -787,7 +804,8 @@ double RMSD::optimalAlignment(const std::vector<double>& align,
   // make the core calc distance
   double dist=cd.getDistance(squared);
 //  make the derivatives by using pieces calculated in coreCalc (probably the best is just to copy the vector...)
-  derivatives=cd.getDDistanceDPositions();
+  const auto& computed=cd.getDDistanceDPositions();
+  std::copy(computed.begin(),computed.end(),derivatives.begin());
   return dist;
 }
 #endif
@@ -1664,6 +1682,34 @@ const std::array<std::array<Tensor,3>,3>&  RMSDCoreData::getDRotationDRr01() con
   return drotation_drr01;
 }
 
+template double RMSD::optimalAlignment<true,true>(
+  const std::vector<double>& align,
+  const std::vector<double>& displaceFrom,
+  const View<Vector> positions,
+  const std::vector<Vector>& reference,
+  View<Vector> derivatives, bool squared)const;
+
+template double RMSD::optimalAlignment<true,false>(
+  const std::vector<double>& align,
+  const std::vector<double>& displaceFrom,
+  const View<Vector> positions,
+  const std::vector<Vector>& reference,
+  View<Vector> derivatives, bool squared)const;
+
+template double RMSD::optimalAlignment<false,true>(
+  const std::vector<double>& align,
+  const std::vector<double>& displaceFrom,
+  const View<Vector> positions,
+  const std::vector<Vector>& reference,
+  View<Vector> derivatives, bool squared)const;
+
+template double RMSD::optimalAlignment<false,false>(
+  const std::vector<double>& align,
+  const std::vector<double>& displaceFrom,
+  const View<Vector> positions,
+  const std::vector<Vector>& reference,
+  View<Vector> derivatives, bool squared)const;
+// Preserve the vector workhorse entry points as forwarding wrappers.
 template double RMSD::optimalAlignment<true,true>(
   const std::vector<double>& align,
   const std::vector<double>& displaceFrom,
