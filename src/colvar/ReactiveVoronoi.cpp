@@ -1466,10 +1466,9 @@ condensed-phase tautomerism.
 [Zhang et al. (2024)](https://doi.org/10.1021/acs.jcim.4c00273) applied a
 signed coordination defect to protonation in solvated glycine.
 
-An illustrated bilingual guide with downloadable teaching structures,
-application examples, performance data, and additional references is
-available on the
-[Reactive Soft-Voronoi CV project page](https://zhang-pchao.github.io/code/reactive-voronoi/).
+The examples below use the keywords of the PLUMED Actions. When translating
+a published input, match the center order, reference occupancies, units and
+pair selections, then compare values and derivatives on the same coordinates.
 
 All three Actions are in the default `colvar` module and can run on the
 CPU with no additional library.  For CUDA, follow the
@@ -2028,10 +2027,33 @@ REFERENCE entry, then drop its distance Action and label from PRINT.
 
 The glycine distance used by
 [Zhang et al. (2024)](https://doi.org/10.1021/acs.jcim.4c00273) has a
-water-glycine cross term and an internal N-O term.  The downloadable
-[glycine-two-water.xyz](https://zhang-pchao.github.io/assets/reactive-voronoi/examples/glycine-two-water.xyz)
-structure contains zwitterionic [Z] glycine and one water near each end.
+water-glycine cross term and an internal N-O term. The following XYZ frame
+contains zwitterionic glycine and two waters. Save it as
+`glycine-two-water.xyz` (coordinates in angstroms).
+
+```text
+16
+Zwitterionic glycine plus two nearby waters; translated excerpt; source box 15.813 A
+O 3.945000 2.472000 4.511000
+H 3.345000 2.469000 3.734000
+H 4.805000 2.138000 4.225000
+O 7.315000 6.164000 8.804000
+H 6.752000 6.903000 8.369000
+H 7.769000 5.749000 8.066000
+N 5.000000 5.000000 5.000000
+H 4.729000 5.459000 4.128000
+H 5.103000 3.991000 4.812000
+H 4.277000 5.099000 5.704000
+C 6.292000 5.507000 5.495000
+H 6.878000 5.847000 4.638000
+H 6.113000 6.345000 6.164000
+C 7.053000 4.332000 6.192000
+O 6.587000 3.199000 5.985000
+O 8.155000 4.638000 6.756000
+```
+
 ASSIGNED includes the transferable hydrogens and excludes glycine C-H atoms.
+Save the following input as `plumed.dat`.
 
 ```plumed
 UNITS LENGTH=A
@@ -2057,26 +2079,28 @@ two water O atoms, glycine N, and two symmetry-related glycine O atoms.  The
 vector `(2,2,2,0.5,0.5)` declares the neutral [N] chemical origin even though
 the fixture is [Z].  An ideal [Z] frame therefore has defects near
 `(0,0,+1,-0.5,-0.5)`.  The five reference occupancies sum to the seven
-atoms in AllH.  To evaluate the fixture with [driver](driver.md), use
-`--length-units A --box 15.813,15.813,15.813`.  The full-pair outputs are
-approximately `sp=0.01`, `sd_water=0.04` angstroms, `sd_internal=2.98`
+atoms in AllH. Run [driver](driver.md) in the directory containing both files:
+
+```bash
+plumed driver --plumed plumed.dat --ixyz glycine-two-water.xyz --length-units A --box 15.813,15.813,15.813
+```
+
+The full-pair outputs are approximately `sp=0.01`, `sd_water=0.04` angstroms, `sd_internal=2.98`
 angstroms, and `sd=3.01` angstroms.
 
 An alternative reference partition can accidentally give the same linear
 `sp` scalar when coefficients and total references cancel.  That does not
 make it equivalent for VORONOI_DISTANCE, POWER=2, or sign filtering.  Use one
 physically declared reference vector consistently across the coupled Actions.
-The complete application is available in the
-[GlycineTautomerism repository](https://github.com/Zhang-pchao/GlycineTautomerism/tree/main/Enhanced_Sampling).
 For the effects of electric fields and interfaces on glycine tautomerism, see
 [Zhang and Xu (2025)](https://doi.org/10.1021/acs.jctc.5c00705).
 
-## Worked example 4: nitrogen-reduction proton transfer
+## Worked example 4: proton transfer between water and a reactive site
 
-The Ru single-atom nitrogen-reduction application of
-[B. Zhang et al. (2026)](https://doi.org/10.1039/D5TA09029F) uses water
-oxygen atoms and one reactive nitrogen as the active Voronoi centers.  Catalyst and other adsorbate groups may appear in the
-full simulation input, but they are not automatically active in these Actions.
+With three water oxygens and one nitrogen as centers, GROUP1 alone selects
+the three water-water pairs. Adding the nitrogen as GROUP2 instead selects
+the three water-nitrogen pairs. Both distances use the same four centers for
+proton assignment.
 
 ```plumed
 UNITS LENGTH=A
@@ -2090,10 +2114,6 @@ solution_ion_distance: VORONOI_DISTANCE CENTERS=Centers ASSIGNED=TransferableH K
 site_ion_distance: VORONOI_DISTANCE CENTERS=Centers ASSIGNED=TransferableH KAPPA=5 REFERENCE=2,2,2,1 GROUP1=WaterO GROUP2=ReactiveN
 PRINT ARG=solvation,solution_ion_distance,site_ion_distance FILE=COLVAR
 ```
-
-The corresponding files are available in the
-[OPES-DPMD-NRR repository](https://github.com/Zhang-pchao/research/tree/main/OPES-DPMD-NRR).
-The full [OPES_METAD](OPES_METAD.md) input requires the `opes` module.
 
 ## Troubleshooting
 
@@ -2132,7 +2152,6 @@ void VoronoiDistance::registerKeywords(Keywords& keys) {
   keys.addDOI("10.1021/acs.jcim.4c00273");
   keys.addDOI("10.1021/acs.langmuir.4c05004");
   keys.addDOI("10.1021/acs.jctc.5c00705");
-  keys.addDOI("10.1039/D5TA09029F");
   registerCommonKeywords(keys);
   keys.add("atoms","GROUP1","First explicit subset of CENTERS");
   keys.add("atoms","GROUP2","Optional disjoint second subset of CENTERS; if omitted, unique pairs within GROUP1 are used");
@@ -2401,8 +2420,6 @@ water_positive_z: VORONOI_POSITION CENTERS=Centers ASSIGNED=TransferableH SELECT
 PRINT ARG=water_positive_z FILE=COLVAR
 ```
 
-The air-water and oil-water applications are available in the
-[OilWaterInterface repository](https://github.com/Zhang-pchao/OilWaterInterface/tree/main).
 Choose NL_CUTOFF, NL_STRIDE, and ORIGIN for the target system and validate
 against the full-pair calculation in the intended reference frame.
 
