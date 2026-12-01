@@ -88,6 +88,20 @@ CoordinationBase::CoordinationBase(const ActionOptions&ao):
 
   addValueWithDerivatives();
   setNotPeriodic();
+  // the pairs made of the same atom twice are discarded: look for them only if they can be there
+  {
+    std::vector<AtomNumber> sa(ga_lista);
+    std::sort(sa.begin(),sa.end());
+    if(gb_lista.empty()) {
+      samePairsPossible=std::adjacent_find(sa.begin(),sa.end())!=sa.end();
+    } else {
+      std::vector<AtomNumber> sb(gb_lista);
+      std::sort(sb.begin(),sb.end());
+      std::vector<AtomNumber> common;
+      std::set_intersection(sa.begin(),sa.end(),sb.begin(),sb.end(),std::back_inserter(common));
+      samePairsPossible=!common.empty();
+    }
+  }
   // PAIR without GROUPB is ignored, as it always was
   if(doneigh || (dopair && gb_lista.size()>0)) {
     if(gb_lista.size()>0) {
@@ -133,18 +147,6 @@ CoordinationBase::CoordinationBase(const ActionOptions&ao):
         rowsPerBlock=(std::size_t(nrows)*ncols+maxColumns-1)/maxColumns;
       }
       rowsPerBlock=std::min(rowsPerBlock,nrows);
-    }
-    // the pairs made of the same atom twice are discarded: look for them only if they can be there
-    std::vector<AtomNumber> sa(ga_lista);
-    std::sort(sa.begin(),sa.end());
-    if(nb==0) {
-      samePairsPossible=std::adjacent_find(sa.begin(),sa.end())!=sa.end();
-    } else {
-      std::vector<AtomNumber> sb(gb_lista);
-      std::sort(sb.begin(),sb.end());
-      std::vector<AtomNumber> common;
-      std::set_intersection(sa.begin(),sa.end(),sb.begin(),sb.end(),std::back_inserter(common));
-      samePairsPossible=!common.empty();
     }
     requestAtoms(all);
   }
@@ -375,6 +377,9 @@ void CoordinationBase::calculateBlocks() {
 
 /// With a neighbor list (or PAIR): each thread adds the derivatives of its pairs to its own buffer,
 /// and the buffers are summed in the order of the threads.
+/// As without a list, the distances, their squares and the selection of the pairs within the cutoff
+/// are separate loops (about half of the pairs of a list are usually beyond the cutoff, so a branch
+/// on it cannot be predicted), and only the selected pairs go through pairing().
 template<bool usePbc>
 void CoordinationBase::calculateList() {
   if(nl->getStride()>0 && invalidateList) {
@@ -411,41 +416,43 @@ void CoordinationBase::calculateList() {
     auto & deriv=threadDeriv[t];
     deriv.assign(natoms,Vector(0.0,0.0,0.0));
     double value=0.0;
-    Tensor virial;
+    double vxx=0.0,vxy=0.0,vxz=0.0,vyy=0.0,vyz=0.0,vzz=0.0;
     std::array<Vector,coordinationBatch> distances;
-    std::array<unsigned,coordinationBatch> firstAtoms, secondAtoms;
+    std::array<double,coordinationBatch> squared;
+    std::array<unsigned,coordinationBatch> firstAtoms, secondAtoms, inside;
     #pragma omp for schedule(static)
     for(unsigned begin=start; begin<end; begin+=coordinationBatch) {
-      const unsigned limit=std::min(coordinationBatch,end-begin);
-      unsigned count=0;
-      for(unsigned j=0; j<limit; ++j) {
+      const unsigned count=std::min(coordinationBatch,end-begin);
+      for(unsigned j=0; j<count; ++j) {
         const auto [i0,i1]=nl->getUpdatedPair(begin+j);
-        firstAtoms[count]=i0;
-        secondAtoms[count]=i1;
-        distances[count]=delta(pos[i0],pos[i1]);
-        ++count;
+        firstAtoms[j]=i0;
+        secondAtoms[j]=i1;
+        distances[j]=delta(pos[i0],pos[i1]);
       }
       if constexpr (usePbc) {
         getPbc().apply(VectorView(distances[0].data(),count));
       }
-      // local accumulators, as in calculateBlocks
-      double batchValue=0.0;
-      double vxx=0.0,vxy=0.0,vxz=0.0,vyy=0.0,vyz=0.0,vzz=0.0;
       for(unsigned j=0; j<count; ++j) {
-        const Vector& distance=distances[j];
-        const double d2=distance.modulo2();
-        if(d2>cut2) {
-          continue;
-        }
+        squared[j]=distances[j].modulo2();
+      }
+      // the pairs within the cutoff, selected without branches
+      unsigned nin=0;
+      for(unsigned j=0; j<count; ++j) {
+        inside[nin]=j;
+        nin+=(squared[j]<=cut2);
+      }
+      for(unsigned k=0; k<nin; ++k) {
+        const unsigned j=inside[k];
         const unsigned i0=firstAtoms[j],i1=secondAtoms[j];
-        if(getAbsoluteIndex(i0)==getAbsoluteIndex(i1)) {
+        if(samePairsPossible && getAbsoluteIndex(i0)==getAbsoluteIndex(i1)) {
           continue;
         }
         double dfunc=0.;
-        batchValue += pairing(d2,dfunc,i0,i1);
+        value += pairing(squared[j],dfunc,i0,i1);
         if(dfunc==0.0) {
           continue;
         }
+        const Vector& distance=distances[j];
         const Vector dd(dfunc*distance);
         deriv[i0]-=dd;
         deriv[i1]+=dd;
@@ -456,11 +463,9 @@ void CoordinationBase::calculateList() {
         vyz+=dd[1]*distance[2];
         vzz+=dd[2]*distance[2];
       }
-      value+=batchValue;
-      virial-=Tensor(vxx,vxy,vxz,vxy,vyy,vyz,vxz,vyz,vzz);
     }
     threadValue[t]=value;
-    threadVirial[t]=virial;
+    threadVirial[t]=-Tensor(vxx,vxy,vxz,vxy,vyy,vyz,vxz,vyz,vzz);
     // (implicit barrier at the end of the loop above: all the buffers are complete)
     #pragma omp for
     for(unsigned i=0; i<natoms; ++i) {

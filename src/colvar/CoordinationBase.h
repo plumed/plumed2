@@ -49,10 +49,10 @@ class CoordinationBase : public Colvar {
   unsigned colBase=0;
 /// The atom of the row is the first of the pair (the one in GROUPA; with a single group the column is the first)
   bool rowFirst=true;
-/// The pairs are i<j in a single group
+/// The pairs are c<r in a single group
   bool singleGroup=false;
   unsigned rowsPerBlock=1;
-/// A pair can be made of the same atom twice (the groups share some atoms)
+/// A pair can be made of the same atom twice (the groups share some atoms), with or without a neighbor list
   bool samePairsPossible=false;
 /// Contributions of each block of this process to the derivatives of the columns, and the value and the virial of each block
   std::vector<Vector> blockColumns;
