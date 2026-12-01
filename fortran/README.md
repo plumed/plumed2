@@ -22,6 +22,23 @@ shape against the command. The handle is still the 32-character legacy handle,
 and this interface does not provide the `plumed` object's automatic
 reference-counted lifetime or optional error object.
 
+Commands such as `setPositions`, `setForces`, and `setMemoryForData` retain the
+address passed to them. For these commands, pass a contiguous array backed by
+named storage and keep that storage allocated and at the same address for as
+long as PLUMED uses it. Avoid strided sections such as `positions(::2,:)` and
+array expressions: the compiler may pack them into a temporary that disappears
+when the call returns, leaving PLUMED with a dangling pointer or losing writes.
+The procedural module does not check contiguity or manage this storage lifetime;
+the same restrictions apply to the legacy external routines.
+
+If packing is needed, explicitly allocate a contiguous work array, populate it
+before passing it to PLUMED, and keep it alive throughout PLUMED's use. Copy
+output back to the original array yourself after the relevant calculation.
+A temporary created only inside the wrapper cannot safely serve commands that
+retain an address. Strided arguments can be readable during a command call,
+but output copy-back through compiler-generated temporaries is not portable
+across the supported compilers.
+
 The module passes array extents in reverse Fortran dimension order at the C
 boundary, so C-side shape metadata follows the ordering expected by PLUMED.
 Character values use the declared Fortran character length; unlike the F08

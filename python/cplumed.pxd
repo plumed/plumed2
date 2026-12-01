@@ -31,7 +31,7 @@ cdef extern from "Plumed.h":
         size_t nelem
         size_t* shape
         size_t flags
-        # ignore other
+        void* opt
     ctypedef struct plumed_nothrow_handler:
         void* ptr
         void (*handler)(void*,int,const char*,const void*)

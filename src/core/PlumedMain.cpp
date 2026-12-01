@@ -381,6 +381,11 @@ void traceActionNonFinite(const ActionSet& actions, const Action& trigger,
     throw value;
   }
 
+  if(words[0]=="test_nested_empty") {
+    // No active exception: the generated nested_exception has a null pointer.
+    std::throw_with_nested(std::runtime_error(what));
+  }
+
   if(words[0]=="test_nested1") {
     try {
       throw Exception(std::string("inner ")+what);
