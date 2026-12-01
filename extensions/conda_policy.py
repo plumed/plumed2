@@ -49,8 +49,6 @@ def read_policy(directory, metadata=None):
     result.update(DEFAULTS)
     result["variants"] = {}
     declaration = directory / "module.yml"
-    if not declaration.exists():
-        declaration = directory / "plugin.yml"
     if metadata is None:
         if not declaration.exists():
             return result

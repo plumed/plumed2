@@ -20,4 +20,3 @@ paths-ignore:
   - src/metatomic/vesin.cpp
   - regtest
   - python/test
-  - plugins/*/regtest

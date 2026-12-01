@@ -33,7 +33,7 @@ CLToolMainEnum.inc: CLToolMain.cpp
 
 ModuleMap.o: ModuleMap.inc
 
-ModuleMap.inc: ../maketools/makeModuleMap ../*/*.cpp $(wildcard ../../plugins/*/*.cpp ../../plugins/*/*.cu ../../plugins/*/src/*.cpp ../../plugins/*/src/*.cu)
+ModuleMap.inc: ../maketools/makeModuleMap ../*/*.cpp $(wildcard ../*/*.cu)
 	../maketools/makeModuleMap $@
 
 ActionDescriptions.o: ActionDescriptions.inc

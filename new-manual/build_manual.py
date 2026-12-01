@@ -307,9 +307,8 @@ a list of the modules that are available within PLUMED [here](modules.md) or you
 Each module contains implementations of a number of [actions](actions.md), [shortcuts](shortcuts.md) and [command line tools](module_cltools.md). 
 You can find a list of all the commands that you can use in a PLUMED input file [here](actionlist.md) and descriptions of some of the tools you can use these commands with [here](module_cltools.md).
 
-Please also note that some developers prefer not to include their codes in PLUMED.  To use functionality that has been written by these developed you can use the [LOAD](LOAD.md) command.
-There are also some features that are released within PLUMED as plugins. You can read about these plugins by scrolling to the bottom of [this page](modules.md). The code within these 
-plugins is compiled separately to PLUMED. The dynamic library that results compilatiing a plugin can then be loaded at runtime using the [LOAD](LOAD.md) command.   
+Please also note that some developers prefer not to include their codes in PLUMED.  To use functionality that has been written by these developers you can use the [LOAD](LOAD.md) command.
+Some modules, e.g. the ones that run on GPUs, are compiled with other compilers and are often built separately from the PLUMED kernel, as described at the bottom of [this page](modules.md).
 
 You can find instructions for installing PLUMED [here](https://www.plumed-tutorials.org/lessons/20/001/data/NAVIGATION.html).
 
@@ -495,6 +494,18 @@ PLUMED_AUTOLOAD=0 plumed --load-module=ves driver --plumed plumed.dat --noatoms
 
 Explicit loading makes the requested module and its native dependencies available to that PLUMED object or command-line invocation. Other objects keep their own module selection.
 Use `plumed modules --list` to list runtime modules and `plumed modules --has ves` to check their presence (exit status 0 when available, 1 otherwise).
+
+## Modules compiled with other compilers
+
+The `toolchain:` field of `module.yml` marks the modules that are compiled by another compiler, or for one Python version. These modules are compiled only when they are requested by name
+(`--enable-modules=all` and `--enable-extension-modules=all` skip them), and they are not available in the CMake build for Windows nor in the Python wheels:
+
+- `toolchain: cuda` ([gpu_cuda_hip](module_gpu_cuda_hip.md), [gpu_voronoi](module_gpu_voronoi.md)): CUDA sources compiled by nvcc, or by hipcc with `--enable-hip`, on Linux.
+  They can be compiled into the kernel (`./configure --enable-modules=+gpu_cuda_hip`) or built separately as above.
+- `toolchain: openacc` ([gpu_openacc](module_gpu_openacc.md)): compiled by nvc++ of the NVIDIA HPC SDK, on Linux, and only built separately against a base compiled by another C++ compiler.
+- `toolchain: python` ([pycv](module_pycv.md)): embeds a Python interpreter, so it is built for one Python version, usually separately (one library for each Python version).
+
+Separate builds need Python 3 with PyYAML. Which of these modules are available in each kind of installation is summarized in the file `PLATFORMS.md` of the PLUMED sources.
 `plumed modules --has-feature libtorch` checks native features provided by the base and loaded extensions. Both `plumed config` and the standalone `plumed-config` script describe the static base build; the latter can be used when cross compiling.
 
 The table below lists the modules, their default build setting and their direct native dependencies. The [graph](modulegraph.md) also includes action requirements.
@@ -506,38 +517,6 @@ The table below lists the modules, their default build setting and their direct 
         ["Name", "Description", "Authors", "Type", "Direct native dependencies"],
         tabledata,
     )
-
-
-def printPluginListPage(mf, version, tabledata):
-    content = f"""
-Plugins that you can use with PLUMED Version {version}
-------------------------------------------------------
-
-Further functionality for PLUMED is provided in a series of plugins. These plugins are compiled as dynamic libraries that are separate to the main PLUMED
-dynamic library. You can use the [LOAD](LOAD.md) action to load the contents of one of these plugins at runtime using an input similar to the one shown below:
-
-````
-LOAD FILE=/path/to/myplugin.so
-````
-
-Once the library is loaded you can then use the functionality that is contained within it in your PLUMED input.
-
-Typically, functionality is included in a plugin rather than a module when special compilation options are required to build the associated functionality. For example,
-much of the code that allows you to run PLUMED on GPUs is provided through plugins because additional compilation options are required. The code in these plugins is 
-also more experimental than the code in the modules. This sadly often means that it is tested less frequently.  Consequently, if you do try to use these plugins for production calulculations,
- you are strongly recommended __to run the test suite after compilation__.  To run these test suits you change to the `regtest` directory that will be contained in the plugin directory.  Once in that 
-directory you then simply type:
-
-```bash
-make
-``` 
-
-The tests will then run and any errors are reported. 
-
-The plugins that you can use with PLUMED are listed below: 
-"""
-    mf.write(content)
-    printDataTable(mf, ["Name", "Description", "Authors"], tabledata)
 
 
 def addSpecialGroupsToPage(file, groups):
@@ -743,18 +722,6 @@ def getModuleDictionary(modname):
     }
 
 
-def getPluginDictionary(plugname):
-    if os.path.exists("../../plugins/" + plugname + "/plugin.yml"):
-        plugdict = read_metadata("../../plugins/" + plugname + "/plugin.yml")
-        return plugdict
-    return {
-        "name": plugname,
-        "authors": "authors",
-        "description": "Information about the plugin",
-        "dois": [],
-    }
-
-
 def createModulePage(
     version,
     modname,
@@ -937,10 +904,10 @@ def createModulePage(
                 f.write("- [" + ref + "](" + ref_url + ")\n")
 
 
-def createPluginPage(
+def createUncompiledModulePage(
     version,
-    plugname,
-    plug_dict,
+    modname,
+    mod_dict,
     neggs,
     nlessons,
     tutorial_searchterm,
@@ -948,22 +915,19 @@ def createPluginPage(
     plumedtags,
     tagdictionary,
     broken_inputs,
-    kind="plugin",
-    docfile=None,
+    docfile,
 ):
-    # kind="module": the page of a module that is not in the build of the manual,
-    # made from its module.md (docfile) as the page of a plugin is made from its README
-    if docfile is None:
-        docfile = "../../plugins/" + plugname + "/README.md"
-    with open(kind + "_" + plugname + ".md", "w") as f:
-        f.write("# [" + kind.capitalize() + "](modules.md): " + plugname + "\n\n")
+    # the page of a module that is not in the build of the manual (e.g. toolchain: cuda),
+    # made from its module.md (docfile) alone
+    with open("module_" + modname + ".md", "w") as f:
+        f.write("# [Module](modules.md): " + modname + "\n\n")
         f.write("| Description    | Usage |\n")
         f.write("|:--------|:--------:|\n")
         f.write(
             "| "
-            + plug_dict["description"]
+            + mod_dict["description"]
             + "\n __Authors:__ "
-            + plug_dict["authors"]
+            + mod_dict["authors"]
             + " | "
         )
         if nlessons > 0:
@@ -989,7 +953,7 @@ def createPluginPage(
                 + " eggs](https://img.shields.io/badge/nest-"
                 + str(neggs)
                 + "-green.svg)](https://www.plumed-nest.org/browse.html?module="
-                + plugname
+                + modname
                 + ")"
             )
         else:
@@ -1006,7 +970,7 @@ def createPluginPage(
             actions = set()
             _, nf = processMarkdownString(
                 docs,
-                kind + "s_" + plugname + ".md",
+                "module_" + modname + ".md",
                 (PLUMED,),
                 (version,),
                 actions,
@@ -1017,7 +981,7 @@ def createPluginPage(
             if nf[0] > 0:
                 broken_inputs.append(
                     [
-                        '<a href="../plugins_' + plugname + '">' + plugname + "</a>",
+                        '<a href="../module_' + modname + '">' + modname + "</a>",
                         str(nf[0]),
                     ]
                 )
@@ -1808,7 +1772,7 @@ if (
                     formatModuleRequirements(module, modules),
                 ]
             )
-            createPluginPage(
+            createUncompiledModulePage(
                 version,
                 module,
                 mod_dict,
@@ -1819,46 +1783,12 @@ if (
                 plumedtags,
                 tagdictionary,
                 broken_inputs,
-                kind="module",
                 docfile="../../src/" + module + "/module.md",
-            )
-
-    # And create a page for each plugin
-    plugintabledata = []
-    for plugin in os.listdir("../plugins/"):
-        if not os.path.isdir("../plugins/" + plugin):
-            continue
-        plink = '<a href="../plugin_' + plugin + '">' + plugin + "</a>"
-        print("Building plugin page", plugin)
-        with cd("docs"):
-            plug_dict = getPluginDictionary(plugin)
-
-            plugintabledata.append(
-                [plink, plug_dict["description"], plug_dict["authors"]]
-            )
-            createPluginPage(
-                version,
-                plugin,
-                plug_dict,
-                0,
-                int(plug_dict["nlessons"]),
-                plug_dict["searchterm"],
-                plumed_syntax,
-                plumedtags,
-                tagdictionary,
-                broken_inputs,
-            )
-        if not os.path.exists(
-            "../plugins/" + plugin + "/README.md"
-        ) or not os.path.exists("../plugins/" + plugin + "/plugin.yml"):
-            nodocs.append(
-                ['<a href="../plugin_' + plugin + '">' + plugin + "</a>", "plugin"]
             )
 
     # And the page with the list of modules
     with open("docs/modules.md", "w+") as module_file:
         printModuleListPage(module_file, version, moduletabledata)
-        printPluginListPage(module_file, version, plugintabledata)
     # Create the graph that shows all the modules
     createModuleGraph(version, plumed_syntax)
 

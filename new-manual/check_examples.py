@@ -38,7 +38,7 @@ def first_error(filename):
 
 def stderr_files(page):
     # PlumedToHTML writes the stderr of each example as <page>.md_working_<n>.dat.plumed.stderr.md;
-    # the pages of modules and plugins are module_<name>.md and plugins_<name>.md
+    # the examples of the page of a module are those of module_<name>.md
     name = page.removesuffix(".md")
     files = glob.glob(f"docs/{name}.md_working_*.plumed.stderr.md")
     files += glob.glob(f"docs/*_{name}.md_working_*.plumed.stderr.md")

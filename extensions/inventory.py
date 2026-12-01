@@ -178,8 +178,7 @@ def generate_catalog(write=True):
             ),
             directory,
         )
-    # every packaged code is now a module of src (the plugins of plugins/ are not packaged)
-    result = {"schema": 2, "modules": modules, "plugins": {}}
+    result = {"schema": 3, "modules": modules}
     if write:
         (ROOT / "extensions/catalog.json").write_text(
             json.dumps(result, indent=2, sort_keys=True) + "\n"

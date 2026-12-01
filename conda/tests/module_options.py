@@ -46,7 +46,9 @@ class ModuleOptions(unittest.TestCase):
         self.addCleanup(self.scratch.cleanup)
 
     def policy(self, text=""):
-        (self.root / "plugin.yml").write_text(text or "conda: {}\n")
+        (self.root / "module.yml").write_text(
+            "type: default-off\nuse: []\n" + (text or "conda: {}\n")
+        )
         return read_policy(self.root)
 
     def test_defaults_and_missing_file(self):
@@ -114,13 +116,13 @@ class ModuleOptions(unittest.TestCase):
         original = Path.read_text
 
         def read(path, *args, **kwargs):
-            if path.name in ("module.yml", "plugin.yml"):
+            if path.name == "module.yml":
                 counts[path] = counts.get(path, 0) + 1
             return original(path, *args, **kwargs)
 
         with unittest.mock.patch.object(Path, "read_text", read):
             catalog = generate_catalog(write=False)
-        self.assertEqual(len(counts), len(catalog["modules"]) + len(catalog["plugins"]))
+        self.assertEqual(len(counts), len(catalog["modules"]))
         self.assertTrue(all(count == 1 for count in counts.values()))
 
     def test_complete_unavailable_action_catalogue(self):
@@ -269,7 +271,6 @@ class ModuleOptions(unittest.TestCase):
         script.chmod(0o755)
         catalog = {
             "modules": {"tools": {"type": "always", "source_use": [], "conda": policy}},
-            "plugins": {},
         }
         self.assertEqual(
             run_build(
@@ -288,31 +289,6 @@ class ModuleOptions(unittest.TestCase):
         self.assertEqual(
             json.loads(record.read_text()),
             [["--example=" + str(self.root / "with space")], "-O2 -DTEST=1"],
-        )
-
-    def test_real_make_backend_preserves_existing_flags(self):
-        policy = self.policy(
-            "conda:\n  cxxflags:\n  - -DTEST=1\n  ldflags:\n  - -Wl,--as-needed\n  make_args:\n  - EXTRA=selected\n"
-        )
-        catalog = {"modules": {}, "plugins": {"example": {"conda": policy}}}
-        (self.root / "Makefile").write_text(
-            'include Makefile.conf\nall:\n\t@echo "$(CXXFLAGS)|$(LDFLAGS)|$(EXTRA)" > recorded\n'
-        )
-        (self.root / "Makefile.conf").write_text("CXXFLAGS=-O2\nLDFLAGS=linker\n")
-        previous = Path.cwd()
-        try:
-            os.chdir(self.root)
-            # Set target explicitly so this backend unit test runs on macOS too.
-            env = dict(os.environ, target_platform="linux-64")
-            self.assertEqual(
-                run_build(catalog, "example", ["make", "LDFLAGS=custom-linker"], env),
-                0,
-            )
-        finally:
-            os.chdir(previous)
-        self.assertEqual(
-            (self.root / "recorded").read_text().strip(),
-            "-O2 -DTEST=1|custom-linker -Wl,--as-needed|selected",
         )
 
     def test_required_optional_disabled_probes(self):
@@ -376,10 +352,7 @@ class ModuleOptions(unittest.TestCase):
                 for item in catalog["modules"].values()
             )
         )
-        for path in [
-            *source.glob("src/*/module.yml"),
-            *source.glob("plugins/*/plugin.yml"),
-        ]:
+        for path in source.glob("src/*/module.yml"):
             if "conda:" in path.read_text():
                 self.assertIn("conda/module-options.md", path.read_text(), path)
 
@@ -396,8 +369,6 @@ class ModuleOptions(unittest.TestCase):
             source / "src/maketools/module_header.py",
             tree / "src/maketools/module_header.py",
         )
-        for plugin in ("pycv",):
-            (tree / "plugins" / plugin / "src").mkdir(parents=True)
         for module, kind in (
             ("tools", "always"),
             ("policy-fixture", "default-off"),
