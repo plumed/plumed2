@@ -110,7 +110,8 @@ CoordinationBase::CoordinationBase(const ActionOptions&ao):
       singleGroup=true;
       nrows=ncols=na;
       rowBase=colBase=0;
-      rowFirst=true;
+      // the pairs are c<r: the column is the first atom
+      rowFirst=false;
     } else {
       // the rows are the larger group: the blocks of rows are what the threads share
       rowFirst=(na>nb);
@@ -119,11 +120,14 @@ CoordinationBase::CoordinationBase(const ActionOptions&ao):
       rowBase=rowFirst?0:na;
       colBase=rowFirst?na:0;
     }
-    // Blocks of rows with at least 512 pairs, with the contributions of the blocks to the columns
-    // (blockColumns) limited to 2^20 vectors. The blocks depend only on the size of the groups,
-    // and are summed in order: the result does not depend on the number of threads.
+    // Blocks of rows: the rows of a block are the inner loop, so a block has at least 16 rows,
+    // and up to 256 to make about 64 blocks for the threads; at least 512 pairs per block,
+    // and the contributions of the blocks to the columns (blockColumns) limited to 2^20 vectors.
+    // The blocks depend only on the size of the groups, and are summed in order:
+    // the result does not depend on the number of threads.
     if(nrows>0 && ncols>0) {
-      rowsPerBlock=std::max(16u,(512+ncols-1)/ncols);
+      rowsPerBlock=std::clamp((nrows+63)/64,16u,256u);
+      rowsPerBlock=std::max(rowsPerBlock,(512+ncols-1)/ncols);
       const std::size_t maxColumns=std::size_t(1)<<20;
       if(std::size_t((nrows+rowsPerBlock-1)/rowsPerBlock)*ncols>maxColumns) {
         rowsPerBlock=(std::size_t(nrows)*ncols+maxColumns-1)/maxColumns;
@@ -222,10 +226,14 @@ constexpr unsigned coordinationBatch=1024;
 }
 
 /// Without a neighbor list.
-/// The rows are split in blocks. Each block adds the derivatives of its rows to the value
-/// (each row is in a single block), and stores the derivatives of the columns in blockColumns,
-/// that are then summed over the blocks in order.
-/// With a single group, the pairs are i<j and the rows are also columns.
+/// The rows (the larger group) are split in blocks of contiguous atoms. In a block, the loop over
+/// the columns is the outer one, and the rows of the block are the inner one: the distances
+/// of a column from the rows of the block, their squares and the selection of the pairs
+/// within the cutoff are plain loops over contiguous data, that the compiler can vectorize,
+/// and only the selected pairs go through pairing().
+/// Each block adds the derivatives of its rows to the value (each row is in a single block),
+/// and stores the derivatives of the columns in blockColumns, that are then summed over the blocks in order.
+/// With a single group, the pairs are c<r and the rows are also columns.
 template<bool usePbc>
 void CoordinationBase::calculateBlocks() {
   if(nrows==0 || ncols==0) {
@@ -238,18 +246,17 @@ void CoordinationBase::calculateBlocks() {
   const bool toBuffer=stride>1;
 
   const unsigned nblocks=(nrows+rowsPerBlock-1)/rowsPerBlock;
-  // a contiguous range of blocks for each process
-  const unsigned perRank=(nblocks+stride-1)/stride;
-  const unsigned b0=std::min(nblocks,rank*perRank);
-  const unsigned b1=std::min(nblocks,b0+perRank);
-  // the result does not depend on the number of threads: threads only with a block each
-  // and at least 4096 pairs each (see OpenMP.h)
-  const std::size_t npairs=std::size_t(b1-b0)*rowsPerBlock*ncols/(singleGroup?2:1);
-  const unsigned nt=b1-b0<OpenMP::getNumThreads() ? 1 : OpenMP::getGoodNumThreads(npairs,4096);
+  // the blocks are dealt to the processes in turn (block rank, rank+stride, ...):
+  // with a single group the last blocks have more pairs than the first ones
+  const unsigned nlocal=rank<nblocks ? (nblocks-rank+stride-1)/stride : 0;
+  // the result does not depend on the number of threads (see OpenMP.h for the 4096 pairs)
+  const std::size_t npairs=std::size_t(nlocal)*rowsPerBlock*ncols/(singleGroup?2:1);
+  const unsigned nt=nlocal<2 ? 1 : OpenMP::getGoodNumThreads(npairs,4096);
 
-  blockColumns.resize(std::size_t(nblocks)*ncols);
-  blockValue.assign(nblocks,0.0);
-  blockVirial.assign(nblocks,Tensor());
+  // each block writes all its columns, so blockColumns is not cleared
+  blockColumns.resize(std::size_t(nlocal)*ncols);
+  blockValue.assign(nlocal,0.0);
+  blockVirial.assign(nlocal,Tensor());
   if(toBuffer) {
     mpiDeriv.assign(getNumberOfAtoms(),Vector(0.0,0.0,0.0));
   }
@@ -259,98 +266,93 @@ void CoordinationBase::calculateBlocks() {
 
   OpenMP::parallel(nt,[&]() {
     std::array<Vector,coordinationBatch> distances;
-    std::array<unsigned,coordinationBatch> batchRow,batchCol;
+    std::array<double,coordinationBatch> squared;
+    std::array<unsigned,coordinationBatch> inside;
     std::vector<Vector> rowDeriv(rowsPerBlock);
     // the threads take the blocks in any order: each block is computed in the same way
     #pragma omp for schedule(dynamic)
-    for(unsigned b=b0; b<b1; ++b) {
-      const unsigned r0=b*rowsPerBlock;
+    for(unsigned lb=0; lb<nlocal; ++lb) {
+      const unsigned r0=(rank+lb*stride)*rowsPerBlock;
       const unsigned r1=std::min(nrows,r0+rowsPerBlock);
-      // with a single group, the columns of this block are those after its first row
-      const unsigned c0=singleGroup ? r0+1 : 0;
-      Vector* const cols=blockColumns.data()+std::size_t(b)*ncols;
-      for(unsigned c=c0; c<ncols; ++c) {
-        cols[c].zero();
-      }
+      // with a single group, the columns before the last row of the block
+      const unsigned c1=singleGroup ? r1-1 : ncols;
+      Vector* const cols=blockColumns.data()+std::size_t(lb)*ncols;
       for(unsigned r=0; r<r1-r0; ++r) {
         rowDeriv[r].zero();
       }
+      // local accumulators: the value and the virial, symmetric since the derivative is parallel to the distance
       double value=0.0;
-      Tensor virial;
-      unsigned count=0;
-      auto computeBatch=[&]() {
-        if constexpr (usePbc) {
-          getPbc().apply(VectorView(distances[0].data(),count));
-        }
-        // local accumulators (in registers): the value and the virial, symmetric since dd is parallel to the distance
-        double batchValue=0.0;
-        double vxx=0.0,vxy=0.0,vxz=0.0,vyy=0.0,vyz=0.0,vzz=0.0;
-        for(unsigned k=0; k<count; ++k) {
-          const Vector& distance=distances[k];
-          const double d2=distance.modulo2();
-          if(d2>cut2) {
-            continue;
+      double vxx=0.0,vxy=0.0,vxz=0.0,vyy=0.0,vyz=0.0,vzz=0.0;
+      for(unsigned c=0; c<c1; ++c) {
+        const Vector pc=pos[colBase+c];
+        const unsigned ic=colBase+c;
+        Vector colDeriv;
+        for(unsigned begin=(singleGroup ? std::max(r0,c+1) : r0); begin<r1; begin+=coordinationBatch) {
+          const unsigned count=std::min(coordinationBatch,r1-begin);
+          const Vector* const prow=pos+rowBase+begin;
+          // the distance goes from the column to the row
+          for(unsigned k=0; k<count; ++k) {
+            distances[k]=delta(pc,prow[k]);
           }
-          const unsigned ir=rowBase+r0+batchRow[k];
-          const unsigned ic=colBase+batchCol[k];
-          const unsigned i0=rowFirst ? ir : ic;
-          const unsigned i1=rowFirst ? ic : ir;
-          if(samePairsPossible && getAbsoluteIndex(i0)==getAbsoluteIndex(i1)) {
-            continue;
+          if constexpr (usePbc) {
+            getPbc().apply(VectorView(distances[0].data(),count));
           }
-          double dfunc=0.;
-          batchValue += pairing(d2,dfunc,i0,i1);
-          if(dfunc==0.0) {
-            continue;
+          for(unsigned k=0; k<count; ++k) {
+            squared[k]=distances[k].modulo2();
           }
-          const Vector dd(dfunc*distance);
-          vxx+=dd[0]*distance[0];
-          vxy+=dd[0]*distance[1];
-          vxz+=dd[0]*distance[2];
-          vyy+=dd[1]*distance[1];
-          vyz+=dd[1]*distance[2];
-          vzz+=dd[2]*distance[2];
-          // the derivative is -dd on the first atom of the pair and +dd on the second
-          if(rowFirst) {
-            rowDeriv[batchRow[k]]-=dd;
-            cols[batchCol[k]]+=dd;
-          } else {
-            rowDeriv[batchRow[k]]+=dd;
-            cols[batchCol[k]]-=dd;
+          // the pairs within the cutoff, selected without branches (most pairs are usually beyond it)
+          unsigned nin=0;
+          for(unsigned k=0; k<count; ++k) {
+            inside[nin]=k;
+            nin+=(squared[k]<=cut2);
           }
-        }
-        value+=batchValue;
-        virial-=Tensor(vxx,vxy,vxz,vxy,vyy,vyz,vxz,vyz,vzz);
-        count=0;
-      };
-      for(unsigned r=r0; r<r1; ++r) {
-        const Vector& prow=pos[rowBase+r];
-        for(unsigned c=(singleGroup ? r+1 : 0); c<ncols; ++c) {
-          // the distance goes from the first atom of the pair to the second
-          distances[count]=rowFirst ? delta(prow,pos[colBase+c]) : delta(pos[colBase+c],prow);
-          batchRow[count]=r-r0;
-          batchCol[count]=c;
-          if(++count==coordinationBatch) {
-            computeBatch();
+          for(unsigned j=0; j<nin; ++j) {
+            const unsigned k=inside[j];
+            const unsigned ir=rowBase+begin+k;
+            const unsigned i0=rowFirst ? ir : ic;
+            const unsigned i1=rowFirst ? ic : ir;
+            if(samePairsPossible && getAbsoluteIndex(i0)==getAbsoluteIndex(i1)) {
+              continue;
+            }
+            double dfunc=0.;
+            value += pairing(squared[k],dfunc,i0,i1);
+            if(dfunc==0.0) {
+              continue;
+            }
+            const Vector& distance=distances[k];
+            // the derivative is +g on the row and -g on the column, whichever is the first atom of the pair
+            const Vector g(dfunc*distance);
+            vxx+=g[0]*distance[0];
+            vxy+=g[0]*distance[1];
+            vxz+=g[0]*distance[2];
+            vyy+=g[1]*distance[1];
+            vyz+=g[1]*distance[2];
+            vzz+=g[2]*distance[2];
+            rowDeriv[begin-r0+k]+=g;
+            colDeriv-=g;
           }
         }
-      }
-      if(count>0) {
-        computeBatch();
+        cols[c]=colDeriv;
       }
       for(unsigned r=0; r<r1-r0; ++r) {
         addAtomDerivatives(toBuffer,rowBase+r0+r,rowDeriv[r]);
       }
-      blockValue[b]=value;
-      blockVirial[b]=virial;
+      blockValue[lb]=value;
+      blockVirial[lb]=-Tensor(vxx,vxy,vxz,vxy,vyy,vyz,vxz,vyz,vzz);
     }
     // the columns, summed over the blocks in order
     #pragma omp for
     for(unsigned c=0; c<ncols; ++c) {
+      // with a single group, column c is in the blocks that have a row after it,
+      // from block (c+1)/rowsPerBlock (none for the last atom)
+      unsigned lfirst=0;
+      if(singleGroup) {
+        const unsigned bfirst=(c+1)/rowsPerBlock;
+        lfirst=c+1>=nrows ? nlocal : (bfirst<=rank ? 0 : (bfirst-rank+stride-1)/stride);
+      }
       Vector d;
-      // with a single group, column c is in the blocks whose first row is before c
-      for(unsigned b=b0; b<b1 && (!singleGroup || b*rowsPerBlock<c); ++b) {
-        d+=blockColumns[std::size_t(b)*ncols+c];
+      for(unsigned lb=lfirst; lb<nlocal; ++lb) {
+        d+=blockColumns[std::size_t(lb)*ncols+c];
       }
       addAtomDerivatives(toBuffer,colBase+c,d);
     }
@@ -358,9 +360,9 @@ void CoordinationBase::calculateBlocks() {
 
   double ncoord=0.0;
   Tensor virial;
-  for(unsigned b=b0; b<b1; ++b) {
-    ncoord+=blockValue[b];
-    virial+=blockVirial[b];
+  for(unsigned lb=0; lb<nlocal; ++lb) {
+    ncoord+=blockValue[lb];
+    virial+=blockVirial[lb];
   }
   if(toBuffer) {
     comm.Sum(ncoord);
