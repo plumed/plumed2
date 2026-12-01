@@ -565,8 +565,8 @@ mta::System CoreBackend::createSystem(bool empty) {
         options.return_vectors = true;
         options.algorithm = vesin::VesinAutoAlgorithm;
 
-        const char* error_message = nullptr;
-        int status = vesin::vesin_neighbors(
+        std::string error_message;
+        int status = vesin::plumed_vesin_neighbors(
             reinterpret_cast<const double (*)[3]>(raw_positions),
             n_atoms,
             reinterpret_cast<const double (*)[3]>(&cell(0, 0)),
