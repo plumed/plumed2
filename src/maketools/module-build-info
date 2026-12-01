@@ -24,7 +24,8 @@ build=$({
   # Hash each file (name + content) in a few batched processes rather than
   # forking once per file: there are thousands of sources.
   (cd ..; find . -type f \( -name '*.cpp' -o -name '*.h' -o -name '*.c' -o -name '*.cu' -o -name '*.cuh' -o -name Makefile \) \
-      ! -path './config/version.h' ! -path './cltools/completion-scripts.h' -print0 |
+      ! -path './config/version.h' \
+      ! -path './cltools/completion.h' ! -path './cltools/completion-scripts.h' -print0 |
       while IFS= read -r -d '' file; do
         if test ! -f "${file%/*}/.tmpdir"; then printf '%s\0' "$file"; fi
       done | sort -z | xargs -0 $hash)

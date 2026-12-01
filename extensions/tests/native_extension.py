@@ -96,9 +96,12 @@ with tempfile.TemporaryDirectory(prefix="plumed-native-ext-") as directory:
     )
     staged_prefix = stage / prefix.relative_to("/")
     staged_prefix.rename(prefix)
-    assert all(
-        obj.stat().st_mtime_ns == modified for obj, modified in compiled_objects.items()
-    )
+    recompiled = [
+        obj.name
+        for obj, modified in compiled_objects.items()
+        if obj.stat().st_mtime_ns != modified
+    ]
+    assert not recompiled, f"make install recompiled extension objects: {recompiled}"
     assert not list((tree / "_extensions/native-install/refdist").glob("*.o"))
     program = prefix / "bin/plumed"
     manifest = libdir / ".plumed-native-extensions"
