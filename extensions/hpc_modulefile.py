@@ -53,7 +53,7 @@ def modulefile(name, build_id, library, includedir, dependencies):
         "}\n"
         f"family {family}\n"
         + load_dependencies
-        + f"prepend-path PLUMED_PLUGIN_PATH {tcl_word(libdir / 'plumed/plugins')}\n"
+        + f"prepend-path PLUMED_MODULE_PATH {tcl_word(libdir / 'plumed/plugins')}\n"
         f'append-path --delim ";" PLUMED_MODULE_OVERRIDE {tcl_word(f"{name}={library}")}\n'
         f"prepend-path CPATH {tcl_word(includedir)}\n"
         f"prepend-path INCLUDE {tcl_word(includedir)}\n"

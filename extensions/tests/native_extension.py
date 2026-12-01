@@ -12,7 +12,7 @@ source = Path(__file__).resolve().parents[2]
 environment = dict(os.environ)
 environment.pop("PLUMED_AUTOLOAD", None)
 environment.pop("PLUMED_ROOT", None)
-environment.pop("PLUMED_PLUGIN_PATH", None)
+environment.pop("PLUMED_MODULE_PATH", None)
 environment.pop("PLUMED_KERNEL", None)
 environment.pop("PYTHONPATH", None)
 
@@ -64,22 +64,21 @@ with tempfile.TemporaryDirectory(prefix="plumed-native-ext-") as directory:
     run(*build, cwd=tree)
     registers = tree / "_extensions/native/plumed/plugins"
     assert (registers / "refdist.plumed").is_file()
+    extra_registrations = scratch / "extra-registrations"
     run(
-        tree / "src/lib/plumed",
+        "sh",
+        "-ec",
+        '. "$1"; test "$PLUMED_MODULE_PATH" = "$2"; shift 2; exec plumed "$@"',
+        "sh",
+        tree / "sourceme.sh",
+        os.pathsep.join(map(str, (registers, extra_registrations))),
         "--load-module=refdist",
         "modules",
         "-q",
         "--has",
         "refdist",
-        env=dict(
-            environment,
-            PLUMED_PLUGIN_PATH=str(registers),
-            LD_LIBRARY_PATH=os.pathsep.join(
-                filter(
-                    None, [str(tree / "src/lib"), environment.get("LD_LIBRARY_PATH")]
-                )
-            ),
-        ),
+        cwd=scratch,
+        env=dict(environment, PLUMED_MODULE_PATH=str(extra_registrations)),
     )
     assert not prefix.exists()
 
@@ -108,7 +107,7 @@ with tempfile.TemporaryDirectory(prefix="plumed-native-ext-") as directory:
     )
     assert f'set build_id "{build_id}"' in (libdir / "plumed/modulefile").read_text()
     assert 'depends-on "site/1.0"' in modulefile.read_text()
-    assert f'prepend-path PLUMED_PLUGIN_PATH "{registration.parent}"' in (
+    assert f'prepend-path PLUMED_MODULE_PATH "{registration.parent}"' in (
         modulefile.read_text()
     )
     run(program, "modules", "-q", "--has", "refdist", expected=1)

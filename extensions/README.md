@@ -45,8 +45,9 @@ build uses Python 3. Set `EXTENSION_PYTHON` to choose that interpreter. For HPC
 packaging, exclude the modules you plan to ship separately with
 `--enable-modules=-NAME`, install the base, and use the installed-base
 build above with separate prefixes. The source build keeps extension files in
-`_extensions/native` until installation, and its regression targets search
-those registrations through `PLUMED_PLUGIN_PATH`.
+`_extensions/native` until installation. Source the generated `sourceme.sh`
+to expose these registrations through `PLUMED_MODULE_PATH` when running PLUMED
+from the build tree. The regression targets set the search path automatically.
 The installed base supplies its compiler flags and public headers. An explicitly
 set CXX/CXXFLAGS/CPPFLAGS can adapt paths/toolchain activation for a package build;
 it remains the builder's responsibility to preserve C++ ABI compatibility.
@@ -85,7 +86,7 @@ library links must independently resolve every dependency.
 ## Loading
 
 The directory beside the actual loaded kernel is discovered automatically.
-`PLUMED_PLUGIN_PATH` adds colon-separated registration directories (semicolons
+`PLUMED_MODULE_PATH` adds colon-separated registration directories (semicolons
 on Windows), including
 separate HPC installations. HPC modulefiles must expose the registration
 directories of hard module dependencies too, typically through modulefile
@@ -334,7 +335,7 @@ Up to PLUMED 2.10 these actions were in the `cudaCoord` plugin.
 
 Use
 `LOAD MODULE=gpu_cuda_hip` or `plumed --load-module=gpu_cuda_hip ...`.
-The loader rejects multiple variants exposed through `PLUMED_PLUGIN_PATH`,
+The loader rejects multiple variants exposed through `PLUMED_MODULE_PATH`,
 including variants outside the active conda prefix.
 
 Package tests without a GPU verify native loading, both action registrations,

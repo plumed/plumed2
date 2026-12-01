@@ -18,7 +18,7 @@ extensions = args.extensions.resolve()
 plumed = str(base / "bin/plumed")
 registrations = extensions / "lib/plumed/plugins"
 environment = dict(
-    os.environ, PLUMED_PLUGIN_PATH=str(registrations), PLUMED_AUTOLOAD="0"
+    os.environ, PLUMED_MODULE_PATH=str(registrations), PLUMED_AUTOLOAD="0"
 )
 
 
@@ -115,7 +115,7 @@ with tempfile.TemporaryDirectory() as temp:
         + "\n"
     )
     (conflict / "ves.plumed").write_text(altered)
-    conflicting = dict(automatic, PLUMED_PLUGIN_PATH=f"{registrations}:{conflict}")
+    conflicting = dict(automatic, PLUMED_MODULE_PATH=f"{registrations}:{conflict}")
     run("modules", "--has", "ves", success=False, env=conflicting)
     selected = dict(conflicting, PLUMED_MODULE_OVERRIDE=f"ves={real_library}")
     run("modules", "-q", "--has", "ves", env=selected)
@@ -133,7 +133,7 @@ with tempfile.TemporaryDirectory() as temp:
         )
         + "\n"
     )
-    mismatched = dict(automatic, PLUMED_PLUGIN_PATH=str(mismatch))
+    mismatched = dict(automatic, PLUMED_MODULE_PATH=str(mismatch))
     run(
         "config",
         "module",
@@ -144,7 +144,7 @@ with tempfile.TemporaryDirectory() as temp:
     )
     # Autoload opt-out must recover even with a bad installed registration.
     run("modules", "-q", "--has", "bias", env=dict(mismatched, PLUMED_AUTOLOAD="0"))
-    absent = dict(automatic, PLUMED_PLUGIN_PATH=str(directory / "absent"))
+    absent = dict(automatic, PLUMED_MODULE_PATH=str(directory / "absent"))
     run("modules", "-q", "--has", "bias", env=absent)
 if args.visibility:
     subprocess.run(

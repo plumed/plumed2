@@ -109,7 +109,7 @@ struct State {
       if(!kernel.empty()) {
         directories.push_back(fs::canonical(pathFromUTF8(kernel)).parent_path()/"plumed"/"plugins");
       }
-      if(const char* paths=std::getenv("PLUMED_PLUGIN_PATH")) {
+      if(const char* paths=std::getenv("PLUMED_MODULE_PATH")) {
         std::istringstream list(paths);
         std::string entry;
 #ifdef _WIN32

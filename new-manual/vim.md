@@ -35,7 +35,7 @@ completes directories in its colon-separated list.
 
 `LOAD MODULE=` completes built-in module names and names advertised by the
 selected installation's registration files, including registrations exposed by
-`PLUMED_PLUGIN_PATH` when `PLUMED_AUTOLOAD=0`. Registered names are suggestions;
+`PLUMED_MODULE_PATH` when `PLUMED_AUTOLOAD=0`. Registered names are suggestions;
 the module loader checks compatibility and dependencies when you run PLUMED.
 The editor does not execute `LOAD` statements in the input. Module candidates
 reuse the runtime cache described below; static syntax copies offer built-in
@@ -112,7 +112,7 @@ let g:plumed_vim_dynamic = 1
 let g:plumed_vim_async = 1
 ```
 
-The normal module environment, including `PLUMED_PLUGIN_PATH`, `PLUMED_AUTOLOAD`
+The normal module environment, including `PLUMED_MODULE_PATH`, `PLUMED_AUTOLOAD`
 and `PLUMED_MODULE_OVERRIDE`, is respected. No Python support in Vim is required.
 If you copy Vim support files manually, copy the entire `vim` directory, including
 `autoload` and `templates`, to retain runtime generation. Copying only the

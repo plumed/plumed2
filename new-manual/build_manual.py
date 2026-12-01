@@ -508,7 +508,7 @@ make install
 
 The extension must match the exact kernel build. PLUMED finds registrations
 under `lib/plumed/plugins` beside the loaded kernel. If the extension uses a
-different prefix, add its registration directory to `PLUMED_PLUGIN_PATH`.
+different prefix, add its registration directory to `PLUMED_MODULE_PATH`.
 Use the same path mechanism for separate native dependencies.
 
 Installing an extension makes it discoverable. Activate it with [LOAD](LOAD.md)

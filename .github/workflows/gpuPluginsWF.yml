@@ -117,7 +117,7 @@ jobs:
           # gpu_voronoi uses only the headers of gpu_cuda_hip: it neither links nor requires it
           if readelf -d "$HOME/ext-$v/lib/libplumed-ext-gpu_voronoi.so" | grep -q 'gpu_cuda_hip' ; then exit 1 ; fi
           grep -qx "requires " "$HOME/ext-$v/lib/plumed/plugins/gpu_voronoi.plumed"
-          export PLUMED_PLUGIN_PATH="$HOME/ext-$v/lib/plumed/plugins"
+          export PLUMED_MODULE_PATH="$HOME/ext-$v/lib/plumed/plugins"
           if plumed modules -q --has gpu_cuda_hip || plumed modules -q --has gpu_voronoi; then exit 1; fi
           plumed --load-module=gpu_cuda_hip modules --module gpu_cuda_hip --has-feature cuda -q
           plumed --load-module=gpu_voronoi modules --module gpu_voronoi --has-feature cuda -q
@@ -126,7 +126,7 @@ jobs:
             PLUMED_AUTOLOAD=1 make -C regtest/$module
             .ci/check-nogpu-regtests regtest/$module
           done
-          unset PLUMED_PLUGIN_PATH
+          unset PLUMED_MODULE_PATH
           echo "::endgroup::"
         done
 
@@ -138,7 +138,7 @@ jobs:
         git worktree add "$RUNNER_TEMP/native-cuda" HEAD
         (
           cd "$RUNNER_TEMP/native-cuda"
-          unset PLUMED_ROOT PLUMED_KERNEL PLUMED_PLUGIN_PATH
+          unset PLUMED_ROOT PLUMED_KERNEL PLUMED_MODULE_PATH
           prefix="$RUNNER_TEMP/auto-cuda"
           ./configure CXX="ccache $CXX" --disable-dependency-tracking --disable-doc --disable-python \
             --prefix="$prefix" --with-cudart=shared NVCCFLAGS=-arch=sm_80
