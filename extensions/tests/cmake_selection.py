@@ -32,7 +32,7 @@ try:
             (
                 "all:-isdb-pytorch",
                 {"isdb", "ves"},
-                {"isdb-pytorch", "gpu_cuda_hip", "gpu_voronoi"},
+                {"isdb-pytorch", "gpu_cuda_hip", "gpu_voronoi", "gpu_openacc"},
             ),
             ("none+ves-isdb", {"ves"}, {"isdb", "isdb-pytorch"}),
             ("none:ves", {"ves", "bias", "cltools"}, {"colvar"}),
@@ -98,7 +98,7 @@ try:
             )
             assert "enabling module" not in result.stderr
         # nor can they be named (another toolchain, or extension only)
-        for module in ("gpu_cuda_hip", "gpu_voronoi"):
+        for module in ("gpu_cuda_hip", "gpu_voronoi", "gpu_openacc"):
             result = subprocess.run(
                 [
                     os.environ.get("CMAKE", "cmake"),
@@ -262,7 +262,7 @@ try:
             ("EMMIVOX", "isdb-pytorch"),
             ("CUDACOORDINATION", "gpu_cuda_hip"),
             ("PYCVINTERFACE", "pycv"),
-            ("DISTANCE_VECTORACC", "plugins/openaccPTM"),
+            ("DISTANCE_VECTORACC", "gpu_openacc"),
         ):
             assert '"' + action + '", "' + module + '"' in text, (action, module)
 finally:

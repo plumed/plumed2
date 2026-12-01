@@ -48,8 +48,8 @@ if [[ $(uname) == Linux ]]; then
 fi
 
 if [[ $(uname) == Linux && $(uname -m) == x86_64 && -n ${NVHPC_HOME:-} ]]; then
-  echo "#Building the multi-target OpenACC plugin"
-  conda-build -c local -c conda-forge plumed-openacc
+  echo "#Building the multi-target OpenACC module"
+  conda-build -c local -c conda-forge plumed-gpu-openacc
 fi
 
 build_root=${CONDA_BLD_PATH:-$CONDA_PREFIX/conda-bld}

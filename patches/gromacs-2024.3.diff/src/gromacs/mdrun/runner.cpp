@@ -2462,7 +2462,7 @@ int Mdrunner::mdrunner()
                 (gmx::checkMpiCudaAwareSupport() == gmx::GpuAwareMpiStatus::Supported
                  || gmx::checkMpiCudaAwareSupport() == gmx::GpuAwareMpiStatus::Forced);
         // PLUMED: the GPU is not released when PLUMED is used. Like torch, the GPU runtimes of
-        // PLUMED plugins (e.g. the statically linked OpenACC runtime of plugins/openaccPTM) keep
+        // PLUMED plugins (e.g. the statically linked OpenACC runtime of the gpu_openacc module) keep
         // device allocations that are only freed at process exit: resetting the device first
         // makes them fail with CUDA_ERROR_CONTEXT_IS_DESTROYED.
         if (!haveDetectedOrForcedCudaAwareMpi && !plumedswitch)

@@ -105,7 +105,7 @@ LESS_THAN is used) is computed by a single action, ALPHARMSD_SCALAR, which loops
 of each segment directly to the atoms, so that the segments are computed once per step. The vectors that appear in the expanded
 input (the distances from the reference structure and their switching functions) are only computed when they are used
 elsewhere in the input, e.g. when the vector that is the value of the action with LESS_THAN is printed. The result is the same.
-With `USEGPU` and TYPE=DRMSD the same calculation is done on the GPU by ALPHARMSD_SCALAR_ACC, from the openaccPTM plugin.
+With `USEGPU` and TYPE=DRMSD the same calculation is done on the GPU by ALPHARMSD_SCALAR_ACC, from the gpu_openacc module.
 With `USEGPU` and the other types the number of segments is the sum of the vector of the switching functions.
 
 */

@@ -17,7 +17,7 @@ while IFS='|' read -r variant build_variant cuda_version; do
     # gpu_voronoi does not need gpu_cuda_hip, but its GPU tests do (plumed cuda-devices)
     specs=("plumed-ext-gpu-cuda-hip=$VERSION=$build_variant" "plumed-ext-gpu-voronoi=$VERSION=$build_variant")
   else
-    specs=("plumed-ext-openacc-ptm=$VERSION=$build_variant")
+    specs=("plumed-ext-gpu-openacc=$VERSION=$build_variant")
   fi
   if ! conda create -y -p "$prefix" --strict-channel-priority --override-channels -c "$GPU_CONDA_CHANNEL" -c conda-forge "$kernel_spec" "${specs[@]}" python=3.13 > "$GPU_TEST_ROOT/$variant.log" 2>&1; then
     echo "$variant: installation failed (see $GPU_TEST_ROOT/$variant.log)"
@@ -42,7 +42,7 @@ PY
   passed=yes
   for test in "${tests[@]}"; do
     if [[ $test == openacc ]]; then
-      command=("$prefix/bin/python" extensions/tests/openacc.py --prefix "$prefix" --device nvidia)
+      command=("$prefix/bin/python" extensions/tests/gpu_openacc.py --prefix "$prefix" --device nvidia)
     else
       command=("$prefix/bin/python" "extensions/tests/$test.py" --prefix "$prefix" --cuda-version "$cuda_version" --gpu)
     fi

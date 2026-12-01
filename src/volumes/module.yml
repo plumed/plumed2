@@ -8,6 +8,6 @@ tags:
   VOLUMES: actions for calculating whether atoms are within a certain part of the simulation cell or not
 
 # Packaging options: see conda/module-options.md.
-# OpenACC acceleration is compiled separately in plugins/openaccPTM.
+# OpenACC acceleration is in the gpu_openacc module (an extension compiled with nvc++).
 # This CPU module does not require the NVIDIA HPC SDK.
 conda: {}

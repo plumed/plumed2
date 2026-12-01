@@ -32,6 +32,9 @@ VARIABLES = (
     "NVCCFLAGS",
     "HIP_ARCHITECTURES",
     "CUDA_LIBDIR",
+    "NVCXX",
+    "ACCTARGET",
+    "NVCXXFLAGS",
 )
 args, assignments = parser.parse_known_args()
 for assignment in assignments:
@@ -128,6 +131,23 @@ if any(catalog["modules"][name]["toolchain"] == "python" for name in selection):
         parser.error(f"{error} (needed by the modules with toolchain python)")
     print(f"Modules with toolchain python: built for {embed['executable']}")
     python = [f"EXTENSION_PYTHON_EMBED={embed['executable']}"]
+# Modules with "toolchain: openacc" are compiled and linked by nvc++: NVCXX
+# (default nvc++) is the compiler, not an MPI wrapper; with an MPI base, the
+# MPI wrapper of the base is used, calling NVCXX. ACCTARGET lists the OpenACC
+# targets (default gpu; host runs the kernels serially on the CPU, as the CI
+# does). NVCXXFLAGS is added to every compile and link.
+openacc = []
+if any(catalog["modules"][name]["toolchain"] == "openacc" for name in selection):
+    command = shlex.split(os.environ.get("NVCXX", "nvc++"))
+    if not shutil.which(command[0]):
+        parser.error(
+            f"NVCXX={command[0]} not found: it is needed by the modules with toolchain openacc"
+        )
+    openacc = [
+        f"EXTENSION_NVCXX={shlex.join(command)}",
+        f"EXTENSION_ACCTARGET={os.environ.get('ACCTARGET', 'gpu')}",
+        f"EXTENSION_NVCXXFLAGS={os.environ.get('NVCXXFLAGS', '')}",
+    ]
 # GNU Make paths are intentionally constrained; shell commands quote all paths.
 for path in (base, prefix, root):
     if any(c in str(path) for c in " \t\n#$"):
@@ -144,6 +164,7 @@ for path in (base, prefix, root):
             f"EXTENSION_PYTHON={os.sys.executable}",
             *cuda,
             *python,
+            *openacc,
         ]
     )
     + "\n"

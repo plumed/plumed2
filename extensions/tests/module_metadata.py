@@ -46,6 +46,8 @@ def check():
         good.replace("\n", "\r\n"),
         good + "toolchain: cuda\n",
         good + "toolchain: cxx\nplacement: extension\n",
+        good + "toolchain: openacc\nplacement: extension\n",
+        "placement: extension\n" + good + "toolchain: openacc\n",
         good + "toolchain: python\nplacement: extension\n",
         "placement: extension\n" + good + "toolchain: python\n",
         good + "toolchain: python\n",
@@ -67,6 +69,9 @@ def check():
         good.replace("type: default-off", "type: default-off # comment"),
         "use: []\n",
         good + "toolchain: hip\n",
+        # nvc++ modules are never compiled into the kernel
+        good + "toolchain: openacc\n",
+        good + "toolchain: openacc\nplacement: any\n",
         good + "toolchain: cuda\ntoolchain: cuda\n",
         good + "placement: kernel\n",
         good + "placement: any\nplacement: any\n",
@@ -173,6 +178,7 @@ def check():
             good.replace("core, tools", "core"),
             good + "toolchain: cuda\n",
             good + "placement: extension\n",
+            good + "toolchain: openacc\nplacement: extension\n",
             good + "include: [gpu_cuda_hip]\n",
         ):
             module.write_text(changed)

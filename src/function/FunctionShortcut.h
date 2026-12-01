@@ -61,7 +61,7 @@ void FunctionShortcut<T>::registerKeywords(Keywords& keys ) {
   keys.addActionNameSuffix("_MATRIXACC");
   keys.addActionNameSuffix("_GRID");
   keys.addFlag("USEGPU",false,"run this calculation on the GPU");
-  keys.addLinkInDocForFlag("USEGPU","plugin_openaccPTM.md");
+  keys.addLinkInDocForFlag("USEGPU","module_gpu_openacc.md");
   T::registerKeywords( keys );
   if( keys.getDisplayName()=="SUM" || keys.getDisplayName()=="CUSTOM" || keys.getDisplayName()=="MATHEVAL" ) {
     keys.addInputKeyword("compulsory","ARG","scalar/vector/matrix/grid","the values input to this function");

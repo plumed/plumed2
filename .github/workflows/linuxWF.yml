@@ -97,7 +97,7 @@ jobs:
 
     - name: Configure libmetatomic & libtorch
       # the libraries on PyPI are not compiled with GLIBCXX_DEBUG.
-      # -nvhpc- only builds PLUMED and the openacc plugin (multicore). The plugin is built with PLUMED's flags,
+      # -nvhpc- only builds PLUMED and the gpu_openacc module (gpu,host). The module is built with PLUMED's flags,
       # and with the C++20 these libraries need, nvc++ 24.3 stops with an internal compiler error.
       # Before C++20 was added here, configure could not enable them in this job anyway.
       if: ${{ ! contains( matrix.variant, '-debug-' ) && ! contains( matrix.variant, '-nvhpc-' ) }}
@@ -209,11 +209,11 @@ jobs:
         echo "PLUMED_CONFIG=$PLUMED_CONFIG PYTHON_BIN=python" >> $GITHUB_ENV
     - name: Setup nvhpc flags
       if: contains( matrix.variant, '-nvhpc-' )
-      # The openacc plugin is compiled with -acc=multicore and uses NVIDIA's OpenMP runtime. Loaded together with
-      # the libgomp of a PLUMED built with GCC and OpenMP the two runtimes conflict (segmentation faults),
-      # so PLUMED is built without OpenMP in this job (it is not needed with -acc=host, kept to be safe).
+      # The base of the gpu_openacc module is built with GCC and OpenMP, as users build it (the module
+      # does not use OpenMP, see extensions/build.py), without symfunc: symfunc, which the module needs,
+      # is installed as a separate extension, as in the conda packages.
       run: |
-        echo "PLUMED_CONFIG=$PLUMED_CONFIG --disable-openmp" >> $GITHUB_ENV
+        echo "PLUMED_MODULES=all:-symfunc" >> $GITHUB_ENV
     - name: Install INTEL compiler
       # install INTEL at last since it modifies CC and CXX
       if: contains( matrix.variant, '-intel-' )
@@ -309,44 +309,68 @@ jobs:
 
         $nvcompdir/bin/nvc++ -help -gpu
         ls -l $nvcommdir/mpi/bin/mpic++
-        echo "NVCXX=$nvcommdir/mpi/bin/mpic++" >> $GITHUB_ENV
+        # the compiler, not an MPI wrapper: the gpu_openacc module is compiled with the MPI wrapper of PLUMED, calling it
+        echo "NVCXX=$nvcompdir/bin/nvc++" >> $GITHUB_ENV
         echo "NVCC=$nvcommdir/mpi/bin/mpicc" >> $GITHUB_ENV
         echo "NVFC=$nvcompdir/bin/nvfortran" >> $GITHUB_ENV
 
-    - name: Build and test the openacc module (serial, on the host)
+    - name: Build and test the gpu_openacc module (on the host)
       if: contains( matrix.variant, '-nvhpc-' )
-      # The runners have no GPU, so the plugin is compiled with -acc=host: the kernels run serially on the CPU,
-      # without any OpenMP runtime (-acc=multicore needs NVIDIA's OpenMP runtime, which conflicts with libgomp).
-      # This tests the logic of the plugin (forces, virial, task manager), not device transfers,
-      # asynchronous queues or GPU scheduling, which need a real GPU.
+      # The module is an extension of the installed PLUMED (built with GCC), compiled by nvc++ (src/gpu_openacc/module.md),
+      # for the GPU and the host (ACCTARGET=gpu,host, as the conda package). The runners have no GPU, so the kernels run
+      # serially on the CPU: this tests the logic of the module (forces, virial, task manager), the compilation of the
+      # device code and the loading, not device transfers, asynchronous queues or GPU scheduling, which need a real GPU.
       run: |
-          source sourceme.sh
-          cd plugins/openaccPTM/
-          ./configure
-          NVCXX=$NVCXX make ACCTARGET=host -j 4
-          # The SAXS/SANS tests run with MPI. PLUMED is linked to the system OpenMPI, so they must be
-          # launched with the system mpirun, not the one of the NVHPC SDK (first in the PATH): mixing the two
-          # fails in MPI_Init ("Failed to create UCP worker"). UCX is not needed on a single node either.
+          set -o pipefail
+          # PLUMED is linked to the system OpenMPI: the module is compiled with its mpic++ (calling nvc++), and the
+          # tests with MPI must be launched with the system mpirun, not the one of the NVHPC SDK (first in the PATH):
+          # mixing the two fails in MPI_Init ("Failed to create UCP worker"). UCX is not needed on a single node either.
           PATH=$(echo "$PATH" | tr ':' '\n' | grep -v '/comm_libs/' | paste -sd: -)
-          export PATH
+          export PATH="$HOME/opt/bin:$PATH"
           export OMPI_MCA_pml=ob1 OMPI_MCA_btl=self,vader OMPI_MCA_osc=^ucx
-          make ACCTARGET=host -C regtest
+          pip install --user -r extensions/requirements.txt
+          # in another work tree: the configuration of the extensions replaces Makefile.conf
+          git worktree add "$HOME/ext-src" HEAD
+          (
+            cd "$HOME/ext-src"
+            # symfunc, needed by gpu_openacc, as a separate extension (built with GCC)
+            ./configure --with-extension-base="$HOME/opt" --enable-extension-modules=symfunc
+            make
+            make install
+            # gpu_openacc links the installed symfunc
+            ./configure --with-extension-base="$HOME/opt" --enable-extension-modules=gpu_openacc ACCTARGET=gpu,host
+            make | tee make.log
+            make install
+            grep "bound to the copies in the library" make.log
+          )
+          library="$HOME/opt/lib/libplumed-ext-gpu_openacc.so"
+          readelf -d "$library" | grep -E 'NEEDED|FLAGS|SYMBOLIC'
+          cat "$HOME/opt/lib/plumed/plugins/gpu_openacc.plumed"
+          # the NVIDIA runtime is linked statically, and nodelete (see extensions/build.py, which also checks
+          # that the module calls its own copies of the recompiled core sources)
+          if readelf -d "$library" | grep NEEDED | grep -E 'lib(acc|nv|pg)'; then echo "shared NVIDIA runtime"; exit 1; fi
+          readelf -d "$library" | grep -q 'NODELETE' || { echo "no NODELETE"; exit 1; }
+          readelf -d "$library" | grep NEEDED | grep -q 'libplumed-ext-symfunc' || { echo "symfunc not linked"; exit 1; }
+          grep -q "^requires symfunc$" "$HOME/opt/lib/plumed/plugins/gpu_openacc.plumed" || { echo "symfunc not required"; exit 1; }
+          grep -q "^variant nvhpc[0-9.]*$" "$HOME/opt/lib/plumed/plugins/gpu_openacc.plumed" || { echo "wrong variant"; exit 1; }
+          plumed modules --module gpu_openacc --has-feature openacc -q || { echo "no feature openacc"; exit 1; }
+          make -C regtest/gpu_openacc
           make -C regtest checkfail
+          # autoload, and LOAD MODULE=gpu_openacc with PLUMED_AUTOLOAD=0 (which must load symfunc too)
+          python3 extensions/tests/gpu_openacc.py --prefix "$HOME/opt" --device host
 
-
-    - name: Diagnose the openacc module (only on failure)
+    - name: Diagnose the gpu_openacc module (only on failure)
       # temporary: shows which OpenMP runtimes are loaded and the output of rt-volume-around
       if: failure() && contains( matrix.variant, '-nvhpc-' )
       run: |
-          source sourceme.sh
-          cd plugins/openaccPTM/
-          echo "== OpenMP/OpenACC libraries linked by plumed, libplumedKernel and the plugin"
-          for f in $(which plumed) $(ls ../../src/lib/libplumedKernel.* 2>/dev/null) plumedOpenACC.so ; do
+          export PATH="$HOME/opt/bin:$PATH"
+          echo "== OpenMP/OpenACC libraries linked by plumed, libplumedKernel and the module"
+          for f in $(which plumed) $HOME/opt/lib/libplumedKernel.so $HOME/opt/lib/libplumed-ext-gpu_openacc.so ; do
             echo "-- $f"; ldd $f | grep -i -E 'omp|acc|blas|lapack' || true
           done
           plumed config show | grep -i -E 'openmp|blas|lapack' || true
           echo "== rt-volume-around"
-          cd regtest/targetGPU/rt-volume-around
+          cd regtest/gpu_openacc/rt-volume-around
           make clean >/dev/null
           NV_ACC_NOTIFY=3 NVCOMPILER_OMP_DISABLE_WARNINGS=true make 2>&1 | tail -5; sort tmp/err | uniq -c | sort -rn | head -20; head -3 tmp/colvar
 

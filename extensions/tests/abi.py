@@ -19,8 +19,6 @@ records = [json.loads(p.read_text()) for p in (prefix / "conda-meta").glob("*.js
 packages = {r["name"] for r in records}
 count = 0
 libraries = set((prefix / "lib").glob("libplumed*.so*"))
-libraries.update((prefix / "lib").glob("*Coordination.so"))
-libraries.update((prefix / "lib").glob("*OpenACC.so"))
 for path in sorted(libraries):
     if path.is_symlink() or not path.is_file():
         continue

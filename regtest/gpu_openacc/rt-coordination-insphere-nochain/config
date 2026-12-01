@@ -1,0 +1,6 @@
+plumed_modules="gpu_openacc symfunc volumes"
+type=driver
+arg="--timestep 0.002 --trajectory-stride 500 --dump-forces forces --mf_xtc some_frames.xtc --dump-forces-fmt %8.4f"
+extra_files="../../trajectories/some_frames.xtc"
+# skipped on the CI where gpu_openacc is not built (it is built only as an extension, with nvc++)
+PLUMED_ALLOW_SKIP_ON_CI=yes

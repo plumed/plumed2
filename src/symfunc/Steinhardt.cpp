@@ -620,7 +620,7 @@ void Steinhardt::registerKeywords( Keywords& keys ) {
                            "the norms of the vectors of spherical harmonic coefficients");
   keys.addFlag("USEGPU",false,"run part of this calculation on the GPU");
   // without MASK, the sums of the spherical harmonics are computed without the contact matrix
-  // (on the GPU by the openaccPTM plugin)
+  // (on the GPU by the gpu_openacc module)
   keys.addActionNameSuffix("_SUMS");
   keys.addActionNameSuffix("_DENOM_SUMS");
   keys.addActionNameSuffix("_SUMSACC");

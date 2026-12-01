@@ -343,14 +343,14 @@ void CoordinationNumbers::registerKeywords( Keywords& keys ) {
   keys.addOutputComponent("moment","MOMENTS","scalar","the moments of the distribution");
   keys.reset_style("MOMENTS","deprecated");
   keys.addFlag("USEGPU",false,"compute the contact matrix and the coordination numbers on the GPU");
-  keys.addLinkInDocForFlag("USEGPU","plugin_openaccPTM.md");
+  keys.addLinkInDocForFlag("USEGPU","module_gpu_openacc.md");
   keys.addFlag("SERIAL",false,"do the calculation in serial: with MPI only the first process computes (with USEGPU, on its GPU), and the results are shared");
   keys.addFlag("MULTIGPU",false,"with USEGPU and MPI, share the calculation between the processes, each using its own GPU (by default only the first process uses its GPU)");
   keys.needsAction("MATRIX_VECTOR_PRODUCT");
   keys.needsAction("ONES");
   keys.needsAction("MOMENTS");
   keys.setValueDescription("vector","the coordination numbers of the specified atoms");
-  // without MASK, computed without the contact matrix (on the GPU by the openaccPTM plugin)
+  // without MASK, computed without the contact matrix (on the GPU by the gpu_openacc module)
   keys.addActionNameSuffix("_SUMS");
   keys.addActionNameSuffix("_SUMSACC");
 }

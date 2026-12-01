@@ -59,12 +59,21 @@ std::unique_ptr<Action> ActionRegister::create(const std::vector<void*> & images
   if (getModuleMap().count(actionName)>0) {
     const auto & module=getModuleMap().at(actionName);
     if(module.rfind("plugins/",0)==0) {
-      // e.g. the GPU versions of the actions (USEGPU), provided by plugins/openaccPTM
+      // the actions of a plugin in plugins/
       e << "\nAn Action named \""
         << actionName
         << "\" is provided by the plugin in "
         << module
         << " of the PLUMED sources.\nPlease compile it and load it with LOAD before this action.";
+    } else if(module=="gpu_openacc") {
+      // the GPU versions of the actions (USEGPU): a module that is only built as an extension, with nvc++
+      e << "\nAn Action named \""
+        << actionName
+        << "\" is provided by module \""
+        << module
+        << "\", which is built separately with the NVIDIA HPC SDK, against an installed PLUMED.\nPlease install it (see the documentation of the module) and load it with LOAD MODULE="
+        << module
+        << " before this action.";
     } else {
       e << "\nAn Action named \""
         <<actionName

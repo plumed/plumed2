@@ -39,8 +39,8 @@ public:
                                          ActionShortcut* action, std::string& mask );
 /// The action that computes the sums over the neighbours (coordination numbers, spherical
 /// harmonics) without the contact matrix (see NeighborSums.h): base+"_SUMS" on the CPU, or
-/// base+"_SUMSACC" with USEGPU if the openaccPTM plugin is loaded. Empty if the contact matrix is
-/// needed: with a MASK, or with USEGPU without the plugin
+/// base+"_SUMSACC" with USEGPU if the gpu_openacc module is loaded. Empty if the contact matrix is
+/// needed: with a MASK, or with USEGPU without the module
   static std::string fusedAction( bool usegpu, const std::string& mask, const std::string& base, ActionShortcut* action );
 /// Creates the contact matrix lab_mat; flags (e.g. " USEGPU SERIAL") is added to its input
   static void expandMatrix( const bool& components, const std::string& lab, const std::string& sp_str,

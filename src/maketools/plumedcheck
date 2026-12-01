@@ -143,6 +143,9 @@ BEGIN{
   core_modules["core"]=1
   core_modules["tools"]=1
   core_modules["reference"]=1
+# gpu_openacc has the GPU versions of the actions of other modules,
+# defined in the namespaces of those modules (as when it was a plugin)
+  core_modules["gpu_openacc"]=1
 
 # declare these as empty arrays
   used_modules[0]=1
@@ -666,6 +669,8 @@ ENDFILE{
 # DOC: - "outer modules" `wrapper` and `main`, that are not included in the kernel library.
 # DOC: - "core modules" that are part of the core of PLUMED. Since the classes implemented here are
 # DOC:   widely used within PLUMED, they are directly defined in the PLMD namespace.
+# DOC: - `gpu_openacc`, whose GPU versions of the actions of other modules are defined in the
+# DOC:   namespaces of those modules.
     if(module && !(module in core_modules) && !found_namespace_module) error("missing_namespace_module","missing " module_namespace " namespace")
   }
 

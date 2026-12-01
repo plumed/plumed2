@@ -124,7 +124,8 @@ RESTRAINT ARG=dist AT=2.0 KAPPA=1.0
 PLUMED uses parallelism to improve the performance of many actions.  Within PLUMED parallelisation is done using a combination of
 [MPI](https://en.wikipedia.org/wiki/Message_Passing_Interface) and [OpenMP](https://en.wikipedia.org/wiki/OpenMP).  In addition, 
 we are starting to use [openACC](https://www.openacc.org) in some actions in order to write code than can run on GPUs: with the `USEGPU` flag
-these actions are computed by the GPU versions provided by the [openaccPTM plugin](plugin_openaccPTM.md), that must be loaded with [LOAD](LOAD.md).
+these actions are computed by the GPU versions provided by the [gpu_openacc module](module_gpu_openacc.md), which is built separately with the NVIDIA HPC SDK
+and loaded with `LOAD MODULE=gpu_openacc` before the first action that uses `USEGPU`.
 
 Importantly, all parallelism within PLUMED is implemented within actions.  __We do not parallelise over actions.__  Consequently, if you run 
 this input with MPI or openMP:
@@ -182,7 +183,7 @@ loaded while PLUMED uses it, and the host must supply communicators compatible w
 
 ### Overlapping the work of GPU actions
 
-Some actions that run on a GPU (e.g. the ones in the [gpu_cuda_hip module](module_gpu_cuda_hip.md) and in `plugins/openaccPTM`, [SAXS](SAXS.md) with `USEGPU` and the reactive Voronoi actions with `BACKEND=CUDA`) start their work as soon as the
+Some actions that run on a GPU (e.g. the ones in the [gpu_cuda_hip module](module_gpu_cuda_hip.md) and in the [gpu_openacc module](module_gpu_openacc.md), [SAXS](SAXS.md) with `USEGPU` and the reactive Voronoi actions with `BACKEND=CUDA`) start their work as soon as the
 actions they depend on have been calculated, and wait for its result only when PLUMED reaches them in the input. In this way the work of several of them
 overlaps, also with the actions computed on the CPU in between, including the ones that come before them in the input. The ones that come after an action
 that moves the atoms (e.g. [FIT_TO_TEMPLATE](FIT_TO_TEMPLATE.md) or [WHOLEMOLECULES](WHOLEMOLECULES.md)) start when that action has been calculated. The log says so for each of these actions. To compare timings, or to debug,

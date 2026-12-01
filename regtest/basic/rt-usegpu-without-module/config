@@ -1,0 +1,29 @@
+type=driver
+arg="--plumed plumed.dat --ixyz traj.xyz"
+export PLUMED_STACK_TRACE=no
+# USEGPU without the gpu_openacc module: the GPU versions of the actions are provided by the module,
+# so each bad_NAME.dat must be rejected with an error message containing the text below
+function plumed_regtest_after(){
+  rm -f errors
+  # plumed.dat: a single DISTANCE with USEGPU is computed on the CPU, with a note in the log
+  if grep -q -F "USEGPU is ignored: a single DISTANCE is computed on the CPU" out ; then
+    echo "scalar: noted" >> errors
+  else
+    echo "scalar: NO NOTE" >> errors
+  fi
+  while read -r name text ; do
+    $plumed driver --plumed bad_$name.dat --ixyz traj.xyz > bad_$name.out 2> bad_$name.err
+    if test $? -ne 0 && grep -q -F "$text" bad_$name.err ; then
+      echo "$name: rejected" >> errors
+    else
+      echo "$name: NOT REJECTED PROPERLY" >> errors
+    fi
+  done <<'EOT'
+distances is provided by module "gpu_openacc", which is built separately with the NVIDIA HPC SDK
+distances load it with LOAD MODULE=gpu_openacc before this action
+position_atoms is provided by module "gpu_openacc", which is built separately with the NVIDIA HPC SDK
+saxs it is provided by the gpu_openacc module, which is built separately with the NVIDIA HPC SDK
+saxs load it with LOAD MODULE=gpu_openacc before this action
+vector USEGPU can not be used here: the GPU versions of the actions are provided by the gpu_openacc module
+EOT
+}

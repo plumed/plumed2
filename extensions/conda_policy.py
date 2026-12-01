@@ -35,7 +35,7 @@ def validate_backend(policy, backend, directory):
         "native": set(),
         "cuda": set(),
         "python": set(),
-        "openacc_ptm": {"make_args"},
+        "openacc": set(),
     }[backend]
     for key in {"configure_flags", "make_args"} - supported:
         if policy[key]:

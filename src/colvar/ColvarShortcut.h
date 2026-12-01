@@ -47,7 +47,7 @@ void ColvarShortcut<T>::registerKeywords(Keywords& keys ) {
   keys.addActionNameSuffix("_VECTOR");
   //GPU related settings
   keys.addFlag("USEGPU",false,"run this calculation on the GPU");
-  keys.addLinkInDocForFlag("USEGPU","plugin_openaccPTM.md");
+  keys.addLinkInDocForFlag("USEGPU","module_gpu_openacc.md");
   keys.addActionNameSuffix("_VECTORACC");
 }
 
@@ -56,7 +56,7 @@ ColvarShortcut<T>::ColvarShortcut(const ActionOptions&ao):
   Action(ao),
   ActionShortcut(ao) {
   bool scalar=true;
-  // with USEGPU the vector is computed by the GPU version (provided by the openaccPTM plugin)
+  // with USEGPU the vector is computed by the GPU version (provided by the gpu_openacc module)
   bool usegpuFLAG=false;
   parseFlag("USEGPU",usegpuFLAG);
   const std::string vector=getName() + "_VECTOR" + (usegpuFLAG ? "ACC " : " ");

@@ -144,15 +144,16 @@ QVALUE10=0.30 EXPINT10=0.00880634
 PRINT ARG=(SAXS\.q-.*),(SAXS\.exp-.*) FILE=saxsdata STRIDE=1
 ```
 
-The Debye sum can be computed on a GPU with the USEGPU flag. The GPU implementations are provided by
-plugins, that must be loaded with [LOAD](LOAD.md) before SAXS/SANS (see plugins/openaccPTM in the
-PLUMED sources). The GPU is the one assigned to PLUMED by the MD code, otherwise the one the MD code
-is using, or the first one (see the documentation of the plugin). With MPI each rank computes a share
+The Debye sum can be computed on a GPU with the USEGPU flag. The GPU implementation is provided by
+the [gpu_openacc](module_gpu_openacc.md) module, which is built separately with the NVIDIA HPC SDK and loaded with
+`LOAD MODULE=gpu_openacc` before SAXS/SANS. The GPU is the one
+assigned to PLUMED by the MD code, otherwise the one the MD code is using, or the first one (see the
+documentation of the module). With MPI each rank computes a share
 of the sum on its own GPU; with SERIAL only the first rank uses its GPU and the results are shared with the others.
 The sum can be started in advance, so that it overlaps with the work of other actions (see PLUMED\_LAUNCH in [the page on actions](actions.md)).
 
 ````
-LOAD FILE=/path/to/plumedOpenACC.so
+LOAD MODULE=gpu_openacc
 MOLINFO STRUCTURE=template.pdb
 SAXS ...
 LABEL=SAXS
@@ -259,8 +260,8 @@ PRINT ARG=(SANS\.q-.*),(SANS\.exp-.*) FILE=sansdata STRIDE=1
 ```
 
 As for [SAXS](SAXS.md), the Debye sum can be computed on a GPU with the USEGPU flag (and
-GPU_BACKEND), using a backend provided by a plugin loaded with [LOAD](LOAD.md) (see plugins/openaccPTM in the
-PLUMED sources). Everything else, including the deuteration and the solvation correction, is computed as usual.
+GPU_BACKEND), using the backend provided by the [gpu_openacc](module_gpu_openacc.md) module.
+Everything else, including the deuteration and the solvation correction, is computed as usual.
 
 */
 //+ENDPLUMEDOC

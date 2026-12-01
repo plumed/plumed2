@@ -125,7 +125,7 @@ MultiColvarTemplate<CV,myPTM>::MultiColvarTemplate(const ActionOptions&ao):
   wholemolecules(false),
   needs_charges(keywords.exists("NEEDS_CHARGES")) {
   std::vector<AtomNumber> all_atoms;
-  // the GPU versions (provided by the openaccPTM plugin) have the same name with ACC at the end
+  // the GPU versions (provided by the gpu_openacc module) have the same name with ACC at the end
   std::string name=getName();
   if( name.size()>3 && name.compare(name.size()-3,3,"ACC")==0 ) {
     name.erase(name.size()-3);

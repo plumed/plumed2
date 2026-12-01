@@ -1,7 +1,8 @@
 # The native build reads only these restricted top-level YAML fields.
 # Keep the grammar in sync with maketools/module-header.awk and module_header.py.
 # type and use are required; toolchain (default cxx), placement (default any) and
-# include (default empty) are optional and are returned in the optional fourth,
+# include (default empty) are optional (toolchain openacc requires placement
+# extension) and are returned in the optional fourth,
 # fifth and sixth arguments. include lists modules whose headers are used, but that
 # are not enabled or linked: it is only validated here (this build never compiles
 # the modules that use it, see CMakeLists.txt).
@@ -25,7 +26,7 @@ function(plumed_read_module declaration type_out use_out)
       math(EXPR _nu "${_nu}+1")
       set(_use "${CMAKE_MATCH_1}")
       string(REPLACE ", " ";" _use "${_use}")
-    elseif(_line MATCHES "^toolchain: (cxx|cuda|python)$")
+    elseif(_line MATCHES "^toolchain: (cxx|cuda|python|openacc)$")
       math(EXPR _nc "${_nc}+1")
       set(_toolchain "${CMAKE_MATCH_1}")
     elseif(_line MATCHES "^placement: (any|extension)$")
@@ -44,6 +45,9 @@ function(plumed_read_module declaration type_out use_out)
   endif()
   if(_nc GREATER 1 OR _np GREATER 1 OR _ni GREATER 1)
     message(FATAL_ERROR "${declaration}: duplicate toolchain, placement or include")
+  endif()
+  if(_toolchain STREQUAL "openacc" AND NOT _placement STREQUAL "extension")
+    message(FATAL_ERROR "${declaration}: toolchain openacc requires placement extension")
   endif()
   set(${type_out} "${_type}" PARENT_SCOPE)
   set(${use_out} "${_use}" PARENT_SCOPE)

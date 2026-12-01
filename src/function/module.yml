@@ -8,6 +8,6 @@ tags:
   FUNCTION: actions that take in one or multiple arguments and that return one or multiple arguments
 
 # Packaging options: see conda/module-options.md.
-# OpenACC acceleration is compiled separately in plugins/openaccPTM.
+# OpenACC acceleration is in the gpu_openacc module (an extension compiled with nvc++).
 # This CPU module does not require the NVIDIA HPC SDK.
 conda: {}

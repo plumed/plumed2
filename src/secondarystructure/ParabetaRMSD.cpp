@@ -109,7 +109,7 @@ distance of the segment from the reference is certainly larger than that distanc
 STRANDS_CUTOFF=0 cheaper). The vectors that appear in the expanded input
 (the distances of the strands, the distances from the reference structure and their switching functions) are only computed when they are
 used elsewhere in the input, e.g. when the vector that is the value of the action with LESS_THAN is printed. The result is the same.
-With `USEGPU` and TYPE=DRMSD the same calculation is done on the GPU by PARABETARMSD_SCALAR_ACC, from the openaccPTM plugin: one GPU thread per pair of strands within `STRANDS_CUTOFF`. With `USEGPU` and the other types the number of segments is the sum of the vector of the switching functions.
+With `USEGPU` and TYPE=DRMSD the same calculation is done on the GPU by PARABETARMSD_SCALAR_ACC, from the gpu_openacc module: one GPU thread per pair of strands within `STRANDS_CUTOFF`. With `USEGPU` and the other types the number of segments is the sum of the vector of the switching functions.
 
 ## Chains and residues
 

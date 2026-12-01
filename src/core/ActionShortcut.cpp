@@ -22,7 +22,6 @@
 #include "ActionShortcut.h"
 #include "PlumedMain.h"
 #include "ActionWithValue.h"
-#include "ActionRegister.h"
 #include "ActionSet.h"
 #include "ActionAtomistic.h"
 #include "tools/AtomNumber.h"
@@ -175,13 +174,9 @@ void ActionShortcut::readInputLine( const std::string& input, bool saveline ) {
         error("shortcut is using suffix but action created is not ActionWithValue");
       }
       Keywords thiskeys;
-      actionRegister().getKeywords( av->getName(), thiskeys );
+      // the keywords of an action registered by a library loaded with LOAD are found through plumed
+      plumed.getKeywordsForAction( av->getName(), thiskeys );
       if( thiskeys.getDisplayName()!=getName() ) {
-        //NOTE: this was an error
-        // I deactivated it because it clashes with the gpu-openacc-by-LOAD does not load
-        // at moment of writing this I do not know if there is a way to the check by passing the
-        // dlloader object to this function.
-        // bypassing this check makes my contraption work
         warning("mismatch between display name of hidden action " + thiskeys.getDisplayName() + " and shortcut that creates it " + getName() );
       }
     }
@@ -217,11 +212,11 @@ void ActionShortcut::addToSavedInputLines( const std::string& line ) {
   } else {
     actname = words[0];
   }
-  if( !actionRegister().check(actname) ) {
+  if( !plumed.checkAction(actname) ) {
     error("found no action with name " + actname + " to create shortcut");
   }
   Keywords thiskeys;
-  actionRegister().getKeywords( actname, thiskeys );
+  plumed.getKeywordsForAction( actname, thiskeys );
   std::vector<std::string> numberedkeys;
   for (auto& keyname: thiskeys.getKeys()) {
     if( thiskeys.numbered( keyname ) ) {
@@ -331,7 +326,7 @@ void ActionShortcut::interpretDataLabel( const std::string& mystr, Action* myuse
   std::string dataName=mystr.substr(dot+1);
   // Retrieve the keywords for the shortcut
   Keywords skeys;
-  actionRegister().getKeywords( getName(), skeys );
+  plumed.getKeywordsForAction( getName(), skeys );
   std::vector<std::string> out_comps( skeys.getOutputComponents() );
   // Now get the output components
   if( dataName=="*" ) {

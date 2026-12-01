@@ -49,12 +49,18 @@ Python version, registered with the variant `python<version>` (for instance
 `python3.12`). It goes into the kernel only when enabled by name, with the Python
 of `PYTHON_BIN` (`--enable-modules=+pycv PYTHON_BIN=python3.12`: the kernel then
 links libpython); the packages and wheels never do, so they do not depend on Python.
-`placement` is `any` (the default: into the kernel with
+`toolchain` can also be `openacc`: every source is compiled
+and the library is linked by nvc++ (NVIDIA HPC SDK). Objects compiled by nvc++ use
+NVIDIA's OpenMP runtime, which must not be mixed with the one of the kernel, so such
+a module is always a separate library: `toolchain: openacc` requires
+`placement: extension`. `placement` is `any` (the default: into the kernel with
 `--enable-modules`, or as an extension against an installed base) or `extension`
 (only as an extension). `--enable-modules=all` enables neither modules with a
 toolchain other than `cxx` nor `placement: extension` modules; a CUDA module is
 enabled only by name (`--enable-modules=+gpu_cuda_hip`), and only then does
-configure look for nvcc or hipcc (or check the Python, for toolchain python). The CMake build never compiles them.
+configure look for nvcc or hipcc (or check the Python, for toolchain python).
+A `placement: extension` module enabled by name is a configure error: it is built
+against an installed base (see `extensions/README.md`). The CMake build never compiles them.
 
 A module that uses only the headers of another module lists it in `include`:
 
@@ -73,6 +79,21 @@ included headers are self-contained: everything in them must be inline, template
 needed, and they can include only headers of modules that the including module
 uses. The headers of gpu_cuda_hip used in this way (`cuda_to_hip.cuh` and
 `cudaHelpers.cuh`) follow this rule.
+
+A `toolchain: openacc` module can list core sources that nvc++ compiles again
+into the module library, because the module needs the device code of the
+functions they define:
+
+```yaml
+use: [core, tools, colvar]
+recompile: [tools/Pbc.cpp, colvar/ColvarInput.cpp]
+```
+
+Each entry is `module/File.cpp`, with the module in `use`. The kernel keeps its
+own copies, compiled by the C++ compiler; the module library is linked with
+`-Bsymbolic`, so that it always calls its own ones. These sources must not hold
+state that the module and the kernel have to share. `recompile` is ordinary YAML,
+read only by the extension build (`extensions/build.py`).
 
 For portable readers, the build fields have a deliberately restricted syntax:
 exactly one top-level line `type: VALUE` and one `use: [name, other-name]`, at
@@ -146,7 +167,7 @@ The example illustrates syntax, not verified SDK/CUDA combinations.
 
 Module dimensions override platform template dimensions. Conflicting dimensions
 in a shared recipe are errors. Native extension outputs share one build
-context; Python/CUDA/OpenACC plugins have separate recipes. Variant keys take
+context; the Python plugin and the CUDA and OpenACC modules have separate recipes. Variant keys take
 part in build hashes; every extension pins the exact main kernel build.
 Platform defaults remain in `conda_build_config.yaml.in` templates.
 

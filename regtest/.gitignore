@@ -36,6 +36,8 @@
 !/funnel
 !/gpu_cuda_hip
 !/gpu_voronoi
+!/gpu_openacc
+!/gpucheck
 !/pycv
 !/opes
 !/tools
