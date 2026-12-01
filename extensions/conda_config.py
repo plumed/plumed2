@@ -92,7 +92,7 @@ def force_use_keys(policy, indent):
 def write_variants(path, policies):
     combined = merge_policies(policies)
     template = path.with_suffix(path.suffix + ".in")
-    text = "# Generated from module.yml/plugin.yml declarations; see conda/module-options.md.\n"
+    text = "# Generated from module.yml declarations; see conda/module-options.md.\n"
     if template.exists():
         keep = True
         for line in template.read_text().splitlines():
@@ -176,8 +176,7 @@ def run_build(catalog, module, command, environment=None):
             for name in default_modules(catalog["modules"])
         ]
     else:
-        item = catalog["plugins"].get(module) or catalog["modules"][module]
-        policies = [item["conda"]]
+        policies = [catalog["modules"][module]["conda"]]
     for policy in policies:
         if not supported(policy):
             raise ValueError(f"{module} is not supported on {target_subdir()}")
@@ -211,24 +210,6 @@ def run_build(catalog, module, command, environment=None):
                         )
                     command.append("--" + switch + "-" + features[feature])
     elif backend in ("make", "gmake"):
-        if module in catalog["plugins"]:
-            for key in ("cppflags", "cxxflags", "ldflags"):
-                values = [
-                    Template(value).substitute(env) for value in policy.get(key, [])
-                ]
-                if not values:
-                    continue
-                variable = key.upper()
-                addition = shlex.join(values)
-                found = False
-                for index, argument in enumerate(command):
-                    if argument.startswith(variable + "="):
-                        command[index] = argument + " " + addition
-                        found = True
-                        break
-                if not found:
-                    with Path("Makefile.conf").open("a") as handle:
-                        handle.write("\n" + variable + "+=" + addition + "\n")
         command += [
             Template(value).substitute(env) for value in policy.get("make_args", [])
         ]
@@ -241,7 +222,7 @@ def check_features(catalog, module, prefix):
     items = (
         catalog["modules"]
         if module == "kernel"
-        else {module: catalog["plugins"].get(module) or catalog["modules"][module]}
+        else {module: catalog["modules"][module]}
     )
     names = default_modules(items) if module == "kernel" else [module]
     for name in names:

@@ -44,7 +44,6 @@ def source_record(root):
                 "--exclude-standard",
                 "--",
                 "src",
-                "plugins",
                 "scripts",
                 "extensions",
                 "conda",

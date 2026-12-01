@@ -16,8 +16,7 @@ along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 
 // macOS only: the private library linking libpython for a module with
-// "toolchain: python" (see python_runtime() in extensions/build.py). It was
-// plugins/pycv/src/PythonRuntime.cpp.
+// "toolchain: python" (see python_runtime() in extensions/build.py).
 
 #include "tools/DLLoader.h"
 #include <Python.h>

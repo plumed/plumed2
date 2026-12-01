@@ -153,9 +153,7 @@ set(COMPLETION_XXD ${PLUMED_GEN}/completion.h ${PLUMED_GEN}/completion-scripts.h
 # command depend on them so that it is rerun when actions are added/removed.
 file(GLOB _generator_inputs CONFIGURE_DEPENDS
     ${PLUMED_SRC}/src/*/*.cpp ${PLUMED_SRC}/src/*/*.h ${PLUMED_SRC}/src/*/*.c
-    ${PLUMED_SRC}/scripts/*.sh ${PLUMED_SRC}/patches/*.sh
-    ${PLUMED_SRC}/plugins/*/*.cpp ${PLUMED_SRC}/plugins/*/*.cu
-    ${PLUMED_SRC}/plugins/*/src/*.cpp ${PLUMED_SRC}/plugins/*/src/*.cu)
+    ${PLUMED_SRC}/scripts/*.sh ${PLUMED_SRC}/patches/*.sh)
 add_custom_command(
     OUTPUT ${PPM_INC} ${CONFIG_OUT} ${COMPLETION_XXD}
     COMMAND ${CMAKE_COMMAND}

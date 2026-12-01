@@ -1,6 +1,6 @@
 # Module declarations and packaging options
 
-Each source module has a `module.yml`; plugins use `plugin.yml`. These files
+Each source module has a `module.yml`. These files
 contain descriptive metadata and an optional `conda:` mapping. Recipes, variant
 YAML files and selected-regression JSON are generated and are not committed.
 After editing a declaration, run:
@@ -107,9 +107,7 @@ keys; duplicate mapping keys are errors. Shell/Make expressions are never evalua
 Infrastructure modules may contain only `name`, `type` and `use`. Adding their
 build declarations does not create user-manual pages; the manual still selects
 module pages from action metadata. Documented modules retain `authors`,
-`description`, `dois`, `tags` and their `module.md`. Plugins retain their existing
-documentation fields and separate build backends; they do not use native module
-selection `type`/`use` fields. License information comes from license files.
+`description`, `dois`, `tags` and their `module.md`. License information comes from license files.
 
 ## Conda requirements
 
@@ -167,7 +165,7 @@ The example illustrates syntax, not verified SDK/CUDA combinations.
 
 Module dimensions override platform template dimensions. Conflicting dimensions
 in a shared recipe are errors. Native extension outputs share one build
-context; the Python plugin and the CUDA and OpenACC modules have separate recipes. Variant keys take
+context; the Python, CUDA and OpenACC modules have separate recipes. Variant keys take
 part in build hashes; every extension pins the exact main kernel build.
 Platform defaults remain in `conda_build_config.yaml.in` templates.
 
@@ -179,7 +177,7 @@ All the following `conda` fields default to empty lists of strings:
 | --- | --- |
 | `configure_flags` | Extra kernel configure arguments. |
 | `cppflags`, `cxxflags`, `ldflags` | Extra compiler/preprocessor/linker arguments. |
-| `make_args` | Kernel or Make-based plugin arguments. |
+| `make_args` | Extra `make` arguments. |
 | `required_features` | Missing feature fails the build. |
 | `optional_features` | Explicit additional optional probes. |
 | `disabled_features` | Deliberately disable and report features absent. |

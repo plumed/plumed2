@@ -117,9 +117,10 @@ exact libraries among registrations; it does not bypass compatibility checks or
 make mutually incompatible variants usable together. Native dependency search
 paths remain the responsibility of the library build and HPC modulefile.
 
-## Existing plugins
+## Plugins built outside the PLUMED sources
 
-Plugins use the same registration format and loading contract. Generate an
+A library built outside the PLUMED sources can use the same registration format
+and loading contract as the modules. Generate an
 identity translation unit and registration file before the plugin's own build:
 
 ```sh
@@ -140,7 +141,7 @@ The inventory and conda recipes, including `conda/plumed/meta.yaml`, are generat
 `python3 extensions/conda_recipe.py` before invoking conda-build directly;
 `conda/run-conda-build.sh` does this automatically. Configure and extension builds
 regenerate the inventory themselves. The generators read `type`, direct native `use` dependencies and `conda` policy
-from `module.yml` (or `plugin.yml`), source `__PLUMED_HAS_*` guards and module license files.
+from `module.yml`, source `__PLUMED_HAS_*` guards and module license files.
 Install the metadata tools with `python -m pip install -r extensions/requirements.txt`. See the complete
 [configuration reference](../conda/module-options.md) for build tools, supported
 platforms, variants, flags, feature policy and tests:
@@ -184,8 +185,7 @@ separately with `--enable-extension-modules=isdb-pytorch`. Autoloading,
 `LOAD MODULE=isdb-pytorch` and per-module feature queries follow the same
 contract as other extensions. It does not depend on the PLUMED `pytorch` module.
 
-The three existing plugins use the common registration mechanism and have
-local conda declarations and generated recipes, described below.
+The Python, CUDA and OpenACC modules have their own generated recipes, described below.
 
 ## Installed numerical checks
 
