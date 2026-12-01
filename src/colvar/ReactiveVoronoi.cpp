@@ -1652,15 +1652,15 @@ The CUDA backend (for NVIDIA GPUs, and for AMD GPUs through HIP) is in the optio
 [gpu_voronoi](module_gpu_voronoi.md) module.
 BACKEND=CUDA explicitly requests CUDA. BACKEND=AUTO selects CUDA if the
 backend is available and supports the calculation, and otherwise uses CPU. The log shows the
-selected backend. CUDA supports a single MPI rank with axis-aligned
-orthorhombic PBC or NOPBC. CUDA NLIST reuses the CPU-built candidate list and
+selected backend. CUDA supports one MPI rank per PLUMED instance with
+axis-aligned orthorhombic PBC or NOPBC. CUDA NLIST reuses the CPU-built candidate list and
 applies the same cutoff at each evaluation. Large VORONOI_DISTANCE pair sums and their direct derivatives use the GPU.
 Small pair sums, other scalar reductions and OPES run on the CPU. The CUDA sums are done in a fixed order,
 so the results are the same at every run, but they can differ from the CPU ones
-in the last digits. With CUDA or AUTO the assignment on the
-GPU is started in advance, so that it can overlap with the work of other actions
-(see PLUMED\_LAUNCH in [the page on actions](actions.md)); its derivatives are
-computed when the action is reached.
+in the last digits. When CUDA is selected, PLUMED can start the assignment as soon
+as its dependencies are ready. Set `PLUMED_LAUNCH=no` to start it when the action
+is reached. Its derivatives are evaluated when the action is reached in either case
+(see [the page on actions](actions.md)).
 
 The page of the module describes compilation and device selection.
 Choose a backend using matched numerical checks and workload timings.
