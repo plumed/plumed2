@@ -1,0 +1,24 @@
+type=driver
+arg="--plumed plumed.dat --ixyz traj.xyz --mc mc"
+# A CENTER or COM of atoms that span more than half of the box after makeWhole (e.g. all the water
+# oxygens) writes a one-time note in the log; a molecule, NOPBC and PHASES do not.
+function plumed_regtest_before(){
+  python3 - <<'EOP'
+import random
+random.seed(7)
+with open("traj.xyz","w") as f:
+    for frame in range(3):
+        f.write("30\n10 10 10\n")
+        # atoms 1-10: a small molecule across the boundary at x=0
+        for i in range(10):
+            f.write("X %.3f %.3f %.3f\n" % ((9.6+0.1*i)%10, 2.0+0.05*i, 3.0+0.02*frame))
+        # atoms 11-30: scattered in the whole box
+        for i in range(20):
+            f.write("X %.3f %.3f %.3f\n" % (random.uniform(0,10), random.uniform(0,10), random.uniform(0,10)))
+EOP
+}
+function plumed_regtest_after(){
+  for l in mol spread spread_nopbc spread_phases spread_com ; do
+    echo "$l $(grep -c "NOTE: the atoms of $l span" out)"
+  done > notes
+}

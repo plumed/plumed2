@@ -1,0 +1,5 @@
+mol 0
+spread 1
+spread_nopbc 0
+spread_phases 0
+spread_com 1

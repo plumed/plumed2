@@ -1,0 +1,9 @@
+mol: CENTER ATOMS=1-10
+spread: CENTER ATOMS=11-30
+spread_nopbc: CENTER ATOMS=11-30 NOPBC
+spread_phases: CENTER ATOMS=11-30 PHASES
+spread_com: COM ATOMS=11-30
+d1: DISTANCE ATOMS=mol,spread
+d2: DISTANCE ATOMS=spread_nopbc,spread_phases
+d3: DISTANCE ATOMS=mol,spread_com
+PRINT ARG=d1,d2,d3 FILE=colvar FMT=%8.4f
