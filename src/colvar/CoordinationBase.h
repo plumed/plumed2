@@ -40,21 +40,21 @@ class CoordinationBase : public Colvar {
   bool invalidateList;
   bool firsttime;
 /// Without a neighbor list: the pairs are the rows times the columns
-/// (all the pairs i<j in GROUPA when GROUPB is empty).
+/// (all the pairs c<r in GROUPA when GROUPB is empty).
 /// The rows are the larger group, split in blocks of rowsPerBlock rows.
   unsigned nrows=0;
   unsigned ncols=0;
 /// Index in the list of atoms of the first row and of the first column
   unsigned rowBase=0;
   unsigned colBase=0;
-/// The atom of the row is the first of the pair (the one in GROUPA)
+/// The atom of the row is the first of the pair (the one in GROUPA; with a single group the column is the first)
   bool rowFirst=true;
 /// The pairs are i<j in a single group
   bool singleGroup=false;
   unsigned rowsPerBlock=1;
 /// A pair can be made of the same atom twice (the groups share some atoms)
   bool samePairsPossible=false;
-/// Contributions of each block to the derivatives of the columns, and the value and the virial of each block
+/// Contributions of each block of this process to the derivatives of the columns, and the value and the virial of each block
   std::vector<Vector> blockColumns;
   std::vector<double> blockValue;
   std::vector<Tensor> blockVirial;
