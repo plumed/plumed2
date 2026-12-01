@@ -24,12 +24,16 @@ Standard builds
 |---|---|---|---|
 | Build system | `./configure` and `make` | `./configure` and `make` | CMake and Visual Studio (experimental) |
 | Libraries | shared kernel, static archive, wrapper library | same | static kernel (to be linked into an MD code), or shared kernel with `-DPLUMED_SHARED_KERNEL=ON` |
-| Modules (see [README.md](README.md#modules-and-plugins)) | any (`--enable-modules`) | any | any (`-DPLUMED_MODULES`, same syntax); default: `always` and `default-on` ones |
+| Modules (see [README.md](README.md#modules-and-plugins)) | any (`--enable-modules`) | any, except the GPU ones | the ones without a `toolchain:` field (`-DPLUMED_MODULES`, same syntax); default: `always` and `default-on` ones |
+| Modules built separately, against an installed PLUMED (extensions: `--with-extension-base`, loaded automatically or with `LOAD MODULE`; building them needs Python 3 with PyYAML) | yes | yes | no |
+| GPU modules `gpu_cuda_hip` and `gpu_voronoi` (CUDA with nvcc, or HIP with hipcc and `--enable-hip`), in the kernel or as extensions | yes | no | no |
+| GPU module `gpu_openacc` (OpenACC, nvc++ of the NVIDIA HPC SDK), as an extension only | yes | no | no |
+| `pycv` (Python collective variables), for one Python version, as an extension or in the kernel | yes | yes | no |
 | MPI | external MPI library, or embedded thread-MPI | same | embedded thread-MPI only |
 | OpenMP | yes | yes (with Apple clang, needs libomp) | no |
 | Expressions compiled with asmjit | yes (x86_64 and 64 bit ARM) | yes | yes |
 | Optional libraries (BLAS/LAPACK, zlib, HDF5, FFTW, chemfiles, LibTorch, metatomic, ...) | yes, if found or requested | same | HDF5 and chemfiles (`-DPLUMED_ENABLE_HDF5=ON`, `-DPLUMED_ENABLE_CHEMFILES=ON`); internal BLAS and LAPACK |
-| Plugins and your own actions (`LOAD`, `plumed --load`, `plumed mklib`), `PLUMED` action with `KERNEL` | yes | yes | no |
+| Plugins, i.e. your own actions (`LOAD`, `plumed --load`, `plumed mklib`), `PLUMED` action with `KERNEL` | yes | yes | no |
 | Shared kernel loaded at run time (`PLUMED_KERNEL`, Python package) | yes | yes | yes, with `-DPLUMED_SHARED_KERNEL=ON` |
 | Patching MD codes (`plumed patch`) | yes | yes | no |
 | Tools written as shell scripts | yes | yes | no |
@@ -38,6 +42,13 @@ Standard builds
 | Stack trace in error messages | yes | yes | yes (function names need the debug information, e.g. `-DPLUMED_MSVC_DEBUG_INFO=ON`) |
 | File names with non-ASCII characters | yes | yes | yes (passed to the kernel as UTF-8; some contributed modules only support the system code page) |
 | Regression tests (`make test`) | all | all | a subset, run with a script (`.ci/windows-regtests`) |
+
+The modules with a `toolchain:` field in their `module.yml` (the GPU modules, compiled by another compiler, and `pycv`,
+compiled for one Python version) are compiled only when they are named: `--enable-modules=all` does not include them. The continuous integration,
+whose machines have no GPU, compiles `gpu_cuda_hip` and `gpu_voronoi` with CUDA 12.9 and 13.5 (in the kernel and as
+extensions) and with ROCm 6.2.4 and 7.2.4 (in the kernel), and runs their tests that do not need a GPU; it compiles
+`gpu_openacc` with the NVIDIA HPC SDK 26.9 for the CPU (`ACCTARGET=host`) and runs its tests there. The results on
+GPUs are checked by hand; the module pages list the versions that were tested.
 
 
 Python wheels
@@ -57,6 +68,7 @@ simulations; for production runs coupled to an MD code, use a standard build
 | Python | CPython 3.11 and later | CPython 3.11 and later | CPython 3.11 and later |
 | Kernel built with | `./configure` and `make`, GCC | `./configure` and `make`, Apple clang | CMake, Visual Studio (static C/C++ runtime) |
 | Modules (see [README.md](README.md#modules-and-plugins)) | `always` and `default-on` ones | same | same |
+| GPU modules, `pycv`, modules built separately (extensions) | no | no | no |
 | Expressions compiled with asmjit | yes | yes | yes |
 | Parallelism | embedded thread-MPI (`--tmpi-threads N`); no MPI library, no OpenMP | same | same |
 | BLAS and LAPACK | internal | internal | internal |
@@ -65,7 +77,7 @@ simulations; for production runs coupled to an MD code, use a standard build
 | Python interface (`Plumed`, `InputBuilder`, I/O helpers) | yes | yes | yes |
 | `plumed` command line tools written in C++ (`driver`, `sum_hills`, ...) | yes | yes | yes |
 | Tools written as shell scripts (`plumed patch`, `config`, `mklib`, `newcv`, ...) | yes | yes | no |
-| Plugins and your own actions (`LOAD`, `plumed mklib`; compiling them needs a C++ compiler) | yes | yes | no |
+| Plugins, i.e. your own actions (`LOAD`, `plumed mklib`; compiling them needs a C++ compiler) | yes | yes | no |
 | Running external programs (e.g. `MOLINFO` selections with `PYTHON_BIN`) | yes | yes | no |
 | Stack trace in error messages | yes | yes | without function names (no debug information) |
 | File names with non-ASCII characters | yes | yes | yes |
@@ -85,14 +97,23 @@ from the same sources, for the `plumed` channel:
 * `plumed`: the kernel, the wrappers, the headers and the `plumed` command;
 * `plumed-mpi` (optional): an MPICH or Open MPI provider for the same kernel,
   and the `plumed-mpi` executable;
-* `py-plumed`: the Python interface, using the kernel of `plumed`.
+* `py-plumed`: the Python interface, using the kernel of `plumed`;
+* `plumed-mklib` (optional): a C++ compiler and the scripts to compile your own actions;
+* `plumed-ext-<module>` (optional): a `default-off` module, built separately for the
+  same kernel and loaded automatically, e.g. `plumed-ext-ves`, `plumed-ext-gpu-cuda-hip`
+  or `plumed-ext-pycv`.
+
+The `plumed` package is the same with or without the optional packages: installing or removing one of them
+does not change the kernel.
 
 | | Linux x86_64, aarch64 | macOS x86_64, arm64 | Windows |
 |---|---|---|---|
-| Packages | `plumed`, `plumed-mpi`, `py-plumed` | same | none (use the Python wheels or a standard build) |
+| Packages | `plumed`, `plumed-mpi`, `py-plumed`, `plumed-mklib`, `plumed-ext-<module>` | same | none (use the Python wheels or a standard build) |
 | Kernel built with | `./configure` and `make`, conda compilers | same | |
 | Libraries | shared kernel, wrapper library (no static archive) | same | |
-| Modules (see [README.md](README.md#modules-and-plugins)) | `always` and `default-on` ones | same | |
+| Modules (see [README.md](README.md#modules-and-plugins)) | `always` and `default-on` ones in `plumed`; most `default-off` ones as `plumed-ext-<module>` | same | |
+| GPU modules | `plumed-ext-gpu-cuda-hip` and `plumed-ext-gpu-voronoi` (NVIDIA GPUs, CUDA 12.9 or 13.0, one at a time); `plumed-ext-gpu-openacc` (x86_64 only; NVIDIA GPUs, or the CPU) | no | |
+| `pycv` | `plumed-ext-pycv`, for Python 3.11 to 3.15 | same | |
 | MPI | embedded thread-MPI; MPICH or Open MPI with `plumed-mpi`, without rebuilding the kernel | same | |
 | OpenMP | yes | yes (llvm-openmp) | |
 | Expressions compiled with asmjit | yes | yes | |
@@ -100,7 +121,7 @@ from the same sources, for the `plumed` channel:
 | Compressed files (zlib), FFTW, HDF5 files | yes | yes | |
 | chemfiles (`plumed driver --itraj`) | yes (no GROMACS TPR files on aarch64, where only chemfiles 0.10.3 is available) | yes | |
 | Python interface | `py-plumed`, CPython 3.11 and later | same | |
-| Plugins and your own actions (`LOAD`, `plumed mklib`; compiling them needs a C++ compiler) | yes | yes | |
+| Plugins, i.e. your own actions (`LOAD`, `plumed mklib`; compiling them needs a C++ compiler, e.g. from `plumed-mklib`) | yes | yes | |
 | Patching MD codes (`plumed patch`) and tools written as shell scripts | yes | yes | |
 | Linking C/C++ programs and MD codes | yes, as with a standard build | same | |
 

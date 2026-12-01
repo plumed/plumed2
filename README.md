@@ -80,12 +80,12 @@ Here's a description of the content of each file and directory in the root PLUME
     configure.ac     : configuration script (autoconf)
     developer-doc    : developer documentation
     docker           : directory where Docker is generated
+    extensions       : tools to build modules separately, against an installed PLUMED
     fortran          : Fortran interfaces
     json             : tools to generate the JSON syntax file
     macports         : directory where Portfiles are generated
     new-manual       : user manual (MkDocs)
     patches          : patch scripts
-    plugins          : optional plugins, compiled with their own rules
     python           : python package (wrappers and pip packaging)
     pythonformatter.sh : formats the python code (as astyle for C++)
     regtest          : regression tests, including reference results
@@ -133,6 +133,10 @@ and enabled if available):
 * [Doxygen](https://www.doxygen.nl) to build the developer manual. Doxygen might need:
   * [Graphviz](https://www.graphviz.org) to show class hierarchy in
     developer manual.
+* For the modules that run on GPUs (Linux only): the CUDA toolkit (nvcc), or ROCm 6.2 or later (hipcc),
+  for `gpu_cuda_hip` and `gpu_voronoi`; the NVIDIA HPC SDK (nvc++) for `gpu_openacc`.
+* Python 3 with [PyYAML](https://pyyaml.org), to build modules separately against an installed PLUMED
+  (extensions, see below). The usual build with `./configure` and `make` does not need Python.
 
 MPI runtimes and optional packages
 ---------------------------------
@@ -169,7 +173,7 @@ Modules are selected when PLUMED is configured, with a `:`-separated list:
 
     ./configure --enable-modules=+ves:+drr    # add modules to the default ones
     ./configure --enable-modules=-isdb        # remove a default-on module
-    ./configure --enable-modules=all          # all the modules
+    ./configure --enable-modules=all          # all the modules without a toolchain: field (see below)
     ./configure --enable-modules=none:+bias   # only the always modules and bias
 
 A module that needs an external library provides its actions only if PLUMED
@@ -180,24 +184,42 @@ enabled. The Python wheels (`pip install plumed`) include only the `always`
 and `default-on` modules, and so does the CMake build for Windows unless
 `-DPLUMED_MODULES` says otherwise (see [PLATFORMS.md](PLATFORMS.md)).
 
-Plugins are compiled separately, against an installed PLUMED, and loaded at
-run time with the `LOAD` action (`LOAD FILE=plugin.so` in the input, or
-`plumed --load plugin.so` for the command line tools). This also works with the
-Python wheels on Linux and macOS, but not on Windows. Plugins can be:
+A `default-off` module can also be built later, as a separate library (an
+*extension*), against an installed PLUMED and from the sources of the same version:
 
-* your own actions: a C++ file with an action can be compiled with
-  `plumed mklib MyCV.cpp`, or loaded directly with `LOAD FILE=MyCV.cpp`, which
-  compiles it when PLUMED starts (a C++ compiler is needed in both cases);
-* the [gpu_cuda_hip](src/gpu_cuda_hip/module.md) module (coordination number on
-  NVIDIA GPUs with CUDA and AMD GPUs with HIP), compiled into PLUMED with
-  `./configure --enable-modules=+gpu_cuda_hip` (nvcc or hipcc is needed);
-* the [pycv](src/pycv/module.md) module (collective variables and functions
-  written in Python), built as an extension for one Python version against an
-  installed PLUMED (see [extensions](extensions/README.md));
-* the [gpu_openacc](src/gpu_openacc/module.md) module (collective variables on
-  GPUs with OpenACC, including SAXS and SANS), built with the NVIDIA HPC SDK as
-  an extension of an installed PLUMED
-  (`./configure --with-extension-base=... --enable-extension-modules=gpu_openacc`).
+    ./configure --with-extension-base=/path/to/plumed --enable-extension-modules=ves:pamm
+    make
+    make install
+
+Installed extensions are loaded automatically; with `PLUMED_AUTOLOAD=0` they are
+loaded with `LOAD MODULE=ves` in the input, or `plumed --load-module=ves` for the
+command line tools. `plumed modules --list` lists the modules available at run
+time. The conda packages provide optional modules in this way, as `plumed-ext-<module>`
+packages. See [extensions/README.md](extensions/README.md).
+
+The `toolchain:` field of `module.yml` marks the modules compiled by another
+compiler, or for one Python version. They are compiled only when they are named (`--enable-modules=all`
+does not include them), and they are not available in the CMake build for
+Windows nor in the Python wheels:
+
+* [gpu_cuda_hip](src/gpu_cuda_hip/module.md) (coordination number on NVIDIA GPUs
+  with CUDA and AMD GPUs with HIP) and [gpu_voronoi](src/gpu_voronoi/module.md)
+  (GPU backend of the reactive Voronoi actions): compiled by nvcc, or by hipcc with
+  `--enable-hip`, on Linux, into the kernel (e.g. `./configure --enable-modules=+gpu_cuda_hip`)
+  or as extensions;
+* [gpu_openacc](src/gpu_openacc/module.md) (collective variables on GPUs with
+  OpenACC, including SAXS and SANS): compiled by nvc++ of the NVIDIA HPC SDK, on
+  Linux, only as an extension of a PLUMED compiled by another C++ compiler
+  (`./configure --with-extension-base=... --enable-extension-modules=gpu_openacc`);
+* [pycv](src/pycv/module.md) (collective variables and functions written in
+  Python): built for one Python version, on Linux and macOS, usually as an extension.
+
+Plugins are your own actions, compiled separately and loaded at run time with the
+`LOAD` action: a C++ file with an action can be compiled with `plumed mklib MyCV.cpp`
+and loaded with `LOAD FILE=MyCV.so` (or `plumed --load MyCV.so` for the command line
+tools), or loaded directly with `LOAD FILE=MyCV.cpp`, which compiles it when PLUMED
+starts (a C++ compiler is needed in both cases). This also works with the Python
+wheels on Linux and macOS, but not on Windows.
 
 Python package and other packages
 ---------------------------------
