@@ -13,12 +13,13 @@ def module_headers(source):
     }
 
 
-def default_selection(headers):
+def default_selection(headers, auto_available=()):
     """Return default seeds and their declared dependencies, independent of policy."""
     seeds = {
         name
         for name, header in headers.items()
         if header["type"] in ("always", "default-on")
+        or (header["type"] == "default-auto" and name in auto_available)
     }
     selected = set(seeds)
     while True:
@@ -35,7 +36,9 @@ def default_selection(headers):
 
 def selected_from_config(root, name, headers):
     settings = dict(
-        line.split("=", 1) for line in (root / "Makefile.conf").read_text().splitlines()
+        line.split("=", 1)
+        for line in (root / "Makefile.conf").read_text().splitlines()
+        if line.startswith(("PLUMED_MODULE_ENABLED=", "PLUMED_MODULE_DISABLED="))
     )
     if headers[name]["type"] == "always":
         return True

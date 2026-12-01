@@ -179,7 +179,7 @@ jobs:
           ./build/plumed.exe info --version
           grep "^module" src/config/config.txt
 
-      - name: Regtests (default-off modules)
+      - name: Regtests (optional modules)
         id: regtest
         timeout-minutes: 60
         shell: bash

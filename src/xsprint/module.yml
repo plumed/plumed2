@@ -1,5 +1,5 @@
 name: xsprint
-type: default-off
+type: default-auto
 use: [core]
 authors: Rangsiman Ketkaew
 description: an implementation of the xSPRINT (eXtended SPRINT) CV

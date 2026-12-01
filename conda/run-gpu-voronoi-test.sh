@@ -20,7 +20,7 @@ for cuda_version in $(python conda/gpu-plan.py --cuda-versions); do
   for record in "$prefix"/conda-meta/plumed-ext-gpu-cuda-hip-*.json; do
     test ! -e "$record"
   done
-  "$prefix/bin/plumed" modules -q --has gpu_voronoi
+  if "$prefix/bin/plumed" modules -q --has gpu_voronoi; then exit 1; fi
   if "$prefix/bin/plumed" modules -q --has gpu_cuda_hip ; then
     echo 'gpu_cuda_hip is installed with gpu_voronoi' >&2
     exit 1

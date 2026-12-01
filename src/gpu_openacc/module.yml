@@ -1,5 +1,5 @@
 name: gpu_openacc
-type: default-off
+type: default-auto
 use: [core, tools, colvar, function, gridtools, isdb, matrixtools, secondarystructure, symfunc]
 # headers only (the matrix and volume actions of the GPU versions are templates): adjmat and volumes are not linked
 include: [adjmat, volumes]
@@ -37,5 +37,6 @@ conda:
   tests:
     commands: [python extensions/tests/gpu_openacc.py --prefix "$PREFIX" --device host]
     source_files: [extensions/tests/gpu_openacc.py, regtest/gpu_openacc/rt-GPU-DISTANCE,
-      regtest/gpu_openacc/rt-GPU-saxs-chi2-deriv, regtest/isdb/rt-saxs-chi2-deriv,
-      regtest/trajectories/isomers.xyz, regtest/scripts]
+      regtest/gpu_openacc/rt-GPU-saxs-chi2-deriv, regtest/gpu_openacc/rt-symfunc-q6,
+      regtest/isdb/rt-saxs-chi2-deriv, regtest/trajectories/isomers.xyz,
+      regtest/trajectories/64.xyz, regtest/scripts]

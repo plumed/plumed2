@@ -9,7 +9,7 @@
 # mpi:    tests with mpiprocs>0, run with the embedded thread-MPI, one at a time
 #         (each one starts several threads, and a plumed.exe left behind by a
 #         timed-out test can then be killed without touching other tests)
-# modules: tests without mpiprocs of the default-off modules (a build with
+# modules: tests without mpiprocs of optional compiled modules (a build with
 #         -DPLUMED_MODULES=all), 4 at a time
 #
 # Only tests that run the plumed executable (driver, plumed, sum_hills,
@@ -29,7 +29,7 @@ mode=${1:-}
 case "$mode" in
   (serial) jobs=4 ; title="Windows regtests (CLI subset)" ;;
   (mpi)    jobs=1 ; title="Windows regtests (thread-MPI)" ;;
-  (modules) jobs=4 ; title="Windows regtests (default-off modules)" ;;
+  (modules) jobs=4 ; title="Windows regtests (optional modules)" ;;
   (*) echo "usage: $0 serial|mpi|modules" >&2 ; exit 2 ;;
 esac
 
@@ -48,13 +48,14 @@ mkdir -p "$out"
 
 cd "$root/regtest"
 if [[ $mode = modules ]]; then
+  enabled=$("$PLUMED_PROGRAM_NAME" --list-modules) || exit 1
   dirs=$(
-    for declaration in "$root"/src/*/module.yml; do
-      if [[ $("$root/src/maketools/module-header" type "$declaration") == default-off ]]; then
-        directory=${declaration%/module.yml}
-        printf '%s\n' "${directory##*/}"
-      fi
-    done
+    while IFS= read -r module; do
+      module=${module%$'\r'}
+      case $("$root/src/maketools/module-header" type "$root/src/$module/module.yml") in
+        (default-auto|default-off) printf '%s\n' "$module" ;;
+      esac
+    done <<< "$enabled"
   )
 else
   dirs="basic gridtools isdb liquid_crystal multicolvar opes refdist secondarystructure"
@@ -82,6 +83,10 @@ for d in $dirs; do
     tests+=("$t")
   done
 done
+if (( ${#tests[@]} == 0 )); then
+  echo "No tests selected for $mode" >&2
+  exit 1
+fi
 echo "running ${#tests[@]} tests, $jobs at a time (timeout ${TEST_TIMEOUT}s each, budget ${TIME_BUDGET}s)"
 
 runone() {

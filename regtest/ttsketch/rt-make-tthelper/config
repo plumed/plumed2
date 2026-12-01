@@ -1,3 +1,7 @@
 plumed_needs="ttsketch:libitensor ttsketch:libhdf5"
 plumed_modules=ttsketch
 type=make
+plumed_link_module=ttsketch
+plumed_link_cppflags="-D__PLUMED_HAS_LIBITENSOR=1 -D__PLUMED_HAS_LIBHDF5=1"
+plumed_link_cxxflags=-fconcepts
+plumed_link_libraries='$(ITENSOR_LIBS) $(HDF5_LIBS)'

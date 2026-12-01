@@ -1,5 +1,5 @@
 name: dimred
-type: default-off
+type: default-auto
 use: [core, tools, gridtools, mapping]
 authors: Gareth Tribello
 description: tools for performing dimensionality reduction 

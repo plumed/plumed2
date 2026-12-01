@@ -667,7 +667,7 @@ def check_cli_json_matches_kernel(bundled, executable):
         [str(executable), "--no-mpi", "gen_json"],
         check=True,
         capture_output=True,
-        text=True,
+        encoding="utf-8",
     )
     assert completed.stdout == in_memory
 
@@ -692,7 +692,7 @@ def check_cli_json_matches_kernel(bundled, executable):
             [str(executable), "--no-mpi", "gen_json", "--actions", str(actions)],
             check=True,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
         )
     assert completed.stdout == in_memory
 

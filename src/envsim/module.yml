@@ -1,5 +1,5 @@
 name: envsim
-type: default-off
+type: default-auto
 use: [core, tools, multicolvar]
 authors: Pablo Piaggi and Gareth Tribello
 description: the environmental similarity symmetry function that can be used for probing crystallinity in atomistic systems

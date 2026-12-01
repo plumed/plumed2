@@ -83,8 +83,10 @@ run("modules", "--list", "--has", "ves", success=False)
 run("modules", "--unknown", success=False)
 run("modules", "--module", success=False)
 run("modules", "--module", "tools", "--module", "tools", success=False)
-run("modules", "--has-feature", "thread_mpi", "--module", "tools", "-q")
-run("modules", "-q", "--module", "tools", "--has-feature", "thread_mpi")
+features = run("modules", "--module", "tools", "--list").split()
+mpi_feature = "real_mpi" if "real_mpi" in features else "thread_mpi"
+run("modules", "--has-feature", mpi_feature, "--module", "tools", "-q")
+run("modules", "-q", "--module", "tools", "--has-feature", mpi_feature)
 run("modules", "--has-feature", "zlib")
 run("modules", "--has-feature", "nonexistent", success=False)
 # Named loading has to reach driver-created PLUMED objects, not just CLI lookup.

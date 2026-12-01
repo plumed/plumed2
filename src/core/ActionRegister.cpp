@@ -58,21 +58,17 @@ std::unique_ptr<Action> ActionRegister::create(const std::vector<void*> & images
   e <<"Action \"" << actionName << "\" is not known.";
   if (getModuleMap().count(actionName)>0) {
     const auto & module=getModuleMap().at(actionName);
+    e << "\nAn Action named \""
+      << actionName
+      << "\" is provided by module \""
+      << module << "\"";
     if(module=="gpu_openacc") {
-      // the GPU versions of the actions (USEGPU): a module that is only built as an extension, with nvc++
-      e << "\nAn Action named \""
-        << actionName
-        << "\" is provided by module \""
-        << module
-        << "\", which is built separately with the NVIDIA HPC SDK, against an installed PLUMED.\nPlease install it (see the documentation of the module) and load it with LOAD MODULE="
-        << module
-        << " before this action.";
+      e << ", which is built separately with the NVIDIA HPC SDK."
+        << "\nPlease install it (see the documentation of the module) and load it with LOAD MODULE="
+        << module << " before this action.";
     } else {
-      e << "\nAn Action named \""
-        <<actionName
-        <<"\" is available in module \""
-        << module
-        << "\".\nPlease consider installing PLUMED with that module enabled.";
+      e << ".\nFor a separately installed module, add LOAD MODULE=" << module
+        << " before this action. Otherwise install PLUMED with " << module << " enabled.";
     }
   } else if(actionName.size()>3 && actionName.compare(actionName.size()-3,3,"ACC")==0) {
     // the shortcuts redirect the input with USEGPU to these GPU versions

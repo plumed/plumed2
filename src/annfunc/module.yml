@@ -1,5 +1,5 @@
 name: annfunc
-type: default-off
+type: default-auto
 use: [core, function]
 authors: Wei Chen and Andrew Ferguson
 description: an implementation of a fully-connected feedforward neural network 

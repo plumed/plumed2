@@ -1,5 +1,5 @@
 name: symfunc
-type: default-off
+type: default-auto
 use: [core, tools, multicolvar, function]
 authors: Gareth Tribello
 description: tools for calculating symmetry functions that measure the degree of order in the coordination sphere around atoms

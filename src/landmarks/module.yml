@@ -1,5 +1,5 @@
 name: landmarks
-type: default-off
+type: default-auto
 use: [core, tools, matrixtools]
 authors: Gareth Tribello
 description: various tools for selecting a subset of points from an input vector/matrix

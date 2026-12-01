@@ -6,9 +6,9 @@ it is not a dependency of `isdb-pytorch`.
 ## Installation
 
 With the matching conda channel, install `plumed-ext-isdb-pytorch`. This supplies
-CPU LibTorch and automatically loads the module. With `PLUMED_AUTOLOAD=0`, use
+CPU LibTorch. Use
 `plumed --load-module=isdb-pytorch ...` or `LOAD MODULE=isdb-pytorch` in the input.
-Query its own build with `plumed modules --module isdb-pytorch --has-feature libtorch`.
+Query its own build with `plumed --load-module=isdb-pytorch modules --module isdb-pytorch --has-feature libtorch`.
 
 For a normal source build, make LibTorch's headers and libraries available as
 explained on the [PyTorch module page](module_pytorch.md), then configure with

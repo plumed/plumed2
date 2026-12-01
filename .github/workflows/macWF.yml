@@ -93,6 +93,8 @@ jobs:
         # GB on Mar 8, 2024
         #brew update > /dev/null
         brew install gawk
+        python3 -m venv --without-pip "$RUNNER_TEMP/plumed-extension-tools"
+        export EXTENSION_PYTHON="$RUNNER_TEMP/plumed-extension-tools/bin/python"
         ./configure --disable-dependency-tracking --prefix="$HOME/opt"
         make -j 4
         make install
@@ -103,7 +105,7 @@ jobs:
     - name: Run tests
       run: |
          # regtests run in their own tmp/ directories, so they can run concurrently
-         make --no-print-directory -j 2 -C regtest
+         PLUMED_AUTOLOAD=1 make --no-print-directory -j 2 -C regtest
          # these can fail for numerical reasons
          make -C regtest checkfail
 
@@ -141,6 +143,8 @@ jobs:
         # Apple clang rejects plain -fopenmp and ships no OpenMP runtime: pass it through the preprocessor and link the keg-only libomp.
         # The flags go in CPPFLAGS/LIBS rather than CXXFLAGS, so that configure keeps its default optimization flags;
         # configure's OpenMP check then passes with no extra option.
+        python3 -m venv --without-pip "$RUNNER_TEMP/plumed-extension-tools"
+        export EXTENSION_PYTHON="$RUNNER_TEMP/plumed-extension-tools/bin/python"
         ./configure --disable-dependency-tracking --prefix="$HOME/opt" \
           --enable-modules=all --enable-boost_serialization \
           CXX=mpic++ CC=mpicc \
@@ -158,5 +162,5 @@ jobs:
         plumed --no-mpi config makefile_conf | grep -q -e '-fopenmp'
     - name: Run tests
       run: |
-         make --no-print-directory -j 2 -C regtest
+         PLUMED_AUTOLOAD=1 make --no-print-directory -j 2 -C regtest
          make -C regtest checkfail

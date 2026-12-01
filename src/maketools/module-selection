@@ -43,6 +43,7 @@ for declaration do
   kind=$("$reader" type "$declaration")
   use=""
   if test "$mode" = table; then use=$("$reader" use "$declaration"); fi
+  if test "$mode" = requirements; then use=$("$reader" requires "$declaration"); fi
   printf '%s %s %s\n' "$name" "$kind" "$use"
 done > "$table"
 awk -v enabled="$enabled" -v disabled="$disabled" -v mode="$mode" '
@@ -64,5 +65,11 @@ awk -v enabled="$enabled" -v disabled="$disabled" -v mode="$mode" '
       printf "%s %s", $1, active
       for (i=3;i<=NF;i++) printf " %s", $i
       print ""
+    } else if (active && mode == "requirements") {
+      if (NF > 2) {
+        printf "%s", $1
+        for (i=3;i<=NF;i++) printf " %s", $i
+        print ""
+      }
     } else if (active) print $1
   }' "$table"

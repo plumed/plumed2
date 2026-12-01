@@ -51,12 +51,12 @@ These keywords are still read, as the keyword that replaces them, with a warning
 
 \section Migration211Plugins Plugins that are now modules
 
-- CUDACOORDINATION and CUDACOORDINATIONFLOAT (the cudaCoord plugin) are in the module gpu_cuda_hip, compiled into PLUMED
-  with `./configure --enable-modules=+gpu_cuda_hip` (or installed with the conda package plumed-ext-gpu-cuda-hip):
-  remove `LOAD FILE=CudaCoordination.so` from the inputs. See the page of the module gpu_cuda_hip.
+- CUDACOORDINATION and CUDACOORDINATIONFLOAT (the cudaCoord plugin) are in the module gpu_cuda_hip. A source build
+  selects it when the toolchain is available, and Conda provides plumed-ext-gpu-cuda-hip. Replace
+  `LOAD FILE=CudaCoordination.so` with `LOAD MODULE=gpu_cuda_hip`. See the page of the module gpu_cuda_hip.
 - pycv (PYCVINTERFACE and PYFUNCTION) is the module pycv, built as an extension for one Python version (or installed with
-  the conda package plumed-ext-pycv) and loaded automatically: remove `LOAD FILE=...` (the path given by `python -m pycv`,
-  which is not available any more) from the inputs. See the page of the module pycv.
+  the Conda package plumed-ext-pycv). Replace `LOAD FILE=...` (the path formerly given by `python -m pycv`)
+  with `LOAD MODULE=pycv`. See the page of the module pycv.
 
 \section Migration211Older Inputs written for PLUMED 2.9 or older
 

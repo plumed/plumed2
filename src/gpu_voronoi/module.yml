@@ -1,5 +1,6 @@
 name: gpu_voronoi
-type: default-off
+type: default-auto
+placement: extension
 use: [core, tools, colvar]
 # headers only (cuda_to_hip.cuh, cudaHelpers.cuh): gpu_cuda_hip is not enabled nor linked
 include: [gpu_cuda_hip]

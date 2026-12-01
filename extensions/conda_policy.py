@@ -24,6 +24,7 @@ LISTS = (
 )
 DEFAULTS = {
     "dummy_package": False,
+    "publish": True,
     "test_force_requirements": False,
     "test_hardware": "none",
 }
@@ -105,7 +106,7 @@ def read_policy(directory, metadata=None):
                     result[target] = values
                 else:
                     raise ValueError(f"{declaration}: invalid test setting {name}")
-        elif key == "dummy_package" and isinstance(value, bool):
+        elif key in ("dummy_package", "publish") and isinstance(value, bool):
             result[key] = value
         elif key in LISTS and not key.startswith("test_"):
             result[key] = string_list(value)
@@ -117,6 +118,7 @@ def read_policy(directory, metadata=None):
         "--libdir",
         "--includedir",
         "--enable-modules",
+        "--with-module-placement",
         "--disable-modules",
         "--with-extension-base",
         "--enable-extension-modules",

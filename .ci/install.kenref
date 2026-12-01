@@ -3,7 +3,7 @@
 set -e
 set -x
 
-# Build and install the KEnRef core library, which the (default-off) kenref module links against.
+# Build and install the KEnRef core library, which the kenref module links against.
 #
 # The version follows KEnRef's `stable` branch, which KEnRef moves only onto releases that passed its
 # full pipeline, never onto its development trunk. The workflow resolves the ref to a commit for the

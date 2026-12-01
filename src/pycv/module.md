@@ -82,35 +82,37 @@ with a Python that has `pybind11` (>=3.0) and its shared library, and `numpy` at
 make
 make install
 ```
-(see `extensions/README.md`). The installed module is loaded automatically
-(add its `lib/plumed/plugins` directory to `PLUMED_PLUGIN_PATH` if it is not
-installed next to PLUMED), or with `LOAD MODULE=pycv` when autoloading is
-disabled (`PLUMED_AUTOLOAD=0`). `plumed modules --has pycv` checks that it is available.
+(see `extensions/README.md`). Use `LOAD MODULE=pycv` before pycv actions. For a separate installation prefix,
+add its `lib/plumed/plugins` directory to `PLUMED_PLUGIN_PATH`. Verify
+availability with `plumed --load-module=pycv modules --has pycv`.
 
-When only one Python version is needed (e.g. on a cluster), pycv can instead be
-compiled into the kernel, requesting it by name:
+An ordinary source build installs pycv separately when Python support is
+enabled and configure finds usable embedding headers and libraries. Select the
+interpreter with:
+
 ```sh
-./configure --enable-modules=+pycv PYTHON_BIN=python3.12
+./configure PYTHON_BIN=python3.12
 ```
-The kernel then links the shared libpython of that Python (`PYTHON_BIN`, by default
-`python3`, which must have `pybind11` >=3.0), and works only with that Python
-version; `--enable-modules=all` does not include pycv. When PLUMED runs within a
-Python program whose executable contains its own interpreter (as the Python of
-Debian, Ubuntu and conda), the kernel must be loaded without `RTLD_DEEPBIND`
-(`export PLUMED_LOAD_NODEEPBIND=yes`, otherwise pycv stops with an error):
-with `RTLD_DEEPBIND` the kernel would use the libpython it links, a second
-interpreter. The extension has no such limitation.
+
+The selected Python must provide pybind11 >= 3.0 and a shared libpython.
+`--disable-python` disables Python support and `--enable-modules=-pycv` omits
+just pycv. A named `+pycv` request reports unavailable embedding support as a
+configuration error.
+
+For a native kernel with one embedded Python version, use
+`--with-module-placement=pycv=kernel`. If that kernel runs inside a Python
+program whose executable contains an interpreter, set
+`PLUMED_LOAD_NODEEPBIND=yes` to use the host interpreter.
 
 > [!NOTE]
->Until PLUMED 2.10 pycv was a plugin, installed with `pip install plugins/pycv`
- and loaded with `LOAD FILE=$(python -m pycv)`: these `LOAD FILE` lines are not
- needed anymore, and can be removed from the inputs.
+> In inputs written for the PLUMED 2.10 plugin, replace
+> `LOAD FILE=$(python -m pycv)` with `LOAD MODULE=pycv`.
 
 ## Regression tests
 
 A suite of regression tests is provided in `regtest/pycv`, run with
 ```sh
-make -C regtest/pycv
+PLUMED_AUTOLOAD=1 make -C regtest/pycv
 ```
 when pycv is available (e.g. after the installation above, with `PLUMED_PLUGIN_PATH`).
 The tests in `regtest/pycv/pythontests` run PLUMED from Python (they need the `plumed`

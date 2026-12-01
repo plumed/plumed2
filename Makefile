@@ -52,7 +52,21 @@ lib:
 # the python interface that is installed is built (against the installed kernel)
 # during make install in src/lib, so the in-place one is not needed here
 install: lib vim json
+	sh src/maketools/remove-native-extensions "$(DESTDIR)$(libdir)" "$(DESTDIR)$(includedir)/$(program_name)" "$(program_name)"
 	$(MAKE) -C src install
+ifneq ($(strip $(PLUMED_NATIVE_EXTENSIONS)),)
+	$(EXTENSION_PYTHON) extensions/build.py install --native-kernel "src/lib/install/lib$(program_name)Kernel.$(SOEXT)" --destdir "$(DESTDIR)" --libdir "$(libdir)" --includedir "$(includedir)"
+endif
+
+ifneq ($(strip $(PLUMED_NATIVE_EXTENSIONS)),)
+.PHONY: native-extensions
+native-extensions: lib
+	$(EXTENSION_PYTHON) extensions/build.py build --native-kernel "src/lib/libplumedKernel.$(SOEXT)"
+
+all install check check_failed json: native-extensions
+check check_failed json: export PLUMED_PLUGIN_PATH := $(abspath _extensions/native/plumed/plugins)$(if $(PLUMED_PLUGIN_PATH),:$(PLUMED_PLUGIN_PATH))
+check check_failed installcheck json: export PLUMED_AUTOLOAD := 1
+endif
 
 uninstall:
 	$(MAKE) -C src uninstall
@@ -108,6 +122,7 @@ endif
 
 clean: $(SUBDIRSCLEAN)
 	rm -f *~ */*~ */*/*~
+	rm -rf _extensions/native _extensions/native-install
 
 $(SUBDIRSCLEAN): %.clean:
 	[ ! -e $* ] || $(MAKE) -C $* clean

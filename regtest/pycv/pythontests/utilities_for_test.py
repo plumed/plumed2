@@ -69,7 +69,7 @@ def preparePlumed(num_atoms: int):
     plmd.cmd("setNatoms", num_atoms)
     plmd.cmd("setLogFile", "test.log")
     plmd.cmd("init")
-    # pycv is loaded automatically; LOAD MODULE also works with PLUMED_AUTOLOAD=0
+    # Activate pycv when it was built as an extension.
     plmd.cmd("readInputLine", "LOAD MODULE=pycv")
     return plmd
 

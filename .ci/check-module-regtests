@@ -1,5 +1,5 @@
 #! /usr/bin/env bash
-# Usage: .ci/check-module-regtests regtest/<module>
+# Usage: .ci/check-module-regtests regtest/<module> [--allow-not-implemented]
 # After "make -C regtest/<module>" in a job where the module is available (e.g. pycv, built as
 # an extension): every test must have run and passed. The configs of such modules set
 # PLUMED_ALLOW_SKIP_ON_CI, so that the other jobs skip them: here a skipped test (NOT_APPLICABLE,
@@ -7,18 +7,26 @@
 # every test "pass".
 set -euo pipefail
 dir=$1
+allow_not_implemented=${2:-}
 fail=
 count=0
+skipped=0
 for test in "$dir"/rt-*/; do
   report=$test/report.txt
   count=$((count+1))
   if ! test -f "$report"; then
     echo "+ ERROR in $test: the test did not run"
     fail=1
+  elif [[ "$allow_not_implemented" == --allow-not-implemented ]] &&
+       grep -Fxq "SKIP_ON_CI found!" "$report" &&
+       grep -Eiq '^plumed_modules="([^"]* )?notimplemented( [^"]*)?"' "$test/config" &&
+       ! grep -Eq 'FAILURE|NOT_APPLICABLE|DEFERRED' "$report"; then
+    echo "+ skipped unimplemented test $test"
+    skipped=$((skipped+1))
   elif grep -q -e FAILURE -e NOT_APPLICABLE -e DEFERRED -e "SKIP_ON_CI found!" "$report"; then
     echo "+ ERROR in $report: failed or skipped"
     cat "$report"
     fail=1
   fi
 done
-test -z "$fail" && echo "+ all the $count tests in $dir ran and passed"
+test -z "$fail" && echo "+ $((count-skipped)) tests passed in $dir ($skipped unimplemented)"

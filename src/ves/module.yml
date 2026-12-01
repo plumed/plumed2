@@ -1,5 +1,5 @@
 name: ves
-type: default-off
+type: default-auto
 use: [bias, cltools, core, tools, lepton]
 authors: Omar Valsson, Michele Invernizzi, Pablo Piaggi and Benjamin Pampel
 description: implementations of methods based on Variationally Enhanced Sampling (VES)

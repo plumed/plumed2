@@ -1,5 +1,5 @@
 name: fisst
-type: default-off
+type: default-auto
 use: [core, tools, bias]
 authors: Glen Hocky
 description: An implementation of infinite switch simulated tempering in force (FISST)

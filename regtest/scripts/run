@@ -327,12 +327,22 @@ case "$type" in
   if test -n "$plumed_src" ; then
     echo "CXX_SRC=$plumed_src" > Makefile
   fi
-  if test "$plumed_link" = runtime ; then
+  if [[ -n "$plumed_link_module" ]] && ! PLUMED_AUTOLOAD=0 $plumed_nompi config -q module "$plumed_link_module"; then
+    library=$(PLUMED_AUTOLOAD=0 $plumed_nompi --load-module="$plumed_link_module" modules --library "$plumed_link_module") || exit 1
+    $plumed_nompi info --configuration >> Makefile
+    printf 'CPPFLAGS += %s\nCXXFLAGS += %s\n' "$plumed_link_cppflags" "$plumed_link_cxxflags" >> Makefile
+    printf 'PLUMED_LOAD= "%s" "%s" "-Wl,-rpath,%s" $(EXTENSION_NATIVE_LDFLAGS) $(DYNAMIC_LIBS) %s\n' \
+      "$library" "$PLUMED_KERNEL" "${library%/*}" "$plumed_link_libraries" >> Makefile
+    cat ../../../scripts/exe.make >> Makefile
+  elif test "$plumed_link" = runtime ; then
     cat <($plumed_nompi info --configuration) "$root/src/lib/Plumed.inc.runtime" ../../../scripts/exe.make >> Makefile
   elif test "$plumed_language" = fortran || test "$plumed_language" = fortran08 || test "$plumed_language" = c || test "$plumed_language" = c++98 || test "$plumed_language" = c++11 || test "$plumed_language" = c++14 || test "$plumed_link" = shared ; then
     cat <($plumed_nompi info --configuration) "$root/src/lib/Plumed.inc.shared" ../../../scripts/exe.make >> Makefile
   else
     cat <($plumed_nompi info --configuration) "$root/src/lib/Plumed.inc.static" ../../../scripts/exe.make >> Makefile
+    # Named extensions link the shared kernel. A statically linked test
+    # executable already contains a separate copy of the kernel.
+    export PLUMED_AUTOLOAD=0
   fi
   if test "$plumed_language" = fortran || test "$plumed_language" = fortran08 ; then
     if make print-fortran | grep "FC=$" 1>/dev/null ; then

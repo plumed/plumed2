@@ -178,6 +178,7 @@ endif
            sed "s|@_libdir_@|$(libdir)|" | \
            sed "s|@_bindir_@|$(bindir)|" | \
            sed "s|@_includedir_@|$(includedir)|" | \
+           sed "s|@_build_id_@|$$(cat ../config/module-build-id)|" | \
            sed "s|@_use_absolute_soname_@|$(use_absolute_soname)|" \
 	   > install/modulefile
 	@cat pkgconfig.in | \
@@ -503,9 +504,17 @@ endif
 	../maketools/confirm_uninstall
 	@echo Removing previously installed files
 	$(MAKE) uninstall-bash-completion
-	rm -fr "$(DESTDIR)$(libdir)/$(program_name)"
+	sh ../maketools/remove-native-extensions "$(DESTDIR)$(libdir)" "$(DESTDIR)$(includedir)/$(program_name)" "$(program_name)"
+# Keep independently installed extensions, including their headers and records.
+	for entry in "$(DESTDIR)$(libdir)/$(program_name)"/*; do \
+	  case "$${entry##*/}" in plugins) ;; *) rm -rf "$$entry" || exit ;; esac; \
+	done
+	rmdir "$(DESTDIR)$(libdir)/$(program_name)/plugins" "$(DESTDIR)$(libdir)/$(program_name)" 2>/dev/null || :
 	rm -fr "$(DESTDIR)$(htmldir)"
-	rm -fr "$(DESTDIR)$(includedir)/$(program_name)"
+	for entry in "$(DESTDIR)$(includedir)/$(program_name)"/*; do \
+	  test -f "$(DESTDIR)$(libdir)/plumed/plugins/$${entry##*/}.plumed" || rm -rf "$$entry" || exit; \
+	done
+	rmdir "$(DESTDIR)$(includedir)/$(program_name)" 2>/dev/null || :
 	rm -f "$(DESTDIR)$(bindir)/$(program_name)"
 	rm -f "$(DESTDIR)$(bindir)/$(program_name)-patch"
 	rm -f "$(DESTDIR)$(bindir)/bin/$(program_name)-config"

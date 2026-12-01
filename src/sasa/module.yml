@@ -1,5 +1,5 @@
 name: sasa
-type: default-off
+type: default-auto
 use: [core, tools, config]
 authors: Andrea Arsiccio
 description: Solvent Accessible Surface Area collective variable (SASA)

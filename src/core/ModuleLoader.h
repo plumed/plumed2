@@ -59,6 +59,8 @@ public:
   static void autoload(DLLoader& loader);
   static void load(const std::string& name, DLLoader& loader);
   static bool available(const std::string& name, const DLLoader& loader);
+  /// Path to a visible extension's shared library, if it has one.
+  static std::string libraryPath(const std::string& name, const DLLoader& loader);
   /// Registered module names, without activating their libraries.
   static std::vector<std::string> installedModules();
   static std::vector<std::string> modules(const DLLoader& loader);

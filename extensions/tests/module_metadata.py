@@ -18,9 +18,9 @@ def check():
         header = read_header(declaration)
         data = read_metadata(declaration)
         assert data["type"] == header["type"] and data["use"] == header["use"]
-        for key in ("toolchain", "placement", "include"):
+        for key in ("toolchain", "placement", "include", "requires"):
             assert header_field(data, key) == header_field(header, key), declaration
-        for key in ("type", "use", "toolchain", "placement", "include"):
+        for key in ("type", "use", "toolchain", "placement", "include", "requires"):
             result = subprocess.check_output(
                 [str(reader), key, str(declaration)], text=True
             ).strip()
@@ -55,10 +55,14 @@ def check():
         "placement: any\n" + good,
         good + "include: [gpu_cuda_hip]\n",
         good + "include: []\n",
+        good.replace("default-off", "default-auto") + "requires: [FFTW, LIBHDF5]\n",
+        good + "requires: []\n",
         "include: [a, b-c, d_2]\n" + good,
     ]
     invalid = [
         good + "type: always\n",
+        good + "requires: [fftw]\n",
+        good + "requires: [FFTW]\nrequires: [LIBHDF5]\n",
         good + "use: []\n",
         good.replace("default-off", "unknown"),
         good.replace("use: [core, tools]", "use:\n  - core"),
@@ -88,7 +92,7 @@ def check():
         for text in cases + invalid:
             declaration.write_text(text)
             valid = text in cases
-            for key in ("type", "toolchain", "placement", "include"):
+            for key in ("type", "toolchain", "placement", "include", "requires"):
                 result = subprocess.run(
                     [str(reader), key, str(declaration)], capture_output=True, text=True
                 )
@@ -109,10 +113,10 @@ def check():
             cmake.write_text(
                 f'include("{source}/cmake-msvc/PlumedModules.cmake")\n'
                 f'plumed_read_module("{declaration}" kind deps toolchain placement'
-                " included)\n"
+                " included requires)\n"
                 'file(WRITE "'
                 + str(directory / "result")
-                + '" "${kind}\n${deps}\n${toolchain}\n${placement}\n${included}\n")\n'
+                + '" "${kind}\n${deps}\n${toolchain}\n${placement}\n${included}\n${requires}\n")\n'
             )
             result = subprocess.run(
                 [os.environ.get("CMAKE", "cmake"), "-P", str(cmake)],
@@ -120,11 +124,14 @@ def check():
             )
             assert (result.returncode == 0) == valid, (text, result.stderr)
             if valid:
-                kind, deps, toolchain, placement, included = (
-                    (directory / "result").read_text().split("\n")[:5]
+                kind, deps, toolchain, placement, included, requires = (
+                    (directory / "result").read_text().split("\n")[:6]
                 )
                 assert (included.split(";") if included else []) == header_field(
                     read_header(declaration), "include"
+                )
+                assert (requires.split(";") if requires else []) == header_field(
+                    read_header(declaration), "requires"
                 )
                 assert kind == read_header(declaration)["type"]
                 assert toolchain == header_field(read_header(declaration), "toolchain")

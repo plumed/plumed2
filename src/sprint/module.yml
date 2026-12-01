@@ -1,5 +1,5 @@
 name: sprint
-type: default-off
+type: default-auto
 use: [core]
 authors: Gareth Tribello
 description: an implementation of the SPRINT CV

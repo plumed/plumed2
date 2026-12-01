@@ -1,5 +1,5 @@
 name: maze
-type: default-off
+type: default-auto
 use: [core, tools, colvar, bias]
 authors: Jakub Rydzewski
 description: enhanced sampling methods for studying ligand unbinding from protein tunnels

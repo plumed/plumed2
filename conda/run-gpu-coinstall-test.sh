@@ -39,8 +39,7 @@ for cuda_version in $(python conda/gpu-plan.py --cuda-versions); do
   conda install -y -p "$prefix" --override-channels -c local -c conda-forge \
     "plumed-ext-gpu-cuda-hip=$VERSION" "cuda-version=$cuda_version" "plumed-ext-gpu-openacc=$VERSION"
   cmp "$prefix/lib/libplumedKernel.so" "$task/kernel-before"
-  "$prefix/bin/plumed" modules -q --has gpu_cuda_hip gpu_openacc
-  "$prefix/bin/plumed" modules --module gpu_cuda_hip --has-feature cuda -q
-  "$prefix/bin/plumed" modules --module gpu_openacc --has-feature openacc -q
+  "$prefix/bin/plumed" --load-module=gpu_cuda_hip modules --module gpu_cuda_hip --has-feature cuda -q
+  "$prefix/bin/plumed" --load-module=gpu_openacc modules --module gpu_openacc --has-feature openacc -q
 done
 echo 'GPU packages co-install and load against one unchanged kernel; GPU numerics untested'

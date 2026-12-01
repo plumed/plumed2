@@ -1,5 +1,5 @@
 name: eds
-type: default-off
+type: default-auto
 use: [core, tools, bias]
 authors: Glen Hocky and Andrew White
 description: Methods for incorporating additional information about CVs into MD simulations by adaptively determined linear bias parameters

@@ -103,7 +103,7 @@ type: default-off
 use: [core, tools, multicolvar]
 \endverbatim
 
-`default-off` ensures that the module is compiled only when explicitly requested.
+`default-off` keeps the module out of a default build. It can be requested by name or through `all`.
 The direct native dependencies belong in `use`, with the exact single-line syntax
 shown above. Most modules need core and tools; other dependencies depend on the
 implementation. See conda/module-options.md for the declaration format and optional
@@ -114,17 +114,17 @@ A module whose code runs on NVIDIA or AMD GPUs with CUDA/HIP (`.cu` files) adds 
 
 \verbatim
 name: gpu_cuda_hip
-type: default-off
+type: default-auto
 use: [core, tools, cltools]
 toolchain: cuda
+placement: extension
 \endverbatim
 
-Its `.cu` files are compiled by nvcc (hipcc with `--enable-hip`) with the flags of the C++
-compiler, translated by src/maketools/cuda-flags; the kernel is still linked by the C++
-compiler, with the GPU runtime and `-z nodelete`. Such modules are enabled only by name
-(`--enable-modules=+gpu_cuda_hip`, not by `all`), and configure looks for nvcc only then.
-`.cuh` headers are installed with the other headers. `placement: extension` declares a
-module that can only be built as an extension, against an installed base. The CUDA/HIP code
+Its `.cu` files are compiled by nvcc or hipcc with the C++ flags translated by
+src/maketools/cuda-flags. Configure checks the compiler and runtime before
+selecting the module. `placement: extension` selects a separate library by
+default, and supported toolchains can override it at configure time. `.cuh`
+headers are installed with the other headers. The CUDA/HIP code
 shared by these modules (portability header, GPU choice, device guard, reductions) is in
 src/gpu_cuda_hip. A module that needs only these headers lists the module in
 `include: [gpu_cuda_hip]` instead of `use`: its headers are then visible, but gpu_cuda_hip is
@@ -135,9 +135,9 @@ way must stay header-only. Tests that need a GPU add `plumed_needs_device=cuda` 
 A module whose C++ code embeds a Python interpreter (with pybind11, as src/pycv) adds
 `toolchain: python`. It is built for the Python chosen at configure, either against an installed
 base (`./configure --with-extension-base=... --enable-extension-modules=pycv PYTHON_BIN=python3.12`)
-or into the kernel when enabled by name (`./configure --enable-modules=+pycv PYTHON_BIN=python3.12`).
-The kernel then links libpython and works with that Python version only. `--enable-modules=all`
-does not select these modules. Add `placement: extension` only to disallow the kernel build.
+or alongside the kernel when Python support is enabled and its embedding probe succeeds.
+For automatic selection, declare `type: default-auto` and `requires: [PYTHON_EMBED]`.
+The pycv library links the selected libpython and requires that Python version.
 
 The Makefile contains the executable build rules, usually just:
 

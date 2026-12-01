@@ -37,7 +37,7 @@ if [[ $(uname) == Darwin ]]; then
 else
   blas_library="$PREFIX/lib/libopenblas.so.0"
 fi
-export LIBS="-lchemfiles -lfftw3 $blas_library -lz -lhdf5 $LIBS"
+export LIBS="-lchemfiles $blas_library -lz -lhdf5 $LIBS"
 
 # python is disabled since it should be provided as a separate package
 # --disable-libsearch forces to link only explicitely requested libraries
@@ -46,7 +46,7 @@ export LIBS="-lchemfiles -lfftw3 $blas_library -lz -lhdf5 $LIBS"
 # --disable-basic-warnings deactive the warning, compiling with the current compiler version (today is 28/10/2025) shows some false positives in ActionPilot
 # --enable-libchemfiles reads more trajectory formats in the driver (--itraj)
 BASH_COMPLETION_DIR="$PREFIX/share/bash-completion/completions" \
-python extensions/conda_config.py --module kernel -- ./configure --prefix=$PREFIX --disable-mpi --disable-python --disable-libsearch --disable-static-patch --disable-static-archive --disable-basic-warnings || { cat config.log; exit 1; }
+python extensions/conda_config.py --module kernel -- ./configure --prefix=$PREFIX --disable-mpi --disable-python --disable-fftw --disable-libsearch --disable-static-patch --disable-static-archive --disable-basic-warnings || { cat config.log; exit 1; }
 
 python extensions/conda_config.py --module kernel -- make -j${CPU_COUNT}
 make install

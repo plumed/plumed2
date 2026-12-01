@@ -276,7 +276,7 @@ std::vector<std::string> CLToolMain::getGlobalOptions() {
 }
 
 std::vector<std::string> CLToolMain::getModuleOptions() {
-  return {"--module","--list","--has","--has-feature","-q","--quiet","-h","--help"};
+  return {"--module","--list","--has","--has-feature","--library","-q","--quiet","-h","--help"};
 }
 
 CLTool::Completion CLToolMain::completeModules(const std::vector<std::string>& arguments) {
@@ -292,7 +292,7 @@ CLTool::Completion CLToolMain::completeModules(const std::vector<std::string>& a
       moduleValue=false;
     } else if(word=="--module") {
       moduleValue=true;
-    } else if(word=="--has") {
+    } else if(word=="--has" || word=="--library") {
       names=true;
       features=false;
     } else if(word=="--has-feature") {
@@ -561,6 +561,15 @@ int CLToolMain::run(int argc, char **argv,FILE*in,FILE*out,Communicator& pc) {
     return 1;
   }
   if(command=="modules") {
+    if(argc==i+3 && std::string(argv[i+1])=="--library") {
+      const auto path=ModuleLoader::libraryPath(argv[i+2],dlloader);
+      if(path.empty()) {
+        std::fprintf(stderr,"ERROR: %s has no visible extension library; use --load-module if installed separately\n",argv[i+2]);
+        return 1;
+      }
+      std::fprintf(out,"%s\n",path.c_str());
+      return 0;
+    }
     bool query=false,featureQuery=false,list=false,quiet=false;
     std::vector<std::string> names;
     std::string module;
@@ -569,7 +578,9 @@ int CLToolMain::run(int argc, char **argv,FILE*in,FILE*out,Communicator& pc) {
       const std::string option=argv[j++];
       if(option=="--help" || option=="-h") {
         std::fprintf(out,"Usage: plumed modules [--module NAME] [--list | --has NAME... | --has-feature NAME...] [-q]\n"
+                     "       plumed modules --library NAME\n"
                      "List visible runtime modules (default), or check that all requested modules/features are available.\n"
+                     "--library prints the shared library path of a visible extension.\n"
                      "Without --module, features include the kernel and visible extensions; --module selects one build.\n"
                      "Presence checks return 0 when all names are available, otherwise 1. -q suppresses output.\n");
         return 0;

@@ -6,37 +6,60 @@ import re
 from pathlib import Path
 
 from conda_policy import read_policy, validate_backend
-from metadata import check_obsolete, header_field, read_metadata
+from metadata import check_obsolete, header_field, read_header, read_metadata
 
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def default_modules(modules):
-    """Default kernel modules, including their hard native USE dependencies."""
-    selected = set()
-
-    def visit(name):
-        # Generated configuration support is a native USE target, not a module.
-        if name == "config":
-            return
-        if name in selected:
-            return
-        if name not in modules:
-            raise ValueError(f"Unknown native module dependency: {name}")
-        selected.add(name)
-        for dependency in modules[name]["source_use"]:
-            visit(dependency)
-
+def kernel_modules(modules):
+    """Apply the shared module placement policy to the package kernel."""
+    external = set()
     for name, module in modules.items():
-        if module["type"] in ("always", "default-on"):
-            visit(name)
-    return sorted(selected)
+        unknown = set(module["source_use"]) - modules.keys() - {"config"}
+        if unknown:
+            raise ValueError(
+                f"{name}: unknown native module dependencies {sorted(unknown)}"
+            )
+        if module.get("placement", "any") == "extension":
+            external.add(name)
+    while True:
+        dependants = {
+            name
+            for name, module in modules.items()
+            if external.intersection(module["source_use"])
+        }
+        if dependants <= external:
+            break
+        external.update(dependants)
+    mandatory = {name for name, module in modules.items() if module["type"] == "always"}
+    if mandatory & external:
+        raise ValueError(
+            f"Mandatory kernel modules require extensions: {sorted(mandatory & external)}"
+        )
+    return sorted(modules.keys() - external)
+
+
+def package_extensions(modules):
+    """Extension outputs allowed by the package layout and release policy."""
+    external = modules.keys() - set(kernel_modules(modules))
+    available = {
+        name for name in external if modules[name]["conda"].get("publish", True)
+    }
+    while True:
+        removed = {
+            name
+            for name in available
+            if (external - available).intersection(modules[name]["source_use"])
+        }
+        if not removed:
+            return sorted(available)
+        available.difference_update(removed)
 
 
 def kernel_requirements(modules):
     """Merge declarations without dropping variant constraints or selectors."""
     result = {"build": [], "host": [], "run": []}
-    for name in default_modules(modules):
+    for name in kernel_modules(modules):
         for kind, requirements in result.items():
             for entry in modules[name]["conda"][kind]:
                 if entry not in requirements:
@@ -147,37 +170,44 @@ def recompiled_sources(declaration, metadata):
     return list(sources)
 
 
-def generate_catalog(write=True):
+def collect_modules(full=False):
     check_obsolete(ROOT / "src")
     modules = {}
     for declaration in sorted((ROOT / "src").glob("*/module.yml")):
         directory = declaration.parent
-        metadata = read_metadata(declaration)
+        metadata = read_metadata(declaration) if full else read_header(declaration)
         modules[directory.name] = {
             "type": metadata["type"],
             "source_use": metadata["use"],
             "toolchain": header_field(metadata, "toolchain"),
             "placement": header_field(metadata, "placement"),
+            "requires": header_field(metadata, "requires"),
             # headers only: not enabled, linked or required (see conda/module-options.md)
             "include": header_field(metadata, "include"),
             "recompile": recompiled_sources(declaration, metadata),
             "feature_guards": feature_guards(directory),
-            "conda": conda_requirements(directory, metadata),
-            "about": module_license(directory),
         }
-        validate_backend(
-            modules[directory.name]["conda"],
-            (
-                modules[directory.name]["toolchain"]
-                if modules[directory.name]["toolchain"] != "cxx"
-                else (
-                    "native"
-                    if modules[directory.name]["type"] == "default-off"
-                    else "kernel"
-                )
-            ),
-            directory,
-        )
+        if full:
+            modules[directory.name]["conda"] = conda_requirements(directory, metadata)
+            modules[directory.name]["about"] = module_license(directory)
+    return modules
+
+
+def build_modules():
+    """Read the fields a native extension build needs using the standard library."""
+    modules = collect_modules()
+    kernel_modules(modules)
+    return modules
+
+
+def generate_catalog(write=True):
+    modules = collect_modules(full=True)
+    builtin = set(kernel_modules(modules))
+    for name, module in modules.items():
+        backend = module["toolchain"]
+        if backend == "cxx":
+            backend = "kernel" if name in builtin else "native"
+        validate_backend(module["conda"], backend, ROOT / "src" / name)
     result = {"schema": 3, "modules": modules}
     if write:
         (ROOT / "extensions/catalog.json").write_text(

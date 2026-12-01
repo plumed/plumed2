@@ -1,6 +1,7 @@
 type=driver
 arg="--plumed plumed.dat --ixyz traj.xyz"
 export PLUMED_STACK_TRACE=no
+export PLUMED_AUTOLOAD=0
 # USEGPU without the gpu_openacc module: the GPU versions of the actions are provided by the module,
 # so each bad_NAME.dat must be rejected with an error message containing the text below
 function plumed_regtest_after(){
