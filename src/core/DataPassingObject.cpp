@@ -24,24 +24,13 @@
 #include "tools/Tools.h"
 
 #include <algorithm>
+#include <functional>
 
 namespace PLMD {
 
 /// Number of threads used to copy n elements between the arrays of the MD code and PLUMED (see OpenMP.h)
 static unsigned getCopyNumThreads( const std::size_t& n ) {
   return OpenMP::getGoodNumThreads<double>( nullptr, n );
-}
-
-/// The indexed copies write element index[k] of the values: with no repeated atoms (the
-/// lists of DomainDecomposition are sorted and unique) the writes are distinct, and the
-/// loops can be split among threads
-[[maybe_unused]] static bool hasNoRepeatedAtoms( const std::vector<AtomNumber>& index ) {
-  for(std::size_t k=1; k<index.size(); ++k) {
-    if( !(index[k-1]<index[k]) ) {
-      return false;
-    }
-  }
-  return true;
 }
 
 template<typename T>
@@ -235,7 +224,9 @@ void DataPassingObjectTyped<T>::share_data( const std::vector<AtomNumber>&index,
   plumed_dbg_assert( value->getRank()==1 );
   plumed_dbg_assert( index.size()==i.size() );
   plumed_dbg_assert( i.size()==0 || *std::max_element(i.begin(),i.end())<nlocal );
-  plumed_dbg_assert( hasNoRepeatedAtoms( index ) );
+  // the indexed copies write element index[k] of the values: with no repeated atoms (the lists of
+  // DomainDecomposition are sorted and unique) the writes are distinct, and the loop can be split among threads
+  plumed_dbg_assert( std::adjacent_find( index.begin(), index.end(), std::greater_equal<AtomNumber>() )==index.end() );
   // the size of the array passed by the MD code is checked against the number of local atoms
   std::vector<std::size_t> maxel(1,nlocal);
   const T* pp=nullptr;
@@ -322,7 +313,8 @@ template <class T>
 void DataPassingObjectTyped<T>::share_data_xyz( const std::vector<AtomNumber>&index, const std::vector<unsigned>& i, const std::size_t& nlocal, Value* x, Value* y, Value* z ) {
   plumed_dbg_assert( index.size()==i.size() );
   plumed_dbg_assert( i.size()==0 || *std::max_element(i.begin(),i.end())<nlocal );
-  plumed_dbg_assert( hasNoRepeatedAtoms( index ) );
+  // sorted and unique atoms, see share_data
+  plumed_dbg_assert( std::adjacent_find( index.begin(), index.end(), std::greater_equal<AtomNumber>() )==index.end() );
   std::vector<std::size_t> maxel(1,nlocal);
   const T* pp=nullptr;
   getPointer( v, maxel, start, stride, pp );
