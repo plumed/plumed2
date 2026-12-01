@@ -4,7 +4,7 @@ atoms to the CENTERS and its analytic derivatives, in double precision, on NVIDI
 CUDA sources are compiled with nvcc for NVIDIA GPUs and with hipcc for AMD GPUs. The actions are in the colvar module,
 and select the backend with their BACKEND keyword:
 
-```plumed
+```text
 LOAD MODULE=gpu_voronoi
 q: VORONOI_COORDINATION CENTERS=1,2 ASSIGNED=3,4 KAPPA=5 REFERENCE=1 POWER=2 BACKEND=CUDA
 PRINT ARG=q FILE=COLVAR
