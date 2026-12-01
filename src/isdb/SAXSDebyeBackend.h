@@ -103,7 +103,8 @@ class SAXSDebyeBackendRegistration {
   }
 public:
   explicit SAXSDebyeBackendRegistration(const std::string& name):
-    id(saxsDebyeBackendRegister().add(name,SAXSDebyeBackendPointers{create})) {}
+    // this object is in the library that registers the backend (see ActionRegistration)
+    id(saxsDebyeBackendRegister().add(name,SAXSDebyeBackendPointers{create},this)) {}
   ~SAXSDebyeBackendRegistration() {
     saxsDebyeBackendRegister().remove(id);
   }
