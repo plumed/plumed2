@@ -109,12 +109,12 @@ jobs:
         make CXX="$CXX"
         make install CXX="$CXX"
         grep -qx "variant python${{ matrix.pyversion }}" "$HOME/pycv/lib/plumed/plugins/pycv.plumed"
-        export PLUMED_MODULE_PATH="$HOME/pycv/lib/plumed/plugins"
+        export PLUMED_MODULEPATH="$HOME/pycv/lib/plumed/plugins"
         if plumed modules -q --has pycv; then exit 1; fi
         plumed --load-module=pycv modules -q --has pycv
-        export PLUMED_AUTOLOAD=1
         make -C regtest/pycv
         .ci/check-module-regtests regtest/pycv
+        export PLUMED_AUTOLOAD=1
         (cd regtest/pycv/pythontests && python -m pytest -v)
         # PLUMED within a Python of another version (the system Python of the runner):
         # pycv must stop with an error

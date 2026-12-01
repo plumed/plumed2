@@ -168,8 +168,11 @@ function(plumed_generate_config src_root out_dir)
     set(MODULES "")
     file(GLOB _types "${src_root}/src/*/module.yml")
     foreach(_type IN LISTS _types)
-      plumed_read_module("${_type}" _kind _use)
-      if(_kind STREQUAL "always" OR _kind STREQUAL "default-on")
+      plumed_read_module("${_type}" _kind _use _toolchain _placement _include _requires)
+      if(_kind STREQUAL "always" OR
+         ((_kind STREQUAL "default-auto" OR _kind STREQUAL "default-on") AND
+          _toolchain STREQUAL "cxx" AND
+          NOT _placement STREQUAL "extension" AND NOT _requires))
         get_filename_component(_directory "${_type}" DIRECTORY)
         get_filename_component(_module "${_directory}" NAME)
         list(APPEND MODULES "${_module}")

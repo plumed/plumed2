@@ -11,7 +11,7 @@ while read -r crc bytes relative; do
     (*'/../'*|*'/./'*|*'//'*) continue ;;
   esac
   case "$relative" in
-    (lib/libplumed-ext-*|lib/plumed/plugins/*.plumed|lib/plumed/plugins/*.json|lib/plumed/plugins/modulefiles/*/plumed-ext-*/*)
+    (lib/lib"$program"-ext-*|lib/"$program"/plugins/*.plumed|lib/"$program"/plugins/*.json)
       file=$libdir/${relative#lib/} ;;
     (include/*) file=$includedir/${relative#include/} ;;
     (*) continue ;;
@@ -19,7 +19,7 @@ while read -r crc bytes relative; do
   if test -f "$file" && test "$(cksum < "$file")" = "$crc $bytes"; then
     rm -f "$file"
     case "$relative" in
-      (include/*|lib/plumed/plugins/modulefiles/*) rmdir "$(dirname "$file")" 2>/dev/null || : ;;
+      (include/*) rmdir "$(dirname "$file")" 2>/dev/null || : ;;
     esac
   fi
 done < "$manifest"

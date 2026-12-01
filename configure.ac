@@ -21,11 +21,18 @@ AC_ARG_WITH([extension-base],
 AC_ARG_ENABLE([extension-modules],
   AS_HELP_STRING([--enable-extension-modules=LIST], [colon-separated extension modules (requires --with-extension-base)]))
 
+plumed_usable_extension_python() {
+  "$[]1" -c 'import sys; sys.exit(sys.version_info.major != 3 or sys.version_info.minor < 8)'
+}
+
 # Extension-only builds reuse the installed base's compiler/ABI configuration.
 # Dispatch before ordinary configure probes or module-selection mutations.
 for plumed_option in "$[]@"; do
   case "$plumed_option" in
     --with-extension-base=*)
+      if ! plumed_usable_extension_python python3; then
+        AC_MSG_ERROR([building separate extensions requires Python 3.8 or newer])
+      fi
       rm -f confdefs.h
       exec python3 "$(dirname "$[]0")/extensions/configure.py" "$[]@"
       ;;
@@ -302,7 +309,16 @@ plumed_module_placement() {
   case "$module_placements" in
     (*" $[]1=kernel "*) echo any ;;
     (*" $[]1=extension "*) echo extension ;;
-    (*) src/maketools/module-header placement "src/$[]1/module.yml" ;;
+    (*)
+      # Static builds can compile any supported toolchain except OpenACC
+      # directly into the kernel when there is no explicit placement override.
+      if test "$shared" != true &&
+         test "$(src/maketools/module-header toolchain "src/$[]1/module.yml")" != openacc; then
+        echo any
+      else
+        src/maketools/module-header placement "src/$[]1/module.yml"
+      fi
+      ;;
   esac
 }
 
@@ -543,6 +559,7 @@ PLUMED_CONFIG_ENABLE([execinfo],[search for execinfo],[yes])
 PLUMED_CONFIG_ENABLE([boost_serialization],[search for boost serialization],[no])
 PLUMED_CONFIG_ENABLE([fftw],[search for fftw],[no])
 PLUMED_CONFIG_ENABLE([python],[search for python],[yes])
+PLUMED_CONFIG_ENABLE([python-wrapper],[build the Python interface when Python support is enabled],[yes])
 PLUMED_CONFIG_ENABLE([libtorch],[search for libtorch],[no]) #added by luigibonati
 PLUMED_CONFIG_ENABLE([libmetatomic],[search for libmetatomic],[no])
 PLUMED_CONFIG_ENABLE([libitensor],[search for libitensor],[no])
@@ -1153,14 +1170,15 @@ AC_SUBST(PYTHON_BIN)
 AC_SUBST(PYTHON_BUILD_FOUND)
 
 # if PYTHON_BIN is defined, it is expected to be the full path to python
-# Otherwise, search from a list of names (only when the python interface is
-# enabled, so that --disable-python does not look for python at all):
-if test "$python" = true && test -z "$PYTHON_BIN" ; then
+# A single interpreter can serve the Python interface and embedded Python.
+if test "$python" = true && test -z "$PYTHON_BIN" &&
+   { test "$python_wrapper" = true || module_needs_feature PYTHON_EMBED; }; then
     AC_CHECK_PROGS([PYTHON_BIN],[python3])
 fi
 # Save the interpreter before the wrapper's separate dependencies are checked.
 python_embed_bin="$PYTHON_BIN"
-if test "$python" = true && test -n "$PYTHON_BIN" ; then
+PYTHON_BUILD_FOUND=
+if test "$python" = true && test "$python_wrapper" = true && test -n "$PYTHON_BIN" ; then
   AC_MSG_NOTICE([Python executable is $PYTHON_BIN])
   AC_MSG_CHECKING([python wrapper: support for required python modules (python3, setuptools, build)])
   testimport="
@@ -1668,7 +1686,7 @@ CUDA_FLAGS=
 KERNEL_LDFLAGS=
 cuda_modules=
 PLUMED_NATIVE_EXTENSIONS=
-AC_ARG_VAR([EXTENSION_PYTHON],[Python 3 for building separate extensions])
+AC_ARG_VAR([EXTENSION_PYTHON],[Python 3.8 or newer for building separate extensions])
 AC_ARG_VAR([NVCXX],[NVIDIA C++ compiler for OpenACC extensions])
 AC_ARG_VAR([ACCTARGET],[OpenACC targets for separate extensions, default gpu])
 AC_ARG_VAR([NVCXXFLAGS],[additional OpenACC compiler and linker flags])
@@ -1697,7 +1715,7 @@ fi
 separate_modules=$(printf '%s\n' "$separate_modules" | awk 'NF { printf " %s", $[]1 }')
 if test -n "$separate_modules"; then
   test -n "$EXTENSION_PYTHON" || EXTENSION_PYTHON=python3
-  "$EXTENSION_PYTHON" -c 'import sys; sys.exit(sys.version_info.major != 3)' >&AS_MESSAGE_LOG_FD 2>&1
+  plumed_usable_extension_python "$EXTENSION_PYTHON" >&AS_MESSAGE_LOG_FD 2>&1
   extension_python_status=$?
 fi
 for modules_name in $toolchain_modules; do
@@ -1705,6 +1723,13 @@ for modules_name in $toolchain_modules; do
   case " $separate_modules " in
     (*" $modules_name "*)
     if test "$shared" != true || test "$__PLUMED_HAS_DLOPEN" != yes; then
+      case " $modules_requested " in
+        (*" $modules_name "*)
+          if test "$(src/maketools/module-header toolchain "$modules_file")" != openacc; then
+            AC_MSG_NOTICE([use --with-module-placement=$modules_name=kernel to build $modules_name without shared extension support])
+          fi
+          ;;
+      esac
       modules_unavailable="$modules_unavailable $modules_name:shared-library-support"
       continue
     fi
@@ -1730,7 +1755,7 @@ _PLUMED_OPENACC_EOF
         ;;
     esac
     if test "$extension_python_status" != 0; then
-      modules_unavailable="$modules_unavailable $modules_name:Python-3"
+      modules_unavailable="$modules_unavailable $modules_name:Python-3.8-or-newer"
       continue
     fi
     PLUMED_NATIVE_EXTENSIONS="$PLUMED_NATIVE_EXTENSIONS $modules_name" ;;

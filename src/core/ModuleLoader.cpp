@@ -35,6 +35,7 @@
 #include <mutex>
 #include <set>
 #include <sstream>
+#include <stdexcept>
 #ifdef __PLUMED_HAS_DLOPEN
 #include <dlfcn.h>
 #endif
@@ -107,9 +108,10 @@ struct State {
       std::vector<fs::path> directories;
       const auto kernel=config::getLibraryPath();
       if(!kernel.empty()) {
-        directories.push_back(fs::canonical(pathFromUTF8(kernel)).parent_path()/"plumed"/"plugins");
+        directories.push_back(fs::canonical(pathFromUTF8(kernel)).parent_path()/
+                              pathFromUTF8(config::getPlumedProgramName())/"plugins");
       }
-      if(const char* paths=std::getenv("PLUMED_MODULE_PATH")) {
+      if(const char* paths=std::getenv("PLUMED_MODULEPATH")) {
         std::istringstream list(paths);
         std::string entry;
 #ifdef _WIN32
@@ -222,7 +224,9 @@ struct State {
     }
     plumed_assert(visiting.insert(name).second)<<"Cyclic module dependency at "<<name;
     auto entry=catalog.find(name);
-    plumed_assert(entry!=catalog.end())<<"Module "<<name<<" not found; install plumed-ext-"<<name;
+    if(entry==catalog.end()) {
+      throw std::runtime_error("Module "+name+" is unavailable in this PLUMED installation");
+    }
     const auto& module=entry->second;
     plumed_assert(module.build==config::getModuleBuildID())
         <<"Module "<<name<<" was built for a different PLUMED base ("<<module.build<<" versus "<<config::getModuleBuildID()<<")";

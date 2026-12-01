@@ -436,7 +436,12 @@ int CLToolMain::run(int argc, char **argv,FILE*in,FILE*out,Communicator& pc) {
     } else if(a=="--standalone-executable") {
       standalone_executable=true;
     } else if(Tools::startWith(a,"--load-module=")) {
-      ModuleLoader::load(a.substr(a.find('=')+1),dlloader);
+      try {
+        ModuleLoader::load(a.substr(a.find('=')+1),dlloader);
+      } catch(const std::exception& e) {
+        std::fprintf(stderr,"ERROR: %s\n",e.what());
+        return 1;
+      }
       prefix="";
     } else if(a=="--load-module") {
       prefix="--load-module=";

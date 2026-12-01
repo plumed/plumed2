@@ -241,7 +241,7 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
             assert result.returncode != 0
             assert "requested fourier needs FFTW" in result.stderr, result.stderr
 
-    # A probe can succeed before static configure rules out shared extensions.
+    # A static build uses the available dependency directly in the kernel.
     # Its automatically added flags must not survive in the kernel.
     fftw = root / "fftw-fixture"
     fftw.mkdir()
@@ -253,20 +253,23 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
         check=True,
     )
     subprocess.run(["ar", "rcs", "libfftw3.a", "fftw.o"], cwd=fftw, check=True)
+    fftw_configure = [
+        "bash",
+        "configure",
+        "--disable-boost_serialization",
+        "--disable-mpi",
+        "--disable-openmp",
+        "--disable-python",
+        "--disable-doc",
+        f"CPPFLAGS=-I{fftw}",
+        f"LDFLAGS=-L{fftw}",
+    ]
+    fftw_env = dict(
+        os.environ, PKG_CONFIG_PATH="", PKG_CONFIG_LIBDIR=str(root / "empty")
+    )
     result = subprocess.run(
-        [
-            "bash",
-            "configure",
-            "--disable-shared",
-            "--disable-boost_serialization",
-            "--disable-mpi",
-            "--disable-openmp",
-            "--disable-python",
-            "--disable-doc",
-            f"CPPFLAGS=-I{fftw}",
-            f"LDFLAGS=-L{fftw}",
-        ],
-        env=dict(os.environ, PKG_CONFIG_PATH="", PKG_CONFIG_LIBDIR=str(root / "empty")),
+        [*fftw_configure, "--disable-shared"],
+        env=fftw_env,
         cwd=root,
         text=True,
         capture_output=True,
@@ -275,13 +278,42 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert "checking for library containing fftw_execute... -lfftw3" in result.stdout
-    assert (
-        "Skipping module fourier: fourier needs shared-library-support" in result.stdout
-    )
-    assert not selected_from_config(root, "fourier", headers)
+    assert selected_from_config(root, "fourier", headers)
     config = (root / "Makefile.conf").read_text()
-    assert "__PLUMED_HAS_FFTW" not in config
-    assert "-lfftw3" not in config
+    assert "__PLUMED_HAS_FFTW" in config
+    assert "-lfftw3" in config
+    assert "PLUMED_NATIVE_EXTENSIONS=\n" in config
+    result = subprocess.run(
+        [*fftw_configure, "--disable-shared", "--enable-modules=+fourier"],
+        env=fftw_env,
+        cwd=root,
+        text=True,
+        capture_output=True,
+        check=False,
+        timeout=120,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert selected_from_config(root, "fourier", headers)
+
+    old_python = root / "python37"
+    old_python.write_text(
+        "#!/usr/bin/env python3\nimport sys\nfrom types import SimpleNamespace\n"
+        "sys.version_info = SimpleNamespace(major=3, minor=7)\n"
+        "exec(sys.argv[2])\n"
+    )
+    old_python.chmod(0o755)
+    result = subprocess.run(
+        [*fftw_configure, f"EXTENSION_PYTHON={old_python}"],
+        env=fftw_env,
+        cwd=root,
+        text=True,
+        capture_output=True,
+        check=False,
+        timeout=120,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "Skipping module fourier: fourier needs Python-3.8-or-newer" in result.stdout
+    assert not selected_from_config(root, "fourier", headers)
 
     # Valid-looking metadata and interface files are insufficient when the
     # installed library cannot resolve the bootstrap symbol.

@@ -35,7 +35,7 @@ compiler = shlex.split(os.environ.get("CXX", "c++"))
 
 with tempfile.TemporaryDirectory(prefix="plumed-module-features-") as scratch:
     root = Path(scratch)
-    env["PLUMED_MODULE_PATH"] = str(root)
+    env["PLUMED_MODULEPATH"] = str(root)
     for name, feature, dependencies in (
         ("feature-a", "TEST_ALPHA", []),
         ("feature_a", "TEST_UNDERSCORE", []),

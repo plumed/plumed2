@@ -36,18 +36,20 @@ make install
 
 This builds VES, PAMM and its hard adjmat dependency; it does not rebuild or
 install a kernel. A hard dependency already installed as an extension of the base,
-for the same build (e.g. by an earlier `make install`), is linked instead of being built again, unless it is selected. Python 3 is needed for this build interface, not at runtime.
+for the same build (e.g. by an earlier `make install`), is linked instead of being built again, unless it is selected. This build interface requires Python 3.8 or later.
 
 A source build can also build a selected C++ module declared with
 `placement: extension` alongside the kernel. OpenACC uses this route when the
 NVIDIA compiler and dynamic loading are available. The extension
-build uses Python 3. Set `EXTENSION_PYTHON` to choose that interpreter. For HPC
+build uses Python 3.8 or later. Set `EXTENSION_PYTHON` to choose that interpreter. For HPC
 packaging, exclude the modules you plan to ship separately with
 `--enable-modules=-NAME`, install the base, and use the installed-base
 build above with separate prefixes. The source build keeps extension files in
 `_extensions/native` until installation. Source the generated `sourceme.sh`
-to expose these registrations through `PLUMED_MODULE_PATH` when running PLUMED
+to expose these registrations through `PLUMED_MODULEPATH` when running PLUMED
 from the build tree. The regression targets set the search path automatically.
+In a static build, modules that support kernel placement go into the kernel
+when their dependencies are usable. OpenACC requires shared extension support.
 The installed base supplies its compiler flags and public headers. An explicitly
 set CXX/CXXFLAGS/CPPFLAGS can adapt paths/toolchain activation for a package build;
 it remains the builder's responsibility to preserve C++ ABI compatibility.
@@ -82,58 +84,21 @@ file in `PREFIX/lib/plumed/plugins`. The file declares `module`, exact `build`,
 `requires` (direct hard module dependencies). Compatibility of the complete
 selected dependency closure is checked before loading it. Its native shared
 library links must independently resolve every dependency.
+With a native `--program-suffix` build, the installed program name replaces
+`plumed` in the extension library name and registration directory.
 
 ## Loading
 
 The directory beside the actual loaded kernel is discovered automatically.
-`PLUMED_MODULE_PATH` adds colon-separated registration directories (semicolons
-on Windows), including
-separate HPC installations. HPC modulefiles must expose the registration
-directories of hard module dependencies too, typically through modulefile
-dependencies; native library search paths alone do not supply registration metadata.
+`PLUMED_MODULEPATH` adds colon-separated registration directories (semicolons
+on Windows), including separate HPC installations. Sites can use their
+environment modulefiles to expose the registration directories of an extension
+and its hard dependencies.
 Empty elements do not search the current directory.
 Discovery is cached for this kernel; install/remove changes take effect in a new
 process. A missing directory is normal. Broken selected registrations or failed
 loads are errors. Recursive extension activation from library initialization
 is rejected with the name of the module being loaded.
-
-### HPC environment modules
-
-Native installation produces Tcl modulefiles for Lmod and Environment Modules
-5.1 or later. Publish `LIBDIR/plumed/modulefile` as `plumed/VERSION` in the
-site's initial module search path. Use `plumed info --long-version` for the
-installed version, for example `plumed/2.11.0`.
-Loading that module exposes the extensions in
-`LIBDIR/plumed/plugins/modulefiles/BUILD_ID` through `MODULEPATH`. Publish
-extension modulefiles only within this build-specific hierarchy. The full
-build ID distinguishes installations of the same version. Only one PLUMED
-kernel can be active at a time.
-
-Native and chosen-base installations produce a modulefile under
-`LIBDIR/plumed/plugins/modulefiles/BUILD_ID/plumed-ext-NAME/VARIANT`. The
-variant is `default` for a module without a variant. For separate prefixes,
-copy or symlink these files into the matching kernel's build-specific
-directory, preserving their relative names. Sites with a central hierarchy can
-set `extension_modulefiles` in the kernel modulefile to their shared root.
-Use separate installation prefixes for separate variants.
-
-Hard extension dependencies are generated from the same list as the native
-links. To include site toolchain or library modules, pass a JSON mapping by
-setting `PLUMED_MODULEFILE_DEPENDENCIES=/path/to/site-modules.json` for
-`make install`:
-
-```json
-{
-  "gpu_cuda_hip": ["cuda/13.0"],
-  "pycv": ["python/3.14"]
-}
-```
-
-`module avail` then shows matching extensions after loading the kernel.
-`module load plumed-ext-gpu_cuda_hip` loads its site and PLUMED dependencies
-and exposes its registration and headers. The modulefile selects its exact
-library if more than one variant is installed. Inside PLUMED, use
-`LOAD MODULE=gpu_cuda_hip` to activate it.
 
 Load a separately installed module explicitly before using its actions:
 
@@ -335,7 +300,7 @@ Up to PLUMED 2.10 these actions were in the `cudaCoord` plugin.
 
 Use
 `LOAD MODULE=gpu_cuda_hip` or `plumed --load-module=gpu_cuda_hip ...`.
-The loader rejects multiple variants exposed through `PLUMED_MODULE_PATH`,
+The loader rejects multiple variants exposed through `PLUMED_MODULEPATH`,
 including variants outside the active conda prefix.
 
 Package tests without a GPU verify native loading, both action registrations,

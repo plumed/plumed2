@@ -371,7 +371,7 @@ jobs:
           plumed --load-module=gpu_openacc modules --module gpu_openacc --has-feature openacc -q
           # autoload, and LOAD MODULE=gpu_openacc with PLUMED_AUTOLOAD=0 (which must load symfunc too)
           python3 extensions/tests/gpu_openacc.py --prefix "$HOME/opt" --device host
-          PLUMED_AUTOLOAD=1 make -C regtest/gpu_openacc
+          make -C regtest/gpu_openacc
           .ci/check-module-regtests regtest/gpu_openacc --allow-not-implemented
     - name: Verify native automatic OpenACC installation
       id: openacc-native
@@ -382,7 +382,7 @@ jobs:
         git worktree add "$RUNNER_TEMP/native-openacc" HEAD
         (
           cd "$RUNNER_TEMP/native-openacc"
-          unset PLUMED_ROOT PLUMED_KERNEL PLUMED_MODULE_PATH
+          unset PLUMED_ROOT PLUMED_KERNEL PLUMED_MODULEPATH
           prefix="$RUNNER_TEMP/auto-openacc"
           ./configure CXX="ccache $CXX" --disable-dependency-tracking --disable-doc --disable-python \
             --enable-modules=-gpu_cuda_hip:-gpu_voronoi \
@@ -402,7 +402,7 @@ jobs:
         unset PLUMED_ROOT PLUMED_KERNEL
         git worktree add "$RUNNER_TEMP/cxx-extension-source" HEAD
         base="$RUNNER_TEMP/cxx-base"
-        export PLUMED_MODULE_PATH="$RUNNER_TEMP/cxx-extensions/lib/plumed/plugins"
+        export PLUMED_MODULEPATH="$RUNNER_TEMP/cxx-extensions/lib/plumed/plugins"
         (
           cd "$RUNNER_TEMP/cxx-extension-source"
           ./configure CXX="ccache /usr/bin/g++" CC=/usr/bin/gcc --disable-mpi \
@@ -450,7 +450,7 @@ jobs:
          # each regtest runs in its own tmp/ directory, so they can run concurrently.
          # Two at a time on the 4 cores of the runner, since many tests use 2 OpenMP threads or 2-4 MPI processes
          # (one at a time in the debug builds, see PLUMED_REGTEST_JOBS above)
-         PLUMED_AUTOLOAD=1 make --no-print-directory -j "$PLUMED_REGTEST_JOBS" -C regtest testclean
+         make --no-print-directory -j "$PLUMED_REGTEST_JOBS" -C regtest testclean
          # these can fail for numerical reasons
          make -C regtest checkfail
     - name: Check pycv in the kernel
@@ -491,7 +491,7 @@ jobs:
         export PLUMED_PYTHON_SELECT="$(python3 -c 'import sys; print(sys.executable)')"
         export OMPI_MCA_rmaps_base_oversubscribe=1
         unset PLUMED_MPI_WRAPPER PLUMED_MPI_WRAPPER_FORCE
-        PLUMED_AUTOLOAD=1 make --no-print-directory -j "$PLUMED_REGTEST_JOBS" -C regtest testclean
+        make --no-print-directory -j "$PLUMED_REGTEST_JOBS" -C regtest testclean
         make -C regtest checkfail
     - name: Build doc
       env:
@@ -562,12 +562,12 @@ jobs:
         )
         grep -qx "variant python$(python -c 'import sys; print("%d.%d" % sys.version_info[:2])')" \
           "$HOME/pycv/lib/plumed/plugins/pycv.plumed"
-        export PLUMED_MODULE_PATH="$HOME/pycv/lib/plumed/plugins"
+        export PLUMED_MODULEPATH="$HOME/pycv/lib/plumed/plugins"
         if plumed modules -q --has pycv; then exit 1; fi
         plumed --load-module=pycv modules --module pycv --has-feature python_embed -q
-        export PLUMED_AUTOLOAD=1
         make -C regtest/pycv
         .ci/check-module-regtests regtest/pycv
+        export PLUMED_AUTOLOAD=1
         # the python package is the one installed with the base (PYTHONPATH from linux-setup)
         (cd regtest/pycv/pythontests && PLUMED_KERNEL="$HOME/opt/lib/libplumedKernel.so" python -m pytest -v)
 
@@ -618,7 +618,7 @@ jobs:
         export PLUMED_PYTHON_SELECT="$(python3 -c 'import sys; print(sys.executable)')"
         export OMPI_MCA_rmaps_base_oversubscribe=1
         unset PLUMED_MPI_WRAPPER PLUMED_MPI_WRAPPER_FORCE
-        PLUMED_AUTOLOAD=1 make --no-print-directory -j "$PLUMED_REGTEST_JOBS" -C regtest testclean
+        make --no-print-directory -j "$PLUMED_REGTEST_JOBS" -C regtest testclean
         make -C regtest checkfail
     - name: Run focused MPI provider and thread-MPI checks
       if: ${{ !cancelled() && steps.injection_host.outcome == 'success' }}
@@ -706,7 +706,7 @@ jobs:
         ccache -s -M "$PLUMED_CCACHE_SIZE"
     - name: Run tests
       run: |
-         PLUMED_AUTOLOAD=1 make --no-print-directory -j 2 -C regtest testclean
+         make --no-print-directory -j 2 -C regtest testclean
          make -C regtest checkfail
 
   # AddressSanitizer and UndefinedBehaviorSanitizer: a memory error or undefined behaviour stops the
@@ -757,5 +757,5 @@ jobs:
         ccache -s -M "$PLUMED_CCACHE_SIZE"
     - name: Run tests
       run: |
-         PLUMED_AUTOLOAD=1 make --no-print-directory -j 2 -C regtest testclean
+         make --no-print-directory -j 2 -C regtest testclean
          make -C regtest checkfail

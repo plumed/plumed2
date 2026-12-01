@@ -1,5 +1,7 @@
 #! /usr/bin/env bash
 
+export PLUMED_AUTOLOAD=${PLUMED_AUTOLOAD-1}
+
 if test -n "$PLUMED_PREPEND_PATH" ; then
   PATH="$PLUMED_PREPEND_PATH:$PATH"
 fi

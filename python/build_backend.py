@@ -224,9 +224,15 @@ def _default_modules(source: Path) -> list[str]:
     header_reader = runpy.run_path(str(source / "src/maketools/module_header.py"))
     header_reader["check_obsolete"](source / "src")
     read_header = header_reader["read_header"]
+    field = header_reader["header_field"]
     for module_type in sorted((source / "src").glob("*/module.yml")):
-        kind = read_header(module_type)["type"]
-        if kind in {"always", "default-on"}:
+        header = read_header(module_type)
+        if header["type"] == "always" or (
+            header["type"] in {"default-on", "default-auto"}
+            and field(header, "toolchain") == "cxx"
+            and field(header, "placement") != "extension"
+            and not field(header, "requires")
+        ):
             modules.append(module_type.parent.name)
     return modules
 
@@ -471,7 +477,7 @@ def _build_runtime() -> None:
     source_root = _source_root()
     modules = _default_modules(source_root)
     if not modules:
-        raise RuntimeError("No always or default-on PLUMED modules were found")
+        raise RuntimeError("No default PLUMED modules were found")
 
     cache_root = os.environ.get("PLUMED_RUNTIME_CACHE")
     cached = None

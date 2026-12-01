@@ -105,7 +105,7 @@ jobs:
     - name: Run tests
       run: |
          # regtests run in their own tmp/ directories, so they can run concurrently
-         PLUMED_AUTOLOAD=1 make --no-print-directory -j 2 -C regtest
+         make --no-print-directory -j 2 -C regtest
          # these can fail for numerical reasons
          make -C regtest checkfail
 
@@ -162,5 +162,5 @@ jobs:
         plumed --no-mpi config makefile_conf | grep -q -e '-fopenmp'
     - name: Run tests
       run: |
-         PLUMED_AUTOLOAD=1 make --no-print-directory -j 2 -C regtest
+         make --no-print-directory -j 2 -C regtest
          make -C regtest checkfail

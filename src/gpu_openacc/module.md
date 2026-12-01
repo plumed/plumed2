@@ -22,7 +22,7 @@ make install
 
 `make install` puts the library in `/path/to/plumed/lib` and its registration in `/path/to/plumed/lib/plumed/plugins`,
 where PLUMED finds it. With `--prefix=/other/path` they go to `/other/path/lib` and `/other/path/lib/plumed/plugins`: add the
-latter to `PLUMED_MODULE_PATH` (e.g. `export PLUMED_MODULE_PATH=/other/path/lib/plumed/plugins`). A required
+latter to `PLUMED_MODULEPATH` (e.g. `export PLUMED_MODULEPATH=/other/path/lib/plumed/plugins`). A required
 module missing from the installed base is built as an extension too. The default kernel includes `symfunc`.
 The GPU versions of the actions of `adjmat` and `volumes` are
 used only when these modules are installed. Options, as environment variables of `./configure`:

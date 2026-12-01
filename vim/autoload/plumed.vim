@@ -54,7 +54,7 @@ function! s:Describe(root) abort
   let executable = exepath(empty(executable) ? 'plumed' : executable)
   let executable = empty(executable) ? '' : resolve(fnamemodify(executable, ':p'))
   let metadata = ['plumed-vim-cache-1', a:root, s:Stamp(executable),
-        \ $PLUMED_ROOT, $PLUMED_KERNEL, $PLUMED_MODULE_PATH, $PLUMED_AUTOLOAD,
+        \ $PLUMED_ROOT, $PLUMED_KERNEL, $PLUMED_MODULEPATH, $PLUMED_AUTOLOAD,
         \ $PLUMED_MODULE_OVERRIDE, $LD_LIBRARY_PATH, $DYLD_LIBRARY_PATH,
         \ $DYLD_FALLBACK_LIBRARY_PATH, get(g:, 'plumed_modules', [])]
   for template in ['plumed.vim.in', 'plumedf.vim']
@@ -74,7 +74,7 @@ function! s:Describe(root) abort
     endif
   endfor
   let directories = [a:root . '/../plugins']
-        \ + split($PLUMED_MODULE_PATH, has('win32') ? ';' : ':')
+        \ + split($PLUMED_MODULEPATH, has('win32') ? ';' : ':')
   let modules = copy(get(g:, 'plumed_modules', []))
   for kernel in uniq(sort(kernels))
     call add(metadata, s:Stamp(kernel))

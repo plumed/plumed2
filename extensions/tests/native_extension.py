@@ -12,7 +12,7 @@ source = Path(__file__).resolve().parents[2]
 environment = dict(os.environ)
 environment.pop("PLUMED_AUTOLOAD", None)
 environment.pop("PLUMED_ROOT", None)
-environment.pop("PLUMED_MODULE_PATH", None)
+environment.pop("PLUMED_MODULEPATH", None)
 environment.pop("PLUMED_KERNEL", None)
 environment.pop("PYTHONPATH", None)
 
@@ -68,7 +68,7 @@ with tempfile.TemporaryDirectory(prefix="plumed-native-ext-") as directory:
     run(
         "sh",
         "-ec",
-        '. "$1"; test "$PLUMED_MODULE_PATH" = "$2"; shift 2; exec plumed "$@"',
+        '. "$1"; test "$PLUMED_MODULEPATH" = "$2"; shift 2; exec plumed "$@"',
         "sh",
         tree / "sourceme.sh",
         os.pathsep.join(map(str, (registers, extra_registrations))),
@@ -78,39 +78,45 @@ with tempfile.TemporaryDirectory(prefix="plumed-native-ext-") as directory:
         "--has",
         "refdist",
         cwd=scratch,
-        env=dict(environment, PLUMED_MODULE_PATH=str(extra_registrations)),
+        env=dict(environment, PLUMED_MODULEPATH=str(extra_registrations)),
     )
     assert not prefix.exists()
 
-    site_modules = scratch / "site-modules.json"
-    site_modules.write_text('{"refdist": ["site/1.0"]}\n')
+    compiled_objects = {
+        obj: obj.stat().st_mtime_ns
+        for obj in (tree / "_extensions/native/refdist").glob("*.o")
+    }
+    assert compiled_objects
+
     run(
         *build,
         "install",
         f"DESTDIR={stage}",
         cwd=tree,
-        env=dict(environment, PLUMED_MODULEFILE_DEPENDENCIES=str(site_modules)),
     )
     staged_prefix = stage / prefix.relative_to("/")
     staged_prefix.rename(prefix)
+    assert all(
+        obj.stat().st_mtime_ns == modified for obj, modified in compiled_objects.items()
+    )
+    assert not list((tree / "_extensions/native-install/refdist").glob("*.o"))
     program = prefix / "bin/plumed"
     manifest = libdir / ".plumed-native-extensions"
     assert manifest.stat().st_mode & 0o077 == 0
     registration = libdir / "plumed/plugins/refdist.plumed"
     assert registration.is_file()
     assert "requires \n" in registration.read_text()
-    build_id = next(
-        line.split()[1]
-        for line in registration.read_text().splitlines()
-        if line.startswith("build ")
+    missing = run(
+        program,
+        "--load-module=missing-module",
+        "modules",
+        expected=1,
+        capture_output=True,
+        text=True,
     )
-    modulefile = (
-        registration.parent / "modulefiles" / build_id / "plumed-ext-refdist/default"
-    )
-    assert f'set build_id "{build_id}"' in (libdir / "plumed/modulefile").read_text()
-    assert 'depends-on "site/1.0"' in modulefile.read_text()
-    assert f'prepend-path PLUMED_MODULE_PATH "{registration.parent}"' in (
-        modulefile.read_text()
+    assert (
+        "Module missing-module is unavailable in this PLUMED installation"
+        in missing.stderr
     )
     run(program, "modules", "-q", "--has", "refdist", expected=1)
     run(program, "--load-module=refdist", "modules", "-q", "--has", "refdist")
@@ -137,10 +143,24 @@ with tempfile.TemporaryDirectory(prefix="plumed-native-ext-") as directory:
         )
         == own_library.resolve()
     )
+    run(
+        *configure,
+        "--enable-modules=none:+setup:+cltools:+refdist",
+        "--program-suffix=-alternate",
+        cwd=tree,
+    )
+    run(*build, "install", cwd=tree)
+    alternate = prefix / "bin/plumed-alternate"
+    alternate_library = libdir / own_library.name.replace(
+        "libplumed-", "libplumed-alternate-", 1
+    )
+    assert (libdir / "plumed-alternate/plugins/refdist.plumed").is_file()
+    assert alternate_library.is_file()
+    run(alternate, "--load-module=refdist", "modules", "-q", "--has", "refdist")
+    run(program, "--load-module=refdist", "modules", "-q", "--has", "refdist")
     independently_installed = [
         libdir / own_library.name.replace("refdist", "other"),
         registration.with_name("other.plumed"),
-        modulefile.parent.with_name("plumed-ext-other") / "default",
         prefix / "include/plumed/other/header.h",
     ]
     for artifact in independently_installed:
@@ -159,12 +179,12 @@ with tempfile.TemporaryDirectory(prefix="plumed-native-ext-") as directory:
         own_library,
         registration,
         registration.with_suffix(".json"),
-        modulefile,
     ):
         assert not artifact.exists(), artifact
     run("make", "uninstall", cwd=tree, input="yes\n", text=True)
     for artifact in independently_installed:
         assert artifact.is_file(), artifact
+    run(alternate, "--load-module=refdist", "modules", "-q", "--has", "refdist")
 
 print(
     "Native extension build, staged installation, explicit load, and ownership cleanup passed"

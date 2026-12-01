@@ -16,7 +16,6 @@ from pathlib import Path
 import python_embed
 from conda_config import build_environment, supported
 from features import FeatureProbes, dependency_identity, feature_identity
-from hpc_modulefile import modulefile, modulefile_name, site_dependencies
 from inventory import build_modules, generate_catalog
 from symbols import module_symbol
 
@@ -35,6 +34,10 @@ parser.add_argument("--includedir", type=Path)
 args = parser.parse_args()
 native = args.native_kernel is not None
 soext = config["SOEXT"]
+program_name = config["program_name"]
+registrations_dir = (
+    Path(program_name if args.action == "install" else "plumed") / "plugins"
+)
 environment = dict(os.environ, PLUMED_AUTOLOAD="0")
 if native:
     base_kernel = args.native_kernel.resolve(strict=True)
@@ -48,18 +51,14 @@ if native:
             [str(root / "src/maketools/find_modules.sh")], text=True
         ).split()
     )
-    work = (
-        root
-        / "_extensions"
-        / ("native-install" if args.action == "install" else "native")
-    )
+    object_work = root / "_extensions" / "native"
+    work = object_work
     if args.action == "install":
+        work = object_work.with_name("native-install")
         if not (args.libdir and args.includedir):
             parser.error("native install needs --libdir and --includedir")
         install_libdir = Path(args.destdir + str(args.libdir))
-        install_headers = (
-            Path(args.destdir + str(args.includedir)) / config["program_name"]
-        )
+        install_headers = Path(args.destdir + str(args.includedir)) / program_name
     else:
         install_libdir = work
 else:
@@ -73,6 +72,7 @@ else:
     selected = config["EXTENSION_MODULES"].split()
     build_id = config["EXTENSION_BUILD_ID"]
     work = root / "_extensions"
+    object_work = work
     program = str(base / "bin/plumed")
     builtin = set(
         subprocess.check_output(
@@ -86,15 +86,8 @@ else:
         raise SystemExit("The installed base changed: configure the extensions again")
 conda_build = not native and os.environ.get("PLUMED_CONDA_BUILD") == "1"
 modules = generate_catalog()["modules"] if conda_build else build_modules()
-install_modulefiles = args.action == "install" and not conda_build
-if install_modulefiles:
-    try:
-        hpc_dependencies = site_dependencies(
-            os.environ.get("PLUMED_MODULEFILE_DEPENDENCIES")
-        )
-    except (OSError, ValueError) as error:
-        parser.error(f"PLUMED_MODULEFILE_DEPENDENCIES: {error}")
 work.mkdir(parents=True, exist_ok=True)
+object_work.mkdir(parents=True, exist_ok=True)
 # Modules with "toolchain: cuda": see extensions/configure.py and src/maketools/cuda-flags
 cuda_backend = config.get("EXTENSION_CUDA_BACKEND", "nvcc")
 cuda_compiler = shlex.split(config.get("EXTENSION_CUDA_COMPILER", "")) or [cuda_backend]
@@ -106,17 +99,19 @@ nvcxxflags = shlex.split(config.get("EXTENSION_NVCXXFLAGS", ""))
 
 # Installed kernel headers are immutable, but an installed older extension must
 # not hide the source headers of another extension being rebuilt in this tree.
-module_headers = work / ("headers-" + build_id)
-module_headers.mkdir(exist_ok=True)
-for module in modules:
-    if module in builtin:
-        continue
-    link = module_headers / module
-    target = root / "src" / module
-    if link.is_symlink() and link.resolve() != target.resolve():
-        link.unlink()
-    if not link.exists():
-        link.symlink_to(target, target_is_directory=True)
+module_headers = base_headers
+if not native:
+    module_headers = object_work / ("headers-" + build_id)
+    module_headers.mkdir(exist_ok=True)
+    for module in modules:
+        if module in builtin:
+            continue
+        link = module_headers / module
+        target = root / "src" / module
+        if link.is_symlink() and link.resolve() != target.resolve():
+            link.unlink()
+        if not link.exists():
+            link.symlink_to(target, target_is_directory=True)
 
 
 # Preserve literal quotes in -D flags: make passes these through a shell once.
@@ -195,17 +190,22 @@ def dependencies(name):
 # Dependencies already installed as extensions of the base, for its build (e.g. the
 # a separately installed symfunc): linked, not built again unless selected.
 installed = {}
-variants = {}
 registrations = (
-    [] if native else sorted((base_libdir / "plumed/plugins").glob("*.plumed"))
+    [] if native else sorted((base_libdir / program_name / "plugins").glob("*.plumed"))
 )
+
+
+def extension_library(name):
+    return f"lib{program_name}-ext-{name}.{soext}"
+
+
 for registration in registrations:
     fields = dict(
         line.split(" ", 1)
         for line in registration.read_text().splitlines()
         if " " in line
     )
-    library = base_libdir / f"libplumed-ext-{registration.stem}.{soext}"
+    library = base_libdir / extension_library(registration.stem)
     if (
         registration.stem in modules
         and registration.stem not in selected
@@ -213,7 +213,6 @@ for registration in registrations:
         and library.exists()
     ):
         installed[registration.stem] = library
-        variants[registration.stem] = fields.get("variant", "")
 
 order = []
 visiting = set()
@@ -248,7 +247,7 @@ for module in selected:
     visit(module)
 
 if native and args.action == "build":
-    for registration in (work / "plumed/plugins").glob("*.plumed"):
+    for registration in (work / registrations_dir).glob("*.plumed"):
         if registration.stem not in order:
             registration.unlink()
 
@@ -260,12 +259,10 @@ def run(command, env=None):
 
 header_hash = hashlib.sha256()
 for header in sorted((root / "src").rglob("*")):
-    if not header.is_file() or header.suffix not in (
-        ".h",
-        ".hpp",
-        ".inl",
-        ".tpp",
-        ".cuh",
+    if (
+        header.suffix not in (".h", ".hpp", ".inl", ".tpp", ".cuh")
+        or not header.is_file()
+        or (header.parent / ".tmpdir").is_file()
     ):
         continue
     header_hash.update(str(header.relative_to(root / "src")).encode())
@@ -687,7 +684,7 @@ def python_runtime(name, module_cppflags, module_cxxflags, search):
     it is not, this library (a dependency of the module) loads libpython and makes
     its symbols global (extensions/python_runtime.cpp)."""
     settings = python_settings()
-    directory = work / name
+    directory = object_work / name
     obj = directory / "python_runtime.o"
     compile_source(
         (
@@ -708,7 +705,7 @@ def python_runtime(name, module_cppflags, module_cxxflags, search):
             None,
         )
     )
-    library = work / f"libplumed-ext-{name}-python.{soext}"
+    library = work / extension_library(name + "-python")
     run(
         [
             *linker,
@@ -743,7 +740,7 @@ def python_runtime(name, module_cppflags, module_cxxflags, search):
 
 installed_files = []
 for name in order:
-    directory = work / name
+    directory = object_work / name
     directory.mkdir(exist_ok=True)
     sources = sorted((root / "src" / name).glob("*.cpp"))
     toolchain = modules[name]["toolchain"]
@@ -857,10 +854,9 @@ for name in order:
         )
     with ThreadPoolExecutor(max_workers=int(os.environ.get("CPU_COUNT", "8"))) as pool:
         list(pool.map(compile_source, tasks))
-    library = work / f"libplumed-ext-{name}.{soext}"
+    library = work / extension_library(name)
     dependencies_libs = [
-        installed.get(dep, work / f"libplumed-ext-{dep}.{soext}")
-        for dep in dependencies(name)
+        installed.get(dep, work / extension_library(dep)) for dep in dependencies(name)
     ]
     if soext == "dylib":
         search = [
@@ -989,8 +985,8 @@ for name in order:
         "python": python_settings,
         "openacc": openacc_settings,
     }.get(toolchain)
-    variants[name] = variant()["variant"] if variant else ""
-    variant_record = f"variant {variants[name]}\n" if variants[name] else ""
+    variant_name = variant()["variant"] if variant else ""
+    variant_record = f"variant {variant_name}\n" if variant_name else ""
     registration.write_text(
         f"module {name}\nbuild {build_id}\n{variant_record}library ../../{library.name}\n"
         + "requires "
@@ -1049,7 +1045,7 @@ for name in order:
                 ("include", destination.relative_to(include_root), destination)
             )
     if native or args.action == "install":
-        records = install_libdir / "plumed/plugins"
+        records = install_libdir / registrations_dir
         records.mkdir(parents=True, exist_ok=True)
         shutil.copy2(metadata, records / metadata.name)
         if args.action == "install":
@@ -1066,33 +1062,9 @@ for name in order:
                 installed_files.append(
                     ("lib", destination.relative_to(install_libdir), destination)
                 )
-        if install_modulefiles:
-            relative = (
-                Path("plumed/plugins/modulefiles")
-                / build_id
-                / modulefile_name(name, variants[name])
-            )
-            destination = install_libdir / relative
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            destination.write_text(
-                modulefile(
-                    name,
-                    build_id,
-                    (args.libdir if native else install_libdir) / library.name,
-                    args.includedir if native else install_headers.parent,
-                    [
-                        *hpc_dependencies.get(name, []),
-                        *(
-                            modulefile_name(dep, variants[dep])
-                            for dep in dependencies(name)
-                        ),
-                    ],
-                )
-            )
-            installed_files.append(("lib", relative, destination))
 
 if native and args.action == "install":
-    manifest = install_libdir / f".{config['program_name']}-native-extensions"
+    manifest = install_libdir / f".{program_name}-native-extensions"
     with tempfile.NamedTemporaryFile(
         mode="w", dir=manifest.parent, delete=False
     ) as report:
