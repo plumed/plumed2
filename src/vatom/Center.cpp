@@ -22,7 +22,6 @@
 #include "ActionWithVirtualAtom.h"
 #include "core/ActionRegister.h"
 #include "core/PlumedMain.h"
-#include <algorithm>
 #include <cmath>
 #include <limits>
 
@@ -211,8 +210,6 @@ class Center:
   bool weight_mass;
   bool nopbc;
   bool first;
-/// A one-time note in the log if, after makeWhole, the atoms span more than half of the box
-  void noteIfSpanningTheBox();
   bool phases;
 // true if the masses and charges of all the atoms are declared constant (e.g. they come from the MD engine)
   bool constantMassCharge;
@@ -390,41 +387,12 @@ void Center::updateMassAndCharge() {
   }
 }
 
-void Center::noteIfSpanningTheBox() {
-  // After makeWhole a molecule smaller than half of the box spans less than half of it along each
-  // lattice vector. A group that is not a molecule (e.g. all the water oxygens) spans more: its
-  // center depends on the order of the atoms, and making it whole costs the most
-  if( !getPbc().isSet() || getNumberOfAtoms()<2 ) {
-    return;
-  }
-  Vector smin=getPbc().realToScaled(getPosition(0));
-  Vector smax=smin;
-  for(unsigned i=1; i<getNumberOfAtoms(); ++i) {
-    const Vector s=getPbc().realToScaled(getPosition(i));
-    for(unsigned k=0; k<3; ++k) {
-      smin[k]=std::min(smin[k],s[k]);
-      smax[k]=std::max(smax[k],s[k]);
-    }
-  }
-  for(unsigned k=0; k<3; ++k) {
-    if( smax[k]-smin[k]>0.5 ) {
-      log.printf("  NOTE: the atoms of %s span more than half of the box after being made whole, so they are probably not one molecule.\n"
-                 "        Their center then depends on the order of the atoms, and making them whole is costly: consider NOPBC or PHASES.\n",
-                 getLabel().c_str());
-      return;
-    }
-  }
-}
-
 void Center::calculate() {
   Vector pos;
   const bool dophases=(getPbc().isSet() ? phases : false);
 
   if(!nopbc && !dophases) {
     makeWhole();
-    if( first ) {
-      noteIfSpanningTheBox();
-    }
   }
 
   if( first ) {

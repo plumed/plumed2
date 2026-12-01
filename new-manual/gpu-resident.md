@@ -46,7 +46,6 @@ ran at 317 ns/day.
 By default [CENTER](CENTER.md) and [COM](COM.md) make their atoms whole before computing the center: each atom is put
 at the periodic image nearest to the atom before it. This is right for a molecule. For a group that is not a molecule,
 e.g. all the water oxygens, the result depends on the order of the atoms, and it is the most expensive case.
-PLUMED writes a note in the log when, after this step, a group spans more than half of the box.
 
 For such groups use `NOPBC` (when the center of the coordinates as passed by the MD code is what you want) or `PHASES`.
 On the funnel input with a CENTER of the 2206 water oxygens, NOPBC gave 1251 instead of 1004 ns/day.
