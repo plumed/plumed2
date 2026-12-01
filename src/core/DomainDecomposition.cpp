@@ -583,6 +583,10 @@ void DomainDecomposition::share() {
       // Copying only the atoms that are needed is worthwhile when they are a small fraction of
       // all the atoms, as copying all the atoms reads contiguous memory and needs no indexes.
       // The choice is based on the union of the atoms needed by all the active actions.
+      // Measured with plumed benchmark (6829 to 10^6 atoms, 1 and 2 threads, positions with and
+      // without forces): below half of the atoms the indexed copies are faster everywhere (about
+      // 10 times at 5%); above it the two are within about 20%, and which one is faster depends
+      // on how the atoms are spread in the arrays and on the number of threads.
       unique_serial = unique.size()*2<getNumberOfAtoms();
     }
   }

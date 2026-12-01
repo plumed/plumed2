@@ -32,6 +32,18 @@ static unsigned getCopyNumThreads( const std::size_t& n ) {
   return OpenMP::getGoodNumThreads<double>( nullptr, n );
 }
 
+/// The indexed copies write element index[k] of the values: with no repeated atoms (the
+/// lists of DomainDecomposition are sorted and unique) the writes are distinct, and the
+/// loops can be split among threads
+[[maybe_unused]] static bool hasNoRepeatedAtoms( const std::vector<AtomNumber>& index ) {
+  for(std::size_t k=1; k<index.size(); ++k) {
+    if( !(index[k-1]<index[k]) ) {
+      return false;
+    }
+  }
+  return true;
+}
+
 template<typename T>
 static void getPointer(const TypesafePtr & p, const std::vector<std::size_t>& shape, const unsigned& start, const unsigned& stride, T*&pp ) {
   if( shape.size()==1 && stride==1 ) {
@@ -223,16 +235,15 @@ void DataPassingObjectTyped<T>::share_data( const std::vector<AtomNumber>&index,
   plumed_dbg_assert( value->getRank()==1 );
   plumed_dbg_assert( index.size()==i.size() );
   plumed_dbg_assert( i.size()==0 || *std::max_element(i.begin(),i.end())<nlocal );
+  plumed_dbg_assert( hasNoRepeatedAtoms( index ) );
   // the size of the array passed by the MD code is checked against the number of local atoms
   std::vector<std::size_t> maxel(1,nlocal);
   const T* pp=nullptr;
   getPointer( v, maxel, start, stride, pp );
-  // cannot be parallelized with omp because access to data is not ordered
-  unsigned k=0;
-  for(const auto & p : index) {
-    value->data[p.index()]=unit*pp[i[k]*stride];
-    k++;
-  }
+  double* d=value->data.data();
+  OpenMP::parallelFor(index.size(),getCopyNumThreads(index.size()),[&](std::size_t k) {
+    d[index[k].index()]=unit*pp[i[k]*stride];
+  });
 }
 
 template <class T>
@@ -311,19 +322,20 @@ template <class T>
 void DataPassingObjectTyped<T>::share_data_xyz( const std::vector<AtomNumber>&index, const std::vector<unsigned>& i, const std::size_t& nlocal, Value* x, Value* y, Value* z ) {
   plumed_dbg_assert( index.size()==i.size() );
   plumed_dbg_assert( i.size()==0 || *std::max_element(i.begin(),i.end())<nlocal );
+  plumed_dbg_assert( hasNoRepeatedAtoms( index ) );
   std::vector<std::size_t> maxel(1,nlocal);
   const T* pp=nullptr;
   getPointer( v, maxel, start, stride, pp );
   double* dx=x->data.data();
   double* dy=y->data.data();
   double* dz=z->data.data();
-  for(std::size_t k=0; k<index.size(); ++k) {
+  OpenMP::parallelFor(index.size(),getCopyNumThreads(3*index.size()),[&](std::size_t k) {
     const std::size_t a=index[k].index();
     const T* p=pp+3*i[k];
     dx[a]=unit*p[0];
     dy[a]=unit*p[1];
     dz[a]=unit*p[2];
-  }
+  });
 }
 
 template <class T>
