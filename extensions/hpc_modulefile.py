@@ -33,7 +33,9 @@ def tcl_word(value):
 def modulefile(name, build_id, library, includedir, dependencies):
     family = "plumed_ext_" + name.replace("-", "_")
     libdir = library.parent
-    library_path = "DYLD_LIBRARY_PATH" if library.suffix == ".dylib" else "LD_LIBRARY_PATH"
+    library_path = (
+        "DYLD_LIBRARY_PATH" if library.suffix == ".dylib" else "LD_LIBRARY_PATH"
+    )
     description = tcl_word(f"PLUMED extension {name} for kernel {build_id}")
     incompatible = tcl_word(f"Load the PLUMED kernel with build ID {build_id} first")
     load_dependencies = "".join(
