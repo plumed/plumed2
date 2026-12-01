@@ -1102,7 +1102,6 @@ if native and args.action == "install":
                     ["cksum"], stdin=installed, text=True
                 ).strip()
             report.write(f"{checksum} {location}/{relative}\n")
-    os.chmod(report.name, 0o644)
     os.replace(report.name, manifest)
 (work / "modules.json").write_text(json.dumps(order, indent=2) + "\n")
 

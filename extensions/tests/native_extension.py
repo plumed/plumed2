@@ -94,6 +94,8 @@ with tempfile.TemporaryDirectory(prefix="plumed-native-ext-") as directory:
     staged_prefix = stage / prefix.relative_to("/")
     staged_prefix.rename(prefix)
     program = prefix / "bin/plumed"
+    manifest = libdir / ".plumed-native-extensions"
+    assert manifest.stat().st_mode & 0o077 == 0
     registration = libdir / "plumed/plugins/refdist.plumed"
     assert registration.is_file()
     assert "requires \n" in registration.read_text()
