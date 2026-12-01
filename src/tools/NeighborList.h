@@ -24,6 +24,7 @@
 
 #include "Vector.h"
 #include "AtomNumber.h"
+#include "Exception.h"
 
 #include <vector>
 #include <tuple>
@@ -129,7 +130,10 @@ public:
 /// Get the i-th pair of the neighbor list
   pairIDs getClosePair(unsigned i) const;
 /// Get the i-th pair of the neighbor list **THIS ASSUMES THAT THE NL HAS BEEN BUILT** otherwise is UB
-  pairIDs getUpdatedPair(unsigned i) const;
+  pairIDs getUpdatedPair(unsigned i) const {
+    plumed_dbg_assert(listBuilded) << "NeighborList::getUpdatedPair should be called after update()";
+    return neighbors_[i];
+  }
 /// Returns true if it is safe to use getUpdatedPair
   bool ready() const;
 /// Get the list of neighbors of the i-th atom

@@ -526,11 +526,6 @@ NeighborList::pairIDs NeighborList::getClosePair(const unsigned i) const {
   }
 }
 
-NeighborList::pairIDs NeighborList::getUpdatedPair(const unsigned i) const {
-  plumed_dbg_assert(listBuilded) << "NeighborList::getUpdatedPair should be called after update()";
-  return neighbors_[i];
-}
-
 bool NeighborList::ready() const {
   return listBuilded || neighbors_.size()==nallpairs_;
 }
