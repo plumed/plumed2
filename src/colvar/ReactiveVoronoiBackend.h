@@ -72,7 +72,8 @@ class ReactiveVoronoiBackendRegistration {
   ReactiveVoronoiBackendRegister::ID id;
 public:
   explicit ReactiveVoronoiBackendRegistration(const std::string& name):
-    id(reactiveVoronoiBackendRegister().add(name,create,reinterpret_cast<const void*>(&create))) {}
+    // this object, not create: create can be a weak definition shared with another library (see ActionRegistration)
+    id(reactiveVoronoiBackendRegister().add(name,create,this)) {}
   ~ReactiveVoronoiBackendRegistration() {
     reactiveVoronoiBackendRegister().remove(id);
   }

@@ -58,6 +58,18 @@ static void calculate(plumed p,const char*what) {
 
 int main(int argc,char**argv) {
   plumed p;
+#ifdef _WIN32
+  {
+    char first[512],second[512],saved[512];
+    SetLastError(ERROR_FILE_NOT_FOUND);
+    plumed_dlerror(first,sizeof(first));
+    strcpy(saved,first);
+    SetLastError(ERROR_ACCESS_DENIED);
+    plumed_dlerror(second,sizeof(second));
+    check(strcmp(first,saved)==0 && strcmp(first,second)!=0,
+          "Windows loader diagnostics use independent caller buffers");
+  }
+#endif
   if(argc!=2) {
     fprintf(stderr,"usage: %s KERNEL|--env\n",argv[0]);
     return 2;

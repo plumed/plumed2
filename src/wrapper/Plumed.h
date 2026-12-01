@@ -2768,7 +2768,15 @@ private:
     /// the plumed_safeptr object, derived classes depending on the
     /// argument type as a template parameter, and overloaded functions
     /// returning this derived class.
-    char buffer[32];
+    /// The byte array supplies capacity; long double supplies the alignment
+    /// required by the supported arithmetic types on our target ABIs.
+    /// A union keeps this compatible with C++98, where alignas is unavailable.
+    /// The alignment member is never read: scalar constructors start the stored
+    /// object's lifetime with placement new in buffer.
+    union {
+      char buffer[32];
+      long double buffer_alignment;
+    };
     /// Default constructor, nullptr
     SafePtr() __PLUMED_WRAPPER_CXX_NOEXCEPT {
       safeptr.ptr=__PLUMED_WRAPPER_CXX_NULLPTR;
@@ -2845,7 +2853,8 @@ private:
     safeptr.shape=__PLUMED_WRAPPER_CXX_NULLPTR; \
     safeptr.flags=sizeof(type) | (0x10000*(code)) | (0x2000000*1) | mpiCommExclusionFlag(val); \
     safeptr.opt=__PLUMED_WRAPPER_CXX_NULLPTR; \
-    __PLUMED_WRAPPER_STD memcpy(buffer,&val,sizeof(type)); \
+    /* Construct the scalar in aligned storage, also with C++98 wrappers. */ \
+    ::new (static_cast<void*>(buffer)) type(val); \
   }
 
 /// Here we create all the required instances
@@ -3501,7 +3510,8 @@ private:
   template<typename Key,typename T, typename std::enable_if<wrapper::is_custom_array<typename std::remove_reference<T>::type>::value, int>::type = 0>
   void cmd_helper(Key && key,T&& val) {
     std::size_t shape[] { wrapper::custom_array_size<T>(), 0 };
-    cmd_helper_with_shape(std::forward<Key>(key),wrapper::custom_array_cast(std::addressof(val)),shape, std::is_rvalue_reference<T&&>::value);
+    auto ptr=wrapper::custom_array_cast(std::addressof(val));
+    cmd_helper_with_shape(std::forward<Key>(key),shape[0] ? ptr : decltype(ptr)(),shape, std::is_rvalue_reference<T&&>::value);
   }
 
 /// cmd_helper with size/data val (typically, std::vector, std::string, small_vector, etc)
@@ -3509,7 +3519,9 @@ private:
   template<typename Key,typename T, typename std::enable_if<!wrapper::is_custom_array<typename std::remove_reference<T>::type>::value && wrapper::has_size_and_data<T>::value, int>::type = 0>
   void cmd_helper(Key && key,T&& val) {
     std::size_t shape[] { wrapper::size(val), 0 };
-    cmd_helper_with_shape(std::forward<Key>(key),val.data(),shape, std::is_rvalue_reference<T&&>::value);
+    // Zero cannot distinguish empty storage from an unknown capacity in the ABI.
+    auto ptr=val.data();
+    cmd_helper_with_shape(std::forward<Key>(key),shape[0] ? ptr : decltype(ptr)(),shape, std::is_rvalue_reference<T&&>::value);
   }
 
 /// cmd_helper with raw pointer val
@@ -3555,6 +3567,9 @@ private:
   template<typename Key,typename T, typename std::enable_if<wrapper::is_custom_array<T>::value, int>::type = 0>
   void cmd_helper_with_shape(Key && key,T* val, __PLUMED_WRAPPER_STD size_t* shape,bool nocopy=false) {
     auto newptr=wrapper::custom_array_cast(val);
+    if(wrapper::custom_array_size<T>()==0) {
+      newptr=nullptr;
+    }
     auto newshape=append_size(shape,wrapper::custom_array_size<T>());
     cmd_helper_with_shape(std::forward<Key>(key),newptr,newshape.data(),nocopy);
   }
@@ -3565,6 +3580,7 @@ private:
   void cmd_helper_with_shape(Key && key,T* val, __PLUMED_WRAPPER_STD size_t* shape,bool nocopy=false) {
     static_assert(!wrapper::has_size_and_data<T>::value,
                   "cmd cannot flatten nested dynamic containers");
+    // Explicit shape metadata may be unknown; inferred empties were nulled above.
     SafePtr s(val,0,shape);
     if(nocopy) {
       s.safeptr.flags |= 0x10000000;
@@ -4362,18 +4378,17 @@ int plumed_dlclose(void*handle) {
 __PLUMED_WRAPPER_INTERNALS_END
 
 /**
-  Message describing the last error, as dlerror. Not thread safe, as dlerror on some systems.
+  Message describing the last error, using caller-owned storage on Windows.
 */
 __PLUMED_WRAPPER_INTERNALS_BEGIN
-const char* plumed_dlerror(void) {
-  static char message[512];
+const char* plumed_dlerror(char* message,__PLUMED_WRAPPER_STD size_t capacity) {
   DWORD error;
   DWORD length;
   char digits[16];
   int ndigits;
   error=GetLastError();
   length=FormatMessageA(FORMAT_MESSAGE_FROM_SYSTEM|FORMAT_MESSAGE_IGNORE_INSERTS,__PLUMED_WRAPPER_CXX_NULLPTR,
-                        error,0,message,sizeof(message),__PLUMED_WRAPPER_CXX_NULLPTR);
+                        error,0,message,__PLUMED_WRAPPER_STATIC_CAST(DWORD, capacity),__PLUMED_WRAPPER_CXX_NULLPTR);
   while(length>0 && (message[length-1]=='\n' || message[length-1]=='\r' || message[length-1]==' ')) {
     message[--length]='\0';
   }
@@ -4415,7 +4430,9 @@ int plumed_dlclose(void*handle) {
 __PLUMED_WRAPPER_INTERNALS_END
 
 __PLUMED_WRAPPER_INTERNALS_BEGIN
-const char* plumed_dlerror(void) {
+const char* plumed_dlerror(char* message,__PLUMED_WRAPPER_STD size_t capacity) {
+  (void) message;
+  (void) capacity;
   return dlerror();
 }
 __PLUMED_WRAPPER_INTERNALS_END
@@ -4433,6 +4450,7 @@ It is first declared then defined to make sure it is a regular C static function
 __PLUMED_WRAPPER_INTERNALS_BEGIN
 void* plumed_attempt_dlopen(const char*path,int mode) {
   char* pathcopy;
+  char error_message[512];
   void* p;
   char* pc;
   __PLUMED_WRAPPER_STD size_t strlenpath;
@@ -4444,7 +4462,7 @@ void* plumed_attempt_dlopen(const char*path,int mode) {
   strlenpath=0;
   pos=0;
   found=0;
-  plumed_dlerror();
+  plumed_dlerror(error_message,sizeof(error_message));
   p=plumed_dlopen(path,mode);
   if(!p) {
     /*
@@ -4454,7 +4472,7 @@ void* plumed_attempt_dlopen(const char*path,int mode) {
       not visible. All the other cases (either PLUMED>=2.5 or symbols in the main executable visible)
       should work correctly without entering here.
     */
-    __PLUMED_FPRINTF(stderr,"+++ An error occurred. Message from dlopen(): %s +++\n",plumed_dlerror());
+    __PLUMED_FPRINTF(stderr,"+++ An error occurred. Message from dlopen(): %s +++\n",plumed_dlerror(error_message,sizeof(error_message)));
     strlenpath=__PLUMED_WRAPPER_STD strlen(path);
     pathcopy=__PLUMED_WRAPPER_STATIC_CAST(char*, plumed_malloc(strlenpath+1));
     if(!pathcopy) {
@@ -4478,10 +4496,10 @@ void* plumed_attempt_dlopen(const char*path,int mode) {
       __PLUMED_WRAPPER_STD memmove(pc, pc+6, __PLUMED_WRAPPER_STD strlen(pc)-5);
       __PLUMED_FPRINTF(stderr,"+++ This error is expected if you are trying to load a kernel <=2.4\n");
       __PLUMED_FPRINTF(stderr,"+++ Trying %s +++\n",pathcopy);
-      plumed_dlerror();
+      plumed_dlerror(error_message,sizeof(error_message));
       p=plumed_dlopen(pathcopy,mode);
       if(!p) {
-        __PLUMED_FPRINTF(stderr,"+++ An error occurred. Message from dlopen(): %s +++\n",plumed_dlerror());
+        __PLUMED_FPRINTF(stderr,"+++ An error occurred. Message from dlopen(): %s +++\n",plumed_dlerror(error_message,sizeof(error_message)));
       }
     }
     plumed_free(pathcopy);
@@ -4496,7 +4514,10 @@ __PLUMED_WRAPPER_INTERNALS_END
 #ifdef __cplusplus
 #define __PLUMED_WRAPPER_SEARCHF_CAST(functype,func,tmpptr) func=reinterpret_cast<functype>(tmpptr)
 #else
-#define __PLUMED_WRAPPER_SEARCHF_CAST(functype,func,tmpptr)  *(void **)&func=tmpptr
+#define __PLUMED_WRAPPER_SEARCHF_CAST(functype,func,tmpptr) do { \
+  assert(sizeof(func)==sizeof(tmpptr)); \
+  memcpy(&(func),&(tmpptr),sizeof(func)); \
+} while(0)
 #endif
 #define __PLUMED_SEARCH_FUNCTION(functype,tmpptr,handle,func,name,debug) \
   if(!func) { \
@@ -4774,8 +4795,9 @@ __PLUMED_WRAPPER_INTERNALS_END
 typedef struct {
   /* allows errors with pointers to be found when debugging */
   char magic[6];
-  /* reference count. this is only used with PLUMED<=2.8. Later versions have an internal thread-safe reference counter. */
-  int refcount;
+  /* Local counter: long is required by MSVC interlocked intrinsics and preserves
+     the existing layout on supported LP64, LLP64 and ILP32 ABIs. */
+  long refcount;
   /* handler to dlopened library. NULL if there was no library opened */
   void* dlhandle;
   /* non zero if, upon destruction, the library should be dlclosed */
@@ -4789,6 +4811,24 @@ typedef struct {
   /* pointer to plumed object */
   void* p;
 } plumed_implementation;
+
+/* Keep invalid objects safe to copy across threads too. This path is not used
+   for successful calls to modern kernels, which own their atomic counter.
+   Retain the serial fallback for compilers without atomic intrinsics. */
+#if defined(_MSC_VER)
+#include <intrin.h>
+#define __PLUMED_WRAPPER_REFCOUNT_INC(p) _InterlockedIncrement(p)
+#define __PLUMED_WRAPPER_REFCOUNT_DEC(p) _InterlockedDecrement(p)
+#define __PLUMED_WRAPPER_REFCOUNT_LOAD(p) _InterlockedCompareExchange(p,0,0)
+#elif defined(__clang__) || (defined(__GNUC__) && (__GNUC__*100+__GNUC_MINOR__>=401))
+#define __PLUMED_WRAPPER_REFCOUNT_INC(p) __sync_add_and_fetch(p,1)
+#define __PLUMED_WRAPPER_REFCOUNT_DEC(p) __sync_sub_and_fetch(p,1)
+#define __PLUMED_WRAPPER_REFCOUNT_LOAD(p) __sync_fetch_and_add(p,0)
+#else
+#define __PLUMED_WRAPPER_REFCOUNT_INC(p) (++*(p))
+#define __PLUMED_WRAPPER_REFCOUNT_DEC(p) (--*(p))
+#define __PLUMED_WRAPPER_REFCOUNT_LOAD(p) (*(p))
+#endif
 
 __PLUMED_WRAPPER_INTERNALS_BEGIN
 plumed_implementation* plumed_malloc_pimpl() {
@@ -4940,6 +4980,7 @@ plumed plumed_create_dlopen2(const char*path,int mode) {
   plumed p;
   /* pointer to implementation */
   plumed_implementation* pimpl;
+  char* load_dlclose;
   /* handler */
   void* dlhandle;
   dlhandle=__PLUMED_WRAPPER_CXX_NULLPTR;
@@ -4953,6 +4994,10 @@ plumed plumed_create_dlopen2(const char*path,int mode) {
     pimpl=__PLUMED_WRAPPER_STATIC_CAST(plumed_implementation*, p.p);
     /* make sure the handler is closed when plumed is finalized */
     pimpl->dlclose=1;
+    load_dlclose=__PLUMED_GETENV("PLUMED_LOAD_DLCLOSE");
+    if(load_dlclose && !__PLUMED_WRAPPER_STD strcmp(load_dlclose,"no")) {
+      pimpl->dlclose=0;
+    }
     return p;
   }
 #else
@@ -4974,7 +5019,7 @@ plumed plumed_create_reference(plumed p) {
   if(pimpl->p && pimpl->table && pimpl->table->version>3) {
     pimpl->table->create_reference(pimpl->p);
   } else {
-    pimpl->refcount++;
+    __PLUMED_WRAPPER_REFCOUNT_INC(&pimpl->refcount);
   }
 #if __PLUMED_WRAPPER_DEBUG_REFCOUNT
   __PLUMED_FPRINTF(stderr,"refcount: increase at %p\n",__PLUMED_WRAPPER_STATIC_CAST(void*,pimpl));
@@ -5112,7 +5157,7 @@ void plumed_finalize(plumed p) {
       return;
     }
   } else {
-    if(--pimpl->refcount>0) {
+    if(__PLUMED_WRAPPER_REFCOUNT_DEC(&pimpl->refcount)>0) {
       return;
     }
   }
@@ -5166,7 +5211,7 @@ int plumed_use_count(plumed p) {
   if(pimpl->p && pimpl->table && pimpl->table->version>3) {
     return pimpl->table->use_count(pimpl->p);
   } else {
-    return pimpl->refcount;
+    return __PLUMED_WRAPPER_STATIC_CAST(int, __PLUMED_WRAPPER_REFCOUNT_LOAD(&pimpl->refcount));
   }
 }
 __PLUMED_WRAPPER_C_END
@@ -5474,6 +5519,10 @@ __PLUMED_WRAPPER_EXTERN_C_END
 #endif /*}*/
 
 /* END OF DEFINITIONS */
+
+#undef __PLUMED_WRAPPER_REFCOUNT_INC
+#undef __PLUMED_WRAPPER_REFCOUNT_DEC
+#undef __PLUMED_WRAPPER_REFCOUNT_LOAD
 
 /* MPIW_HOST_ADAPTER_PRELUDE_BEGIN */
 #if (__PLUMED_WRAPPER_MPI_PROVIDER_ADAPTER || __PLUMED_WRAPPER_MPI_HOST_ADAPTER) && !defined(PLUMED_MPIW_ADAPTER_PRELUDE_INCLUDED)

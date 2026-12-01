@@ -125,13 +125,13 @@ std::vector<std::string> ActionRegister::getActionNames() const {
   return visibleKeys();
 }
 
-ActionRegister::ID ActionRegister::add(std::string key,creator_pointer cp,keywords_pointer kp) {
+ActionRegister::ID ActionRegister::add(std::string key,creator_pointer cp,keywords_pointer kp,const void* anchor) {
   // this force each action to be registered as an uppercase string
   if ( std::any_of( std::begin( key ), std::end( key ), []( char c ) {
   return ( std::islower( c ) )
            ;
   } ) ) plumed_error() << "Action: " + key + " cannot be registered, use only UPPERCASE characters";
-  return RegisterBase::add(key,Pointers{cp,kp},reinterpret_cast<const void*>(cp));
+  return RegisterBase::add(key,Pointers{cp,kp},anchor?anchor:reinterpret_cast<const void*>(cp));
 }
 
 bool ActionRegister::getKeywords(const std::string& action, Keywords& keys) {
