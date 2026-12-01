@@ -95,6 +95,15 @@ public:
   virtual void add_force( const std::vector<int>& index, Value* value )=0;
 /// Pass the forces on the elements index of the value to the elements i of the MD array, which has nlocal elements
   virtual void add_force( const std::vector<AtomNumber>& index, const std::vector<unsigned>& i, const std::size_t& nlocal, Value* value )=0;
+/// True if this object and y and z are the x, y and z components of the same interleaved array of
+/// the MD code (start 0, 1 and 2, stride 3, same units), as with setPositions (or setForces with forces)
+  virtual bool isInterleavedWith( const DataPassingObject& y, const DataPassingObject& z, const bool& forces ) const=0;
+/// share_data and add_force for the three components in one pass, when this object is x and
+/// isInterleavedWith(y,z): the same results as the three separate calls
+  virtual void share_data_xyz( const unsigned& j, const unsigned& k, Value* x, Value* y, Value* z )=0;
+  virtual void share_data_xyz( const std::vector<AtomNumber>&index, const std::vector<unsigned>& i, const std::size_t& nlocal, Value* x, Value* y, Value* z )=0;
+  virtual void add_force_xyz( const std::vector<int>& index, Value* x, Value* y, Value* z )=0;
+  virtual void add_force_xyz( const std::vector<AtomNumber>& index, const std::vector<unsigned>& i, const std::size_t& nlocal, Value* x, Value* y, Value* z )=0;
 /// Rescale the forces that were passed
   virtual void rescale_force( const unsigned& n, const double& factor, Value* value )=0;
 /// This transfers everything to the output
