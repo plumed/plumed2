@@ -1458,23 +1458,22 @@ same assignment is shared by [VORONOI_DISTANCE](VORONOI_DISTANCE.md) and
 the amount, separation, and location of coordination defects without
 hard-coding water, glycine, a catalyst, or an atom-list position.
 
-The construction follows the descriptors introduced for acid-base equilibria
-and condensed-phase tautomerism in the first two papers cited below.
-Applications to solvated glycine (third paper cited below), interfacial
-water ions, electric-field effects, and electrocatalytic nitrogen reduction
-are discussed in Zhang et al. (2024, 2025, 2026).
+The soft-assignment construction follows
+[Grifoni et al. (2019)](https://doi.org/10.1073/pnas.1819771116) for acid-base
+equilibria and
+[Grifoni et al. (2020)](https://doi.org/10.1021/acs.jctc.0c00519) for
+condensed-phase tautomerism.
+[Zhang et al. (2024)](https://doi.org/10.1021/acs.jcim.4c00273) applied a
+signed coordination defect to protonation in solvated glycine.
 
-An illustrated bilingual guide with downloadable teaching structures,
-application examples, performance data, and additional references is
-available on the
-[Reactive Soft-Voronoi CV project page](https://zhang-pchao.github.io/code/reactive-voronoi/).
+The examples below use the keywords of the PLUMED Actions. When translating
+a published input, match the center order, reference occupancies, units and
+pair selections, then compare values and derivatives on the same coordinates.
 
-VORONOI_COORDINATION, [VORONOI_DISTANCE](VORONOI_DISTANCE.md), and
-[VORONOI_POSITION](VORONOI_POSITION.md) are part of PLUMED's default `colvar`
-module and have no external library dependency.  In a PLUMED installation that
-contains these Actions, use them directly in the input; no [LOAD](LOAD.md)
-line or optional module is required.  Bias examples using
-[OPES_METAD](OPES_METAD.md) additionally require the `opes` module.
+All three Actions are in the default `colvar` module and can run on the
+CPU with no additional library.  For CUDA, follow the
+[backend setup](#shared-and-cuda-assignment-backends).  Bias examples using
+[OPES_METAD](OPES_METAD.md) require the `opes` module.
 
 ## Soft assignment and coordination defects
 
@@ -1490,9 +1489,9 @@ By default, $d_{ij}$ is evaluated with the minimum-image convention.
 NOPBC instead uses the direct coordinate difference, so the input coordinates
 must already follow a consistent unwrapped image convention.
 
-The denominator contains all CENTERS for the same assigned atom, so
-$\sum_i w_{ij}=1$.  KAPPA is positive and has inverse units of the current
-PLUMED length unit.  Increasing KAPPA sharpens the assignment toward the
+In the full-pair calculation, the denominator contains all CENTERS for the
+same assigned atom, so $\sum_i w_{ij}=1$.  KAPPA is positive and has inverse
+units of the length set by [UNITS](UNITS.md).  Increasing KAPPA sharpens the assignment toward the
 nearest center; reducing it spreads an assigned atom over more centers.  The
 implementation uses a shifted softmax, which improves numerical stability
 without changing the mathematical value.
@@ -1578,8 +1577,8 @@ Build the input from chemistry rather than from atom-list positions:
 
 REFERENCE follows CENTERS order.  COEFFICIENTS follows SELECT order.  If the
 centers are reordered, reorder the corresponding numeric vector as well.
-Atom-valued SELECT, GROUP1, and GROUP2 lists use absolute atom numbers and do
-not rely on a center being last, first, or one of a fixed number of species.
+Atom-valued lists such as SELECT, GROUP1, and GROUP2 use absolute atom
+numbers.  [GROUP](GROUP.md) can name reusable atom lists.
 
 ## Exact and neighbor-list calculations
 
@@ -1605,9 +1604,9 @@ Smaller KAPPA generally requires a larger cutoff.  This estimate does not
 replace convergence because omitted scores, normalization errors, and force
 derivatives can accumulate over many centers.
 
-NL_CUTOFF and NL_STRIDE are required whenever NLIST is present.  NL_SKIN is
-optional, defaults to zero, and can be used only when NL_STRIDE is greater
-than one.
+NL_CUTOFF and NL_STRIDE are required whenever NLIST is present.  NL_STRIDE
+sets the scheduled rebuild interval in steps.  NL_SKIN defaults to zero.
+Use a positive NL_SKIN with NL_STRIDE greater than one.
 
 Before using NLIST in production:
 
@@ -1623,8 +1622,9 @@ Before using NLIST in production:
 Auxiliary replica-exchange and no-force evaluations refresh the candidate list
 for their coordinates, including off NL_STRIDE. The first ordinary evaluation
 after a trial also rebuilds its list; repeated dependency preparation preserves
-that pending rebuild. Shared assignments are reused within one geometry
-evaluation, including between actions with different KAPPA values.
+that pending rebuild. Compatible actions can reuse the geometry and candidate
+list in the same evaluation. They reuse assignment weights and occupancies when
+KAPPA also matches.
 
 For a fixed box, the half-skin displacement check ensures that a pair cannot
 cross NL_CUTOFF before it was present in the buffered candidate list.  A
@@ -1644,23 +1644,22 @@ demonstrates a useful speed/accuracy tradeoff for the target system.
 ## Shared and CUDA assignment backends
 
 BACKEND=CPU is the default. Compatible actions in one PLUMED instance share
-geometry and, for equal KAPPA, weights and occupancies. NO_SHARE selects an
-independent CPU reference. Consumer-specific selections and reductions retain
-their own meanings.
+geometry and, for equal KAPPA, weights and occupancies.  Use NO_SHARE with
+BACKEND=CPU to obtain an independent CPU reference.
 
 The CUDA backend (for NVIDIA GPUs, and for AMD GPUs through HIP) is in the optional
 [gpu_voronoi](module_gpu_voronoi.md) module.
 BACKEND=CUDA explicitly requests CUDA. BACKEND=AUTO selects CUDA if the
 backend is available and supports the calculation, and otherwise uses CPU. The log shows the
-selected backend. CUDA supports a single MPI rank with axis-aligned
-orthorhombic PBC or NOPBC. CUDA NLIST reuses the CPU-built candidate list and
-applies the same cutoff at each evaluation. OPES, scalar reductions and direct
-distance/position terms execute on CPU. The CUDA sums are done in a fixed order,
+selected backend. CUDA supports one MPI rank per PLUMED instance with
+axis-aligned orthorhombic PBC or NOPBC. CUDA NLIST reuses the CPU-built candidate list and
+applies the same cutoff at each evaluation. Large VORONOI_DISTANCE pair sums and their direct derivatives use the GPU.
+Small pair sums, other scalar reductions and OPES run on the CPU. The CUDA sums are done in a fixed order,
 so the results are the same at every run, but they can differ from the CPU ones
-in the last digits. With CUDA or AUTO the assignment on the
-GPU is started in advance, so that it can overlap with the work of other actions
-(see PLUMED\_LAUNCH in [the page on actions](actions.md)); its derivatives are
-computed when the action is reached.
+in the last digits. When CUDA is selected, PLUMED can start the assignment as soon
+as its dependencies are ready. Set `PLUMED_LAUNCH=no` to start it when the action
+is reached. Its derivatives are evaluated when the action is reached in either case
+(see [the page on actions](actions.md)).
 
 The page of the module describes compilation and device selection.
 Choose a backend using matched numerical checks and workload timings.
@@ -1686,10 +1685,10 @@ plumed driver --plumed plumed.dat --ixyz trajectory.xyz --box 3.0,3.0,3.0
 Benchmark 1, 2, 4, and 8 threads on the same frames because small candidate
 lists can spend more time entering parallel regions than doing pair work, and
 large lists can become limited by memory bandwidth.  Avoid CPU
-oversubscription.  In a GPU molecular-dynamics run these Actions still execute
-on CPUs, so a GPU allocation alone does not accelerate them.  MPI also
-partitions pairs unless SERIAL is present; SERIAL is a debugging mode that
-repeats the work on every rank, not a performance option.
+oversubscription.  With BACKEND=CPU, the CV runs on the CPU even if the MD
+force field runs on the GPU.  For CPU evaluation, MPI partitions pairs by
+default.  SERIAL is a debugging flag that repeats the calculation on each
+rank.
 
 For large systems, a converged NLIST is the only option here that reduces the
 number of retained assignment pairs.  NL_CUTOFF controls truncation accuracy,
@@ -1702,9 +1701,10 @@ that GPU force-model time and output time are not mistaken for CV cost.
 ## Worked example 1: water autoionization
 
 For water, oxygen atoms can be used as CENTERS, hydrogen atoms as ASSIGNED,
-and the neutral reference occupancy is two.  In a configuration containing
-one hydronium and one hydroxide, the corresponding defects approach +1 and
--1.
+and the neutral reference occupancy is two.  For a hydronium-hydroxide pair,
+the corresponding defects approach +1 and -1 respectively.
+[Zhang and Xu (2025)](https://doi.org/10.1021/acs.langmuir.4c05004) used this
+defect activity to follow water autoionization and recombination.
 
 ```plumed
 UNITS LENGTH=A
@@ -1731,7 +1731,8 @@ The numeric cutoff, skin, and stride below are only input examples, not
 transferable recommendations.  Use the three stages in order: establish an
 exact reference, converge NL_CUTOFF while rebuilding every step, and only
 then test whether a displacement-safe skin and a longer stride improve
-performance without changing values or forces.
+performance.  Use [DUMPDERIVATIVES](DUMPDERIVATIVES.md) to compare the CV
+derivatives.
 
 ```plumed
 UNITS LENGTH=A
@@ -1767,7 +1768,7 @@ opes: OPES_METAD ARG=ionization PACE=500 BARRIER=40 TEMP=300
 PRINT ARG=ionization,opes.bias FILE=COLVAR STRIDE=10
 ```
 
-Passing a one-frame `plumed driver` test only establishes parsing and local
+Passing a one-frame [driver](driver.md) test checks input parsing and local
 evaluation.  Before production biasing, verify analytical derivatives,
 energy/force units, restart behavior, the unbiased CV distribution, and a
 short molecular-dynamics force-path run.
@@ -1833,6 +1834,7 @@ void VoronoiCoordination::registerKeywords(Keywords& keys) {
   keys.addDOI("10.1073/pnas.1819771116");
   keys.addDOI("10.1021/acs.jctc.0c00519");
   keys.addDOI("10.1021/acs.jcim.4c00273");
+  keys.addDOI("10.1021/acs.langmuir.4c05004");
   registerCommonKeywords(keys);
   keys.add("atoms","SELECT","Subset of CENTERS included in the scalar reduction; the default is all centers");
   keys.add("optional","COEFFICIENTS","One coefficient, or one value per atom in SELECT");
@@ -1908,7 +1910,8 @@ This Action combines the continuously changing identities defined by
 [VORONOI_COORDINATION](VORONOI_COORDINATION.md) with physical center-center
 distances.  It is useful when the progress of a reactive event depends not
 only on whether defects exist, but also on how far apart the corresponding
-sites are.
+sites are.  To locate a defect in a fixed frame, see
+[VORONOI_POSITION](VORONOI_POSITION.md).
 
 ## Definition and group semantics
 
@@ -1927,10 +1930,12 @@ $$
 $$
 
 The center-center distance $d_{ik}$ uses the minimum image unless NOPBC
-is specified.  CENTERS, ASSIGNED, KAPPA, REFERENCE, NOPBC, and NLIST have the
-same meaning as on the VORONOI_COORDINATION page.  NLIST truncates only the
-CENTER-ASSIGNED candidates used to construct the defects; it never removes
-GROUP1/GROUP2 center-center reduction pairs.
+is specified.  The coordination page explains the
+[common assignment inputs](VORONOI_COORDINATION.md#soft-assignment-and-coordination-defects),
+[neighbor-list options](VORONOI_COORDINATION.md#exact-and-neighbor-list-calculations),
+and [CPU and CUDA backends](VORONOI_COORDINATION.md#shared-and-cuda-assignment-backends).
+NLIST truncates the CENTER-ASSIGNED pairs used to compute defects.  The
+distance reduction still includes all pairs selected by GROUP1 and GROUP2.
 
 The product $q_iq_k$ emphasizes pairs of centers carrying correlated or
 complementary defects without assigning a permanent ion identity.  For one
@@ -1978,6 +1983,8 @@ weight.
 
 For one hydronium-hydroxide pair distributed over water oxygen atoms, unique
 pairs within WaterO describe the solution ion-ion separation.
+[Zhang and Xu (2025)](https://doi.org/10.1021/acs.langmuir.4c05004) used this
+separation together with defect activity to describe water autoionization.
 
 ```plumed
 UNITS LENGTH=A
@@ -2013,18 +2020,40 @@ water_to_N: VORONOI_DISTANCE CENTERS=Centers ASSIGNED=TransferableH KAPPA=5 REFE
 PRINT ARG=activity,water_to_O,water_to_N FILE=COLVAR
 ```
 
-If only one site is present, remove the other site from CENTERS and remove its
-matching REFERENCE entry.  No C++ change is required.
+If only one site is present, remove the unused site and its matching
+REFERENCE entry, then drop its distance Action and label from PRINT.
 
 ## Worked example 3: solvated glycine
 
-The glycine distance used in the paper cited below contains a water-glycine
-cross term and an internal N-O term.  Writing them separately removes the
-legacy `NRX` and last-three-atoms convention.  The numbered fixture below
-contains zwitterionic [Z] glycine, one complete water near its ammonium group,
-and one complete water near its carboxylate group.  Glycine C atoms and C-H
-atoms remain in the coordinate file to make the topology readable, but the
-non-transferable C-H atoms are excluded from ASSIGNED.
+The glycine distance used by
+[Zhang et al. (2024)](https://doi.org/10.1021/acs.jcim.4c00273) has a
+water-glycine cross term and an internal N-O term. The following XYZ frame
+contains zwitterionic glycine and two waters. Save it as
+`glycine-two-water.xyz` (coordinates in angstroms).
+
+```text
+16
+Zwitterionic glycine plus two nearby waters; translated excerpt; source box 15.813 A
+O 3.945000 2.472000 4.511000
+H 3.345000 2.469000 3.734000
+H 4.805000 2.138000 4.225000
+O 7.315000 6.164000 8.804000
+H 6.752000 6.903000 8.369000
+H 7.769000 5.749000 8.066000
+N 5.000000 5.000000 5.000000
+H 4.729000 5.459000 4.128000
+H 5.103000 3.991000 4.812000
+H 4.277000 5.099000 5.704000
+C 6.292000 5.507000 5.495000
+H 6.878000 5.847000 4.638000
+H 6.113000 6.345000 6.164000
+C 7.053000 4.332000 6.192000
+O 6.587000 3.199000 5.985000
+O 8.155000 4.638000 6.756000
+```
+
+ASSIGNED includes the transferable hydrogens and excludes glycine C-H atoms.
+Save the following input as `plumed.dat`.
 
 ```plumed
 UNITS LENGTH=A
@@ -2049,24 +2078,29 @@ CENTERS expands to atoms `(1,4,7,15,16)`, so the five REFERENCE entries map to
 two water O atoms, glycine N, and two symmetry-related glycine O atoms.  The
 vector `(2,2,2,0.5,0.5)` declares the neutral [N] chemical origin even though
 the fixture is [Z].  An ideal [Z] frame therefore has defects near
-`(0,0,+1,-0.5,-0.5)`, and the seven references sum to the seven atoms in AllH.
-The complete full-pair fixture gives `sp=0.0073`, `sd_water=0.0354`
-$\mathrm{\AA}$, `sd_internal=2.9789` $\mathrm{\AA}$, and
-`sd=3.0143` $\mathrm{\AA}$.
+`(0,0,+1,-0.5,-0.5)`.  The five reference occupancies sum to the seven
+atoms in AllH. Run [driver](driver.md) in the directory containing both files:
+
+```bash
+plumed driver --plumed plumed.dat --ixyz glycine-two-water.xyz --length-units A --box 15.813,15.813,15.813
+```
+
+The full-pair outputs are approximately `sp=0.01`, `sd_water=0.04` angstroms, `sd_internal=2.98`
+angstroms, and `sd=3.01` angstroms.
 
 An alternative reference partition can accidentally give the same linear
 `sp` scalar when coefficients and total references cancel.  That does not
 make it equivalent for VORONOI_DISTANCE, POWER=2, or sign filtering.  Use one
 physically declared reference vector consistently across the coupled Actions.
-The complete application is available in the
-[GlycineTautomerism repository](https://github.com/Zhang-pchao/GlycineTautomerism/tree/main/Enhanced_Sampling).
+For the effects of electric fields and interfaces on glycine tautomerism, see
+[Zhang and Xu (2025)](https://doi.org/10.1021/acs.jctc.5c00705).
 
-## Worked example 4: nitrogen-reduction proton transfer
+## Worked example 4: proton transfer between water and a reactive site
 
-The published Ru single-atom nitrogen-reduction input in
-Zhang et al. (2026) uses water oxygen atoms and one reactive nitrogen as the
-active Voronoi centers.  Catalyst and other adsorbate groups may appear in the
-full simulation input, but they are not automatically active in these Actions.
+With three water oxygens and one nitrogen as centers, GROUP1 alone selects
+the three water-water pairs. Adding the nitrogen as GROUP2 instead selects
+the three water-nitrogen pairs. Both distances use the same four centers for
+proton assignment.
 
 ```plumed
 UNITS LENGTH=A
@@ -2080,11 +2114,6 @@ solution_ion_distance: VORONOI_DISTANCE CENTERS=Centers ASSIGNED=TransferableH K
 site_ion_distance: VORONOI_DISTANCE CENTERS=Centers ASSIGNED=TransferableH KAPPA=5 REFERENCE=2,2,2,1 GROUP1=WaterO GROUP2=ReactiveN
 PRINT ARG=solvation,solution_ion_distance,site_ion_distance FILE=COLVAR
 ```
-
-The corresponding files are available in the
-[OPES-DPMD-NRR repository](https://github.com/Zhang-pchao/research/tree/main/OPES-DPMD-NRR).
-If the full input uses OPES, enable the optional module as described on the
-[VORONOI_COORDINATION](VORONOI_COORDINATION.md) page.
 
 ## Troubleshooting
 
@@ -2105,7 +2134,10 @@ If the full input uses OPES, enable the optional module as described on the
 //+ENDPLUMEDOC
 
 class VoronoiDistance : public SoftVoronoiBase {
-  std::vector<std::pair<unsigned,unsigned> > reductionPairs_;
+  std::uint64_t pairCount_=0;
+  std::vector<unsigned> selection_;
+  unsigned firstSize_=0;
+  std::vector<ReactiveVoronoiDistanceBackend::Row> rows_;
 
 public:
   explicit VoronoiDistance(const ActionOptions&);
@@ -2118,6 +2150,8 @@ PLUMED_REGISTER_ACTION(VoronoiDistance,"VORONOI_DISTANCE")
 void VoronoiDistance::registerKeywords(Keywords& keys) {
   Colvar::registerKeywords(keys);
   keys.addDOI("10.1021/acs.jcim.4c00273");
+  keys.addDOI("10.1021/acs.langmuir.4c05004");
+  keys.addDOI("10.1021/acs.jctc.5c00705");
   registerCommonKeywords(keys);
   keys.add("atoms","GROUP1","First explicit subset of CENTERS");
   keys.add("atoms","GROUP2","Optional disjoint second subset of CENTERS; if omitted, unique pairs within GROUP1 are used");
@@ -2131,39 +2165,26 @@ VoronoiDistance::VoronoiDistance(const ActionOptions& ao):
   std::vector<AtomNumber> group2Atoms;
   parseAtomList("GROUP1",group1Atoms);
   parseAtomList("GROUP2",group2Atoms);
-  const std::vector<unsigned> group1=
-    mapSelection(group1Atoms,"GROUP1",false);
-
+  selection_=mapSelection(group1Atoms,"GROUP1",false);
+  firstSize_=selection_.size();
   if(group2Atoms.empty()) {
-    if(group1.size()<2) {
+    if(firstSize_<2) {
       error("GROUP1 must contain at least two atoms when GROUP2 is omitted");
     }
-    for(unsigned i=0; i<group1.size(); ++i) {
-      for(unsigned j=i+1; j<group1.size(); ++j) {
-        reductionPairs_.push_back(
-          std::make_pair(group1[i],group1[j]));
-      }
-    }
+    pairCount_=static_cast<std::uint64_t>(firstSize_)*(firstSize_-1)/2;
   } else {
-    const std::vector<unsigned> group2=
-      mapSelection(group2Atoms,"GROUP2",false);
-    std::set<unsigned> group1Ids(group1.begin(),group1.end());
-    for(unsigned j=0; j<group2.size(); ++j) {
-      if(group1Ids.count(group2[j])>0) {
+    const auto group2=mapSelection(group2Atoms,"GROUP2",false);
+    std::set<unsigned> group1Ids(selection_.begin(),selection_.end());
+    for(unsigned center : group2) {
+      if(group1Ids.count(center)>0) {
         error("GROUP1 and GROUP2 must be disjoint");
       }
     }
-    for(unsigned i=0; i<group1.size(); ++i) {
-      for(unsigned j=0; j<group2.size(); ++j) {
-        reductionPairs_.push_back(
-          std::make_pair(group1[i],group2[j]));
-      }
-    }
+    selection_.insert(selection_.end(),group2.begin(),group2.end());
+    pairCount_=static_cast<std::uint64_t>(firstSize_)*group2.size();
   }
-
   finishSetup("VORONOI_DISTANCE");
-  log.printf("  reducing %u explicit center pairs\n",
-             static_cast<unsigned>(reductionPairs_.size()));
+  log.printf("  reducing %llu explicit center pairs\n",static_cast<unsigned long long>(pairCount_));
 }
 
 void VoronoiDistance::calculate() {
@@ -2174,30 +2195,55 @@ void VoronoiDistance::calculate() {
   Tensor virial;
   double value=0.0;
 
-  // The reducer is small for the intended explicit groups.  Evaluate its
-  // scalar and q derivatives redundantly; only rank zero owns direct forces.
-  const bool directOwner=ownsDirectDerivatives();
-  for(unsigned p=0; p<reductionPairs_.size(); ++p) {
-    const unsigned i=reductionPairs_[p].first;
-    const unsigned k=reductionPairs_[p].second;
-    const Vector distance=pbc_ ?
-                          pbcDistance(getPosition(i),getPosition(k)) :
-                          delta(getPosition(i),getPosition(k));
-    const double length=distance.modulo();
-    if(!std::isfinite(length) ||
-        length<=std::numeric_limits<double>::epsilon()) {
-      error("a GROUP1-GROUP2 center distance is zero or non-finite");
+  auto* reducer=dynamic_cast<ReactiveVoronoiDistanceBackend*>(assignment.cuda.get());
+  // Amortize the GPU launch and the partial results returned for each center.
+  // A highly asymmetric cross group has little pair work per returned row.
+  const auto minGpuPairs=1024ULL+4ULL*selection_.size();
+  if(reducer && pairCount_>=minGpuPairs) {
+    try {
+      reducer->distanceRows(selection_,firstSize_,defect,rows_);
+    } catch(const std::exception& failure) {
+      error(std::string(failure.what())+" step="+std::to_string(getStep()));
     }
+    for(unsigned row=0; row<selection_.size(); ++row) {
+      const auto& partial=rows_[row];
+      const unsigned center=selection_[row];
+      value+=partial.value;
+      derivativeByDefect[center]=partial.sensitivity;
+      for(unsigned i=0; i<3; ++i) {
+        derivatives[center][i]=partial.gradient[i];
+        for(unsigned j=0; j<3; ++j) {
+          virial(i,j)+=partial.virial[3*i+j];
+        }
+      }
+    }
+  } else {
+    const bool directOwner=ownsDirectDerivatives();
+    const bool within=(firstSize_==selection_.size());
+    for(unsigned row=0; row<firstSize_; ++row) {
+      const unsigned i=selection_[row];
+      for(unsigned col=within ? row+1 : firstSize_; col<selection_.size(); ++col) {
+        const unsigned k=selection_[col];
+        const Vector distance=pbc_ ?
+                              pbcDistance(getPosition(i),getPosition(k)) :
+                              delta(getPosition(i),getPosition(k));
+        const double length=distance.modulo();
+        if(!std::isfinite(length) ||
+            length<=std::numeric_limits<double>::epsilon()) {
+          error("a GROUP1-GROUP2 center distance is zero or non-finite");
+        }
 
-    value-=length*defect[i]*defect[k];
-    derivativeByDefect[i]-=length*defect[k];
-    derivativeByDefect[k]-=length*defect[i];
-    if(directOwner) {
-      const Vector pairDerivative=
-        (-defect[i]*defect[k]/length)*distance;
-      derivatives[i]-=pairDerivative;
-      derivatives[k]+=pairDerivative;
-      virial-=Tensor(pairDerivative,distance);
+        value-=length*defect[i]*defect[k];
+        derivativeByDefect[i]-=length*defect[k];
+        derivativeByDefect[k]-=length*defect[i];
+        if(directOwner) {
+          const Vector pairDerivative=
+            (-defect[i]*defect[k]/length)*distance;
+          derivatives[i]-=pairDerivative;
+          derivatives[k]+=pairDerivative;
+          virial-=Tensor(pairDerivative,distance);
+        }
+      }
     }
   }
 
@@ -2215,7 +2261,8 @@ coordination defect is located.  This Action weights the coordinates of the
 possible host centers by the smooth defects defined in
 [VORONOI_COORDINATION](VORONOI_COORDINATION.md).  It replaces atom-list-index
 moments with a physical Cartesian coordinate and provides analytical
-coordinate and box derivatives.
+coordinate and box derivatives.  To measure the separation between two
+defects, see [VORONOI_DISTANCE](VORONOI_DISTANCE.md).
 
 Legacy index-weighted observables such as $\sum_i i q_i^2$ depend on the
 order in which centers are listed: reordering chemically identical input can
@@ -2226,15 +2273,18 @@ VORONOI_POSITION coordinate when the spatial location of a defect is needed.
 
 ## Definition
 
-For selected centers $S$, Cartesian axis $\alpha$, and fixed origin
-$x_0$, define the displacement
+SELECT defines the set of centers $S$.  AXIS gives the Cartesian component
+$\alpha$, and ORIGIN gives its fixed reference coordinate $x_0$.  Let
+$\mathbf{r}_i^{(0)}$ be the projection of center $i$ onto the origin plane,
+with its other coordinates unchanged.  The periodic displacement is
 
 $$
- u_i=\operatorname{minimage}(x_{i,\alpha}-x_0)
+ u_i=\left[\operatorname{minimage}
+ \left(\mathbf{r}_i-\mathbf{r}_i^{(0)}\right)\right]_\alpha ,
 $$
 
-when periodic boundaries are active.  NOPBC replaces it by the direct
-Cartesian difference.  The unnormalized Action is
+where $\mathbf{r}_i$ is the center position.  With NOPBC, the displacement
+is the direct difference $x_{i,\alpha}-x_0$.  The unnormalized Action is
 
 $$
  P=\sum_{i\in S}g(q_i)f(u_i),
@@ -2247,7 +2297,7 @@ $f(u)=|u|$ with ABSOLUTE.  SELECT defaults to all CENTERS.
 With NORMALIZE, the returned value is
 
 $$
- \bar P=\frac{\sum_i g(q_i)f(u_i)}{\sum_i g(q_i)}.
+ \bar P=\frac{\sum_{i\in S} g(q_i)f(u_i)}{\sum_{i\in S} g(q_i)}.
 $$
 
 The unnormalized form naturally approaches zero in a neutral configuration
@@ -2281,7 +2331,7 @@ analytically.  Box derivatives use the same periodic images as the value.
 This makes the Action usable as a bias coordinate within its declared smooth
 region, but the following surfaces require special care:
 
-1. the minimum-image branch at half the periodic cell length;
+1. a change of minimum image (at half a box length in an orthorhombic cell);
 2. the ABSOLUTE cusp at ORIGIN;
 3. the second-derivative cusp where a sign-selected defect changes sign;
 4. an NLIST membership change;
@@ -2305,16 +2355,19 @@ unwrap trajectories or locate an instantaneous interface.  NOPBC removes the
 minimum-image mapping but does not by itself make wrapped molecular-dynamics
 coordinates continuous.
 
-NLIST has the same approximate normalization and convergence requirements as
-[VORONOI_COORDINATION](VORONOI_COORDINATION.md).  Position values can magnify
-small assignment errors through the distance from ORIGIN, so converge both
-the CV and its derivatives against full-pair mode.
+The coordination page explains the
+[common assignment inputs](VORONOI_COORDINATION.md#soft-assignment-and-coordination-defects),
+[neighbor-list options](VORONOI_COORDINATION.md#exact-and-neighbor-list-calculations),
+and [CPU and CUDA backends](VORONOI_COORDINATION.md#shared-and-cuda-assignment-backends).
+Position values can magnify small assignment errors through the distance
+from ORIGIN.  Converge the CV and its derivatives against full-pair mode.
 
 ## Worked example 1: water self-ions at an interface
 
 For a slab normal to $z$, positive and negative defects can be monitored
-relative to a fixed reference plane.  The unnormalized form below remains
-defined in neutral configurations.
+relative to a fixed plane.  [Zhang and Xu (2025)](https://doi.org/10.1021/acs.langmuir.4c05004)
+used this approach to track water self-ions at interfaces.  The unnormalized
+form below remains defined in neutral configurations.
 
 ```plumed
 UNITS LENGTH=A
@@ -2345,9 +2398,9 @@ h3o_signed_z: VORONOI_POSITION CENTERS=WaterO ASSIGNED=WaterH KAPPA=5 REFERENCE=
 PRINT ARG=h3o_signed_z FILE=COLVAR
 ```
 
-Do not use this normalized form in a trajectory that can become neutral.  In
-that case the fail-closed TOLERANCE error is expected; use the unnormalized
-form or a separately justified state-dependent workflow.
+Use the unnormalized form when recombination is allowed.  Near a neutral
+state the normalization denominator can become too small to give a stable
+position.
 
 ## Worked example 3: restrict hosts while retaining a reactive site
 
@@ -2367,11 +2420,8 @@ water_positive_z: VORONOI_POSITION CENTERS=Centers ASSIGNED=TransferableH SELECT
 PRINT ARG=water_positive_z FILE=COLVAR
 ```
 
-The air-water and oil-water applications are available in the
-[OilWaterInterface repository](https://github.com/Zhang-pchao/OilWaterInterface/tree/main)
-and are described in Zhang et al. (2025).  Historical NL_CUTOFF,
-NL_STRIDE, and ORIGIN values are system-specific and should not be copied
-without new full-pair and reference-frame validation.
+Choose NL_CUTOFF, NL_STRIDE, and ORIGIN for the target system and validate
+against the full-pair calculation in the intended reference frame.
 
 ## Validation checklist and troubleshooting
 
@@ -2414,6 +2464,7 @@ PLUMED_REGISTER_ACTION(VoronoiPosition,"VORONOI_POSITION")
 
 void VoronoiPosition::registerKeywords(Keywords& keys) {
   Colvar::registerKeywords(keys);
+  keys.addDOI("10.1021/acs.langmuir.4c05004");
   registerCommonKeywords(keys);
   keys.add("atoms","SELECT","Subset of CENTERS included in the position; the default is all centers");
   keys.add("compulsory","AXIS","Cartesian axis X, Y, or Z");

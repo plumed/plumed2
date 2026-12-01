@@ -11,7 +11,7 @@ PRINT ARG=q FILE=COLVAR
 
 `BACKEND=CUDA` (also on AMD GPUs) requires this backend, and stops with an error when it is not available, there is no GPU,
 or the calculation is not supported; `BACKEND=AUTO` uses it when it can, and otherwise uses the CPU and writes the reason
-in the log; `BACKEND=CPU` (the default) never uses it. The calculations supported by the GPU are those with one MPI rank,
+in the log; `BACKEND=CPU` (the default) never uses it. The calculations supported by the GPU are those with one MPI rank per PLUMED instance,
 an orthorhombic box or no PBC, with all the assignments or with NLIST; AUTO uses the CPU for triclinic boxes and with
 more than one MPI rank.
 
@@ -49,10 +49,11 @@ Compatible Voronoi actions in one PLUMED instance share one GPU context for each
 proportional to the number of CENTERS and ASSIGNED atoms; NLIST adds the candidate list, uploaded only when it is rebuilt
 on the CPU. The kernels go over the CENTERS for each ASSIGNED atom, with a shifted softmax for the normalization. All the
 sums are done in a fixed order (no atomic additions of floating-point numbers), so the results are the same at every run.
-The assignment is started on the GPU in advance, so that it can overlap with the work of other actions (see PLUMED\_LAUNCH
-in [the page on actions](actions.md)), and its derivatives are computed when the action is reached.
+PLUMED can start the assignment as soon as its dependencies are ready. Set `PLUMED_LAUNCH=no` to start it when the action
+is reached (see [the page on actions](actions.md)). The derivatives are evaluated when the action is reached in either case.
 
-OPES, the scalar reductions, the direct distance and position terms and their virial contributions are computed on the
-CPU: VORONOI_DISTANCE therefore includes a reduction over the pairs of centers on the CPU. PLUMED receives the positions
+For large VORONOI_DISTANCE groups, one warp per selected center evaluates its pair contributions to the value, defect
+sensitivities, coordinate derivatives and virial. Small groups use the host pair loop. OPES, coordination reductions
+and direct position terms run on the CPU. PLUMED receives the positions
 and returns the forces through host memory, so each step pays for a round trip of the data: for small selections the CPU
 backend can be faster. Choose the backend with matched numerical checks and timings of the actual workload.
