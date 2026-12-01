@@ -424,6 +424,7 @@ jobs:
         /usr/bin/g++ -std=c++17 -pthread -I"$base/include" extensions/tests/context.cpp \
           -L"$base/lib" -Wl,-rpath,"$base/lib" -lplumedKernel -o "$RUNNER_TEMP/context"
         PLUMED_AUTOLOAD=0 "$RUNNER_TEMP/context"
+        CXX=/usr/bin/g++ python3 extensions/tests/lifetime.py --base "$base"
 
     - name: Diagnose the gpu_openacc module (only on failure)
       if: failure() && (steps.openacc-host.outcome == 'failure' || steps.openacc-native.outcome == 'failure')
