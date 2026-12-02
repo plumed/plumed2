@@ -655,6 +655,9 @@ jobs:
           "$RUNNER_TEMP/provider-openmpi.so"
         bash regtest/basic/rt-mpiwrap-api/check-mpi-provider-selection.sh \
           plumed "$RUNNER_TEMP/provider-openmpi.so" /usr/bin/mpicc.openmpi
+        bash regtest/basic/rt-mpiwrap-api/check-mpi-api-provider.sh \
+          /usr/bin/mpic++.openmpi /usr/bin/mpiexec.openmpi "$PLUMED_KERNEL" \
+          "$RUNNER_TEMP/provider-openmpi.so"
         PLUMED_MPI_WRAPPER="$RUNNER_TEMP/provider-openmpi.so" \
           bash regtest/basic/rt-mpiwrap-api/check-mpi-provider-chdir.sh \
           "$RUNNER_TEMP/plumed-openmpi-host"
