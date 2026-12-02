@@ -539,6 +539,87 @@ const Tensor& Pbc::getInvBox()const {
   return invBox;
 }
 
+namespace {
+
+/// Pbc::makeWhole for the chain of links (l,l+1), on one thread: one pass with the
+/// running shift. The images and the integer sums are those of Pbc::makeWhole (the
+/// image of each link from the original position of its parent), and so are the
+/// final positions. The loop over the links whose image comes from the rounding
+/// has no calls, so that the constants stay in registers.
+template<bool ortho>
+void makeChainWhole(const Pbc& pbc,std::vector<Vector>& pos,const std::size_t nlinks,
+                    const double rowlen[3],const double safe) {
+  const Tensor & box=pbc.getBox();
+  const Tensor & invBox=pbc.getInvBox();
+  const double i00=invBox(0,0), i01=invBox(0,1), i02=invBox(0,2);
+  const double i10=invBox(1,0), i11=invBox(1,1), i12=invBox(1,2);
+  const double i20=invBox(2,0), i21=invBox(2,1), i22=invBox(2,2);
+  const double b00=box(0,0), b01=box(0,1), b02=box(0,2);
+  const double b10=box(1,0), b11=box(1,1), b12=box(1,2);
+  const double b20=box(2,0), b21=box(2,1), b22=box(2,2);
+  // round to nearest, for |x| < 2^20 (see Pbc::makeWhole)
+  auto rnd=[](const double x) {
+    return static_cast<int>(x+1048576.5)-1048576;
+  };
+  Vector a=pos[0]; // original position of the parent
+  int t0=0, t1=0, t2=0; // shift of the child, in lattice vectors
+  auto move=[&](Vector & p) {
+    if(t0!=0 || t1!=0 || t2!=0) {
+      if(ortho) {
+        p[0]+=t0*b00;
+        p[1]+=t1*b11;
+        p[2]+=t2*b22;
+      } else {
+        p[0]+=t0*b00+t1*b10+t2*b20;
+        p[1]+=t0*b01+t1*b11+t2*b21;
+        p[2]+=t0*b02+t1*b12+t2*b22;
+      }
+    }
+  };
+  std::size_t l=1;
+  while(l<=nlinks) {
+    for(; l<=nlinks; ++l) {
+      const Vector b=pos[l];
+      const double d0=b[0]-a[0], d1=b[1]-a[1], d2=b[2]-a[2];
+      double s0, s1, s2;
+      if(ortho) {
+        s0=d0*i00;
+        s1=d1*i11;
+        s2=d2*i22;
+      } else {
+        s0=d0*i00+d1*i10+d2*i20;
+        s1=d0*i01+d1*i11+d2*i21;
+        s2=d0*i02+d1*i12+d2*i22;
+      }
+      if(!(std::fabs(s0)<1e6 && std::fabs(s1)<1e6 && std::fabs(s2)<1e6)) {
+        break;
+      }
+      const int n0=rnd(s0), n1=rnd(s1), n2=rnd(s2);
+      if(!ortho && !(std::fabs(s0-n0)*rowlen[0]+std::fabs(s1-n1)*rowlen[1]+std::fabs(s2-n2)*rowlen[2]<safe)) {
+        break;
+      }
+      t0-=n0;
+      t1-=n1;
+      t2-=n2;
+      move(pos[l]);
+      a=b;
+    }
+    if(l<=nlinks) {
+      // far from the parent (or not finite): minimum image from distance()
+      const Vector b=pos[l];
+      const Vector t=matmul(b-(a+pbc.distance(a,b)),invBox);
+      t0-=static_cast<int>(std::nearbyint(t[0]));
+      t1-=static_cast<int>(std::nearbyint(t[1]));
+      t2-=static_cast<int>(std::nearbyint(t[2]));
+      move(pos[l]);
+      a=b;
+      ++l;
+    }
+  }
+}
+
+}
+
 void Pbc::makeWhole(std::vector<Vector>& pos, const std::size_t nlinks,
                     const unsigned* parent, const unsigned* child)const {
   if(type==unset || nlinks==0) {
@@ -573,12 +654,22 @@ void Pbc::makeWhole(std::vector<Vector>& pos, const std::size_t nlinks,
   auto rnd=[](const double x) {
     return static_cast<double>(static_cast<int>(x+1048576.5)-1048576);
   };
-  // shift of each link, in lattice vectors, from the original positions (a shift of the
-  // parent does not change the minimum image); it is stored in the child
-  std::vector<std::array<int,3> > shift(pos.size(), std::array<int,3> {0,0,0});
   // A link costs about 10 nanoseconds: at least 1000 links, about 10 microseconds, per thread
   // (see OpenMP.h). This is called for every molecule at every step, and most are small.
   const unsigned nt=OpenMP::getGoodNumThreads(nlinks,1000);
+  // a chain on one thread (CENTER, COM, WHOLEMOLECULES without EMST...) in one pass,
+  // two to three times faster
+  if(!parent && !child && nt==1) {
+    if(ortho) {
+      makeChainWhole<true>(*this,pos,nlinks,rowlen,safe);
+    } else {
+      makeChainWhole<false>(*this,pos,nlinks,rowlen,safe);
+    }
+    return;
+  }
+  // shift of each link, in lattice vectors, from the original positions (a shift of the
+  // parent does not change the minimum image); it is stored in the child
+  std::vector<std::array<int,3> > shift(pos.size(), std::array<int,3> {0,0,0});
   auto linkShift=[&](const std::size_t l) {
     const Vector & a = pos[par(l)];
     const Vector & b = pos[chi(l)];
