@@ -32,7 +32,6 @@
 #include "ActionWithVirtualAtom.h"
 #include "tools/Exception.h"
 #include "tools/Pbc.h"
-#include "tools/PDB.h"
 #include "tools/Tree.h"
 #include "tools/OpenMP.h"
 
@@ -552,25 +551,6 @@ Tensor ActionAtomistic::getVirial() const {
       vir[i][j] = boxValue->getForce(3*i+j);
     }
   return vir;
-}
-
-void ActionAtomistic::readAtomsFromPDB(const PDB& pdb) {
-
-  for(unsigned j=0; j<indexes.size(); j++) {
-    if( indexes[j].index()>pdb.size() ) {
-      error("there are not enough atoms in the input pdb file");
-    }
-    if( pdb.getAtomNumbers()[j].index()!=indexes[j].index() ) {
-      error("there are atoms missing in the pdb file");
-    }
-    actionPositions[j]=pdb.getPositions()[indexes[j].index()];
-  }
-  for(unsigned j=0; j<indexes.size(); j++) {
-    charges[j]=pdb.getBeta()[indexes[j].index()];
-  }
-  for(unsigned j=0; j<indexes.size(); j++) {
-    masses[j]=pdb.getOccupancy()[indexes[j].index()];
-  }
 }
 
 unsigned ActionAtomistic::getTotAtoms()const {

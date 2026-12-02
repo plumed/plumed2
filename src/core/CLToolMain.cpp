@@ -462,7 +462,12 @@ int CLToolMain::run(int argc, char **argv,FILE*in,FILE*out,Communicator& pc) {
     } else if(Tools::startWith(a,"--load=")) {
       a.erase(0,a.find("=")+1);
       prefix="";
-      dlloader.load(a);
+      try {
+        dlloader.load(a);
+      } catch(const std::exception& e) {
+        std::fprintf(stderr,"ERROR: %s\n",e.what());
+        return 1;
+      }
     } else if(a=="--load") {
       prefix="--load=";
     } else if(a[0]=='-') {
