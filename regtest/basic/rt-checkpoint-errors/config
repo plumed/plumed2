@@ -1,0 +1,61 @@
+type=driver
+plumed_modules=generic
+# the run interrupted at step 14, with checkpoints every 5 steps: the cases below restart from it
+arg="--plumed plumed.dat --ixyz part.xyz --checkpoint-stride 5"
+export PLUMED_STACK_TRACE=no
+
+function plumed_regtest_before() {
+  awk 'BEGIN{for(f=0;f<30;f++){print 4; print "10 10 10"; for(i=0;i<4;i++){printf "X %f %f %f\n", i+0.5*sin(0.1*f+i), 0.3*cos(0.07*f*(i+1)), 0.2*i*f/60.0}}}' > traj.xyz
+  head -n 90 traj.xyz > part.xyz
+}
+
+function record(){
+# record "description" command... : exit code, message of the first error and first warning
+  local what="$1"
+  shift
+  "$@" > record.out 2>&1
+  local rc=$?
+  local msg
+  msg=$(grep -m1 "ERROR in input to action" record.out | sed -e 's/^PLUMED: //' -e 's/ *$//')
+  if [ -z "$msg" ] ; then
+    msg=$(grep -m1 -A2 "^ERROR" record.out | tail -1 | sed -e 's/ *$//')
+  fi
+  echo "$what: exit code $rc : $msg $(grep -m1 WARNING record.out | sed -e 's/^PLUMED: *//')" >> "$errors"
+}
+
+function restart_case(){
+# restart_case "description" "how the files are changed" [input]: restart from the checkpoint
+# of the interrupted run, in a copy of its files
+  local dir="case$((++ncase))"
+  mkdir $dir
+  cp interrupted/plumed.cpt interrupted/COLVAR $dir
+  cd $dir
+  eval "$2"
+  record "$1" $plumed_nompi driver --plumed ../${3:-plumed.dat} --ixyz ../traj.xyz --checkpoint-stride 5 --restart-from-checkpoint plumed.cpt
+  cd ..
+}
+
+function plumed_regtest_after(){
+  errors="$PWD/errors"
+  rm -f errors
+  ncase=0
+  # the files of the interrupted run, before the runs below back them up
+  mkdir interrupted
+  cp plumed.cpt COLVAR interrupted
+  sed 's/FILE=COLVAR/FILE=COLVAR.gz/' plumed.dat > gz.dat
+  record "compressed output with CHECKPOINT" $plumed_nompi driver --plumed gz.dat --ixyz part.xyz
+  record "negative restart step" $plumed_nompi driver --plumed plumed.dat --ixyz part.xyz --restart --initial-step -1
+  record "checkpoint file missing" $plumed_nompi driver --plumed plumed.dat --ixyz traj.xyz --restart-from-checkpoint missing.cpt
+  restart_case "output file missing" "rm COLVAR"
+  restart_case "output file shorter than at the checkpoint" "head -n 3 COLVAR > short ; mv short COLVAR"
+  { cat plumed.dat ; echo "s2: ACCUMULATE ARG=d1" ; } > extra.dat
+  restart_case "action that is not in the checkpoint" "" extra.dat
+  grep -v ACCUMULATE plumed.dat | sed 's/,s / /' > fewer.dat
+  restart_case "checkpoint with an action that is not in the input" "" fewer.dat
+  # trimming at the restart step given by the MD engine (driver --restart --initial-step)
+  printf "d1: DISTANCE ATOMS=1,2\nPRINT ARG=d1 FILE=COLVAR_TRIM FMT=%%.4f\n" > trim.dat
+  awk 'BEGIN{print "#! FIELDS time d1"; for(i=0;i<=25;i++) printf "%f 1.0\n",i; for(i=22;i>=21;i--) printf "%f 1.0\n",i}' > COLVAR_TRIM
+  record "time not increasing after the restart step" $plumed_nompi driver --plumed trim.dat --ixyz traj.xyz --restart --initial-step 20
+  awk 'BEGIN{print "#! FIELDS time d1"; for(i=0;i<=25;i++) printf "%f 1.0\n",i}' > COLVAR_TRIM
+  record "timestep not known" $plumed_nompi driver --plumed trim.dat --ixyz traj.xyz --restart --initial-step 20 --timestep 0
+}

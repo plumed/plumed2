@@ -1,0 +1,73 @@
+type=plumed
+plumed_modules=colvar
+# options of the plumed executable itself (CLToolMain) and of "plumed modules":
+# wrong options must give an error (exit code 1) and a clear message
+arg="kt --temp 300"
+
+function record(){
+# record "description" command... : runs the command and writes its exit code
+# and the first line of its standard error
+  local what="$1"
+  shift
+  "$@" > record.out 2> record.err
+  echo "$what: exit code $? : $(head -n 1 record.err)" >> errors
+}
+
+function record_any(){
+# record_any "description" command... : for queries whose answer depends on how plumed was built,
+# only checks that the exit code is 0 or 1
+  local what="$1"
+  shift
+  "$@" > /dev/null 2>&1
+  local rc=$?
+  if ((rc<=1)) ; then
+    echo "$what: ok" >> errors
+  else
+    echo "$what: exit code $rc" >> errors
+  fi
+}
+
+function plumed_regtest_after(){
+  rm -f errors
+  record "tmpi-threads without a count" $plumed_nompi --tmpi-threads
+  record "tmpi-threads zero" $plumed_nompi --tmpi-threads 0 info --version
+  record "tmpi-threads not a number" $plumed_nompi --tmpi-threads=two info --version
+  record "tmpi-threads empty" $plumed_nompi --tmpi-threads= info --version
+  record "tmpi-threads twice" $plumed_nompi --tmpi-threads 2 --tmpi-threads=2 info --version
+  record "tmpi-threads with no-mpi" $plumed_nompi --tmpi-threads=2 info --version
+  record "tmpi-threads with no-mpi, separate count" $plumed_nompi --tmpi-threads 2 info --version
+  record_any "--has-cregex" $plumed_nompi --has-cregex
+  record_any "--has-dlopen" $plumed_nompi --has-dlopen
+  record_any "--has-molfile" $plumed_nompi --has-molfile
+  record_any "--has-external-molfile" $plumed_nompi --has-external-molfile
+  record_any "--has-zlib" $plumed_nompi --has-zlib
+  record "--has-xdrfile" $plumed_nompi --has-xdrfile
+  record "empty option" $plumed_nompi "" kt --temp 300
+  record "unknown option" $plumed_nompi --not-an-option
+  record "--load without its argument" $plumed_nompi --load
+  record "--load-module without its argument" $plumed_nompi --load-module
+  $plumed_nompi --load=does-not-exist.so kt --temp 300 > record.out 2> record.err
+  echo "--load of a library that does not exist: exit code $? : $(grep -c 'Could not load library' record.err) error message" >> errors
+  record "unknown command" $plumed_nompi not-a-command
+  record "no command" $plumed_nompi --standalone-executable
+  record "modules, unknown option" $plumed_nompi modules --not-an-option
+  record "modules, --has without names" $plumed_nompi modules --has
+  record "modules, --module with --has" $plumed_nompi modules --module colvar --has colvar
+  record "modules, -q without a check" $plumed_nompi modules -q
+  record "modules, --has" $plumed_nompi modules --has colvar
+  cat record.out >> errors
+  record "modules, --has unknown" $plumed_nompi modules --has not-a-module
+  cat record.out >> errors
+  record "modules, --has unknown quiet" $plumed_nompi modules -q --has not-a-module
+  record "modules, unknown --module" $plumed_nompi modules --module not-a-module --has-feature colvar
+  cat record.out >> errors
+  record "modules, --library unknown" $plumed_nompi modules --library not-a-module
+  record "cltool, empty argument" $plumed_nompi kt "" --temp 300
+  record "cltool, input file help" $plumed_nompi simplemd "" --help
+  record "manual, spelling of a cltool" $plumed_nompi manual --action kt --spelling
+  record "manual, unknown action" $plumed_nompi manual --action NOT_AN_ACTION
+  record "completion, options of an unknown command" $plumed_nompi completion --list options --command not-a-command
+  record "completion, modules --has" $plumed_nompi completion --list context --command modules -- --has ""
+  record "completion, modules --has-feature" $plumed_nompi completion --list context --command modules -- --has-feature ""
+  rm -f record.out record.err
+}

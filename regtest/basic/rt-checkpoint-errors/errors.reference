@@ -1,0 +1,9 @@
+compressed output with CHECKPOINT: exit code 1 : file COLVAR.gz: compressed output files cannot be trimmed at restart, remove the .gz extension or the CHECKPOINT action 
+negative restart step: exit code 1 : the restart step should not be negative 
+checkpoint file missing: exit code 1 : checkpoint: cannot open missing.cpt for reading 
+output file missing: exit code 1 : checkpoint: file COLVAR is missing, but it had 382 bytes when the checkpoint was written 
+output file shorter than at the checkpoint: exit code 1 : checkpoint: file COLVAR has 92 bytes, fewer than the 382 it had when the checkpoint was written 
+action that is not in the checkpoint: exit code 1 : action s2 has no section in the checkpoint: was the checkpoint written with a different input? Use RESTART=NO on the action to start it from scratch 
+checkpoint with an action that is not in the input: exit code 0 :  WARNING: the checkpoint has a section for action s, which is not in the input
+time not increasing after the restart step: exit code 0 :  WARNING: in file COLVAR_TRIM the time of the lines after the restart step is not increasing: the file is not trimmed
+timestep not known: exit code 0 :  WARNING: the timestep is not known, file COLVAR_TRIM is not trimmed at the restart step
