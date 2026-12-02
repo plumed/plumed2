@@ -49,6 +49,9 @@ std::string getPlumedIncludedir();
 /// it returns "plumed_mpi"
 std::string getPlumedProgramName();
 
+/// Return the configured installation name, independent of PLUMED_PROGRAM_NAME.
+std::string getPlumedInstallationName();
+
 /**
 Return a string containing a sequence of environment variables.
 

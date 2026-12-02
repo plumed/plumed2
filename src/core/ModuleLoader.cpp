@@ -109,7 +109,7 @@ struct State {
       const auto kernel=config::getLibraryPath();
       if(!kernel.empty()) {
         directories.push_back(fs::canonical(pathFromUTF8(kernel)).parent_path()/
-                              pathFromUTF8(config::getPlumedProgramName())/"plugins");
+                              pathFromUTF8(config::getPlumedInstallationName())/"plugins");
       }
       if(const char* paths=std::getenv("PLUMED_MODULEPATH")) {
         std::istringstream list(paths);

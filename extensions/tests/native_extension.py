@@ -123,6 +123,14 @@ with tempfile.TemporaryDirectory(prefix="plumed-native-ext-") as directory:
     )
     run(program, "modules", "-q", "--has", "refdist", expected=1)
     run(program, "--load-module=refdist", "modules", "-q", "--has", "refdist")
+    run(
+        program,
+        "modules",
+        "-q",
+        "--has",
+        "refdist",
+        env=dict(environment, PLUMED_AUTOLOAD="1", PLUMED_PROGRAM_NAME=str(program)),
+    )
     input_file = scratch / "plumed.dat"
     input_file.write_text("LOAD MODULE=refdist\n")
     run(program, "driver", "--noatoms", "--plumed", input_file, cwd=scratch)
@@ -159,7 +167,14 @@ with tempfile.TemporaryDirectory(prefix="plumed-native-ext-") as directory:
     )
     assert (libdir / "plumed-alternate/plugins/refdist.plumed").is_file()
     assert alternate_library.is_file()
-    run(alternate, "--load-module=refdist", "modules", "-q", "--has", "refdist")
+    run(
+        alternate,
+        "modules",
+        "-q",
+        "--has",
+        "refdist",
+        env=dict(environment, PLUMED_AUTOLOAD="1", PLUMED_PROGRAM_NAME=str(alternate)),
+    )
     run(program, "--load-module=refdist", "modules", "-q", "--has", "refdist")
     independently_installed = [
         libdir / own_library.name.replace("refdist", "other"),
