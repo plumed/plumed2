@@ -64,10 +64,11 @@ struct Args {
   }
 };
 
-static double value(const KernelFunctions& k,Args& a,double x,double y,std::vector<double>& der) {
+// usederiv=false for the uniform kernel: asking for its derivatives is an error in debug builds
+static double value(const KernelFunctions& k,Args& a,double x,double y,std::vector<double>& der,bool usederiv=true) {
   a.set(x,y);
   der.assign(2,0.0);
-  return k.evaluate(a.pos,der);
+  return k.evaluate(a.pos,der,usederiv);
 }
 
 // compares the derivatives with central finite differences
@@ -114,7 +115,7 @@ static void testKernelFunctions() {
       }
       std::ostringstream where;
       where<<type<<" at ("<<p[0]<<","<<p[1]<<")";
-      checkClose(where.str()+" value",value(k,a,p[0],p[1],der),ref);
+      checkClose(where.str()+" value",value(k,a,p[0],p[1],der,type!="uniform"),ref);
       if(type=="uniform") {
         check(der[0]==0.0 && der[1]==0.0,where.str()+" zero derivatives");
       } else {
@@ -122,7 +123,7 @@ static void testKernelFunctions() {
       }
     }
     // at the center the derivatives are zero (r=0 must not give nan)
-    value(k,a,c[0],c[1],der);
+    value(k,a,c[0],c[1],der,type!="uniform");
     check(der[0]==0.0 && der[1]==0.0,type+": zero derivatives at the center");
     // the cutoff of the support
     const std::vector<double> sup=k.getContinuousSupport();
