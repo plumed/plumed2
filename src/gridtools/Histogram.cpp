@@ -264,14 +264,19 @@ Histogram::Histogram( const ActionOptions& ao ):
   std::string stride, clearstride;
   parse("STRIDE",stride);
   parse("CLEAR",clearstride);
-  if( lw.length()>0 && normflag!="ndata" ) {
+  if( lw.length()>0 ) {
     readInputLine( getShortcutLabel() + "_wsum: COMBINE ARG=" + lw + " PERIODIC=NO");
     readInputLine( getShortcutLabel() + "_weight: CUSTOM ARG=" + getShortcutLabel() + "_wsum FUNC=exp(x) PERIODIC=NO");
   } else {
-    if( lw.length()>0 ) {
-      error("set NORMALIZATION=true/false when using LOGWEIGHTS as otherwise the weights are ignored. Alternatively, learn to use the new syntax for histograms with KDE/ACCUMULATE to have more control over what PLUMED is calculating");
-    }
     readInputLine( getShortcutLabel() + "_weight: ONES SIZE=1" );
+  }
+
+  // NORMALIZATION=ndata divides the weighted sum by the sample count.
+  // Other modes retain the statistical weight as their normalization counter.
+  std::string normalizationWeight=getShortcutLabel() + "_weight";
+  if( normflag=="ndata" && lw.length()>0 ) {
+    readInputLine( getShortcutLabel() + "_count: ONES SIZE=1" );
+    normalizationWeight=getShortcutLabel() + "_count";
   }
 
   std::vector<std::string> arglist;
@@ -302,12 +307,12 @@ Histogram::Histogram( const ActionOptions& ao ):
   // And accumulate the average
   if( normflag=="false" ) {
     // The legacy grid format records the weight even for an unnormalized grid.
-    readInputLine( getShortcutLabel() + "_nsum: ACCUMULATE ARG=" + getShortcutLabel() + "_weight STRIDE=" + stride + " CLEAR=" + clearstride + " " + getUpdateLimits() );
+    readInputLine( getShortcutLabel() + "_nsum: ACCUMULATE ARG=" + normalizationWeight + " STRIDE=" + stride + " CLEAR=" + clearstride + " " + getUpdateLimits() );
     readInputLine( getShortcutLabel() + ": ACCUMULATE ARG=" + getShortcutLabel() + "_kdep STRIDE=" + stride + " CLEAR=" + clearstride + " " + getUpdateLimits() );
   } else {
     readInputLine( getShortcutLabel() + "_u: ACCUMULATE ARG=" + getShortcutLabel() + "_kdep STRIDE=" + stride + " CLEAR=" + clearstride + " " + getUpdateLimits() );
-    readInputLine( getShortcutLabel() + "_nsum: ACCUMULATE ARG=" + getShortcutLabel() + "_weight STRIDE=" + stride + " CLEAR=" + clearstride + " " + getUpdateLimits() );
-    // And divide by the total weight
+    readInputLine( getShortcutLabel() + "_nsum: ACCUMULATE ARG=" + normalizationWeight + " STRIDE=" + stride + " CLEAR=" + clearstride + " " + getUpdateLimits() );
+    // Divide by the total weight or by the sample count for ndata.
     readInputLine( getShortcutLabel() + ": CUSTOM ARG=" + getShortcutLabel() + "_u," + getShortcutLabel() + "_nsum FUNC=x/y PERIODIC=NO");
   }
   auto* counter=plumed.getActionSet().selectWithLabel<ActionWithValue*>(getShortcutLabel() + "_nsum");
