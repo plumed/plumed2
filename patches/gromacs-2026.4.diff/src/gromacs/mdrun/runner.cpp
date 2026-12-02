@@ -2528,7 +2528,12 @@ int Mdrunner::mdrunner()
                     (gmx::checkMpiHipAwareSupport() == gmx::GpuAwareMpiStatus::Supported
                      || gmx::checkMpiHipAwareSupport() == gmx::GpuAwareMpiStatus::Forced);
 
-            if (!haveDetectedOrForcedCudaAwareMpi && !haveDetectedOrForcedHipAwareMpi)
+            // PLUMED: the GPU is not released when PLUMED is used. Like torch, the GPU runtimes of
+            // PLUMED plugins (e.g. a statically linked OpenACC runtime) keep device allocations
+            // that are only freed at process exit: resetting the device first makes them fail
+            // with CUDA_ERROR_CONTEXT_IS_DESTROYED.
+            if (!haveDetectedOrForcedCudaAwareMpi && !haveDetectedOrForcedHipAwareMpi
+                && !opt2bSet("-plumed", filenames.size(), filenames.data()))
             {
                 // Don't reset GPU in case of GPU-AWARE MPI
                 // UCX creates GPU buffers which are cleaned-up as part of MPI_Finalize()
