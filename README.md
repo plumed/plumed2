@@ -159,10 +159,11 @@ The source code is organized in modules, one for each directory of `src`.
 The `type:` field in each module's `module.yml` says when it is compiled:
 
 * `always` covers the basic infrastructure, such as `core` and `tools`.
-* `default-on` modules are selected unless explicitly disabled.
-* `default-auto` modules are selected when their declared requirements are usable.
+* `default-on` modules are selected when their declared requirements are usable
+  and they have not been disabled.
 * `default-off` modules are considered under `all`, when explicitly requested,
-  or when required by another selected module.
+  or when required by another selected module. This category is available for
+  future opt-in modules.
 
 The current source tree has no `default-off` modules, so plain
 `./configure` selects the same modules as `./configure --enable-modules=all`.

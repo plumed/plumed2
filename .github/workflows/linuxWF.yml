@@ -382,7 +382,7 @@ jobs:
         git worktree add "$RUNNER_TEMP/native-openacc" HEAD
         (
           cd "$RUNNER_TEMP/native-openacc"
-          unset PLUMED_ROOT PLUMED_KERNEL PLUMED_MODULEPATH
+          unset PLUMED_ROOT PLUMED_KERNEL PLUMED_MODULE_PATH
           prefix="$RUNNER_TEMP/auto-openacc"
           ./configure CXX="ccache $CXX" --disable-dependency-tracking --disable-doc --disable-python \
             --enable-modules=-gpu_cuda_hip:-gpu_voronoi \
@@ -402,7 +402,7 @@ jobs:
         unset PLUMED_ROOT PLUMED_KERNEL
         git worktree add "$RUNNER_TEMP/cxx-extension-source" HEAD
         base="$RUNNER_TEMP/cxx-base"
-        export PLUMED_MODULEPATH="$RUNNER_TEMP/cxx-extensions/lib/plumed/plugins"
+        export PLUMED_MODULE_PATH="$RUNNER_TEMP/cxx-extensions/lib/plumed/plugins"
         (
           cd "$RUNNER_TEMP/cxx-extension-source"
           ./configure CXX="ccache /usr/bin/g++" CC=/usr/bin/gcc --disable-mpi \
@@ -562,7 +562,7 @@ jobs:
         )
         grep -qx "variant python$(python -c 'import sys; print("%d.%d" % sys.version_info[:2])')" \
           "$HOME/pycv/lib/plumed/plugins/pycv.plumed"
-        export PLUMED_MODULEPATH="$HOME/pycv/lib/plumed/plugins"
+        export PLUMED_MODULE_PATH="$HOME/pycv/lib/plumed/plugins"
         if plumed modules -q --has pycv; then exit 1; fi
         plumed --load-module=pycv modules --module pycv --has-feature python_embed -q
         make -C regtest/pycv

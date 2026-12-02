@@ -1,5 +1,5 @@
 name: fourier
-type: default-auto
+type: default-on
 use: [core, gridtools]
 placement: extension
 requires: [FFTW]

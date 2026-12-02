@@ -6,37 +6,15 @@ import re
 from pathlib import Path
 
 from conda_policy import read_policy, validate_backend
-from metadata import check_obsolete, header_field, read_header, read_metadata
+from metadata import (
+    check_obsolete,
+    header_field,
+    kernel_modules,
+    read_header,
+    read_metadata,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
-
-
-def kernel_modules(modules):
-    """Apply the shared module placement policy to the package kernel."""
-    external = set()
-    for name, module in modules.items():
-        unknown = set(module["source_use"]) - modules.keys() - {"config"}
-        if unknown:
-            raise ValueError(
-                f"{name}: unknown native module dependencies {sorted(unknown)}"
-            )
-        if module.get("placement", "any") == "extension":
-            external.add(name)
-    while True:
-        dependants = {
-            name
-            for name, module in modules.items()
-            if external.intersection(module["source_use"])
-        }
-        if dependants <= external:
-            break
-        external.update(dependants)
-    mandatory = {name for name, module in modules.items() if module["type"] == "always"}
-    if mandatory & external:
-        raise ValueError(
-            f"Mandatory kernel modules require extensions: {sorted(mandatory & external)}"
-        )
-    return sorted(modules.keys() - external)
 
 
 def package_extensions(modules):

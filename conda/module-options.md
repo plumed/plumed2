@@ -20,16 +20,19 @@ Source modules declare their selection policy and direct native dependencies:
 
 ```yaml
 name: drr
-type: default-auto
+type: default-on
 use: [core, tools, bias, cltools, config]
 requires: [BOOST_SERIALIZATION]
 ```
 
-`type` must be `always`, `default-on`, `default-off` or `default-auto`. Native
-configure considers `default-auto` modules by default and checks their required
+`type` must be `always`, `default-on` or `default-off`. Native
+configure considers `default-on` modules by default and checks their required
 features. A top-level declaration such as `requires: [FFTW]` describes capabilities
 needed for the module to work. A named native configure request fails when any
 required feature is missing. Broad selection skips unavailable modules.
+`default-off` is available for future opt-in modules. Plain configure considers
+one only if another selected module requires it. A named request or `all`
+can also select it.
 `use` replaces the former
 Makefile `USE=` declaration, with the same dependency order and meaning. These
 are source dependencies, not action/shortcut requirements. Keep `config` where

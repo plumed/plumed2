@@ -85,7 +85,7 @@ make install
 (see `extensions/README.md`). Requesting a pycv action loads the installed
 extension in `PLUMED_AUTOLOAD=AUTO` mode. Use `LOAD MODULE=pycv` before pycv
 actions for explicit loading. For a separate installation prefix,
-add its `lib/plumed/plugins` directory to `PLUMED_MODULEPATH`. Verify
+add its `lib/plumed/plugins` directory to `PLUMED_MODULE_PATH`. Verify
 availability with `plumed --load-module=pycv modules --has pycv`.
 
 An ordinary source build installs pycv separately when Python support is
@@ -116,7 +116,7 @@ A suite of regression tests is provided in `regtest/pycv`, run with
 ```sh
 make -C regtest/pycv
 ```
-when pycv is available (e.g. after the installation above, with `PLUMED_MODULEPATH`).
+when pycv is available (e.g. after the installation above, with `PLUMED_MODULE_PATH`).
 The tests in `regtest/pycv/pythontests` run PLUMED from Python (they need the `plumed`
 Python package) and are run with `pytest`.
 

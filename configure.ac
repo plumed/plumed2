@@ -310,9 +310,9 @@ plumed_module_placement() {
     (*" $[]1=kernel "*) echo any ;;
     (*" $[]1=extension "*) echo extension ;;
     (*)
-      # Static builds can compile any supported toolchain except OpenACC
+      # Builds without extension support can compile supported toolchains
       # directly into the kernel when there is no explicit placement override.
-      if test "$shared" != true &&
+      if { test "$shared" != true || test "$__PLUMED_HAS_DLOPEN" != yes; } &&
          test "$(src/maketools/module-header toolchain "src/$[]1/module.yml")" != openacc; then
         echo any
       else
@@ -379,7 +379,7 @@ AC_ARG_ENABLE([modules],
          modules_name=${modules_name#src/}
          case "$modules_mod:$modules_kind" in
            (none:default-on) plumed_module_disable "$modules_name" ;;
-           (all:default-off|all:default-auto)
+           (all:default-off)
              plumed_module_enable "$modules_name" ;;
          esac
        done ;;
@@ -429,10 +429,11 @@ AC_ARG_ENABLE([modules],
 )
 
 
-# Explicit selections are kept separately from default-auto candidates.
-if test "$modules_mode" = reset ; then
+# Capability-dependent defaults enter the probes as candidates. The make
+# selector needs a configured result before enabling them.
+if test "$modules_mode" != none ; then
   for modules_file in src/*/module.yml; do
-    test "$(src/maketools/module-header type "$modules_file")" = default-auto || continue
+    test "$(src/maketools/module-header selection "$modules_file")" = 'default-on checked' || continue
     modules_name=${modules_file%/module.yml}
     modules_name=${modules_name#src/}
     case "$modules_excluded" in
@@ -1713,11 +1714,6 @@ else
   separate_modules=
 fi
 separate_modules=$(printf '%s\n' "$separate_modules" | awk 'NF { printf " %s", $[]1 }')
-if test -n "$separate_modules"; then
-  test -n "$EXTENSION_PYTHON" || EXTENSION_PYTHON=python3
-  plumed_usable_extension_python "$EXTENSION_PYTHON" >&AS_MESSAGE_LOG_FD 2>&1
-  extension_python_status=$?
-fi
 for modules_name in $toolchain_modules; do
   modules_file=src/$modules_name/module.yml
   case " $separate_modules " in
@@ -1754,10 +1750,6 @@ _PLUMED_OPENACC_EOF
         rm -f conftest_openacc.cpp conftest_openacc$EXEEXT
         ;;
     esac
-    if test "$extension_python_status" != 0; then
-      modules_unavailable="$modules_unavailable $modules_name:Python-3.8-or-newer"
-      continue
-    fi
     PLUMED_NATIVE_EXTENSIONS="$PLUMED_NATIVE_EXTENSIONS $modules_name" ;;
   esac
   if test "$(src/maketools/module-header toolchain "$modules_file")" = cuda ; then
@@ -1890,6 +1882,17 @@ if test -n "$cuda_modules"; then
     CUDA_FLAGS=
     for modules_name in $cuda_modules; do
       modules_unavailable="$modules_unavailable $modules_name:CUDA-or-HIP-compiler-and-runtime"
+    done
+  fi
+fi
+if test -n "$PLUMED_NATIVE_EXTENSIONS"; then
+  test -n "$EXTENSION_PYTHON" || EXTENSION_PYTHON=python3
+  if ! plumed_usable_extension_python "$EXTENSION_PYTHON" >&AS_MESSAGE_LOG_FD 2>&1; then
+    for modules_name in $PLUMED_NATIVE_EXTENSIONS; do
+      case " $modules_unavailable " in
+        (*" $modules_name:"*) continue ;;
+      esac
+      modules_unavailable="$modules_unavailable $modules_name:Python-3.8-or-newer"
     done
   fi
 fi

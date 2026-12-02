@@ -26,7 +26,7 @@ def read_header(path, text=None):
         ):
             continue
         key = line.split(":", 1)[0]
-        if re.fullmatch(r"type: (always|default-on|default-off|default-auto)", line):
+        if re.fullmatch(r"type: (always|default-on|default-off)", line):
             value = line[6:]
         elif re.fullmatch(r"use: \[([a-z][a-z0-9_-]*(, [a-z][a-z0-9_-]*)*)?\]", line):
             value = line[6:-1].split(", ") if line[6:-1] else []
@@ -65,3 +65,31 @@ def header_field(header, key):
     value = header.get(key, DEFAULTS.get(key))
     # a copy, so that callers cannot change DEFAULTS
     return list(value) if isinstance(value, list) else value
+
+
+def kernel_modules(modules, unavailable=()):
+    """Select the package kernel by placement, capabilities and hard dependencies."""
+    external = set(unavailable)
+    for name, module in modules.items():
+        unknown = set(module["source_use"]) - modules.keys() - {"config"}
+        if unknown:
+            raise ValueError(
+                f"{name}: unknown native module dependencies {sorted(unknown)}"
+            )
+        if module.get("placement", "any") == "extension":
+            external.add(name)
+    while True:
+        dependants = {
+            name
+            for name, module in modules.items()
+            if external.intersection(module["source_use"])
+        }
+        if dependants <= external:
+            break
+        external.update(dependants)
+    mandatory = {name for name, module in modules.items() if module["type"] == "always"}
+    if mandatory & external:
+        raise ValueError(
+            f"Mandatory kernel modules have unavailable dependencies: {sorted(mandatory & external)}"
+        )
+    return sorted(modules.keys() - external)

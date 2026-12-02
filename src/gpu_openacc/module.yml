@@ -1,5 +1,5 @@
 name: gpu_openacc
-type: default-auto
+type: default-on
 use: [core, tools, colvar, function, gridtools, isdb, matrixtools, secondarystructure, symfunc]
 # headers only (the matrix and volume actions of the GPU versions are templates): adjmat and volumes are not linked
 include: [adjmat, volumes]

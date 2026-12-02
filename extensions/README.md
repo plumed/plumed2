@@ -7,8 +7,8 @@ Only hard native dependencies are honored; shortcut dependencies are not tracked
 
 ## Source builds
 
-Without a module option, `./configure` selects `default-on` modules and any
-`default-auto` module whose libraries and toolchain are usable. The keyword
+Without a module option, `./configure` selects `default-on` modules whose
+libraries and toolchain are usable. The keyword
 `all` also considers `default-off` modules. Missing requirements are reported
 and automatic candidates are skipped. A named request such as
 `--enable-modules=+fourier` fails if its requirements are unavailable.
@@ -46,7 +46,7 @@ packaging, exclude the modules you plan to ship separately with
 `--enable-modules=-NAME`, install the base, and use the installed-base
 build above with separate prefixes. The source build keeps extension files in
 `_extensions/native` until installation. Source the generated `sourceme.sh`
-to expose these registrations through `PLUMED_MODULEPATH` when running PLUMED
+to expose these registrations through `PLUMED_MODULE_PATH` when running PLUMED
 from the build tree. The regression targets set the search path automatically.
 In a static build, modules that support kernel placement go into the kernel
 when their dependencies are usable. OpenACC requires shared extension support.
@@ -90,10 +90,19 @@ With a native `--program-suffix` build, the installed program name replaces
 ## Loading
 
 The directory beside the actual loaded kernel is discovered automatically.
-`PLUMED_MODULEPATH` adds colon-separated registration directories (semicolons
+`PLUMED_MODULE_PATH` adds colon-separated registration directories (semicolons
 on Windows), including separate HPC installations. Sites can use their
 environment modulefiles to expose the registration directories of an extension
 and its hard dependencies.
+For example, a site can write a Tcl modulefile for a Fourier extension built
+against its `plumed/2.11` installation:
+
+```tcl
+#%Module1.0
+prereq plumed/2.11
+prepend-path PLUMED_MODULE_PATH /site/plumed/fourier/lib/plumed/plugins
+```
+
 Empty elements do not search the current directory.
 Discovery is cached for this kernel; install/remove changes take effect in a new
 process. A missing directory is normal. Broken selected registrations or failed
@@ -152,7 +161,7 @@ PyTorch allows `plumed --load-module=pytorch modules --has-feature libtorch` whi
 Two variants with the same module identity are an error. HPC modulefiles should
 expose only the selected variant's directory. For troubleshooting,
 `PLUMED_MODULE_OVERRIDE='name=/absolute/library:other=/absolute/library'` selects
-exact libraries among registrations. Like `PLUMED_MODULEPATH`, it uses semicolons
+exact libraries among registrations. Like `PLUMED_MODULE_PATH`, it uses semicolons
 on Windows. It does not bypass compatibility checks or
 make mutually incompatible variants usable together. Native dependency search
 paths remain the responsibility of the library build and HPC modulefile.
@@ -306,7 +315,7 @@ Up to PLUMED 2.10 these actions were in the `cudaCoord` plugin.
 
 Requesting a CUDA/HIP action loads the installed extension in `AUTO` mode.
 `LOAD MODULE=gpu_cuda_hip` and `plumed --load-module=gpu_cuda_hip ...` also work.
-The loader rejects multiple variants exposed through `PLUMED_MODULEPATH`,
+The loader rejects multiple variants exposed through `PLUMED_MODULE_PATH`,
 including variants outside the active conda prefix.
 
 Package tests without a GPU verify native loading, both action registrations,

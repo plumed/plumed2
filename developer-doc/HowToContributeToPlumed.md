@@ -114,7 +114,7 @@ A module whose code runs on NVIDIA or AMD GPUs with CUDA/HIP (`.cu` files) adds 
 
 \verbatim
 name: gpu_cuda_hip
-type: default-auto
+type: default-on
 use: [core, tools, cltools]
 toolchain: cuda
 placement: extension
@@ -136,7 +136,7 @@ A module whose C++ code embeds a Python interpreter (with pybind11, as src/pycv)
 `toolchain: python`. It is built for the Python chosen at configure, either against an installed
 base (`./configure --with-extension-base=... --enable-extension-modules=pycv PYTHON_BIN=python3.12`)
 or alongside the kernel when Python support is enabled and its embedding probe succeeds.
-For automatic selection, declare `type: default-auto` and `requires: [PYTHON_EMBED]`.
+For automatic selection, declare `type: default-on` and `requires: [PYTHON_EMBED]`.
 The pycv library links the selected libpython and requires that Python version.
 
 The Makefile contains the executable build rules, usually just:

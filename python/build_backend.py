@@ -217,7 +217,8 @@ def _store_runtime(cached: Path) -> None:
 
 
 def _default_modules(source: Path) -> list[str]:
-    modules = []
+    modules = {}
+    unavailable = set()
     # This build helper remains usable without PyYAML (including Windows wheels).
     import runpy
 
@@ -227,14 +228,12 @@ def _default_modules(source: Path) -> list[str]:
     field = header_reader["header_field"]
     for module_type in sorted((source / "src").glob("*/module.yml")):
         header = read_header(module_type)
-        if header["type"] == "always" or (
-            header["type"] in {"default-on", "default-auto"}
-            and field(header, "toolchain") == "cxx"
-            and field(header, "placement") != "extension"
-            and not field(header, "requires")
-        ):
-            modules.append(module_type.parent.name)
-    return modules
+        name = module_type.parent.name
+        modules[name] = {**header, "source_use": header["use"]}
+        if field(header, "toolchain") != "cxx" or field(header, "requires"):
+            unavailable.add(name)
+    builtin = header_reader["kernel_modules"](modules, unavailable)
+    return [name for name in builtin if modules[name]["type"] != "default-off"]
 
 
 def _run(command: list[str], *, cwd: Path, env: dict[str, str] | None = None) -> None:

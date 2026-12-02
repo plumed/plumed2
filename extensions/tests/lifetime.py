@@ -152,7 +152,7 @@ def check_lifetime(base):
                 env=dict(
                     environment,
                     PLUMED_AUTOLOAD="1",
-                    PLUMED_MODULEPATH=str(catalog),
+                    PLUMED_MODULE_PATH=str(catalog),
                     PLUMED_TEST_LIFETIME_EVENTS=str(events),
                 ),
                 check=True,

@@ -21,7 +21,7 @@ file(MAKE_DIRECTORY ${PLUMED_GEN})
 
 # ---------------------------------------------------------------- modules
 # PLUMED_MODULES has the syntax of ./configure --enable-modules: "reset" (the
-# default: the "always", "default-on" and eligible "default-auto" modules
+# default: the "always" and eligible "default-on" modules
 # of the src/*/module.yml
 # files), "all", "none" (the "always" modules only), or a ":" separated list
 # such as "+ves:+funnel:-isdb". Module-specific library probes are provided by
@@ -52,7 +52,7 @@ foreach(_mt ${_module_type_files})
     if(_type STREQUAL "always")
         list(APPEND _always_modules ${_mod})
     endif()
-    if(_type STREQUAL "always" OR _type STREQUAL "default-on" OR _type STREQUAL "default-auto")
+    if(_type STREQUAL "always" OR _type STREQUAL "default-on")
         list(APPEND _default_modules ${_mod})
     endif()
 endforeach()
@@ -113,23 +113,7 @@ foreach(_mod IN LISTS MODULES)
 endforeach()
 # Drop automatic candidates with unavailable hard dependencies. Keep named
 # requests for the resolver so it can report the full dependency chain.
-set(_blocked_modules ${_excluded_modules} ${_unsupported_modules})
-set(_changed TRUE)
-while(_changed)
-    set(_changed FALSE)
-    foreach(_mod IN LISTS _all_modules)
-        if(_mod IN_LIST _blocked_modules)
-            continue()
-        endif()
-        foreach(_dep IN LISTS _uses_${_mod})
-            if(_dep IN_LIST _blocked_modules)
-                list(APPEND _blocked_modules ${_mod})
-                set(_changed TRUE)
-                break()
-            endif()
-        endforeach()
-    endforeach()
-endwhile()
+plumed_blocked_modules("${_all_modules}" "${_excluded_modules};${_unsupported_modules}" _blocked_modules)
 foreach(_mod IN LISTS _blocked_modules)
     if(NOT _mod IN_LIST _requested_modules AND NOT _mod IN_LIST _always_modules)
         list(REMOVE_ITEM MODULES ${_mod})

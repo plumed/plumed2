@@ -553,7 +553,7 @@ class ModuleOptions(unittest.TestCase):
                 "policy-dependency",
                 "-q",
             ],
-            env=dict(env, PLUMED_MODULEPATH=str(prefix / "lib/plumed/plugins")),
+            env=dict(env, PLUMED_MODULE_PATH=str(prefix / "lib/plumed/plugins")),
             capture_output=True,
             check=False,
             timeout=30,
@@ -571,7 +571,7 @@ class ModuleOptions(unittest.TestCase):
                 "-q",
             ],
             check=False,
-            env=dict(env, PLUMED_MODULEPATH=str(prefix / "lib/plumed/plugins")),
+            env=dict(env, PLUMED_MODULE_PATH=str(prefix / "lib/plumed/plugins")),
             capture_output=True,
             timeout=30,
         )

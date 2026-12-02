@@ -47,18 +47,22 @@ mkdir -p "$out"
 : > "$progress"
 
 cd "$root/regtest"
+base_modules="basic gridtools isdb liquid_crystal multicolvar opes refdist secondarystructure"
 if [[ $mode = modules ]]; then
   enabled=$("$PLUMED_PROGRAM_NAME" --list-modules) || exit 1
   dirs=$(
     while IFS= read -r module; do
       module=${module%$'\r'}
+      case " $base_modules " in
+        (*" $module "*) continue ;;
+      esac
       case $("$root/src/maketools/module-header" type "$root/src/$module/module.yml") in
-        (default-auto|default-off) printf '%s\n' "$module" ;;
+        (default-on|default-off) printf '%s\n' "$module" ;;
       esac
     done <<< "$enabled"
   )
 else
-  dirs="basic gridtools isdb liquid_crystal multicolvar opes refdist secondarystructure"
+  dirs=$base_modules
 fi
 tests=()
 nbasic=0

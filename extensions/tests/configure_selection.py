@@ -295,6 +295,35 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
     assert result.returncode == 0, result.stdout + result.stderr
     assert selected_from_config(root, "fourier", headers)
 
+    for opts, succeeds in (
+        (["--disable-dlopen"], True),
+        (
+            [
+                "--disable-dlopen",
+                "--enable-modules=+fourier",
+                "--with-module-placement=fourier=extension",
+            ],
+            False,
+        ),
+    ):
+        result = subprocess.run(
+            [*fftw_configure, *opts],
+            env=fftw_env,
+            cwd=root,
+            text=True,
+            capture_output=True,
+            check=False,
+            timeout=120,
+        )
+        assert (result.returncode == 0) == succeeds, result.stdout + result.stderr
+        if succeeds:
+            assert selected_from_config(root, "fourier", headers)
+            assert "PLUMED_NATIVE_EXTENSIONS=\n" in (root / "Makefile.conf").read_text()
+        else:
+            assert (
+                "fourier" in result.stderr and "shared-library-support" in result.stderr
+            )
+
     old_python = root / "python37"
     old_python.write_text(
         "#!/usr/bin/env python3\nimport sys\nfrom types import SimpleNamespace\n"
@@ -550,6 +579,10 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
     declaration = root / "src/later_off/module.yml"
     declaration.write_text("type: default-on\nuse: [core, tools]\n")
     assert "later_off" in selected()
+    gated = root / "src/later_checked/module.yml"
+    gated.parent.mkdir()
+    gated.write_text("type: default-on\nuse: [core, tools]\nrequires: [FFTW]\n")
+    assert "later_checked" not in selected()
     assert configuration.read_bytes() == saved
 
     # Exercise the actual kernel Makefile's discovery using the unchanged config.

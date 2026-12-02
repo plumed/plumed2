@@ -64,7 +64,7 @@ native-extensions: lib
 	$(EXTENSION_PYTHON) extensions/build.py build --native-kernel "src/lib/libplumedKernel.$(SOEXT)"
 
 all install check check_failed json: native-extensions
-check check_failed json: export PLUMED_MODULEPATH := $(abspath _extensions/native/plumed/plugins)$(if $(PLUMED_MODULEPATH),:$(PLUMED_MODULEPATH))
+check check_failed json: export PLUMED_MODULE_PATH := $(abspath _extensions/native/plumed/plugins)$(if $(PLUMED_MODULE_PATH),:$(PLUMED_MODULE_PATH))
 json: export PLUMED_AUTOLOAD := 1
 endif
 

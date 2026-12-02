@@ -429,7 +429,7 @@ class TestVimCache(unittest.TestCase):
         second_override = self.root / "second-override.so"
         second_override.write_text("second override")
         env = {
-            "PLUMED_MODULEPATH": str(directory),
+            "PLUMED_MODULE_PATH": str(directory),
             "PLUMED_MODULE_OVERRIDE": os.pathsep.join(
                 (f"fake={override}", f"other={second_override}")
             ),
@@ -534,7 +534,7 @@ class TestVimCache(unittest.TestCase):
             "let start=PlumedComplete(1,'')\n"
             "call assert_equal(['vim_fixture'],PlumedComplete(0,strpart(getline(1),start)))"
         )
-        environment = {"PLUMED_MODULEPATH": str(plugins), "PLUMED_AUTOLOAD": "0"}
+        environment = {"PLUMED_MODULE_PATH": str(plugins), "PLUMED_AUTOLOAD": "0"}
         self.run_vim(body, env=environment)
         self.run_vim(body, env=environment)
         self.assertEqual(len(self.calls()), 1)

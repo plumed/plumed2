@@ -1,5 +1,5 @@
 name: pytorch
-type: default-auto
+type: default-on
 use: [core, function]
 placement: extension
 requires: [LIBTORCH]

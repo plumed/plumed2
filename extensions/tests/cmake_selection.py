@@ -259,6 +259,23 @@ try:
             set(settings["PLUMED_MODULE_DISABLED"].split())
             == set(headers) - default_modules
         )
+        fallback = Path(directory) / "generated-defaults"
+        subprocess.run(
+            [
+                os.environ.get("CMAKE", "cmake"),
+                "-DSRC=" + str(source),
+                "-DOUT=" + str(fallback),
+                "-P",
+                str(source / "cmake-msvc/generate.cmake"),
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        assert (fallback / "Makefile.conf").read_text() == (
+            generated / "Makefile.conf"
+        ).read_text()
 
         catalogue = Path(directory) / "ModuleMap.inc"
         script = Path(directory) / "catalogue.cmake"

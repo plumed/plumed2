@@ -1,5 +1,5 @@
 name: gpu_cuda_hip
-type: default-auto
+type: default-on
 placement: extension
 use: [core, tools, cltools]
 toolchain: cuda

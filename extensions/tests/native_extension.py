@@ -14,7 +14,7 @@ source = Path(__file__).resolve().parents[2]
 environment = dict(os.environ)
 environment.pop("PLUMED_AUTOLOAD", None)
 environment.pop("PLUMED_ROOT", None)
-environment.pop("PLUMED_MODULEPATH", None)
+environment.pop("PLUMED_MODULE_PATH", None)
 environment.pop("PLUMED_MODULE_OVERRIDE", None)
 environment.pop("PLUMED_KERNEL", None)
 environment.pop("PYTHONPATH", None)
@@ -113,7 +113,7 @@ PLUMED_REGISTER_ACTION(AutoloadShortcut,"AUTOLOAD_SHORTCUT")
     run(
         "sh",
         "-ec",
-        '. "$1"; test "$PLUMED_MODULEPATH" = "$2"; shift 2; exec plumed "$@"',
+        '. "$1"; test "$PLUMED_MODULE_PATH" = "$2"; shift 2; exec plumed "$@"',
         "sh",
         tree / "sourceme.sh",
         os.pathsep.join(map(str, (registers, extra_registrations))),
@@ -123,7 +123,7 @@ PLUMED_REGISTER_ACTION(AutoloadShortcut,"AUTOLOAD_SHORTCUT")
         "--has",
         "refdist",
         cwd=scratch,
-        env=dict(environment, PLUMED_MODULEPATH=str(extra_registrations)),
+        env=dict(environment, PLUMED_MODULE_PATH=str(extra_registrations)),
     )
     assert not prefix.exists()
 
@@ -234,7 +234,7 @@ PLUMED_REGISTER_ACTION(AutoloadShortcut,"AUTOLOAD_SHORTCUT")
         probe,
         kernel,
         "ambiguous",
-        env=dict(environment, PLUMED_MODULEPATH=str(extra_registrations)),
+        env=dict(environment, PLUMED_MODULE_PATH=str(extra_registrations)),
     )
     function_library = next(libdir.glob("libplumed-ext-function.*"))
     overrides = os.pathsep.join(

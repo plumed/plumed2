@@ -1,5 +1,5 @@
 name: kenref
-type: default-auto
+type: default-on
 placement: extension
 use: [core, tools, bias]
 requires: [KENREF]

@@ -12,7 +12,7 @@ function fail(message) {
 BEGIN { toolchain="cxx"; placement="any" }
 { sub(/\r$/, "") }
 /^["\047]?(type|use|toolchain|placement|include|requires)["\047]?[ \t]*:/ {
-  if ($0 ~ /^type: (always|default-on|default-off|default-auto)$/) {
+  if ($0 ~ /^type: (always|default-on|default-off)$/) {
     if (++nt != 1) fail("duplicate type")
     type=$2
   } else if ($0 ~ /^use: \[([a-z][a-z0-9_-]*(, [a-z][a-z0-9_-]*)*)?\]$/) {
@@ -39,7 +39,7 @@ BEGIN { toolchain="cxx"; placement="any" }
     sub(/^requires: \[/,"",requires)
     sub(/\]$/,"",requires)
     gsub(/, /," ",requires)
-  } else fail("expected type: always/default-on/default-off/default-auto, use: [core, tools], toolchain: cxx/cuda/python/openacc, placement: any/extension, include: [module] or requires: [FEATURE]")
+  } else fail("expected type: always/default-on/default-off, use: [core, tools], toolchain: cxx/cuda/python/openacc, placement: any/extension, include: [module] or requires: [FEATURE]")
 }
 END {
   if (nt != 1 || nu != 1) fail("exactly one type and use field required")
@@ -51,6 +51,8 @@ END {
   else if (field == "placement") print placement
   else if (field == "include") print included
   else if (field == "requires") print requires
+  else if (field == "selection")
+    print type, (requires != "" || toolchain != "cxx" || placement == "extension" ? "checked" : "unconditional")
   else if (field == "table") print FILENAME, type, use, toolchain, placement, included, requires
   else { fail("unknown header field " field); exit 1 }
 }

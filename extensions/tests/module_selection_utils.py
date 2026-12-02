@@ -18,8 +18,11 @@ def default_selection(headers, auto_available=()):
     seeds = {
         name
         for name, header in headers.items()
-        if header["type"] in ("always", "default-on")
-        or (header["type"] == "default-auto" and name in auto_available)
+        if header["type"] == "always"
+        or (
+            header["type"] == "default-on"
+            and (name in auto_available or not checks_required(header))
+        )
     }
     selected = set(seeds)
     while True:
@@ -44,7 +47,14 @@ def selected_from_config(root, name, headers):
         return True
     if name in settings["PLUMED_MODULE_DISABLED"].split():
         return False
+    return name in settings["PLUMED_MODULE_ENABLED"].split() or (
+        headers[name]["type"] == "default-on" and not checks_required(headers[name])
+    )
+
+
+def checks_required(header):
     return (
-        name in settings["PLUMED_MODULE_ENABLED"].split()
-        or headers[name]["type"] == "default-on"
+        header.get("requires")
+        or header.get("toolchain", "cxx") != "cxx"
+        or header.get("placement", "any") == "extension"
     )

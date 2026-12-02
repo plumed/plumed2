@@ -1,5 +1,5 @@
 name: metatomic
-type: default-auto
+type: default-on
 use: [core]
 placement: extension
 requires: [LIBTORCH, LIBMETATOMIC]

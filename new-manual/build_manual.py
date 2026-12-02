@@ -508,7 +508,7 @@ make install
 
 The extension must match the exact kernel build. PLUMED finds registrations
 under `lib/plumed/plugins` beside the loaded kernel. If the extension uses a
-different prefix, add its registration directory to `PLUMED_MODULEPATH`.
+different prefix, add its registration directory to `PLUMED_MODULE_PATH`.
 Use the same path mechanism for separate native dependencies.
 
 By default (`PLUMED_AUTOLOAD=AUTO`), requesting an action loads its installed
@@ -567,8 +567,6 @@ def drawModuleNode(index, key, of):
         of.write("style " + str(index) + " fill:blue\n")
     elif getModuleType(key) == "default-on":
         of.write("style " + str(index) + " fill:green\n")
-    elif getModuleType(key) == "default-auto":
-        of.write("style " + str(index) + " fill:orange\n")
     elif getModuleType(key) == "default-off":
         of.write("style " + str(index) + " fill:red\n")
     else:

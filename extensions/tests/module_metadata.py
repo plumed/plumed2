@@ -55,7 +55,7 @@ def check():
         "placement: any\n" + good,
         good + "include: [gpu_cuda_hip]\n",
         good + "include: []\n",
-        good.replace("default-off", "default-auto") + "requires: [FFTW, LIBHDF5]\n",
+        good.replace("default-off", "default-on") + "requires: [FFTW, LIBHDF5]\n",
         good + "requires: []\n",
         "include: [a, b-c, d_2]\n" + good,
     ]
@@ -187,6 +187,7 @@ def check():
             good + "placement: extension\n",
             good + "toolchain: openacc\nplacement: extension\n",
             good + "include: [gpu_cuda_hip]\n",
+            good + "requires: [FFTW]\n",
         ):
             module.write_text(changed)
             assert cmake_headers() != baseline

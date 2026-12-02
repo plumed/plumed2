@@ -119,7 +119,7 @@ struct State {
 #else
       constexpr char separator=':';
 #endif
-      if(const char* paths=std::getenv("PLUMED_MODULEPATH")) {
+      if(const char* paths=std::getenv("PLUMED_MODULE_PATH")) {
         std::istringstream list(paths);
         std::string entry;
         while(std::getline(list,entry,separator)) {
@@ -239,9 +239,13 @@ struct State {
       throw std::runtime_error("Module "+name+" is unavailable in this PLUMED installation");
     }
     const auto& module=entry->second;
-    plumed_assert(module.build==config::getModuleBuildID())
-        <<"Module "<<name<<" was built for a different PLUMED base ("<<module.build<<" versus "<<config::getModuleBuildID()<<")";
-    plumed_assert(fs::is_regular_file(module.library))<<"Missing module library "<<module.library.string();
+    if(module.build!=config::getModuleBuildID()) {
+      throw std::runtime_error("Module "+name+" was built for a different PLUMED base ("+
+                               module.build+" versus "+config::getModuleBuildID()+")");
+    }
+    if(!fs::is_regular_file(module.library)) {
+      throw std::runtime_error("Missing module library "+module.library.string());
+    }
     for(const auto& dep:module.dependencies) {
       closure(dep,visiting,done,result);
     }
@@ -408,8 +412,12 @@ void ModuleLoader::load(const std::string& name,DLLoader& loader) {
 }
 
 bool ModuleLoader::onDemand() {
+#ifdef __PLUMED_HAS_DLOPEN
   const char* mode=std::getenv("PLUMED_AUTOLOAD");
   return !mode || std::string_view(mode)=="AUTO" || std::string_view(mode)=="auto";
+#else
+  return false;
+#endif
 }
 
 bool ModuleLoader::loadAction(const std::string& action,DLLoader& loader) {

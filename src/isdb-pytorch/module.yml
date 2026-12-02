@@ -1,5 +1,5 @@
 name: isdb-pytorch
-type: default-auto
+type: default-on
 use: [colvar, core, tools]
 placement: extension
 requires: [LIBTORCH]

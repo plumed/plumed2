@@ -18,7 +18,7 @@ RUN source /etc/bashrc \
       --prefix=$HOME/pycv PYTHON_BIN=python3 \
  && make \
  && make install \
- && export PLUMED_MODULEPATH=$HOME/pycv/lib/plumed/plugins \
+ && export PLUMED_MODULE_PATH=$HOME/pycv/lib/plumed/plugins \
  && if plumed modules -q --has pycv; then exit 1; fi \
  && plumed --load-module=pycv modules -q --has pycv \
  && make -C regtest/pycv \

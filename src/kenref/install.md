@@ -6,7 +6,7 @@ bridge implementations); the numerical **core library lives in a separate repo**
 `kenref_core` — **delegated to the KEnRef repo, because kenref knows how to build kenref** — then (2) builds
 PLUMED here with its own autotools.
 
-> The `kenref` module is `default-auto`. A plain `./configure && make` builds it as a separate
+> The `kenref` module is `default-on`. A plain `./configure && make` builds it as a separate
 > library when pkg-config finds a usable KEnRef core and PLUMED interface. Add
 > `LOAD MODULE=kenref` to activate it. To permit configure to fetch a missing core, use
 > `--enable-kenref`.
