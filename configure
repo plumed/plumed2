@@ -10798,14 +10798,9 @@ remove_non_kernel_feature() {
 remove_non_kernel_feature BOOST_SERIALIZATION "$boost_added_LIBS" "${enable_boost_serialization-no}"
 remove_non_kernel_feature FFTW "$fftw_added_LIBS" "${enable_fftw-no}"
 remove_non_kernel_feature LIBMETATOMIC "$metatomic_added_LIBS" "${enable_libmetatomic-no}"
-# A kernel build of metatomic uses the Torch libraries even if other Torch
-# modules are routed separately.
-case "$(module_feature_location LIBMETATOMIC)" in
-  (*kernel*) ;;
-  (*) remove_non_kernel_feature LIBTORCH "$torch_added_LIBS" "${enable_libtorch-no}" ;;
-esac
+remove_non_kernel_feature LIBTORCH "$torch_added_LIBS" "${enable_libtorch-no}"
 # Retain Torch registration libraries when their modules are in the kernel.
-case "$(module_feature_location LIBTORCH) $(module_feature_location LIBMETATOMIC)" in
+case "$(module_feature_location LIBTORCH)" in
   (*kernel*)
   save_LDFLAGS="$LDFLAGS"
   LDFLAGS="$LDFLAGS -Wl,--no-as-needed"

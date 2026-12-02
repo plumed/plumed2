@@ -130,7 +130,13 @@ jobs:
         rustup toolchain install 1.88.0 --profile minimal
         RUSTUP_TOOLCHAIN=1.88.0 bash .ci/install.metatomic
 
-        echo "LDFLAGS=$(python src/metatomic/flags-from-python.py --ldflags) $LDFLAGS" >> $GITHUB_ENV
+        # Carry search paths only: configure adds the libraries to the metatomic module.
+        read -r -a metatomic_flags <<< "$(python src/metatomic/flags-from-python.py --ldflags)"
+        metatomic_search=()
+        for flag in "${metatomic_flags[@]}"; do
+          [[ $flag == -l* ]] || metatomic_search+=("$flag")
+        done
+        echo "LDFLAGS=${metatomic_search[*]} $LDFLAGS" >> $GITHUB_ENV
         echo "CPPFLAGS=$(python src/metatomic/flags-from-python.py --cppflags) $CPPFLAGS" >> $GITHUB_ENV
         echo "PLUMED_CONFIG=$PLUMED_CONFIG --enable-libmetatomic" >> $GITHUB_ENV
     # ITensor is always built with g++ and options.mk.itensor, whatever the variant, so one cache is shared

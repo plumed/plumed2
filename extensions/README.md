@@ -473,6 +473,7 @@ action. C++ LOAD cache filenames include the kernel build ID; direct mklib -n
 also records kernel identity, compiler/link flags and the compiler helper content. Existing atomic publication
 and simultaneous-builder handling are retained.
 
-LibTorch's static registry can outlive the last PLUMED object. The
-[metatomic module](../src/metatomic/module.md) keeps the native library
-that owns those callbacks mapped while PLUMED closes its extension and kernel.
+LibTorch's static registry can outlive the last PLUMED object. metatomic-core
+never unloads the plugin of metatomic-torch that owns those callbacks (see the
+[metatomic module](../src/metatomic/module.md)), so PLUMED still closes its
+extension and kernel.

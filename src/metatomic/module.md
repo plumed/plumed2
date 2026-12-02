@@ -26,11 +26,10 @@ libraries. TorchScript models also need the plugin of `metatomic-torch`.
 
 ## Lifetime of dynamically loaded modules
 
-LibTorch keeps callbacks into metatomic in a process-wide registry.
-Starting with metatomic-torch 0.1.20, that library stays mapped until the
-process exits. PLUMED uses the same approach on POSIX systems for older
-versions. This retains the native dependency while allowing PLUMED to close
-its extension and kernel normally.
+LibTorch keeps callbacks into the plugin of metatomic-torch in a
+process-wide registry. metatomic-core never unloads a plugin it has loaded, so
+the plugin stays mapped until the process exits, while PLUMED closes its
+extension and kernel normally.
 
 ## Getting the dependencies
 
