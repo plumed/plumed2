@@ -170,20 +170,39 @@ def build_hdf5(cmake: str, source: Path, build: Path, prefix: Path) -> None:
     )
 
 
-def patch_fmt(build: Path) -> None:
-    """Make the copy of fmt 6.1 in chemfiles 0.10.4 work with recent MSVC.
-
-    It uses stdext::checked_array_iterator when _SECURE_SCL is defined, also as
-    0, and recent versions of the MSVC library do not have it any more: the
-    same test as in fmt 7 (the archive is unpacked when chemfiles is configured).
-    """
-    header = build / "external" / "fmt" / "include" / "fmt" / "format.h"
-    text = header.read_text()
-    old = "#ifdef _SECURE_SCL\n"
-    if old in text:
-        header.write_text(
-            text.replace(old, "#if defined(_SECURE_SCL) && _SECURE_SCL\n")
-        )
+def patch_chemfiles(build: Path) -> None:
+    """Apply the compatibility fixes after CMake unpacks the vendored headers."""
+    external = build / "external"
+    fmt = external / "fmt/include/fmt/format.h"
+    msgpack = external / "mmtf-cpp/msgpack-c/include/msgpack/v1/cpp_config_decl.hpp"
+    patches = (
+        # Recent MSVC can define _SECURE_SCL as zero without checked iterators.
+        (
+            fmt,
+            b"#ifdef _SECURE_SCL\n// Make a checked iterator",
+            b"#if defined(_SECURE_SCL) && _SECURE_SCL\n// Make a checked iterator",
+        ),
+        # Calculate the byte count without char_traits<fmt::char8_t>.
+        (
+            fmt,
+            b"reinterpret_cast<const char8_t*>(s)) {}",
+            b"reinterpret_cast<const char8_t*>(s), std::strlen(s)) {}",
+        ),
+        # MessagePack uses type traits directly.
+        (
+            msgpack,
+            b"#include <tuple>\n\nnamespace msgpack",
+            b"#include <tuple>\n#include <type_traits>\n\nnamespace msgpack",
+        ),
+    )
+    for header, original, patched in patches:
+        source = header.read_bytes()
+        original_count = source.count(original)
+        patched_count = source.count(patched)
+        if original_count == 1 and patched_count == 0:
+            header.write_bytes(source.replace(original, patched, 1))
+        elif original_count != 0 or patched_count != 1:
+            raise RuntimeError(f"Unexpected Chemfiles vendored header: {header}")
 
 
 def build_chemfiles(cmake: str, source: Path, build: Path, prefix: Path) -> None:
@@ -202,7 +221,7 @@ def build_chemfiles(cmake: str, source: Path, build: Path, prefix: Path) -> None
             "-DCMAKE_C_FLAGS=-Doff64_t=off_t",
             "-DCMAKE_CXX_FLAGS=-Doff64_t=off_t",
         ]
-    cmake_build(cmake, source, build, prefix, options, after_configure=patch_fmt)
+    cmake_build(cmake, source, build, prefix, options, after_configure=patch_chemfiles)
     # licenses of the libraries included in chemfiles (all of them are also
     # reproduced in external/README.md)
     licenses = prefix / "licenses" / "chemfiles" / "external"
