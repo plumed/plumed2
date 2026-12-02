@@ -108,6 +108,16 @@ bool ForceProviders::prepareStep(int64_t step, bool isCheckpointingStep) const
     return needed;
 }
 
+bool ForceProviders::prepareModularStep(int64_t step) const
+{
+    bool needed = false;
+    for (auto& provider : impl_->providers_)
+    {
+        needed = provider.first->prepareModularStep(step) || needed;
+    }
+    return needed;
+}
+
 bool ForceProviders::requestsStop() const
 {
     for (const auto& provider : impl_->providers_)

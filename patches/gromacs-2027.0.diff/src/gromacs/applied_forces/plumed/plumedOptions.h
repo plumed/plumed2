@@ -69,6 +69,8 @@ struct PlumedOptions
     StartingBehavior      startingBehavior_{};
     bool                  active_{ false };
     bool                  replex_{ false };
+    //! The GPU used by this rank (as CUDA or HIP number it), -1 if none
+    int gpuDeviceId_{ -1 };
     //! Whether each atom is a virtual site, empty if there are none
     std::vector<bool>     isVirtualSite_;
 };
@@ -97,6 +99,10 @@ public:
      * @param replex true when mdrun was started with -replex
      */
     void setReplex(bool replex);
+    /*! @brief Sets the GPU used by this rank
+     * @param gpuDeviceId the index of the GPU as CUDA or HIP number it, -1 if none
+     */
+    void setGpuDeviceId(int gpuDeviceId);
     /*! @brief Sets the timestep
      * @param timeStep the timestep value
      */

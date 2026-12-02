@@ -75,8 +75,8 @@ public:
     /*! \brief Tells PLUMED to output the checkpoint data
      *
      * This is called on the main rank only, when GROMACS writes a checkpoint. It is only a
-     * fallback for the simulators that do not call prepareStep(), such as the modular
-     * simulator, which writes its checkpoints before the force calculation of the step.
+     * fallback for the simulators that do not tell prepareStep() about checkpoints, such as
+     * the modular simulator, which writes its checkpoints before the force calculation of the step.
      * calculateForces() then tells PLUMED on all ranks.
      * If the PLUMED API version is not greater than 3 it will do nothing.
      */
@@ -92,6 +92,11 @@ public:
      * \param[in] isCheckpointingStep  whether GROMACS writes a checkpoint at \p step
      */
     bool prepareStep(int64_t step, bool isCheckpointingStep) override;
+    /*! \brief Same as prepareStep(), for the modular simulator, whose checkpoints still
+     * reach PLUMED through writeCheckpointData()
+     * \param[in] step  the step that is about to be computed
+     */
+    bool prepareModularStep(int64_t step) override;
     //! Whether PLUMED asked to stop the simulation during the last calculation
     bool requestsStop() const override;
     /*! \brief Passes the potential energy to PLUMED and applies energy biases
@@ -128,6 +133,8 @@ private:
     bool prepareStepIsCalled_ = false;
     //! Set on the main rank by writeCheckpointData(), passed to PLUMED by calculateForces()
     int checkpointRequested_ = 0;
+    //! Whether checkpoints reach PLUMED through writeCheckpointData() although prepareStep() is called
+    bool checkpointViaCallback_ = false;
     //! Step for which prepareStep() was last called
     int64_t currentStep_ = 0;
     //! Last step that PLUMED calculated

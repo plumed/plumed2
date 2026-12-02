@@ -320,6 +320,15 @@ struct PlumedInputFilename
     bool replex_{};
 };
 
+/*! \libinternal \brief Notification for the GPU used by this rank,
+ *  for the PLUMED actions that run on a GPU
+ */
+struct PlumedGpuDevice
+{
+    //! The index of the GPU as CUDA or HIP number it, -1 if there is none or GROMACS uses neither
+    int id_{ -1 };
+};
+
 /*! \libinternal \brief Provides the constant ensemble temperature
  */
 struct EnsembleTemperature
@@ -526,6 +535,7 @@ struct MDModulesNotifiers
      *                              Allows a modules to indicate whether it
      *                              handle short-range coulomb interactions
      * \tparam PlumedInputFilename& Allows modules to know the optional .dat filename to be read by plumed
+     * \tparam PlumedGpuDevice& Allows the PLUMED module to know the GPU used by this rank
      */
     BuildMDModulesNotifier<const KeyValueTreeObject&,
                            LocalAtomSetManager*,
@@ -545,7 +555,8 @@ struct MDModulesNotifiers
                            const MdRunInputFilename&,
                            const EdrOutputFilename&,
                            MDModulesDirectProvider*,
-                           const PlumedInputFilename&>::type simulationSetupNotifier_;
+                           const PlumedInputFilename&,
+                           const PlumedGpuDevice&>::type simulationSetupNotifier_;
 
     /*! \brief Handles subscribing and calling callbacks during a running simulation.
      *

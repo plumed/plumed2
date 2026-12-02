@@ -133,14 +133,22 @@ try : plumed_(std::make_unique<PLMD::Plumed>()),
         plumed_->cmd("setNumOMPthreads", &numOmpThreads);
     }
 
+    if (plumedAPIversion_ > 9 && options.gpuDeviceId_ >= 0)
+    {
+        /* The PLUMED actions that run on a GPU use the GPU of this rank,
+           instead of guessing it from the GPU context of the calling thread. */
+        plumed_->cmd("setGpuDeviceId", &options.gpuDeviceId_);
+    }
+
     /* In a multi-simulation, PLUMED also needs the INTER-replica communicator.
        It is what populates PlumedMain::multi_sim_comm; without it that stays at
        its default MPI_COMM_SELF, whose size is 1, and every replica concludes it
        is replica 0 of 1 -- so multi-replica biases silently act on one replica.
        PLUMED reads these arguments as MPI_Comm*. The intra-replica communicator
-       comes from the multi-simulation, because MpiComm::comm() is MPI_COMM_NULL
-       when the simulation has a single rank. GREX must be initialised before
-       setMPIComm. */
+       must contain only the PP ranks, which run PLUMED: GREX init is collective
+       on it, and PME-only ranks never call it. MpiComm::comm() is MPI_COMM_NULL
+       only when the simulation has a single rank, which is then the whole
+       simulation. GREX must be initialised before setMPIComm. */
     if (isMultiSim(options.ms_))
     {
 #if GMX_MPI
@@ -148,7 +156,9 @@ try : plumed_(std::make_unique<PLMD::Plumed>()),
         {
             plumed_->cmd("GREX setMPIIntercomm", const_cast<MPI_Comm*>(&options.ms_->mainRanksComm_));
         }
-        plumed_->cmd("GREX setMPIIntracomm", const_cast<MPI_Comm*>(&options.ms_->simulationComm_));
+        MPI_Comm intraComm = options.mpiComm_->comm() != MPI_COMM_NULL ? options.mpiComm_->comm()
+                                                                       : options.ms_->simulationComm_;
+        plumed_->cmd("GREX setMPIIntracomm", &intraComm);
         plumed_->cmd("GREX init", nullptr);
 #endif
     }
@@ -192,7 +202,7 @@ void PlumedForceProvider::setGlobalAtomIndices(const std::optional<ArrayRef<cons
 void PlumedForceProvider::writeCheckpointData()
 try
 {
-    if (!prepareStepIsCalled_)
+    if (!prepareStepIsCalled_ || checkpointViaCallback_)
     {
         checkpointRequested_ = 1;
     }
@@ -252,7 +262,7 @@ try
     }
     plumed_->cmd("setStopFlag", &plumedWantsToStop_);
 
-    if (!prepareStepIsCalled_)
+    if (!prepareStepIsCalled_ || checkpointViaCallback_)
     {
         // writeCheckpointData() runs only on the main rank: pass its request to all ranks
         if (forceProviderInput.mpiComm_.isParallel())
@@ -374,6 +384,15 @@ catch (const std::exception& ex)
             std::string("An error occurred while PLUMED was preparing the step\n:") + ex.what()));
 }
 
+bool PlumedForceProvider::prepareModularStep(int64_t step)
+{
+    const bool needsEnergy = prepareStep(step, false);
+    // The modular checkpoint helper calls writeCheckpointData() before the forces,
+    // independently of the preparation of the step: keep that path active.
+    checkpointViaCallback_ = true;
+    return needsEnergy;
+}
+
 bool PlumedForceProvider::applyAfterPotentialEnergy(bool           energyWasComputed,
                                                     real*          potentialEnergy,
                                                     ArrayRef<RVec> force,
@@ -387,11 +406,8 @@ try
     if (!energyWasComputed || potentialEnergy == nullptr)
     {
         GMX_THROW(NotImplementedError(
-                "The PLUMED input needs the potential energy, but this run uses the GROMACS "
-                "modular simulator, which cannot be asked for it before the step is scheduled. "
-                "The modular simulator is the default for the md-vv integrator. Set the "
-                "environment variable GMX_DISABLE_MODULAR_SIMULATOR=1 to use the legacy "
-                "simulator, which supports energy-dependent PLUMED input."));
+                "The PLUMED input needs the potential energy, but it was not computed on "
+                "this step."));
     }
 
     plumed_->cmd("setEnergy", potentialEnergy);

@@ -198,6 +198,17 @@ public:
     virtual bool prepareStep(int64_t /*step*/, bool /*isCheckpointingStep*/) { return false; }
 
     /*! \brief
+     * Same as prepareStep(), for the modular simulator.
+     *
+     * Called by the force element when the step is executed, not when its tasks are
+     * queued. The modular simulator writes its checkpoints when it queues the tasks, and
+     * tells the modules then, so the step is prepared without the checkpoint information.
+     *
+     * \param[in] step  The step that is about to be computed
+     */
+    virtual bool prepareModularStep(int64_t step) { return prepareStep(step, false); }
+
+    /*! \brief
      * Whether this provider asks to stop the simulation, after the forces it computed last.
      *
      * Used by PLUMED, e.g. when COMMITTOR finds the system in a basin. The MD loop gets the
@@ -266,6 +277,9 @@ public:
 
     //! Prepares all providers for \p step, and returns whether any needs the potential energy.
     bool prepareStep(int64_t step, bool isCheckpointingStep) const;
+
+    //! Same as prepareStep(), for the modular simulator.
+    bool prepareModularStep(int64_t step) const;
 
     //! Whether any provider asks to stop the simulation.
     bool requestsStop() const;
