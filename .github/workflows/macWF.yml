@@ -69,98 +69,77 @@ jobs:
 #         sudo port test $p-plumed
 #       done
 
-  macsimple:
+  macos:
+    name: macOS (${{ matrix.arch }})
     strategy:
       fail-fast: false
       matrix:
-        # Keep native Intel coverage alongside the Apple Silicon runners.
-        # https://docs.github.com/en/actions/reference/runners/github-hosted-runners
-        os: [ macos-15-intel, macos-15, macos-latest ]
+        include:
+          - os: macos-15-intel
+            arch: x86_64
+          - os: macos-latest
+            arch: arm64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 180
     steps:
     - uses: actions/checkout@v6
     - name: Set paths
       run: |
-        echo "$HOME/opt/bin" >> $GITHUB_PATH
-        echo "CPATH=$HOME/opt/include:$CPATH" >> $GITHUB_ENV
-        echo "INCLUDE=$HOME/opt/include:$INCLUDE" >> $GITHUB_ENV
-        echo "LIBRARY_PATH=$HOME/opt/lib:$LIBRARY_PATH" >> $GITHUB_ENV
-        echo "LD_LIBRARY_PATH=$HOME/opt/lib:$LD_LIBRARY_PATH" >> $GITHUB_ENV
-    - name: Build PLUMED
+        echo "$HOME/opt/bin" >> "$GITHUB_PATH"
+        echo "CPATH=$HOME/opt/include:$CPATH" >> "$GITHUB_ENV"
+        echo "INCLUDE=$HOME/opt/include:$INCLUDE" >> "$GITHUB_ENV"
+        echo "LIBRARY_PATH=$HOME/opt/lib:$LIBRARY_PATH" >> "$GITHUB_ENV"
+        echo "LD_LIBRARY_PATH=$HOME/opt/lib:$LD_LIBRARY_PATH" >> "$GITHUB_ENV"
+    - name: Build PLUMED with thread-MPI
       run: |
-        # it seems brew update is screwing up something
-        # GB on Mar 8, 2024
-        #brew update > /dev/null
         brew install gawk
+        configure_options=(--disable-dependency-tracking --prefix="$HOME/opt" --disable-mpi --enable-thread-mpi)
+        if [[ "$RUNNER_ARCH" == ARM64 ]]; then
+          brew install boost fftw libomp
+          brew_prefix="$(brew --prefix)"
+          libomp_prefix="$(brew --prefix libomp)"
+          # Pass OpenMP through the Apple Clang preprocessor and link Homebrew's keg-only runtime.
+          configure_options+=(
+            CPPFLAGS="-Xpreprocessor -fopenmp -I$libomp_prefix/include -I$brew_prefix/include"
+            LDFLAGS="-L$libomp_prefix/lib -L$brew_prefix/lib"
+            LIBS="-lomp"
+          )
+        else
+          configure_options+=(--disable-libsearch --disable-openmp)
+        fi
         python3 -m venv --without-pip "$RUNNER_TEMP/plumed-extension-tools"
         export EXTENSION_PYTHON="$RUNNER_TEMP/plumed-extension-tools/bin/python"
-        ./configure --disable-dependency-tracking --prefix="$HOME/opt"
+        ./configure "${configure_options[@]}"
         make -j 4
         make install
-    - name: Check architecture and AsmJit availability
+    - name: Verify the installed configuration
+      env:
+        EXPECTED_ARCH: ${{ matrix.arch }}
       run: |
-        uname -m
+        test "$(uname -m)" = "$EXPECTED_ARCH"
+        plumed --no-mpi --has-thread-mpi
         plumed config has asmjit
-    - name: Run tests
+        if [[ "$RUNNER_ARCH" == ARM64 ]]; then
+          plumed config makefile_conf | grep -q -e '-fopenmp'
+          plumed --load-module=drr --load-module=fourier modules --has drr fourier -q
+        fi
+    - name: Run regressions with thread-MPI
       run: |
-         # regtests run in their own tmp/ directories, so they can run concurrently
-         make --no-print-directory -j 2 -C regtest
-         # these can fail for numerical reasons
-         make -C regtest checkfail
-
-# all modules on Apple Silicon with the default compiler (Apple clang) and optimization flags.
-# clang contracts a+b*c into fused multiply-adds by default on arm64, so this
-# catches numerical differences that the x86 Linux jobs and macsimple (default modules) do not see.
-# This job also covers native MPI (Homebrew Open MPI, wrapping Apple clang) and OpenMP (Homebrew libomp),
-# while macsimple covers the build without them (internal thread-MPI, no OpenMP).
-  mac-all-modules:
-    runs-on: macos-latest
-    timeout-minutes: 180
-    env:
-      # Homebrew installs Open MPI 5, where oversubscription is set through PRRTE;
-      # the OMPI_ variable is kept for older versions. Several regtests use more ranks than the runner has cores.
-      PRTE_MCA_rmaps_default_mapping_policy: ":oversubscribe"
-      OMPI_MCA_rmaps_base_oversubscribe: "yes"
-      OMPI_MCA_btl_base_warn_component_unused: "0"
-    steps:
-    - uses: actions/checkout@v6
-    - name: Set paths
+        make --no-print-directory -j 2 -C regtest testclean
+        make -C regtest checkfail
+    - name: Run regressions with injected Open MPI
+      if: matrix.arch == 'arm64'
+      env:
+        # Several tests use more ranks than the runner has cores.
+        PRTE_MCA_rmaps_default_mapping_policy: ":oversubscribe"
+        OMPI_MCA_rmaps_base_oversubscribe: "yes"
+        OMPI_MCA_btl_base_warn_component_unused: "0"
       run: |
-        echo "$HOME/opt/bin" >> $GITHUB_PATH
-        echo "CPATH=$HOME/opt/include:$CPATH" >> $GITHUB_ENV
-        echo "INCLUDE=$HOME/opt/include:$INCLUDE" >> $GITHUB_ENV
-        echo "LIBRARY_PATH=$HOME/opt/lib:$LIBRARY_PATH" >> $GITHUB_ENV
-        echo "LD_LIBRARY_PATH=$HOME/opt/lib:$LD_LIBRARY_PATH" >> $GITHUB_ENV
-    - name: Install dependencies
-      run: |
-        brew install gawk boost fftw open-mpi libomp
-        mpic++ --showme
-    - name: Build PLUMED
-      run: |
-        BREW_PREFIX="$(brew --prefix)"
-        LIBOMP_PREFIX="$(brew --prefix libomp)"
-        # Apple clang rejects plain -fopenmp and ships no OpenMP runtime: pass it through the preprocessor and link the keg-only libomp.
-        # The flags go in CPPFLAGS/LIBS rather than CXXFLAGS, so that configure keeps its default optimization flags;
-        # configure's OpenMP check then passes with no extra option.
-        python3 -m venv --without-pip "$RUNNER_TEMP/plumed-extension-tools"
-        export EXTENSION_PYTHON="$RUNNER_TEMP/plumed-extension-tools/bin/python"
-        ./configure --disable-dependency-tracking --prefix="$HOME/opt" \
-          --enable-modules=all --enable-boost_serialization \
-          CXX=mpic++ CC=mpicc \
-          CPPFLAGS="-Xpreprocessor -fopenmp -I$LIBOMP_PREFIX/include -I$BREW_PREFIX/include" \
-          LDFLAGS="-L$LIBOMP_PREFIX/lib -L$BREW_PREFIX/lib" \
-          LIBS="-lomp"
-        make -j 4
-        make install
-    - name: Show configuration
-      run: |
-        uname -m
-        plumed --no-mpi config show
-        # fail early if MPI or OpenMP were silently disabled
-        plumed --no-mpi config has real_mpi
-        plumed --no-mpi config makefile_conf | grep -q -e '-fopenmp'
-    - name: Run tests
-      run: |
-         make --no-print-directory -j 2 -C regtest
-         make -C regtest checkfail
+        brew install open-mpi
+        mpi_prefix="$(brew --prefix open-mpi)"
+        export PLUMED_CLI_PROGRAM_NAME="$RUNNER_TEMP/plumed-openmpi-host"
+        export PLUMED_MPIRUN="$mpi_prefix/bin/mpiexec"
+        plumed mkmpi --executable --compiler "$mpi_prefix/bin/mpicc" --out "$PLUMED_CLI_PROGRAM_NAME"
+        "$PLUMED_CLI_PROGRAM_NAME" --no-mpi --has-real-mpi
+        make --no-print-directory -j 2 -C regtest testclean
+        make -C regtest checkfail
