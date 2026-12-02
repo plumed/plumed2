@@ -187,7 +187,8 @@ public:
 /// link, but the shifts are computed independently for each link and summed as
 /// integers, so most of the work is done with OpenMP threads, and the atoms that do
 /// not move keep their positions exactly. With parent and child null the links are
-/// (l,l+1). Nothing is done without a box.
+/// (l,l+1), and on one thread they are done in a single pass with the same result.
+/// Nothing is done without a box.
   void makeWhole(std::vector<Vector>& pos, std::size_t nlinks,
                  const unsigned* parent=nullptr, const unsigned* child=nullptr)const;
 /// Full search (for testing).

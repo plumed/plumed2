@@ -102,4 +102,4 @@ These actions are designed to coexist with an MD code that keeps the GPU busy (e
 - always set `D_MAX`: the default cutoff of the rational switching function is very large (about 6.8 `R_0` for `NN=6 MM=12`).
 
 Since PLUMED receives the positions and returns the forces through host memory, each step still pays for the data round
-trip: for small groups [COORDINATION](COORDINATION.md) may be faster.
+trip: for small groups [COORDINATION](COORDINATION.md) may be faster; see [PLUMED with GPU-resident MD codes](gpu-resident.md) for when a GPU action pays in a run with a GPU-resident MD code.
