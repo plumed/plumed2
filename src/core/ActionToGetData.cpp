@@ -109,7 +109,7 @@ ActionToGetData::ActionToGetData(const ActionOptions&ao):
   }
 
   if( gtype!=dataType::val ) {
-    error("not implemented functionality to pass derviatives or forces to python.  Email gareth.tribello@gmail.com if you want this.");
+    error("not implemented functionality to pass derivatives or forces to python.  Email gareth.tribello@gmail.com if you want this.");
   }
 
   if( getNumberOfArguments()!=1 ) {

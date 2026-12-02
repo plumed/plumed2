@@ -168,7 +168,7 @@ void Value::setDomain(const std::string& pmin,const std::string& pmax) {
   }
   str_max=pmax;
   if( !Tools::convertNoexcept(str_max,max) ) {
-    action->error("could not convert period string " + str_max + " to read");
+    action->error("could not convert period string " + str_max + " to real");
   }
   setupPeriodicity();
 }
@@ -248,19 +248,6 @@ void Value::push_back( const double& v ) {
     data.push_back(v);
     shape[0] = ( data.size() + shape[1] - 1 ) / shape[1];
   }
-}
-
-std::size_t Value::getIndexInStore( const std::size_t& ival ) const {
-  if( shape.size()==2 && ncols<shape[1] ) {
-    unsigned irow = std::floor( ival / shape[1] ), jcol = ival%shape[1];
-    for(unsigned i=0; i<getRowLength(irow); ++i) {
-      if( getRowIndex(irow,i)==jcol ) {
-        return irow*ncols+i;
-      }
-    }
-    plumed_merror("cannot get store index");
-  }
-  return ival;
 }
 
 bool Value::checkValueIsActiveForMMul(const std::size_t task) const {
@@ -415,10 +402,6 @@ void Value::copyBookeepingArrayFromArgument( Value* myarg ) {
   inputForce.resize( shape[0]*ncols );
 }
 
-bool Value::ignoreStoredValue(const std::string& c) const {
-  return false;
-}
-
 void Value::setConstant() {
   valtype=constant;
   setShape( shape );
@@ -536,10 +519,6 @@ void Value::printForce( OFile& ofile ) const {
       ofile.printField( fname,  getForce(i) );
     }
   }
-}
-
-unsigned Value::getGoodNumThreads( const unsigned& j, const unsigned& k ) const {
-  return OpenMP::getGoodNumThreads( &data[j], (k-j) );
 }
 
 bool Value::calculateOnUpdate() const {
