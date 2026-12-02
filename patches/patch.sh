@@ -243,6 +243,8 @@ esac
 
 case "$action" in
   (patch)
+    # files that could not be patched, reported at the end with a non-zero exit status
+    failed_files=
     if [ ! -e "$diff" ] ; then
       echo "ERROR: MD engine not supported (or misspelled)"
       exit 1
@@ -302,15 +304,29 @@ case "$action" in
       for bckfile in $PREPLUMED ; do
         file="${bckfile%.preplumed}"
         if test -e "$file" ; then
-          diff -U 5 "$diff/$bckfile" "$diff/$file" --label="$bckfile" --label="$file" |
-          patch -u -l -b -F 5 -N --suffix=.preplumed "$file"
+          # the exit status of the pipeline is the one of patch
+          if ! diff -U 5 "$diff/$bckfile" "$diff/$file" --label="$bckfile" --label="$file" |
+               patch -u -l -b -F 5 -N --suffix=.preplumed "$file"
+          then
+            failed_files="$failed_files $file"
+          fi
         else
           echo "ERROR: File $file is missing"
+          failed_files="$failed_files $file"
         fi
       done
     else
       test -n "$quiet" || echo "Patching with stored diff"
-      bash "$diff"
+      # the stored diff is a list of patch commands, each ending with the name of the patched file.
+      # it is sourced in a subshell where a failing patch writes that name on fd 4 (captured),
+      # while the normal output goes to fd 3 (the original stdout)
+      {
+        failed_files=$(
+          patch(){ command patch "$@" || echo "${!#}" >&4 ; }
+          # shellcheck disable=SC1090
+          source "$diff" 4>&1 1>&3
+        )
+      } 3>&1
     fi
 
     if [ "$PLUMED_IS_INSTALLED" = no  ] && [ "$mode" = shared ] ; then
@@ -339,6 +355,17 @@ case "$action" in
     if type -t plumed_after_patch 1>/dev/null ; then
       test -n "$quiet" || echo "Executing plumed_after_patch function"
       plumed_after_patch
+    fi
+
+    if [ -n "$failed_files" ] ; then
+      echo ""
+      echo "ERROR: the following files could not be patched correctly:"
+      for file in $failed_files ; do
+        echo "  $file"
+      done
+      echo "See the messages above and the .rej files for the hunks that failed."
+      echo "The MD code is NOT correctly patched: revert (-r) before trying again"
+      exit 1
     fi
 
   ;;
