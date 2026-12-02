@@ -21,6 +21,8 @@
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "CheckInRange.h"
 #include "Tools.h"
+#include <algorithm>
+#include <limits>
 
 namespace PLMD {
 
@@ -75,34 +77,26 @@ bool CheckInRange::wereSet() const {
 }
 
 std::string CheckInRange::report( const std::vector<std::string>& a ) const {
-  if( upper.size()>0 && lower.size()>0 ) {
-    std::string str_l, str_u;
-    Tools::convert( upper[0], str_u );
-    Tools::convert( lower[0], str_l );
-    std::string out="only printing indices of atoms that have " + str_l + " <= " + a[0] + " <=" + str_u;
-    for(unsigned i=1; i<upper.size(); ++i) {
-      Tools::convert( upper[i], str_u );
+  // the bounds given as "none" are not printed
+  const unsigned n=std::max(lower.size(),upper.size());
+  std::string out="only printing indices of atoms that have";
+  bool first=true;
+  for(unsigned i=0; i<n; ++i) {
+    std::string term=a[i];
+    if( lower.size()>0 && lower[i]>-std::numeric_limits<double>::max() ) {
+      std::string str_l;
       Tools::convert( lower[i], str_l );
-      out += " and " + str_l + " <= " + a[i] + " <=" + str_u;
+      term=str_l + " <= " + term;
     }
-    return out;
-  }
-  if( upper.size()>0 ) {
-    std::string str_u;
-    Tools::convert( upper[0], str_u );
-    std::string out="only printing indices of atoms that have " + a[0] + " <= " + str_u;
-    for(unsigned i=1; i<upper.size(); ++i) {
+    if( upper.size()>0 && upper[i]<std::numeric_limits<double>::max() ) {
+      std::string str_u;
       Tools::convert( upper[i], str_u );
-      out += " and " + a[i] + " <= " + str_u;
+      term+=" <= " + str_u;
     }
-    return out;
-  }
-  std::string str_l;
-  Tools::convert( lower[0], str_l );
-  std::string out="only printing indices of atoms that have " + str_l + " <= " + a[0];
-  for(unsigned i=1; i<lower.size(); ++i) {
-    Tools::convert( lower[i], str_l );
-    out += " and " + str_l + " <= " + a[i];
+    if( term!=a[i] ) {
+      out += (first ? " " : " and ") + term;
+      first=false;
+    }
   }
   return out;
 }

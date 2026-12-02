@@ -164,11 +164,15 @@ If a file that you wrote for an older version does not compile, the following ch
   used with the `MultiColvarTemplate` class: see how `src/colvar/Distance.cpp` defines DISTANCE_SCALAR and DISTANCE_VECTOR.
 - Some helper functions of the tools that PLUMED itself did not use were removed in PLUMED 2.11:
   in `PDB` the setters (`setAtomNumbers`, `setAtomPositions`, `setArgumentNames`, `setArgumentValue`, `addBlockEnd`), `print`, `hasFlag`, `getMtype`,
-  `getAtomsInChain`, `checkForResidue`, `getChainID` of a residue number (use the one of an atom), and the versions without a chain
-  of `getResidueName` and `getNamedAtomFromResidue` (use the ones that take a chain, with `"*"` for any chain);
-  in `Grid` `addKernel`, `writeCubeFile`, `integrate`, `findSetOfPointsOnContour`, `logAllValuesAndDerivatives` and `mpiSumValuesAndDerivatives`;
+  `getAtomsInChain`, `getAtomRange`, `checkForResidue`, `getChainID` of a residue number (use the one of an atom), the versions without a chain
+  of `getResidueName` and `getNamedAtomFromResidue` (use the ones that take a chain, with `"*"` for any chain), and the version without
+  an insertion code of `getNamedAtomFromResidueAndChain` (use `"*"` for any insertion code);
+  in `Grid` `addKernel`, `writeCubeFile`, `integrate`, `findSetOfPointsOnContour`, `getDifferenceFromContour`, `logAllValuesAndDerivatives` and `mpiSumValuesAndDerivatives`;
   in `RMSD` `calc_SOMA`, `getAlign` and `getDisplace`; in `HistogramBead` `generateBins` and `setKernelType`
-  (give the kernel type to the constructor); in `KernelFunctions` the constructors from a string and from a pointer, and `normalize`.
+  (give the kernel type to the constructor); in `KernelFunctions` the constructors from a string and from a pointer, and `normalize`;
+  in `LatticeReduction` `reduce2` of a `Tensor` and `isReduced2`; in `LinkCells` `findCellUnchecked`, `getMaxInCell` and `wrapPosition`;
+  `NeighborList::setLastUpdate`, `OFile::backupAllFiles` and `Tools::bessel0`; in `Keywords` `destroyData`, `print` to a `Log`, and `add`
+  of another `Keywords` object (it stopped with an assertion whenever the other object had components).
 
 !!! note ""
 

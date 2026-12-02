@@ -1,0 +1,26 @@
+# dense
+OK   dense: number of points
+OK   dense: value set and added by indices
+OK   dense: value set and added by index
+OK   dense: value at a point (no spline)
+OK   dense: size
+OK   dense: minimum and maximum
+OK   dense: value and derivatives set and added
+OK   dense: value and derivatives at a point (no spline)
+OK   dense: checkpoint round trip
+OK   dense: checkpoint of a grid with derivatives read into one without
+# sparse
+OK   sparse: number of points
+OK   sparse: value set and added by indices
+OK   sparse: value set and added by index
+OK   sparse: value at a point (no spline)
+OK   sparse: two points stored
+OK   sparse: minimum and maximum
+OK   sparse: forEachStoredPoint visits the stored points
+OK   sparse: value and derivatives set and added
+OK   sparse: value and derivatives at a point (no spline)
+OK   sparse: checkpoint round trip
+OK   sparse: checkpoint of a grid with derivatives read into one without
+OK   dense: maximum of negative values
+OK   dense: minimum of negative values
+OK   sparse: the points not stored are zero

@@ -305,7 +305,7 @@ double Grid::getMinValue() const {
 
 double Grid::getMaxValue() const {
   double maxval;
-  maxval=DBL_MIN;
+  maxval=-DBL_MAX;
   for(index_t i=0; i<grid_.size(); ++i) {
     if(grid_[i]>maxval) {
       maxval=grid_[i];
@@ -353,10 +353,6 @@ void Grid::applyFunctionAllValuesAndDerivatives( double (*func)(double val), dou
       grid_[i]=func(grid_[i]);
     }
   }
-}
-
-double Grid::getDifferenceFromContour( const std::vector<double>& x, std::vector<double>& der ) const {
-  return getValueAndDerivatives( x, der ) - contour_location;
 }
 
 /// OVERRIDES ARE BELOW
