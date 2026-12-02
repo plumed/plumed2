@@ -58,6 +58,19 @@ Value::Value(ActionWithValue* av,
   setShape( ss );
 }
 
+void Value::zeroAllInputForces() {
+  // one contiguous block per thread, with the thread rule of the copies of the positions and forces
+  const std::size_t n=inputForce.size();
+  const unsigned nt=OpenMP::getGoodNumThreads<double>( nullptr, n );
+  if( nt<=1 ) {
+    std::fill(inputForce.begin(),inputForce.end(),0);
+    return;
+  }
+  OpenMP::parallelFor(nt,nt,[&](std::size_t t) {
+    std::fill(inputForce.begin()+n*t/nt,inputForce.begin()+n*(t+1)/nt,0);
+  });
+}
+
 void Value::clearDerivatives( const bool force, const unsigned nt ) {
   if( !force && (valtype==constant || valtype==average) ) {
     return;

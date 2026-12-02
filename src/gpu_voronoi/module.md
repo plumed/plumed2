@@ -56,4 +56,4 @@ For large VORONOI_DISTANCE groups, one warp per selected center evaluates its pa
 sensitivities, coordinate derivatives and virial. Small groups use the host pair loop. OPES, coordination reductions
 and direct position terms run on the CPU. PLUMED receives the positions
 and returns the forces through host memory, so each step pays for a round trip of the data: for small selections the CPU
-backend can be faster. Choose the backend with matched numerical checks and timings of the actual workload.
+backend can be faster. Choose the backend with matched numerical checks and timings of the actual workload, and see [PLUMED with GPU-resident MD codes](gpu-resident.md) for when a GPU action pays in a run with a GPU-resident MD code.

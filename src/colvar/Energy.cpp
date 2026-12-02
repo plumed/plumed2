@@ -144,8 +144,14 @@ void Energy::wait() {
 
 void Energy::apply() {
   if( getPntrToValue()->forcesWereAdded() ) {
+    const double alpha=1.- getPntrToValue()->getForce(0);
+    // with no force on the energy (e.g. a bias that is zero at this step) the forces
+    // of the MD code would be multiplied by one: they are left as they are
+    if( alpha==1.0 ) {
+      return;
+    }
     for(unsigned i=0; i<forces_to_scale.size(); ++i) {
-      forces_to_scale[i]->rescaleForces( 1.- getPntrToValue()->getForce(0));
+      forces_to_scale[i]->rescaleForces( alpha );
     }
   }
 }

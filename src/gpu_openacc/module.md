@@ -2,7 +2,7 @@ This module allows you to use the USEGPU flag with certain actions in PLUMED. Th
 command. GPU parallelism in PLUMED has been implemented using [openACC](https://www.openacc.org) and is currently experimental. We are actively working
 on these features at the moment. __There is thus no guarantee that the GPU accelerated versions of actions are any faster than 
 the CPU versions.__ If you have experimented with these features on your own calculations we would love to hear from you (even
-if your experience was negative.)
+if your experience was negative.) With an MD code that runs on the GPU, see [PLUMED with GPU-resident MD codes](gpu-resident.md) for when a GPU action pays in a run with a GPU-resident MD code.
 
 Before PLUMED 2.11 was released these actions were in the `openaccPTM` plugin, loaded with
 `LOAD FILE=plumedOpenACC.so`: replace that line with `LOAD MODULE=gpu_openacc` (see [Using the module](#using-the-module)).

@@ -178,6 +178,8 @@ public:
   double getDerivative(const unsigned n) const;
 /// Clear the input force on the variable
   void clearInputForce();
+/// Zero all the input forces (large arrays, e.g. the positions of all the atoms, with threads)
+  void zeroAllInputForces();
 /// Special method for clearing forces on variables used by DataPassingObject
   void clearInputForce( const std::vector<AtomNumber>& index );
 /// Set hasForce equal to true
@@ -379,7 +381,7 @@ void Value::clearInputForce() {
     return;
   }
   hasForce=false;
-  std::fill(inputForce.begin(),inputForce.end(),0);
+  zeroAllInputForces();
 }
 
 inline
