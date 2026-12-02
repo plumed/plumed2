@@ -1,0 +1,21 @@
+# PRE without metainference: the intensity ratio (with one RTWO per PRE) and the
+# bare relaxation rate (NORATIO), with periodic boundary conditions
+PRE ...
+  LABEL=ratio
+  INEPT=8 TAUC=4 OMEGA=700
+  SPINLABEL=108
+  GROUPA1=1 GROUPA2=10 GROUPA3=20,21
+  RTWO1=0.02 RTWO2=0.03 RTWO3=0.04
+  PREINT1=0.9 PREINT2=0.8 PREINT3=0.7
+... PRE
+
+PRE ...
+  LABEL=rate
+  NORATIO
+  TAUC=4 OMEGA=700
+  SPINLABEL=108
+  GROUPA1=1 GROUPA2=10 GROUPA3=20,21
+... PRE
+
+PRINT ARG=ratio.*,rate.* FILE=colvar FMT=%12.6e
+DUMPDERIVATIVES ARG=ratio.pre-2,rate.pre-2 FILE=deriv FMT=%10.4e

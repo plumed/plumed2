@@ -1,0 +1,50 @@
+unknown NOISETYPE: exit code 1
+ERROR in input to action EMMI : Unknown noise type!
+negative SIGMA_MIN: exit code 1
+ERROR in input to action EMMI : SIGMA_MIN should be greater or equal to zero
+GAUSS without SIGMA0: exit code 1
+ERROR in input to action EMMI : you must specify a positive SIGMA0
+negative DSIGMA: exit code 1
+ERROR in input to action EMMI : you must specify a positive DSIGMA
+DSIGMA without MC_STRIDE: exit code 1
+ERROR in input to action EMMI : you must specify a positive MC_STRIDE
+WRITE_STRIDE equal to zero: exit code 1
+ERROR in input to action EMMI : you must specify a positive WRITE_STRIDE
+ANNEAL_FACT equal to one: exit code 1
+ERROR in input to action EMMI : with ANNEAL, ANNEAL_FACT must be greater than 1
+REG_SCALE_MAX below REG_SCALE_MIN: exit code 1
+ERROR in input to action EMMI : with REGRESSION, REG_SCALE_MAX must be greater than REG_SCALE_MIN
+REG_DSCALE equal to zero: exit code 1
+ERROR in input to action EMMI : with REGRESSION, REG_DSCALE must be positive
+RESOLUTION equal to zero: exit code 1
+ERROR in input to action EMMI : RESOLUTION should be strictly positive
+NL_CUTOFF equal to zero: exit code 1
+ERROR in input to action EMMI : NL_CUTOFF should be explicitly specified and positive
+NL_STRIDE equal to zero: exit code 1
+ERROR in input to action EMMI : NL_STRIDE should be explicitly specified and positive
+WRITE_OV_STRIDE without WRITE_OV: exit code 1
+ERROR in input to action EMMI : With WRITE_OV_STRIDE you must specify WRITE_OV
+REWEIGHT without ARG: exit code 1
+ERROR in input to action EMMI : To REWEIGHT one must provide one single bias as an argument
+REWEIGHT with NO_AVER: exit code 1
+ERROR in input to action EMMI : REWEIGHT cannot be used with NO_AVER
+REWEIGHT with one replica: exit code 1
+ERROR in input to action EMMI : REWEIGHT can only be used in parallel with 2 or more replicas
+negative SEED: exit code 1
+ERROR in input to action EMMI : SEED must be a non-negative integer
+missing ERR_FILE: exit code 1
+ERROR in input to action EMMI : Cannot find ERR_FILE missing.dat
+missing OV_FILE: exit code 1
+ERROR in input to action EMMI : Cannot find OV_FILE missing.dat
+missing GMM_FILE: exit code 1
+ERROR in input to action EMMI : Cannot find GMM_FILE missing.dat
+no MOLINFO: exit code 1
+ERROR in input to action EMMI : MOLINFO DATA not found
+GMM covariance not positive definite: exit code 1
+ERROR in input to action EMMI : check data GMM: covariance matrix is not positive defined
+GMM negative weight: exit code 1
+ERROR in input to action EMMI : check data GMM: weight must be positive
+GMM negative beta: exit code 1
+ERROR in input to action EMMI : Beta must be positive!
+GMM beta values with a gap: exit code 1
+ERROR in input to action EMMI : Check Beta values

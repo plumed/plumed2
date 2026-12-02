@@ -1,0 +1,86 @@
+ion residue with two atoms: exit code 1
+ERROR in input to action SAXS : Monoatomic ion residue NA of chain C in the TEMPLATE must contain exactly one atom; found 2.
+duplicate atom name: exit code 1
+ERROR in input to action SAXS : Atom CA appears more than once in residue ALA of chain A in the TEMPLATE. This usually means the file still contains alternate locations (altLoc) or several models. Keep one of each before running ONEBEAD.
+unknown element: exit code 1
+ERROR in input to action SAXS : Unknown element in mass extraction
+nucleotide atom that is in no bead: exit code 1
+ERROR in input to action SAXS : Atom name C9 cannot be indexed to any bead. Check the PDB.
+nucleotide without pentose atoms: exit code 1
+ERROR in input to action SAXS : Nucleotide residue G of chain B in the TEMPLATE has no atoms assigned to the pentose bead.
+nucleotide without base atoms: exit code 1
+ERROR in input to action SAXS : Nucleotide residue G of chain B in the TEMPLATE has no atoms assigned to the nucleobase bead.
+atom not in the residue block: exit code 1
+ERROR in input to action SAXS : Atom name N6 is not defined for residue G. Check the PDB.
+unknown residue: exit code 1
+ERROR in input to action SAXS : Residue not known: XG
+ATOMS selects fewer atoms than the TEMPLATE: exit code 1
+ERROR in input to action SAXS : The TEMPLATE describes 28 atoms but ATOMS selects 27. For ONEBEAD the TEMPLATE must contain exactly the atoms selected by ATOMS, in the same order. Remove from the TEMPLATE whatever is not in ATOMS (water, ions, other chains).
+ATOMS selects more atoms than the TEMPLATE: exit code 1
+ERROR in input to action SAXS : The TEMPLATE describes 27 atoms but ATOMS selects 28. For ONEBEAD the TEMPLATE must contain exactly the atoms selected by ATOMS, in the same order. The TEMPLATE is missing atoms that ATOMS selects.
+ATOMS in a different order: exit code 1
+ERROR in input to action SAXS : TEMPLATE and ATOMS disagree at position 1: the TEMPLATE has atom 1 (N of ALA) where ATOMS has atom 2. For ONEBEAD the two must list the same atoms in the same order; note that the TEMPLATE is read chain by chain and, within a chain, by ascending residue number, so the atoms of each chain must be contiguous and its residues in ascending order.
+G with atom H62: exit code 1
+ERROR in input to action SAXS : Atom name H62 is not defined for residue G. Check the PDB.
+G3 with atom H62: exit code 1
+ERROR in input to action SAXS : Atom name H62 is not defined for residue G3. Check the PDB.
+G5 with atom H62: exit code 1
+ERROR in input to action SAXS : Atom name H62 is not defined for residue G5. Check the PDB.
+GT with atom H62: exit code 1
+ERROR in input to action SAXS : Atom name H62 is not defined for residue GT. Check the PDB.
+U with atom H62: exit code 1
+ERROR in input to action SAXS : Atom name H62 is not defined for residue U. Check the PDB.
+U3 with atom H62: exit code 1
+ERROR in input to action SAXS : Atom name H62 is not defined for residue U3. Check the PDB.
+U5 with atom H62: exit code 1
+ERROR in input to action SAXS : Atom name H62 is not defined for residue U5. Check the PDB.
+UT with atom H62: exit code 1
+ERROR in input to action SAXS : Atom name H62 is not defined for residue UT. Check the PDB.
+A with atom H71: exit code 1
+ERROR in input to action SAXS : Atom name H71 is not defined for residue A. Check the PDB.
+A3 with atom H71: exit code 1
+ERROR in input to action SAXS : Atom name H71 is not defined for residue A3. Check the PDB.
+A5 with atom H71: exit code 1
+ERROR in input to action SAXS : Atom name H71 is not defined for residue A5. Check the PDB.
+AT with atom H71: exit code 1
+ERROR in input to action SAXS : Atom name H71 is not defined for residue AT. Check the PDB.
+C with atom H62: exit code 1
+ERROR in input to action SAXS : Atom name H62 is not defined for residue C. Check the PDB.
+C3 with atom H62: exit code 1
+ERROR in input to action SAXS : Atom name H62 is not defined for residue C3. Check the PDB.
+C5 with atom H62: exit code 1
+ERROR in input to action SAXS : Atom name H62 is not defined for residue C5. Check the PDB.
+CT with atom H62: exit code 1
+ERROR in input to action SAXS : Atom name H62 is not defined for residue CT. Check the PDB.
+DG with atom H62: exit code 1
+ERROR in input to action SAXS : Atom name H62 is not defined for residue DG. Check the PDB.
+DG3 with atom H62: exit code 1
+ERROR in input to action SAXS : Atom name H62 is not defined for residue DG3. Check the PDB.
+DG5 with atom H62: exit code 1
+ERROR in input to action SAXS : Atom name H62 is not defined for residue DG5. Check the PDB.
+DGT with atom H62: exit code 1
+ERROR in input to action SAXS : Atom name H62 is not defined for residue DGT. Check the PDB.
+DT with atom H62: exit code 1
+ERROR in input to action SAXS : Atom name H62 is not defined for residue DT. Check the PDB.
+DT3 with atom H62: exit code 1
+ERROR in input to action SAXS : Atom name H62 is not defined for residue DT3. Check the PDB.
+DT5 with atom H62: exit code 1
+ERROR in input to action SAXS : Atom name H62 is not defined for residue DT5. Check the PDB.
+DTT with atom H62: exit code 1
+ERROR in input to action SAXS : Atom name H62 is not defined for residue DTT. Check the PDB.
+DA with atom H71: exit code 1
+ERROR in input to action SAXS : Atom name H71 is not defined for residue DA. Check the PDB.
+DA3 with atom H71: exit code 1
+ERROR in input to action SAXS : Atom name H71 is not defined for residue DA3. Check the PDB.
+DA5 with atom H71: exit code 1
+ERROR in input to action SAXS : Atom name H71 is not defined for residue DA5. Check the PDB.
+DAT with atom H71: exit code 1
+ERROR in input to action SAXS : Atom name H71 is not defined for residue DAT. Check the PDB.
+DC with atom H62: exit code 1
+ERROR in input to action SAXS : Atom name H62 is not defined for residue DC. Check the PDB.
+DC3 with atom H62: exit code 1
+ERROR in input to action SAXS : Atom name H62 is not defined for residue DC3. Check the PDB.
+DC5 with atom H62: exit code 1
+ERROR in input to action SAXS : Atom name H62 is not defined for residue DC5. Check the PDB.
+DCT with atom H62: exit code 1
+ERROR in input to action SAXS : Atom name H62 is not defined for residue DCT. Check the PDB.

@@ -1,0 +1,35 @@
+plumed_modules=isdb
+type=driver
+export PLUMED_STACK_TRACE=no
+extra_files="../rt-cs2backbone-chains/data_same/template.pdb ../rt-cs2backbone-chains/data_same/*shifts.dat ../rt-cs2backbone-chains/data_same/camshift.db"
+arg="--plumed plumed.dat --ipdb template.pdb --box 20,20,20"
+
+# expect_error "description" "keywords": the input should fail; the message is recorded
+function expect_error(){
+  echo "CS2BACKBONE $2" > bad.dat
+  $plumed_nompi driver --ipdb template.pdb --plumed bad.dat > bad.out 2>&1
+  echo "$1: exit code $?" >> errors
+  grep -m1 -A2 "^ERROR : in input" bad.out | tail -1 | sed -e "s/with label [^ ]* //" -e "s/ *$//" >> errors
+}
+
+function plumed_regtest_after(){
+  rm -f errors
+  local B="NOPBC CAMSHIFT TEMPLATE=template.pdb"
+  expect_error "CAMSHIFT with DOSCORE" "ATOMS=1-292 DATADIR=./ $B DOSCORE SIGMA_MEAN0=1 TEMP=300"
+  mkdir -p nodb
+  expect_error "missing camshift.db" "ATOMS=1-292 DATADIR=nodb $B"
+  mkdir -p notemplate
+  cp camshift.db notemplate/
+  expect_error "missing TEMPLATE" "ATOMS=1-292 DATADIR=notemplate $B"
+  expect_error "ATOMS with fewer atoms than the TEMPLATE" "ATOMS=1-291 DATADIR=./ $B"
+  expect_error "an atom twice in ATOMS" "ATOMS=1,1-291 DATADIR=./ $B"
+  expect_error "a TEMPLATE atom not in ATOMS" "ATOMS=1-291,293 DATADIR=./ $B"
+  mkdir -p noshifts
+  cp camshift.db template.pdb noshifts/
+  expect_error "no chemical shifts" "ATOMS=1-292 DATADIR=noshifts $B"
+  mkdir -p firstres
+  cp camshift.db template.pdb firstres/
+  sed -e "s/^#1 /1 /" CAshifts.dat > firstres/CAshifts.dat
+  expect_error "shift of the first residue" "ATOMS=1-292 DATADIR=firstres $B"
+  rm -rf bad.dat bad.out nodb notemplate noshifts firstres
+}
