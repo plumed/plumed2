@@ -403,6 +403,10 @@ def check_optional_libraries(bundled, executable):
         assert not re.search(r"\b_+Z\S*9chemfiles", exports), (
             "Exported Chemfiles C++ symbols"
         )
+        if sys.platform.startswith("linux"):
+            assert "_ZNKSt5ctypeIcE9do_narrowEcc" not in exports, (
+                "Exported std::ctype<char> inline definition can retain the kernel"
+            )
     check_other_hdf5(executable)
     try:
         # the HDF5 library of h5py, loaded in the same process

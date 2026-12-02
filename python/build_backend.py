@@ -252,11 +252,15 @@ def _plumed_version(source: Path) -> str:
     return "unknown"
 
 
-def _install_runtime(source: Path, modules: list[str], env: dict[str, str]) -> None:
+def _install_runtime(
+    source: Path, modules: list[str], env: dict[str, str], make_flags: list[str]
+) -> None:
     # Stage the complete standard installation. DESTDIR keeps the configured
     # prefix stable while ensuring make never writes outside the build tree.
     destination = source.parent / "install"
-    _run(["make", "install", f"DESTDIR={destination}"], cwd=source, env=env)
+    _run(
+        ["make", "install", f"DESTDIR={destination}", *make_flags], cwd=source, env=env
+    )
     installed = destination / "plumed_runtime"
     _stage_runtime(installed)
     runtime_lib = RUNTIME_PACKAGE / "lib"
@@ -539,10 +543,22 @@ def _compile_runtime(source_root: Path, modules: list[str]) -> None:
         # the wheel, and remains valid after installation at any prefix.
         link_env = os.environ.copy()
         link_env["LD_RUN_PATH"] = "$ORIGIN/../lib"
+        make_flags = []
+        if sys.platform.startswith("linux"):
+            # libstdc++ can bind this weak inline definition to the kernel
+            # when the kernel is the first library to load it. Keep the
+            # definition local so libstdc++ does not retain the kernel.
+            symbols = source / "wheel-kernel-local.map"
+            symbols.write_text("{ local: _ZNKSt5ctypeIcE9do_narrowEcc; };\n")
+            make_flags.append(f"KERNEL_LDFLAGS=-Wl,--version-script,{symbols}")
         _run(["make", "-C", "src/config"], cwd=source, env=link_env)
-        _run(["make", "-C", "src/lib", "-j" + jobs], cwd=source, env=link_env)
+        _run(
+            ["make", "-C", "src/lib", "-j" + jobs, *make_flags],
+            cwd=source,
+            env=link_env,
+        )
 
-        _install_runtime(source, modules, link_env)
+        _install_runtime(source, modules, link_env, make_flags)
 
 
 def _configure_dependencies() -> list[str]:
