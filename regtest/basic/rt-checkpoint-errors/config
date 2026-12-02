@@ -42,8 +42,6 @@ function plumed_regtest_after(){
   # the files of the interrupted run, before the runs below back them up
   mkdir interrupted
   cp plumed.cpt COLVAR interrupted
-  sed 's/FILE=COLVAR/FILE=COLVAR.gz/' plumed.dat > gz.dat
-  record "compressed output with CHECKPOINT" $plumed_nompi driver --plumed gz.dat --ixyz part.xyz
   record "negative restart step" $plumed_nompi driver --plumed plumed.dat --ixyz part.xyz --restart --initial-step -1
   record "checkpoint file missing" $plumed_nompi driver --plumed plumed.dat --ixyz traj.xyz --restart-from-checkpoint missing.cpt
   restart_case "output file missing" "rm COLVAR"

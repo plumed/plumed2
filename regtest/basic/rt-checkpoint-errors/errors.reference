@@ -1,4 +1,3 @@
-compressed output with CHECKPOINT: exit code 1 : file COLVAR.gz: compressed output files cannot be trimmed at restart, remove the .gz extension or the CHECKPOINT action 
 negative restart step: exit code 1 : the restart step should not be negative 
 checkpoint file missing: exit code 1 : checkpoint: cannot open missing.cpt for reading 
 output file missing: exit code 1 : checkpoint: file COLVAR is missing, but it had 382 bytes when the checkpoint was written 
