@@ -45,6 +45,28 @@ static void check_function_conversion(void) {
   __PLUMED_WRAPPER_SEARCHF_CAST(plumed_create_pointer,recovered,address);
   require(recovered()==function());
 }
+
+static void check_creation_error(plumed p) {
+  plumed_error error;
+  plumed_nothrow_handler nothrow= {&error,plumed_error_set};
+  plumed reference=plumed_create_reference(p);
+  require(!plumed_valid(p));
+  plumed_finalize(p);
+
+  plumed_error_init(&error);
+  require(!plumed_check_valid_nothrow(reference,nothrow));
+  require(error.code==10200);
+  require(strstr(plumed_error_what(error),"Invalid PLUMED_AUTOLOAD")!=NULL);
+  plumed_error_finalize(error);
+
+  plumed_error_init(&error);
+  plumed_cmd_nothrow(reference,"getApiVersion",NULL,nothrow);
+  plumed_finalize(reference);
+  require(error.code==10200);
+  require(strstr(plumed_error_what(error),"Invalid PLUMED_AUTOLOAD")!=NULL);
+  plumed_error_finalize(error);
+}
+
 int main(void) {
   const char* path=getenv("PLUMED_KERNEL");
   const char* policies[3]= {NULL,"yes","no"};
@@ -69,10 +91,13 @@ int main(void) {
   /* The kernel is available even when its constructor refuses to create an object. */
   set_environment("PLUMED_AUTOLOAD","invalid");
   require(plumed_installed());
+  check_creation_error(plumed_create());
+  check_creation_error(plumed_create_dlopen(path));
   {
-    plumed p=plumed_create();
-    require(!plumed_valid(p));
-    plumed_finalize(p);
+    void* handle=plumed_dlopen(path,__PLUMED_WRAPPER_RTLD_NOW|__PLUMED_WRAPPER_RTLD_LOCAL);
+    require(handle!=NULL);
+    check_creation_error(plumed_create_dlsym(handle));
+    require(plumed_dlclose(handle)==0);
   }
   output=fopen("output","w");
   require(output!=NULL);

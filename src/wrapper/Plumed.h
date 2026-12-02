@@ -1544,13 +1544,24 @@ __PLUMED_WRAPPER_C_END
 /** \relates plumed
     \brief Check if plumed object is valid. Available as of PLUMED 2.5
 
-    It might return false if plumed is not available at runtime.
+    Returns false if the kernel is unavailable or object construction failed.
 
     \return 1 if plumed is valid, 0 otherwise
 */
 
 __PLUMED_WRAPPER_C_BEGIN
 int plumed_valid(plumed p);
+__PLUMED_WRAPPER_C_END
+
+/** \relates plumed
+    \brief Check validity and report the construction error through a callback.
+
+    On an invalid object, calls the handler with the original error when
+    available, or a generic error otherwise. The handler may be NULL.
+    \return 1 if the object is valid, 0 otherwise
+*/
+__PLUMED_WRAPPER_C_BEGIN
+int plumed_check_valid_nothrow(plumed p,plumed_nothrow_handler nothrow);
 __PLUMED_WRAPPER_C_END
 
 /** \relates plumed
@@ -2925,6 +2936,21 @@ public:
   bool valid() const __PLUMED_WRAPPER_CXX_NOEXCEPT {
     return plumed_valid(main);
   }
+
+  /**
+     Throw if the object is invalid. Reports the construction exception when
+     available, or throws \ref Invalid otherwise.
+  */
+  void checkValid() const {
+    plumed_error error;
+    plumed_error_init(&error);
+    plumed_nothrow_handler nothrow= {&error,plumed_error_set};
+    plumed_check_valid_nothrow(main,nothrow);
+    if(error.code) {
+      plumed_error_rethrow_cxx(error);
+    }
+  }
+
 #if __cplusplus > 199711L
   /**
      Same as \ref valid(). Available as of PLUMED 2.5.
@@ -4231,6 +4257,13 @@ typedef struct {
     Available with version>=4.
   */
   unsigned (*use_count)(void*);
+
+  /**
+    Pointer to a constructor that reports exceptions through a callback.
+
+    Available with version>=5.
+  */
+  void* (*create_nothrow)(plumed_nothrow_handler);
 } plumed_symbol_table_type;
 
 /* Utility to convert function pointers to pointers, just for the sake of printing them */
@@ -4798,6 +4831,8 @@ typedef struct {
   plumed_symbol_table_type* table;
   /* pointer to plumed object */
   void* p;
+  /* stored construction error, immutable after creation */
+  plumed_error creation_error;
 } plumed_implementation;
 
 /* Keep invalid objects safe to copy across threads too. This path is not used
@@ -4851,7 +4886,23 @@ plumed_implementation* plumed_malloc_pimpl() {
   pimpl->table=__PLUMED_WRAPPER_CXX_NULLPTR;
   /* cppcheck-suppress nullPointerRedundantCheck */
   pimpl->p=__PLUMED_WRAPPER_CXX_NULLPTR;
+  plumed_error_init(&pimpl->creation_error);
   return pimpl;
+}
+__PLUMED_WRAPPER_INTERNALS_END
+
+__PLUMED_WRAPPER_INTERNALS_BEGIN
+void plumed_create_object(plumed_implementation* pimpl) {
+  if(pimpl->functions.create) {
+    assert(pimpl->functions.cmd);
+    assert(pimpl->functions.finalize);
+    if(pimpl->table && pimpl->table->version>=5 && pimpl->table->create_nothrow) {
+      plumed_nothrow_handler nothrow= {&pimpl->creation_error,plumed_error_set};
+      pimpl->p=pimpl->table->create_nothrow(nothrow);
+    } else {
+      pimpl->p=pimpl->functions.create();
+    }
+  }
 }
 __PLUMED_WRAPPER_INTERNALS_END
 
@@ -4894,19 +4945,7 @@ plumed plumed_create(void) {
   if(load_dlclose && !__PLUMED_WRAPPER_STD strcmp(load_dlclose,"no")) {
     pimpl->dlclose=0;
   }
-  /* in case of failure, return */
-  /* the resulting object should be plumed_finalized, though you cannot use plumed_cmd */
-  if(!pimpl->functions.create) {
-    /* store pimpl in returned object */
-    p.p=pimpl;
-    return p;
-  }
-  assert(pimpl->functions.cmd);
-  assert(pimpl->functions.finalize);
-  /* obtain object */
-  pimpl->p=(*(pimpl->functions.create))();
-  /* notice: we do not assert pimpl->p since in principle it might be nullptr */
-  /* user might identify this using plumed_valid() */
+  plumed_create_object(pimpl);
   /* store pimpl in returned object */
   p.p=pimpl;
   return p;
@@ -4945,16 +4984,7 @@ plumed plumed_create_dlsym(void* dlhandle) {
   pimpl->dlhandle=dlhandle;
   plumed_search_symbols(pimpl->dlhandle,&pimpl->functions,&pimpl->table);
 #endif
-  if(!pimpl->functions.create) {
-    p.p=pimpl;
-    return p;
-  }
-  assert(pimpl->functions.cmd);
-  assert(pimpl->functions.finalize);
-  /* obtain object */
-  pimpl->p=(*(pimpl->functions.create))();
-  /* notice: we do not assert pimpl->p since in principle it might be nullptr */
-  /* user might identify this using plumed_valid() */
+  plumed_create_object(pimpl);
   /* store pimpl in returned object */
   p.p=pimpl;
   return p;
@@ -5059,6 +5089,53 @@ void plumed_cmd(plumed p,const char*key,const void*val) {
 }
 __PLUMED_WRAPPER_C_END
 
+/* Replay the error through the same callback protocol as a kernel exception.
+   The callback can take its own copy while the handle retains the original. */
+__PLUMED_WRAPPER_INTERNALS_BEGIN
+void plumed_forward_error(const plumed_error* error,plumed_nothrow_handler nothrow) {
+  void* nested=__PLUMED_WRAPPER_CXX_NULLPTR;
+  const void* options[]= {
+    "c",&error->error_code,
+    "C",&error->error_category,
+    "p",error->path1.ptr ? &error->path1 : __PLUMED_WRAPPER_CXX_NULLPTR,
+    "q",error->path2.ptr ? &error->path2 : __PLUMED_WRAPPER_CXX_NULLPTR,
+    "n",error->nested ? &nested : __PLUMED_WRAPPER_CXX_NULLPTR,
+    __PLUMED_WRAPPER_CXX_NULLPTR
+  };
+  nothrow.handler(nothrow.ptr,error->code,plumed_error_what(*error),options);
+  if(nested) {
+    nothrow.ptr=nested;
+    plumed_forward_error(error->nested,nothrow);
+  }
+}
+__PLUMED_WRAPPER_INTERNALS_END
+
+__PLUMED_WRAPPER_INTERNALS_BEGIN
+void plumed_report_invalid(const plumed_implementation* pimpl,plumed_nothrow_handler nothrow) {
+  if(pimpl->creation_error.code) {
+    plumed_forward_error(&pimpl->creation_error,nothrow);
+  } else if(pimpl->used_plumed_kernel) {
+    nothrow.handler(nothrow.ptr,1,"You are trying to use plumed, but it is not available.\nCheck your PLUMED_KERNEL environment variable.",__PLUMED_WRAPPER_CXX_NULLPTR);
+  } else {
+    nothrow.handler(nothrow.ptr,1,"You are trying to use plumed, but it is not available.",__PLUMED_WRAPPER_CXX_NULLPTR);
+  }
+}
+__PLUMED_WRAPPER_INTERNALS_END
+
+__PLUMED_WRAPPER_C_BEGIN
+int plumed_check_valid_nothrow(plumed p,plumed_nothrow_handler nothrow) {
+  plumed_implementation* pimpl=__PLUMED_WRAPPER_STATIC_CAST(plumed_implementation*, p.p);
+  assert(plumed_check_pimpl(pimpl));
+  if(pimpl->p) {
+    return 1;
+  }
+  if(nothrow.handler) {
+    plumed_report_invalid(pimpl,nothrow);
+  }
+  return 0;
+}
+__PLUMED_WRAPPER_C_END
+
 __PLUMED_WRAPPER_C_BEGIN
 void plumed_cmd_safe_nothrow(plumed p,const char*key,plumed_safeptr safe,plumed_nothrow_handler nothrow) {
   plumed_implementation* pimpl;
@@ -5071,11 +5148,7 @@ void plumed_cmd_safe_nothrow(plumed p,const char*key,plumed_safeptr safe,plumed_
   pimpl=__PLUMED_WRAPPER_STATIC_CAST(plumed_implementation*, p.p);
   assert(plumed_check_pimpl(pimpl));
   if(!pimpl->p) {
-    if(pimpl->used_plumed_kernel) {
-      nothrow.handler(nothrow.ptr,1,"You are trying to use plumed, but it is not available.\nCheck your PLUMED_KERNEL environment variable.",__PLUMED_WRAPPER_CXX_NULLPTR);
-    } else {
-      nothrow.handler(nothrow.ptr,1,"You are trying to use plumed, but it is not available.",__PLUMED_WRAPPER_CXX_NULLPTR);
-    }
+    plumed_report_invalid(pimpl,nothrow);
     return;
   }
   assert(pimpl->functions.create);
@@ -5171,6 +5244,7 @@ void plumed_finalize(plumed p) {
   __PLUMED_FPRINTF(stderr,"refcount: delete at %p\n",__PLUMED_WRAPPER_STATIC_CAST(void*,pimpl));
 #endif
   /* free pimpl space */
+  plumed_error_finalize(pimpl->creation_error);
   plumed_free(pimpl);
 }
 __PLUMED_WRAPPER_C_END

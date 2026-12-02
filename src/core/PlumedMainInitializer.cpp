@@ -68,23 +68,6 @@ static void typesafeDebug(const char*key,plumed_safeptr_x safe) noexcept {
   std::fprintf(stderr," %zx %p\n",safe.flags,safe.opt);
 }
 
-// create should never throw
-// in case of a problem, it logs the error and return a null pointer
-// when loaded by an interface >=2.5, this will result in a non valid plumed object.
-// earlier interfaces will just give a segfault or a failed assertion.
-extern "C" void*plumed_plumedmain_create() {
-  try {
-    return new PLMD::PlumedMain;
-  } catch(const std::exception & e) {
-    std::cerr<<"+++ an error happened while creating a plumed object\n";
-    std::cerr<<e.what()<<std::endl;
-    return nullptr;
-  } catch(...) {
-    std::cerr<<"+++ an unknown error happened while creating a plumed object"<<std::endl;
-    return nullptr;
-  }
-}
-
 extern "C" unsigned plumed_plumedmain_create_reference(void*plumed) {
   plumed_massert(plumed,"trying to create a reference to a plumed object which is not initialized");
   auto p=static_cast<PLMD::PlumedMain*>(plumed);
@@ -453,6 +436,32 @@ static void translate_nested(plumed_nothrow_handler_x nothrow) {
 }
 
 extern "C" {
+  static void* plumed_plumedmain_create_nothrow(plumed_nothrow_handler_x nothrow) {
+    try {
+      return new PLMD::PlumedMain;
+    } catch(...) {
+      // Preserve the diagnostic for callers which only check object validity.
+      try {
+        throw;
+      } catch(const std::exception & e) {
+        std::cerr<<"+++ an error happened while creating a plumed object\n";
+        std::cerr<<e.what()<<std::endl;
+      } catch(...) {
+        std::cerr<<"+++ an unknown error happened while creating a plumed object"<<std::endl;
+      }
+      if(nothrow.handler) {
+        translate_nested(nothrow);
+      }
+      return nullptr;
+    }
+  }
+}
+
+extern "C" void* plumed_plumedmain_create() {
+  return plumed_plumedmain_create_nothrow({nullptr,nullptr});
+}
+
+extern "C" {
   static void plumed_plumedmain_cmd_safe_nothrow(void*plumed,const char*key,plumed_safeptr_x safe,plumed_nothrow_handler_x nothrow) {
 // This is a workaround for a suboptimal choice in PLUMED <2.8
 // In particular, the only way to bypass the exception handling process was to call the plumed_plumedmain_cmd_safe
@@ -509,19 +518,20 @@ extern "C" void plumed_plumedmain_finalize(void*plumed) {
 
 // values here should be consistent with those in plumed_symbol_table_init !!!!
 plumed_symbol_table_type_x plumed_symbol_table= {
-  4,
+  5,
   {plumed_plumedmain_create,plumed_plumedmain_cmd,plumed_plumedmain_finalize},
   plumed_plumedmain_cmd_nothrow,
   plumed_plumedmain_cmd_safe,
   plumed_plumedmain_cmd_safe_nothrow,
   plumed_plumedmain_create_reference,
   plumed_plumedmain_delete_reference,
-  plumed_plumedmain_use_count
+  plumed_plumedmain_use_count,
+  plumed_plumedmain_create_nothrow
 };
 
 // values here should be consistent with those above !!!!
 extern "C" void plumed_symbol_table_init() {
-  plumed_symbol_table.version=4;
+  plumed_symbol_table.version=5;
   plumed_symbol_table.functions.create=plumed_plumedmain_create;
   plumed_symbol_table.functions.cmd=plumed_plumedmain_cmd;
   plumed_symbol_table.functions.finalize=plumed_plumedmain_finalize;
@@ -531,6 +541,7 @@ extern "C" void plumed_symbol_table_init() {
   plumed_symbol_table.create_reference=plumed_plumedmain_create_reference;
   plumed_symbol_table.delete_reference=plumed_plumedmain_delete_reference;
   plumed_symbol_table.use_count=plumed_plumedmain_use_count;
+  plumed_symbol_table.create_nothrow=plumed_plumedmain_create_nothrow;
 }
 
 namespace PLMD {

@@ -66,6 +66,7 @@ typedef struct {
   unsigned (*create_reference)(void*plumed);
   unsigned (*delete_reference)(void*plumed);
   unsigned (*use_count)(void*plumed);
+  void* (*create_nothrow)(plumed_nothrow_handler_x nothrow);
 } plumed_symbol_table_type_x;
 
 
