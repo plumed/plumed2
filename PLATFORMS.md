@@ -102,7 +102,8 @@ from the same sources, for the `plumed` channel:
 * `plumed-mklib` (optional): a C++ compiler and the scripts to compile your own actions;
 * `plumed-ext-<module>` (optional): a separately built module for that kernel,
   such as `plumed-ext-fourier`, `plumed-ext-gpu-cuda-hip` or `plumed-ext-pycv`.
-  Activate it with `LOAD MODULE=...`.
+  Request an action to load its installed extension on demand, or activate
+  the module explicitly with `LOAD MODULE=...`.
 
 The `plumed` package is the same with or without the optional packages: installing or removing one of them
 does not change the kernel.

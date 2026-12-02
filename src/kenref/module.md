@@ -31,7 +31,8 @@ WHOLEMOLECULES ENTITY0=1-98
 
 Configure builds this module as a separate library when it finds a usable KEnRef core library
 and its exported PLUMED interface via `PKG_CONFIG_PATH`. The library supplies the energy models
-and the source for this action's constructor. Add `LOAD MODULE=kenref` before using the action.
+and the source for this action's constructor. In the default autoload mode,
+`KENREF` loads the installed extension. Use `LOAD MODULE=kenref` for explicit loading.
 To allow configure to fetch a missing library, use:
 
 ```bash

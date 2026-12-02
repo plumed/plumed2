@@ -48,8 +48,9 @@ build above with separate prefixes. The source build keeps extension files in
 `_extensions/native` until installation. Source the generated `sourceme.sh`
 to expose these registrations through `PLUMED_MODULE_PATH` when running PLUMED
 from the build tree. The regression targets set the search path automatically.
-In a static build, modules that support kernel placement go into the kernel
-when their dependencies are usable. OpenACC requires shared extension support.
+When shared libraries or dynamic loading are unavailable, modules that support
+kernel placement go into the kernel if their dependencies are usable and no
+explicit extension placement was requested. OpenACC requires shared extension support.
 The installed base supplies its compiler flags and public headers. An explicitly
 set CXX/CXXFLAGS/CPPFLAGS can adapt paths/toolchain activation for a package build;
 it remains the builder's responsibility to preserve C++ ABI compatibility.
@@ -125,9 +126,10 @@ plumed modules --list
 Explicit loading affects only the requesting object or CLI context. Hard
 dependencies become available silently in that context. Repeated loads, including
 already-built-in modules, succeed without changing visibility elsewhere.
-With `PLUMED_AUTOLOAD=AUTO` (the default when unset), a requested action
-loads its installed extension and hard dependencies in the requesting PLUMED
-instance. Actions that are already visible take precedence. If multiple
+With `PLUMED_AUTOLOAD=AUTO` (the default when unset), requesting an action
+listed in PLUMED's source action map loads its installed extension and hard
+dependencies in the requesting PLUMED instance. Actions that are already
+visible take precedence. If multiple
 extensions can provide the action, select the intended module explicitly.
 Extensions outside the source action map and backends such as CUDA Voronoi can
 be enabled with `LOAD MODULE=...`. Use `PLUMED_AUTOLOAD=0` for explicit loading or
@@ -158,8 +160,8 @@ when cross compiling without executing the target kernel. For example, installin
 PyTorch allows `plumed --load-module=pytorch modules --has-feature libtorch` while
 `plumed config has libtorch` still describes a base built without Torch.
 
-Two variants with the same module identity are an error. HPC modulefiles should
-expose only the selected variant's directory. For troubleshooting,
+Loading a module is ambiguous when two variants of it are registered. HPC
+modulefiles should expose only the selected variant's directory. For troubleshooting,
 `PLUMED_MODULE_OVERRIDE='name=/absolute/library:other=/absolute/library'` selects
 exact libraries among registrations. Like `PLUMED_MODULE_PATH`, it uses semicolons
 on Windows. It does not bypass compatibility checks or
