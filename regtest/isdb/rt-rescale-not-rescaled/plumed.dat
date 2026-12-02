@@ -1,0 +1,35 @@
+# a restart: the bias on the gamma ladder is read from the last line of BFILE
+RESTART
+
+d1: DISTANCE ATOMS=1,50 NOPBC
+d2: DISTANCE ATOMS=10,100 NOPBC
+r1: RESTRAINT ARG=d1 AT=1.0 KAPPA=50.0
+r2: RESTRAINT ARG=d2 AT=1.5 KAPPA=20.0
+# one bias per rung of the ladder, not rescaled and added to the Monte Carlo energy
+n0: CONSTANT VALUE=0.0
+n1: CONSTANT VALUE=0.6
+n2: CONSTANT VALUE=1.2
+n3: CONSTANT VALUE=1.8
+
+SELECTOR NAME=gamma VALUE=1
+
+RESCALE ...
+  LABEL=res
+  TEMP=300
+  ARG=r1.bias,r2.bias,n0,n1,n2,n3
+  NOT_RESCALED=4
+  NOT_SHARED=2
+  SELECTOR=gamma
+  MAX_RESCALE=1.4,2.0
+  NBIN=4
+  W0=1.0
+  BIASFACTOR=5.0
+  BSTRIDE=1
+  BFILE=bias.dat
+  MC_STEPS=5
+  MC_STRIDE=1
+  PACE=1
+  SEED=1234
+... RESCALE
+
+PRINT ARG=d1,d2,res.igamma,res.accgamma,res.wtbias,res.bias FILE=colvar FMT=%10.5f

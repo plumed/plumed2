@@ -1,0 +1,19 @@
+final histogram: ok
+nohistory: ok
+interval: ok
+periodic basins: ok
+unsorted walker: ok
+WARNING: file HILLS.1r is not ordered by time: hills are merged in the order in which they appear in each file
+sort by clock without clock: cannot sort by clock: there is no clock field in file HILLS
+WARNING: IFile closed in the middle of reading. seems strange!
+average with three times: --average needs the initial time and optionally the final time
+average of a histogram: ERROR in input to action FUNCSUMHILLS with label @2 : AVERAGE can only be used with hills files
+average ending before it starts: ERROR in input to action FUNCSUMHILLS with label @2 : the final time of AVERAGE should be larger than the initial time
+basin with too few values: ERROR in input to action FUNCSUMHILLS with label @2 : each basin needs a minimum and a maximum for each of the 2 variables of the output: -3,0,-3
+basin that is not a number: ERROR in input to action FUNCSUMHILLS with label @2 : cannot read basin a,0,-3,3
+one basin: ERROR in input to action FUNCSUMHILLS with label @2 : BASINS needs at least two basins
+basins with negbias: ERROR in input to action FUNCSUMHILLS with label @2 : BASINS requires a free energy and cannot be used with NEGBIAS
+basin outside the grid: ERROR in input to action FUNCSUMHILLS with label @1 : basin 1 does not contain any point of the grid: make the basin larger or the grid finer
+missing file: the file nothere does not exist
+sort by something else: --sort can only be time or clock
+too few bins: vector read in for keyword  --bin has wrong size

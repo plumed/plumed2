@@ -468,9 +468,6 @@ SAXS::SAXS(const ActionOptions&ao):
   }
 
   for(unsigned i=0; i<numq; ++i) {
-    if(q_list[i]==0.) {
-      error("it is not possible to set q=0\n");
-    }
     if(i>0&&q_list[i]<q_list[i-1]) {
       error("QVALUE must be in ascending order");
     }
@@ -546,7 +543,7 @@ SAXS::SAXS(const ActionOptions&ao):
     parse("TEMPLATE",template_name);
     log.printf("  Template for ONEBEAD mapping conversion: %s\n", template_name.c_str());
     if( !pdb.read(template_name,usingNaturalUnits(),1.) ) {
-      plumed_merror("missing input file " + template_name);
+      error("missing input file " + template_name);
     }
   }
 

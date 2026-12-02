@@ -1,0 +1,29 @@
+# Function features not covered elsewhere; each "z" value must be zero.
+d: DISTANCE ATOMS=1,8
+dv: DISTANCES ATOMS1=1,2 ATOMS2=1,3 ATOMS3=1,8 ATOMS4=2,7
+t: TORSION ATOMS=1,2,3,8
+
+# MORE_THAN and LESS_THAN with the parameters given directly instead of with SWITCH
+mt1: MORE_THAN ARG=d R_0=10 D_0=1 NN=4 MM=10
+mt2: MORE_THAN ARG=d SWITCH={RATIONAL R_0=10 D_0=1 NN=4 MM=10}
+lt1: LESS_THAN ARG=d R_0=10 NN=8
+lt2: LESS_THAN ARG=d SWITCH={RATIONAL R_0=10 NN=8}
+mv1: MORE_THAN ARG=dv R_0=9 NN=6 MM=12
+mv2: MORE_THAN ARG=dv SWITCH={RATIONAL R_0=9 NN=6 MM=12}
+lv1: LESS_THAN ARG=dv R_0=9 NN=6 MM=12
+lv2: LESS_THAN ARG=dv SWITCH={RATIONAL R_0=9 NN=6 MM=12}
+z1: CUSTOM ARG=mt1,mt2,lt1,lt2 VAR=a,b,c,w FUNC=(a-b)^2+(c-w)^2 PERIODIC=NO
+zv: CUSTOM ARG=mv1,mv2,lv1,lv2 VAR=a,b,c,w FUNC=(a-b)^2+(c-w)^2 PERIODIC=NO
+z2: SUM ARG=zv PERIODIC=NO
+
+# PRODUCT of several scalars (concatenated by the shortcut)
+p: PRODUCT ARG=d,mt1,lt1
+pc: CUSTOM ARG=d,mt1,lt1 FUNC=x*y*z PERIODIC=NO
+z3: CUSTOM ARG=p,pc FUNC=x-y PERIODIC=NO
+
+# SORT of a periodic vector keeps the periodicity
+ts: TORSIONS ATOMS1=1,2,3,8 ATOMS2=8,7,6,5 ATOMS3=2,4,6,8
+s: SORT ARG=ts
+
+PRINT ARG=z1,z2,z3 FILE=zeros FMT=%10.6f
+PRINT ARG=d,t,s.1,s.2,s.3,p FILE=colvar FMT=%8.4f

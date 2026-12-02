@@ -134,9 +134,6 @@ PLUMED_REGISTER_ACTION(FuncPathGeneral, "FUNCPATHGENERAL")
 void FuncPathGeneral::loadReference() {
   IFile input;
   input.open(reference);
-  if (!input) {
-    plumed_merror("Could not open the reference file!");
-  }
   while (input) {
     std::vector<std::string> strings;
     Tools::getParsedLine(input, strings);
@@ -190,11 +187,11 @@ FuncPathGeneral::FuncPathGeneral(const ActionOptions&ao):
   checkRead();
   log.printf("  lambda is %f\n", lambda);
   if (getNumberOfArguments() != coefficients.size()) {
-    plumed_merror("The numbers of coefficients and CVs are different!");
+    error("the numbers of COEFFICIENTS and of arguments are different");
   }
   if (!columns.empty()) {
     if (columns.size() != coefficients.size()) {
-      plumed_merror("The numbers of coefficients and columns are different!");
+      error("the numbers of COEFFICIENTS and of COLUMNS are different");
     }
   }
   log.printf("  Consistency check completed! Your path cvs look good!\n");

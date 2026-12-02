@@ -1,0 +1,11 @@
+#! FIELDS time d t s.1 s.2 s.3 p
+#! SET min_t -pi
+#! SET max_t pi
+#! SET min_s.1 -pi
+#! SET max_s.1 pi
+#! SET min_s.2 -pi
+#! SET max_s.2 pi
+#! SET min_s.3 -pi
+#! SET max_s.3 pi
+ 0.000000   1.7321   2.1863  -3.1416  -3.1416   2.1863   0.0000
+ 1.000000   9.0117  -0.9097  -3.1416  -3.1416  -0.9097   2.1359

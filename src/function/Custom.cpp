@@ -686,15 +686,15 @@ void Custom::read( Custom& f, ActionWithArguments* action, FunctionOptions& opti
   if(f.var.size()!=nargs) {
     action->error("Size of VAR array should be the same as number of arguments");
   }
+  for(const auto & v : f.var) {
+    if( lepton::Constants().count(v)>0 ) {
+      action->error("variable " + v + " clashes with lepton constant " + v );
+    }
+  }
   action->log.printf("  with function : %s\n",f.func.c_str());
   action->log.printf("  with variables :");
-  for(unsigned i=0; i<f.var.size(); i++) {
-    action->log.printf(" %s",f.var[i].c_str());
-    for(std::map<std::string,double>::const_iterator iter=lepton::Constants().begin(); iter!=lepton::Constants().end(); ++iter ) {
-      if( f.var[i]==iter->first ) {
-        action->error("variable " + f.var[i] + " clashes with lepton constant " + iter->first );
-      }
-    }
+  for(const auto & v : f.var) {
+    action->log.printf(" %s",v.c_str());
   }
   action->log.printf("\n");
   f.function.set( f.func, f.var, action );

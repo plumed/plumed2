@@ -1,0 +1,12 @@
+SAXS, more lines than atoms: exit code 1
+ERROR in input to action SAXS : PARAMETERSFILE has more PARAMETERS than there are scattering centers
+SAXS, lines not sorted: exit code 1
+ERROR in input to action SAXS : Missing PARAMETERS or PARAMETERS not sorted
+SAXS, fewer lines than atoms: exit code 1
+ERROR in input to action SAXS : found wrong number of PARAMETERS in file
+SANS, more lines than atoms: exit code 1
+ERROR in input to action SANS : PARAMETERSFILE has more PARAMETERS than there are scattering centers
+SANS, lines not sorted: exit code 1
+ERROR in input to action SANS : Missing PARAMETERS or PARAMETERS not sorted
+SANS, fewer lines than atoms: exit code 1
+ERROR in input to action SANS : found wrong number of PARAMETERS in file
