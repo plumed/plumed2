@@ -37,7 +37,7 @@ function plumed_regtest_after(){
   # a periodic basin that crosses -pi/pi, with both --bin and --spacing
   run "periodic basins" --hills HILLS.0 --min -pi --max pi --bin 30 --spacing 0.1 --basins 2.5,-2.5:-1,1 --outbasins periodic_basins.dat --kt 2.5 --outfile fes_periodic.dat --fmt %9.4f
   # two walkers merged by time, one file has its hills in the wrong order: a warning
-  { head -5 HILLS.1 ; sed -n '6,20p' HILLS.1 | tac ; } > HILLS.1r
+  { head -5 HILLS.1 ; sed -n '6,20p' HILLS.1 | awk '{l[NR]=$0} END{for(i=NR;i>0;i--) print l[i]}' ; } > HILLS.1r
   run "unsorted walker" --hills HILLS.0,HILLS.1r --sort time --outfile fes_unsorted.dat --min -pi --max pi --bin 30 --fmt %9.4f
   # errors
   run "sort by clock without clock" --hills HILLS,HILLS --sort clock
