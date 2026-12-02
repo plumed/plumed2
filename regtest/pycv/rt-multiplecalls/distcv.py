@@ -1,7 +1,7 @@
 import plumedCommunications
 
 # In reality one should not log stuff here...
-log = open("log.txt", "w", 1)
+from sys import stderr as log
 
 print("At import", file=log)
 

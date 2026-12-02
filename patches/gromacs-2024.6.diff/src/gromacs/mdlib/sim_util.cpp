@@ -135,6 +135,12 @@ using gmx::RVec;
 using gmx::SimulationWorkload;
 using gmx::StepWorkload;
 
+/* PLUMED */
+#include "../../../Plumed.h"
+extern int    plumedswitch;
+extern plumed plumedmain;
+/* END PLUMED */
+
 // TODO: this environment variable allows us to verify before release
 // that on less common architectures the total cost of polling is not larger than
 // a blocking wait (so polling does not introduce overhead when the static
@@ -2082,6 +2088,14 @@ void do_force(FILE*                               fplog,
                                        ddBalanceRegionHandler);
     }
 
+    /* PLUMED */
+    if(plumedswitch){
+      int plumedNeedsEnergy;
+      plumed_cmd(plumedmain,"isEnergyNeeded",&plumedNeedsEnergy);
+      if(!plumedNeedsEnergy) plumed_cmd(plumedmain,"performCalc",nullptr);
+    }
+    /* END PLUMED */ 
+
     wallcycle_stop(wcycle, WallCycleCounter::Force);
 
     // VdW dispersion correction, only computed on main rank to avoid double counting
@@ -2139,27 +2153,33 @@ void do_force(FILE*                               fplog,
         }
     }
 
-    computeSpecialForces(fplog,
-                         cr,
-                         inputrec,
-                         awh,
-                         enforcedRotation,
-                         imdSession,
-                         pull_work,
-                         step,
-                         t,
-                         wcycle,
-                         fr->forceProviders,
-                         box,
-                         x.unpaddedArrayRef(),
-                         mdatoms,
-                         lambda,
-                         stepWork,
-                         &forceOutMtsLevel0.forceWithVirial(),
-                         forceOutMtsLevel1 ? &forceOutMtsLevel1->forceWithVirial() : nullptr,
-                         enerd,
-                         ed,
-                         stepWork.doNeighborSearch);
+    if (domainWork.haveSpecialForces)
+    {
+        // Communication often happens for special forces, so we should close the balancing region here
+        ddBalanceRegionHandler.closeAfterForceComputationCpu();
+
+        computeSpecialForces(fplog,
+                             cr,
+                             inputrec,
+                             awh,
+                             enforcedRotation,
+                             imdSession,
+                             pull_work,
+                             step,
+                             t,
+                             wcycle,
+                             fr->forceProviders,
+                             box,
+                             x.unpaddedArrayRef(),
+                             mdatoms,
+                             lambda,
+                             stepWork,
+                             &forceOutMtsLevel0.forceWithVirial(),
+                             forceOutMtsLevel1 ? &forceOutMtsLevel1->forceWithVirial() : nullptr,
+                             enerd,
+                             ed,
+                             stepWork.doNeighborSearch);
+    }
 
     if (simulationWork.havePpDomainDecomposition && stepWork.computeForces && stepWork.useGpuFHalo
         && domainWork.haveCpuLocalForceWork)
@@ -2271,6 +2291,7 @@ void do_force(FILE*                               fplog,
          * We will now communicate the non-local forces.
          * If we use a GPU this will overlap with GPU work, so in that case
          * we do not close the DD force balancing region here.
+         * With special forces we closed this region already before computing the special forces.
          */
         ddBalanceRegionHandler.closeAfterForceComputationCpu();
 
