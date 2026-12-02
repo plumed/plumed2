@@ -304,8 +304,8 @@ __global__ void getCoord (const unsigned tile_size,
   // local results, accumulated by each thread over its pairs
   calculateFloat mycoord = 0.0;
 //static array became registers with the compiler (cuda 12)
-  calculateFloat myVirial[9] = {0.0, 0.0, 0.0,
-                                0.0, 0.0, 0.0,
+  // the symmetric part of the virial: xx, xy, xz, yy, yz, zz
+  calculateFloat myVirial[6] = {0.0, 0.0, 0.0,
                                 0.0, 0.0, 0.0
                                };
   // uniform within the block (the __syncthreads() inside are safe)
@@ -365,11 +365,12 @@ __global__ void getCoord (const unsigned tile_size,
   // reducing coordination and virial within the block (inactive threads contribute zeros)
   // the shared memory used for the tiles is reused: the last iteration of
   // the tile loop ended with a __syncthreads()
+  // the full virial from its symmetric part
   const calculateFloat acc[nAccumulators] = {
     mycoord,
     myVirial[0], myVirial[1], myVirial[2],
-    myVirial[3], myVirial[4], myVirial[5],
-    myVirial[6], myVirial[7], myVirial[8]
+    myVirial[1], myVirial[3], myVirial[4],
+    myVirial[2], myVirial[4], myVirial[5]
   };
   CUDAHELPERS::blockReduceToPartials (acc, sPos, partials,
                                       blockIdx.y * gridDim.x + blockIdx.x,
@@ -556,6 +557,7 @@ template <bool usePBC, typename mySwitch, typename calculateFloat>
 struct selfCalc {
   /// idx is the true index of the atom and trueIndexes the true indexes of
   /// the candidates in the tile (in shared memory): idx != trueIndexes[j]
+  /// myVirial holds the symmetric part of the virial: xx, xy, xz, yy, yz, zz
   static __device__ __forceinline__ calculateFloat coordLoop(
     unsigned const j,
     unsigned const idx,
@@ -589,15 +591,14 @@ struct selfCalc {
     // each pair is counted once, from the side with the lower true index
     // (equal true indexes are excluded by the caller)
     if (idx < trueIndexes[j]) {
+      // the virial of a pair is symmetric (t is parallel to d):
+      // only xx, xy, xz, yy, yz, zz are accumulated (fewer registers)
       myVirial[0] += t[0] * d[0];
       myVirial[1] += t[0] * d[1];
       myVirial[2] += t[0] * d[2];
-      myVirial[3] += t[1] * d[0];
-      myVirial[4] += t[1] * d[1];
-      myVirial[5] += t[1] * d[2];
-      myVirial[6] += t[2] * d[0];
-      myVirial[7] += t[2] * d[1];
-      myVirial[8] += t[2] * d[2];
+      myVirial[3] += t[1] * d[1];
+      myVirial[4] += t[1] * d[2];
+      myVirial[5] += t[2] * d[2];
       return coord;
     } else {
       return 0.0;
@@ -607,6 +608,7 @@ struct selfCalc {
 
 template <bool usePBC, typename mySwitch, typename calculateFloat>
 struct dualCalc {
+  /// myVirial holds the symmetric part of the virial: xx, xy, xz, yy, yz, zz
   static __device__ __forceinline__ calculateFloat coordLoop(
     unsigned const j,
     unsigned const /*idx*/,
@@ -631,26 +633,22 @@ struct dualCalc {
                              switchingParameters,
                              dfunc);
 
+    // the virial of a pair is symmetric (the derivative is parallel to d):
+    // only xx, xy, xz, yy, yz, zz are accumulated (fewer registers)
     t = -dfunc * d[0];
     myDev[0] += t;
-
     myVirial[0] += t * d[0];
     myVirial[1] += t * d[1];
     myVirial[2] += t * d[2];
 
     t = -dfunc * d[1];
     myDev[1] += t;
-
-    myVirial[3] += t * d[0];
-    myVirial[4] += t * d[1];
-    myVirial[5] += t * d[2];
+    myVirial[3] += t * d[1];
+    myVirial[4] += t * d[2];
 
     t = -dfunc * d[2];
     myDev[2] += t;
-
-    myVirial[6] += t * d[0];
-    myVirial[7] += t * d[1];
-    myVirial[8] += t * d[2];
+    myVirial[5] += t * d[2];
     return coord;
   }
 };
