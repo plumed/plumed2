@@ -562,6 +562,7 @@ def _configure_dependencies() -> list[str]:
     elif sys.platform == "darwin":
         libs = [f"-Wl,-load_hidden,{library}" for library in libs]
     return [
+        "--enable-zlib",
         "--enable-libhdf5",
         "--enable-libchemfiles",
         "CPPFLAGS="
@@ -637,6 +638,7 @@ def _cmake_dependencies() -> list[str]:
     if dependencies is None:
         return []
     return [
+        "-DPLUMED_ENABLE_ZLIB=ON",
         "-DPLUMED_ENABLE_HDF5=ON",
         "-DPLUMED_ENABLE_CHEMFILES=ON",
         f"-DCMAKE_PREFIX_PATH={dependencies.as_posix()}",

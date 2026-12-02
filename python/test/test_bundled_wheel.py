@@ -296,17 +296,113 @@ p.finalize()
         assert [float(row[1]) for row in rows] == [1.0, 2.0], rows
 
 
+def check_kernel_reload(bundled):
+    """Run real I/O through a kernel explicitly loaded and closed by the host."""
+    script = f"""
+import _ctypes
+import ctypes
+import gzip
+import os
+from pathlib import Path
+import sys
+
+path = {str(bundled)!r}
+if sys.platform == "win32":
+    module = ctypes.WinDLL("kernel32").GetModuleHandleW
+    module.argtypes = [ctypes.c_wchar_p]
+    module.restype = ctypes.c_void_p
+    loaded = lambda: bool(module(path))
+    close = _ctypes.FreeLibrary
+    visibility = 0
+else:
+    close = _ctypes.dlclose
+    visibility = getattr(os, sys.argv[1])
+
+    def loaded():
+        try:
+            handle = ctypes.CDLL(path, mode=os.RTLD_NOLOAD | os.RTLD_LOCAL)
+        except OSError:
+            return False
+        close(handle._handle)
+        return True
+
+Path("traj.xyz").write_text("2\\nprobe\\nAr 0 0 0\\nAr 0 0 10\\n")
+with gzip.open("input.gz", "wt") as input_file:
+    input_file.write("#! FIELDS time q\\n0.0 2.5\\n")
+Path("plumed.dat").write_text(
+    "d: DISTANCE ATOMS=1,2 NOPBC\\n"
+    "q: READ FILE=input.gz VALUES=q IGNORE_TIME\\n"
+    "PRINT ARG=d,q FILE=COLVAR.gz\\n"
+    "PRINT ARG=d FILE=table.hpa\\n"
+)
+for cycle in range(2):
+    assert not loaded(), ("already loaded", cycle)
+    kernel = ctypes.CDLL(path, mode=visibility)
+    assert loaded(), ("missing after load", cycle)
+    create = kernel.plumed_plumedmain_create
+    create.argtypes = []
+    create.restype = ctypes.c_void_p
+    cmd = kernel.plumed_plumedmain_cmd
+    cmd.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_void_p]
+    cmd.restype = None
+    finalize = kernel.plumed_plumedmain_finalize
+    finalize.argtypes = [ctypes.c_void_p]
+    finalize.restype = None
+    state = create()
+    assert state
+    result = ctypes.c_int(-1)
+    cmd(state, b"CLTool setArgvLine", ctypes.c_char_p(b"plumed driver --itraj traj.xyz"))
+    cmd(state, b"CLTool run", ctypes.byref(result))
+    finalize(state)
+    assert result.value == 0, result.value
+    with gzip.open("COLVAR.gz", "rt") as output:
+        rows = [line.split() for line in output if not line.startswith("#")]
+    assert [tuple(map(float, row[1:])) for row in rows] == [(1.0, 2.5)], rows
+    assert Path("table.hpa").stat().st_size > 0
+    close(kernel._handle)
+    assert not loaded(), ("still loaded after closing", cycle)
+"""
+    for mode in ("RTLD_LOCAL",) if WINDOWS else ("RTLD_LOCAL", "RTLD_GLOBAL"):
+        with temporary_directory() as directory:
+            subprocess.run(
+                [sys.executable, "-c", script, mode], cwd=directory, check=True
+            )
+
+
 def check_optional_libraries(bundled, executable):
     """HDF5 and chemfiles, linked statically in the kernel, and the opes module."""
     config = (resource_root() / "src" / "config" / "config.txt").read_text()
-    for entry in ("has libhdf5 on", "has libchemfiles on", "module opes on"):
-        assert re.search(rf"^{entry}\b", config, re.M), entry
+    for entry in (
+        "has libhdf5 on",
+        "has libchemfiles on",
+        "has zlib on",
+        "module opes on",
+    ):
+        assert re.search(rf"^{entry}\b", config, re.MULTILINE), entry
     # their symbols are not exported (Linux: --exclude-libs, macOS: -load_hidden,
     # Windows: only the C entry points of the kernel are exported), so that
     # they cannot clash with other copies in the same process
     kernel = ctypes.WinDLL(str(bundled)) if WINDOWS else ctypes.CDLL(str(bundled))
-    for symbol in ("H5Fopen", "chfl_version", "deflate", "lzma_code"):
+    for symbol in (
+        "H5Fopen",
+        "chfl_version",
+        "deflate",
+        "gzopen",
+        "gzread",
+        "gzwrite",
+        "lzma_code",
+    ):
         assert not hasattr(kernel, symbol), symbol
+    if not WINDOWS:
+        command = (
+            ["dyld_info", "-exports", str(bundled)]
+            if sys.platform == "darwin"
+            else ["nm", "-D", "--defined-only", str(bundled)]
+        )
+        exports = subprocess.check_output(command, text=True)
+        assert not re.search(r"\b_+Z\S*9chemfiles", exports), (
+            "Exported Chemfiles C++ symbols"
+        )
     check_other_hdf5(executable)
     try:
         # the HDF5 library of h5py, loaded in the same process
@@ -986,6 +1082,7 @@ def main():
     check_load()
     check_dynamic_cltool_module(EXECUTABLE)
     check_optional_libraries(bundled, EXECUTABLE)
+    check_kernel_reload(bundled)
 
     source_tree = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else None
     hidden_source = (
