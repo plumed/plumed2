@@ -74,7 +74,8 @@ alone.
 
 To compute an action on the GPU, add the `USEGPU` keyword. With the default
 `PLUMED_AUTOLOAD=AUTO`, this loads the installed OpenACC extension when the
-shortcut requests an OpenACC action. For example, to calculate a contact matrix
+shortcut requests an OpenACC action or SAXS/SANS requests the OpenACC backend.
+For example, to calculate a contact matrix
 using the GPU, use the following input:
 
 ```plumed

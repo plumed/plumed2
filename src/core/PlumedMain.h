@@ -648,6 +648,9 @@ public:
   bool checkAction(const std::string& action) const;
 /// Look up an action requested by input or a shortcut, loading its extension when enabled.
   bool resolveAction(const std::string& action);
+  bool isOnDemandLoadingEnabled() const {
+    return autoloadActions;
+  }
 /// Handles of libraries visible to this PLUMED instance, for plugin registers.
   const std::vector<void*>& getLoadedLibraryHandles() const;
 };
