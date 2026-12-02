@@ -73,7 +73,12 @@ with tempfile.TemporaryDirectory(prefix="plumed-gpu-openacc-regressions-") as sc
     )
     for mode, autoload in (("autoload", "1"), ("explicit", "0"), ("on-demand", "AUTO")):
         # rt-symfunc-q6: shortcuts that create actions of symfunc, which LOAD MODULE loads with the module
-        for name in ("rt-GPU-DISTANCE", "rt-GPU-saxs-chi2-deriv", "rt-symfunc-q6"):
+        for name in (
+            "rt-GPU-DISTANCE",
+            "rt-GPU-saxs-chi2-deriv",
+            "rt-multicolvar-filters",
+            "rt-symfunc-q6",
+        ):
             fixture = regtest / mode / name
             shutil.copytree(source / "regtest/gpu_openacc" / name, fixture)
             if name == "rt-GPU-saxs-chi2-deriv":

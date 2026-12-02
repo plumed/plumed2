@@ -37,6 +37,7 @@ conda:
   tests:
     commands: [python extensions/tests/gpu_openacc.py --prefix "$PREFIX" --device host]
     source_files: [extensions/tests/gpu_openacc.py, regtest/gpu_openacc/rt-GPU-DISTANCE,
-      regtest/gpu_openacc/rt-GPU-saxs-chi2-deriv, regtest/gpu_openacc/rt-symfunc-q6,
+      regtest/gpu_openacc/rt-GPU-saxs-chi2-deriv, regtest/gpu_openacc/rt-multicolvar-filters,
+      regtest/gpu_openacc/rt-symfunc-q6, regtest/trajectories/trajectory.xyz,
       regtest/isdb/rt-saxs-chi2-deriv, regtest/trajectories/isomers.xyz,
       regtest/trajectories/64.xyz, regtest/scripts]

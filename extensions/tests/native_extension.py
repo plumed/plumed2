@@ -229,6 +229,21 @@ PLUMED_REGISTER_ACTION(AutoloadShortcut,"AUTOLOAD_SHORTCUT")
     assert "Checking for refdist module" in report, report
     assert "FAILURE" not in report, report
     assert "Action AUTOLOAD_PROBE" in (fixture / "tmp/out").read_text(), report
+    html = scratch / "example.html"
+    run(
+        program,
+        "gen_example",
+        "--plumed",
+        fixture / "plumed.dat",
+        "--out",
+        html,
+        "--name",
+        "autoload",
+        "--status",
+        "working",
+        cwd=scratch,
+    )
+    assert "AUTOLOAD_PROBE" in html.read_text()
     alternative = extra_registrations / "drr.plumed"
     alternative.parent.mkdir()
     build_identity = next(
