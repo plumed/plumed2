@@ -5,9 +5,13 @@
 
 using namespace PLMD;
 
-// Pbc::makeWhole: the chain on one thread (single pass) must give the same
-// positions, bit by bit, as the same chain given as a tree (three passes), and each
-// link must be the minimum image distance of the original positions.
+// Pbc::makeWhole: the chain on one thread (single pass) must move every atom by the
+// same lattice vector as the same chain given as a tree (three passes), each link must
+// be the minimum image distance of the original positions, and each move must be by
+// lattice vectors. With strict IEEE arithmetic (e.g. gcc, clang) the two paths give the
+// same positions bit by bit; with a fast floating-point model (e.g. icpx's default) the
+// sums of the moves in triclinic boxes may be rounded differently, so the positions
+// are compared up to rounding.
 int main() {
   std::ofstream ofs("output");
   Random rnd;
@@ -48,10 +52,18 @@ int main() {
     std::vector<Vector> chain(orig), tree(orig);
     pbc.makeWhole(chain,c.natoms-1);
     pbc.makeWhole(tree,c.natoms-1,parent.data(),child.data());
-    unsigned different=0, wrongLinks=0, moved=0, notExact=0;
+    unsigned differentShift=0, different=0, wrongLinks=0, moved=0, notExact=0;
     for(unsigned i=0; i<c.natoms; ++i) {
+      // the lattice shift of each atom, in the two paths
+      const Vector sc=matmul(chain[i]-orig[i],pbc.getInvBox());
+      const Vector st=matmul(tree[i]-orig[i],pbc.getInvBox());
+      // rounding of the positions: a few ulps of the largest term of the move
+      const double tol=1e-12*(1.0+modulo(orig[i])+modulo(tree[i]-orig[i]));
       for(unsigned k=0; k<3; ++k) {
-        if(chain[i][k]!=tree[i][k]) {
+        if(std::nearbyint(sc[k])!=std::nearbyint(st[k])) {
+          differentShift++;
+        }
+        if(std::fabs(chain[i][k]-tree[i][k])>tol) {
           different++;
         }
       }
@@ -74,7 +86,7 @@ int main() {
       }
     }
     ofs<<c.name<<": "<<c.natoms<<" atoms, moved "<<(moved>0 ? "some" : "none")
-       <<", chain differs from tree in "<<different<<" coordinates, "
+       <<", chain and tree differ in "<<differentShift<<" lattice shifts and "<<different<<" coordinates (beyond rounding), "
        <<wrongLinks<<" links not at the minimum image, "<<notExact<<" moves not by lattice vectors\n";
   }
   return 0;
