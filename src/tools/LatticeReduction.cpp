@@ -127,16 +127,6 @@ bool LatticeReduction::isReduced(const Vector&a,const Vector&b) {
   return modulo2(a)<=modulo2(b) && 2.0*dotProduct(a,b)<=modulo2(a);
 }
 
-void LatticeReduction::reduce2(Tensor&t) {
-  Vector a=t.getRow(0);
-  Vector b=t.getRow(1);
-  Vector c=t.getRow(2);
-  reduce2(a,b,c);
-  t.setRow(0,a);
-  t.setRow(1,b);
-  t.setRow(2,c);
-}
-
 void LatticeReduction::reduce(Tensor&t) {
   reduceFast(t);
 }
@@ -232,10 +222,6 @@ void LatticeReduction::reduceSlow(Tensor&t) {
   t.setRow(0,v[0]);
   t.setRow(1,v[1]);
   t.setRow(2,v[2]);
-}
-
-bool LatticeReduction::isReduced2(const Vector&a,const Vector&b,const Vector &c) {
-  return isReduced(a,b) && isReduced(a,b) && isReduced(b,c);
 }
 
 bool LatticeReduction::isReduced(const Tensor&t) {

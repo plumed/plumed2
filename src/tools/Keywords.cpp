@@ -20,7 +20,6 @@
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "Keywords.h"
-#include "Log.h"
 #include "Tools.h"
 #include <iostream>
 #include <iomanip>
@@ -279,30 +278,6 @@ Keywords::component& Keywords::component::setType(componentType t) {
 std::string Keywords::getStyle( const std::string&  k ) const {
   plumed_massert( exists(k)||reserved(k), "Did not find keyword " + k );
   return (keywords.at(k).type).toString();
-}
-
-void Keywords::add( const Keywords& newkeys ) {
-  //copies data from
-  //loop on the declared keys
-  for(const auto& thiskey:newkeys.keys) {
-    plumed_massert( !exists(thiskey), "keyword " + thiskey + " is in twice" );
-    plumed_massert( !reserved(thiskey), "keyword " + thiskey + " is in twice" );
-    keywords[thiskey] = newkeys.keywords.at(thiskey);
-    keys.emplace_back( thiskey );
-  }
-  //loop on the reserved keys
-  for (const auto&thiskey : newkeys.reserved_keys) {
-    plumed_massert( !exists(thiskey), "keyword " + thiskey + " is in twice" );
-    plumed_massert( !reserved(thiskey), "keyword " + thiskey + " is in twice" );
-
-    keywords[thiskey] = newkeys.keywords.at(thiskey);
-    reserved_keys.emplace_back( thiskey );
-  }
-  for (const auto& thisnam : newkeys.cnames) {
-    plumed_massert( components.find(thisnam)!=components.end(), "keyword for component" + thisnam + " is in twice" );
-    cnames.push_back( thisnam );
-    components[thisnam]=newkeys.components.at(thisnam);
-  }
 }
 
 void Keywords::addOrReserve( std::string_view keytype,
@@ -891,10 +866,6 @@ std::string Keywords::getHelpString() const {
   return helpstr;
 }
 
-void Keywords::print( Log& log ) const {
-  log.printf("%s", getHelpString().c_str() );
-}
-
 void Keywords::print( FILE* out ) const {
   fprintf( out,"%s", getHelpString().c_str() );
 }
@@ -957,15 +928,6 @@ bool Keywords::getDefaultValue(const std::string & key, std::string& def ) const
   } else {
     return false;
   }
-}
-
-void Keywords::destroyData() {
-  keys.clear();
-  reserved_keys.clear();
-  keywords.clear();
-  components.clear();
-  //cname was missing before, is it wanted or not?
-  cnames.clear();
 }
 
 void Keywords::setComponentsIntroduction( const std::string& instr ) {

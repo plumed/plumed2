@@ -908,7 +908,7 @@ std::string description(switchType type, const Data& data) {
       <<" switching function with parameters d0="<< data.d0;
   switch (type) {
 #define RATFIX(N) case switchType::rationalfix##N: \
-    ostr<< " " << " nn=" << N << " mm=" <<N*2; \
+    ostr<< " nn=" << N << " mm=" <<N*2; \
     break;
     RATFIX(12)
     RATFIX(10)
@@ -918,6 +918,9 @@ std::string description(switchType type, const Data& data) {
     RATFIX(2)
 #undef RATFIX
   case switchType::rational:
+  case switchType::rationalFast:
+  case switchType::rationalSimple:
+  case switchType::rationalSimpleFast:
     ostr << " nn=" << data.nn << " mm=" << data.mm;
     break;
   case switchType::smap:

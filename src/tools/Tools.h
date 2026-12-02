@@ -227,8 +227,6 @@ public:
 /// Fast int power for power known at compile time
   template <int exp, typename T=double>
   static constexpr inline T fastpow(T base);
-/// Modified 0th-order Bessel function of the first kind
-  static double bessel0(const double& val);
 /// Check if a string full starts with string start.
 /// Same as full.find(start)==0, but faster
   static bool startWith(std::string_view full, std::string_view start);

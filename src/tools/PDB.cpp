@@ -700,28 +700,6 @@ std::vector<int> PDB::getResiduesInChain( const std::string& chainname ) const {
   return res;
 }
 
-void PDB::getAtomRange( const std::string& chainname, AtomNumber& a_start, AtomNumber& a_end, std::string& errmsg ) const {
-  bool inres=false, foundchain=false;
-  for(unsigned i=0; i<size(); ++i) {
-    if( chain[i]==chainname ) {
-      if(!inres) {
-        if(foundchain) {
-          errmsg="found second start of chain named " + chainname;
-        }
-        a_start=numbers[i];
-      }
-      inres=true;
-      foundchain=true;
-    } else if( inres && chain[i]!=chainname ) {
-      inres=false;
-      a_end=numbers[i-1];
-    }
-  }
-  if(inres) {
-    a_end=numbers[size()-1];
-  }
-}
-
 std::string PDB::getResidueName(int resnum,const std::string& chainid ) const {
   return getResidueName(resnum,chainid,"*");
 }
@@ -739,10 +717,6 @@ std::string PDB::getResidueName(int resnum,const std::string& chainid,const std:
   plumed_merror("residue " + num + " not found in chain " + chainid );
 }
 
-
-AtomNumber PDB::getNamedAtomFromResidueAndChain( const std::string& aname, int resnum, const std::string& chainid ) const {
-  return getNamedAtomFromResidueAndChain(aname,resnum,chainid,"*");
-}
 
 AtomNumber PDB::getNamedAtomFromResidueAndChain( const std::string& aname, int resnum, const std::string& chainid, const std::string& icode ) const {
   for(unsigned i=0; i<size(); ++i) {

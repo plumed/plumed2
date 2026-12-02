@@ -123,9 +123,6 @@ private:
 ///The collection of indexes per cell created by buildCellLists
   CellCollection innerCollection;
   void createCells(const PLMD::Tensor& box);
-/// Find the index of the cell of a position, without checks:
-/// returns getNumberOfCells() if the position is not in a cell
-  unsigned findCellUnchecked( Vector pos ) const noexcept;
 public:
 /// The communicator is not used: the cells are built locally on every process
 /// (the argument is kept for backward compatibility)
@@ -152,8 +149,6 @@ public:
   unsigned getNumberOfCells() const ;
 ///Get the number of cells per dimension
   const std::array<unsigned,3>& getCellLimits() const ;
-/// Get the number of atoms in the cell that contains the most atoms
-  unsigned getMaxInCell() const ;
 /// Sets up the cells ignoring the pbcs
 ///
 /// This creates an orthogonal box that encloses all the atoms
@@ -226,9 +221,6 @@ public:
 /// wide), and without periodic boundary conditions. The minimum image can then be found
 /// without Pbc::distance: see getView
   bool cellsFixImages() const ;
-/// The position moved inside the box, as it is done to find the cell of an atom
-/// (the position itself without periodic boundary conditions)
-  Vector wrapPosition( const Vector& pos ) const ;
 /// The cells and a collection built with its positions, to be searched with forEachCandidate
 /// or forEachNeighbor (also on a GPU). The cells farther than the cutoff from a position are
 /// not searched, and the vectors to the candidates are found without Pbc::distance: it can

@@ -125,6 +125,8 @@ bool MolDataClass::allowedResidue( const std::string& type, const std::string& r
       return true;  // HIS-P amber
     } else if(residuename=="HSP") {
       return true;  // HIS-P charmm
+    } else if(residuename=="CYX") {
+      return true;  // CYS in a disulfide bridge, amber
     }
 // Weird amino acids
     else if(residuename=="NLE") {
@@ -512,6 +514,17 @@ void MolDataClass::specialSymbol( const std::string& type, const std::string& sy
     Tools::stripLeadingAndTrailingBlanks(resname);
     resname=baseResidueName(resname);
     if(allowedResidue("protein",resname)) {
+      // the side chain of the protonation and disulfide variants (AMBER, CHARMM) is that of their amino acid
+      std::string aa=resname;
+      if(aa=="CYX") {
+        aa="CYS";
+      } else if(aa=="HID" || aa=="HIE" || aa=="HIP" || aa=="HSD" || aa=="HSE" || aa=="HSP") {
+        aa="HIS";
+      } else if(aa=="ASH") {
+        aa="ASP";
+      } else if(aa=="GLH") {
+        aa="GLU";
+      }
       if( name=="phi" && !isTerminalGroup("protein",resname) ) {
         numbers.push_back(mypdb.getNamedAtomFromResidueAndChain("C",prevnum,chainid,previcode));
         numbers.push_back(mypdb.getNamedAtomFromResidueAndChain("N",resnum,chainid,icode));
@@ -528,75 +541,82 @@ void MolDataClass::specialSymbol( const std::string& type, const std::string& sy
         numbers.push_back(mypdb.getNamedAtomFromResidueAndChain("N",resnum,chainid,icode));
         numbers.push_back(mypdb.getNamedAtomFromResidueAndChain("CA",resnum,chainid,icode));
       } else if( name=="chi1" && !isTerminalGroup("protein",resname) ) {
-        if ( resname=="GLY" || resname=="ALA" || resname=="SFO" ) {
+        if ( aa=="GLY" || aa=="ALA" || aa=="SFO" ) {
           plumed_merror("chi-1 is not defined for ALA, GLY and SFO");
         }
         numbers.push_back(mypdb.getNamedAtomFromResidueAndChain("N",resnum,chainid,icode));
         numbers.push_back(mypdb.getNamedAtomFromResidueAndChain("CA",resnum,chainid,icode));
         numbers.push_back(mypdb.getNamedAtomFromResidueAndChain("CB",resnum,chainid,icode));
-        if(resname=="ILE"||resname=="VAL") {
+        if(aa=="ILE"||aa=="VAL") {
           numbers.push_back(mypdb.getNamedAtomFromResidueAndChain("CG1",resnum,chainid,icode));
-        } else if(resname=="CYS") {
+        } else if(aa=="CYS") {
           numbers.push_back(mypdb.getNamedAtomFromResidueAndChain("SG",resnum,chainid,icode));
-        } else if(resname=="THR") {
+        } else if(aa=="THR") {
           numbers.push_back(mypdb.getNamedAtomFromResidueAndChain("OG1",resnum,chainid,icode));
-        } else if(resname=="SER") {
+        } else if(aa=="SER") {
           numbers.push_back(mypdb.getNamedAtomFromResidueAndChain("OG",resnum,chainid,icode));
         } else {
           numbers.push_back(mypdb.getNamedAtomFromResidueAndChain("CG",resnum,chainid,icode));
         }
       } else if( name=="chi2" && !isTerminalGroup("protein",resname) ) {
-        if ( resname=="GLY" || resname=="ALA" || resname=="SFO" || resname=="CYS" || resname=="SER" ||
-             resname=="THR" || resname=="VAL" ) {
+        if ( aa=="GLY" || aa=="ALA" || aa=="SFO" || aa=="CYS" || aa=="SER" ||
+             aa=="THR" || aa=="VAL" ) {
           plumed_merror("chi-2 is not defined for ALA, GLY, CYS, SER, THR, VAL and SFO");
         }
         numbers.push_back(mypdb.getNamedAtomFromResidueAndChain("CA",resnum,chainid,icode));
         numbers.push_back(mypdb.getNamedAtomFromResidueAndChain("CB",resnum,chainid,icode));
 
-        if(resname=="ILE") {
+        if(aa=="ILE") {
           numbers.push_back(mypdb.getNamedAtomFromResidueAndChain("CG1",resnum,chainid,icode));
         } else {
           numbers.push_back(mypdb.getNamedAtomFromResidueAndChain("CG",resnum,chainid,icode));
         }
-        if(resname=="ASN" || resname=="ASP") {
+        if(aa=="ASN" || aa=="ASP") {
           numbers.push_back(mypdb.getNamedAtomFromResidueAndChain("OD1",resnum,chainid,icode));
-        } else if(resname=="HIS") {
+        } else if(aa=="HIS") {
           numbers.push_back(mypdb.getNamedAtomFromResidueAndChain("ND1",resnum,chainid,icode));
-        } else if(resname=="LEU" || resname=="PHE" || resname=="TRP" || resname=="TYR") {
+        } else if(aa=="LEU" || aa=="PHE" || aa=="TRP" || aa=="TYR") {
           numbers.push_back(mypdb.getNamedAtomFromResidueAndChain("CD1",resnum,chainid,icode));
-        } else if(resname=="MET") {
+        } else if(aa=="MET") {
           numbers.push_back(mypdb.getNamedAtomFromResidueAndChain("SD",resnum,chainid,icode));
+        } else if(aa=="ILE") {
+          // CD in GROMOS and OPLS, CD1 in AMBER and CHARMM
+          bool hasCD1=false;
+          for(const auto & a : mypdb.getAtomsInResidue(resnum,chainid,icode)) {
+            hasCD1 = hasCD1 || mypdb.getAtomName(a)=="CD1";
+          }
+          numbers.push_back(mypdb.getNamedAtomFromResidueAndChain(hasCD1 ? "CD1" : "CD",resnum,chainid,icode));
         } else {
           numbers.push_back(mypdb.getNamedAtomFromResidueAndChain("CD",resnum,chainid,icode));
         }
       } else if( name=="chi3" && !isTerminalGroup("protein",resname) ) {
-        if (!( resname=="ARG" || resname=="GLN" || resname=="GLU" || resname=="LYS" ||
-               resname=="MET" )) {
+        if (!( aa=="ARG" || aa=="GLN" || aa=="GLU" || aa=="LYS" ||
+               aa=="MET" )) {
           plumed_merror("chi-3 is defined only for ARG, GLN, GLU, LYS and MET");
         }
         numbers.push_back(mypdb.getNamedAtomFromResidueAndChain("CB",resnum,chainid,icode));
         numbers.push_back(mypdb.getNamedAtomFromResidueAndChain("CG",resnum,chainid,icode));
 
-        if(resname=="MET") {
+        if(aa=="MET") {
           numbers.push_back(mypdb.getNamedAtomFromResidueAndChain("SD",resnum,chainid,icode));
         } else {
           numbers.push_back(mypdb.getNamedAtomFromResidueAndChain("CD",resnum,chainid,icode));
         }
-        if(resname=="GLN" || resname=="GLU") {
+        if(aa=="GLN" || aa=="GLU") {
           numbers.push_back(mypdb.getNamedAtomFromResidueAndChain("OE1",resnum,chainid,icode));
-        } else if(resname=="LYS" || resname=="MET") {
+        } else if(aa=="LYS" || aa=="MET") {
           numbers.push_back(mypdb.getNamedAtomFromResidueAndChain("CE",resnum,chainid,icode));
         } else {
           numbers.push_back(mypdb.getNamedAtomFromResidueAndChain("NE",resnum,chainid,icode));
         }
       } else if( name=="chi4" && !isTerminalGroup("protein",resname) ) {
-        if (!( resname=="ARG" || resname=="LYS" )) {
+        if (!( aa=="ARG" || aa=="LYS" )) {
           plumed_merror("chi-4 is defined only for ARG and LYS");
         }
         numbers.push_back(mypdb.getNamedAtomFromResidueAndChain("CG",resnum,chainid,icode));
         numbers.push_back(mypdb.getNamedAtomFromResidueAndChain("CD",resnum,chainid,icode));
 
-        if(resname=="ARG") {
+        if(aa=="ARG") {
           numbers.push_back(mypdb.getNamedAtomFromResidueAndChain("NE",resnum,chainid,icode));
           numbers.push_back(mypdb.getNamedAtomFromResidueAndChain("CZ",resnum,chainid,icode));
         } else {
@@ -604,7 +624,7 @@ void MolDataClass::specialSymbol( const std::string& type, const std::string& sy
           numbers.push_back(mypdb.getNamedAtomFromResidueAndChain("NZ",resnum,chainid,icode));
         }
       } else if( name=="chi5" && !isTerminalGroup("protein",resname) ) {
-        if (!( resname=="ARG" )) {
+        if (!( aa=="ARG" )) {
           plumed_merror("chi-5 is defined only for ARG");
         }
         numbers.push_back(mypdb.getNamedAtomFromResidueAndChain("CD",resnum,chainid,icode));
@@ -612,7 +632,7 @@ void MolDataClass::specialSymbol( const std::string& type, const std::string& sy
         numbers.push_back(mypdb.getNamedAtomFromResidueAndChain("CZ",resnum,chainid,icode));
         numbers.push_back(mypdb.getNamedAtomFromResidueAndChain("NH1",resnum,chainid,icode));
       } else if( name=="sidechain" && !isTerminalGroup("protein",resname) ) {
-        if(resname=="GLY") {
+        if(aa=="GLY") {
           plumed_merror("sidechain is not defined for GLY");
         }
         std::vector<AtomNumber> tmpnum1(mypdb.getAtomsInResidue(resnum,chainid,icode));
