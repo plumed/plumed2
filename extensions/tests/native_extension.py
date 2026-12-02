@@ -166,6 +166,15 @@ PLUMED_REGISTER_ACTION(AutoloadShortcut,"AUTOLOAD_SHORTCUT")
         "Module missing-module is unavailable in this PLUMED installation"
         in missing.stderr
     )
+    invalid = run(
+        program,
+        "--load-module=../refdist",
+        "modules",
+        expected=1,
+        capture_output=True,
+        text=True,
+    )
+    assert "Invalid module name: ../refdist" in invalid.stderr
     run(program, "modules", "-q", "--has", "refdist", expected=1)
     run(program, "--load-module=refdist", "modules", "-q", "--has", "refdist")
     run(

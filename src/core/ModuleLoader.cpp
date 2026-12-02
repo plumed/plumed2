@@ -229,7 +229,9 @@ struct State {
     if(builtin(name) || done.count(name)) {
       return;
     }
-    plumed_assert(visiting.insert(name).second)<<"Cyclic module dependency at "<<name;
+    if(!visiting.insert(name).second) {
+      throw std::runtime_error("Cyclic module dependency at "+name);
+    }
     if(ambiguous.count(name)) {
       throw std::runtime_error("Ambiguous module "+name+
                                ". Select one installation or use PLUMED_MODULE_OVERRIDE.");
@@ -401,7 +403,9 @@ void ModuleLoader::autoload(DLLoader& loader) {
 }
 
 void ModuleLoader::load(const std::string& name,DLLoader& loader) {
-  plumed_assert(validName(name))<<"Invalid module name "<<name;
+  if(!validName(name)) {
+    throw std::runtime_error("Invalid module name: "+name);
+  }
   auto& shared=state();
   std::lock_guard<std::recursive_mutex> lock(shared.mutex);
   if(shared.builtin(name) || available(name,loader)) {
