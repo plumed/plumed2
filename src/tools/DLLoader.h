@@ -52,6 +52,10 @@ public:
   /// Load a library, returning its handle
   void* load(const std::string&);
   void append(DLLoader&& other);
+  /// Do not close the loaded libraries when this object is destroyed.
+  void retainLibraries() noexcept {
+    handles.clear();
+  }
   void markModule(const std::string& name) {
     moduleNames.push_back(name);
   }

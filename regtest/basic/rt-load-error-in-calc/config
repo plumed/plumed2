@@ -1,0 +1,16 @@
+type=driver
+plumed_needs="tools:dlopen"
+arg="--plumed plumed.dat --ixyz traj.xyz"
+
+# An action of a library loaded with LOAD stops with an error during the
+# calculation: the driver reports it and exits with code 1. It used to crash,
+# since the library was unloaded with PLUMED while the error propagated, before
+# the driver printed its message.
+function plumed_regtest_after(){
+  rm -f stopped
+  sed "s/STEP=100/STEP=1/;s/FILE=colvar/FILE=stop.colvar/" plumed.dat > stop.dat
+  $plumed_nompi driver --plumed stop.dat --ixyz traj.xyz > stop.out 2> stop.err
+  echo "exit code $?" >> stopped
+  # the message of the library reaches the log, under the error of the kernel
+  cat stop.err stop.out | grep -o -m1 "stopped at step [0-9]*" >> stopped
+}

@@ -503,6 +503,13 @@ PlumedMain::PlumedMain():
 
 // destructor needed to delete forward declarated objects
 PlumedMain::~PlumedMain() {
+  // The exception propagating through this destructor may have been created by
+  // a loaded library, whose code its handler then runs (the virtual functions of
+  // the exception): keep the libraries loaded. A failed construction does not get
+  // here, and still closes the libraries it loaded.
+  if(std::uncaught_exceptions()>0) {
+    dlloader.retainLibraries();
+  }
   // final checkpoint, if the MD engine did not call runFinalJobs (and not while an exception
   // is propagating, since the state of the run could be inconsistent)
   if(initialized && std::uncaught_exceptions()==0) {
