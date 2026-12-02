@@ -17,8 +17,9 @@ toolchain is usable. Use a named request to require it:
 ```
 
 Configure tries nvcc first and can fall back to hipcc. Set `NVCC` to choose
-a CUDA compiler or use `--enable-hip` to choose ROCm explicitly. Add
-`LOAD MODULE=gpu_cuda_hip` to the input. To link the module into the kernel, use
+a CUDA compiler or use `--enable-hip` to choose ROCm explicitly. Requesting a
+CUDA or HIP action loads the installed module in `PLUMED_AUTOLOAD=AUTO` mode.
+Use `LOAD MODULE=gpu_cuda_hip` for explicit loading. To link the module into the kernel, use
 `--with-module-placement=gpu_cuda_hip=kernel`. Other configure options include:
 
 - `NVCCFLAGS`: additional flags for nvcc, e.g. `NVCCFLAGS=-arch=sm_80` to compile for a given GPU (by default nvcc

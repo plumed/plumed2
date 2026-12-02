@@ -82,7 +82,9 @@ with a Python that has `pybind11` (>=3.0) and its shared library, and `numpy` at
 make
 make install
 ```
-(see `extensions/README.md`). Use `LOAD MODULE=pycv` before pycv actions. For a separate installation prefix,
+(see `extensions/README.md`). Requesting a pycv action loads the installed
+extension in `PLUMED_AUTOLOAD=AUTO` mode. Use `LOAD MODULE=pycv` before pycv
+actions for explicit loading. For a separate installation prefix,
 add its `lib/plumed/plugins` directory to `PLUMED_MODULEPATH`. Verify
 availability with `plumed --load-module=pycv modules --has pycv`.
 
@@ -112,7 +114,7 @@ program whose executable contains an interpreter, set
 
 A suite of regression tests is provided in `regtest/pycv`, run with
 ```sh
-PLUMED_AUTOLOAD=1 make -C regtest/pycv
+make -C regtest/pycv
 ```
 when pycv is available (e.g. after the installation above, with `PLUMED_MODULEPATH`).
 The tests in `regtest/pycv/pythontests` run PLUMED from Python (they need the `plumed`

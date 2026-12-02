@@ -35,7 +35,7 @@ completes directories in its colon-separated list.
 
 `LOAD MODULE=` completes built-in module names and names advertised by the
 selected installation's registration files, including registrations exposed by
-`PLUMED_MODULEPATH` when `PLUMED_AUTOLOAD=0`. Registered names are suggestions;
+`PLUMED_MODULEPATH`. Registered names are suggestions;
 the module loader checks compatibility and dependencies when you run PLUMED.
 The editor does not execute `LOAD` statements in the input. Module candidates
 reuse the runtime cache described below; static syntax copies offer built-in

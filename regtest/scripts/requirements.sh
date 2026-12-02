@@ -11,9 +11,13 @@ if [[ $plumed_module_help == *'plumed modules'* ]]; then
   fi
 fi
 
+# Named probes load just the requested module in a separate process. An
+# aggregate feature or device probe may need to look across all extensions.
 plumed_check_module() {
-  if [[ $plumed_has_modules == yes ]]; then
-    $plumed_nompi modules -q --has "$1"
+  if [[ $plumed_has_scoped_modules == yes ]]; then
+    PLUMED_AUTOLOAD=0 $plumed_nompi --load-module="$1" modules -q --has "$1" 2>/dev/null
+  elif [[ $plumed_has_modules == yes ]]; then
+    PLUMED_AUTOLOAD=1 $plumed_nompi modules -q --has "$1"
   else
     $plumed_nompi config module "$1" -q
   fi
@@ -26,14 +30,14 @@ plumed_check_feature() {
     feature=${requirement#*:}
     [[ -n $module && -n $feature && $feature != *:* ]] || return 1
     if [[ $plumed_has_scoped_modules == yes ]]; then
-      $plumed_nompi modules --module "$module" --has-feature "$feature" -q
+      PLUMED_AUTOLOAD=0 $plumed_nompi --load-module="$module" modules --module "$module" --has-feature "$feature" -q 2>/dev/null
     else
       # Legacy monolithic builds need both the module and the global feature.
       $plumed_nompi config module "$module" -q &&
         $plumed_nompi config has "$feature" -q
     fi
   elif [[ $plumed_has_modules == yes ]]; then
-    $plumed_nompi modules -q --has-feature "$requirement"
+    PLUMED_AUTOLOAD=1 $plumed_nompi modules -q --has-feature "$requirement"
   else
     $plumed_nompi config has "$requirement" -q
   fi
@@ -45,5 +49,5 @@ plumed_check_feature() {
 # it leaves the devices of the test alone; a missing tool means no device.
 plumed_check_device() {
   [[ $1 =~ ^[a-z][a-z0-9_]*$ ]] || return 1
-  $plumed_nompi "$1-devices" -q >/dev/null 2>&1
+  PLUMED_AUTOLOAD=1 $plumed_nompi "$1-devices" -q >/dev/null 2>&1
 }

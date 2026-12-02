@@ -1,6 +1,7 @@
 type=plumed
 plumed_needs="drr:boost_serialization"
 plumed_modules=drr
+plumed_load_modules=drr
 arg="drr_tool --extract eabf2dpbc.drrstate"
 plumed_custom_skip() {
   [ "$GITHUB_ACTIONS" = true ] &&

@@ -22,6 +22,7 @@
 #include "ModuleLoader.h"
 #include "ActionRegister.h"
 #include "CLToolRegister.h"
+#include "ModuleMap.h"
 #include "config/Config.h"
 #include "tools/DLLoader.h"
 #include "tools/Exception.h"
@@ -36,6 +37,7 @@
 #include <set>
 #include <sstream>
 #include <stdexcept>
+#include <string_view>
 #ifdef __PLUMED_HAS_DLOPEN
 #include <dlfcn.h>
 #endif
@@ -86,6 +88,7 @@ struct State {
   std::recursive_mutex mutex;
   std::once_flag discovery;
   std::map<std::string,Module> catalog;
+  std::set<std::string> ambiguous;
   // No native handles may survive the last client: an extension can itself
   // retain the kernel, making static destruction too late to close it safely.
   std::size_t clients=0;
@@ -111,14 +114,14 @@ struct State {
         directories.push_back(fs::canonical(pathFromUTF8(kernel)).parent_path()/
                               pathFromUTF8(config::getPlumedInstallationName())/"plugins");
       }
+#ifdef _WIN32
+      constexpr char separator=';';
+#else
+      constexpr char separator=':';
+#endif
       if(const char* paths=std::getenv("PLUMED_MODULEPATH")) {
         std::istringstream list(paths);
         std::string entry;
-#ifdef _WIN32
-        const char separator=';';
-#else
-        const char separator=':';
-#endif
         while(std::getline(list,entry,separator)) {
           if(!entry.empty()) {
             directories.emplace_back(pathFromUTF8(entry));
@@ -131,13 +134,14 @@ struct State {
       if(const char* selections=std::getenv("PLUMED_MODULE_OVERRIDE")) {
         std::istringstream list(selections);
         std::string selection;
-        while(std::getline(list,selection,';')) {
+        while(std::getline(list,selection,separator)) {
           auto equals=selection.find('=');
           plumed_assert(equals!=std::string::npos)<<"Expected module=/absolute/library in PLUMED_MODULE_OVERRIDE";
           overrides[selection.substr(0,equals)]=fs::canonical(pathFromUTF8(selection.substr(equals+1)));
         }
       }
       std::map<std::string,Module> found;
+      std::set<std::string> conflicts;
       std::set<fs::path> scanned;
       for(const auto& directory:directories) {
         if(!fs::exists(directory)) {
@@ -194,11 +198,13 @@ struct State {
           }
           auto previous=found.find(module.name);
           if(previous!=found.end()) {
-            plumed_assert(fs::equivalent(previous->second.library,module.library)
-                          && previous->second.build==module.build
-                          && previous->second.variant==module.variant
-                          && previous->second.dependencies==module.dependencies)
-                <<"Ambiguous module "<<module.name<<"; select one installation or use PLUMED_MODULE_OVERRIDE";
+            std::error_code error;
+            if(!(fs::equivalent(previous->second.library,module.library,error)
+                 && previous->second.build==module.build
+                 && previous->second.variant==module.variant
+                 && previous->second.dependencies==module.dependencies)) {
+              conflicts.insert(module.name);
+            }
           } else {
             found.emplace(module.name,std::move(module));
           }
@@ -209,6 +215,7 @@ struct State {
             <<"Override did not select an installed module: "<<override.first;
       }
       catalog=std::move(found);
+      ambiguous=std::move(conflicts);
     });
   }
 
@@ -223,6 +230,10 @@ struct State {
       return;
     }
     plumed_assert(visiting.insert(name).second)<<"Cyclic module dependency at "<<name;
+    if(ambiguous.count(name)) {
+      throw std::runtime_error("Ambiguous module "+name+
+                               ". Select one installation or use PLUMED_MODULE_OVERRIDE.");
+    }
     auto entry=catalog.find(name);
     if(entry==catalog.end()) {
       throw std::runtime_error("Module "+name+" is unavailable in this PLUMED installation");
@@ -239,7 +250,7 @@ struct State {
     result.push_back(name);
   }
 
-  void activate(const std::string& name,DLLoader& loader) {
+  void activate(const std::string& name,DLLoader& loader,const std::string& action="") {
     if(builtin(name)) {
       return;
     }
@@ -307,6 +318,9 @@ struct State {
       }
     }
 #endif
+    if(!action.empty() && !actionRegister().check(staged.getHandles(),action)) {
+      throw std::runtime_error("Module "+name+" did not register action "+action);
+    }
     loader.append(std::move(staged));
   }
 };
@@ -391,6 +405,55 @@ void ModuleLoader::load(const std::string& name,DLLoader& loader) {
   }
   shared.discover();
   shared.activate(name,loader);
+}
+
+bool ModuleLoader::onDemand() {
+  const char* mode=std::getenv("PLUMED_AUTOLOAD");
+  return !mode || std::string_view(mode)=="AUTO" || std::string_view(mode)=="auto";
+}
+
+bool ModuleLoader::loadAction(const std::string& action,DLLoader& loader) {
+#ifdef __PLUMED_HAS_DLOPEN
+  const auto providers=getModuleMap().equal_range(action);
+  if(providers.first==providers.second) {
+    return false;
+  }
+  auto& shared=state();
+  std::lock_guard<std::recursive_mutex> lock(shared.mutex);
+  try {
+    shared.discover();
+    std::set<std::string> installed,compatible;
+    for(auto provider=providers.first; provider!=providers.second; ++provider) {
+      const auto& name=provider->second;
+      auto entry=shared.catalog.find(name);
+      if(entry!=shared.catalog.end() && !shared.builtin(name)) {
+        installed.insert(name);
+        if(entry->second.build==config::getModuleBuildID() || shared.ambiguous.count(name)) {
+          compatible.insert(name);
+        }
+      }
+    }
+    const auto& candidates=compatible.empty() ? installed : compatible;
+    if(candidates.empty()) {
+      return false;
+    }
+    if(candidates.size()>1) {
+      std::string message="Possible providers:";
+      for(const auto& name:candidates) {
+        message+=" "+name;
+      }
+      throw std::runtime_error(message+". Select the intended extension with LOAD MODULE.");
+    }
+    shared.activate(*candidates.begin(),loader,action);
+    return true;
+  } catch(const std::exception& error) {
+    throw std::runtime_error("On-demand loading for action "+action+" failed. "+error.what());
+  }
+#else
+  (void)action;
+  (void)loader;
+  return false;
+#endif
 }
 
 bool ModuleLoader::available(const std::string& name,const DLLoader& loader) {

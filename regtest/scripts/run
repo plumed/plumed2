@@ -1,7 +1,5 @@
 #! /usr/bin/env bash
 
-export PLUMED_AUTOLOAD=${PLUMED_AUTOLOAD-1}
-
 if test -n "$PLUMED_PREPEND_PATH" ; then
   PATH="$PLUMED_PREPEND_PATH:$PATH"
 fi
@@ -49,6 +47,8 @@ plumed_thread_mpi=auto
 
 plumed_needs=
 plumed_modules=
+# Extensions needed for CLI tools or backends without a dedicated action name.
+plumed_load_modules=
 # devices that must be available at runtime (e.g. cuda: a GPU seen by the gpu_cuda_hip module)
 plumed_needs_device=
 plumed_long=
@@ -299,6 +299,13 @@ else
     export PLUMED_LIB="$root/src/lib/libplumed.$($plumed_nompi info --soext)"
   fi
 fi
+for module in $plumed_load_modules; do
+  if ! PLUMED_AUTOLOAD=0 $plumed_nompi config -q module "$module"; then
+    plumed="$plumed --load-module=$module"
+    plumed_nompi="$plumed_nompi --load-module=$module"
+  fi
+done
+
 if type -t plumed_regtest_before 1>/dev/null ; then
   plumed_regtest_before || exit 1
 fi

@@ -33,8 +33,10 @@ Loads a library, possibly defining new actions.
 
 The LOAD action is only available on systems that allow dynamic loading.
 
-Separately installed modules are activated with their name. Place the directive
-before actions from the module. PLUMED also activates its required modules.
+Use the module name to activate a separately installed module explicitly. Place
+the directive before actions from the module. PLUMED also activates its required
+modules. By default (`PLUMED_AUTOLOAD=AUTO`), requesting an action also activates
+its installed module. Set `PLUMED_AUTOLOAD=0` to require explicit loading.
 
 ```plumed
 LOAD MODULE=fourier

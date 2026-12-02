@@ -67,14 +67,15 @@ function! s:Describe(root) abort
   if !empty($PLUMED_KERNEL)
     call add(kernels, $PLUMED_KERNEL)
   endif
-  for selection in split($PLUMED_MODULE_OVERRIDE, ';')
+  let path_separator = has('win32') ? ';' : ':'
+  for selection in split($PLUMED_MODULE_OVERRIDE, path_separator)
     let separator = stridx(selection, '=')
     if separator >= 0
       call add(metadata, s:Stamp(strpart(selection, separator + 1)))
     endif
   endfor
   let directories = [a:root . '/../plugins']
-        \ + split($PLUMED_MODULEPATH, has('win32') ? ';' : ':')
+        \ + split($PLUMED_MODULEPATH, path_separator)
   let modules = copy(get(g:, 'plumed_modules', []))
   for kernel in uniq(sort(kernels))
     call add(metadata, s:Stamp(kernel))

@@ -1,4 +1,5 @@
 type=plumed
 plumed_needs="drr:boost_serialization"
 plumed_modules=drr
+plumed_load_modules=drr
 arg="drr_tool --merge eabf_win1.drrstate,eabf_win2.drrstate"

@@ -1,5 +1,6 @@
 type=driver
 plumed_modules="gpu_voronoi gpu_cuda_hip"
+plumed_load_modules=gpu_voronoi
 PLUMED_ALLOW_SKIP_ON_CI=yes
 plumed_needs_device=cuda
 arg="--plumed plumed.dat --ixyz groups.xyz --box 16,8,4"

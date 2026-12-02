@@ -57,6 +57,9 @@ public:
   static void inheritContext(DLLoader& loader);
   /// The caller must hold a Lifetime until its loader and dependent objects die.
   static void autoload(DLLoader& loader);
+  static bool onDemand();
+  /// Resolve an action through installed extensions at the point of use.
+  static bool loadAction(const std::string& action, DLLoader& loader);
   static void load(const std::string& name, DLLoader& loader);
   static bool available(const std::string& name, const DLLoader& loader);
   /// Path to a visible extension's shared library, if it has one.

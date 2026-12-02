@@ -2,8 +2,10 @@
 """Build a normally built-in module as a separate library in an isolated tree."""
 
 import os
+import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import venv
 from pathlib import Path
@@ -13,6 +15,7 @@ environment = dict(os.environ)
 environment.pop("PLUMED_AUTOLOAD", None)
 environment.pop("PLUMED_ROOT", None)
 environment.pop("PLUMED_MODULEPATH", None)
+environment.pop("PLUMED_MODULE_OVERRIDE", None)
 environment.pop("PLUMED_KERNEL", None)
 environment.pop("PYTHONPATH", None)
 
@@ -45,6 +48,46 @@ with tempfile.TemporaryDirectory(prefix="plumed-native-ext-") as directory:
     )
     declaration = tree / "src/refdist/module.yml"
     declaration.write_text(declaration.read_text() + "\nplacement: extension\n")
+    (tree / "src/refdist/AutoloadProbe.cpp").write_text(
+        """#include "core/Action.h"
+#include "core/ActionRegister.h"
+namespace PLMD {
+class AutoloadProbe: public Action {
+public:
+  using Action::Action;
+  void calculate() override {}
+  void apply() override {}
+};
+PLUMED_REGISTER_ACTION(AutoloadProbe,"AUTOLOAD_PROBE")
+// Known to the source map but absent from the compiled extension.
+#if 0
+PLUMED_REGISTER_ACTION(AutoloadProbe,"AUTOLOAD_NOT_COMPILED")
+#endif
+}
+"""
+    )
+    (tree / "src/setup/AutoloadShortcut.cpp").write_text(
+        """#include "core/ActionRegister.h"
+#include "core/ActionShortcut.h"
+namespace PLMD {
+class AutoloadShortcut: public ActionShortcut {
+public:
+  static void registerKeywords(Keywords& keys) {
+    ActionShortcut::registerKeywords(keys);
+    keys.needsAction("AUTOLOAD_PROBE");
+  }
+  explicit AutoloadShortcut(const ActionOptions& options)
+    : Action(options), ActionShortcut(options) {
+    readInputLine(getShortcutLabel()+": AUTOLOAD_PROBE");
+  }
+};
+PLUMED_REGISTER_ACTION(AutoloadShortcut,"AUTOLOAD_SHORTCUT")
+}
+"""
+    )
+    (tree / "src/drr/AutoloadAlternative.cpp").write_text(
+        '#if 0\nPLUMED_REGISTER_ACTION(Alternative,"AUTOLOAD_PROBE")\n#endif\n'
+    )
     prefix = scratch / "prefix"
     libdir = prefix / "lib64"
     stage = scratch / "stage"
@@ -59,7 +102,9 @@ with tempfile.TemporaryDirectory(prefix="plumed-native-ext-") as directory:
         f"--prefix={prefix}",
         f"--libdir={libdir}",
     )
-    run(*configure, "--enable-modules=none:+setup:+cltools:+refdist", cwd=tree)
+    modules = "--enable-modules=none:+setup:+cltools:+refdist"
+    split_dependency = "--with-module-placement=function=extension"
+    run(*configure, modules, split_dependency, cwd=tree)
     build = (os.environ.get("MAKE", "make"), "-j" + os.environ.get("CPU_COUNT", "4"))
     run(*build, cwd=tree)
     registers = tree / "_extensions/native/plumed/plugins"
@@ -108,7 +153,7 @@ with tempfile.TemporaryDirectory(prefix="plumed-native-ext-") as directory:
     assert manifest.stat().st_mode & 0o077 == 0
     registration = libdir / "plumed/plugins/refdist.plumed"
     assert registration.is_file()
-    assert "requires \n" in registration.read_text()
+    assert "requires function\n" in registration.read_text()
     missing = run(
         program,
         "--load-module=missing-module",
@@ -136,6 +181,71 @@ with tempfile.TemporaryDirectory(prefix="plumed-native-ext-") as directory:
     run(program, "driver", "--noatoms", "--plumed", input_file, cwd=scratch)
 
     own_library = next(libdir.glob("libplumed-ext-refdist.*"))
+    kernel = next(libdir.glob("libplumedKernel.*"))
+    probe = scratch / "autoload"
+    run(
+        *shlex.split(os.environ.get("CXX", "c++")),
+        "-std=c++17",
+        f"-I{prefix / 'include'}",
+        source / "extensions/tests/autoload.cpp",
+        "-o",
+        probe,
+        *(["-ldl"] if sys.platform.startswith("linux") else []),
+    )
+    run(probe, kernel, "on-demand")
+    for setting, mode in (("AUTO", "on-demand"), ("0", "explicit"), ("1", "eager")):
+        run(probe, kernel, mode, env=dict(environment, PLUMED_AUTOLOAD=setting))
+    regtests = scratch / "regtest"
+    fixture = regtests / "native/rt-autoload"
+    fixture.mkdir(parents=True)
+    (regtests / "scripts").symlink_to(
+        source / "regtest/scripts", target_is_directory=True
+    )
+    (fixture / "config").write_text(
+        'type=driver\nplumed_modules=refdist\narg="--noatoms --plumed plumed.dat"\n'
+    )
+    (fixture / "plumed.dat").write_text("probe: AUTOLOAD_PROBE\n")
+    run(
+        "bash",
+        source / "regtest/scripts/run",
+        cwd=fixture,
+        env=dict(
+            environment,
+            PLUMED_PROGRAM_NAME=str(program),
+            PLUMED_REGTEST_FORCE_REQUIREMENTS="no",
+            PLUMED_CLI_PROGRAM_NAME="",
+        ),
+    )
+    report = (fixture / "report.txt").read_text()
+    assert "Checking for refdist module" in report, report
+    assert "FAILURE" not in report, report
+    assert "Action AUTOLOAD_PROBE" in (fixture / "tmp/out").read_text(), report
+    alternative = extra_registrations / "drr.plumed"
+    alternative.parent.mkdir()
+    build_identity = next(
+        line
+        for line in registration.read_text().splitlines()
+        if line.startswith("build ")
+    )
+    alternative.write_text(
+        f"module drr\n{build_identity}\nlibrary never-open-this-library.so\n"
+    )
+    run(
+        probe,
+        kernel,
+        "ambiguous",
+        env=dict(environment, PLUMED_MODULEPATH=str(extra_registrations)),
+    )
+    function_library = next(libdir.glob("libplumed-ext-function.*"))
+    overrides = os.pathsep.join(
+        (f"refdist={own_library}", f"function={function_library}")
+    )
+    run(
+        probe,
+        kernel,
+        "on-demand",
+        env=dict(environment, PLUMED_MODULE_OVERRIDE=overrides),
+    )
     if own_library.suffix == ".so" and shutil.which("readelf"):
         dynamic = run("readelf", "-d", own_library, capture_output=True, text=True)
         assert "$ORIGIN" in dynamic.stdout
@@ -156,7 +266,8 @@ with tempfile.TemporaryDirectory(prefix="plumed-native-ext-") as directory:
     )
     run(
         *configure,
-        "--enable-modules=none:+setup:+cltools:+refdist",
+        modules,
+        split_dependency,
         "--program-suffix=-alternate",
         cwd=tree,
     )
@@ -186,7 +297,7 @@ with tempfile.TemporaryDirectory(prefix="plumed-native-ext-") as directory:
         artifact.write_text("separate installation fixture\n")
     run(
         *configure,
-        "--enable-modules=none:+setup:+cltools:+refdist",
+        modules,
         "--with-module-placement=refdist=kernel",
         cwd=tree,
     )

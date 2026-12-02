@@ -10,7 +10,7 @@ Before PLUMED 2.11 was released these actions were in the `openaccPTM` plugin, l
 ## Installation
 
 The module is compiled by `nvc++`, the C++ compiler of the [NVIDIA HPC SDK](https://developer.nvidia.com/hpc-sdk), and
-only as an extension, loaded with `LOAD MODULE=gpu_openacc`. Its separate library keeps NVIDIA's OpenMP runtime
+only as an extension. Its separate library keeps NVIDIA's OpenMP runtime
 apart from the kernel's runtime. A source build with a usable NVIDIA HPC SDK can build the extension alongside
 the kernel. Building it needs Python 3. To build it against PLUMED installed in `/path/to/plumed`:
 
@@ -72,17 +72,18 @@ alone.
 
 ## Using the module
 
-To compute an action on the GPU you load the module with `LOAD MODULE=gpu_openacc` before the first action that uses it,
-and add the `USEGPU` keyword to the list of keywords for that action. For example, to calculate a contact matrix using the
-GPU you would use the following input:
+To compute an action on the GPU, add the `USEGPU` keyword. With the default
+`PLUMED_AUTOLOAD=AUTO`, this loads the installed OpenACC extension when the
+shortcut requests an OpenACC action. For example, to calculate a contact matrix
+using the GPU, use the following input:
 
 ```plumed
-LOAD MODULE=gpu_openacc
 CONTACT_MATRIX GROUP=1-1000 SWITCH={EXP D_0=0.2 R_0=0.1 D_MAX=0.66} USEGPU
 ```
 
-`LOAD MODULE` also activates any separately installed hard dependencies, such
-as symfunc. For command-line tools, use
+For explicit loading, put `LOAD MODULE=gpu_openacc` before the action.
+PLUMED also activates separately installed hard dependencies, such as symfunc.
+For command-line tools, use
 `plumed --load-module=gpu_openacc driver ...`.
 
 When PLUMED runs with MPI (e.g. an MD code with several MPI ranks, or `mpirun -np 4 plumed driver`), the actions with `USEGPU`

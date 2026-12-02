@@ -22,8 +22,8 @@
 #include "ModuleMap.h"
 
 namespace PLMD {
-const std::map<std::string,std::string> & getModuleMap() {
-  static const std::map<std::string,std::string> actionToModule= {
+const std::multimap<std::string,std::string> & getModuleMap() {
+  static const std::multimap<std::string,std::string> actionToModule= {
 #include "ModuleMap.inc"
   };
   return actionToModule;

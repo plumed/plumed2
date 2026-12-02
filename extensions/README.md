@@ -100,7 +100,8 @@ process. A missing directory is normal. Broken selected registrations or failed
 loads are errors. Recursive extension activation from library initialization
 is rejected with the name of the module being loaded.
 
-Load a separately installed module explicitly before using its actions:
+To select a module explicitly, use `LOAD MODULE` in the input or
+`--load-module` on the command line:
 
 ```plumed
 LOAD MODULE=fourier
@@ -115,10 +116,14 @@ plumed modules --list
 Explicit loading affects only the requesting object or CLI context. Hard
 dependencies become available silently in that context. Repeated loads, including
 already-built-in modules, succeed without changing visibility elsewhere.
-`PLUMED_AUTOLOAD=1` opts into eager loading of all registered extensions.
-Autoloaded modules are shared while kernel clients are alive. Their shared
-handles are released after the last client's actions and per-object handles,
-before the wrapper closes the kernel. A later client can autoload them again.
+With `PLUMED_AUTOLOAD=AUTO` (the default when unset), a requested action
+loads its installed extension and hard dependencies in the requesting PLUMED
+instance. Actions that are already visible take precedence. If multiple
+extensions can provide the action, select the intended module explicitly.
+Extensions outside the source action map and backends such as CUDA Voronoi can
+be enabled with `LOAD MODULE=...`. Use `PLUMED_AUTOLOAD=0` for explicit loading or
+`PLUMED_AUTOLOAD=1` for eager loading of all registered extensions. Eagerly
+loaded modules share handles while kernel clients are alive.
 `plumed modules --list` reports built-in and successfully loaded modules.
 `plumed --load-module=fourier modules --library fourier` prints the path of a
 separately built Fourier library.
@@ -146,8 +151,9 @@ PyTorch allows `plumed --load-module=pytorch modules --has-feature libtorch` whi
 
 Two variants with the same module identity are an error. HPC modulefiles should
 expose only the selected variant's directory. For troubleshooting,
-`PLUMED_MODULE_OVERRIDE='name=/absolute/library;other=/absolute/library'` selects
-exact libraries among registrations; it does not bypass compatibility checks or
+`PLUMED_MODULE_OVERRIDE='name=/absolute/library:other=/absolute/library'` selects
+exact libraries among registrations. Like `PLUMED_MODULEPATH`, it uses semicolons
+on Windows. It does not bypass compatibility checks or
 make mutually incompatible variants usable together. Native dependency search
 paths remain the responsibility of the library build and HPC modulefile.
 
@@ -258,9 +264,9 @@ to build. The module `plumedCommunications`, imported by the user's Python code,
 is part of the library and is registered in `sys.modules` when pycv starts the
 interpreter or runs inside a Python process.
 
-For a separate pycv installation, use
-`LOAD MODULE=pycv` in the input or `plumed --load-module=pycv ...` on the command
-line. `plumed --load-module=pycv modules --has pycv` checks runtime availability.
+Requesting a pycv action loads the installed extension in `AUTO` mode.
+`LOAD MODULE=pycv` and `plumed --load-module=pycv ...` also work.
+`plumed --load-module=pycv modules --has pycv` checks runtime availability.
 
 On macOS the module is linked with `-undefined dynamic_lookup`, and the build
 installs a private `libplumed-ext-pycv-python.dylib` dependency that links
@@ -298,8 +304,8 @@ version/build and the shared CUDA runtime. The kernel has no CUDA compiler or
 runtime dependency. Compiler tools and CCCL headers are build requirements only.
 Up to PLUMED 2.10 these actions were in the `cudaCoord` plugin.
 
-Use
-`LOAD MODULE=gpu_cuda_hip` or `plumed --load-module=gpu_cuda_hip ...`.
+Requesting a CUDA/HIP action loads the installed extension in `AUTO` mode.
+`LOAD MODULE=gpu_cuda_hip` and `plumed --load-module=gpu_cuda_hip ...` also work.
 The loader rejects multiple variants exposed through `PLUMED_MODULEPATH`,
 including variants outside the active conda prefix.
 
@@ -368,7 +374,9 @@ The Conda kernel already includes symfunc.
 Before PLUMED 2.11 was released these actions were in the `openaccPTM`
 plugin (package `plumed-ext-openacc-ptm`, never released).
 
-Use `LOAD MODULE=gpu_openacc` or `plumed --load-module=gpu_openacc ...`.
+In `AUTO` mode, `USEGPU` loads the installed extension when the shortcut
+requests an OpenACC action. You can also use `LOAD MODULE=gpu_openacc`
+or `plumed --load-module=gpu_openacc ...`.
 `plumed --load-module=gpu_openacc modules --has-feature openacc` checks the compiled feature.
 
 Select the execution target with `NVCOMPILER_ACC_DEVICE_TYPE=HOST` or `NVIDIA`.

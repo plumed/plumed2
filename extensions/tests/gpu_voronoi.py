@@ -69,6 +69,10 @@ def run_regtests(names, gpu, modes=("autoload", "explicit")):
                 shutil.copytree(source / "regtest/gpu_voronoi" / name, fixture)
                 if mode == "explicit":
                     modules = "gpu_voronoi gpu_cuda_hip" if gpu else "gpu_voronoi"
+                    # Exercise LOAD in the input without the regression runner
+                    # supplying a CLI selection for the action-less backend.
+                    config = fixture / "config"
+                    config.write_text(config.read_text() + "\nplumed_load_modules=\n")
                     input_path = fixture / "plumed.dat"
                     input_path.write_text(
                         "".join(f"LOAD MODULE={m}\n" for m in modules.split())

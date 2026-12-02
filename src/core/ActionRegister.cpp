@@ -23,6 +23,7 @@
 #include "ModuleMap.h"
 #include "Action.h"
 #include <algorithm>
+#include <set>
 
 namespace PLMD {
 
@@ -56,8 +57,19 @@ std::unique_ptr<Action> ActionRegister::create(const std::vector<void*> & images
 } catch (PLMD::ExceptionRegisterError &e ) {
   auto& actionName = e.getMissingKey();
   e <<"Action \"" << actionName << "\" is not known.";
-  if (getModuleMap().count(actionName)>0) {
-    const auto & module=getModuleMap().at(actionName);
+  const auto candidates=getModuleMap().equal_range(actionName);
+  std::set<std::string> providers;
+  for(auto entry=candidates.first; entry!=candidates.second; ++entry) {
+    providers.insert(entry->second);
+  }
+  if(providers.size()>1) {
+    e << "\nPossible modules:";
+    for(const auto& provider:providers) {
+      e << " " << provider;
+    }
+    e << ". Select the intended extension with LOAD MODULE.";
+  } else if(!providers.empty()) {
+    const auto& module=*providers.begin();
     e << "\nAn Action named \""
       << actionName
       << "\" is provided by module \""
