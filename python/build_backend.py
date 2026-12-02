@@ -551,6 +551,12 @@ def _compile_runtime(source_root: Path, modules: list[str]) -> None:
             symbols = source / "wheel-kernel-local.map"
             symbols.write_text("{ local: _ZNKSt5ctypeIcE9do_narrowEcc; };\n")
             make_flags.append(f"KERNEL_LDFLAGS=-Wl,--version-script,{symbols}")
+        elif sys.platform == "darwin" and _dependencies():
+            # -load_hidden covers the archive. Also localize definitions
+            # emitted in PLUMED's own objects, including Chemfiles RTTI.
+            symbols = source / "wheel-kernel-local.symbols"
+            symbols.write_text("__Z*9chemfiles*\n")
+            make_flags.append(f"KERNEL_LDFLAGS=-Wl,-unexported_symbols_list,{symbols}")
         _run(["make", "-C", "src/config"], cwd=source, env=link_env)
         _run(
             ["make", "-C", "src/lib", "-j" + jobs, *make_flags],

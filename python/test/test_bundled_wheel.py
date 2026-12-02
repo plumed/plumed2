@@ -400,9 +400,8 @@ def check_optional_libraries(bundled, executable):
             else ["nm", "-D", "--defined-only", str(bundled)]
         )
         exports = subprocess.check_output(command, text=True)
-        assert not re.search(r"\b_+Z\S*9chemfiles", exports), (
-            "Exported Chemfiles C++ symbols"
-        )
+        leaked = re.findall(r"\b_+Z\S*9chemfiles\S*", exports)
+        assert not leaked, f"Exported Chemfiles C++ symbols: {leaked}"
         if sys.platform.startswith("linux"):
             assert "_ZNKSt5ctypeIcE9do_narrowEcc" not in exports, (
                 "Exported std::ctype<char> inline definition can retain the kernel"
