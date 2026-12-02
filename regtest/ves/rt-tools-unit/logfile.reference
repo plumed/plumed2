@@ -1,0 +1,67 @@
+# GridLinearInterpolation
+OK   value 1D at (0.3)
+OK   value with derivatives 1D at (0.3)
+OK   derivatives 1D at (0.3)
+OK   value 1D at (1)
+OK   value with derivatives 1D at (1)
+OK   derivatives 1D at (1)
+OK   value 1D at (2)
+OK   value with derivatives 1D at (2)
+OK   derivatives 1D at (2)
+OK   value 1D at (1.7)
+OK   value with derivatives 1D at (1.7)
+OK   derivatives 1D at (1.7)
+OK   value 2D at (0.3,0.1)
+OK   value with derivatives 2D at (0.3,0.1)
+OK   derivatives 2D at (0.3,0.1)
+OK   value 2D at (1,0)
+OK   value with derivatives 2D at (1,0)
+OK   derivatives 2D at (1,0)
+OK   value 2D at (2,2)
+OK   value with derivatives 2D at (2,2)
+OK   derivatives 2D at (2,2)
+OK   value 2D at (1.7,-0.6)
+OK   value with derivatives 2D at (1.7,-0.6)
+OK   derivatives 2D at (1.7,-0.6)
+OK   value 3D at (0.3,0.1,0.2)
+OK   value with derivatives 3D at (0.3,0.1,0.2)
+OK   derivatives 3D at (0.3,0.1,0.2)
+OK   value 3D at (1,0,0.5)
+OK   value with derivatives 3D at (1,0,0.5)
+OK   derivatives 3D at (1,0,0.5)
+OK   value 3D at (2,2,1)
+OK   value with derivatives 3D at (2,2,1)
+OK   derivatives 3D at (2,2,1)
+OK   value 3D at (1.7,-0.6,0.9)
+OK   value with derivatives 3D at (1.7,-0.6,0.9)
+OK   derivatives 3D at (1.7,-0.6,0.9)
+OK   getAdjacentIndices
+OK   getAdjacentPoints (column-major)
+OK   1D grid with two arguments -> "input value is of the wrong size"
+OK   2D grid with one argument -> "input value is of the wrong size"
+OK   3D grid with two arguments -> "do not match"
+OK   derivatives, 1D grid with two arguments -> "input value is of the wrong size"
+OK   derivatives, 3D grid with one argument -> "do not match"
+# FermiSwitchingFunction
+OK   registerKeywords
+OK   set from a string
+OK   get_r0
+OK   description: 1.5.  Using fermi switching function with parameter lambda=2
+OK   value at R_0
+OK   derivative at R_0
+OK   value at 2.0
+OK   derivative at 2.0
+OK   value with the exponent capped at FERMI_EXP_MAX
+OK   copy constructor
+OK   set from values, default FERMI_EXP_MAX=100
+OK   set from values with FERMI_EXP_MAX
+OK   set("") -> "missing all input"
+OK   set("GAUSS R_0=1 FERMI_LAMBDA=1") -> "only FERMI is supported"
+OK   calculate after a failed set("GAUSS R_0=1 FERMI_LAMBDA=1") -> "unset FermiSwitchingFunction"
+OK   set("FERMI FERMI_LAMBDA=1") -> "R_0 is required"
+OK   calculate after a failed set("FERMI FERMI_LAMBDA=1") -> "unset FermiSwitchingFunction"
+OK   set("FERMI R_0=1") -> "FERMI_LAMBDA is required"
+OK   calculate after a failed set("FERMI R_0=1") -> "unset FermiSwitchingFunction"
+OK   set("FERMI R_0=1 FERMI_LAMBDA=1 FOO=2") -> "rogue keywords in switching function input : FOO=2"
+OK   calculate after a failed set("FERMI R_0=1 FERMI_LAMBDA=1 FOO=2") -> "unset FermiSwitchingFunction"
+OK   calculate on an unset function -> "unset FermiSwitchingFunction"
