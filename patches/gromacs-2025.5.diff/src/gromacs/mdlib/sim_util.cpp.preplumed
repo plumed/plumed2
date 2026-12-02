@@ -673,10 +673,12 @@ static void computeSpecialForces(FILE*                fplog,
     /* pull_potential_wrapper(), awh->applyBiasForcesAndUpdateBias(), pull_apply_forces()
      * have to be called in this order
      */
+    // Note: this condition is mirrored in haveSpecialForces()
     if (doPulling)
     {
         pull_potential_wrapper(cr, inputrec, box, x, mdatoms, enerd, pull_work, lambda.data(), t, wcycle);
     }
+    // Note: the awh condition is mirrored in haveSpecialForces()
     if (awh && (pullMtsLevel == 0 || stepWork.computeSlowForces))
     {
         const bool          needForeignEnergyDifferences = awh->needForeignEnergyDifferences(step);
@@ -691,6 +693,7 @@ static void computeSpecialForces(FILE*                fplog,
         enerd->term[F_COM_PULL] += awh->applyBiasForcesAndUpdateBias(
                 inputrec.pbcType, foreignLambdaDeltaH, foreignLambdaDhDl, box, t, step, wcycle, fplog);
     }
+    // Note: this condition is mirrored in haveSpecialForces()
     if (doPulling)
     {
         wallcycle_start_nocount(wcycle, WallCycleCounter::PullPot);
@@ -700,6 +703,7 @@ static void computeSpecialForces(FILE*                fplog,
     }
 
     /* Add the forces from enforced rotation potentials (if any) */
+    // Note: this condition is mirrored in haveSpecialForces()
     if (inputrec.bRot)
     {
         wallcycle_start(wcycle, WallCycleCounter::RotAdd);
@@ -708,6 +712,7 @@ static void computeSpecialForces(FILE*                fplog,
         wallcycle_stop(wcycle, WallCycleCounter::RotAdd);
     }
 
+    // Note: this condition is mirrored in haveSpecialForces()
     if (ed)
     {
         /* Note that since init_edsam() is called after the initialization
@@ -719,6 +724,7 @@ static void computeSpecialForces(FILE*                fplog,
     }
 
     /* Add forces from interactive molecular dynamics (IMD), if any */
+    // Note: this condition is mirrored in haveSpecialForces()
     if (inputrec.bIMD && stepWork.computeForces)
     {
         imdSession->applyForces(forceWithVirialMtsLevel0->force_);
@@ -2633,52 +2639,6 @@ void do_force(FILE*                         fplog,
             checkPotentialEnergyValidity(step, *enerd, inputrec);
         }
     }
-
-    /* PLUMED */
-    if (fr->forceProviders != nullptr)
-    {
-        ArrayRef<RVec>    forceForPlumed = force.unpaddedArrayRef();
-        std::vector<RVec> forceBeforePlumed;
-        if (simulationWork.useMts && stepWork.computeSlowForces)
-        {
-            /* The update uses the combined MTS buffer, and the constraint virial the normal one,
-               which is complete when the virial is computed: PLUMED's forces are added to it below */
-            forceForPlumed = forceView->forceMtsCombined();
-            if (stepWork.computeVirial)
-            {
-                forceBeforePlumed.assign(forceForPlumed.begin(), forceForPlumed.begin() + mdatoms->homenr);
-            }
-        }
-        const bool plumedForcesOnVirtualSites = fr->forceProviders->applyAfterPotentialEnergy(
-                stepWork.computeEnergy, &enerd->term[F_EPOT], forceForPlumed, vir_force);
-        if (plumedForcesOnVirtualSites && vsite)
-        {
-            /* The forces on the virtual sites were spread above and are now zero, except
-               those PLUMED just applied: spread these too, as in postProcessForces() */
-            const VirtualSitesHandler::VirialHandling virialHandling =
-                    (stepWork.computeVirial ? VirtualSitesHandler::VirialHandling::NonLinear
-                                            : VirtualSitesHandler::VirialHandling::None);
-            matrix virial = { { 0 } };
-            vsite->spreadForces(x.unpaddedArrayRef(),
-                                forceForPlumed,
-                                virialHandling,
-                                {},
-                                virial,
-                                nrnb,
-                                box,
-                                wcycle);
-            m_add(vir_force, virial, vir_force);
-        }
-        if (!forceBeforePlumed.empty())
-        {
-            ArrayRef<RVec> forceNormal = force.unpaddedArrayRef();
-            for (int i = 0; i < mdatoms->homenr; i++)
-            {
-                forceNormal[i] += forceForPlumed[i] - forceBeforePlumed[i];
-            }
-        }
-    }
-    /* END PLUMED */
 
     /* In case we don't have constraints and are using GPUs, the next balancing
      * region starts here.
