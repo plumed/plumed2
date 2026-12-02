@@ -10,6 +10,11 @@ from pathlib import Path
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--prefix", required=True, type=Path)
+parser.add_argument(
+    "--require-tpr",
+    action="store_true",
+    help="Test TPR support directly when Chemfiles is bundled with the kernel",
+)
 args = parser.parse_args()
 prefix = args.prefix.resolve()
 source = Path(__file__).resolve().parents[2] / "regtest/basic/rt-driver-chemfiles"
@@ -38,10 +43,13 @@ with tempfile.TemporaryDirectory(prefix="plumed-chemfiles-") as scratch:
         run("driver", "--plumed", "plumed.dat", reader, trajectory)
     assert (work / "native.xyz").read_bytes() == (work / "chemfiles.xyz").read_bytes()
     print("Chemfiles NetCDF and native TRR coordinates agree for all five frames")
-    record = json.loads(
-        next((prefix / "conda-meta").glob("chemfiles-lib-*.json")).read_text()
-    )
-    if tuple(map(int, record["version"].split("."))) >= (0, 10, 4):
+    test_tpr = args.require_tpr
+    if not test_tpr:
+        record = json.loads(
+            next((prefix / "conda-meta").glob("chemfiles-lib-*.json")).read_text()
+        )
+        test_tpr = tuple(map(int, record["version"].split("."))) >= (0, 10, 4)
+    if test_tpr:
         (work / "plumed.dat").write_text(
             "DUMPMASSCHARGE FILE=tpr.mc\nDUMPATOMS ATOMS=1-5,289-293 FILE=tpr.xyz PRECISION=5\n"
         )

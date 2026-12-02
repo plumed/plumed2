@@ -16,7 +16,7 @@ test ! -e "$prefix/lib/plumed/plugins/opes.plumed"
 cmp "$kernel" "$task/kernel-before"
 unset PLUMED_AUTOLOAD
 "$prefix/bin/plumed" config module ves opes pamm adjmat symfunc
-python extensions/tests/chemfiles.py --prefix "$prefix"
+python extensions/tests/chemfiles.py --prefix "$prefix" --require-tpr
 python extensions/tests/abi.py --prefix "$prefix"
 python extensions/tests/kernel_requirements.py
 python extensions/tests/requirements.py
