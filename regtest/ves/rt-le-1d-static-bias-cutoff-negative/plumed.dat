@@ -1,0 +1,31 @@
+# vim:ft=plumed
+
+# Same as rt-le-1d-static-bias-cutoff, with the constant coefficient lowered by 200,
+# so that the bias read from coeffs-in.data is negative everywhere.
+# The bias cutoff shifts the bias so that its minimum is zero: the results do not depend
+# on the constant coefficient, and the reference files are those of rt-le-1d-static-bias-cutoff.
+
+phi:   TORSION ATOMS=5,7,9,15     NOPBC
+
+bf1: BF_FOURIER ORDER=6 MINIMUM=-pi MAXIMUM=pi
+td1: TD_UNIFORM
+
+VES_LINEAR_EXPANSION ...
+ ARG=phi
+ BASIS_FUNCTIONS=bf1
+ LABEL=ves1
+ TEMP=300.0
+ GRID_BINS=200
+ BIAS_CUTOFF=25
+ TARGET_DISTRIBUTION=td1
+ COEFFS=coeffs-in.data
+... VES_LINEAR_EXPANSION
+
+PRINT ...
+  STRIDE=500
+  ARG=phi,ves1.bias,ves1.force2
+  FILE=colvar.data FMT=%6.3f
+... PRINT
+
+ENDPLUMED
+

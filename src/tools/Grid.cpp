@@ -676,9 +676,9 @@ void SparseGrid::writeToFile(OFile& ofile) {
   }
 }
 
+// the points that are not stored have value zero: they count only if there is at least one
 double SparseGrid::getMinValue() const {
-  double minval;
-  minval=0.0;
+  double minval=(map_.size()<maxsize_ ? 0.0 : DBL_MAX);
   for(auto const & i : map_) {
     if(i.second<minval) {
       minval=i.second;
@@ -688,8 +688,7 @@ double SparseGrid::getMinValue() const {
 }
 
 double SparseGrid::getMaxValue() const {
-  double maxval;
-  maxval=0.0;
+  double maxval=(map_.size()<maxsize_ ? 0.0 : -DBL_MAX);
   for(auto const & i : map_) {
     if(i.second>maxval) {
       maxval=i.second;

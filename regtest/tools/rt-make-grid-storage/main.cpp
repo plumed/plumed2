@@ -110,6 +110,12 @@ int main() {
   auto s=makeGrid(true,false);
   s->setValue(3,-2.0);
   check(s->getMaxValue()==0.0 && s->getMinValue()==-2.0,"sparse: the points not stored are zero");
+  // ... but only if there is at least one: here all the points are stored and negative
+  for(GridBase::index_t i=0; i<s->getNumberOfPoints(); i++) {
+    s->setValue(i,-1.0-0.1*i);
+  }
+  check(s->getMaxValue()==-1.0,"sparse: maximum of negative values, all the points stored");
+  check(s->getMinValue()==-1.0-0.1*29,"sparse: minimum of negative values, all the points stored");
 
   return 0;
 }

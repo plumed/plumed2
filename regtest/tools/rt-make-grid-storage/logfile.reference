@@ -24,3 +24,5 @@ OK   sparse: checkpoint of a grid with derivatives read into one without
 OK   dense: maximum of negative values
 OK   dense: minimum of negative values
 OK   sparse: the points not stored are zero
+OK   sparse: maximum of negative values, all the points stored
+OK   sparse: minimum of negative values, all the points stored
