@@ -8,7 +8,7 @@
 import numpy as np
 import plumedCommunications
 
-log = open("pycv.log", "w")
+from sys import stderr as log
 
 print("Imported.", file=log)
 plumedInit = {

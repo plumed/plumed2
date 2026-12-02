@@ -1,7 +1,7 @@
 import plumedCommunications as PLMD
 
 # import plumedUtilities
-log = open("pydist.log", "w")
+from sys import stderr as log
 
 print("Imported my pydist+.", file=log)
 
