@@ -10,14 +10,14 @@ static void require(int condition) {
     abort();
   }
 }
-static void set_policy(const char* value) {
+static void set_environment(const char* name,const char* value) {
 #ifdef _WIN32
-  _putenv_s("PLUMED_LOAD_DLCLOSE",value ? value : "");
+  require(_putenv_s(name,value ? value : "")==0);
 #else
   if(value) {
-    setenv("PLUMED_LOAD_DLCLOSE",value,1);
+    require(setenv(name,value,1)==0);
   } else {
-    unsetenv("PLUMED_LOAD_DLCLOSE");
+    require(unsetenv(name)==0);
   }
 #endif
 }
@@ -55,7 +55,7 @@ int main(void) {
   for(i=0; i<3; ++i) {
     void* handle;
     int close_owned=i!=2;
-    set_policy(policies[i]);
+    set_environment("PLUMED_LOAD_DLCLOSE",policies[i]);
     check(plumed_create(),close_owned);
     check(plumed_create_dlopen(path),close_owned);
     check(plumed_create_dlopen2(path,__PLUMED_WRAPPER_RTLD_NOW|__PLUMED_WRAPPER_RTLD_LOCAL),close_owned);
@@ -65,7 +65,15 @@ int main(void) {
     require(plumed_dlsym(handle,"plumed_symbol_table")!=NULL);
     require(plumed_dlclose(handle)==0);
   }
-  set_policy(NULL);
+  set_environment("PLUMED_LOAD_DLCLOSE",NULL);
+  /* The kernel is available even when its constructor refuses to create an object. */
+  set_environment("PLUMED_AUTOLOAD","invalid");
+  require(plumed_installed());
+  {
+    plumed p=plumed_create();
+    require(!plumed_valid(p));
+    plumed_finalize(p);
+  }
   output=fopen("output","w");
   require(output!=NULL);
   fputs("OK\n",output);

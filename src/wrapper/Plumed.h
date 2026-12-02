@@ -1527,26 +1527,14 @@ void plumed_finalize(plumed p);
 __PLUMED_WRAPPER_C_END
 
 /** \relates plumed
-    \brief Check if plumed is installed (for runtime binding).
+    \brief Check whether the PLUMED kernel is available.
 
-    Notice that this is equivalent to creating a dummy object and checking if it is valid.
+    With runtime binding, this opens the kernel library and checks for the required
+    entry points. The library handle is closed unless PLUMED_LOAD_DLCLOSE=no.
+    No PLUMED object is created. To check whether an object can be created
+    successfully, use \ref plumed_create() followed by \ref plumed_valid().
 
-\verbatim
-  // this:
-  //int a=plumed_installed();
-  // is equivalent to this:
-
-  plumed p=plumed_create();
-  int a=plumed_valid(p);
-  plumed_finalize(p);
-
-\endverbatim
-
-    This function is mostly provided for compatibility with PLUMED 2.4, where \ref plumed_valid()
-    was not available. Using \ref plumed_valid() is now preferred since it creates a single object
-    instead of creating a dummy object that is then discarded.
-
-    \return 1 if plumed is installed, 0 otherwise
+    \return 1 if the kernel entry points are available, 0 otherwise
 */
 
 __PLUMED_WRAPPER_C_BEGIN
@@ -5218,11 +5206,22 @@ __PLUMED_WRAPPER_C_END
 
 __PLUMED_WRAPPER_C_BEGIN
 int plumed_installed(void) {
-  plumed p;
+  plumed_plumedmain_function_holder functions;
+  void* handle;
   int result;
-  p=plumed_create();
-  result=plumed_valid(p);
-  plumed_finalize(p);
+  plumed_retrieve_functions(&functions,__PLUMED_WRAPPER_CXX_NULLPTR,&handle);
+  result=functions.create && functions.cmd && functions.finalize;
+#ifdef __PLUMED_HAS_DLOPEN
+  if(handle) {
+    const char* load_dlclose=__PLUMED_GETENV("PLUMED_LOAD_DLCLOSE");
+    if(!load_dlclose || __PLUMED_WRAPPER_STD strcmp(load_dlclose,"no")) {
+      if(__PLUMED_GETENV("PLUMED_LOAD_DEBUG")) {
+        __PLUMED_FPRINTF(stderr,"+++ Unloading library\n");
+      }
+      plumed_dlclose(handle);
+    }
+  }
+#endif
   return result;
 }
 __PLUMED_WRAPPER_C_END
