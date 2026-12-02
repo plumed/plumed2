@@ -56,6 +56,7 @@
 #include "gromacs/hardware/hardwaretopology.h"
 #include "gromacs/hardware/hw_info.h"
 #include "gromacs/listed_forces/listed_forces_gpu.h"
+#include "gromacs/mdlib/constr.h"
 #include "gromacs/mdlib/gmx_omp_nthreads.h"
 #include "gromacs/mdlib/update_constrain_gpu.h"
 #include "gromacs/mdtypes/commrec.h"
@@ -614,6 +615,7 @@ bool decideWhetherToUseGpuForUpdate(const bool           isDomainDecomposition,
                                     const bool           haveFrozenAtoms,
                                     const bool           useModularSimulator,
                                     const bool           doRerun,
+                                    const bool           usePlumed, /* PLUMED */
                                     const gmx::MDLogger& mdlog)
 {
 
@@ -763,7 +765,12 @@ bool decideWhetherToUseGpuForUpdate(const bool           isDomainDecomposition,
     {
         errorMessage += "Re-run is not supported.\n";
     }
-
+    /* PLUMED */
+    if (usePlumed)
+    {
+        errorMessage += "PLUMED is not supported.\n";
+    }
+    /* PLUMED */
     // TODO: F_CONSTRNC is only unsupported, because isNumCoupledConstraintsSupported()
     // does not support it, the actual CUDA LINCS code does support it
     if (gmx_mtop_ftype_count(mtop, F_CONSTRNC) > 0)
@@ -784,6 +791,12 @@ bool decideWhetherToUseGpuForUpdate(const bool           isDomainDecomposition,
     {
         // There is a known bug with frozen atoms and GPU update, see Issue #3920.
         errorMessage += "Frozen atoms not supported.\n";
+    }
+    // Check for the presence of triangle constraints, which are not yet supported for GPU, see Issue #5123
+    if (hasAnyConstraints
+        && hasTriangleConstraints(mtop, flexibleConstraintTreatment(EI_DYNAMICS(inputrec.eI))))
+    {
+        errorMessage += "Triangle constraints are not supported.\n";
     }
 
     if (!errorMessage.empty())

@@ -56,6 +56,10 @@
 #include "gromacs/taskassignment/taskassignment.h"
 #include "gromacs/utility/arrayref.h"
 
+/* PLUMED */
+extern int plumedswitch;
+/* END PLUMED */
+
 namespace gmx
 {
 
@@ -139,6 +143,7 @@ static bool haveSpecialForces(const t_inputrec&          inputrec,
 
     return ((forceProviders.hasForceProvider()) ||                 // forceProviders
             (inputrec.bPull && pull_have_potential(*pull_work)) || // pull
+            inputrec.bDoAwh ||                                     // AWH
             inputrec.bRot ||                                       // enforced rotation
             (ed != nullptr) ||                                     // flooding
             (inputrec.bIMD));                                      // IMD
@@ -177,7 +182,8 @@ DomainLifetimeWorkload setupDomainLifetimeWorkload(const t_inputrec&         inp
     domainWork.haveCpuLocalForceWork =
             domainWork.haveSpecialForces || domainWork.haveCpuListedForceWork
             || domainWork.haveFreeEnergyWork || simulationWork.useCpuNonbonded || simulationWork.useCpuPme
-            || simulationWork.haveEwaldSurfaceContribution || inputrec.nwall > 0;
+            || simulationWork.haveEwaldSurfaceContribution || inputrec.nwall > 0
+            || plumedswitch; /* PLUMED: it adds its forces to the CPU force buffer */
     domainWork.haveCpuNonLocalForceWork = domainWork.haveCpuBondedWork || domainWork.haveFreeEnergyWork;
     domainWork.haveLocalForceContribInCpuBuffer =
             domainWork.haveCpuLocalForceWork || simulationWork.havePpDomainDecomposition;
