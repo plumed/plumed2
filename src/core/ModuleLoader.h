@@ -60,6 +60,7 @@ public:
   static bool onDemand();
   /// Resolve an action through installed extensions at the point of use.
   static bool loadAction(const std::string& action, DLLoader& loader);
+  static bool loadCommand(const std::string& command, DLLoader& loader);
   static void load(const std::string& name, DLLoader& loader);
   static bool available(const std::string& name, const DLLoader& loader);
   /// Path to a visible extension's shared library, if it has one.

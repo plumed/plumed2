@@ -66,6 +66,30 @@ PLUMED_REGISTER_ACTION(AutoloadProbe,"AUTOLOAD_NOT_COMPILED")
 }
 """
     )
+    (tree / "src/refdist/AutoloadTool.cpp").write_text(
+        """#include "core/CLTool.h"
+#include "core/CLToolRegister.h"
+namespace PLMD {
+class AutoloadTool: public CLTool {
+public:
+  explicit AutoloadTool(const CLToolOptions& options):CLTool(options) {
+    inputdata=inputType::commandline;
+  }
+  static void registerKeywords(Keywords& keys) {
+    CLTool::registerKeywords(keys);
+  }
+  std::string description() const override {
+    return "probe extension command autoload";
+  }
+  int main(FILE*,FILE* output,Communicator&) override {
+    std::fputs("command loaded\\n",output);
+    return 0;
+  }
+};
+PLUMED_REGISTER_CLTOOL(AutoloadTool,"autoload-probe")
+}
+"""
+    )
     (tree / "src/setup/AutoloadShortcut.cpp").write_text(
         """#include "core/ActionRegister.h"
 #include "core/ActionShortcut.h"
@@ -204,6 +228,37 @@ PLUMED_REGISTER_ACTION(AutoloadShortcut,"AUTOLOAD_SHORTCUT")
     run(probe, kernel, "on-demand")
     for setting, mode in (("AUTO", "on-demand"), ("0", "explicit"), ("1", "eager")):
         run(probe, kernel, mode, env=dict(environment, PLUMED_AUTOLOAD=setting))
+    command = run(program, "autoload-probe", capture_output=True, text=True)
+    assert "command loaded" in command.stdout
+    disabled = run(
+        program,
+        "autoload-probe",
+        expected=1,
+        env=dict(environment, PLUMED_AUTOLOAD="0"),
+        capture_output=True,
+        text=True,
+    )
+    assert "--load-module=refdist" in disabled.stderr
+    run(
+        program,
+        "--load-module=refdist",
+        "autoload-probe",
+        env=dict(environment, PLUMED_AUTOLOAD="0"),
+    )
+    invalid_mode = run(
+        program,
+        "info",
+        "--root",
+        expected=1,
+        env=dict(environment, PLUMED_AUTOLOAD="yes"),
+        capture_output=True,
+        text=True,
+    )
+    assert (
+        "Invalid PLUMED_AUTOLOAD value 'yes'. Expected 0, 1, or AUTO."
+        in invalid_mode.stderr
+    )
+    run(program, "manual", "--action", "AUTOLOAD_PROBE", capture_output=True)
     regtests = scratch / "regtest"
     fixture = regtests / "native/rt-autoload"
     fixture.mkdir(parents=True)
@@ -260,6 +315,62 @@ PLUMED_REGISTER_ACTION(AutoloadShortcut,"AUTOLOAD_SHORTCUT")
         "ambiguous",
         env=dict(environment, PLUMED_MODULE_PATH=str(extra_registrations)),
     )
+    # A conflict with another copy of the same installed module should only
+    # affect requests for that module.
+    alternative.unlink()
+    duplicate = extra_registrations / "refdist.plumed"
+    duplicate.write_text(
+        f"module refdist\n{build_identity}\nlibrary other-refdist.so\n"
+    )
+    registry_environment = dict(
+        environment, PLUMED_MODULE_PATH=str(extra_registrations)
+    )
+    run(program, "info", "--root", env=registry_environment, capture_output=True)
+    conflicted = run(
+        program,
+        "driver",
+        "--noatoms",
+        "--plumed",
+        fixture / "plumed.dat",
+        env=registry_environment,
+        expected=1,
+        capture_output=True,
+        text=True,
+    )
+    assert "Ambiguous module refdist" in conflicted.stderr
+    duplicate.unlink()
+    registration_text = registration.read_text()
+    try:
+        registration.write_text(
+            registration_text.replace(build_identity, "build wrong")
+        )
+        mismatch = run(
+            program,
+            "driver",
+            "--noatoms",
+            "--plumed",
+            fixture / "plumed.dat",
+            expected=1,
+            capture_output=True,
+            text=True,
+        )
+        assert "On-demand loading for action AUTOLOAD_PROBE failed" in mismatch.stderr
+        assert "was built for a different PLUMED base" in mismatch.stderr
+        registration.unlink()
+        missing_provider = run(
+            program,
+            "driver",
+            "--noatoms",
+            "--plumed",
+            fixture / "plumed.dat",
+            expected=1,
+            capture_output=True,
+            text=True,
+        )
+        assert "Module refdist is not installed." in missing_provider.stderr
+        assert "LOAD MODULE=refdist" not in missing_provider.stderr
+    finally:
+        registration.write_text(registration_text)
     function_library = next(libdir.glob("libplumed-ext-function.*"))
     overrides = os.pathsep.join(
         (f"refdist={own_library}", f"function={function_library}")

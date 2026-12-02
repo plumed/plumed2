@@ -21,9 +21,9 @@ embedded thread-MPI backend. Modules that need an additional library use
 DRR owns Boost.Serialization, Fourier owns FFTW, and `plumed-ext-isdb-pytorch`
 supplies EMMIVOX and owns its LibTorch requirement. ISDB remains in the kernel.
 
-By default, requesting an action loads its installed extension. Use
-`LOAD MODULE=<module>` for explicit loading and
-`plumed --load-module=<module> ...` for tools provided by an extension. See
+By default, requesting an action or command loads its installed extension. Use
+`LOAD MODULE=<module>` in an input or `plumed --load-module=<module> ...`
+on the command line for explicit loading. See
 [extension builds and loading](../extensions/README.md).
 
 Both MPI variants depend on the matching PLUMED version, use the installed

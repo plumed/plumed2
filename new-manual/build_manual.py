@@ -511,8 +511,8 @@ under `lib/plumed/plugins` beside the loaded kernel. If the extension uses a
 different prefix, add its registration directory to `PLUMED_MODULE_PATH`.
 Use the same path mechanism for separate native dependencies.
 
-By default (`PLUMED_AUTOLOAD=AUTO`), requesting an action from a PLUMED source
-module loads its installed extension and hard dependencies in that object. To activate
+By default (`PLUMED_AUTOLOAD=AUTO`), requesting an action or command from a PLUMED source
+module loads its installed extension and hard dependencies. To activate
 an extension explicitly, use [LOAD](LOAD.md) in the input or pass
 `--load-module=fourier` before a command such as `driver`. Use
 `PLUMED_AUTOLOAD=0` for explicit loading or `PLUMED_AUTOLOAD=1` to load all

@@ -28,6 +28,7 @@
 #include "tools/Tools.h"
 #include "tools/DLLoader.h"
 #include "ModuleLoader.h"
+#include "ModuleMap.h"
 #include "tools/Subprocess.h"
 #include "../mpiwrap/mpiwrap.h"
 #include <string>
@@ -376,7 +377,12 @@ int CLToolMain::run(int argc, char **argv,FILE*in,FILE*out,Communicator& pc) {
   // Direct CLToolMain clients need the same lifetime as PlumedMain clients.
   ModuleLoader::Lifetime moduleLifetime;
   DLLoader dlloader;
-  ModuleLoader::autoload(dlloader);
+  try {
+    ModuleLoader::autoload(dlloader);
+  } catch(const std::exception& e) {
+    std::fprintf(stderr,"ERROR: %s\n",e.what());
+    return 1;
+  }
 
   std::string root=config::getPlumedRoot();
 
@@ -643,7 +649,21 @@ int CLToolMain::run(int argc, char **argv,FILE*in,FILE*out,Communicator& pc) {
     return result;
   }
 
-  if(find(availableCxx.begin(),availableCxx.end(),command)!=availableCxx.end()) {
+  const bool shellTool=find(availableShell.begin(),availableShell.end(),command)!=availableShell.end();
+  bool cxxTool=find(availableCxx.begin(),availableCxx.end(),command)!=availableCxx.end();
+  std::unique_ptr<ModuleLoader::Context> commandContext;
+  if(!cxxTool && !shellTool && ModuleLoader::onDemand()) {
+    try {
+      cxxTool=ModuleLoader::loadCommand(command,dlloader);
+      if(cxxTool) {
+        commandContext=std::make_unique<ModuleLoader::Context>(dlloader);
+      }
+    } catch(const std::exception& e) {
+      std::fprintf(stderr,"ERROR: %s\n",e.what());
+      return 1;
+    }
+  }
+  if(cxxTool) {
     auto cl=cltoolRegister().create(dlloader.getHandles(),CLToolOptions(command));
     plumed_assert(cl);
     cl->setDLHandles(dlloader.getHandles());
@@ -669,7 +689,7 @@ int CLToolMain::run(int argc, char **argv,FILE*in,FILE*out,Communicator& pc) {
     return ret;
   }
 
-  if(find(availableShell.begin(),availableShell.end(),command)!=availableShell.end()) {
+  if(shellTool) {
     plumed_massert(in==stdin,"shell tools can only work on stdin");
     plumed_massert(out==stdout,"shell tools can only work on stdin");
     std::string cmd=config::getEnvCommand()+" \""+root+"/scripts/"+command+".sh\"";
@@ -689,7 +709,16 @@ int CLToolMain::run(int argc, char **argv,FILE*in,FILE*out,Communicator& pc) {
     }
   }
 
-  std::string msg="ERROR: unknown command " + command + ". Use 'plumed help' for help";
+  std::string msg="ERROR: unknown command " + command + ". Use 'plumed help' for help.";
+  const bool onDemand=ModuleLoader::onDemand();
+  const auto candidates=getCommandModuleMap().equal_range(command);
+  for(auto candidate=candidates.first; candidate!=candidates.second; ++candidate) {
+    if(onDemand) {
+      msg+=" Module "+candidate->second+" is not installed.";
+    } else {
+      msg+=" If the "+candidate->second+" extension is installed, use --load-module="+candidate->second+".";
+    }
+  }
   std::fprintf(stderr,"%s\n",msg.c_str());
   return 1;
 

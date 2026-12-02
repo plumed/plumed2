@@ -298,6 +298,7 @@ try:
             ("DISTANCE_VECTORACC", "gpu_openacc"),
         ):
             assert '"' + action + '", "' + module + '"' in text, (action, module)
+        assert 'MODULE_COMMAND("drr_tool", "drr")' in text
 finally:
     if original_config is None:
         config_snapshot.unlink(missing_ok=True)

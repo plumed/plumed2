@@ -33,8 +33,7 @@ function(plumed_makecmd cpp out_dir base)
 endfunction()
 
 # --- makeModuleMap -------------------------------------------------------
-# Map every PLUMED_REGISTER_ACTION(name) to the module directory that
-# contains it (same content as maketools/makeModuleMap).
+# Map action and command registrations to their module directories.
 function(plumed_make_module_map src_root out_file)
   set(_rows "")
   file(GLOB _mt_files "${src_root}/src/*/module.yml")
@@ -47,14 +46,19 @@ function(plumed_make_module_map src_root out_file)
       string(REGEX MATCHALL "PLUMED_REGISTER_ACTION[ \t\r\n]*[(][ \t\r\n]*[0-9A-Za-z_:]+[ \t\r\n]*,[ \t\r\n]*\"([0-9A-Za-z_]+)\"" _ms "${_text}")
       foreach(_m IN LISTS _ms)
         string(REGEX REPLACE "^.*\"([0-9A-Za-z_]+)\"$" "\\1" _action "${_m}")
-        list(APPEND _rows "  {\"${_action}\", \"${_mod}\"}")
+        list(APPEND _rows "MODULE_ACTION(\"${_action}\", \"${_mod}\")")
+      endforeach()
+      string(REGEX MATCHALL "PLUMED_REGISTER_CLTOOL[ \t\r\n]*[(][ \t\r\n]*[0-9A-Za-z_:]+[ \t\r\n]*,[ \t\r\n]*\"([0-9A-Za-z_-]+)\"" _ms "${_text}")
+      foreach(_m IN LISTS _ms)
+        string(REGEX REPLACE "^.*\"([0-9A-Za-z_-]+)\"$" "\\1" _command "${_m}")
+        list(APPEND _rows "MODULE_COMMAND(\"${_command}\", \"${_mod}\")")
       endforeach()
     endforeach()
   endforeach()
-  string(REPLACE ";" ",\n" _txt "${_rows}")
+  string(REPLACE ";" "\n" _txt "${_rows}")
   file(WRITE "${out_file}" "${_txt}\n")
   list(LENGTH _rows _n)
-  message(STATUS "  ModuleMap: ${_n} actions")
+  message(STATUS "  ModuleMap: ${_n} actions and commands")
 endfunction()
 
 # --- xxd -----------------------------------------------------------------

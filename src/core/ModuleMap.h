@@ -25,6 +25,7 @@
 #include <string>
 namespace PLMD {
 const std::multimap<std::string,std::string> & getModuleMap();
+const std::multimap<std::string,std::string> & getCommandModuleMap();
 } // namespace PLMD
 
 #endif //__PLUMED_core_ModuleMap_h

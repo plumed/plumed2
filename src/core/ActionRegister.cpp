@@ -22,6 +22,8 @@
 #include "ActionRegister.h"
 #include "ModuleMap.h"
 #include "Action.h"
+#include "PlumedMain.h"
+#include "config/Config.h"
 #include <algorithm>
 #include <set>
 
@@ -62,7 +64,16 @@ std::unique_ptr<Action> ActionRegister::create(const std::vector<void*> & images
   for(auto entry=candidates.first; entry!=candidates.second; ++entry) {
     providers.insert(entry->second);
   }
-  if(providers.size()>1) {
+  if(ao.plumed.isOnDemandLoadingEnabled() && !providers.empty()) {
+    const auto builtin=config::getBuiltInModules();
+    for(const auto& module:providers) {
+      if(std::find(builtin.begin(),builtin.end(),module)==builtin.end()) {
+        e << "\nModule " << module << " is not installed.";
+      } else {
+        e << "\nThe built-in module " << module << " does not provide this action in this build.";
+      }
+    }
+  } else if(providers.size()>1) {
     e << "\nPossible modules:";
     for(const auto& provider:providers) {
       e << " " << provider;

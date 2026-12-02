@@ -256,7 +256,7 @@ struct State {
     result.push_back(name);
   }
 
-  void activate(const std::string& name,DLLoader& loader,const std::string& action="") {
+  void activate(const std::string& name,DLLoader& loader,const std::string& entry="",bool command=false) {
     if(builtin(name)) {
       return;
     }
@@ -324,8 +324,9 @@ struct State {
       }
     }
 #endif
-    if(!action.empty() && !actionRegister().check(staged.getHandles(),action)) {
-      throw std::runtime_error("Module "+name+" did not register action "+action);
+    if(!entry.empty() && !(command ? cltoolRegister().check(staged.getHandles(),entry)
+                           : actionRegister().check(staged.getHandles(),entry))) {
+      throw std::runtime_error("Module "+name+" did not register "+(command?"command ":"action ")+entry);
     }
     loader.append(std::move(staged));
   }
@@ -333,6 +334,21 @@ struct State {
 State& state() {
   static State instance;
   return instance;
+}
+enum class AutoloadMode { disabled, eager, onDemand };
+
+AutoloadMode autoloadMode() {
+  const char* setting=std::getenv("PLUMED_AUTOLOAD");
+  if(!setting || std::string_view(setting)=="AUTO" || std::string_view(setting)=="auto") {
+    return AutoloadMode::onDemand;
+  }
+  if(std::string_view(setting)=="0") {
+    return AutoloadMode::disabled;
+  }
+  if(std::string_view(setting)=="1") {
+    return AutoloadMode::eager;
+  }
+  throw std::runtime_error("Invalid PLUMED_AUTOLOAD value '"+std::string(setting)+"'. Expected 0, 1, or AUTO.");
 }
 }
 
@@ -381,8 +397,7 @@ void ModuleLoader::autoload(DLLoader& loader) {
   auto& shared=state();
   std::lock_guard<std::recursive_mutex> lock(shared.mutex);
   plumed_assert(shared.clients>0)<<"Module autoload requires a client lifetime";
-  const char* enabled=std::getenv("PLUMED_AUTOLOAD");
-  if(!enabled || std::string(enabled)!="1") {
+  if(autoloadMode()!=AutoloadMode::eager) {
     return;
   }
   plumed_assert(shared.activating.empty())<<"Recursive module autoload while loading "<<shared.activating;
@@ -417,16 +432,16 @@ void ModuleLoader::load(const std::string& name,DLLoader& loader) {
 
 bool ModuleLoader::onDemand() {
 #ifdef __PLUMED_HAS_DLOPEN
-  const char* mode=std::getenv("PLUMED_AUTOLOAD");
-  return !mode || std::string_view(mode)=="AUTO" || std::string_view(mode)=="auto";
+  return autoloadMode()==AutoloadMode::onDemand;
 #else
   return false;
 #endif
 }
 
-bool ModuleLoader::loadAction(const std::string& action,DLLoader& loader) {
+namespace {
+bool loadMapped(const std::string& requested,DLLoader& loader,bool command) {
 #ifdef __PLUMED_HAS_DLOPEN
-  const auto providers=getModuleMap().equal_range(action);
+  const auto providers=(command?getCommandModuleMap():getModuleMap()).equal_range(requested);
   if(providers.first==providers.second) {
     return false;
   }
@@ -454,18 +469,28 @@ bool ModuleLoader::loadAction(const std::string& action,DLLoader& loader) {
       for(const auto& name:candidates) {
         message+=" "+name;
       }
-      throw std::runtime_error(message+". Select the intended extension with LOAD MODULE.");
+      throw std::runtime_error(message+(command?". Select the intended extension with --load-module.":". Select the intended extension with LOAD MODULE."));
     }
-    shared.activate(*candidates.begin(),loader,action);
+    shared.activate(*candidates.begin(),loader,requested,command);
     return true;
   } catch(const std::exception& error) {
-    throw std::runtime_error("On-demand loading for action "+action+" failed. "+error.what());
+    throw std::runtime_error(std::string("On-demand loading for ")+(command?"command ":"action ")+requested+" failed. "+error.what());
   }
 #else
-  (void)action;
+  (void)requested;
   (void)loader;
+  (void)command;
   return false;
 #endif
+}
+}
+
+bool ModuleLoader::loadAction(const std::string& action,DLLoader& loader) {
+  return loadMapped(action,loader,false);
+}
+
+bool ModuleLoader::loadCommand(const std::string& command,DLLoader& loader) {
+  return loadMapped(command,loader,true);
 }
 
 bool ModuleLoader::available(const std::string& name,const DLLoader& loader) {

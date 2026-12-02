@@ -371,12 +371,15 @@ SAXS::SAXS(const ActionOptions&ao):
       try {
         auto& backends=saxsDebyeBackendRegister();
         const auto& images=plumed.getLoadedLibraryHandles();
-        if(plumed.isOnDemandLoadingEnabled()
-            && (gpu_backend.empty() ? backends.getBackendNames(images).empty()
-                : gpu_backend=="OPENACC" && !backends.check(images,gpu_backend))) {
-          const auto installed=ModuleLoader::installedModules();
-          if(std::binary_search(installed.begin(),installed.end(),"gpu_openacc")) {
-            plumed.loadModule("gpu_openacc");
+        if(plumed.isOnDemandLoadingEnabled()) {
+          static const std::map<std::string,std::string> backendModules{{"OPENACC","gpu_openacc"}};
+          const auto candidate=gpu_backend.empty() && backends.getBackendNames(images).empty() && backendModules.size()==1
+                               ? backendModules.begin() : backendModules.find(gpu_backend);
+          if(candidate!=backendModules.end() && !backends.check(images,candidate->first)) {
+            const auto installed=ModuleLoader::installedModules();
+            if(std::binary_search(installed.begin(),installed.end(),candidate->second)) {
+              plumed.loadModule(candidate->second);
+            }
           }
         }
         backend_ = backends.create(images,gpu_backend,*this);

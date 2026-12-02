@@ -187,7 +187,7 @@ Python extension is built for one interpreter version.
 Use `plumed config module fourier` to check if Fourier is built into the
 kernel. Check a separately installed copy with
 `plumed --load-module=fourier modules --has fourier`. By default
-(`PLUMED_AUTOLOAD=AUTO`), requesting an action loads its installed extension.
+(`PLUMED_AUTOLOAD=AUTO`), requesting an action or command loads its installed extension.
 Use `LOAD MODULE=fourier` in the input or pass `plumed --load-module=fourier`
 before the command-line tool to load it explicitly. Set `PLUMED_AUTOLOAD=0`
 for explicit loading only or `PLUMED_AUTOLOAD=1` to load all installed

@@ -128,13 +128,15 @@ dependencies become available silently in that context. Repeated loads, includin
 already-built-in modules, succeed without changing visibility elsewhere.
 With `PLUMED_AUTOLOAD=AUTO` (the default when unset), requesting an action
 listed in PLUMED's source action map loads its installed extension and hard
-dependencies in the requesting PLUMED instance. Actions that are already
+dependencies in the requesting PLUMED instance. Invoking a mapped command, such
+as `plumed drr_tool`, also loads its installed extension. Actions that are already
 visible take precedence. If multiple
 extensions can provide the action, select the intended module explicitly.
 Extensions outside the source action map and backends such as CUDA Voronoi can
 be enabled with `LOAD MODULE=...`. Use `PLUMED_AUTOLOAD=0` for explicit loading or
 `PLUMED_AUTOLOAD=1` for eager loading of all registered extensions. Eagerly
-loaded modules share handles while kernel clients are alive.
+loaded modules share handles while kernel clients are alive. Unrecognized
+`PLUMED_AUTOLOAD` values produce a startup error.
 `plumed modules --list` reports built-in and successfully loaded modules.
 `plumed --load-module=fourier modules --library fourier` prints the path of a
 separately built Fourier library.
@@ -145,8 +147,10 @@ features exported by visible extension libraries. This reports availability in
 this invocation, including silently loaded dependencies, rather than installation
 alone.
 
-Action metadata commands (`manual`, `gentemplate --list`, `gen_json`, and
-`gen_vim`) use the same runtime selection. For example,
+`plumed manual --action NAME` loads the provider of the requested action or
+command in `AUTO` mode. Bulk metadata commands such as `gentemplate --list`,
+`gen_json`, and `gen_vim` report the visible registrations. To include all
+registered extensions, run them with `PLUMED_AUTOLOAD=1`. For example,
 `plumed --load-module=fourier gentemplate --list` lists the base
 and Fourier actions, with their logical names. Installed Bash completion also
 forwards explicit global `--load-module` selections into its inquiry, so commands
