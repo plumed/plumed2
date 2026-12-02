@@ -14,12 +14,14 @@ RUN . ./.bashrc \
  && export LD_LIBRARY_PATH=$HOME/opt/lib:$LD_LIBRARY_PATH \
  && cd plumed2 \
  && make install \
- && pip3 install --user -r extensions/requirements.txt "pybind11>=3.0" numpy pytest \
+ && pip3 install --user "pybind11>=3.0" numpy pytest \
  && ./configure --with-extension-base=$HOME/opt --enable-extension-modules=pycv \
       --prefix=$HOME/pycv PYTHON_BIN=python3 \
  && make \
  && make install \
- && export PLUMED_PLUGIN_PATH=$HOME/pycv/lib/plumed/plugins \
+ && export PLUMED_MODULE_PATH=$HOME/pycv/lib/plumed/plugins \
+ && if plumed modules -q --has pycv; then exit 1; fi \
+ && plumed --load-module=pycv modules -q --has pycv \
  && make -C regtest/pycv \
  && .ci/check-module-regtests regtest/pycv \
  && export PYTHONPATH=$HOME/opt/lib/plumed/python:$PYTHONPATH \

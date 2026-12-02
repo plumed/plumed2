@@ -17,7 +17,7 @@ for cuda_version in $(python conda/gpu-plan.py --cuda-versions); do
     "plumed-ext-gpu-cuda-hip=$VERSION" "cuda-version=$cuda_version"
   cmp "$prefix/lib/libplumedKernel.so" "$task/kernel-before"
   python extensions/tests/abi.py --prefix "$prefix"
-  "$prefix/bin/plumed" modules -q --has gpu_cuda_hip
+  if "$prefix/bin/plumed" modules -q --has gpu_cuda_hip; then exit 1; fi
   PLUMED_AUTOLOAD=0 "$prefix/bin/plumed" --load-module=gpu_cuda_hip modules -q --has-feature cuda
   grep -qx "variant cuda$cuda_version" "$prefix/lib/plumed/plugins/gpu_cuda_hip.plumed"
   for record in "$prefix"/conda-meta/{*nvcc*,cuda-compiler,python,py-plumed}-*.json; do
@@ -30,8 +30,8 @@ for cuda_version in $(python conda/gpu-plan.py --cuda-versions); do
     cp "$prefix/lib/plumed/plugins/gpu_cuda_hip.plumed" "$task/older/lib/plumed/plugins/"
   else
     # A separately installed old variant must be rejected before native loading.
-    if PLUMED_PLUGIN_PATH="$task/older/lib/plumed/plugins" \
-      "$prefix/bin/plumed" modules -q --has gpu_cuda_hip > "$task/ambiguous.log" 2>&1; then
+    if PLUMED_MODULE_PATH="$task/older/lib/plumed/plugins" \
+      "$prefix/bin/plumed" --load-module=gpu_cuda_hip modules -q --has gpu_cuda_hip > "$task/ambiguous.log" 2>&1; then
       echo 'Loader accepted two gpu_cuda_hip variants' >&2
       exit 1
     fi

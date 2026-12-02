@@ -102,17 +102,19 @@ jobs:
     # pycv (toolchain python): one extension for each Python version, against the same base
     - name: Build pycv as an extension and run its tests
       run: |
-        python -m pip install -r extensions/requirements.txt "pybind11>=3.0" numpy
+        python -m pip install "pybind11>=3.0" numpy
         ./configure --with-extension-base="$HOME/opt" --enable-extension-modules=pycv \
           --prefix="$HOME/pycv" PYTHON_BIN=python
         # the base was compiled with CXX="ccache g++" in another job: this one has no ccache
         make CXX="$CXX"
         make install CXX="$CXX"
         grep -qx "variant python${{ matrix.pyversion }}" "$HOME/pycv/lib/plumed/plugins/pycv.plumed"
-        export PLUMED_PLUGIN_PATH="$HOME/pycv/lib/plumed/plugins"
-        plumed modules -q --has pycv
+        export PLUMED_MODULE_PATH="$HOME/pycv/lib/plumed/plugins"
+        if plumed modules -q --has pycv; then exit 1; fi
+        plumed --load-module=pycv modules -q --has pycv
         make -C regtest/pycv
         .ci/check-module-regtests regtest/pycv
+        export PLUMED_AUTOLOAD=1
         (cd regtest/pycv/pythontests && python -m pytest -v)
         # PLUMED within a Python of another version (the system Python of the runner):
         # pycv must stop with an error

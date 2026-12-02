@@ -1,5 +1,5 @@
 name: wham
-type: default-off
+type: default-on
 use: [core, tools]
 authors: Gareth Tribello
 description: an implementation of the binless wham technique

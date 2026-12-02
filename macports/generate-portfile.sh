@@ -27,16 +27,6 @@ fi
 mkdir -p science/plumed
 mkdir -p python/py-plumed
 
-modules=$(
-  for declaration in ../src/*/module.yml; do
-    if test "$(../src/maketools/module-header type "$declaration")" = default-off; then
-      module=${declaration%/module.yml}
-      printf '%s ' "${module##*/}"
-    fi
-  done
-)
-
-
 cat Portfile.in |
 sed "
   s/@_VERSION_@/$version/
@@ -49,23 +39,8 @@ sed "
 # git.branch          v${version}
     print "git.branch          '$prefix'${version}"
   } else print
-}' | awk -v modules="$modules" '{
-  if($1=="@_MODULES_@"){
-    var=$2
-    split(modules,list);
-    for(mod in list){
-      print "variant mod_"list[mod]" description {Enable "list[mod]" module} {"
-      print "  set "var" ${"var"}+"list[mod]
-      print "}"
-      print ""
-    }
-    print "variant allmodules description {Enable all optional modules} {"
-    for(mod in list){
-      print "  set "var" ${"var"}+"list[mod]
-    }
-    print "}"
-    print ""
-  } else if($1=="@_PYTHON_@"){
+}' | awk '{
+  if($1=="@_PYTHON_@"){
     ver[0]="26"
     ver[1]="27"
     ver[2]="33"

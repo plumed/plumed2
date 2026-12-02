@@ -32,6 +32,17 @@ namespace setup {
 Loads a library, possibly defining new actions.
 
 The LOAD action is only available on systems that allow dynamic loading.
+
+Use the module name to activate a separately installed module explicitly. Place
+the directive before actions from the module. PLUMED also activates its required
+modules. By default (`PLUMED_AUTOLOAD=AUTO`), requesting an action also activates
+its installed module. Set `PLUMED_AUTOLOAD=0` to require explicit loading.
+
+```plumed
+LOAD MODULE=fourier
+```
+
+For command-line tools, use `plumed --load-module=fourier ...`.
 This action allows you load new funcionality into PLUMED at runtime.
 This new functionality can be in a .so file or a .cpp file. If the
 new functionality is in a cpp file then the code is compiled and the

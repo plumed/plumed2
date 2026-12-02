@@ -1,5 +1,6 @@
 type=driver
 plumed_modules="gpu_voronoi gpu_cuda_hip"
+plumed_load_modules=gpu_voronoi
 # skipped on the CI where gpu_voronoi is not built (e.g. --enable-modules=all with PLUMED_ALL_TESTS=yes)
 # or there is no GPU: the GPU workflow checks that the tests run when they can (.ci/check-nogpu-regtests).
 # gpu_cuda_hip is needed for its "plumed cuda-devices", which finds the GPU

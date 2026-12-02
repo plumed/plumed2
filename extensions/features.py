@@ -1,5 +1,6 @@
 """Compile/link probes for optional native features, independent of conda policy."""
 
+import os
 import shlex
 import subprocess
 
@@ -43,25 +44,38 @@ int main(){metatomic_torch::version(); metatensor_torch::version(); mts_version(
         "libraries": ["hdf5_hl", "hdf5"],
     },
     "LIBITENSOR": {
-        "source": '#include <itensor/all.h>\nint main(){auto i=itensor::Index(2,"i"); auto t=itensor::ITensor(i); return 0;}',
-        "libraries": ["itensor", "openblas"],
+        "source": '#include <itensor/all.h>\nint main(){auto i=itensor::Index(2,"i"); auto j=itensor::Index(2,"j"); auto t=itensor::ITensor(i,j); return 0;}',
+        "libraries": ["itensor", "openblas", "hdf5_hl", "hdf5"],
+        "flags": ["-fconcepts"],
     },
     "KENREF": {
-        "source": "#include <KEnRefBias.h>\nint main(){return 0;}",
-        "libraries": ["kenref_core"],
-        "pkg_config": ["kenref_plumed", "kenref_core"],
+        "source": """#include "core/ModelRegistry.h"
+#if !__has_include("KEnRefBias_setup.cpp")
+#error missing KEnRef PLUMED interface source
+#endif
+int main(){::kenref::bootstrapModels();}
+""",
+        "libraries": [],
+        "flags": ["-DKENREF_DOUBLE"],
+        "pkg_config": [
+            ["kenref_plumed", "kenref_core >= 2.0.0"],
+            ["kenref_plumed_and_eigen3", "kenref_and_eigen3 >= 2.0.0"],
+        ],
     },
 }
 
 
 class FeatureProbes:
-    def __init__(self, compiler, cppflags, cxxflags, ldflags, prefix, directory):
+    def __init__(
+        self, compiler, cppflags, cxxflags, ldflags, prefix, directory, resolved=None
+    ):
         self.compiler = compiler
         self.cppflags = cppflags
         self.cxxflags = cxxflags
         self.ldflags = ldflags
         self.prefix = prefix
         self.directory = directory
+        self.resolved = resolved or {}
         directory.mkdir(parents=True, exist_ok=True)
         self.results = {}
 
@@ -73,28 +87,29 @@ class FeatureProbes:
         includes += [
             "-I" + str(self.prefix / path) for path in definition.get("includes", [])
         ]
+        includes += definition.get("flags", [])
         native = ["-l" + name for name in definition["libraries"]]
-        pkg = definition.get("pkg_config", [])
-        if pkg:
+        configured = self.resolved.get(feature)
+        if configured:
+            includes += configured[0]
+            native = list(configured[1])
+        for packages in definition.get("pkg_config", []) if not configured else ():
+            pkg_environment = dict(os.environ, PKG_CONFIG_ALLOW_SYSTEM_LIBS="1")
             try:
-                includes += shlex.split(
+                cflags, libraries = (
                     subprocess.check_output(
-                        ["pkg-config", "--cflags", *pkg],
+                        ["pkg-config", argument, *packages],
                         text=True,
                         stderr=subprocess.DEVNULL,
+                        env=pkg_environment,
                     )
-                )
-                native += shlex.split(
-                    subprocess.check_output(
-                        ["pkg-config", "--libs", *pkg],
-                        text=True,
-                        stderr=subprocess.DEVNULL,
-                    )
+                    for argument in ("--cflags", "--libs")
                 )
             except (OSError, subprocess.CalledProcessError):
-                # pkg-config is optional; the compile/link probe below still
-                # checks the conventional include paths and library names.
-                pass
+                continue
+            includes += shlex.split(cflags)
+            native += shlex.split(libraries)
+            break
         source = self.directory / (feature + ".cpp")
         output = self.directory / (feature + ".exe")
         source.write_text(definition["source"])
@@ -114,6 +129,19 @@ class FeatureProbes:
             list(map(str, command)), check=False, text=True, capture_output=True
         )
         log = result.stdout + result.stderr
+        if result.returncode and feature == "BOOST_SERIALIZATION":
+            # MacPorts can provide only the multithreaded library name.
+            command[command.index("-lboost_serialization")] = "-lboost_serialization-mt"
+            result = subprocess.run(
+                list(map(str, command)), check=False, text=True, capture_output=True
+            )
+            log += (
+                "\nRetry with boost_serialization-mt:\n" + result.stdout + result.stderr
+            )
+            if result.returncode == 0:
+                native[native.index("-lboost_serialization")] = (
+                    "-lboost_serialization-mt"
+                )
         # Recent LibTorch headers require C++20. Upgrade only the modules using
         # these headers, retaining the kernel's C++ ABI and compiler settings.
         if result.returncode and feature in ("LIBTORCH", "LIBMETATOMIC"):
@@ -164,7 +192,9 @@ class FeatureProbes:
                 )
         cpp += ["-U__PLUMED_HAS_" + feature for feature in disabled]
         enabled.update({feature: False for feature in disabled})
-        return cpp, list(dict.fromkeys(libraries)), enabled
+        # A later archive can require another occurrence of a library that
+        # was passed earlier and discarded by the linker under --as-needed.
+        return cpp, libraries, enabled
 
 
 def dependency_identity(name, dependencies):

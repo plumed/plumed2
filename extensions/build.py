@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Build optional modules with the installed base's compiler and ABI settings."""
+"""Build shared modules against a native or installed kernel."""
 
+import argparse
 import hashlib
 import json
 import os
@@ -8,14 +9,14 @@ import re
 import shlex
 import shutil
 import subprocess
-import sys
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import python_embed
 from conda_config import build_environment, supported
 from features import FeatureProbes, dependency_identity, feature_identity
-from inventory import generate_catalog
+from inventory import build_modules, generate_catalog
 from symbols import module_symbol
 
 root = Path(__file__).resolve().parent.parent
@@ -24,25 +25,69 @@ for line in (root / "Makefile.conf").read_text().splitlines():
     match = re.match(r"^(\w+)=(.*)$", line)
     if match:
         config[match[1]] = match[2]
-base = Path(config["EXTENSION_BASE"])
-prefix = Path(config["EXTENSION_PREFIX"])
-build_id = config["EXTENSION_BUILD_ID"]
-selected = config["EXTENSION_MODULES"].split()
-catalog = generate_catalog()
-work = root / "_extensions"
-work.mkdir(exist_ok=True)
-environment = dict(os.environ, PLUMED_AUTOLOAD="0")
-builtin = set(
-    subprocess.check_output(
-        [str(base / "bin/plumed"), "--list-modules"], env=environment, text=True
-    ).split()
-)
-current_id = subprocess.check_output(
-    [str(base / "bin/plumed"), "--module-build-id"], env=environment, text=True
-).strip()
-if current_id != build_id:
-    raise SystemExit("The installed base changed: configure the extensions again")
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("action", choices=("build", "install"))
+parser.add_argument("--native-kernel", type=Path)
+parser.add_argument("--destdir", default="")
+parser.add_argument("--libdir", type=Path)
+parser.add_argument("--includedir", type=Path)
+args = parser.parse_args()
+native = args.native_kernel is not None
 soext = config["SOEXT"]
+program_name = config["program_name"]
+registrations_dir = (
+    Path(program_name if args.action == "install" else "plumed") / "plugins"
+)
+environment = dict(os.environ, PLUMED_AUTOLOAD="0")
+if native:
+    base_kernel = args.native_kernel.resolve(strict=True)
+    base_libdir = base_kernel.parent
+    base_headers = root / "src"
+    base = Path(config["prefix"])
+    selected = config["PLUMED_NATIVE_EXTENSIONS"].split()
+    build_id = (root / "src/config/module-build-id").read_text().strip()
+    builtin = set(
+        subprocess.check_output(
+            [str(root / "src/maketools/find_modules.sh")], text=True
+        ).split()
+    )
+    object_work = root / "_extensions" / "native"
+    work = object_work
+    if args.action == "install":
+        work = object_work.with_name("native-install")
+        if not (args.libdir and args.includedir):
+            parser.error("native install needs --libdir and --includedir")
+        install_libdir = Path(args.destdir + str(args.libdir))
+        install_headers = Path(args.destdir + str(args.includedir)) / program_name
+    else:
+        install_libdir = work
+else:
+    base = Path(config["EXTENSION_BASE"])
+    prefix = Path(config["EXTENSION_PREFIX"])
+    base_libdir = base / "lib"
+    base_headers = base / "include/plumed"
+    base_kernel = base_libdir / f"libplumedKernel.{soext}"
+    install_libdir = prefix / "lib"
+    install_headers = prefix / "include/plumed"
+    selected = config["EXTENSION_MODULES"].split()
+    build_id = config["EXTENSION_BUILD_ID"]
+    work = root / "_extensions"
+    object_work = work
+    program = str(base / "bin/plumed")
+    builtin = set(
+        subprocess.check_output(
+            [program, "--list-modules"], env=environment, text=True
+        ).split()
+    )
+    current_id = subprocess.check_output(
+        [program, "--module-build-id"], env=environment, text=True
+    ).strip()
+    if current_id != build_id:
+        raise SystemExit("The installed base changed: configure the extensions again")
+conda_build = not native and os.environ.get("PLUMED_CONDA_BUILD") == "1"
+modules = generate_catalog()["modules"] if conda_build else build_modules()
+work.mkdir(parents=True, exist_ok=True)
+object_work.mkdir(parents=True, exist_ok=True)
 # Modules with "toolchain: cuda": see extensions/configure.py and src/maketools/cuda-flags
 cuda_backend = config.get("EXTENSION_CUDA_BACKEND", "nvcc")
 cuda_compiler = shlex.split(config.get("EXTENSION_CUDA_COMPILER", "")) or [cuda_backend]
@@ -54,17 +99,19 @@ nvcxxflags = shlex.split(config.get("EXTENSION_NVCXXFLAGS", ""))
 
 # Installed kernel headers are immutable, but an installed older extension must
 # not hide the source headers of another extension being rebuilt in this tree.
-module_headers = work / ("headers-" + build_id)
-module_headers.mkdir(exist_ok=True)
-for module in catalog["modules"]:
-    if module in builtin:
-        continue
-    link = module_headers / module
-    target = root / "src" / module
-    if link.is_symlink() and link.resolve() != target.resolve():
-        link.unlink()
-    if not link.exists():
-        link.symlink_to(target, target_is_directory=True)
+module_headers = base_headers
+if not native:
+    module_headers = object_work / ("headers-" + build_id)
+    module_headers.mkdir(exist_ok=True)
+    for module in modules:
+        if module in builtin:
+            continue
+        link = module_headers / module
+        target = root / "src" / module
+        if link.is_symlink() and link.resolve() != target.resolve():
+            link.unlink()
+        if not link.exists():
+            link.symlink_to(target, target_is_directory=True)
 
 
 # Preserve literal quotes in -D flags: make passes these through a shell once.
@@ -81,7 +128,23 @@ if not any(flag.startswith("-std=") for flag in cxxflags):
     cxxflags.append("-std=c++17")
 if "-fPIC" not in cxxflags:
     cxxflags.append("-fPIC")
-linker = [*compiler, *flags("LDSHARED")[len(flags("CXX")) :]]
+linker_flags = flags("LDSHARED")[len(flags("CXX")) :]
+base_runpath = flags("LD_MAIN_RUNPATH")
+external_runpath = []
+if (
+    len(base_runpath) >= 2
+    and base_runpath[-2] == "-Wl,-R"
+    and base_runpath[-1].startswith("-Wl,")
+    and linker_flags[-len(base_runpath) :] == base_runpath
+):
+    # The kernel's first entry is a Make variable for its install directory.
+    # The extension supplies its own kernel path and preserves the user's
+    # remaining library search paths without passing unexpanded Make syntax.
+    linker_flags = linker_flags[:-2]
+    external_runpath = [
+        path for path in base_runpath[-1][4:].split(":")[1:] if Path(path).is_absolute()
+    ]
+linker = [*compiler, *linker_flags]
 # Runtime flags generated by parallel code belong to the extension itself.
 # The kernel's private native libraries do not: importing all of them also
 # requires development symlinks absent from a runtime-only base installation.
@@ -92,8 +155,26 @@ runtime_flags = [
         ("-fopenmp", "-qopenmp", "-fiopenmp", "-openmp", "-mp", "-pthread", "-stdlib=")
     )
 ]
+# The kernel and extensions may themselves use POSIX dynamic loading. On
+# older Linux sysroots these symbols still live in a separate system library.
+runtime_flags += [flag for flag in flags("LIBS") if flag == "-ldl"]
+# Apple Clang can enable OpenMP with a preprocessor flag and an explicit
+# runtime library. Its driver then contributes no OpenMP linker flags.
+dynamic_flags = flags("DYNAMIC_LIBS")
+openmp_libraries = [
+    flag
+    for flag in dynamic_flags
+    if flag in ("-lomp", "-lgomp", "-liomp5")
+    or (
+        Path(flag).is_absolute()
+        and re.match(r"^lib(?:omp|gomp|iomp5)\.", Path(flag).name)
+    )
+]
+if openmp_libraries:
+    runtime_flags += [
+        flag for flag in dynamic_flags if flag.startswith("-L")
+    ] + openmp_libraries
 cppflags += shlex.split(os.environ.get("CPPFLAGS", ""))
-base_kernel = base / "lib" / f"libplumedKernel.{soext}"
 
 
 # USE describes source dependencies. Of these, only omitted modules are separate
@@ -101,23 +182,32 @@ base_kernel = base / "lib" / f"libplumedKernel.{soext}"
 def dependencies(name):
     return [
         dep
-        for dep in catalog["modules"][name]["source_use"]
-        if dep not in builtin and dep in catalog["modules"]
+        for dep in modules[name]["source_use"]
+        if dep not in builtin and dep in modules
     ]
 
 
 # Dependencies already installed as extensions of the base, for its build (e.g. the
-# conda package plumed-ext-symfunc): linked, not built again unless they are selected.
+# a separately installed symfunc): linked, not built again unless selected.
 installed = {}
-for registration in sorted((base / "lib/plumed/plugins").glob("*.plumed")):
+registrations = (
+    [] if native else sorted((base_libdir / program_name / "plugins").glob("*.plumed"))
+)
+
+
+def extension_library(name):
+    return f"lib{program_name}-ext-{name}.{soext}"
+
+
+for registration in registrations:
     fields = dict(
         line.split(" ", 1)
         for line in registration.read_text().splitlines()
         if " " in line
     )
-    library = base / "lib" / f"libplumed-ext-{registration.stem}.{soext}"
+    library = base_libdir / extension_library(registration.stem)
     if (
-        registration.stem in catalog["modules"]
+        registration.stem in modules
         and registration.stem not in selected
         and fields.get("build") == build_id
         and library.exists()
@@ -141,11 +231,8 @@ def visit(name):
     order.append(name)
 
 
-conda_build = os.environ.get("PLUMED_CONDA_BUILD") == "1"
-
-
 def available(name):
-    return supported(catalog["modules"][name]["conda"]) and all(
+    return supported(modules[name]["conda"]) and all(
         dep in installed or available(dep) for dep in dependencies(name)
     )
 
@@ -159,6 +246,11 @@ for module in selected:
         continue
     visit(module)
 
+if native and args.action == "build":
+    for registration in (work / registrations_dir).glob("*.plumed"):
+        if registration.stem not in order:
+            registration.unlink()
+
 
 def run(command, env=None):
     print(shlex.join(map(str, command)), flush=True)
@@ -167,12 +259,10 @@ def run(command, env=None):
 
 header_hash = hashlib.sha256()
 for header in sorted((root / "src").rglob("*")):
-    if not header.is_file() or header.suffix not in (
-        ".h",
-        ".hpp",
-        ".inl",
-        ".tpp",
-        ".cuh",
+    if (
+        header.suffix not in (".h", ".hpp", ".inl", ".tpp", ".cuh")
+        or not header.is_file()
+        or (header.parent / ".tmpdir").is_file()
     ):
         continue
     header_hash.update(str(header.relative_to(root / "src")).encode())
@@ -209,8 +299,30 @@ for component in ("blas", "lapack"):
     )
 
 native_report = {}
+extension_ldflags = flags("LDFLAGS")
+resolved_features = {}
+if native:
+    extension_ldflags += flags("EXTENSION_NATIVE_LDFLAGS")
+    if flags("ITENSOR_LIBS"):
+        resolved_features["LIBITENSOR"] = (
+            [],
+            flags("ITENSOR_LIBS") + flags("HDF5_LIBS"),
+        )
+    if config.get("HAVE_KENREF") == "yes":
+        # configure may have installed KEnRef into a private prefix accessible
+        # through pkg-config only during configure.
+        resolved_features["KENREF"] = (
+            flags("KENREF_PLUMED_CPPFLAGS") + flags("KENREF_INCLUDE"),
+            flags("KENREF_LIBS"),
+        )
 probes = FeatureProbes(
-    compiler, cppflags, cxxflags, flags("LDFLAGS"), base, work / "probes"
+    compiler,
+    cppflags,
+    cxxflags,
+    extension_ldflags,
+    base,
+    work / "probes",
+    resolved=resolved_features,
 )
 
 
@@ -276,7 +388,7 @@ def cuda_settings():
         hipcc = shutil.which(cuda_compiler[0])
         if not hipcc:
             raise SystemExit(f"{cuda_compiler[0]} not found")
-        targets = config.get("EXTENSION_HIP_ARCHITECTURES") or "native"
+        targets = config.get("EXTENSION_HIP_ARCHITECTURES", "")
         flags_ = ["-x", "hip"] + [
             "--offload-arch=" + target for target in targets.split()
         ]
@@ -572,7 +684,7 @@ def python_runtime(name, module_cppflags, module_cxxflags, search):
     it is not, this library (a dependency of the module) loads libpython and makes
     its symbols global (extensions/python_runtime.cpp)."""
     settings = python_settings()
-    directory = work / name
+    directory = object_work / name
     obj = directory / "python_runtime.o"
     compile_source(
         (
@@ -581,7 +693,7 @@ def python_runtime(name, module_cppflags, module_cxxflags, search):
                 *module_cppflags,
                 *module_cxxflags,
                 *settings["flags"],
-                "-I" + str(base / "include/plumed"),
+                "-I" + str(base_headers),
                 "-I" + str(root / "src"),
                 "-c",
                 root / "extensions/python_runtime.cpp",
@@ -593,14 +705,14 @@ def python_runtime(name, module_cppflags, module_cxxflags, search):
             None,
         )
     )
-    library = work / f"libplumed-ext-{name}-python.{soext}"
+    library = work / extension_library(name + "-python")
     run(
         [
             *linker,
             *flags("LDFLAGS"),
             "-Wl,-install_name,@rpath/" + library.name,
             *search[1:],
-            "-L" + str(base / "lib"),
+            "-L" + str(base_libdir),
             "-o",
             library,
             obj,
@@ -618,27 +730,27 @@ def python_runtime(name, module_cppflags, module_cxxflags, search):
             "install_name_tool",
             "-change",
             kernel_id,
-            "@rpath/" + base_kernel.name,
+            ("@loader_path/" if native and args.action == "install" else "@rpath/")
+            + base_kernel.name,
             library,
         ]
     )
     return library
 
 
+installed_files = []
 for name in order:
-    directory = work / name
+    directory = object_work / name
     directory.mkdir(exist_ok=True)
     sources = sorted((root / "src" / name).glob("*.cpp"))
-    toolchain = catalog["modules"][name].get("toolchain", "cxx")
+    toolchain = modules[name]["toolchain"]
     cuda_sources = (
         sorted((root / "src" / name).glob("*.cu")) if toolchain == "cuda" else []
     )
     # core sources compiled again by nvc++ into the module (recompile in module.yml)
-    recompiled = [
-        root / "src" / source for source in catalog["modules"][name]["recompile"]
-    ]
+    recompiled = [root / "src" / source for source in modules[name]["recompile"]]
     identity = directory / "module_identity.cpp"
-    policy = catalog["modules"][name]["conda"] if conda_build else {}
+    policy = modules[name]["conda"] if conda_build else {}
     module_env = build_environment(
         policy, dict(os.environ, CPPFLAGS="", CXXFLAGS="", LDFLAGS="")
     )
@@ -651,7 +763,7 @@ for name in order:
     if toolchain == "python":
         module_cppflags += [python_settings()["macro"], *python_settings()["flags"]]
         module_cxxflags += python_settings()["cxxflags"]
-    module_ldflags = flags("LDFLAGS") + shlex.split(module_env.get("LDFLAGS", ""))
+    module_ldflags = extension_ldflags + shlex.split(module_env.get("LDFLAGS", ""))
     module_probes = probes
     if any(policy.get(key) for key in ("cppflags", "cxxflags", "ldflags")):
         module_probes = FeatureProbes(
@@ -664,8 +776,11 @@ for name in order:
         )
     try:
         feature_flags, native_flags, enabled_features = module_probes.module_flags(
-            catalog["modules"][name]["feature_guards"],
-            policy.get("required_features", []),
+            modules[name]["feature_guards"],
+            sorted(
+                (set(modules[name]["requires"]) - {"PYTHON_EMBED"})
+                | set(policy.get("required_features", []))
+            ),
             policy.get("optional_features", []),
             policy.get("disabled_features", []),
         )
@@ -724,7 +839,7 @@ for name in order:
                     *language,
                     *feature_flags,
                     "-I" + str(module_headers),
-                    "-I" + str(base / "include/plumed"),
+                    "-I" + str(base_headers),
                     "-I" + str(root / "src"),
                     f'-DPLUMED_MODULE_DIR="{name}/"',
                     "-c",
@@ -739,16 +854,14 @@ for name in order:
         )
     with ThreadPoolExecutor(max_workers=int(os.environ.get("CPU_COUNT", "8"))) as pool:
         list(pool.map(compile_source, tasks))
-    library = work / f"libplumed-ext-{name}.{soext}"
+    library = work / extension_library(name)
     dependencies_libs = [
-        installed.get(dep, work / f"libplumed-ext-{dep}.{soext}")
-        for dep in dependencies(name)
+        installed.get(dep, work / extension_library(dep)) for dep in dependencies(name)
     ]
     if soext == "dylib":
         search = [
             "-Wl,-install_name,@rpath/" + library.name,
             "-Wl,-rpath,@loader_path",
-            "-Wl,-rpath," + str(base / "lib"),
         ]
     else:
         # -soname=name and -rpath=dir as single tokens: nvc++ passes the words of
@@ -756,16 +869,17 @@ for name in order:
         search = [
             "-Wl,-soname=" + library.name,
             "-Wl,-rpath=$ORIGIN",
-            "-Wl,-rpath=" + str(base / "lib"),
             "-Wl,-z,defs",
         ]
-    # PyTorch keeps metatomic/tensor custom-class methods in a static registry.
-    # Their native libraries must survive until that registry is destroyed,
-    # even after the last PLUMED object releases its extension handles.
-    # Keep this workaround local to the enabled metatomic extension on ELF;
-    # its native dependency closure also keeps the linked kernel mapped.
-    if name == "metatomic" and enabled_features.get("LIBMETATOMIC") and soext == "so":
-        search.append("-Wl,-z,nodelete")
+    if not native or args.action == "build":
+        runpath_flag = "-Wl,-rpath," if soext == "dylib" else "-Wl,-rpath="
+        search.append(runpath_flag + str(base_libdir))
+    if external_runpath:
+        search.append("-Wl,-rpath=" + ":".join(external_runpath))
+    if name == "kenref" and config.get("EXTENSION_RPATH") == "true":
+        search.extend(
+            "-Wl,-rpath," + flag[2:] for flag in native_flags if flag.startswith("-L")
+        )
     toolchain_link = []
     runtime_library = None
     if toolchain == "cuda":
@@ -809,9 +923,9 @@ for name in order:
     run(
         [
             *module_linker,
-            *module_ldflags,
             *search,
-            "-L" + str(base / "lib"),
+            *module_ldflags,
+            "-L" + str(base_libdir),
             "-o",
             library,
             *objects,
@@ -860,18 +974,21 @@ for name in order:
                 "install_name_tool",
                 "-change",
                 kernel_id,
-                "@rpath/" + base_kernel.name,
+                ("@loader_path/" if native and args.action == "install" else "@rpath/")
+                + base_kernel.name,
                 library,
             ]
         )
     registration = work / f"{name}.plumed"
     variant = {
-        "cuda": lambda: f"variant {cuda_settings()['variant']}\n",
-        "python": lambda: f"variant {python_settings()['variant']}\n",
-        "openacc": lambda: f"variant {openacc_settings()['variant']}\n",
-    }.get(toolchain, lambda: "")()
+        "cuda": cuda_settings,
+        "python": python_settings,
+        "openacc": openacc_settings,
+    }.get(toolchain)
+    variant_name = variant()["variant"] if variant else ""
+    variant_record = f"variant {variant_name}\n" if variant_name else ""
     registration.write_text(
-        f"module {name}\nbuild {build_id}\n{variant}library ../../{library.name}\n"
+        f"module {name}\nbuild {build_id}\n{variant_record}library ../../{library.name}\n"
         + "requires "
         + " ".join(dependencies(name))
         + "\n"
@@ -879,13 +996,14 @@ for name in order:
     metadata = work / f"{name}.json"
     installed_report = dict(native_report[name])
     installed_report.pop("native_link_flags")
-    installed_report["native_libraries"] = [
-        flag[2:] for flag in native_flags + numeric_flags if flag.startswith("-l")
-    ]
+    installed_report["native_libraries"] = list(
+        dict.fromkeys(
+            flag[2:] for flag in native_flags + numeric_flags if flag.startswith("-l")
+        )
+    )
     metadata.write_text(json.dumps(installed_report, indent=2) + "\n")
-    if sys.argv[1] == "install":
-        (prefix / "lib/plumed/plugins").mkdir(parents=True, exist_ok=True)
-        include_root = prefix / "include/plumed"
+    if args.action == "install":
+        include_root = install_headers
         for header in (root / "src" / name).rglob("*"):
             if not header.is_file() or header.suffix not in (
                 ".h",
@@ -900,15 +1018,20 @@ for name in order:
             destination.parent.mkdir(parents=True, exist_ok=True)
             text = header.read_text()
 
-            # Match ordinary installed headers: module-qualified includes are
-            # relative to this header, independent of the caller's include path.
+            # Keep includes relative to the installed header. With a chosen
+            # base, kernel and already-installed extension headers live there.
             def installed_include(
                 match, include_root=include_root, destination=destination
             ):
                 module, rest = match.groups()
-                if module not in catalog["modules"]:
+                if module not in modules and module != "config":
                     return match[0]
-                target = os.path.relpath(include_root / module, destination.parent)
+                location = include_root
+                if not native and (
+                    module == "config" or module in builtin or module in installed
+                ):
+                    location = base_headers
+                target = os.path.relpath(location / module, destination.parent)
                 return '#include "' + target + "/" + rest
 
             text = re.sub(
@@ -918,11 +1041,40 @@ for name in order:
                 flags=re.MULTILINE,
             )
             destination.write_text(text)
-        shutil.copy2(metadata, prefix / "lib/plumed/plugins" / metadata.name)
-        shutil.copy2(library, prefix / "lib" / library.name)
-        if runtime_library:
-            shutil.copy2(runtime_library, prefix / "lib" / runtime_library.name)
-        shutil.copy2(registration, prefix / "lib/plumed/plugins" / registration.name)
+            installed_files.append(
+                ("include", destination.relative_to(include_root), destination)
+            )
+    if native or args.action == "install":
+        records = install_libdir / registrations_dir
+        records.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(metadata, records / metadata.name)
+        if args.action == "install":
+            shutil.copy2(library, install_libdir / library.name)
+            installed_files.append(("lib", library.name, install_libdir / library.name))
+            if runtime_library:
+                destination = install_libdir / runtime_library.name
+                shutil.copy2(runtime_library, destination)
+                installed_files.append(("lib", runtime_library.name, destination))
+        shutil.copy2(registration, records / registration.name)
+        if args.action == "install":
+            for artifact in (metadata, registration):
+                destination = records / artifact.name
+                installed_files.append(
+                    ("lib", destination.relative_to(install_libdir), destination)
+                )
+
+if native and args.action == "install":
+    manifest = install_libdir / f".{program_name}-native-extensions"
+    with tempfile.NamedTemporaryFile(
+        mode="w", dir=manifest.parent, delete=False
+    ) as report:
+        for location, relative, destination in installed_files:
+            with destination.open("rb") as installed:
+                checksum = subprocess.check_output(
+                    ["cksum"], stdin=installed, text=True
+                ).strip()
+            report.write(f"{checksum} {location}/{relative}\n")
+    os.replace(report.name, manifest)
 (work / "modules.json").write_text(json.dumps(order, indent=2) + "\n")
 
 (work / "native-dependencies.json").write_text(

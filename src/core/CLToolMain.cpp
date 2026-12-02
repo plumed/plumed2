@@ -28,6 +28,7 @@
 #include "tools/Tools.h"
 #include "tools/DLLoader.h"
 #include "ModuleLoader.h"
+#include "ModuleMap.h"
 #include "tools/Subprocess.h"
 #include "../mpiwrap/mpiwrap.h"
 #include <string>
@@ -276,7 +277,7 @@ std::vector<std::string> CLToolMain::getGlobalOptions() {
 }
 
 std::vector<std::string> CLToolMain::getModuleOptions() {
-  return {"--module","--list","--has","--has-feature","-q","--quiet","-h","--help"};
+  return {"--module","--list","--has","--has-feature","--library","-q","--quiet","-h","--help"};
 }
 
 CLTool::Completion CLToolMain::completeModules(const std::vector<std::string>& arguments) {
@@ -292,7 +293,7 @@ CLTool::Completion CLToolMain::completeModules(const std::vector<std::string>& a
       moduleValue=false;
     } else if(word=="--module") {
       moduleValue=true;
-    } else if(word=="--has") {
+    } else if(word=="--has" || word=="--library") {
       names=true;
       features=false;
     } else if(word=="--has-feature") {
@@ -376,7 +377,12 @@ int CLToolMain::run(int argc, char **argv,FILE*in,FILE*out,Communicator& pc) {
   // Direct CLToolMain clients need the same lifetime as PlumedMain clients.
   ModuleLoader::Lifetime moduleLifetime;
   DLLoader dlloader;
-  ModuleLoader::autoload(dlloader);
+  try {
+    ModuleLoader::autoload(dlloader);
+  } catch(const std::exception& e) {
+    std::fprintf(stderr,"ERROR: %s\n",e.what());
+    return 1;
+  }
 
   std::string root=config::getPlumedRoot();
 
@@ -436,7 +442,12 @@ int CLToolMain::run(int argc, char **argv,FILE*in,FILE*out,Communicator& pc) {
     } else if(a=="--standalone-executable") {
       standalone_executable=true;
     } else if(Tools::startWith(a,"--load-module=")) {
-      ModuleLoader::load(a.substr(a.find('=')+1),dlloader);
+      try {
+        ModuleLoader::load(a.substr(a.find('=')+1),dlloader);
+      } catch(const std::exception& e) {
+        std::fprintf(stderr,"ERROR: %s\n",e.what());
+        return 1;
+      }
       prefix="";
     } else if(a=="--load-module") {
       prefix="--load-module=";
@@ -561,6 +572,15 @@ int CLToolMain::run(int argc, char **argv,FILE*in,FILE*out,Communicator& pc) {
     return 1;
   }
   if(command=="modules") {
+    if(argc==i+3 && std::string(argv[i+1])=="--library") {
+      const auto path=ModuleLoader::libraryPath(argv[i+2],dlloader);
+      if(path.empty()) {
+        std::fprintf(stderr,"ERROR: %s has no visible extension library; use --load-module if installed separately\n",argv[i+2]);
+        return 1;
+      }
+      std::fprintf(out,"%s\n",path.c_str());
+      return 0;
+    }
     bool query=false,featureQuery=false,list=false,quiet=false;
     std::vector<std::string> names;
     std::string module;
@@ -569,7 +589,9 @@ int CLToolMain::run(int argc, char **argv,FILE*in,FILE*out,Communicator& pc) {
       const std::string option=argv[j++];
       if(option=="--help" || option=="-h") {
         std::fprintf(out,"Usage: plumed modules [--module NAME] [--list | --has NAME... | --has-feature NAME...] [-q]\n"
+                     "       plumed modules --library NAME\n"
                      "List visible runtime modules (default), or check that all requested modules/features are available.\n"
+                     "--library prints the shared library path of a visible extension.\n"
                      "Without --module, features include the kernel and visible extensions; --module selects one build.\n"
                      "Presence checks return 0 when all names are available, otherwise 1. -q suppresses output.\n");
         return 0;
@@ -627,7 +649,21 @@ int CLToolMain::run(int argc, char **argv,FILE*in,FILE*out,Communicator& pc) {
     return result;
   }
 
-  if(find(availableCxx.begin(),availableCxx.end(),command)!=availableCxx.end()) {
+  const bool shellTool=find(availableShell.begin(),availableShell.end(),command)!=availableShell.end();
+  bool cxxTool=find(availableCxx.begin(),availableCxx.end(),command)!=availableCxx.end();
+  std::unique_ptr<ModuleLoader::Context> commandContext;
+  if(!cxxTool && !shellTool && ModuleLoader::onDemand()) {
+    try {
+      cxxTool=ModuleLoader::loadCommand(command,dlloader);
+      if(cxxTool) {
+        commandContext=std::make_unique<ModuleLoader::Context>(dlloader);
+      }
+    } catch(const std::exception& e) {
+      std::fprintf(stderr,"ERROR: %s\n",e.what());
+      return 1;
+    }
+  }
+  if(cxxTool) {
     auto cl=cltoolRegister().create(dlloader.getHandles(),CLToolOptions(command));
     plumed_assert(cl);
     cl->setDLHandles(dlloader.getHandles());
@@ -653,7 +689,7 @@ int CLToolMain::run(int argc, char **argv,FILE*in,FILE*out,Communicator& pc) {
     return ret;
   }
 
-  if(find(availableShell.begin(),availableShell.end(),command)!=availableShell.end()) {
+  if(shellTool) {
     plumed_massert(in==stdin,"shell tools can only work on stdin");
     plumed_massert(out==stdout,"shell tools can only work on stdin");
     std::string cmd=config::getEnvCommand()+" \""+root+"/scripts/"+command+".sh\"";
@@ -673,7 +709,16 @@ int CLToolMain::run(int argc, char **argv,FILE*in,FILE*out,Communicator& pc) {
     }
   }
 
-  std::string msg="ERROR: unknown command " + command + ". Use 'plumed help' for help";
+  std::string msg="ERROR: unknown command " + command + ". Use 'plumed help' for help.";
+  const bool onDemand=ModuleLoader::onDemand();
+  const auto candidates=getCommandModuleMap().equal_range(command);
+  for(auto candidate=candidates.first; candidate!=candidates.second; ++candidate) {
+    if(onDemand) {
+      msg+=" Module "+candidate->second+" is not installed.";
+    } else {
+      msg+=" If the "+candidate->second+" extension is installed, use --load-module="+candidate->second+".";
+    }
+  }
   std::fprintf(stderr,"%s\n",msg.c_str());
   return 1;
 

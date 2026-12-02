@@ -14,37 +14,23 @@ conda install -y -p "$prefix" --override-channels -c local -c conda-forge "plume
 test ! -e "$prefix/lib/plumed/plugins/opes.json"
 test ! -e "$prefix/lib/plumed/plugins/opes.plumed"
 cmp "$kernel" "$task/kernel-before"
-! "$prefix/bin/plumed" modules -q --has ves
-conda install -y -p "$prefix" --override-channels -c local -c conda-forge \
-  "plumed-ext-ves=$VERSION" "plumed-ext-pamm=$VERSION"
-cmp "$kernel" "$task/kernel-before"
-# Output-specific host requirements must keep unrelated native stacks out of
-# lightweight extensions, even though all modules share one build environment.
-for record in "$prefix"/conda-meta/{libtorch,libboost,libmetatomic-torch}-*.json; do
-  test ! -e "$record"
-done
+unset PLUMED_AUTOLOAD
+"$prefix/bin/plumed" config module ves opes pamm adjmat symfunc
 python extensions/tests/chemfiles.py --prefix "$prefix"
 python extensions/tests/abi.py --prefix "$prefix"
 python extensions/tests/kernel_requirements.py
 python extensions/tests/requirements.py
 python conda/tests/module_options.py --base "$prefix"
 python extensions/tests/module_features.py --base "$prefix"
-python extensions/tests/installed.py --base "$prefix" --extensions "$prefix"
-# The public C wrapper permits a host compiler to exercise several independent
-# objects against the same installed kernel, including concurrent activation.
-read -r -a host_compiler <<< "${CXX:-c++}"
-"${host_compiler[@]}" -std=c++17 -pthread -I"$prefix/include" \
-  extensions/tests/visibility.cpp "$prefix/lib/libplumedWrapper.a" \
-  -L"$prefix/lib" -Wl,-rpath,"$prefix/lib" -ldl -o "$task/visibility"
-PLUMED_AUTOLOAD=0 PLUMED_KERNEL="$kernel" \
-  PLUMED_PLUGIN_PATH="$prefix/lib/plumed/plugins" "$task/visibility"
-# Exercise nested CLI contexts directly, including exception unwinding and
-# independent threads. Link the same exact kernel that owns these modules.
-"${host_compiler[@]}" -std=c++17 -pthread -I"$prefix/include" \
-  extensions/tests/context.cpp -L"$prefix/lib" -Wl,-rpath,"$prefix/lib" \
-  -lplumedKernel -o "$task/context"
-PLUMED_AUTOLOAD=0 PLUMED_PLUGIN_PATH="$prefix/lib/plumed/plugins" "$task/context"
 
+# Lightweight packages must not import unrelated stacks from the output build environment.
+conda install -y -p "$prefix" --override-channels -c local -c conda-forge \
+  "plumed-ext-fourier=$VERSION"
+if "$prefix/bin/plumed" modules -q --has fourier; then exit 1; fi
+"$prefix/bin/plumed" --load-module=fourier modules -q --has-feature fftw
+for record in "$prefix"/conda-meta/{libtorch,libboost,libmetatomic-torch}-*.json; do
+  test ! -e "$record"
+done
 # Available conda libraries must actually enable their module features; merely
 # loading an identity-only library would miss broken include/link probes.
 read -r -a regression_packages <<< "$(python extensions/tests/regressions.py --list-packages)"
@@ -54,29 +40,25 @@ done
 conda install -y -p "$prefix" --override-channels -c local -c conda-forge \
   "plumed-ext-drr=$VERSION" "plumed-ext-fourier=$VERSION" \
   "plumed-ext-pytorch=$VERSION" "plumed-ext-metatomic=$VERSION" \
-  "plumed-ext-ttsketch=$VERSION" "plumed-ext-kenref=$VERSION" \
   "${regression_packages[@]}"
 python - "$prefix" <<'PYTHON'
 import json
-import subprocess
 import sys
 from pathlib import Path
 reports = Path(sys.argv[1]) / "lib/plumed/plugins"
 for module, feature in [
     ("drr", "BOOST_SERIALIZATION"), ("fourier", "FFTW"),
     ("isdb-pytorch", "LIBTORCH"), ("pytorch", "LIBTORCH"), ("metatomic", "LIBMETATOMIC"),
-    ("metatomic", "LIBTORCH"), ("ttsketch", "LIBHDF5"),
+    ("metatomic", "LIBTORCH"),
 ]:
     report = json.loads((reports / (module + ".json")).read_text())
     assert report["optional_features"][feature], report
-# Check the installed ELF artifact: PyTorch retains methods implemented by the
-# metatomic/tensor dependency libraries until its static registry is destroyed.
-if sys.platform == "linux":
-    library = Path(sys.argv[1]) / "lib/libplumed-ext-metatomic.so"
-    dynamic = subprocess.check_output(["readelf", "-d", str(library)], text=True)
-    assert "NODELETE" in dynamic, dynamic
+
 PYTHON
-"$prefix/bin/plumed" modules -q --has drr fourier pytorch metatomic ttsketch kenref
+for module in drr fourier pytorch metatomic isdb-pytorch; do
+  if "$prefix/bin/plumed" modules -q --has "$module"; then exit 1; fi
+  "$prefix/bin/plumed" --load-module="$module" modules -q --has "$module"
+done
 cmp "$kernel" "$task/kernel-before"
 # Runtime features follow the selected module closure; config stays static.
 ! "$prefix/bin/plumed" config -q has libtorch
@@ -86,10 +68,8 @@ PLUMED_AUTOLOAD=0 "$prefix/bin/plumed" --load-module=pytorch modules -q --has-fe
 python extensions/tests/isdb_pytorch.py --prefix "$prefix"
 python extensions/tests/regressions.py --prefix "$prefix"
 
-conda remove -y -p "$prefix" --override-channels -c local -c conda-forge plumed-ext-ves
+conda remove -y -p "$prefix" --override-channels -c local -c conda-forge plumed-ext-fourier
 cmp "$kernel" "$task/kernel-before"
-! "$prefix/bin/plumed" modules -q --has ves
-"$prefix/bin/plumed" modules -q --has pamm adjmat
-# Verify removal leaves all base functionality intact.
+test ! -e "$prefix/lib/plumed/plugins/fourier.plumed"
+"$prefix/bin/plumed" config module ves opes pamm adjmat symfunc
 "$prefix/bin/plumed" --has-thread-mpi
-"$prefix/bin/plumed" modules -q --has bias

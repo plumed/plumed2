@@ -33,9 +33,49 @@ soext = subprocess.check_output(
 ).strip()
 compiler = shlex.split(os.environ.get("CXX", "c++"))
 
+# Run on-demand loader errors through the instrumented kernel. OpenACC is
+# extension-only, so the kernel's own registrations cannot mask this fixture.
+with tempfile.TemporaryDirectory(prefix="plumed-module-failures-") as directory:
+    root = Path(directory)
+    library = root / ("fake." + soext)
+    library.touch()
+    registration = root / "gpu_openacc.plumed"
+    registration.write_text(
+        f"module gpu_openacc\nbuild wrong\nlibrary {library.name}\n"
+    )
+    automatic = dict(env, PLUMED_AUTOLOAD="AUTO", PLUMED_MODULE_PATH=str(root))
+    automatic.pop("PLUMED_MODULE_OVERRIDE", None)
+    command = [program, "--no-mpi", "manual", "--action", "DISTANCE_VECTORACC"]
+    wrong = subprocess.run(
+        command,
+        env=dict(automatic, PLUMED_MODULE_OVERRIDE=f"gpu_openacc={library}"),
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert (
+        wrong.returncode == 1
+        and "was built for a different PLUMED base" in wrong.stderr
+    ), wrong.stderr
+    (root / "second.plumed").write_text(
+        "module gpu_openacc\nbuild wrong\nlibrary second.so\n"
+    )
+    ambiguous = subprocess.run(
+        command,
+        env=automatic,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert (
+        ambiguous.returncode == 1 and "Ambiguous module gpu_openacc" in ambiguous.stderr
+    ), ambiguous.stderr
+
 with tempfile.TemporaryDirectory(prefix="plumed-module-features-") as scratch:
     root = Path(scratch)
-    env["PLUMED_PLUGIN_PATH"] = str(root)
+    env["PLUMED_MODULE_PATH"] = str(root)
     for name, feature, dependencies in (
         ("feature-a", "TEST_ALPHA", []),
         ("feature_a", "TEST_UNDERSCORE", []),

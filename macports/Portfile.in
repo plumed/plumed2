@@ -98,11 +98,10 @@ if {[string match *clang* ${configure.compiler}]} {
     configure.ldflags-append -stdlib=${configure.cxx_stdlib}
 }
 
-# This variant enables optional modules in PLUMED.
-# Notice that one of the optional modules (drr) requires boost_serialization
+# Let configure consider future default-off modules and supply Boost for DRR.
 variant allmodules description {Enable all optional modules} {
     configure.args-append --enable-modules=all
-    configure.args-append --enable-boost-serialization
+    configure.args-append --enable-boost_serialization
     configure.ldflags-append -lboost_serialization-mt
     depends_lib-append port:boost
 }

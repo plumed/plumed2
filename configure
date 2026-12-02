@@ -637,12 +637,23 @@ dot
 doxygen
 make_doc
 readelf
+EXTENSION_RPATH
 LD_MAIN_RUNPATH
-PYTHON_EMBED_CPPFLAGS
 KERNEL_LDFLAGS
 CUDA_FLAGS
 CUDA_COMPILER
+python_embed_bin
+with_cudart
+EXTENSION_CUDA_BACKEND
+PLUMED_NATIVE_EXTENSIONS
+NVCXXFLAGS
+ACCTARGET
+NVCXX
+EXTENSION_PYTHON
+PYTHON_EMBED_CPPFLAGS
 use_debug_glibcxx
+ITENSOR_LIBS
+HDF5_LIBS
 KENREF_INCLUDE
 KENREF_LIBS
 HAVE_KENREF
@@ -724,6 +735,7 @@ ac_user_opts='
 enable_option_checking
 with_extension_base
 enable_extension_modules
+with_module_placement
 enable_modules
 enable_libsearch
 enable_static_patch
@@ -760,6 +772,7 @@ enable_execinfo
 enable_boost_serialization
 enable_fftw
 enable_python
+enable_python_wrapper
 enable_libtorch
 enable_libmetatomic
 enable_libitensor
@@ -801,7 +814,11 @@ CC
 CFLAGS
 FC
 FCFLAGS
-CXXCPP'
+CXXCPP
+EXTENSION_PYTHON
+NVCXX
+ACCTARGET
+NVCXXFLAGS'
 
 
 # Initialize some variables set by options.
@@ -1419,10 +1436,11 @@ Optional Features:
   --enable-extension-modules=LIST
                           colon-separated extension modules (requires
                           --with-extension-base)
-  --enable-modules        all/none/reset or : separated list such as
-                          +crystallization:-ves default: reset; missing
-                          dependencies are enabled with warnings, explicit
-                          exclusions are errors
+  --enable-modules        choose modules with a colon-separated expression
+                          (default: reset). +NAME requires a module alongside
+                          the current selection. -NAME excludes it. all also
+                          considers default-off modules. none starts with
+                          always-enabled modules, as in none:+bias.
   --enable-libsearch      enable search for libraries, default: yes
   --enable-static-patch   enable allow statically linking plumed, default: yes
   --enable-doc            enable documentation, default: yes
@@ -1475,8 +1493,10 @@ Optional Features:
   --enable-execinfo       enable search for execinfo, default: yes
   --enable-boost_serialization
                           enable search for boost serialization, default: no
-  --enable-fftw           enable search for fftw, default: yes
+  --enable-fftw           enable search for fftw, default: no
   --enable-python         enable search for python, default: yes
+  --enable-python-wrapper enable build the Python interface when Python
+                          support is enabled, default: yes
   --enable-libtorch       enable search for libtorch, default: no
   --enable-libmetatomic   enable search for libmetatomic, default: no
   --enable-libitensor     enable search for libitensor, default: no
@@ -1488,9 +1508,8 @@ Optional Features:
                           formats in driver and benchmark, default: no
   --enable-linuxperf      enable activate the compile options for a more
                           accurate report with perf on linux, default: no
-  --enable-kenref         enable enable the KEnRef pathway (compile the kenref
-                          module + find/link libkenref_core); equivalent to
-                          --enable-modules=+kenref, default: no
+  --enable-kenref         enable build kenref and allow fetching
+                          libkenref_core if it is missing, default: no
   --enable-hip            enable compile the modules with toolchain cuda with
                           hipcc, for AMD GPUs, instead of nvcc, default: no
   --disable-openmp        do not use OpenMP
@@ -1501,6 +1520,9 @@ Optional Packages:
   --with-extension-base=PREFIX
                           build extensions only, against an installed
                           exact-compatible base
+  --with-module-placement=MODULE=PLACEMENT,...
+                          override native module placement with kernel or
+                          extension
   --with-kenref-src=DIR   use a local KEnRef checkout instead of cloning it
                           (with --enable-kenref)
   --with-cudart=static|shared
@@ -1557,6 +1579,11 @@ Some influential environment variables:
   FC          Fortran compiler command
   FCFLAGS     Fortran compiler flags
   CXXCPP      C++ preprocessor
+  EXTENSION_PYTHON
+              Python 3.8 or newer for building separate extensions
+  NVCXX       NVIDIA C++ compiler for OpenACC extensions
+  ACCTARGET   OpenACC targets for separate extensions, default gpu
+  NVCXXFLAGS  additional OpenACC compiler and linker flags
 
 Use these variables to override the choices made by `configure' or to help
 it to find libraries and programs with nonstandard names/locations.
@@ -2405,11 +2432,18 @@ if test "${enable_extension_modules+set}" = set; then :
 fi
 
 
+plumed_usable_extension_python() {
+  "$1" -c 'import sys; sys.exit(sys.version_info.major != 3 or sys.version_info.minor < 8)'
+}
+
 # Extension-only builds reuse the installed base's compiler/ABI configuration.
 # Dispatch before ordinary configure probes or module-selection mutations.
 for plumed_option in "$@"; do
   case "$plumed_option" in
     --with-extension-base=*)
+      if ! plumed_usable_extension_python python3; then
+        as_fn_error $? "building separate extensions requires Python 3.8 or newer" "$LINENO" 5
+      fi
       rm -f confdefs.h
       exec python3 "$(dirname "$0")/extensions/configure.py" "$@"
       ;;
@@ -2478,10 +2512,62 @@ for modules_file in src/*/module.yml; do
     as_fn_error $? "invalid module declaration $modules_file" "$LINENO" 5
 done
 
+module_placements=" "
+
+# Check whether --with-module-placement was given.
+if test "${with_module_placement+set}" = set; then :
+  withval=$with_module_placement;
+  if test "$withval" != no; then
+    for placement_entry in $(printf '%s\n' "$withval" | tr ',' ' '); do
+      placement_module=${placement_entry%%=*}
+      placement_target=${placement_entry#*=}
+      placement_file="src/$placement_module/module.yml"
+      if ! printf '%s\n' "$placement_module" | grep -Eq '^[a-z][a-z0-9_-]*$' ||
+         test ! -f "$placement_file"; then
+        as_fn_error $? "unknown module in placement override: $placement_module" "$LINENO" 5
+      fi
+      case "$placement_target" in
+        (kernel)
+          if test "$(src/maketools/module-header toolchain "$placement_file")" = openacc; then
+            as_fn_error $? "$placement_module requires separate OpenACC placement" "$LINENO" 5
+          fi ;;
+        (extension)
+          if test "$(src/maketools/module-header type "$placement_file")" = always; then
+            as_fn_error $? "$placement_module must be built into the kernel" "$LINENO" 5
+          fi ;;
+        (*) as_fn_error $? "invalid placement for $placement_module: expected kernel or extension" "$LINENO" 5 ;;
+      esac
+      module_placements=$(printf '%s\n' "$module_placements" |
+        sed "s/ $placement_module=kernel / /g; s/ $placement_module=extension / /g")
+      module_placements="$module_placements$placement_module=$placement_target "
+    done
+  fi
+
+fi
+
+plumed_module_placement() {
+  case "$module_placements" in
+    (*" $1=kernel "*) echo any ;;
+    (*" $1=extension "*) echo extension ;;
+    (*)
+      # Builds without extension support can compile supported toolchains
+      # directly into the kernel when there is no explicit placement override.
+      if { test "$shared" != true || test "$__PLUMED_HAS_DLOPEN" != yes; } &&
+         test "$(src/maketools/module-header toolchain "src/$1/module.yml")" != openacc; then
+        echo any
+      else
+        src/maketools/module-header placement "src/$1/module.yml"
+      fi
+      ;;
+  esac
+}
+
 # These are overrides, not a snapshot: new modules retain their live defaults.
 PLUMED_MODULE_ENABLED=" "
 PLUMED_MODULE_DISABLED=" "
 modules_excluded=" "
+modules_requested=" "
+modules_mode=reset
 plumed_module_enable() {
   PLUMED_MODULE_ENABLED=`echo "$PLUMED_MODULE_ENABLED" | sed "s/ $1 / /g"`
   PLUMED_MODULE_ENABLED="$PLUMED_MODULE_ENABLED$1 "
@@ -2520,6 +2606,8 @@ if test "${enable_modules+set}" = set; then :
      case "$modules_mod" in
      (none|all|reset)
        modules_excluded=" "
+       modules_requested=" "
+       modules_mode=$modules_mod
        PLUMED_MODULE_ENABLED=" "
        PLUMED_MODULE_DISABLED=" "
        { $as_echo "$as_me:${as_lineno-$LINENO}: Setting modules to ${modules_mod}" >&5
@@ -2531,11 +2619,7 @@ $as_echo "$as_me: Setting modules to ${modules_mod}" >&6;}
          case "$modules_mod:$modules_kind" in
            (none:default-on) plumed_module_disable "$modules_name" ;;
            (all:default-off)
-             # Other toolchains and extension-only modules must be requested by name.
-             if test "$(src/maketools/module-header toolchain "$modules_file")" = cxx &&
-                test "$(src/maketools/module-header placement "$modules_file")" = any; then
-               plumed_module_enable "$modules_name"
-             fi ;;
+             plumed_module_enable "$modules_name" ;;
          esac
        done ;;
      (-*)
@@ -2550,6 +2634,7 @@ $as_echo "$as_me: Setting modules to ${modules_mod}" >&6;}
          (*" $modules_mod "*) ;;
          (*) modules_excluded="$modules_excluded$modules_mod " ;;
        esac
+       modules_requested=$(echo "$modules_requested" | sed "s/ $modules_mod / /g")
        { $as_echo "$as_me:${as_lineno-$LINENO}: Disabling module ${modules_mod}" >&5
 $as_echo "$as_me: Disabling module ${modules_mod}" >&6;}
        plumed_module_disable "$modules_mod" ;;
@@ -2559,6 +2644,10 @@ $as_echo "$as_me: Disabling module ${modules_mod}" >&6;}
          as_fn_error $? "trying to add module $modules_mod which does not exist" "$LINENO" 5
        fi
        modules_excluded=`echo "$modules_excluded" | sed "s/ $modules_mod / /g"`
+       case "$modules_requested" in
+         (*" $modules_mod "*) ;;
+         (*) modules_requested="$modules_requested$modules_mod " ;;
+       esac
        { $as_echo "$as_me:${as_lineno-$LINENO}: Enabling module ${modules_mod}" >&5
 $as_echo "$as_me: Enabling module ${modules_mod}" >&6;}
        plumed_module_enable "$modules_mod" ;;
@@ -2567,6 +2656,10 @@ $as_echo "$as_me: Enabling module ${modules_mod}" >&6;}
          as_fn_error $? "trying to add module $modules_mod which does not exist" "$LINENO" 5
        fi
        modules_excluded=`echo "$modules_excluded" | sed "s/ $modules_mod / /g"`
+       case "$modules_requested" in
+         (*" $modules_mod "*) ;;
+         (*) modules_requested="$modules_requested$modules_mod " ;;
+       esac
        { $as_echo "$as_me:${as_lineno-$LINENO}: Enabling module ${modules_mod}" >&5
 $as_echo "$as_me: Enabling module ${modules_mod}" >&6;}
        plumed_module_enable "$modules_mod" ;;
@@ -2577,6 +2670,20 @@ $as_echo "$as_me: Enabling module ${modules_mod}" >&6;}
 fi
 
 
+
+# Capability-dependent defaults enter the probes as candidates. The make
+# selector needs a configured result before enabling them.
+if test "$modules_mode" != none ; then
+  for modules_file in src/*/module.yml; do
+    test "$(src/maketools/module-header selection "$modules_file")" = 'default-on checked' || continue
+    modules_name=${modules_file%/module.yml}
+    modules_name=${modules_name#src/}
+    case "$modules_excluded" in
+      (*" $modules_name "*) continue ;;
+    esac
+    plumed_module_enable "$modules_name"
+  done
+fi
 
 # Evaluate dependencies only after the complete ordered selection expression.
 # The resolver checks conflicts before printing any automatic additions.
@@ -2599,8 +2706,29 @@ if test "$enable_kenref" = yes; then
   case "$modules_excluded" in
     (*" kenref "*) as_fn_error $? "kenref is explicitly disabled but --enable-kenref was given" "$LINENO" 5 ;;
   esac
+  modules_requested="${modules_requested}kenref "
   plumed_module_enable kenref
 fi
+plumed_skip_unavailable_modules() {
+  modules_skipped=$(src/maketools/resolve-modules src "$PLUMED_MODULE_ENABLED" "$PLUMED_MODULE_DISABLED" "$modules_requested" filter "$modules_unavailable") ||
+    as_fn_error $? "cannot satisfy module requirements" "$LINENO" 5
+  if test -n "$modules_skipped"; then
+    while read -r modules_name modules_reason; do
+      { $as_echo "$as_me:${as_lineno-$LINENO}: Skipping module $modules_name: $modules_reason" >&5
+$as_echo "$as_me: Skipping module $modules_name: $modules_reason" >&6;}
+      plumed_module_disable "$modules_name"
+    done <<_PLUMED_SKIPPED
+$modules_skipped
+_PLUMED_SKIPPED
+  fi
+}
+# Treat a user's exclusion like any other unavailable hard dependency for
+# automatic candidates. A named request still reports the dependency chain.
+modules_unavailable=
+for modules_name in $modules_excluded; do
+  modules_unavailable="$modules_unavailable $modules_name:excluded"
+done
+test -z "$modules_unavailable" || plumed_skip_unavailable_modules
 plumed_resolve_modules
 { $as_echo "$as_me:${as_lineno-$LINENO}: Module overrides: PLUMED_MODULE_ENABLED=$PLUMED_MODULE_ENABLED PLUMED_MODULE_DISABLED=$PLUMED_MODULE_DISABLED" >&5
 $as_echo "$as_me: Module overrides: PLUMED_MODULE_ENABLED=$PLUMED_MODULE_ENABLED PLUMED_MODULE_DISABLED=$PLUMED_MODULE_DISABLED" >&6;}
@@ -3217,7 +3345,7 @@ if test "${enable_fftw+set}" = set; then :
              (*)   as_fn_error $? "wrong argument to --enable-fftw" "$LINENO" 5 ;;
   esac
 else
-  case "yes" in
+  case "no" in
              (yes) fftw=true ;;
              (no)  fftw=false ;;
   esac
@@ -3238,6 +3366,24 @@ else
   case "yes" in
              (yes) python=true ;;
              (no)  python=false ;;
+  esac
+
+fi
+
+
+
+python_wrapper=
+# Check whether --enable-python-wrapper was given.
+if test "${enable_python_wrapper+set}" = set; then :
+  enableval=$enable_python_wrapper; case "${enableval}" in
+             (yes) python_wrapper=true ;;
+             (no)  python_wrapper=false ;;
+             (*)   as_fn_error $? "wrong argument to --enable-python-wrapper" "$LINENO" 5 ;;
+  esac
+else
+  case "yes" in
+             (yes) python_wrapper=true ;;
+             (no)  python_wrapper=false ;;
   esac
 
 fi
@@ -8751,6 +8897,32 @@ $as_echo "$as_me: WARNING: cannot enable __PLUMED_HAS_ZLIB" >&2;}
 
 fi
 
+# Ask for library probes only when selected modules need them. Explicit feature
+# switches take precedence over the automatic probe request.
+modules_requirements=$(src/maketools/module-selection src --overrides "$PLUMED_MODULE_ENABLED" "$PLUMED_MODULE_DISABLED" requirements) ||
+  as_fn_error $? "cannot read module requirements" "$LINENO" 5
+module_needs_feature() {
+  printf '%s\n' "$modules_requirements" | awk -v capability="$1" '
+    { for (i=2; i<=NF; i++) if ($i == capability) found=1 }
+    END { exit !found }'
+}
+if test "${enable_fftw+set}" != set && module_needs_feature FFTW; then
+  fftw=true
+fi
+if test "${enable_boost_serialization+set}" != set && module_needs_feature BOOST_SERIALIZATION; then
+  boost_serialization=true
+fi
+if test "${enable_libtorch+set}" != set && module_needs_feature LIBTORCH; then
+  libtorch=true
+fi
+if test "${enable_libmetatomic+set}" != set && module_needs_feature LIBMETATOMIC; then
+  libmetatomic=true
+fi
+if test "${enable_libitensor+set}" != set && module_needs_feature LIBITENSOR; then
+  libitensor=true
+fi
+
+feature_saved_LIBS="$LIBS"
 if test $boost_serialization = true ; then
 
     found=ko
@@ -8879,6 +9051,12 @@ $as_echo "$as_me: WARNING: cannot enable __PLUMED_HAS_BOOST_SERIALIZATION" >&2;}
 # notice: macports install libraries with -mt suffix
 fi
 
+boost_added_LIBS=
+if test "$LIBS" != "$feature_saved_LIBS"; then
+  boost_added_LIBS=${LIBS%" $feature_saved_LIBS"}
+fi
+
+feature_saved_LIBS="$LIBS"
 if test $fftw = true ; then
 
     found=ko
@@ -9018,18 +9196,20 @@ $as_echo "$as_me: WARNING: cannot enable __PLUMED_HAS_FFTW" >&2;}
 
 fi
 
+fftw_added_LIBS=
+if test "$LIBS" != "$feature_saved_LIBS"; then
+  fftw_added_LIBS=${LIBS%" $feature_saved_LIBS"}
+fi
+
 # python executable: if PYTHON_BUILD_FOUND is on will store the python executable
 
 # set if PYTHON_BIN has build in its environment
 
 
-# the Python requested for the modules with toolchain python (it can be cleared below)
-python_embed_bin="$PYTHON_BIN"
-
 # if PYTHON_BIN is defined, it is expected to be the full path to python
-# Otherwise, search from a list of names (only when the python interface is
-# enabled, so that --disable-python does not look for python at all):
-if test "$python" = true && test -z "$PYTHON_BIN" ; then
+# A single interpreter can serve the Python interface and embedded Python.
+if test "$python" = true && test -z "$PYTHON_BIN" &&
+   { test "$python_wrapper" = true || module_needs_feature PYTHON_EMBED; }; then
     for ac_prog in python3
 do
   # Extract the first word of "$ac_prog", so it can be a program name with args.
@@ -9073,13 +9253,15 @@ fi
 done
 
 fi
-if test -n "$PYTHON_BIN" ; then
-    { $as_echo "$as_me:${as_lineno-$LINENO}: Python executable is $PYTHON_BIN" >&5
+# Save the interpreter before the wrapper's separate dependencies are checked.
+python_embed_bin="$PYTHON_BIN"
+PYTHON_BUILD_FOUND=
+if test "$python" = true && test "$python_wrapper" = true && test -n "$PYTHON_BIN" ; then
+  { $as_echo "$as_me:${as_lineno-$LINENO}: Python executable is $PYTHON_BIN" >&5
 $as_echo "$as_me: Python executable is $PYTHON_BIN" >&6;}
-  if test $python = true  ; then
-    { $as_echo "$as_me:${as_lineno-$LINENO}: checking python wrapper: support for required python modules (python3, setuptools, build)" >&5
+  { $as_echo "$as_me:${as_lineno-$LINENO}: checking python wrapper: support for required python modules (python3, setuptools, build)" >&5
 $as_echo_n "checking python wrapper: support for required python modules (python3, setuptools, build)... " >&6; }
-    testimport="
+  testimport="
 from setuptools import setup
 from setuptools import Extension
 import build
@@ -9087,21 +9269,17 @@ import sys
 if sys.version_info < (3,):
     raise ImportError('PLUMED>= 2.6 only supports Python 3')
 "
-    if echo "$testimport" | "$PYTHON_BIN" 1>/dev/null 2>/dev/null;  then
-       { $as_echo "$as_me:${as_lineno-$LINENO}: result: yes" >&5
+  if echo "$testimport" | "$PYTHON_BIN" 1>/dev/null 2>/dev/null;  then
+     { $as_echo "$as_me:${as_lineno-$LINENO}: result: yes" >&5
 $as_echo "yes" >&6; }
-       $as_echo "#define __PLUMED_HAS_PYTHON 1" >>confdefs.h
+     $as_echo "#define __PLUMED_HAS_PYTHON 1" >>confdefs.h
 
-       PYTHON_BUILD_FOUND=yes
-    else
-       { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
-$as_echo "no" >&6; }
-       { $as_echo "$as_me:${as_lineno-$LINENO}: WARNING: cannot enable python interface" >&5
-$as_echo "$as_me: WARNING: cannot enable python interface" >&2;}
-    fi
+     PYTHON_BUILD_FOUND=yes
   else
-    { $as_echo "$as_me:${as_lineno-$LINENO}: WARNING: cannot enable python interface" >&5
-$as_echo "$as_me: WARNING: cannot enable python interface" >&2;}
+     { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
+$as_echo "no" >&6; }
+     { $as_echo "$as_me:${as_lineno-$LINENO}: WARNING: cannot build the Python wrapper without setuptools and build" >&5
+$as_echo "$as_me: WARNING: cannot build the Python wrapper without setuptools and build" >&2;}
   fi
 fi
 
@@ -9125,15 +9303,8 @@ fi
 #   kenref_and_eigen3                     (self-contained; Eigen headers embedded)
 # ==============================================================================
 
-# ==============================================================================
-# KEnRef gating (Amr Alhossary) — CONVERGENCE.
-# --enable-kenref and --enable-modules=+kenref are two entry points to the SAME
-# pathway: passing EITHER one enables the whole KEnRef feature (the `kenref`
-# module is compiled AND the KEnRef core library is located & linked); passing
-# NEITHER disables it entirely (no dependency, module not built). Because the
-# module overrides are stored in Makefile.conf; both entry points converge to
-# the same configured module and library selection.
-# ==============================================================================
+# Automatic selection requires an installed library. Only --enable-kenref
+# permits fetching and building it.
 KENREF_MIN_VERSION=2.0.0          # floor that catches a stale/mismatched kenref_core (keep in lockstep
                                   # with KEnRef's CMake project(VERSION); v2.0.0 = model-abstraction restructure)
 
@@ -9151,16 +9322,7 @@ case " $(echo "$kenref_modules" | tr '\n' ' ') " in
   (*" kenref "*) kenref_module_on=yes ;;
 esac
 
-# Is the LIBRARY required, or merely welcome?
-#
-#   --enable-kenref              the user asked for KEnRef by name -> not finding it is an ERROR, and
-#                                configure may fetch and build it.
-#   --enable-modules=all (or +kenref) alone
-#                                the user asked to build every module they can. KEnRef is an external
-#                                dependency they never mentioned, so a missing library must NOT fail the
-#                                build and must NEVER trigger a download: skip the module and carry on.
-#                                This is what lets `--enable-modules=all` keep working on a machine that
-#                                has never heard of KEnRef -- which is exactly what PLUMED's own CI does.
+# Only this option permits fetching. Broad selection skips unavailable KEnRef.
 kenref_required=no
 test "$kenref" = true && kenref_required=yes
 
@@ -9184,8 +9346,10 @@ $as_echo "$as_me: KEnRef: --enable-kenref implies the 'kenref' module -> enablin
     { $as_echo "$as_me:${as_lineno-$LINENO}: KEnRef: found an installed kenref_core >= $KENREF_MIN_VERSION via pkg-config" >&5
 $as_echo "$as_me: KEnRef: found an installed kenref_core >= $KENREF_MIN_VERSION via pkg-config" >&6;}
   elif test "$kenref_required" = no ; then
-    # Enabled only by --enable-modules=all/+kenref, and no library present. Do not download anything and
-    # do not fail: switch the module back off and continue, as an unavailable optional dependency should.
+    case "$modules_requested" in
+      (*" kenref "*) as_fn_error $? "kenref was requested but kenref_core was not found; install it or use --enable-kenref to allow fetching" "$LINENO" 5 ;;
+    esac
+    # Broad selection uses only locally available dependencies.
     { $as_echo "$as_me:${as_lineno-$LINENO}: KEnRef: kenref_core not found and --enable-kenref was not given -> skipping the kenref module" >&5
 $as_echo "$as_me: KEnRef: kenref_core not found and --enable-kenref was not given -> skipping the kenref module" >&6;}
     plumed_module_disable kenref
@@ -9242,7 +9406,21 @@ fi
 # because it was only implied by --enable-modules and no library is present.
 if test "$kenref_skipped" != yes && ( test "$kenref" = true || test "$kenref_module_on" = yes ) ; then
 
-  # authoritative check (finds it whether pre-installed or just built) + CFLAGS/LIBS wiring:
+  # Broad selection also needs the exported interface before adding link flags.
+  if test "$kenref_required" = no && ! pkg-config --exists kenref_plumed 2>/dev/null &&
+     ! pkg-config --exists kenref_plumed_and_eigen3 2>/dev/null; then
+    case "$modules_requested" in
+      (*" kenref "*) as_fn_error $? "kenref was requested but its PLUMED interface was not found; check PKG_CONFIG_PATH" "$LINENO" 5 ;;
+    esac
+    { $as_echo "$as_me:${as_lineno-$LINENO}: KEnRef: PLUMED interface not found -> skipping the kenref module" >&5
+$as_echo "$as_me: KEnRef: PLUMED interface not found -> skipping the kenref module" >&6;}
+    plumed_module_disable kenref
+    kenref_skipped=yes
+  fi
+fi
+
+if test "$kenref_skipped" != yes && ( test "$kenref" = true || test "$kenref_module_on" = yes ) ; then
+  # The same link probe handles installed and explicitly fetched libraries.
 
   # PKG_CONFIG_ALLOW_SYSTEM_LIBS=1 on the --libs calls: pkg-config SUPPRESSES -L for any directory it
   # considers a system library path, and it treats the caller's LIBRARY_PATH entries as exactly that.
@@ -9256,57 +9434,74 @@ if test "$kenref_skipped" != yes && ( test "$kenref" = true || test "$kenref_mod
   KENREF_INCLUDE=""
   kenref_flavor=""
 
-  { $as_echo "$as_me:${as_lineno-$LINENO}: checking for kenref_core >= $KENREF_MIN_VERSION with external Eigen3" >&5
-$as_echo_n "checking for kenref_core >= $KENREF_MIN_VERSION with external Eigen3... " >&6; }
-  if pkg-config --exists "kenref_core >= $KENREF_MIN_VERSION" 2>/dev/null \
-     && pkg-config --exists eigen3 2>/dev/null ; then
-    # kenref_core.pc already `Requires: eigen3`, so --cflags carries the eigen3 -I exactly once.
-    # Do NOT append eigen3's own --cflags as well, or the include lands twice.
-    KENREF_INCLUDE=`pkg-config --cflags kenref_core`
-    KENREF_LIBS=`PKG_CONFIG_ALLOW_SYSTEM_LIBS=1 pkg-config --libs kenref_core`
-    have_kenref=yes
-    kenref_flavor="kenref_core + external eigen3"
-    { $as_echo "$as_me:${as_lineno-$LINENO}: result: yes" >&5
-$as_echo "yes" >&6; }
-  else
-    { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
-$as_echo "no" >&6; }
-    { $as_echo "$as_me:${as_lineno-$LINENO}: checking for self-contained kenref_and_eigen3 >= $KENREF_MIN_VERSION" >&5
-$as_echo_n "checking for self-contained kenref_and_eigen3 >= $KENREF_MIN_VERSION... " >&6; }
-    if pkg-config --exists "kenref_and_eigen3 >= $KENREF_MIN_VERSION" 2>/dev/null ; then
-      KENREF_INCLUDE=`pkg-config --cflags kenref_and_eigen3`
-      KENREF_LIBS=`PKG_CONFIG_ALLOW_SYSTEM_LIBS=1 pkg-config --libs kenref_and_eigen3`
-      have_kenref=yes
-      kenref_flavor="kenref_and_eigen3 (self-contained)"
-      { $as_echo "$as_me:${as_lineno-$LINENO}: result: yes" >&5
-$as_echo "yes" >&6; }
-    else
-      { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
-$as_echo "no" >&6; }
+  for kenref_pair in kenref_core:kenref_plumed kenref_and_eigen3:kenref_plumed_and_eigen3; do
+    kenref_core_pc=${kenref_pair%:*}
+    kenref_plumed_pc=${kenref_pair#*:}
+    if ! pkg-config --exists "$kenref_core_pc >= $KENREF_MIN_VERSION" "$kenref_plumed_pc" 2>/dev/null; then
+      continue
     fi
-  fi
+    KENREF_INCLUDE=$(pkg-config --cflags "$kenref_core_pc")
+    KENREF_PLUMED_INCLUDE=$(pkg-config --cflags "$kenref_plumed_pc")
+    KENREF_LIBS=$(PKG_CONFIG_ALLOW_SYSTEM_LIBS=1 pkg-config --libs "$kenref_core_pc")
+    kenref_save_CPPFLAGS="$CPPFLAGS"
+    kenref_save_LIBS="$LIBS"
+    CPPFLAGS="$CPPFLAGS -I$srcdir/src -DKENREF_DOUBLE $KENREF_PLUMED_INCLUDE $KENREF_INCLUDE"
+    LIBS="$KENREF_LIBS $LIBS"
+    { $as_echo "$as_me:${as_lineno-$LINENO}: checking whether $kenref_core_pc links with the exported PLUMED interface" >&5
+$as_echo_n "checking whether $kenref_core_pc links with the exported PLUMED interface... " >&6; }
+    # The exported interface includes PLUMED classes whose implementations
+    # are not linked until make. Check its headers separately from the core link.
+    cat confdefs.h - <<_ACEOF >conftest.$ac_ext
+/* end confdefs.h.  */
+
+#include "KEnRefBias.h"
+#if !__has_include("KEnRefBias_setup.cpp")
+#error missing KEnRef PLUMED interface source
+#endif
+
+_ACEOF
+if ac_fn_cxx_try_compile "$LINENO"; then :
+  kenref_interface=yes
+else
+  kenref_interface=no
+fi
+rm -f core conftest.err conftest.$ac_objext conftest.$ac_ext
+    have_kenref=no
+    if test "$kenref_interface" = yes; then
+      cat confdefs.h - <<_ACEOF >conftest.$ac_ext
+/* end confdefs.h.  */
+
+#include "core/ModelRegistry.h"
+int main() { ::kenref::bootstrapModels(); }
+
+_ACEOF
+if ac_fn_cxx_try_link "$LINENO"; then :
+  have_kenref=yes
+else
+  have_kenref=no
+fi
+rm -f core conftest.err conftest.$ac_objext \
+    conftest$ac_exeext conftest.$ac_ext
+    fi
+    { $as_echo "$as_me:${as_lineno-$LINENO}: result: $have_kenref" >&5
+$as_echo "$have_kenref" >&6; }
+    CPPFLAGS="$kenref_save_CPPFLAGS"
+    LIBS="$kenref_save_LIBS"
+    if test "$have_kenref" = yes; then
+      kenref_flavor="$kenref_core_pc + $kenref_plumed_pc"
+      break
+    fi
+    KENREF_INCLUDE=""
+    KENREF_PLUMED_INCLUDE=""
+    KENREF_LIBS=""
+  done
 
   if test "$have_kenref" = yes ; then
     { $as_echo "$as_me:${as_lineno-$LINENO}: KEnRef: using $kenref_flavor" >&5
 $as_echo "$as_me: KEnRef: using $kenref_flavor" >&6;}
     LIBS="$KENREF_LIBS $LIBS"
     HAVE_KENREF=yes
-    # The rpath that --enable-rpath records below is "$libdir:$LIBRARY_PATH", not the -L dirs of LIBS.
-    # A KEnRef that configure built in kenref-deps/, or one found only through PKG_CONFIG_PATH, has its
-    # libdir in LIBS but not on LIBRARY_PATH, so libplumedKernel.so got no RUNPATH to it and linking the
-    # plumed executable failed with "libkenref_core.so.2 ... not found". Add those dirs to LIBRARY_PATH.
-    for kn_flag in $KENREF_LIBS ; do
-      case "$kn_flag" in
-      (-L*)
-        kn_dir=`echo "$kn_flag" | sed 's/^-L//'`
-        case ":$LIBRARY_PATH:" in
-        (*":$kn_dir:"*) ;;
-        (*) LIBRARY_PATH="$kn_dir${LIBRARY_PATH:+:$LIBRARY_PATH}" ;;
-        esac
-      ;;
-      esac
-    done
-    export LIBRARY_PATH
+
   fi
 
 
@@ -9314,6 +9509,9 @@ $as_echo "$as_me: KEnRef: using $kenref_flavor" >&6;}
 
   if test "$HAVE_KENREF" != yes ; then
     if test "$kenref_required" = no ; then
+      case "$modules_requested" in
+        (*" kenref "*) as_fn_error $? "kenref was requested but the installed kenref_core is unusable; see config.log" "$LINENO" 5 ;;
+      esac
       { $as_echo "$as_me:${as_lineno-$LINENO}: KEnRef: kenref_core unusable and --enable-kenref was not given -> skipping the kenref module" >&5
 $as_echo "$as_me: KEnRef: kenref_core unusable and --enable-kenref was not given -> skipping the kenref module" >&6;}
       plumed_module_disable kenref
@@ -9332,41 +9530,8 @@ if test "$kenref_skipped" != yes && test "$HAVE_KENREF" = yes ; then
 $as_echo "#define __PLUMED_HAS_KENREF 1" >>confdefs.h
 
 
-  # Resolve the module's COMPILE includes ONCE, here, while PKG_CONFIG_PATH is set, and bake them into
-  # Makefile.conf (KENREF_PLUMED_INCLUDE -> src/kenref/Makefile's KENREF_PLUMED_CPPFLAGS). This mirrors how the
-  # LINK flags already flow (configure -> LIBS -> DYNAMIC_LIBS): the module never calls pkg-config at make
-  # time, so a later `sudo make install` (which re-parses src/kenref/Makefile as root with PKG_CONFIG_PATH
-  # stripped) still gets the flags configure captured. kenref_plumed.pc exposes -I core -I plumedinterface
-  # -I src (+ eigen3) -- the Option-A source paths kenref_core.pc lacks.
-  # Mirror the two library flavours: kenref_plumed `Requires: eigen3`, so when eigen3.pc is absent the
-  # LIBRARY check above can still succeed via kenref_and_eigen3 while this one fails. kenref_plumed_and_eigen3
-  # is the self-contained counterpart (embedded Eigen, no Requires:), so the two halves stay in step.
-  kenref_plumed_pc=""
-  if pkg-config --exists kenref_plumed 2>/dev/null ; then
-    kenref_plumed_pc=kenref_plumed
-  elif pkg-config --exists kenref_plumed_and_eigen3 2>/dev/null ; then
-    kenref_plumed_pc=kenref_plumed_and_eigen3
-  fi
-  if test -z "$kenref_plumed_pc" ; then
-    # Report what pkg-config itself says rather than guessing a cause. `--cflags` alone cannot tell the
-    # two apart: it returns empty both when the .pc is missing and when the .pc is present but one of its
-    # `Requires:` cannot be resolved -- and the old message blamed the export for both.
-    kenref_pc_err=`pkg-config --print-errors --exists kenref_plumed 2>&1`
-    as_fn_error $? "KEnRef: kenref_core was found, but the module's plumedinterface include paths are not
-  available -- neither kenref_plumed.pc nor its self-contained counterpart kenref_plumed_and_eigen3.pc
-  could be used. pkg-config reports:
-      $kenref_pc_err
-  Two things cause this. Either the KEnRef install was not built with -DKENREF_EXPORT_PLUMEDINTERFACE=ON
-  (so no such .pc exists -- rebuild it, and put its prefix on PKG_CONFIG_PATH), or the .pc is there but a
-  dependency of it is not: kenref_plumed.pc has \`Requires: eigen3\`, so a missing eigen3.pc fails it even
-  though the library check above may have succeeded through the self-contained kenref_and_eigen3 flavour.
-  In that case add eigen3.pc to PKG_CONFIG_PATH, or install a KEnRef that also ships
-  kenref_plumed_and_eigen3.pc (Eigen embedded, no Requires:)." "$LINENO" 5
-  fi
-  KENREF_PLUMED_INCLUDE=`pkg-config --cflags $kenref_plumed_pc`
-
-  { $as_echo "$as_me:${as_lineno-$LINENO}: KEnRef: module compile includes from $kenref_plumed_pc baked into Makefile.conf: $KENREF_PLUMED_INCLUDE" >&5
-$as_echo "$as_me: KEnRef: module compile includes from $kenref_plumed_pc baked into Makefile.conf: $KENREF_PLUMED_INCLUDE" >&6;}
+  { $as_echo "$as_me:${as_lineno-$LINENO}: KEnRef: module compile includes from $kenref_plumed_pc: $KENREF_PLUMED_INCLUDE" >&5
+$as_echo "$as_me: KEnRef: module compile includes from $kenref_plumed_pc: $KENREF_PLUMED_INCLUDE" >&6;}
 else
   # Either neither switch was given, or the module was implied by --enable-modules and the library turned
   # out to be absent. In both cases: no dependency, no module.
@@ -9374,8 +9539,8 @@ else
     { $as_echo "$as_me:${as_lineno-$LINENO}: KEnRef: module skipped (library not available and not explicitly requested)." >&5
 $as_echo "$as_me: KEnRef: module skipped (library not available and not explicitly requested)." >&6;}
   else
-    { $as_echo "$as_me:${as_lineno-$LINENO}: KEnRef: disabled (neither --enable-kenref nor --enable-modules=+kenref) -> module not built." >&5
-$as_echo "$as_me: KEnRef: disabled (neither --enable-kenref nor --enable-modules=+kenref) -> module not built." >&6;}
+    { $as_echo "$as_me:${as_lineno-$LINENO}: KEnRef: module excluded from this configuration." >&5
+$as_echo "$as_me: KEnRef: module excluded from this configuration." >&6;}
   fi
   HAVE_KENREF=no
 
@@ -9383,40 +9548,13 @@ $as_echo "$as_me: KEnRef: disabled (neither --enable-kenref nor --enable-modules
 fi
 
 # libmetatomic requires libtorch
-if test $libmetatomic = true ; then
+if test $libmetatomic = true && test "$enable_libtorch" != no ; then
   libtorch=true;
 fi
 
 #added by luigibonati
+feature_saved_LIBS="$LIBS"
 if test $libtorch = true ; then
-  # disable as-needed in linking libraries (both static and shared)
-
-  save_LDFLAGS="$LDFLAGS"
-  LDFLAGS="$LDFLAGS -Wl,--no-as-needed"
-  { $as_echo "$as_me:${as_lineno-$LINENO}: checking whether LDFLAGS can contain -Wl,--no-as-needed" >&5
-$as_echo_n "checking whether LDFLAGS can contain -Wl,--no-as-needed... " >&6; }
-  cat confdefs.h - <<_ACEOF >conftest.$ac_ext
-/* end confdefs.h.  */
-
-int
-main ()
-{
-
-  ;
-  return 0;
-}
-_ACEOF
-if ac_fn_cxx_try_link "$LINENO"; then :
-  { $as_echo "$as_me:${as_lineno-$LINENO}: result: yes" >&5
-$as_echo "yes" >&6; }
-else
-  { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
-$as_echo "no" >&6; }; LDFLAGS="$save_LDFLAGS"
-fi
-rm -f core conftest.err conftest.$ac_objext \
-    conftest$ac_exeext conftest.$ac_ext
-
-
   # CUDA and CPU libtorch libs have different libraries
   # first test CUDA program
 
@@ -9686,7 +9824,13 @@ $as_echo "$as_me: WARNING: cannot enable __PLUMED_HAS_LIBTORCH" >&2;}
   fi
 fi
 
-if test $libmetatomic = true ; then
+torch_added_LIBS=
+if test "$LIBS" != "$feature_saved_LIBS"; then
+  torch_added_LIBS=${LIBS%" $feature_saved_LIBS"}
+fi
+
+feature_saved_LIBS="$LIBS"
+if test $libmetatomic = true && test "$__PLUMED_HAS_LIBTORCH" = yes ; then
   # find metatomic & related libraries
 
     found=ko
@@ -9874,11 +10018,17 @@ $as_echo "$as_me: WARNING: cannot enable __PLUMED_HAS_LIBMETATOMIC" >&2;}
 
 fi
 
+metatomic_added_LIBS=
+if test "$LIBS" != "$feature_saved_LIBS"; then
+  metatomic_added_LIBS=${LIBS%" $feature_saved_LIBS"}
+fi
+
 # libitensor requires libhdf5
-if test $libitensor = true ; then
+if test $libitensor = true && test "$enable_libhdf5" != no ; then
   libhdf5=true;
 fi
 
+feature_saved_LIBS="$LIBS"
 if test $libhdf5 = true ; then
   # distributions may install hdf5.h in a subdirectory (e.g. Debian/Ubuntu: /usr/include/hdf5/serial):
   # if it is not found as it is, the flags given by pkg-config are used
@@ -10028,6 +10178,11 @@ $as_echo "$as_me: WARNING: cannot enable __PLUMED_HAS_LIBHDF5" >&2;}
     fi
 
 fi
+HDF5_LIBS=
+if test "$LIBS" != "$feature_saved_LIBS"; then
+  HDF5_LIBS=${LIBS%" $feature_saved_LIBS"}
+fi
+
 
 if test $libchemfiles = true ; then
 
@@ -10159,7 +10314,8 @@ $as_echo "$as_me: WARNING: cannot enable __PLUMED_HAS_LIBCHEMFILES" >&2;}
 
 fi
 
-if test $libitensor = true ; then
+feature_saved_LIBS="$LIBS"
+if test $libitensor = true && test "$__PLUMED_HAS_LIBHDF5" = yes ; then
   # NOTE: ITensor headers use C++20 'requires' expressions. -fconcepts enables them on
   # GCC without forcing -std=c++20 globally. When PLUMED upgrades to -std=c++20
   # everywhere, this PLUMED_CHECK_CXXFLAG call can be removed.
@@ -10292,55 +10448,13 @@ $as_echo "$as_me: WARNING: cannot enable __PLUMED_HAS_LIBITENSOR" >&2;}
     fi
 
   CXXFLAGS="$save_CXXFLAGS"
-  if test "$__PLUMED_HAS_LIBITENSOR" = yes ; then
-
-  save_CXXFLAGS="$CXXFLAGS"
-  CXXFLAGS="$CXXFLAGS -fconcepts"
-  { $as_echo "$as_me:${as_lineno-$LINENO}: checking whether $CXX accepts -fconcepts" >&5
-$as_echo_n "checking whether $CXX accepts -fconcepts... " >&6; }
-  cat confdefs.h - <<_ACEOF >conftest.$ac_ext
-/* end confdefs.h.  */
-
-int
-main ()
-{
-
-  ;
-  return 0;
-}
-_ACEOF
-if ac_fn_cxx_try_compile "$LINENO"; then :
-
-      cat confdefs.h - <<_ACEOF >conftest.$ac_ext
-/* end confdefs.h.  */
-
-int
-main ()
-{
-
-  ;
-  return 0;
-}
-_ACEOF
-if ac_fn_cxx_try_link "$LINENO"; then :
-  { $as_echo "$as_me:${as_lineno-$LINENO}: result: yes" >&5
-$as_echo "yes" >&6; }
-else
-  { $as_echo "$as_me:${as_lineno-$LINENO}: result: not linking" >&5
-$as_echo "not linking" >&6; }; CXXFLAGS="$save_CXXFLAGS"
 fi
-rm -f core conftest.err conftest.$ac_objext \
-    conftest$ac_exeext conftest.$ac_ext
 
-else
-  { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
-$as_echo "no" >&6; }; CXXFLAGS="$save_CXXFLAGS"
-
+ITENSOR_LIBS=
+if test "$LIBS" != "$feature_saved_LIBS"; then
+  ITENSOR_LIBS=${LIBS%" $feature_saved_LIBS"}
 fi
-rm -f core conftest.err conftest.$ac_objext conftest.$ac_ext
 
-  fi
-fi
 
 # in non-debug mode, add -DNDEBUG
 if test "$debug" = false ; then
@@ -10367,6 +10481,82 @@ fi
 $as_echo "#define _REENTRANT 1" >>confdefs.h
 
 
+# Apply embedding flags only after the selected interpreter passes the link probe.
+plumed_check_python_embed() {
+  if test -z "$python_embed_bin" || ! command -v "$python_embed_bin" >/dev/null 2>&1; then
+    python_embed_reason="Python interpreter not found (set PYTHON_BIN)"
+    return 1
+  fi
+  case "$(uname)" in
+  (Darwin) python_embed_soext=dylib ;;
+  (*) python_embed_soext=so ;;
+  esac
+  if ! python_embed_settings=$("$python_embed_bin" "$srcdir/extensions/python_embed.py" "$python_embed_bin" "$python_embed_soext" 2>conftest_python.err) ; then
+    python_embed_reason=$(cat conftest_python.err)
+    rm -f conftest_python.err
+    return 1
+  fi
+  rm -f conftest_python.err
+  python_embed_version=$(echo "$python_embed_settings" | sed -n 1p)
+  python_embed_cppflags=$(echo "$python_embed_settings" | sed -n 2p)
+  python_embed_libs=$(echo "$python_embed_settings" | sed -n 3p)
+  cat > conftest_python.cpp <<_PLUMED_PYTHON_EOF
+#include <pybind11/embed.h>
+int main() {
+  pybind11::scoped_interpreter interpreter;
+  return 0;
+}
+_PLUMED_PYTHON_EOF
+  python_embed_ok=no
+  if eval "$CXX $CXXFLAGS $CPPFLAGS $python_embed_cppflags conftest_python.cpp -o conftest_python$EXEEXT $LDFLAGS $python_embed_libs $LIBS" >conftest_python.log 2>&1 ; then
+    python_embed_ok=yes
+  fi
+  if test "$python_embed_ok" = no ; then
+    cat conftest_python.log >&5
+    rm -f conftest_python*
+    python_embed_reason="cannot compile and link a program embedding Python $python_embed_version (see config.log)"
+    return 1
+  fi
+  rm -f conftest_python*
+  return 0
+}
+
+PYTHON_EMBED_CPPFLAGS=
+if module_needs_feature PYTHON_EMBED; then
+  { $as_echo "$as_me:${as_lineno-$LINENO}: checking for a usable Python embedding toolchain" >&5
+$as_echo_n "checking for a usable Python embedding toolchain... " >&6; }
+  python_embed_reason="Python support is disabled"
+  if test "$python" = true && plumed_check_python_embed; then
+    { $as_echo "$as_me:${as_lineno-$LINENO}: result: Python $python_embed_version ($python_embed_bin)" >&5
+$as_echo "Python $python_embed_version ($python_embed_bin)" >&6; }
+    PYTHON_EMBED_CPPFLAGS=$python_embed_cppflags
+
+$as_echo "#define __PLUMED_HAS_PYTHON_EMBED 1" >>confdefs.h
+
+  else
+    { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
+$as_echo "no" >&6; }
+    { $as_echo "$as_me:${as_lineno-$LINENO}: Python embedding unavailable: $python_embed_reason" >&5
+$as_echo "$as_me: Python embedding unavailable: $python_embed_reason" >&6;}
+  fi
+fi
+
+
+# Remove unavailable candidates before routing modules to build targets. Walk the
+# hard dependencies for each root so missing capabilities propagate through USE.
+modules_unavailable=$(
+  printf '%s\n' "$modules_requirements" | while read -r modules_name modules_features; do
+    for modules_feature in $modules_features; do
+      if ! grep "^#define __PLUMED_HAS_${modules_feature} 1$" confdefs.h >/dev/null; then
+        printf '%s:%s ' "$modules_name" "$modules_feature"
+        break
+      fi
+    done
+  done
+)
+plumed_skip_unavailable_modules
+modules_unavailable=
+
 #### Modules with "toolchain: cuda" in module.yml ####
 # Only when such a module is enabled: their .cu files are compiled by nvcc (or hipcc with
 # --enable-hip); the kernel is still linked by the C++ compiler (LDSHARED), with the GPU runtime
@@ -10375,23 +10565,83 @@ CUDA_COMPILER=
 CUDA_FLAGS=
 KERNEL_LDFLAGS=
 cuda_modules=
-python_modules=
+PLUMED_NATIVE_EXTENSIONS=
+
+
+
+
 toolchain_modules=$(src/maketools/module-selection src --overrides "$PLUMED_MODULE_ENABLED" "$PLUMED_MODULE_DISABLED") ||
   as_fn_error $? "invalid module selection for compiler checks" "$LINENO" 5
+# Follow hard dependencies so a kernel module never has to link a separate
+# extension. Header-only dependencies do not affect placement.
+separate_placements=
+for modules_name in $toolchain_modules; do
+  if test "$(plumed_module_placement "$modules_name")" = extension; then
+    separate_placements="$separate_placements $modules_name:separate-placement"
+  fi
+done
+kernel_placements=
+for placement_entry in $module_placements; do
+  case "$placement_entry" in
+    (*=kernel) kernel_placements="$kernel_placements ${placement_entry%=kernel}" ;;
+  esac
+done
+if test -n "$separate_placements"; then
+  separate_modules=$(src/maketools/resolve-modules src "$PLUMED_MODULE_ENABLED" "$PLUMED_MODULE_DISABLED" "$kernel_placements" filter "$separate_placements") ||
+    as_fn_error $? "cannot place a module in the kernel when it requires a separate extension" "$LINENO" 5
+else
+  separate_modules=
+fi
+separate_modules=$(printf '%s\n' "$separate_modules" | awk 'NF { printf " %s", $1 }')
 for modules_name in $toolchain_modules; do
   modules_file=src/$modules_name/module.yml
-  if test "$(src/maketools/module-header placement "$modules_file")" = extension ; then
-    as_fn_error $? "module $modules_name can only be built as an extension, against an installed base (--with-extension-base, see extensions/README.md)" "$LINENO" 5
-  fi
+  case " $separate_modules " in
+    (*" $modules_name "*)
+    if test "$shared" != true || test "$__PLUMED_HAS_DLOPEN" != yes; then
+      case " $modules_requested " in
+        (*" $modules_name "*)
+          if test "$(src/maketools/module-header toolchain "$modules_file")" != openacc; then
+            { $as_echo "$as_me:${as_lineno-$LINENO}: use --with-module-placement=$modules_name=kernel to build $modules_name without shared extension support" >&5
+$as_echo "$as_me: use --with-module-placement=$modules_name=kernel to build $modules_name without shared extension support" >&6;}
+          fi
+          ;;
+      esac
+      modules_unavailable="$modules_unavailable $modules_name:shared-library-support"
+      continue
+    fi
+    case "$(src/maketools/module-header toolchain "$modules_file")" in
+      cxx|cuda|python) ;;
+      openacc)
+        test -n "$NVCXX" || NVCXX=nvc++
+        test -n "$ACCTARGET" || ACCTARGET=gpu
+        { $as_echo "$as_me:${as_lineno-$LINENO}: checking whether $NVCXX can compile and link an OpenACC program" >&5
+$as_echo_n "checking whether $NVCXX can compile and link an OpenACC program... " >&6; }
+        cat > conftest_openacc.cpp <<_PLUMED_OPENACC_EOF
+#include <openacc.h>
+int main() { return acc_get_num_devices(acc_device_default); }
+_PLUMED_OPENACC_EOF
+        if $NVCXX $NVCXXFLAGS -acc="$ACCTARGET" conftest_openacc.cpp -o conftest_openacc$EXEEXT >&5 2>&1 ; then
+          { $as_echo "$as_me:${as_lineno-$LINENO}: result: yes" >&5
+$as_echo "yes" >&6; }
+        else
+          { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
+$as_echo "no" >&6; }
+          rm -f conftest_openacc.cpp conftest_openacc$EXEEXT
+          modules_unavailable="$modules_unavailable $modules_name:OpenACC-compiler-and-runtime"
+          continue
+        fi
+        rm -f conftest_openacc.cpp conftest_openacc$EXEEXT
+        ;;
+    esac
+    PLUMED_NATIVE_EXTENSIONS="$PLUMED_NATIVE_EXTENSIONS $modules_name" ;;
+  esac
   if test "$(src/maketools/module-header toolchain "$modules_file")" = cuda ; then
     cuda_modules="$cuda_modules $modules_name"
   fi
-  if test "$(src/maketools/module-header toolchain "$modules_file")" = python ; then
-    python_modules="$python_modules $modules_name"
-  fi
 done
 
-if test -n "$cuda_modules" ; then
+
+plumed_probe_cuda() {
   { $as_echo "$as_me:${as_lineno-$LINENO}: Modules compiled with the cuda toolchain:$cuda_modules" >&5
 $as_echo "$as_me: Modules compiled with the cuda toolchain:$cuda_modules" >&6;}
   cuda_cxxflags=
@@ -10406,12 +10656,11 @@ $as_echo_n "checking for the HIP compiler... " >&6; }
     if test -z "$cuda_path" ; then
       { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
 $as_echo "no" >&6; }
-      as_fn_error $? "HIPCC=$HIPCC not found: it is needed by the modules$cuda_modules (set HIPCC, or disable them)" "$LINENO" 5
+      return 1
     fi
     { $as_echo "$as_me:${as_lineno-$LINENO}: result: $cuda_path" >&5
 $as_echo "$cuda_path" >&6; }
     CUDA_COMPILER="$HIPCC"
-    test -n "$HIP_ARCHITECTURES" || HIP_ARCHITECTURES=native
     CUDA_FLAGS="-x hip"
     for cuda_flag in $HIP_ARCHITECTURES ; do
       CUDA_FLAGS="$CUDA_FLAGS --offload-arch=$cuda_flag"
@@ -10420,7 +10669,7 @@ $as_echo "$cuda_path" >&6; }
     # hipcc does not use the C++ compiler, that may be an MPI wrapper
     if grep -q __PLUMED_HAS_MPI confdefs.h ; then
       cuda_mpi=`src/maketools/cuda-flags mpi-include $CXX` ||
-        as_fn_error $? "cannot find the directory of mpi.h for hipcc" "$LINENO" 5
+        return 1
       CUDA_FLAGS="$CUDA_FLAGS $cuda_mpi"
     fi
     if test -z "$CUDA_LIBDIR" ; then
@@ -10438,7 +10687,7 @@ $as_echo_n "checking for the CUDA compiler... " >&6; }
     if test -z "$cuda_path" ; then
       { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
 $as_echo "no" >&6; }
-      as_fn_error $? "NVCC=$NVCC not found: it is needed by the modules$cuda_modules (set NVCC, use --enable-hip for AMD GPUs, or disable them)" "$LINENO" 5
+      return 1
     fi
     { $as_echo "$as_me:${as_lineno-$LINENO}: result: $cuda_path" >&5
 $as_echo "$cuda_path" >&6; }
@@ -10453,7 +10702,7 @@ $as_echo "$cuda_path" >&6; }
         fi
       done
     fi
-    test -n "$CUDA_LIBDIR" || as_fn_error $? "cannot find the CUDA runtime library: set CUDA_LIBDIR" "$LINENO" 5
+    test -n "$CUDA_LIBDIR" || return 1
     # The static runtime (the default, as nvcc does) lets the kernel load also on machines
     # without the CUDA toolkit or a GPU: the driver is opened at the first use.
     if test "$with_cudart" = static ; then
@@ -10505,83 +10754,169 @@ _PLUMED_CUDA_EOF
 $as_echo "$cuda_ok" >&6; }
   if test "$cuda_ok" = no ; then
     cat conftest_cuda.log >&5
-    cat conftest_cuda.log
     rm -f conftest*
-    as_fn_error $? "cannot compile or link a CUDA file with $CUDA_COMPILER (see above), needed by the modules$cuda_modules" "$LINENO" 5
+    return 1
   fi
   rm -f conftest*
+
+}
+if test -n "$cuda_modules"; then
+  cuda_saved_libdir=$CUDA_LIBDIR
+  if plumed_probe_cuda; then
+    :
+  elif test "${enable_hip+set}" != set && test -z "$ac_env_NVCC_value" &&
+       test -z "$cuda_saved_libdir" && command -v "${HIPCC:-hipcc}" >/dev/null 2>&1; then
+    hip=true
+    CUDA_LIBDIR=
+    plumed_probe_cuda || CUDA_COMPILER=
+  else
+    CUDA_COMPILER=
+  fi
+  if test -z "$CUDA_COMPILER"; then
+    CUDA_FLAGS=
+    for modules_name in $cuda_modules; do
+      modules_unavailable="$modules_unavailable $modules_name:CUDA-or-HIP-compiler-and-runtime"
+    done
+  fi
+fi
+if test -n "$PLUMED_NATIVE_EXTENSIONS"; then
+  test -n "$EXTENSION_PYTHON" || EXTENSION_PYTHON=python3
+  if ! plumed_usable_extension_python "$EXTENSION_PYTHON" >&5 2>&1; then
+    for modules_name in $PLUMED_NATIVE_EXTENSIONS; do
+      case " $modules_unavailable " in
+        (*" $modules_name:"*) continue ;;
+      esac
+      modules_unavailable="$modules_unavailable $modules_name:Python-3.8-or-newer"
+    done
+  fi
+fi
+plumed_skip_unavailable_modules
+for modules_name in $PLUMED_NATIVE_EXTENSIONS; do
+  case " $PLUMED_MODULE_DISABLED " in
+    (*" $modules_name "*)
+      PLUMED_NATIVE_EXTENSIONS=$(echo "$PLUMED_NATIVE_EXTENSIONS" | sed "s/ $modules_name / /g; s/ $modules_name$//")
+      ;;
+  esac
+done
+EXTENSION_CUDA_BACKEND=nvcc
+test "$hip" != true || EXTENSION_CUDA_BACKEND=hipcc
+
+
+
+
+
+
+# Only modules remaining in the kernel contribute their CUDA runtime to it.
+for modules_name in $cuda_modules; do
+  case " $PLUMED_NATIVE_EXTENSIONS $PLUMED_MODULE_DISABLED " in
+    (*" $modules_name "*) continue ;;
+  esac
   LIBS="$LIBS $cuda_libs"
-  # When the kernel is loaded at runtime, the wrapper unloads it with dlclose when PLUMED is
-  # destroyed (PLUMED_LOAD_DLCLOSE). MD codes destroy PLUMED before freeing their own GPU memory,
-  # and unloading the kernel would finalize the GPU runtime it contains. With nodelete
-  # the kernel is never unloaded: the runtime is finalized at process exit.
-  if test "$(uname)" = Linux ; then
+  # The host may hold GPU memory after the PLUMED wrapper closes the kernel.
+  if test "$(uname)" = Linux; then
     KERNEL_LDFLAGS="-Wl,-z,nodelete"
   fi
-fi
+  break
+done
 
 
 
 
-#### Modules with "toolchain: python" in module.yml ####
-# Only when such a module is requested by name (e.g. --enable-modules=+pycv): they are
-# compiled with the headers of the Python given by PYTHON_BIN (default: python3) and of
-# its pybind11 (>=3.0), and the kernel links its shared libpython: the kernel then
-# works with that Python version only (as an extension, one build per Python version).
-PYTHON_EMBED_CPPFLAGS=
-if test -n "$python_modules" ; then
-  test -n "$python_embed_bin" || python_embed_bin=python3
-  case "$(uname)" in
-  (Darwin) python_embed_soext=dylib ;;
-  (*) python_embed_soext=so ;;
+# Optional probes prepend their library flags. Drop those contributions when
+# their consumers live entirely in separate extensions or were skipped.
+# Preserve an explicit feature switch when no module consumes the feature.
+kernel_requirements=$(src/maketools/module-selection src --overrides "$PLUMED_MODULE_ENABLED" "$PLUMED_MODULE_DISABLED" requirements) ||
+  as_fn_error $? "cannot read final module requirements" "$LINENO" 5
+module_feature_location() {
+  printf '%s\n' "$kernel_requirements" | while read -r requirement_module requirement_features; do
+    case " $requirement_features " in
+      (*" $1 "*)
+        case " $PLUMED_NATIVE_EXTENSIONS " in
+          (*" $requirement_module "*) echo extension ;;
+          (*) echo kernel ;;
+        esac ;;
+    esac
+  done
+}
+remove_non_kernel_feature() {
+  feature_name=$1
+  feature_libs=$2
+  feature_locations=$(module_feature_location "$feature_name")
+  case "$feature_locations" in
+    (*kernel*) return ;;
+    ("") test "${3-no}" != yes || return ;;
   esac
-  { $as_echo "$as_me:${as_lineno-$LINENO}: checking the Python embedded by the modules$python_modules" >&5
-$as_echo_n "checking the Python embedded by the modules$python_modules... " >&6; }
-  if ! command -v "$python_embed_bin" >/dev/null 2>&1 ; then
-    { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
-$as_echo "no" >&6; }
-    as_fn_error $? "PYTHON_BIN=$python_embed_bin not found: it is needed by the modules$python_modules (set PYTHON_BIN, or disable them)" "$LINENO" 5
+  # The compiler/linker for the extension probes this feature separately.
+  feature_define="__PLUMED_HAS_${feature_name}"
+  sed "/^#define $feature_define /d" confdefs.h > confdefs.tmp &&
+    mv confdefs.tmp confdefs.h
+  if test -n "$feature_libs"; then
+    case "$LIBS" in
+      (*"$feature_libs "*) LIBS=${LIBS%%"$feature_libs "*}${LIBS#*"$feature_libs "} ;;
+    esac
   fi
-  if ! python_embed_settings=$("$python_embed_bin" "$srcdir/extensions/python_embed.py" "$python_embed_bin" "$python_embed_soext" 2>conftest_python.err) ; then
-    { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
-$as_echo "no" >&6; }
-    as_fn_error $? "$(cat conftest_python.err): it is needed by the modules$python_modules (set PYTHON_BIN, or disable them)" "$LINENO" 5
-  fi
-  rm -f conftest_python.err
-  python_embed_version=$(echo "$python_embed_settings" | sed -n 1p)
-  PYTHON_EMBED_CPPFLAGS=$(echo "$python_embed_settings" | sed -n 2p)
-  python_embed_libs=$(echo "$python_embed_settings" | sed -n 3p)
-  { $as_echo "$as_me:${as_lineno-$LINENO}: result: Python $python_embed_version ($python_embed_bin)" >&5
-$as_echo "Python $python_embed_version ($python_embed_bin)" >&6; }
-  { $as_echo "$as_me:${as_lineno-$LINENO}: checking whether a program embedding Python $python_embed_version compiles and links" >&5
-$as_echo_n "checking whether a program embedding Python $python_embed_version compiles and links... " >&6; }
-  cat > conftest_python.cpp <<_PLUMED_PYTHON_EOF
-#include <pybind11/embed.h>
-int main() {
-  pybind11::scoped_interpreter interpreter;
+}
+remove_non_kernel_feature BOOST_SERIALIZATION "$boost_added_LIBS" "${enable_boost_serialization-no}"
+remove_non_kernel_feature FFTW "$fftw_added_LIBS" "${enable_fftw-no}"
+remove_non_kernel_feature LIBMETATOMIC "$metatomic_added_LIBS" "${enable_libmetatomic-no}"
+# A kernel build of metatomic uses the Torch libraries even if other Torch
+# modules are routed separately.
+case "$(module_feature_location LIBMETATOMIC)" in
+  (*kernel*) ;;
+  (*) remove_non_kernel_feature LIBTORCH "$torch_added_LIBS" "${enable_libtorch-no}" ;;
+esac
+# Retain Torch registration libraries when their modules are in the kernel.
+case "$(module_feature_location LIBTORCH) $(module_feature_location LIBMETATOMIC)" in
+  (*kernel*)
+  save_LDFLAGS="$LDFLAGS"
+  LDFLAGS="$LDFLAGS -Wl,--no-as-needed"
+  { $as_echo "$as_me:${as_lineno-$LINENO}: checking whether LDFLAGS can contain -Wl,--no-as-needed" >&5
+$as_echo_n "checking whether LDFLAGS can contain -Wl,--no-as-needed... " >&6; }
+  cat confdefs.h - <<_ACEOF >conftest.$ac_ext
+/* end confdefs.h.  */
+
+int
+main ()
+{
+
+  ;
   return 0;
 }
-_PLUMED_PYTHON_EOF
-  python_embed_ok=no
-  if eval "$CXX $CXXFLAGS $CPPFLAGS $PYTHON_EMBED_CPPFLAGS conftest_python.cpp -o conftest_python$EXEEXT $LDFLAGS $python_embed_libs $LIBS" >conftest_python.log 2>&1 ; then
-    python_embed_ok=yes
-  fi
-  { $as_echo "$as_me:${as_lineno-$LINENO}: result: $python_embed_ok" >&5
-$as_echo "$python_embed_ok" >&6; }
-  if test "$python_embed_ok" = no ; then
-    cat conftest_python.log >&5
-    cat conftest_python.log
-    rm -f conftest_python*
-    as_fn_error $? "cannot compile or link a program embedding Python $python_embed_version (see above), needed by the modules$python_modules" "$LINENO" 5
-  fi
-  rm -f conftest_python*
-  LIBS="$LIBS $python_embed_libs"
-  # the feature python_embed of the kernel (plumed modules --has-feature python_embed)
-  $as_echo "#define __PLUMED_HAS_PYTHON_EMBED 1" >>confdefs.h
-
-  { $as_echo "$as_me:${as_lineno-$LINENO}: The modules$python_modules embed Python $python_embed_version: the kernel works only with this Python version" >&5
-$as_echo "$as_me: The modules$python_modules embed Python $python_embed_version: the kernel works only with this Python version" >&6;}
+_ACEOF
+if ac_fn_cxx_try_link "$LINENO"; then :
+  { $as_echo "$as_me:${as_lineno-$LINENO}: result: yes" >&5
+$as_echo "yes" >&6; }
+else
+  { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
+$as_echo "no" >&6; }; LDFLAGS="$save_LDFLAGS"
 fi
+rm -f core conftest.err conftest.$ac_objext \
+    conftest$ac_exeext conftest.$ac_ext
+ ;;
+esac
+remove_non_kernel_feature LIBITENSOR "$ITENSOR_LIBS" "${enable_libitensor-no}"
+remove_non_kernel_feature KENREF "$KENREF_LIBS"
+case "$(module_feature_location KENREF)" in
+  (*kernel*)
+    # With --enable-rpath, include the directories configured by pkg-config.
+    for kenref_flag in $KENREF_LIBS; do
+      case "$kenref_flag" in
+        (-L*)
+          kenref_libdir=${kenref_flag#-L}
+          case ":$LIBRARY_PATH:" in
+            (*":$kenref_libdir:"*) ;;
+            (*) LIBRARY_PATH="$kenref_libdir${LIBRARY_PATH:+:$LIBRARY_PATH}" ;;
+          esac ;;
+      esac
+    done
+    export LIBRARY_PATH ;;
+esac
+
+case "$(module_feature_location PYTHON_EMBED)" in
+  (*kernel*) LIBS="$LIBS $python_embed_libs" ;;
+  (*) remove_non_kernel_feature PYTHON_EMBED ""
+      PYTHON_EMBED_CPPFLAGS= ;;
+esac
 
 
 #### Options for dynamic library to work properly ####
@@ -10591,6 +10926,8 @@ fi
 # these are libraries that should be linked also to MD engines
 
 
+
+EXTENSION_RPATH="$rpath"
 
 
 if test "$shared" = true ; then
@@ -11478,6 +11815,19 @@ modules_final=$(src/maketools/module-selection src --overrides "$PLUMED_MODULE_E
 modules_final=$(echo "$modules_final" | tr '\n' ' ')
 { $as_echo "$as_me:${as_lineno-$LINENO}: Enabled modules: $modules_final" >&5
 $as_echo "$as_me: Enabled modules: $modules_final" >&6;}
+
+if test -n "$PLUMED_NATIVE_EXTENSIONS"; then
+  if test -z "$SOEXT" || test "$__PLUMED_HAS_DLOPEN" != yes; then
+    as_fn_error $? "separate modules require shared libraries and dynamic loading:$PLUMED_NATIVE_EXTENSIONS" "$LINENO" 5
+  fi
+  for modules_name in $PLUMED_NATIVE_EXTENSIONS; do
+    plumed_module_disable "$modules_name"
+  done
+  src/maketools/resolve-modules src "$PLUMED_MODULE_ENABLED" "$PLUMED_MODULE_DISABLED" "$PLUMED_NATIVE_EXTENSIONS" check ||
+    as_fn_error $? "a kernel module depends on a separate extension" "$LINENO" 5
+  { $as_echo "$as_me:${as_lineno-$LINENO}: Separate modules:$PLUMED_NATIVE_EXTENSIONS" >&5
+$as_echo "$as_me: Separate modules:$PLUMED_NATIVE_EXTENSIONS" >&6;}
+fi
 
 # Normalize the two persistent override lists; no module state files are written.
 PLUMED_MODULE_ENABLED=$(echo "$PLUMED_MODULE_ENABLED" | xargs)

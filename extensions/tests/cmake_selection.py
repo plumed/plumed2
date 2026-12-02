@@ -12,9 +12,16 @@ from module_selection_utils import default_selection, module_headers
 
 source = Path(__file__).resolve().parents[2]
 headers = module_headers(source)
-_, default_modules = default_selection(headers)
-# This backend deliberately omits KEnRef when its external library is unsupported.
-default_modules -= {"kenref"}
+_, default_modules = default_selection(
+    headers,
+    {
+        name
+        for name, header in headers.items()
+        if header.get("toolchain", "cxx") == "cxx"
+        and header.get("placement", "any") == "any"
+        and not header.get("requires")
+    },
+)
 nondefault_modules = set(headers) - default_modules
 # CMake configures the runtime config.txt in the source tree. Preserve an
 # existing Autotools snapshot when testing module selection in a shared checkout.
@@ -23,16 +30,17 @@ original_config = config_snapshot.read_bytes() if config_snapshot.exists() else 
 try:
     with tempfile.TemporaryDirectory(prefix="plumed-cmake-modules-") as directory:
         for expression, present, absent in (
-            (
-                "reset:+isdb-pytorch",
-                default_modules | {"isdb-pytorch", "colvar"},
-                set(),
-            ),
-            # modules compiled by another toolchain are never selected by all
+            # Unsupported toolchains and required features are excluded by all.
             (
                 "all:-isdb-pytorch",
                 {"isdb", "ves"},
-                {"isdb-pytorch", "gpu_cuda_hip", "gpu_voronoi", "gpu_openacc"},
+                {
+                    "isdb-pytorch",
+                    "gpu_cuda_hip",
+                    "gpu_voronoi",
+                    "gpu_openacc",
+                    "fourier",
+                },
             ),
             ("none+ves-isdb", {"ves"}, {"isdb", "isdb-pytorch"}),
             ("none:ves", {"ves", "bias", "cltools"}, {"colvar"}),
@@ -42,12 +50,14 @@ try:
                 {"bias"},
             ),
             ("none:colvar", {"colvar"}, {"bias"}),
-            ("none:isdb-pytorch", {"isdb-pytorch", "colvar"}, {"isdb"}),
             ("none:-bias:ves:+bias", {"ves", "bias", "cltools"}, set()),
             ("none:-bias:reset", default_modules, nondefault_modules),
             ("-bias:none:ves", {"ves", "bias", "cltools"}, set()),
             ("none:ves:-ves:-bias", set(), {"ves", "bias", "cltools"}),
             ("none:ves:none", set(), {"ves", "bias", "cltools"}),
+            ("+fourier:reset", default_modules, nondefault_modules),
+            ("none:+fourier:-fourier", set(), {"fourier"}),
+            ("-bias", {"colvar"}, {"bias", "ves"}),
         ):
             result = subprocess.run(
                 [
@@ -97,8 +107,14 @@ try:
                 result.stderr
             )
             assert "enabling module" not in result.stderr
-        # nor can they be named (another toolchain, or extension only)
-        for module in ("gpu_cuda_hip", "gpu_voronoi", "gpu_openacc"):
+        # Named requests diagnose the missing build support.
+        for module in (
+            "gpu_cuda_hip",
+            "gpu_voronoi",
+            "gpu_openacc",
+            "isdb-pytorch",
+            "fourier",
+        ):
             result = subprocess.run(
                 [
                     os.environ.get("CMAKE", "cmake"),
@@ -243,6 +259,23 @@ try:
             set(settings["PLUMED_MODULE_DISABLED"].split())
             == set(headers) - default_modules
         )
+        fallback = Path(directory) / "generated-defaults"
+        subprocess.run(
+            [
+                os.environ.get("CMAKE", "cmake"),
+                "-DSRC=" + str(source),
+                "-DOUT=" + str(fallback),
+                "-P",
+                str(source / "cmake-msvc/generate.cmake"),
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        assert (fallback / "Makefile.conf").read_text() == (
+            generated / "Makefile.conf"
+        ).read_text()
 
         catalogue = Path(directory) / "ModuleMap.inc"
         script = Path(directory) / "catalogue.cmake"
@@ -265,6 +298,7 @@ try:
             ("DISTANCE_VECTORACC", "gpu_openacc"),
         ):
             assert '"' + action + '", "' + module + '"' in text, (action, module)
+        assert 'MODULE_COMMAND("drr_tool", "drr")' in text
 finally:
     if original_config is None:
         config_snapshot.unlink(missing_ok=True)

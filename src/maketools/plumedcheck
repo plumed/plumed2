@@ -590,7 +590,7 @@ BEGINFILE{
 # DOC: such as `std::string` in header files.
     if(filetype=="header" && match($0,"using *namespace") && !in_plumed_doc && !in_doxygen) error("using_namespace_in_header","using namespace statement in header file")
 
-    if(module_type[module]=="default-off") {
+    if(module_type[module]!="always") {
 # check that "using namespace" statements are not used in source files
 # DOC: :using_namespace_std_in_source:
 # DOC: `using namespace std` in source file.
@@ -610,7 +610,7 @@ BEGINFILE{
   }
 
 # analyze HAS macros (bouth source and autoconf)
-  if(match($0,"__PLUMED_HAS_[A-Z_]*")){
+  if(match($0,"__PLUMED_HAS_[A-Z][A-Z0-9_]*")){
     string=substr( $0, RSTART, RLENGTH )
     sub("__PLUMED_HAS_","",string);
     if(filetype=="autoconf"){

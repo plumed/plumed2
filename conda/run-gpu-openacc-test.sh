@@ -12,7 +12,7 @@ cp "$prefix/lib/libplumedKernel.so" "$task/kernel-before"
 conda install -y -p "$prefix" --override-channels -c local -c conda-forge "plumed-ext-gpu-openacc=$VERSION"
 cmp "$prefix/lib/libplumedKernel.so" "$task/kernel-before"
 python extensions/tests/abi.py --prefix "$prefix"
-NVCOMPILER_ACC_DEVICE_TYPE=HOST "$prefix/bin/plumed" modules -q --has gpu_openacc
+if "$prefix/bin/plumed" modules -q --has gpu_openacc; then exit 1; fi
 PLUMED_AUTOLOAD=0 NVCOMPILER_ACC_DEVICE_TYPE=HOST \
   "$prefix/bin/plumed" --load-module=gpu_openacc modules -q --has-feature openacc
 for record in "$prefix"/conda-meta/{*nvcc*,cuda-compiler,python,py-plumed,nvhpc}-*.json; do

@@ -32,6 +32,7 @@
 #include "core/ActionRegister.h"
 #include "core/ActionSet.h"
 #include "core/GenericMolInfo.h"
+#include "core/PlumedMain.h"
 #include "tools/MolDataClass.h"
 #include "tools/Communicator.h"
 #include "tools/Pbc.h"
@@ -145,8 +146,9 @@ PRINT ARG=(SAXS\.q-.*),(SAXS\.exp-.*) FILE=saxsdata STRIDE=1
 ```
 
 The Debye sum can be computed on a GPU with the USEGPU flag. The GPU implementation is provided by
-the [gpu_openacc](module_gpu_openacc.md) module, which is built separately with the NVIDIA HPC SDK and loaded with
-`LOAD MODULE=gpu_openacc` before SAXS/SANS. The GPU is the one
+the [gpu_openacc](module_gpu_openacc.md) module, which is built separately with the NVIDIA HPC SDK.
+Use `LOAD MODULE=gpu_openacc` before SAXS/SANS or set `PLUMED_AUTOLOAD=AUTO` to activate
+the installed backend when requested. The GPU is the one
 assigned to PLUMED by the MD code, otherwise the one the MD code is using, or the first one (see the
 documentation of the module). With MPI each rank computes a share
 of the sum on its own GPU; with SERIAL only the first rank uses its GPU and the results are shared with the others.
@@ -274,7 +276,7 @@ void SAXS::registerKeywords(Keywords& keys) {
   MetainferenceBase::registerKeywords(keys);
   keys.addFlag("NOPBC",false,"Ignore the periodic boundary conditions when calculating distances");
   keys.addFlag("SERIAL",false,"Perform the calculation in serial - for debug purpose. With USEGPU only the first rank uses its GPU");
-  keys.addFlag("USEGPU",false,"Calculate the Debye sum on the GPU, using a backend provided by a plugin that must be loaded with LOAD");
+  keys.addFlag("USEGPU",false,"Calculate the Debye sum on the GPU using an installed backend");
   keys.add("optional","GPU_BACKEND","The GPU backend to be used with USEGPU, needed only if more than one is loaded");
   keys.addFlag("ABSOLUTE",false,"Absolute intensity: the intensities for each q-value are not normalised for the intensity at q=0.");
   keys.addFlag("ATOMISTIC",false,"Calculate SAXS for an atomistic model");
@@ -367,7 +369,20 @@ SAXS::SAXS(const ActionOptions&ao):
     std::string failure;
     if(has_rows_) {
       try {
-        backend_ = saxsDebyeBackendRegister().create(gpu_backend,*this);
+        auto& backends=saxsDebyeBackendRegister();
+        const auto& images=plumed.getLoadedLibraryHandles();
+        if(plumed.isOnDemandLoadingEnabled()) {
+          static const std::map<std::string,std::string> backendModules{{"OPENACC","gpu_openacc"}};
+          const auto candidate=gpu_backend.empty() && backends.getBackendNames(images).empty() && backendModules.size()==1
+                               ? backendModules.begin() : backendModules.find(gpu_backend);
+          if(candidate!=backendModules.end() && !backends.check(images,candidate->first)) {
+            const auto installed=ModuleLoader::installedModules();
+            if(std::binary_search(installed.begin(),installed.end(),candidate->second)) {
+              plumed.loadModule(candidate->second);
+            }
+          }
+        }
+        backend_ = backends.create(images,gpu_backend,*this);
       } catch(const std::exception & e) {
         failure = e.what();
         if(failure.empty()) {
