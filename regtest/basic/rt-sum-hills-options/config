@@ -1,0 +1,56 @@
+type=sum_hills
+# options of sum_hills that other regtests do not use. The main run writes, every 30 hills, the free energy
+# and the histogram of the same hills shifted to have their minimum at zero, with the free energies of two
+# basins from both (basins.dat, histo_basins.dat)
+arg="--hills HILLS --histo HILLS --sigma 0.4,0.4 --kt 2.5 --stride 30 --mintozero --basins -3,0,-3,3:0,3,-3,3 --bin 20,20 --fmt %9.4f"
+extra_files="../rt-sum-hills-basins/HILLS ../rt-sum-hills-walkers/HILLS.0 ../rt-sum-hills-walkers/HILLS.1"
+export PLUMED_STACK_TRACE=no
+
+function run(){
+# run "description" options...: the output is kept, the first error is written to errors
+  local what="$1"
+  shift
+  $plumed_nompi sum_hills "$@" > run.out 2>&1
+  local rc=$?
+  if [ $rc -ne 0 ] ; then
+    local msg
+    msg=$(grep -m1 "ERROR in input to action" run.out | sed -e 's/^PLUMED: //' -e 's/ *$//')
+    if [ -z "$msg" ] ; then
+      # errors of sum_hills itself: the line after the location
+      msg=$(grep -m1 -A2 "^ERROR : in input" run.out | tail -1 | sed -e 's/ *$//')
+    fi
+    echo "$what: $msg" >> errors
+  else
+    echo "$what: ok" >> errors
+  fi
+  grep -h "WARNING" run.out | sed -e 's/^PLUMED: *//' >> errors
+}
+
+function plumed_regtest_after(){
+  rm -f errors
+  # final histogram only, shifted, with its basins
+  run "final histogram" --histo HILLS --sigma 0.4,0.4 --kt 2.5 --mintozero --basins -3,0,-3,3:0,3,-3,3 --bin 20,20 --outhisto final_histo.dat --outbasins final_basins.dat --fmt %9.4f
+  # each block of 30 hills without the previous ones
+  run "nohistory" --hills HILLS --histo HILLS --sigma 0.4,0.4 --kt 2.5 --stride 30 --nohistory --bin 10,10 --outfile block_ --outhisto block_histo_ --fmt %9.4f
+  # INTERVAL of the METAD that wrote the hills (lower_int and upper_int)
+  run "interval" --hills HILLS_INTERVAL --outfile fes_interval.dat --fmt %9.4f
+  # a periodic basin that crosses -pi/pi, with both --bin and --spacing
+  run "periodic basins" --hills HILLS.0 --min -pi --max pi --bin 30 --spacing 0.1 --basins 2.5,-2.5:-1,1 --outbasins periodic_basins.dat --kt 2.5 --outfile fes_periodic.dat --fmt %9.4f
+  # two walkers merged by time, one file has its hills in the wrong order: a warning
+  { head -5 HILLS.1 ; sed -n '6,20p' HILLS.1 | tac ; } > HILLS.1r
+  run "unsorted walker" --hills HILLS.0,HILLS.1r --sort time --outfile fes_unsorted.dat --min -pi --max pi --bin 30 --fmt %9.4f
+  # errors
+  run "sort by clock without clock" --hills HILLS,HILLS --sort clock
+  run "average with three times" --hills HILLS --average 1,2,3
+  run "average of a histogram" --histo HILLS --sigma 0.4,0.4 --kt 2.5 --average 1
+  run "average ending before it starts" --hills HILLS --average 20,10
+  run "basin with too few values" --hills HILLS --kt 2.5 --basins -3,0,-3:0,3,-3,3
+  run "basin that is not a number" --hills HILLS --kt 2.5 --basins a,0,-3,3:0,3,-3,3
+  run "one basin" --hills HILLS --kt 2.5 --basins -3,0,-3,3
+  run "basins with negbias" --hills HILLS --kt 2.5 --negbias --basins -3,0,-3,3:0,3,-3,3
+  run "basin outside the grid" --hills HILLS.0 --min -pi --max pi --bin 30 --kt 2.5 --basins 2,2.05:-1,1
+  run "missing file" --hills HILLS,nothere
+  run "sort by something else" --hills HILLS --sort energy
+  run "too few bins" --hills HILLS --bin 20
+  rm -f run.out HILLS.1r
+}

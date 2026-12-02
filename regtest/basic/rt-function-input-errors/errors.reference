@@ -1,0 +1,71 @@
+vectors of different sizes: ERROR in input to action CUSTOM_VECTOR with label f : mismatch between sizes of input arguments
+scalar before a vector: ERROR in input to action CUSTOM_VECTOR with label f : first argument to this action must be a vector
+matrices of different sizes: ERROR in input to action CUSTOM_MATRIX with label f : mismatch between sizes of input arguments
+scalar before a matrix: ERROR in input to action CUSTOM_MATRIX with label f : first argument to this action must be a matrix
+matrix and vector: ERROR in input to action CUSTOM_MATRIX with label f : argument v4 is a vector, which is not accepted by CUSTOM_MATRIX. Accepted types: ARG (scalar/matrix) MASK (matrix)
+PERIODIC with one value: ERROR in input to action CUSTOM_SCALAR with label f : input to PERIODIC keyword does not make sense
+PERIODIC with three values: ERROR in input to action CUSTOM_SCALAR with label f : input to PERIODIC keyword does not make sense
+no arguments: ERROR in input to action CUSTOM with label @s45 : keyword ARG is compulsory for this action
+CUSTOM, four arguments without VAR: ERROR in input to action CUSTOM_SCALAR with label f : Using more than 3 arguments you should explicitly write their names with VAR
+CUSTOM, VAR of the wrong size: ERROR in input to action CUSTOM_SCALAR with label f : Size of VAR array should be the same as number of arguments
+CUSTOM, VAR that is a constant: ERROR in input to action CUSTOM_SCALAR with label f : variable pi clashes with lepton constant pi
+COMBINE, COEFFICIENTS: ERROR in input to action COMBINE_SCALAR with label f : vector read in for keyword COEFFICIENTS has the wrong size
+COMBINE, PARAMETERS: ERROR in input to action COMBINE_SCALAR with label f : vector read in for keyword PARAMETERS has the wrong size
+COMBINE, POWERS: ERROR in input to action COMBINE_SCALAR with label f : vector read in for keyword POWERS has the wrong size
+COMBINE CIRCULAR, argument not periodic: ERROR in input to action COMBINE_SCALAR with label f : with CIRCULAR all the arguments must be periodic (d is not)
+COMBINE CIRCULAR, non-integer power: ERROR in input to action COMBINE_SCALAR with label f : with CIRCULAR the POWERS must be non-negative integers
+COMBINE CIRCULAR, not periodic output: ERROR in input to action COMBINE_SCALAR with label f : with CIRCULAR the output is periodic: use PERIODIC=min,max to give its domain
+COMBINE CIRCULAR, empty domain: ERROR in input to action COMBINE_SCALAR with label f : with CIRCULAR the domain given with PERIODIC must have max>min
+MORE_THAN, two arguments: ERROR in input to action MORE_THAN_SCALAR with label f : should only be one argument to this action
+MORE_THAN, periodic argument: ERROR in input to action MORE_THAN_SCALAR with label f : cannot use this function on periodic functions
+MORE_THAN, bad SWITCH: ERROR in input to action MORE_THAN_SCALAR with label f : problem reading SWITCH keyword : cannot understand switching function type 'FOO'
+MORE_THAN, no R_0: ERROR in input to action MORE_THAN_SCALAR with label f : keyword R_0 is compulsory for this action
+MORE_THAN, R_0=0: ERROR in input to action MORE_THAN_SCALAR with label f : R_0 should be explicitly specified and positive
+LESS_THAN, two arguments: ERROR in input to action LESS_THAN_SCALAR with label f : should only be one argument to less_than actions
+LESS_THAN, periodic argument: ERROR in input to action LESS_THAN_SCALAR with label f : cannot use this function on periodic functions
+LESS_THAN, bad SWITCH: ERROR in input to action LESS_THAN_SCALAR with label f : problem reading SWITCH keyword : cannot understand switching function type 'FOO'
+LESS_THAN, no R_0: ERROR in input to action LESS_THAN_SCALAR with label f : keyword R_0 is compulsory for this action
+LESS_THAN, R_0=0: ERROR in input to action LESS_THAN_SCALAR with label f : R_0 should be explicitly specified and positive
+BETWEEN, two arguments: ERROR in input to action BETWEEN_SCALAR with label f : should only be one argument to this action
+BETWEEN, bad input: ERROR in input to action BETWEEN_SCALAR with label f : Lower bound is higher than upper bound
+BESSEL, two arguments: ERROR in input to action BESSEL_SCALAR with label f : should only be one argument to this action
+BESSEL, periodic argument: ERROR in input to action BESSEL_SCALAR with label f : cannot use this function on periodic functions
+BESSEL, order 1: ERROR in input to action BESSEL_SCALAR with label f : only zero order bessel function is implemented
+ENSEMBLE, MOMENT=1: ERROR in input to action ENSEMBLE with label f : MOMENT can be any number but for 0 and 1
+ENSEMBLE, CENTRAL without MOMENT: ERROR in input to action ENSEMBLE with label f : To calculate a CENTRAL moment you need to define for which MOMENT
+ENSEMBLE, POWER=1: ERROR in input to action ENSEMBLE with label f : POWER can be any number but for 0 and 1
+ENSEMBLE, REWEIGHT without temperature: ERROR in input to action ENSEMBLE with label f : Unless the MD engine passes the temperature to plumed, with REWEIGHT you must specify TEMP
+LOCALENSEMBLE, NUM=0: ERROR in input to action LOCALENSEMBLE with label f : NUM should be greater or equal to 1
+LOCALENSEMBLE, different number of arguments: ERROR in input to action LOCALENSEMBLE with label f : In LOCALENSEMBLE you should have the same number of arguments for each ARG keyword
+LOCALENSEMBLE, missing ARG2: ERROR in input to action LOCALENSEMBLE with label f : LOCALENSEMBLE needs NUM keywords ARG1, ARG2, ..., each with the same number of arguments
+STATS, PARAMETERS size: ERROR in input to action STATS with label f : Size of PARAMETERS array should be either 0 or the same as of the number of arguments in ARG1
+STATS, PARARG and PARAMETERS: ERROR in input to action STATS with label f : It is not possible to use PARARG and PARAMETERS together
+STATS, PARARG size: ERROR in input to action STATS with label f : Size of PARARG array should be the same as number for arguments in ARG
+STATS, one argument: ERROR in input to action STATS with label f : STATS need at least two arguments to be used
+STATS, SQDEVSUM and SQDEV: ERROR in input to action STATS with label f : You cannot used SQDEVSUM and SQDEV at the sametime
+MOMENTS, periodic and not periodic: ERROR in input to action MOMENTS_SCALAR with label f : cannot mix periodic and non periodic variables when calculating moments
+MOMENTS, not periodic and periodic: ERROR in input to action MOMENTS_SCALAR with label f : cannot mix periodic and non periodic variables when calculating moments
+MOMENTS, different domains: ERROR in input to action MOMENTS_SCALAR with label f : all input arguments should have same domain when calculating moments
+MOMENTS, first moment: ERROR in input to action MOMENTS_SCALAR with label f : first central moment is zero do you really need to calculate that
+PIECEWISE, a point that is not x,y: ERROR in input to action PIECEWISE_SCALAR with label f : points should be in x,y format
+PIECEWISE, abscissas not increasing: ERROR in input to action PIECEWISE_SCALAR with label f : points abscissas should be monotonously increasing
+PIECEWISE, no points: ERROR in input to action PIECEWISE_SCALAR with label f : no points found: use POINT0=x,y POINT1=x,y ...
+PRODUCT of a matrix: ERROR in input to action PRODUCT with label @s45 : argument m4 is a matrix, which is not accepted by PRODUCT. Accepted types: ARG (scalar/vector)
+PRODUCT, no arguments: ERROR in input to action PRODUCT with label @s45 : keyword ARG is compulsory for this action
+SUM, two arguments: ERROR in input to action SUM with label f : should only be one argument in input for this action
+SUM, PERIODIC with one value: ERROR in input to action SUM with label f : input to PERIODIC keyword does not make sense
+SUM, PERIODIC with three values: ERROR in input to action SUM with label f : input to PERIODIC keyword does not make sense
+SORT, two arguments: ERROR in input to action SORT_VECTOR with label f : mismatch between sizes of input arguments
+SORT, a matrix: ERROR in input to action SORT_ONEARG with label f : argument m4 is a matrix, which is not accepted by SORT_ONEARG. Accepted types: ARG (vector)
+HIGHEST of a periodic vector: ERROR in input to action HIGHEST_ONEARG with label f : Cannot sort periodic values (check argument tv)
+FUNCPATHGENERAL, negative LAMBDA: ERROR in input to action FUNCPATHGENERAL with label f : LAMBDA should be positive
+FUNCPATHGENERAL, NEIGH_SIZE without NEIGH_STRIDE: ERROR in input to action FUNCPATHGENERAL with label f : with NEIGH_SIZE you should also give a positive NEIGH_STRIDE
+FUNCPATHGENERAL, COEFFICIENTS: ERROR in input to action FUNCPATHGENERAL with label f : the numbers of COEFFICIENTS and of arguments are different
+FUNCPATHGENERAL, COLUMNS: ERROR in input to action FUNCPATHGENERAL with label f : the numbers of COEFFICIENTS and of COLUMNS are different
+FUNCPATHGENERAL, column not in the file: ERROR in input to action FUNCPATHGENERAL with label f : column 5 not found in line of reference file path.dat
+FUNCPATHGENERAL, too few values in a line: ERROR in input to action FUNCPATHGENERAL with label f : each line of the reference file should contain at least one value for each argument
+FUNCPATHGENERAL, no frames: ERROR in input to action FUNCPATHGENERAL with label f : no frames found in reference file empty.dat
+FUNCPATHGENERAL, missing file: file missing.dat cannot be found
+FUNCPATHMSD, negative LAMBDA: ERROR in input to action FUNCPATHMSD with label f : LAMBDA should be positive
+FUNCPATHMSD, NEIGH_SIZE without NEIGH_STRIDE: ERROR in input to action FUNCPATHMSD with label f : with NEIGH_SIZE you should also give a positive NEIGH_STRIDE
+FUNCPATHMSD, torsions: ERROR in input to action FUNCPATHMSD with label f : One or more of your arguments is not of RMSD/CONTACTMAP/DISTANCE/PIV type!!!

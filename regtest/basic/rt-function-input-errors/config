@@ -1,0 +1,115 @@
+type=driver
+# input errors of the actions of the function module: each case is run separately and
+# the first error message is compared (errors, not crashes or assertions)
+arg="--plumed plumed.dat --ixyz trajectory.xyz"
+extra_files="../rt1/trajectory.xyz"
+export PLUMED_STACK_TRACE=no
+
+# the CVs used by the cases: scalars, vectors of 3 and 4 elements, a periodic scalar and vector, matrices 4x4 and 6x6
+COMMON="d: DISTANCE ATOMS=1,8
+e: DISTANCE ATOMS=1,2
+v3: DISTANCES ATOMS1=1,2 ATOMS2=1,3 ATOMS3=1,8
+v4: DISTANCES ATOMS1=1,2 ATOMS2=1,3 ATOMS3=1,8 ATOMS4=2,7
+t: TORSION ATOMS=1,2,3,8
+u: TORSION ATOMS=8,7,6,5
+tv: TORSIONS ATOMS1=1,2,3,8 ATOMS2=8,7,6,5
+m4: CONTACT_MATRIX GROUP=1-4 SWITCH={RATIONAL R_0=5}
+m6: CONTACT_MATRIX GROUP=1-6 SWITCH={RATIONAL R_0=5}"
+
+function check(){
+# check "description" "input": the message of the first error
+  printf "%s\n%b\n" "$COMMON" "$2" > bad.dat
+  $plumed_nompi driver --plumed bad.dat --ixyz trajectory.xyz > bad.out 2>&1
+  local rc=$?
+  local msg
+  msg=$(grep -m1 "ERROR in input to action" bad.out | sed -e 's/^PLUMED: //' -e 's/ *$//')
+  if [ -z "$msg" ] ; then
+    # errors raised outside an action: the line after the location
+    msg=$(grep -m1 -A2 "^ERROR : in input" bad.out | tail -1 | sed -e 's/ *$//')
+  fi
+  [ $rc -eq 0 ] && msg="NO ERROR"
+  echo "$1: $msg" >> errors
+}
+
+function plumed_regtest_after(){
+  rm -f errors
+  # functions of vectors and matrices
+  check "vectors of different sizes" "f: CUSTOM ARG=v3,v4 FUNC=x+y PERIODIC=NO"
+  check "scalar before a vector" "f: CUSTOM ARG=d,v3 FUNC=x+y PERIODIC=NO"
+  check "matrices of different sizes" "f: CUSTOM ARG=m4,m6 FUNC=x+y PERIODIC=NO"
+  check "scalar before a matrix" "f: CUSTOM ARG=d,m4 FUNC=x+y PERIODIC=NO"
+  check "matrix and vector" "f: CUSTOM ARG=m4,v4 FUNC=x+y PERIODIC=NO"
+  check "PERIODIC with one value" "f: CUSTOM ARG=d FUNC=x PERIODIC=1"
+  check "PERIODIC with three values" "f: CUSTOM ARG=d FUNC=x PERIODIC=1,2,3"
+  check "no arguments" "f: CUSTOM FUNC=x PERIODIC=NO"
+  # CUSTOM
+  check "CUSTOM, four arguments without VAR" "f: CUSTOM ARG=d,e,t,u FUNC=x PERIODIC=NO"
+  check "CUSTOM, VAR of the wrong size" "f: CUSTOM ARG=d,e VAR=a FUNC=a PERIODIC=NO"
+  check "CUSTOM, VAR that is a constant" "f: CUSTOM ARG=d,e VAR=a,pi FUNC=a PERIODIC=NO"
+  # COMBINE
+  check "COMBINE, COEFFICIENTS" "f: COMBINE ARG=d,e COEFFICIENTS=1,2,3 PERIODIC=NO"
+  check "COMBINE, PARAMETERS" "f: COMBINE ARG=d,e PARAMETERS=1 PERIODIC=NO"
+  check "COMBINE, POWERS" "f: COMBINE ARG=d,e POWERS=1 PERIODIC=NO"
+  check "COMBINE CIRCULAR, argument not periodic" "f: COMBINE ARG=t,d CIRCULAR PERIODIC=-pi,pi"
+  check "COMBINE CIRCULAR, non-integer power" "f: COMBINE ARG=t,u POWERS=1.5,1 CIRCULAR PERIODIC=-pi,pi"
+  check "COMBINE CIRCULAR, not periodic output" "f: COMBINE ARG=t,u CIRCULAR PERIODIC=NO"
+  check "COMBINE CIRCULAR, empty domain" "f: COMBINE ARG=t,u CIRCULAR PERIODIC=1,0"
+  # switching functions of one argument
+  check "MORE_THAN, two arguments" "f: MORE_THAN ARG=d,e SWITCH={RATIONAL R_0=1}"
+  check "MORE_THAN, periodic argument" "f: MORE_THAN ARG=t SWITCH={RATIONAL R_0=1}"
+  check "MORE_THAN, bad SWITCH" "f: MORE_THAN ARG=d SWITCH={FOO R_0=1}"
+  check "MORE_THAN, no R_0" "f: MORE_THAN ARG=d NN=6"
+  check "MORE_THAN, R_0=0" "f: MORE_THAN ARG=d R_0=0"
+  check "LESS_THAN, two arguments" "f: LESS_THAN ARG=d,e SWITCH={RATIONAL R_0=1}"
+  check "LESS_THAN, periodic argument" "f: LESS_THAN ARG=t SWITCH={RATIONAL R_0=1}"
+  check "LESS_THAN, bad SWITCH" "f: LESS_THAN ARG=d SWITCH={FOO R_0=1}"
+  check "LESS_THAN, no R_0" "f: LESS_THAN ARG=d NN=6"
+  check "LESS_THAN, R_0=0" "f: LESS_THAN ARG=d R_0=0"
+  check "BETWEEN, two arguments" "f: BETWEEN ARG=d,e LOWER=1 UPPER=2"
+  check "BETWEEN, bad input" "f: BETWEEN ARG=d SWITCH={GAUSSIAN LOWER=2 UPPER=1}"
+  check "BESSEL, two arguments" "f: BESSEL ARG=d,e"
+  check "BESSEL, periodic argument" "f: BESSEL ARG=t"
+  check "BESSEL, order 1" "f: BESSEL ARG=d ORDER=1"
+  # statistics of several arguments
+  check "ENSEMBLE, MOMENT=1" "f: ENSEMBLE ARG=d MOMENT=1"
+  check "ENSEMBLE, CENTRAL without MOMENT" "f: ENSEMBLE ARG=d CENTRAL"
+  check "ENSEMBLE, POWER=1" "f: ENSEMBLE ARG=d MOMENT=2 POWER=1"
+  check "ENSEMBLE, REWEIGHT without temperature" "f: ENSEMBLE ARG=d REWEIGHT"
+  check "LOCALENSEMBLE, NUM=0" "f: LOCALENSEMBLE NUM=0 ARG1=d"
+  check "LOCALENSEMBLE, different number of arguments" "f: LOCALENSEMBLE NUM=2 ARG1=d ARG2=d,e"
+  check "LOCALENSEMBLE, missing ARG2" "f: LOCALENSEMBLE NUM=2 ARG1=d"
+  check "STATS, PARAMETERS size" "f: STATS ARG=d,e PARAMETERS=1"
+  check "STATS, PARARG and PARAMETERS" "f: STATS ARG=d,e PARARG=d,e PARAMETERS=1,2"
+  check "STATS, PARARG size" "f: STATS ARG=d,e PARARG=d"
+  check "STATS, one argument" "f: STATS ARG=d PARAMETERS=1"
+  check "STATS, SQDEVSUM and SQDEV" "f: STATS ARG=d,e PARAMETERS=1,2 SQDEVSUM SQDEV"
+  check "MOMENTS, periodic and not periodic" "f: MOMENTS ARG=t,d POWERS=2"
+  check "MOMENTS, not periodic and periodic" "f: MOMENTS ARG=d,t POWERS=2"
+  check "MOMENTS, different domains" "a: COMBINE ARG=t PERIODIC=0,1\nf: MOMENTS ARG=t,a POWERS=2"
+  check "MOMENTS, first moment" "f: MOMENTS ARG=d,e POWERS=1"
+  check "PIECEWISE, a point that is not x,y" "f: PIECEWISE ARG=d POINT0=1 POINT1=2,1"
+  check "PIECEWISE, abscissas not increasing" "f: PIECEWISE ARG=d POINT0=2,1 POINT1=1,1"
+  check "PIECEWISE, no points" "f: PIECEWISE ARG=d"
+  # functions of one vector or matrix
+  check "PRODUCT of a matrix" "f: PRODUCT ARG=m4"
+  check "PRODUCT, no arguments" "f: PRODUCT"
+  check "SUM, two arguments" "f: SUM ARG=v3,v4 PERIODIC=NO"
+  check "SUM, PERIODIC with one value" "f: SUM ARG=v3 PERIODIC=1"
+  check "SUM, PERIODIC with three values" "f: SUM ARG=v3 PERIODIC=1,2,3"
+  check "SORT, two arguments" "f: SORT ARG=v3,v4"
+  check "SORT, a matrix" "f: SORT ARG=m4"
+  check "HIGHEST of a periodic vector" "f: HIGHEST ARG=tv"
+  # paths
+  check "FUNCPATHGENERAL, negative LAMBDA" "f: FUNCPATHGENERAL ARG=d,e COEFFICIENTS=1,1 REFERENCE=path.dat LAMBDA=-1"
+  check "FUNCPATHGENERAL, NEIGH_SIZE without NEIGH_STRIDE" "f: FUNCPATHGENERAL ARG=d,e COEFFICIENTS=1,1 REFERENCE=path.dat LAMBDA=1 NEIGH_SIZE=1"
+  check "FUNCPATHGENERAL, COEFFICIENTS" "f: FUNCPATHGENERAL ARG=d,e COEFFICIENTS=1 REFERENCE=path.dat LAMBDA=1"
+  check "FUNCPATHGENERAL, COLUMNS" "f: FUNCPATHGENERAL ARG=d,e COEFFICIENTS=1,1 COLUMNS=1 REFERENCE=path.dat LAMBDA=1"
+  check "FUNCPATHGENERAL, column not in the file" "f: FUNCPATHGENERAL ARG=d,e COEFFICIENTS=1,1 COLUMNS=1,5 REFERENCE=path.dat LAMBDA=1"
+  check "FUNCPATHGENERAL, too few values in a line" "f: FUNCPATHGENERAL ARG=d,e,t COEFFICIENTS=1,1,1 REFERENCE=path.dat LAMBDA=1"
+  check "FUNCPATHGENERAL, no frames" "f: FUNCPATHGENERAL ARG=d,e COEFFICIENTS=1,1 REFERENCE=empty.dat LAMBDA=1"
+  check "FUNCPATHGENERAL, missing file" "f: FUNCPATHGENERAL ARG=d,e COEFFICIENTS=1,1 REFERENCE=missing.dat LAMBDA=1"
+  check "FUNCPATHMSD, negative LAMBDA" "f: FUNCPATHMSD ARG=d,e LAMBDA=-1"
+  check "FUNCPATHMSD, NEIGH_SIZE without NEIGH_STRIDE" "f: FUNCPATHMSD ARG=d,e LAMBDA=1 NEIGH_SIZE=1"
+  check "FUNCPATHMSD, torsions" "f: FUNCPATHMSD ARG=t,u LAMBDA=1"
+  rm -f bad.dat bad.out
+}
