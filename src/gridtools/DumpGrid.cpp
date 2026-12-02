@@ -283,6 +283,9 @@ DumpGrid::DumpGrid(const ActionOptions&ao):
 Value* DumpGrid::getHistogramWeight(Value* grid) const {
   while(true) {
     auto* source=grid->getPntrToAction();
+    if(!source) {
+      return nullptr;
+    }
     auto* histogram=dynamic_cast<Histogram*>(plumed.getActionSet().getShortcutActionWithLabel(source->getLabel()));
     if(histogram) {
       auto* weight=histogram->getWeightSum();
