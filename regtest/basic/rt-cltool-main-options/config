@@ -47,7 +47,7 @@ function plumed_regtest_after(){
   record "--load without its argument" $plumed_nompi --load
   record "--load-module without its argument" $plumed_nompi --load-module
   $plumed_nompi --load=does-not-exist.so kt --temp 300 > record.out 2> record.err
-  echo "--load of a library that does not exist: exit code $? : $(grep -c 'Could not load library' record.err) error message" >> errors
+  echo "--load of a library that does not exist: exit code $? : $(grep -c '^ERROR:' record.err) error message" >> errors
   record "unknown command" $plumed_nompi not-a-command
   record "no command" $plumed_nompi --standalone-executable
   record "modules, unknown option" $plumed_nompi modules --not-an-option
