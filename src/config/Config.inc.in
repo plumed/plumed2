@@ -142,13 +142,17 @@ std::string getPlumedIncludedir() {
   return ss;
 }
 
+std::string getPlumedInstallationName() {
+  return isInstalled() ? plumed_program_name() : "plumed";
+}
+
 std::string getPlumedProgramName() {
   if(!isInstalled()) {
     return "plumed";
   }
   std::string ss;
   if(!getenvUTF8("PLUMED_PROGRAM_NAME",ss)) {
-    ss=plumed_program_name();
+    ss=getPlumedInstallationName();
   }
   return ss;
 }

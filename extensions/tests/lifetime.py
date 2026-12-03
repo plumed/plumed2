@@ -4,6 +4,7 @@
 import argparse
 import os
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -30,6 +31,17 @@ def check_lifetime(base):
         module_flags.append("-fno-gnu-unique")
     with tempfile.TemporaryDirectory(prefix="plumed-module-lifetime-") as scratch:
         root = Path(scratch)
+        environment = dict(os.environ, PLUMED_AUTOLOAD="0")
+        installed_catalog = kernel.parent / "plumed/plugins"
+        if sys.platform == "linux" and any(installed_catalog.glob("*.plumed")):
+            # Test eager autoload with just the synthetic catalog. Production
+            # extensions may independently retain the kernel, e.g. LibTorch.
+            kernel = Path(shutil.copy2(kernel, root))
+            environment["LD_LIBRARY_PATH"] = os.pathsep.join(
+                filter(
+                    None, [str(root), str(base / "lib"), os.getenv("LD_LIBRARY_PATH")]
+                )
+            )
         libraries = {}
         for name in ("lifetime_dep", "lifetime_root", "zbroken"):
             library = root / (name + suffix)
@@ -50,6 +62,7 @@ def check_lifetime(base):
                     *(["lifetime_dep"] if name == "lifetime_root" else []),
                 ],
                 check=True,
+                env=environment,
                 timeout=30,
             )
             subprocess.run(
@@ -137,9 +150,9 @@ def check_lifetime(base):
                     *extra,
                 ],
                 env=dict(
-                    os.environ,
+                    environment,
                     PLUMED_AUTOLOAD="1",
-                    PLUMED_PLUGIN_PATH=str(catalog),
+                    PLUMED_MODULE_PATH=str(catalog),
                     PLUMED_TEST_LIFETIME_EVENTS=str(events),
                 ),
                 check=True,

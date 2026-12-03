@@ -12,10 +12,17 @@ from conda_config import (
     write_variants,
 )
 from conda_provenance import source_record
-from inventory import default_modules, generate_catalog, kernel_requirements
+from inventory import (
+    generate_catalog,
+    kernel_modules,
+    kernel_requirements,
+    package_extensions,
+)
 
 root = Path(__file__).resolve().parent.parent
 catalog = generate_catalog()
+builtin = set(kernel_modules(catalog["modules"]))
+extras = set(package_extensions(catalog["modules"]))
 (root / "extensions/conda-source.json").write_text(
     json.dumps(source_record(root), indent=2) + "\n"
 )
@@ -23,7 +30,7 @@ catalog = generate_catalog()
 modules = {
     name: module
     for name, module in catalog["modules"].items()
-    if module["type"] == "default-off" and module["toolchain"] == "cxx"
+    if name in extras and module["toolchain"] == "cxx"
 }
 
 
@@ -117,10 +124,8 @@ def recipe_policy(text, policy, name):
         + "test:\n"
         + policy_tests(policy, "  ")
         + "  commands:\n"
-        + "    - plumed modules -q --has "
-        + name
-        + "\n"
-        + "    - PLUMED_AUTOLOAD=0 plumed --load-module="
+        + f'    - "! plumed modules -q --has {name}"\n'
+        + "    - plumed --load-module="
         + name
         + " modules -q --has "
         + name
@@ -132,7 +137,7 @@ def recipe_policy(text, policy, name):
 
 
 kernel_policies = [
-    catalog["modules"][name]["conda"] for name in default_modules(catalog["modules"])
+    catalog["modules"][name]["conda"] for name in kernel_modules(catalog["modules"])
 ]
 kernel_policy = merge_policies(kernel_policies, shared_features=True)
 kernel = (root / "conda/plumed/meta.yaml.in").read_text()
@@ -250,8 +255,8 @@ for name, module in modules.items():
     output += "    test:\n" + policy_tests(policy, "      ")
     output += f"""      commands:
         - test -f "$PREFIX/lib/plumed/plugins/{name}.json"
-        - plumed modules -q --has {name}
-        - PLUMED_AUTOLOAD=0 plumed --load-module={name} modules -q --has {name}
+        - "! plumed modules -q --has {name}"
+        - plumed --load-module={name} modules -q --has {name}
 {policy_commands(policy, "        ")}    about:
       home: https://www.plumed.org/
       license: {module["about"]["license"]}
@@ -268,7 +273,7 @@ for name, module in modules.items():
 for name, module in catalog["modules"].items():
     if not module["conda"]["dummy_package"]:
         continue
-    if name in modules:
+    if name not in builtin:
         raise ValueError(f"{name}: conda.dummy_package requires a kernel-built module")
     output = f"""  - name: plumed-ext-{name}
     build:
@@ -318,7 +323,7 @@ python_summaries = {
 }
 python_modules = {}
 for name, module in catalog["modules"].items():
-    if module["toolchain"] != "python":
+    if name not in extras or module["toolchain"] != "python":
         continue
     python_modules[name] = module
     dashed = name.replace("_", "-")
@@ -384,7 +389,7 @@ cuda_summaries = {
 }
 cuda_modules = {}
 for name, module in catalog["modules"].items():
-    if module["toolchain"] != "cuda":
+    if name not in extras or module["toolchain"] != "cuda":
         continue
     cuda_modules[name] = module
     dashed = name.replace("_", "-")
@@ -452,7 +457,7 @@ about:
 # NVHPC is an external build tool only.
 openacc_modules = {}
 for name, module in catalog["modules"].items():
-    if module["toolchain"] != "openacc":
+    if name not in extras or module["toolchain"] != "openacc":
         continue
     openacc_modules[name] = module
     dashed = name.replace("_", "-")
@@ -487,7 +492,7 @@ requirements:
 """
     )
     # the hard dependencies that are not in the kernel are linked from their packages
-    hard = [dep for dep in module["source_use"] if dep in modules]
+    hard = [dep for dep in module["source_use"] if dep in extras]
     openacc_recipe += "".join(
         "    - plumed-ext-" + dep + " {{ version }}\n" for dep in hard
     )

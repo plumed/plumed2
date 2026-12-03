@@ -24,6 +24,9 @@
 #include "core/ActionSet.h"
 #include "core/GenericMolInfo.h"
 
+#include <algorithm>
+#include <cctype>
+
 namespace PLMD {
 namespace isdb {
 
@@ -195,9 +198,10 @@ void SAXS::getMartiniFFparam(const std::vector<AtomNumber> &atoms, std::vector<s
   parameter[DT_TE3] = {2.87400000, -0.00251200, 12.43576400, -7.55343800, -2.07363500, 2.51279300, -0.49437100};
   parameter[DT_TE5] = {8.03600000, 0.00119900, 4.91762300, 0.65637000, -7.23392500, 4.44636600, -0.79467800};
 
-  // Bead type of each residue name and atom (bead) name. Nucleic acid residue names are
-  // right-aligned to three characters as in the PDB file ("  A", " DA"); a residue or
-  // atom name that is not in the table is an error.
+  // Bead type of each residue name and atom (bead) name. Residue names are looked up
+  // without blanks, so that nucleic acids are found whether their names are right-aligned
+  // ("  A", " DA", as in PDB files) or left-aligned; a residue or atom name that is not in
+  // the table is an error.
   static const std::map<std::string,std::map<std::string,unsigned>> beads = {
     {"ALA", {{"BB",ALA_BB}}},
     {"ARG", {{"BB",ARG_BB}, {"SC1",ARG_SC1}, {"SC2",ARG_SC2}}},
@@ -219,14 +223,14 @@ void SAXS::getMartiniFFparam(const std::vector<AtomNumber> &atoms, std::vector<s
     {"TRP", {{"BB",TRP_BB}, {"SC1",TRP_SC1}, {"SC2",TRP_SC2}, {"SC3",TRP_SC3}, {"SC4",TRP_SC4}}},
     {"TYR", {{"BB",TYR_BB}, {"SC1",TYR_SC1}, {"SC2",TYR_SC2}, {"SC3",TYR_SC3}}},
     {"VAL", {{"BB",VAL_BB}, {"SC1",VAL_SC1}}},
-    {"  A", {{"BB1",A_BB1}, {"BB2",A_BB2}, {"BB3",A_BB3}, {"SC1",A_SC1}, {"SC2",A_SC2}, {"SC3",A_SC3}, {"SC4",A_SC4}, {"3TE",A_3TE}, {"5TE",A_5TE}, {"TE3",A_TE3}, {"TE5",A_TE5}}},
-    {"  C", {{"BB1",C_BB1}, {"BB2",C_BB2}, {"BB3",C_BB3}, {"SC1",C_SC1}, {"SC2",C_SC2}, {"SC3",C_SC3}, {"3TE",C_3TE}, {"5TE",C_5TE}, {"TE3",C_TE3}, {"TE5",C_TE5}}},
-    {"  G", {{"BB1",G_BB1}, {"BB2",G_BB2}, {"BB3",G_BB3}, {"SC1",G_SC1}, {"SC2",G_SC2}, {"SC3",G_SC3}, {"SC4",G_SC4}, {"3TE",G_3TE}, {"5TE",G_5TE}, {"TE3",G_TE3}, {"TE5",G_TE5}}},
-    {"  U", {{"BB1",U_BB1}, {"BB2",U_BB2}, {"BB3",U_BB3}, {"SC1",U_SC1}, {"SC2",U_SC2}, {"SC3",U_SC3}, {"3TE",U_3TE}, {"5TE",U_5TE}, {"TE3",U_TE3}, {"TE5",U_TE5}}},
-    {" DA", {{"BB1",DA_BB1}, {"BB2",DA_BB2}, {"BB3",DA_BB3}, {"SC1",DA_SC1}, {"SC2",DA_SC2}, {"SC3",DA_SC3}, {"SC4",DA_SC4}, {"3TE",DA_3TE}, {"5TE",DA_5TE}, {"TE3",DA_TE3}, {"TE5",DA_TE5}}},
-    {" DC", {{"BB1",DC_BB1}, {"BB2",DC_BB2}, {"BB3",DC_BB3}, {"SC1",DC_SC1}, {"SC2",DC_SC2}, {"SC3",DC_SC3}, {"3TE",DC_3TE}, {"5TE",DC_5TE}, {"TE3",DC_TE3}, {"TE5",DC_TE5}}},
-    {" DG", {{"BB1",DG_BB1}, {"BB2",DG_BB2}, {"BB3",DG_BB3}, {"SC1",DG_SC1}, {"SC2",DG_SC2}, {"SC3",DG_SC3}, {"SC4",DG_SC4}, {"3TE",DG_3TE}, {"5TE",DG_5TE}, {"TE3",DG_TE3}, {"TE5",DG_TE5}}},
-    {" DT", {{"BB1",DT_BB1}, {"BB2",DT_BB2}, {"BB3",DT_BB3}, {"SC1",DT_SC1}, {"SC2",DT_SC2}, {"SC3",DT_SC3}, {"3TE",DT_3TE}, {"5TE",DT_5TE}, {"TE3",DT_TE3}, {"TE5",DT_TE5}}},
+    {"A", {{"BB1",A_BB1}, {"BB2",A_BB2}, {"BB3",A_BB3}, {"SC1",A_SC1}, {"SC2",A_SC2}, {"SC3",A_SC3}, {"SC4",A_SC4}, {"3TE",A_3TE}, {"5TE",A_5TE}, {"TE3",A_TE3}, {"TE5",A_TE5}}},
+    {"C", {{"BB1",C_BB1}, {"BB2",C_BB2}, {"BB3",C_BB3}, {"SC1",C_SC1}, {"SC2",C_SC2}, {"SC3",C_SC3}, {"3TE",C_3TE}, {"5TE",C_5TE}, {"TE3",C_TE3}, {"TE5",C_TE5}}},
+    {"G", {{"BB1",G_BB1}, {"BB2",G_BB2}, {"BB3",G_BB3}, {"SC1",G_SC1}, {"SC2",G_SC2}, {"SC3",G_SC3}, {"SC4",G_SC4}, {"3TE",G_3TE}, {"5TE",G_5TE}, {"TE3",G_TE3}, {"TE5",G_TE5}}},
+    {"U", {{"BB1",U_BB1}, {"BB2",U_BB2}, {"BB3",U_BB3}, {"SC1",U_SC1}, {"SC2",U_SC2}, {"SC3",U_SC3}, {"3TE",U_3TE}, {"5TE",U_5TE}, {"TE3",U_TE3}, {"TE5",U_TE5}}},
+    {"DA", {{"BB1",DA_BB1}, {"BB2",DA_BB2}, {"BB3",DA_BB3}, {"SC1",DA_SC1}, {"SC2",DA_SC2}, {"SC3",DA_SC3}, {"SC4",DA_SC4}, {"3TE",DA_3TE}, {"5TE",DA_5TE}, {"TE3",DA_TE3}, {"TE5",DA_TE5}}},
+    {"DC", {{"BB1",DC_BB1}, {"BB2",DC_BB2}, {"BB3",DC_BB3}, {"SC1",DC_SC1}, {"SC2",DC_SC2}, {"SC3",DC_SC3}, {"3TE",DC_3TE}, {"5TE",DC_5TE}, {"TE3",DC_TE3}, {"TE5",DC_TE5}}},
+    {"DG", {{"BB1",DG_BB1}, {"BB2",DG_BB2}, {"BB3",DG_BB3}, {"SC1",DG_SC1}, {"SC2",DG_SC2}, {"SC3",DG_SC3}, {"SC4",DG_SC4}, {"3TE",DG_3TE}, {"5TE",DG_5TE}, {"TE3",DG_TE3}, {"TE5",DG_TE5}}},
+    {"DT", {{"BB1",DT_BB1}, {"BB2",DT_BB2}, {"BB3",DT_BB3}, {"SC1",DT_SC1}, {"SC2",DT_SC2}, {"SC3",DT_SC3}, {"3TE",DT_3TE}, {"5TE",DT_5TE}, {"TE3",DT_TE3}, {"TE5",DT_TE5}}},
   };
 
   auto* moldat=plumed.getActionSet().selectLatest<GenericMolInfo*>(this);
@@ -234,7 +238,8 @@ void SAXS::getMartiniFFparam(const std::vector<AtomNumber> &atoms, std::vector<s
     error("MOLINFO DATA not found\n");
   }
   for(unsigned i=0; i<atoms.size(); ++i) {
-    const std::string Rname = moldat->getResidueName(atoms[i]);
+    std::string Rname = moldat->getResidueName(atoms[i]);
+    Rname.erase(std::remove_if(Rname.begin(), Rname.end(), ::isspace),Rname.end());
     const auto residue=beads.find(Rname);
     if(residue==beads.end()) {
       error("Residue not known: "+Rname);

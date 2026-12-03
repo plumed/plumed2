@@ -1,5 +1,5 @@
 name: logmfd
-type: default-off
+type: default-on
 use: [core, tools, bias]
 authors: Tetsuya Morishita, Naoki Watanabe
 description: Method for enhanced sampling and for free energy calculations along collective variables

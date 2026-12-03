@@ -8,9 +8,6 @@
 import plumedCommunications
 from plumedCommunications.defaults import COMPONENT_NODEV
 from sys import stderr as log
-# log = open("pycv.log", "w")
-
-print("Imported pycvPersistentData", file=log)
 
 
 def pyinit(plmdAction: plumedCommunications.PythonCVInterface):

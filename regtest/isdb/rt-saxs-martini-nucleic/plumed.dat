@@ -1,0 +1,7 @@
+# Martini 2.2 nucleic acids: residue names right-aligned in columns 18-20 ("  A", " DA",
+# as in PDB files) and left-aligned ("A  ", "DA ") give the same beads and intensities
+MOLINFO STRUCTURE=right.pdb
+right: SAXS ATOMS=1-52 MARTINI NOPBC QVALUE1=0.02 QVALUE2=0.1 QVALUE3=0.2
+MOLINFO STRUCTURE=left.pdb
+left: SAXS ATOMS=1-52 MARTINI NOPBC QVALUE1=0.02 QVALUE2=0.1 QVALUE3=0.2
+PRINT ARG=right.*,left.* FILE=colvar FMT=%14.8e

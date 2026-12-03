@@ -32,6 +32,17 @@ namespace setup {
 Loads a library, possibly defining new actions.
 
 The LOAD action is only available on systems that allow dynamic loading.
+
+Use the module name to activate a separately installed module explicitly. Place
+the directive before actions from the module. PLUMED also activates its required
+modules. By default (`PLUMED_AUTOLOAD=AUTO`), requesting an action also activates
+its installed module. Set `PLUMED_AUTOLOAD=0` to require explicit loading.
+
+```plumed
+LOAD MODULE=fourier
+```
+
+For command-line tools, use `plumed --load-module=fourier ...`.
 This action allows you load new funcionality into PLUMED at runtime.
 This new functionality can be in a .so file or a .cpp file. If the
 new functionality is in a cpp file then the code is compiled and the
@@ -164,11 +175,15 @@ If a file that you wrote for an older version does not compile, the following ch
   used with the `MultiColvarTemplate` class: see how `src/colvar/Distance.cpp` defines DISTANCE_SCALAR and DISTANCE_VECTOR.
 - Some helper functions of the tools that PLUMED itself did not use were removed in PLUMED 2.11:
   in `PDB` the setters (`setAtomNumbers`, `setAtomPositions`, `setArgumentNames`, `setArgumentValue`, `addBlockEnd`), `print`, `hasFlag`, `getMtype`,
-  `getAtomsInChain`, `checkForResidue`, `getChainID` of a residue number (use the one of an atom), and the versions without a chain
-  of `getResidueName` and `getNamedAtomFromResidue` (use the ones that take a chain, with `"*"` for any chain);
-  in `Grid` `addKernel`, `writeCubeFile`, `integrate`, `findSetOfPointsOnContour`, `logAllValuesAndDerivatives` and `mpiSumValuesAndDerivatives`;
+  `getAtomsInChain`, `getAtomRange`, `checkForResidue`, `getChainID` of a residue number (use the one of an atom), the versions without a chain
+  of `getResidueName` and `getNamedAtomFromResidue` (use the ones that take a chain, with `"*"` for any chain), and the version without
+  an insertion code of `getNamedAtomFromResidueAndChain` (use `"*"` for any insertion code);
+  in `Grid` `addKernel`, `writeCubeFile`, `integrate`, `findSetOfPointsOnContour`, `getDifferenceFromContour`, `logAllValuesAndDerivatives` and `mpiSumValuesAndDerivatives`;
   in `RMSD` `calc_SOMA`, `getAlign` and `getDisplace`; in `HistogramBead` `generateBins` and `setKernelType`
-  (give the kernel type to the constructor); in `KernelFunctions` the constructors from a string and from a pointer, and `normalize`.
+  (give the kernel type to the constructor); in `KernelFunctions` the constructors from a string and from a pointer, and `normalize`;
+  in `LatticeReduction` `reduce2` of a `Tensor` and `isReduced2`; in `LinkCells` `findCellUnchecked`, `getMaxInCell` and `wrapPosition`;
+  `NeighborList::setLastUpdate`, `OFile::backupAllFiles` and `Tools::bessel0`; in `Keywords` `destroyData`, `print` to a `Log`, and `add`
+  of another `Keywords` object (it stopped with an assertion whenever the other object had components).
 
 !!! note ""
 

@@ -153,6 +153,7 @@ private:
 /// Forward declaration.
   ForwardDecl<DLLoader> dlloader_fwd;
   DLLoader& dlloader=*dlloader_fwd;
+  const bool autoloadActions=ModuleLoader::onDemand();
 
   std::unique_ptr<WithCmd> cltool;
 
@@ -645,6 +646,11 @@ public:
   bool hasBeenInitialized() const ;
 /// Check if an action with the given name has been registered by default or LOADed
   bool checkAction(const std::string& action) const;
+/// Look up an action requested by input or a shortcut, loading its extension when enabled.
+  bool resolveAction(const std::string& action);
+  bool isOnDemandLoadingEnabled() const {
+    return autoloadActions;
+  }
 /// Handles of libraries visible to this PLUMED instance, for plugin registers.
   const std::vector<void*>& getLoadedLibraryHandles() const;
 };

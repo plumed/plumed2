@@ -217,18 +217,23 @@ def _store_runtime(cached: Path) -> None:
 
 
 def _default_modules(source: Path) -> list[str]:
-    modules = []
+    modules = {}
+    unavailable = set()
     # This build helper remains usable without PyYAML (including Windows wheels).
     import runpy
 
     header_reader = runpy.run_path(str(source / "src/maketools/module_header.py"))
     header_reader["check_obsolete"](source / "src")
     read_header = header_reader["read_header"]
+    field = header_reader["header_field"]
     for module_type in sorted((source / "src").glob("*/module.yml")):
-        kind = read_header(module_type)["type"]
-        if kind in {"always", "default-on"}:
-            modules.append(module_type.parent.name)
-    return modules
+        header = read_header(module_type)
+        name = module_type.parent.name
+        modules[name] = {**header, "source_use": header["use"]}
+        if field(header, "toolchain") != "cxx" or field(header, "requires"):
+            unavailable.add(name)
+    builtin = header_reader["kernel_modules"](modules, unavailable)
+    return [name for name in builtin if modules[name]["type"] != "default-off"]
 
 
 def _run(command: list[str], *, cwd: Path, env: dict[str, str] | None = None) -> None:
@@ -471,7 +476,7 @@ def _build_runtime() -> None:
     source_root = _source_root()
     modules = _default_modules(source_root)
     if not modules:
-        raise RuntimeError("No always or default-on PLUMED modules were found")
+        raise RuntimeError("No default PLUMED modules were found")
 
     cache_root = os.environ.get("PLUMED_RUNTIME_CACHE")
     cached = None

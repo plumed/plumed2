@@ -120,8 +120,6 @@ public:
   unsigned getStride() const;
 /// Get the last step in which the neighbor list was updated
   unsigned getLastUpdate() const;
-/// Set the step of the last update
-  void setLastUpdate(unsigned step);
 /// Get the size of the neighbor list
   unsigned size() const;
 /// Get the distance used to create the neighbor list

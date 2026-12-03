@@ -1,2 +1,2 @@
-# Only Python metadata/extension/packaging tools need this; native builds do not.
+# Full YAML metadata for packaging and documentation tools.
 PyYAML>=6

@@ -1,5 +1,5 @@
 name: funnel
-type: default-off
+type: default-on
 use: [core, tools, colvar, bias]
 authors: Stefano Raniolo and Vittorio Limongelli
 description: a collective variable and a bias action necessary to perform Funnel-Metadynamics on Molecular Dynamics simulations

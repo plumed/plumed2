@@ -1,0 +1,2 @@
+d: DISTANCE ATOMS=1,8
+PRINT ARG=d FILE=colvar

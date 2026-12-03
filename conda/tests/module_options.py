@@ -288,7 +288,13 @@ class ModuleOptions(unittest.TestCase):
         )
         self.assertEqual(
             json.loads(record.read_text()),
-            [["--example=" + str(self.root / "with space")], "-O2 -DTEST=1"],
+            [
+                [
+                    "--example=" + str(self.root / "with space"),
+                    "--enable-modules=none:tools",
+                ],
+                "-O2 -DTEST=1",
+            ],
         )
 
     def test_required_optional_disabled_probes(self):
@@ -312,6 +318,15 @@ class ModuleOptions(unittest.TestCase):
         self.assertEqual(called, [])
         self.assertEqual(flags, ["-U__PLUMED_HAS_FFTW"])
         self.assertFalse(features["FFTW"])
+
+    def test_feature_link_flags_keep_archive_dependency_order(self):
+        probe = object.__new__(FeatureProbes)
+        provider = ["-lhdf5_hl", "-lhdf5"]
+        archive = ["-litensor", "-lopenblas"]
+        flags = {"LIBHDF5": provider, "LIBITENSOR": archive + provider}
+        probe.probe = lambda feature: (True, [], flags[feature])
+        _, libraries, _ = probe.module_flags([], required=flags)
+        self.assertEqual(libraries, provider + archive + provider)
 
     def test_feature_policy_conflict(self):
         with self.assertRaises(ValueError):
@@ -344,7 +359,7 @@ class ModuleOptions(unittest.TestCase):
         tests = regression_selection(catalog)["tests"]
         self.assertEqual(len(tests), 6)
         fourier = next(case for case in tests if case["module"] == "fourier")
-        self.assertIn("plumed-ext-symfunc", fourier["packages"])
+        self.assertNotIn("plumed-ext-symfunc", fourier["packages"])
         self.assertTrue(all(not case["force_requirements"] for case in tests))
         self.assertTrue(
             all(
@@ -538,7 +553,7 @@ class ModuleOptions(unittest.TestCase):
                 "policy-dependency",
                 "-q",
             ],
-            env=dict(env, PLUMED_PLUGIN_PATH=str(prefix / "lib/plumed/plugins")),
+            env=dict(env, PLUMED_MODULE_PATH=str(prefix / "lib/plumed/plugins")),
             capture_output=True,
             check=False,
             timeout=30,
@@ -556,7 +571,7 @@ class ModuleOptions(unittest.TestCase):
                 "-q",
             ],
             check=False,
-            env=dict(env, PLUMED_PLUGIN_PATH=str(prefix / "lib/plumed/plugins")),
+            env=dict(env, PLUMED_MODULE_PATH=str(prefix / "lib/plumed/plugins")),
             capture_output=True,
             timeout=30,
         )

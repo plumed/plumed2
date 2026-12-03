@@ -1,0 +1,9 @@
+# the bounds of PRINT_NDX and DUMPATOMS on two arguments, with "none" for a missing bound
+p: POSITION ATOMS=1-8 NOPBC
+# x <= 5 and y >= 2: atoms 3 and 4
+PRINT_NDX ATOMS=1-8 ARG=p.x,p.y LESS_THAN_OR_EQUAL=5,none GREATER_THAN_OR_EQUAL=none,2 FILE=both.ndx
+# x <= 5 and y <= 5: atoms 1 and 2
+PRINT_NDX ATOMS=1-8 ARG=p.x,p.y LESS_THAN_OR_EQUAL=5,5 FILE=upper.ndx
+# x >= 1: atoms 5 to 8
+PRINT_NDX ATOMS=1-8 ARG=p.x,p.y GREATER_THAN_OR_EQUAL=1,none FILE=lower.ndx
+DUMPATOMS ATOMS=1-8 ARG=p.x,p.y LESS_THAN_OR_EQUAL=none,5 GREATER_THAN_OR_EQUAL=1,none FILE=dump.xyz PRECISION=2

@@ -1,6 +1,7 @@
 type=plumed
 plumed_needs="drr:boost_serialization"
 plumed_modules=drr
+plumed_load_modules=drr
 arg="drr_tool --merge A.drrstate,B.drrstate,C.drrstate --merge_output merged"
 
 # Free particle (flat PMF) sampled in three windows of unequal length: A and B

@@ -1176,6 +1176,7 @@ constexpr auto D_MAXdefault="-1.0";
 template <typename calculateFloat>
 void CudaCoordination<calculateFloat>::registerKeywords (Keywords &keys) {
   Colvar::registerKeywords (keys);
+  keys.setValueDescription("scalar","the value of the coordination");
 
   keys.add ("optional", "THREADS", "The upper limit of the number of threads per block (default 512, the cell kernels use at most 256)");
   keys.add ("atoms", "GROUPA", "First list of atoms");

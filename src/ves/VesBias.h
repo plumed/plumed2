@@ -390,9 +390,6 @@ public:
   void setCurrentBiasMaxValue(const double max_value) {
     bias_current_max_value=max_value;
   }
-  double getCurrentBiasMaxValue() const {
-    return bias_current_max_value;
-  }
   double getBiasCutoffSwitchingFunction(const double, double&) const;
   double getBiasCutoffSwitchingFunction(const double) const;
   void applyBiasCutoff(double&, std::vector<double>&) const;

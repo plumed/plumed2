@@ -16,7 +16,7 @@ fi
 grep -q 'install plumed-mklib' "$task/missing.log"
 conda install -y -p "$prefix" --override-channels -c local -c conda-forge "plumed-mklib=$VERSION"
 cmp "$kernel" "$task/kernel-before"
-conda install -y -p "$prefix" --override-channels -c local -c conda-forge "plumed-ext-ves=$VERSION" py-plumed python
+conda install -y -p "$prefix" --override-channels -c local -c conda-forge py-plumed python
 if [[ $(uname) == Darwin ]]; then
   # conda hardlinks the toolchain executables to its package cache. dyld can then
   # resolve ld64's @loader_path/../lib through the cache hardlink and miss
@@ -27,7 +27,7 @@ if [[ $(uname) == Darwin ]]; then
   conda install -y --copy --force-reinstall --freeze-installed -p "$prefix" \
     --override-channels -c local -c conda-forge $toolchain
 fi
-conda run --no-capture-output -p "$prefix" python extensions/tests/mklib.py --prefix "$prefix" --extension
+conda run --no-capture-output -p "$prefix" python extensions/tests/mklib.py --prefix "$prefix"
 "$prefix/bin/plumed" mklib --help
 conda remove -y -p "$prefix" --override-channels -c local -c conda-forge plumed-mklib
 cmp "$kernel" "$task/kernel-before"

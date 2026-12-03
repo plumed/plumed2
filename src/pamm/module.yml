@@ -1,5 +1,5 @@
 name: pamm
-type: default-off
+type: default-on
 use: [core, tools, multicolvar, adjmat]
 authors: Gareth Tribello
 description: implementations of the pamm methodology one application of which can be to determine if atoms are hydrogen bonded or not

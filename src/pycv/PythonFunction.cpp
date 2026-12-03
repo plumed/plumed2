@@ -57,6 +57,7 @@ library](https://github.com/google/jax): see \ref PYTHONCV.
 The following example mimics the one in \ref CUSTOM.
 
 \plumedfile
+LOAD MODULE=pycv
 dAB: DISTANCE ATOMS=10,12
 dAC: DISTANCE ATOMS=10,15
 diff: PYTHONFUNCTION ARG=dAB,dAC IMPORT=pythonfunction FUNCTION=diff PERIODIC=NO

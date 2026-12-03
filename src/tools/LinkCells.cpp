@@ -409,18 +409,6 @@ bool LinkCells::cellsFixImages() const {
   return nopbc || ( ncells[0]>=needed && ncells[1]>=needed && ncells[2]>=needed );
 }
 
-Vector LinkCells::wrapPosition( const Vector& pos ) const {
-  if( nopbc ) {
-    return pos;
-  }
-  // the same operations used in findCellUnchecked
-  Vector fpos=matmul3( transpose(mypbc.getInvBox()), pos );
-  for(unsigned j=0; j<3; ++j) {
-    fpos[j]=Tools::pbc(fpos[j]);
-  }
-  return matmul3( transpose(mypbc.getBox()), fpos );
-}
-
 LinkCellsView LinkCells::getView( const CellCollection& collection, const bool wrapCells ) const {
   plumed_assert( cellsFixImages() ) << "the cells do not fix the periodic images: use addRequiredCells and Pbc::distance";
   plumed_assert( collection.lcell_pos.size()==collection.lcell_lists.size() )
@@ -491,11 +479,6 @@ void LinkCells::retrieveAtomsInCells( const unsigned ncells_required,
   }
 }
 
-unsigned LinkCells::findCellUnchecked( Vector mypos ) const noexcept {
-  Vector fpos=matmul3( transpose(mypbc.getInvBox()), nopbc ? mypos-origin : mypos );
-  return cellOfScaled( fpos, ncells, nstride );
-}
-
 std::array<unsigned,3> LinkCells::findMyCell( Vector mypos ) const {
   std::array<unsigned,3> celn;
   if( nopbc ) {
@@ -534,16 +517,6 @@ unsigned LinkCells::convertIndicesToIndex( std::array<unsigned,3> cellCoord) con
 
 unsigned LinkCells::findCell( const Vector& pos ) const {
   return convertIndicesToIndex(findMyCell(pos));
-}
-
-unsigned LinkCells::getMaxInCell() const {
-  unsigned maxn = innerCollection.lcell_tots[0];
-  for(unsigned i=1; i<innerCollection.lcell_tots.size(); ++i) {
-    if( innerCollection.lcell_tots[i]>maxn ) {
-      maxn=innerCollection.lcell_tots[i];
-    }
-  }
-  return maxn;
 }
 
 namespace {

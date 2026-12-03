@@ -212,7 +212,7 @@ void ActionShortcut::addToSavedInputLines( const std::string& line ) {
   } else {
     actname = words[0];
   }
-  if( !plumed.checkAction(actname) ) {
+  if( !plumed.resolveAction(actname) ) {
     error("found no action with name " + actname + " to create shortcut");
   }
   Keywords thiskeys;

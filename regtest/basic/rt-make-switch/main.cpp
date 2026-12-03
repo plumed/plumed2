@@ -5,6 +5,7 @@
 #include <iomanip>
 #include <ostream>
 #include <utility>
+#include "plumed/tools/Keywords.h"
 
 
 using PLMD::SwitchingFunction;
@@ -41,6 +42,9 @@ std::ostream& calculateAndSubtract(const SW& sw,
   return out;
 }
 
+
+// description, copies (copy and move assignment) and accessors of each switching function
+static std::ofstream copies;
 
 void test(const std::string& name, std::string definition,std::string custom,bool stretch=true) {
   if (!stretch) {
@@ -87,10 +91,34 @@ void test(const std::string& name, std::string definition,std::string custom,boo
     calculateAndSubtract<callplain>(swc,point, value, derivative,os) << " ";
     calculateAndSubtract<callSQR>(swc,point, value, derivative,os) << "\n";
   }
+  SwitchingFunction cp;
+  cp=sw;
+  SwitchingFunction mv;
+  mv=std::move(cp);
+  SwitchingFunction cc(mv);
+  bool same=true;
+  for (int i=0; i<10; i++) {
+    const double point=i/2.50;
+    double d1,d2;
+    same = same && sw.calculate(point,d1)==cc.calculate(point,d2) && d1==d2;
+  }
+  copies << name << (stretch ? "" : "_nostretch") << ": " << sw.description()
+         << " | copies " << (same ? "identical" : "DIFFERENT")
+         << " | r0 " << swa.get_r0() << " d0 " << swa.get_d0() << " dmax " << swa.get_dmax()
+         << " | same r0 " << (sw.get_r0()==swa.get_r0()) << "\n";
 }
 
 
 int main() {
+  copies.open("copies");
+  copies << std::setprecision(6);
+  {
+    PLMD::Keywords keys;
+    SwitchingFunction::registerKeywords(keys);
+    PLMD::Keywords keysa;
+    SwitchingFunctionAccelerable::registerKeywords(keysa);
+    copies << "registerKeywords: " << keys.exists("R_0") << keys.exists("NN") << keysa.exists("D_MAX") << "\n";
+  }
 //the test will output the value of the switch along with de difference of it and
 //the same calculation under different settings (with squared/non squared input,
 //with the "accelerable version and with custom)
@@ -144,6 +172,34 @@ int main() {
 //Here R_O = DMAX-D_0
   "CUSTOM FUNC=(x-1)^2*(1+2*x) R_0=2.0 D_0=0.6 D_MAX=2.6",
   "cubic"
+}, {
+  "RATIONAL R_0=1.3 NN=2 D_MAX=2.6",
+  "CUSTOM FUNC=(1-x^2)/(1-x^4) D_MAX=2.6 R_0=1.3",
+  "rational_fixed2"
+}, {
+  "RATIONAL R_0=1.3 NN=4 MM=8 D_MAX=2.6",
+  "CUSTOM FUNC=(1-x^4)/(1-x^8) D_MAX=2.6 R_0=1.3",
+  "rational_fixed4"
+}, {
+  "RATIONAL R_0=1.3 NN=8 D_MAX=2.6",
+  "CUSTOM FUNC=(1-x^8)/(1-x^16) D_MAX=2.6 R_0=1.3",
+  "rational_fixed8"
+}, {
+  "RATIONAL R_0=1.3 NN=10 D_MAX=2.6",
+  "CUSTOM FUNC=(1-x^10)/(1-x^20) D_MAX=2.6 R_0=1.3",
+  "rational_fixed10"
+}, {
+  "RATIONAL R_0=1.3 NN=12 D_MAX=2.6",
+  "CUSTOM FUNC=(1-x^12)/(1-x^24) D_MAX=2.6 R_0=1.3",
+  "rational_fixed12"
+}, {
+  "RATIONAL R_0=1.3 NN=14 D_MAX=2.6",
+  "CUSTOM FUNC=(1-x^14)/(1-x^28) D_MAX=2.6 R_0=1.3",
+  "fastrational_NNeq2MM_14"
+}, {
+  "RATIONAL R_0=1.0 D_0=0.3 NN=6 MM=12 D_MAX=2.6",
+  "CUSTOM FUNC=(1-x^6)/(1-x^12) R_0=1.0 D_0=0.3 D_MAX=2.6",
+  "rational_NNeq2MM_d0"
 }
     }) {
     auto [definition, custom, name] = x;

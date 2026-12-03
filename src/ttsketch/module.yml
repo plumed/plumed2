@@ -1,14 +1,17 @@
 name: ttsketch
-type: default-off
+type: default-on
+placement: extension
 use: [core, tools, bias]
+requires: [LIBHDF5, LIBITENSOR]
 authors: Nils E. Strand, Siyao Yang, Yuehaw Khoo, and Aaron R. Dinner
 description: TT-Metadynamics, a variant of metadynamics where the bias potential is periodically compressed into a tensor train (TT); useful for high-dimensional bias potentials (many CVs)
 dois: ["10.1021/acs.jctc.6c00487"]
 
 # Packaging options: see conda/module-options.md.
 # Build against serial HDF5, but allow ABI-compatible MPI variants at runtime.
-# Keep the module enabled without ITensor while compulsory libraries are reviewed.
+# Publishing requires a usable ITensor dependency.
 conda:
+  publish: false
   requirements:
     host: [hdf5 * nompi_*]
     run: [hdf5]

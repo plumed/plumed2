@@ -1,5 +1,5 @@
 name: membranefusion
-type: default-off
+type: default-on
 use: [core, tools, colvar]
 authors: Ary Lautaro Di Bartolo and Diego Masone
 description: a set of collective variables that induces different steps in the MF process

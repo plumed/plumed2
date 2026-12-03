@@ -39,6 +39,7 @@ Currently, this actions performs a complex fourier transition even if the input 
 below. The following input was used in that paper:
 
 ```plumed
+LOAD MODULE=fourier
 UNITS NATURAL
 
 # These two commands calculate one symmetry function for each atom.  These

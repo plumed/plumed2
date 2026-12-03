@@ -233,6 +233,7 @@ def check_installation(shell, program, root, env):
             "src/maketools/module-header.awk",
             "src/maketools/make.rules",
             "src/maketools/confirm_uninstall",
+            "src/maketools/remove-native-extensions",
         ):
             target = fixture / relative
             target.parent.mkdir(parents=True, exist_ok=True)

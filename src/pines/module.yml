@@ -1,5 +1,5 @@
 name: pines
-type: default-off
+type: default-on
 use: [core, tools, colvar]
 authors: N. Herringer and S. Dasetty 
 description: permutationally invariant atomic-level featurization for neural net based CVs.

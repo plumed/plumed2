@@ -83,9 +83,9 @@ class SAXSDebyeBackendRegister :
   public RegisterBase<SAXSDebyeBackendPointers> {
 public:
   /// Names of the available backends
-  std::vector<std::string> getBackendNames() const;
+  std::vector<std::string> getBackendNames(const std::vector<void*>& images) const;
   /// Creates a backend. If name is empty and only one backend is available, that one is used.
-  std::unique_ptr<SAXSDebyeBackend> create(const std::string& name, Action& action) const;
+  std::unique_ptr<SAXSDebyeBackend> create(const std::vector<void*>& images, const std::string& name, Action& action) const;
 };
 
 /// The register of the backends of SAXS/SANS

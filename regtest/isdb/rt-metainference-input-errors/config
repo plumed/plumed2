@@ -1,0 +1,50 @@
+plumed_modules=isdb
+type=driver
+export PLUMED_STACK_TRACE=no
+arg="--plumed plumed.dat --ixyz trajectory.xyz"
+extra_files="../../trajectories/trajectory.xyz"
+
+# expect_error "description" "METAINFERENCE keywords": the input should fail; the message is recorded
+function expect_error(){
+  printf "d1: DISTANCE ATOMS=1,2\nd2: DISTANCE ATOMS=3,4\nMETAINFERENCE ARG=d1,d2 PARAMETERS=0.4,0.6 %s\n" "$2" > bad.dat
+  $plumed_nompi driver --ixyz trajectory.xyz --plumed bad.dat > bad.out 2>&1
+  echo "$1: exit code $?" >> errors
+  grep -m1 -e "^PLUMED: ERROR in input" bad.out | sed -e "s/^PLUMED: //" -e "s/with label [^ ]* //" -e "s/ *$//" >> errors
+}
+
+function plumed_regtest_after(){
+  rm -f errors
+  local S="SIGMA0=1 SIGMA_MIN=0.01 SIGMA_MAX=10 DSIGMA=0.1 TEMP=300"
+  local G="NOISETYPE=GAUSS SIGMA_MEAN0=0.1 $S"
+  local M="NOISETYPE=MGAUSS SIGMA_MEAN0=0.1 SIGMA_MIN=0.01 SIGMA_MAX=10 TEMP=300"
+  expect_error "SELECTOR without NSELECT" "$G SELECTOR=s"
+  expect_error "NSELECT without SELECTOR" "$G NSELECT=2"
+  expect_error "REWEIGHT with one replica" "$G REWEIGHT"
+  expect_error "unknown NOISETYPE" "NOISETYPE=FOO SIGMA_MEAN0=0.1 $S"
+  expect_error "unknown LIKELIHOOD" "NOISETYPE=GENERIC LIKELIHOOD=FOO SIGMA_MEAN0=0.1 $S"
+  expect_error "SIGMA_MAX_STEPS without SEM_MAX" "$G SIGMA_MAX_STEPS=100"
+  expect_error "SIGMA_MAX_STEPS shorter than AVERAGING" "NOISETYPE=GAUSS OPTSIGMAMEAN=SEM_MAX AVERAGING=200 SIGMA_MAX_STEPS=100 $S"
+  expect_error "no SIGMA_MEAN0" "NOISETYPE=GAUSS $S"
+  expect_error "two SIGMA_MEAN0 with GAUSS" "NOISETYPE=GAUSS SIGMA_MEAN0=0.1,0.1 $S"
+  expect_error "unknown SCALE_PRIOR" "$G SCALEDATA SCALE_PRIOR=FOO"
+  expect_error "SCALEDATA without DSCALE" "$G SCALEDATA SCALE_PRIOR=GAUSSIAN"
+  expect_error "SCALE_MAX below SCALE_MIN" "$G SCALEDATA SCALE_PRIOR=FLAT DSCALE=0.1 SCALE_MIN=2 SCALE_MAX=1"
+  expect_error "unknown OFFSET_PRIOR" "$G ADDOFFSET OFFSET_PRIOR=FOO"
+  expect_error "gaussian OFFSET_PRIOR without DOFFSET" "$G ADDOFFSET OFFSET_PRIOR=GAUSSIAN"
+  expect_error "OFFSET_MAX below OFFSET_MIN" "$G ADDOFFSET OFFSET_PRIOR=FLAT OFFSET_MIN=2 OFFSET_MAX=1"
+  expect_error "REGRES_ZERO with SCALEDATA" "$G REGRES_ZERO=10 SCALEDATA SCALE_PRIOR=FLAT DSCALE=0.1 SCALE_MIN=0 SCALE_MAX=2"
+  expect_error "REGRES_ZERO with ADDOFFSET" "$G REGRES_ZERO=10 ADDOFFSET OFFSET_PRIOR=FLAT OFFSET_MIN=0 OFFSET_MAX=2"
+  expect_error "two SIGMA0 with GAUSS" "NOISETYPE=GAUSS SIGMA_MEAN0=0.1 SIGMA0=1,1 SIGMA_MIN=0.01 SIGMA_MAX=10 TEMP=300"
+  expect_error "two SIGMA_MIN with GAUSS" "NOISETYPE=GAUSS SIGMA_MEAN0=0.1 SIGMA0=1 SIGMA_MIN=0.01,0.01 SIGMA_MAX=10 TEMP=300"
+  expect_error "two SIGMA_MAX with GAUSS" "NOISETYPE=GAUSS SIGMA_MEAN0=0.1 SIGMA0=1 SIGMA_MIN=0.01 SIGMA_MAX=10,10 TEMP=300"
+  expect_error "different number of SIGMA_MIN and SIGMA_MAX" "$M SIGMA0=1 SIGMA_MIN=0.01,0.01 SIGMA_MAX=10"
+  expect_error "two DSIGMA with GAUSS" "NOISETYPE=GAUSS SIGMA_MEAN0=0.1 SIGMA0=1 SIGMA_MIN=0.01 SIGMA_MAX=10 DSIGMA=0.1,0.1 TEMP=300"
+  expect_error "negative SEED" "$G SEED=-2"
+  expect_error "no TEMP" "NOISETYPE=GAUSS SIGMA_MEAN0=0.1 SIGMA0=1 SIGMA_MIN=0.01 SIGMA_MAX=10"
+  expect_error "three SIGMA_MEAN0 for two data" "NOISETYPE=MGAUSS SIGMA_MEAN0=0.1,0.1,0.1 SIGMA0=1 SIGMA_MIN=0.01 SIGMA_MAX=10 TEMP=300"
+  expect_error "three SIGMA0 for two data" "$M SIGMA0=1,1,1"
+  expect_error "three SIGMA_MIN for two data" "$M SIGMA0=1 SIGMA_MIN=0.01,0.01,0.01 SIGMA_MAX=10,10,10"
+  expect_error "three DSIGMA for two data" "$M SIGMA0=1 DSIGMA=0.1,0.1,0.1"
+  expect_error "SIGMA_MIN above SIGMA_MAX" "NOISETYPE=GAUSS SIGMA_MEAN0=0.1 SIGMA0=1 SIGMA_MIN=2 SIGMA_MAX=1 TEMP=300"
+  rm -f bad.dat bad.out
+}

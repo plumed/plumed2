@@ -115,7 +115,7 @@ void FunctionShortcut<T>::createAction( ActionShortcut* action,
     }
   }
   if( isgrid ) {
-    if( action->plumed.checkAction( action->getName() + "_GRID") ) {
+    if( action->plumed.resolveAction( action->getName() + "_GRID") ) {
       action->readInputLine( action->getShortcutLabel() + ": "
                              + action->getName() + "_GRID ARG=" + allargs
                              + " " + action->convertInputLineToString() );
@@ -124,7 +124,7 @@ void FunctionShortcut<T>::createAction( ActionShortcut* action,
                     + action->getName() + " with functions on a grid");
     }
   } else if( maxrank==0 ) {
-    if( action->plumed.checkAction(action->getName() + "_SCALAR") ) {
+    if( action->plumed.resolveAction(action->getName() + "_SCALAR") ) {
       action->readInputLine( action->getShortcutLabel() + ": "
                              + action->getName() + "_SCALAR ARG=" + allargs
                              + " " + action->convertInputLineToString() );
@@ -137,7 +137,7 @@ void FunctionShortcut<T>::createAction( ActionShortcut* action,
                            + action->getName() + "_ONEARG ARG=" + allargs
                            + " " + action->convertInputLineToString() );
   } else if( maxrank==1 ) {
-    if( action->plumed.checkAction( action->getName() + "_VECTOR"+doUSEGPU) ) {
+    if( action->plumed.resolveAction( action->getName() + "_VECTOR"+doUSEGPU) ) {
       action->readInputLine( action->getShortcutLabel() + ": "
                              + action->getName() + "_VECTOR"+doUSEGPU+" ARG=" + allargs
                              + " " + action->convertInputLineToString() );
@@ -146,7 +146,7 @@ void FunctionShortcut<T>::createAction( ActionShortcut* action,
                     + action->getName() + " with vectors"+ (useGPU?" (with USEGPU)":""));
     }
   } else if( maxrank==2  ) {
-    if( action->plumed.checkAction( action->getName() + "_MATRIX"+doUSEGPU) ) {
+    if( action->plumed.resolveAction( action->getName() + "_MATRIX"+doUSEGPU) ) {
       action->readInputLine( action->getShortcutLabel() + ": "
                              + action->getName() + "_MATRIX"+doUSEGPU+" ARG=" + allargs
                              + " " + action->convertInputLineToString() );

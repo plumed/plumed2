@@ -39,7 +39,6 @@
 
 using namespace PLMD;
 using namespace bias;
-using namespace std;
 
 namespace PLMD {
 namespace drr {
@@ -99,6 +98,7 @@ The following input tells plumed to perform a eABF/DRR simulation on two
 torsional angles.
 
 ```plumed
+LOAD MODULE=drr
 phi: TORSION ATOMS=5,7,9,15
 psi: TORSION ATOMS=7,9,15,17
 
@@ -124,6 +124,7 @@ distance of atom 10 and 92. The distance is restraint by [LOWER_WALLS](LOWER_WAL
 [UPPER_WALLS](UPPER_WALLS.md).
 
 ```plumed
+LOAD MODULE=drr
 dist1: DISTANCE ATOMS=10,92
 eabf_winall: DRR ARG=dist1 FULLSAMPLES=2000 GRID_MIN=1.20 GRID_MAX=3.20 GRID_BIN=200 FRICTION=8.0 TAU=0.5 OUTPUTFREQ=5000 HISTORYFREQ=500000
 uwall: UPPER_WALLS ARG=eabf_winall.dist1_fict AT=3.2 KAPPA=418.4
@@ -135,6 +136,7 @@ It's also possible to run extended generalized adaptive biasing force (egABF) de
 An egABF example:
 
 ```plumed
+LOAD MODULE=drr
 phi: TORSION ATOMS=5,7,9,15
 psi: TORSION ATOMS=7,9,15,17
 
@@ -639,7 +641,7 @@ DynamicReferenceRestraining::DynamicReferenceRestraining(
     mass[i] = kappa[i] * tau[i] * tau[i] / (4 * pi * pi);
     log << "eABF/DRR: Fictitious mass[" << i << "] is " << mass[i] << '\n';
     c1[i] = exp(-0.5 * friction[i] * dt);
-    c2[i] = sqrt(ekbt[i] * (1.0 - c1[i] * c1[i]) / mass[i]);
+    c2[i] = std::sqrt(ekbt[i] * (1.0 - c1[i] * c1[i]) / mass[i]);
   }
 
   for (size_t i = 0; i < ndims; ++i) {

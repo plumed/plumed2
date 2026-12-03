@@ -124,8 +124,11 @@ RESTRAINT ARG=dist AT=2.0 KAPPA=1.0
 PLUMED uses parallelism to improve the performance of many actions.  Within PLUMED parallelisation is done using a combination of
 [MPI](https://en.wikipedia.org/wiki/Message_Passing_Interface) and [OpenMP](https://en.wikipedia.org/wiki/OpenMP).  In addition, 
 we are starting to use [openACC](https://www.openacc.org) in some actions in order to write code than can run on GPUs: with the `USEGPU` flag
-these actions are computed by the GPU versions provided by the [gpu_openacc module](module_gpu_openacc.md), which is built separately with the NVIDIA HPC SDK
-and loaded with `LOAD MODULE=gpu_openacc` before the first action that uses `USEGPU`.
+these actions use GPU implementations from the [gpu_openacc module](module_gpu_openacc.md),
+which is built separately with the NVIDIA HPC SDK. With the default
+`PLUMED_AUTOLOAD=AUTO`, PLUMED loads the installed module when the action
+requests its OpenACC implementation. For explicit loading, put
+`LOAD MODULE=gpu_openacc` before the first action that uses it.
 
 Importantly, all parallelism within PLUMED is implemented within actions.  __We do not parallelise over actions.__  Consequently, if you run 
 this input with MPI or openMP:

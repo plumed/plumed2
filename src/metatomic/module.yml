@@ -1,6 +1,8 @@
 name: metatomic
-type: default-off
+type: default-on
 use: [core]
+placement: extension
+requires: [LIBTORCH, LIBMETATOMIC]
 authors: Guillaume Fraux
 description: Using arbitrary machine learning models as collective variables
 dois: []

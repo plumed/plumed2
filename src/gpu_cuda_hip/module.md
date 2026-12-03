@@ -4,27 +4,29 @@ This module contains the actions that run on a GPU with CUDA (NVIDIA GPUs) or HI
 The same CUDA sources are compiled with nvcc for NVIDIA GPUs and with hipcc for AMD GPUs.
 
 These actions were developed in the lesson of the [PLUMED school](https://plumed-school.github.io/lessons/23/004/data/NAVIGATION.html)
-that presents them step by step. Up to PLUMED 2.10 they were in the `cudaCoord` plugin and had to be loaded with
-`LOAD FILE=CudaCoordination.so`: this is no longer needed, and such a line must be removed from the input.
+that presents them step by step. For inputs written for the PLUMED 2.10 plugin,
+replace `LOAD FILE=CudaCoordination.so` with `LOAD MODULE=gpu_cuda_hip`.
 
 ## Installation
 
-This module is not installed by default, and `--enable-modules=all` does not enable it: it has to be named.
-On a machine with the CUDA toolkit (nvcc), add `--enable-modules=+gpu_cuda_hip` to the `./configure` command:
+Configure selects this module as a separate library when the CUDA or HIP
+toolchain is usable. Use a named request to require it:
 
 ```bash
 ./configure --enable-modules=+gpu_cuda_hip
 ```
 
-configure looks for nvcc (set `NVCC` to choose another one) only when this module is enabled. The `.cu` files are
-compiled by nvcc, with the flags of the C++ compiler, and the kernel is linked by the C++ compiler as usual.
-Useful options:
+Configure tries nvcc first and can fall back to hipcc. Set `NVCC` to choose
+a CUDA compiler or use `--enable-hip` to choose ROCm explicitly. Requesting a
+CUDA or HIP action loads the installed module in `PLUMED_AUTOLOAD=AUTO` mode.
+Use `LOAD MODULE=gpu_cuda_hip` for explicit loading. To link the module into the kernel, use
+`--with-module-placement=gpu_cuda_hip=kernel`. Other configure options include:
 
 - `NVCCFLAGS`: additional flags for nvcc, e.g. `NVCCFLAGS=-arch=sm_80` to compile for a given GPU (by default nvcc
   compiles for its default architecture, and the code is compiled at runtime for the GPU in use);
 - `NVCC_CCBIN`: the host compiler of nvcc, by default the C++ compiler of PLUMED (ccache is removed);
-- `--with-cudart=static|shared`: the CUDA runtime linked into the kernel. With the static runtime (the default) the kernel
-  can be loaded also on machines without the CUDA toolkit or a GPU, where these actions stop with an error;
+- `--with-cudart=static|shared`: the CUDA runtime linked into the library
+  containing the module. The static runtime is the native source-build default.
 - `CUDA_LIBDIR`: the directory of the CUDA runtime library, if configure does not find it.
 
 For AMD GPUs, with ROCm 6.2 or later (hipcc, rocThrust and hipCUB) installed, add `--enable-hip`:
@@ -34,14 +36,14 @@ For AMD GPUs, with ROCm 6.2 or later (hipcc, rocThrust and hipCUB) installed, ad
 ```
 
 `HIP_ARCHITECTURES` lists the GPU targets (by default the GPUs of the machine that compiles), `HIPCC` chooses the compiler.
-The HIP runtime is a shared library: the kernel then needs ROCm to be loaded.
+The HIP runtime is a shared library. Loading the module requires ROCm.
 
 With conda, this module is installed separately, in a package for each CUDA version, on top of the same `plumed` package.
 
 ## Tests
 
 The tests are in `regtest/gpu_cuda_hip`. The tests in `nogpu` (input errors, the error when there is no GPU) run everywhere
-the module is compiled; the others need a GPU, and are reported as not applicable where `plumed cuda-devices` finds none.
+the module is compiled. The others need a GPU. Use `plumed --load-module=gpu_cuda_hip cuda-devices` to check availability.
 On a node with GPUs, `regtest/gpucheck` checks that the actions leave the GPU of the MD code alone.
 
 ## Code shared with other modules

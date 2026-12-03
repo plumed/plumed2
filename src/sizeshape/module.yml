@@ -1,5 +1,5 @@
 name: sizeshape
-type: default-off
+type: default-on
 use: [core, tools, colvar]
 authors: Subarna Sasmal and Glen M Hocky
 description: Linear projection in size and shape space

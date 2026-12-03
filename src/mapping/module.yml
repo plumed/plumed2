@@ -1,5 +1,5 @@
 name: mapping
-type: default-off
+type: default-on
 use: [core, tools, colvar]
 authors: Gareth Tribello
 description: actions for definining linear and curvilinear paths and manifolds in a higher dimensional space 

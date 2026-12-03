@@ -1,0 +1,172 @@
+# KernelFunctions
+OK   gaussian: ndim and center
+OK   gaussian: getSeparableGaussian
+OK   gaussian at (0.4,-0.1) value
+OK   gaussian at (0.4,-0.1) d/dx
+OK   gaussian at (0.4,-0.1) d/dy
+OK   gaussian at (0.9,0.5) value
+OK   gaussian at (0.9,0.5) d/dx
+OK   gaussian at (0.9,0.5) d/dy
+OK   gaussian at (2.5,1) value
+OK   gaussian at (2.5,1) d/dx
+OK   gaussian at (2.5,1) d/dy
+OK   gaussian: zero derivatives at the center
+OK   gaussian: continuous support
+OK   gaussian: support in bins
+OK   truncated-gaussian: ndim and center
+OK   truncated-gaussian: getSeparableGaussian
+OK   truncated-gaussian at (0.4,-0.1) value
+OK   truncated-gaussian at (0.4,-0.1) d/dx
+OK   truncated-gaussian at (0.4,-0.1) d/dy
+OK   truncated-gaussian at (0.9,0.5) value
+OK   truncated-gaussian at (0.9,0.5) d/dx
+OK   truncated-gaussian at (0.9,0.5) d/dy
+OK   truncated-gaussian at (2.5,1) value
+OK   truncated-gaussian at (2.5,1) d/dx
+OK   truncated-gaussian at (2.5,1) d/dy
+OK   truncated-gaussian: zero derivatives at the center
+OK   truncated-gaussian: continuous support
+OK   truncated-gaussian: support in bins
+OK   stretched-gaussian: ndim and center
+OK   stretched-gaussian: getSeparableGaussian
+OK   stretched-gaussian at (0.4,-0.1) value
+OK   stretched-gaussian at (0.4,-0.1) d/dx
+OK   stretched-gaussian at (0.4,-0.1) d/dy
+OK   stretched-gaussian at (0.9,0.5) value
+OK   stretched-gaussian at (0.9,0.5) d/dx
+OK   stretched-gaussian at (0.9,0.5) d/dy
+OK   stretched-gaussian at (2.5,1) value
+OK   stretched-gaussian at (2.5,1) d/dx
+OK   stretched-gaussian at (2.5,1) d/dy
+OK   stretched-gaussian: zero derivatives at the center
+OK   stretched-gaussian: continuous support
+OK   stretched-gaussian: support in bins
+OK   triangular: ndim and center
+OK   triangular: getSeparableGaussian
+OK   triangular at (0.4,-0.1) value
+OK   triangular at (0.4,-0.1) d/dx
+OK   triangular at (0.4,-0.1) d/dy
+OK   triangular at (0.9,0.5) value
+OK   triangular at (0.9,0.5) d/dx
+OK   triangular at (0.9,0.5) d/dy
+OK   triangular at (2.5,1) value
+OK   triangular at (2.5,1) d/dx
+OK   triangular at (2.5,1) d/dy
+OK   triangular: zero derivatives at the center
+OK   triangular: continuous support
+OK   triangular: support in bins
+OK   uniform: ndim and center
+OK   uniform: getSeparableGaussian
+OK   uniform at (0.4,-0.1) value
+OK   uniform at (0.4,-0.1) zero derivatives
+OK   uniform at (0.9,0.5) value
+OK   uniform at (0.9,0.5) zero derivatives
+OK   uniform at (2.5,1) value
+OK   uniform at (2.5,1) zero derivatives
+OK   uniform: zero derivatives at the center
+OK   uniform: continuous support
+OK   uniform: support in bins
+OK   multivariate value
+OK   multivariate d/dx
+OK   multivariate d/dy
+OK   multivariate continuous support (the wider direction is y)
+OK   multivariate triangular d/dx
+OK   multivariate triangular d/dy
+OK   von Mises d/dx
+OK   von Mises d/dy
+OK   von Mises across the boundary d/dx
+OK   von Mises across the boundary d/dy
+OK   von Mises is periodic
+OK   von Mises, same derivatives one period apart
+OK   von Mises at the center
+OK   von Mises, both arguments not periodic d/dx
+OK   von Mises, both arguments not periodic d/dy
+OK   support of a von Mises kernel -> "cannot find support"
+OK   integration: position moved to the lower bound, zero derivative
+OK   integration: value at the lower bound
+OK   integration: position moved to the upper bound
+OK   integration: derivative inside
+OK   unknown metric -> "FOO is not a valid metric type"
+OK   unknown kernel -> "foo is an invalid kernel type"
+OK   read returns null at the end of the file
+OK   read: diagonal, variances (not cholesky)
+OK   read: kerneltype triangular
+OK   read: multivariate, cholesky
+OK   read: von-misses, cholesky
+# HistogramBead
+OK   gaussian at 0.500000 value
+OK   gaussian at 0.500000 derivative
+OK   gaussian at 0.500000 value with cutoff
+OK   gaussian at 0.500000 derivative with cutoff
+OK   gaussian at 0.900000 value
+OK   gaussian at 0.900000 derivative
+OK   gaussian at 0.900000 value with cutoff
+OK   gaussian at 0.900000 derivative with cutoff
+OK   gaussian at 1.500000 value
+OK   gaussian at 1.500000 derivative
+OK   gaussian at 1.500000 value with cutoff
+OK   gaussian at 1.500000 derivative with cutoff
+OK   gaussian at 1.950000 value
+OK   gaussian at 1.950000 derivative
+OK   gaussian at 1.950000 value with cutoff
+OK   gaussian at 1.950000 derivative with cutoff
+OK   gaussian at 2.200000 value
+OK   gaussian at 2.200000 derivative
+OK   gaussian at 2.200000 value with cutoff
+OK   gaussian at 2.200000 derivative with cutoff
+OK   gaussian: bounds
+OK   gaussian: cutoff (in units of the argument)
+OK   gaussian: zero beyond the cutoff
+OK   gaussian periodic value
+OK   gaussian periodic derivative
+OK   gaussian periodic value with cutoff
+OK   gaussian periodic derivative with cutoff
+OK   gaussian: copy and move
+     between 1 and 2 width of gaussian window equals 0.3
+OK   triangular at 0.500000 value
+OK   triangular at 0.500000 derivative
+OK   triangular at 0.500000 value with cutoff
+OK   triangular at 0.500000 derivative with cutoff
+OK   triangular at 0.900000 value
+OK   triangular at 0.900000 derivative
+OK   triangular at 0.900000 value with cutoff
+OK   triangular at 0.900000 derivative with cutoff
+OK   triangular at 1.500000 value
+OK   triangular at 1.500000 derivative
+OK   triangular at 1.500000 value with cutoff
+OK   triangular at 1.500000 derivative with cutoff
+OK   triangular at 1.950000 value
+OK   triangular at 1.950000 derivative
+OK   triangular at 1.950000 value with cutoff
+OK   triangular at 1.950000 derivative with cutoff
+OK   triangular at 2.200000 value
+OK   triangular at 2.200000 derivative
+OK   triangular at 2.200000 value with cutoff
+OK   triangular at 2.200000 derivative with cutoff
+OK   triangular: bounds
+OK   triangular: cutoff (in units of the argument)
+OK   triangular: zero beyond the cutoff
+OK   triangular periodic value
+OK   triangular periodic derivative
+OK   triangular periodic value with cutoff
+OK   triangular periodic derivative with cutoff
+OK   triangular: copy and move
+     between 1 and 2 width of triangular window equals 0.3
+OK   gaussian: lboundDerivative-uboundDerivative is the derivative
+OK   gaussian: lboundDerivative
+OK   set from a string
+OK   triangular set from a string value
+OK   triangular set from a string derivative
+OK   triangular set from a string value with cutoff
+OK   triangular set from a string derivative with cutoff
+OK   gaussian set from a string (SMEAR=0.5) value
+OK   gaussian set from a string (SMEAR=0.5) derivative
+OK   gaussian set from a string (SMEAR=0.5) value with cutoff
+OK   gaussian set from a string (SMEAR=0.5) derivative with cutoff
+OK   set("") -> "No input has been specified"
+OK   set("GAUSSIAN UPPER=1") -> "Lower bound has not been specified"
+OK   set("GAUSSIAN LOWER=1") -> "Upper bound has not been specified"
+OK   set("GAUSSIAN LOWER=2 UPPER=1") -> "Lower bound is higher than upper bound"
+OK   set with an unknown kernel -> "cannot understand kernel type FOO"
+OK   getKernelType
+OK   getKernelType with an unknown kernel -> "cannot understand kernel type uniform"
