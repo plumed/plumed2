@@ -2,8 +2,10 @@ type=driver
 plumed_needs="tools:libchemfiles"
 export PLUMED_STACK_TRACE=no
 # Trajectories read with chemfiles (--itraj). The files were written by make_files.py (chemfiles python 0.10.4):
-# the same 5 frames of 12 atoms in a triclinic cell, as xtc, trr, dcd, pdb (also read by the native readers),
-# Amber NetCDF, LAMMPS dump, gzipped xyz and pdb. Every file must give the frames of the native readers
+# the same 5 frames of 12 atoms as xtc, trr, dcd, pdb (also read by the native readers),
+# Amber NetCDF, LAMMPS dump, gzipped xyz and pdb. The LAMMPS fixtures use an orthogonal
+# cell because Chemfiles 0.10.4 and newer releases interpret triclinic bounds differently.
+# Every file must give the frames of the native readers
 # (the coordinates are exact in all the formats; DUMPATOMS writes 5 decimals).
 # example.tng (TNG) is from the chemfiles test files, topol.tpr is tpr/gmx_v2022_s.tpr from the same files
 # (GROMACS 2022, 293 atoms): the masses and charges of TPR and LAMMPS Data files go to PLUMED (DUMPMASSCHARGE).
@@ -17,6 +19,9 @@ function plumed_regtest_after(){
     dump native_$f
     $plumed driver --plumed plumed_native_$f.dat --i$f traj.$f > native_$f.out 2>&1
   done
+  # Apply the LAMMPS fixture's known cell only to the native reference.
+  dump native_lammps
+  $plumed driver --plumed plumed_native_lammps.dat --itrr traj.trr --box 3.2,3.0,2.8 > native_lammps.out 2>&1
   # the same files and the other formats, with chemfiles
   for f in xtc trr dcd pdb lammpstrj xyz.gz pdb.gz ; do
     dump $f
@@ -29,8 +34,11 @@ function plumed_regtest_after(){
   for f in xtc trr dcd pdb ; do
     cmp -s $f.xyz native_$f.xyz && echo "$f: same frames as --i$f" >> messages
   done
-  for f in nc lammpstrj xyz.gz pdb.gz lammps ; do
+  for f in nc xyz.gz pdb.gz ; do
     cmp -s $f.xyz native_trr.xyz && echo "$f: same frames as --itrr" >> messages
+  done
+  for f in lammpstrj lammps ; do
+    cmp -s $f.xyz native_lammps.xyz && echo "$f: same frames as --itrr with orthogonal box" >> messages
   done
 
   # the steps stored in the file, with --trajectory-stride 0
