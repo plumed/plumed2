@@ -562,7 +562,7 @@ unsigned ActionAtomistic::getTotAtoms()const {
 }
 
 namespace {
-/// The loops on all the atoms below take the coefficients by value, unpacked in local variables:
+/// The loops on all the atoms below copy the coefficients into local variables before the loop:
 /// the compiler then knows that the stores into the arrays do not change them, keeps them in
 /// registers and vectorizes. The rotation is matmul(rotation,Vector(x,y,z)) written out, with the
 /// sums starting from zero and in the same order as in matmul, so that the result is identical.
@@ -570,7 +570,7 @@ namespace {
 /// p -> matmul(r,p-before)+after (or matmul(r,p) when shifted is false) for the atoms [b,e)
 template<bool shifted>
 void rotateRange(double* xp,double* yp,double* zp,const std::size_t b,const std::size_t e,
-                 const Tensor r,const Vector before,const Vector after) {
+                 const Tensor& r,const Vector& before,const Vector& after) {
   const double r00=r(0,0), r01=r(0,1), r02=r(0,2);
   const double r10=r(1,0), r11=r(1,1), r12=r(1,2);
   const double r20=r(2,0), r21=r(2,1), r22=r(2,2);
