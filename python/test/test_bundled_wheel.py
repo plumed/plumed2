@@ -298,21 +298,24 @@ p.finalize()
 
 
 def check_gzip(executable):
-    """Read and write compressed COLVAR files with the installed command."""
+    """Read and write compressed COLVAR files with Unicode filenames."""
     with temporary_directory() as directory:
         work = Path(directory)
+        input_file = work / "入力.gz"
+        output_file = work / "出力.gz"
         (work / "traj.xyz").write_text("2\nprobe\nAr 0 0 0\nAr 0 0 10\n")
-        with gzip.open(work / "input.gz", "wt") as stream:
+        with gzip.open(input_file, "wt", encoding="utf-8") as stream:
             stream.write("#! FIELDS time q\n0.0 2.5\n")
         (work / "plumed.dat").write_text(
             "d: DISTANCE ATOMS=1,2 NOPBC\n"
-            "q: READ FILE=input.gz VALUES=q IGNORE_TIME\n"
-            "PRINT ARG=d,q FILE=colvar.gz\n"
+            f"q: READ FILE={input_file.name} VALUES=q IGNORE_TIME\n"
+            f"PRINT ARG=d,q FILE={output_file.name}\n",
+            encoding="utf-8",
         )
         subprocess.run(
             [str(executable), "driver", "--itraj", "traj.xyz"], cwd=work, check=True
         )
-        with gzip.open(work / "colvar.gz", "rt") as stream:
+        with gzip.open(output_file, "rt", encoding="utf-8") as stream:
             rows = [line.split()[1:] for line in stream if not line.startswith("#")]
         assert [tuple(map(float, row)) for row in rows] == [(1.0, 2.5)], rows
 

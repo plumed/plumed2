@@ -252,15 +252,11 @@ def _plumed_version(source: Path) -> str:
     return "unknown"
 
 
-def _install_runtime(
-    source: Path, modules: list[str], env: dict[str, str], make_flags: list[str]
-) -> None:
+def _install_runtime(source: Path, modules: list[str], env: dict[str, str]) -> None:
     # Stage the complete standard installation. DESTDIR keeps the configured
     # prefix stable while ensuring make never writes outside the build tree.
     destination = source.parent / "install"
-    _run(
-        ["make", "install", f"DESTDIR={destination}", *make_flags], cwd=source, env=env
-    )
+    _run(["make", "install", f"DESTDIR={destination}"], cwd=source, env=env)
     installed = destination / "plumed_runtime"
     _stage_runtime(installed)
     runtime_lib = RUNTIME_PACKAGE / "lib"
@@ -543,21 +539,18 @@ def _compile_runtime(source_root: Path, modules: list[str]) -> None:
         # the wheel, and remains valid after installation at any prefix.
         link_env = os.environ.copy()
         link_env["LD_RUN_PATH"] = "$ORIGIN/../lib"
-        make_flags = []
         if sys.platform == "darwin" and _dependencies():
             # -load_hidden covers the archive. Also localize definitions
             # emitted in PLUMED's own objects, including Chemfiles RTTI.
             symbols = source / "wheel-kernel-local.symbols"
             symbols.write_text("__Z*9chemfiles*\n")
-            make_flags.append(f"KERNEL_LDFLAGS=-Wl,-unexported_symbols_list,{symbols}")
+            flag = shlex.quote(f"-Wl,-unexported_symbols_list,{symbols}")
+            with (source / "Makefile.conf").open("a") as configuration:
+                configuration.write(f"\nKERNEL_LDFLAGS += {flag}\n")
         _run(["make", "-C", "src/config"], cwd=source, env=link_env)
-        _run(
-            ["make", "-C", "src/lib", "-j" + jobs, *make_flags],
-            cwd=source,
-            env=link_env,
-        )
+        _run(["make", "-C", "src/lib", "-j" + jobs], cwd=source, env=link_env)
 
-        _install_runtime(source, modules, link_env, make_flags)
+        _install_runtime(source, modules, link_env)
 
 
 def _configure_dependencies() -> list[str]:
