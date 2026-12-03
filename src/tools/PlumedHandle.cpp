@@ -39,6 +39,9 @@
 #define __PLUMED_WRAPPER_EXTERN 0
 #define __PLUMED_WRAPPER_CXX_ANONYMOUS_NAMESPACE 1
 #define __PLUMED_WRAPPER_CXX_ANONYMOUS_NAMESPACE_PLMD_EXCEPTIONS 1
+// PLUMED is compiled with C++17: std::filesystem::filesystem_error and std::future_error
+// thrown by a loaded kernel are thrown again with their type
+#define __PLUMED_WRAPPER_LIBCXX17 1
 #include "../wrapper/Plumed.h"
 
 namespace PLMD {

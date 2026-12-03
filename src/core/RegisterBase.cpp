@@ -39,8 +39,9 @@ const std::vector<void*>* currentImages() {
 }
 class Singleton {
 public:
-  /// Mutex to avoid simultaneous registrations from multiple threads
-  std::mutex registeringMutex;
+  /// Serialize native loads while allowing their initializers to create
+  /// registries on the loading thread.
+  std::recursive_mutex registeringMutex;
 
   /// Count simultaneous registrations
   /// This is here if in the future we want to expand to recursive registrations

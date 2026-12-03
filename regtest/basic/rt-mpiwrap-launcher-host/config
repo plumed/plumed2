@@ -1,0 +1,27 @@
+type=make
+mpiprocs=2
+
+function plumed_regtest_after(){
+  # second run: the launcher owns MPI and the rank count does not match;
+  # every process writes its own standalone-pid.* file
+  $mpi ./exe standalone >> out 2>> err
+  echo "standalone run exit code: $?" > output-standalone
+  echo "process outputs: $(ls standalone-pid.* | wc -l | tr -d " ")" >> output-standalone
+  first=$(ls standalone-pid.* | head -n 1)
+  for f in standalone-pid.* ; do
+    cmp -s "$f" "$first" || echo "outputs of the processes differ" >> output-standalone
+  done
+  cat "$first" >> output-standalone
+  # third run: a callback exception with a launcher-owned MPI aborts the job
+  $mpi ./exe standalone-throw > throw.out 2> throw.err
+  if test $? -ne 0 ; then
+    echo "callback exception: job aborted" >> output-standalone
+  else
+    echo "callback exception: exit code 0" >> output-standalone
+  fi
+  if grep -q "callback failed; aborting MPI" throw.err ; then
+    echo "callback exception: reported on stderr" >> output-standalone
+  else
+    echo "callback exception: NOT reported on stderr" >> output-standalone
+  fi
+}

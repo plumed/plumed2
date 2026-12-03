@@ -426,16 +426,22 @@ class TestVimCache(unittest.TestCase):
         (directory / "module.plumed").write_text("module fake\nlibrary module.so\n")
         override = self.root / "override.so"
         override.write_text("override")
+        second_override = self.root / "second-override.so"
+        second_override.write_text("second override")
         env = {
-            "PLUMED_PLUGIN_PATH": str(directory),
-            "PLUMED_MODULE_OVERRIDE": "fake=" + str(override),
+            "PLUMED_MODULE_PATH": str(directory),
+            "PLUMED_MODULE_OVERRIDE": os.pathsep.join(
+                (f"fake={override}", f"other={second_override}")
+            ),
         }
         self.run_vim("call WaitForCache()", env=env)
         library.write_text("new library")
         self.run_vim("call WaitForCache()", env=env)
         override.write_text("new override")
         self.run_vim("call WaitForCache()", env=env)
-        self.assertEqual(len(self.calls()), 3)
+        second_override.write_text("new second override")
+        self.run_vim("call WaitForCache()", env=env)
+        self.assertEqual(len(self.calls()), 4)
 
     def test_invalidation_and_force_refresh(self):
         plugins = self.vim.parent / "plugins"
@@ -528,7 +534,7 @@ class TestVimCache(unittest.TestCase):
             "let start=PlumedComplete(1,'')\n"
             "call assert_equal(['vim_fixture'],PlumedComplete(0,strpart(getline(1),start)))"
         )
-        environment = {"PLUMED_PLUGIN_PATH": str(plugins), "PLUMED_AUTOLOAD": "0"}
+        environment = {"PLUMED_MODULE_PATH": str(plugins), "PLUMED_AUTOLOAD": "0"}
         self.run_vim(body, env=environment)
         self.run_vim(body, env=environment)
         self.assertEqual(len(self.calls()), 1)

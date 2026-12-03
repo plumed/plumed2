@@ -314,7 +314,7 @@ std::string CoordinationNumbers::fusedAction( const bool usegpu, const std::stri
   }
   if( usegpu ) {
     const std::string acc = base + "_SUMSACC";
-    return action->plumed.checkAction( acc ) ? acc : "";
+    return action->plumed.resolveAction( acc ) ? acc : "";
   }
   return base + "_SUMS";
 }

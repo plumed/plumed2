@@ -107,7 +107,9 @@ FilesHandler::FilesHandler(const std::vector<std::string> &fnames,
   for(unsigned i=0; i<filenames.size(); i++) {
     auto ifile=Tools::make_unique<IFile>();
     ifile->link(act);
-    plumed_massert((ifile->FileExist(filenames[i])), "the file "+filenames[i]+" does not exist " );
+    if(!ifile->FileExist(filenames[i])) {
+      plumed_merror("the file "+filenames[i]+" does not exist");
+    }
     ifiles.emplace_back(std::move(ifile));
   }
 
@@ -1006,7 +1008,9 @@ void FuncSumHills::writeBasins(OFile & ofile, const Grid & fes, double time, int
   }
   std::vector<double> f(nb);
   for(unsigned b=0; b<nb; b++) {
-    plumed_massert(sum[b]>0.0,"basin "+std::to_string(b)+" does not contain any point of the grid");
+    if(!(sum[b]>0.0)) {
+      error("basin "+std::to_string(b+1)+" does not contain any point of the grid: make the basin larger or the grid finer");
+    }
     f[b]=-(std::log(sum[b])+fmax[b])/beta;
   }
   ofile.printField("time",time);

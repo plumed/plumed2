@@ -11,8 +11,8 @@ python conda/tests/module_options.py
 python extensions/conda_recipe.py
 ```
 
-Python metadata and extension tools require PyYAML. Ordinary configure/Make and
-CMake builds do not require Python or a YAML library.
+The Conda recipe and manual generators use PyYAML for the full metadata.
+Native extension builds use only the Python 3 standard library.
 
 ## Native build fields
 
@@ -20,11 +20,20 @@ Source modules declare their selection policy and direct native dependencies:
 
 ```yaml
 name: drr
-type: default-off
+type: default-on
 use: [core, tools, bias, cltools, config]
+requires: [BOOST_SERIALIZATION]
 ```
 
-`type` must be `always`, `default-on` or `default-off`. `use` replaces the former
+`type` must be `always`, `default-on` or `default-off`. Native
+configure considers `default-on` modules by default and checks their required
+features. A top-level declaration such as `requires: [FFTW]` describes capabilities
+needed for the module to work. A named native configure request fails when any
+required feature is missing. Broad selection skips unavailable modules.
+`default-off` is available for future opt-in modules. Plain configure considers
+one only if another selected module requires it. A named request or `all`
+can also select it.
+`use` replaces the former
 Makefile `USE=` declaration, with the same dependency order and meaning. These
 are source dependencies, not action/shortcut requirements. Keep `config` where
 needed; it is generated build support rather than a selectable module. Cycles
@@ -46,21 +55,24 @@ can go into the kernel. `toolchain: python` declares C++ sources that embed a
 Python interpreter (pybind11): they are compiled with the headers of one Python
 and the library is linked to its `libpython`, so there is one build for each
 Python version, registered with the variant `python<version>` (for instance
-`python3.12`). It goes into the kernel only when enabled by name, with the Python
-of `PYTHON_BIN` (`--enable-modules=+pycv PYTHON_BIN=python3.12`: the kernel then
-links libpython); the packages and wheels never do, so they do not depend on Python.
+`python3.12`). Native configure can select pycv automatically when Python is enabled and
+`PYTHON_BIN` provides a usable embedding toolchain. The default source and Conda
+layouts build it separately.
 `toolchain` can also be `openacc`: every source is compiled
 and the library is linked by nvc++ (NVIDIA HPC SDK). Objects compiled by nvc++ use
 NVIDIA's OpenMP runtime, which must not be mixed with the one of the kernel, so such
 a module is always a separate library: `toolchain: openacc` requires
 `placement: extension`. `placement` is `any` (the default: into the kernel with
 `--enable-modules`, or as an extension against an installed base) or `extension`
-(only as an extension). `--enable-modules=all` enables neither modules with a
-toolchain other than `cxx` nor `placement: extension` modules; a CUDA module is
-enabled only by name (`--enable-modules=+gpu_cuda_hip`), and only then does
-configure look for nvcc or hipcc (or check the Python, for toolchain python).
-A `placement: extension` module enabled by name is a configure error: it is built
-against an installed base (see `extensions/README.md`). The CMake build never compiles them.
+(separate by default). For native builds,
+`--with-module-placement=NAME=kernel` or `NAME=extension` overrides that default
+when the module and toolchain support the chosen placement. OpenACC always
+requires a separate build. Native configure checks the toolchain for automatically
+selected modules, including those considered by `--enable-modules=all`.
+Configure probes CUDA first and can fall back to HIP when no backend was
+specified. OpenACC uses the separate extension build during `make` and
+`make install`, with Python 3 as a build requirement. CMake supports C++
+modules with kernel placement and no additional required features.
 
 A module that uses only the headers of another module lists it in `include`:
 
@@ -97,7 +109,8 @@ read only by the extension build (`extensions/build.py`).
 
 For portable readers, the build fields have a deliberately restricted syntax:
 exactly one top-level line `type: VALUE` and one `use: [name, other-name]`, at
-most one `toolchain: VALUE`, one `placement: VALUE` and one `include: [name]`, with
+most one `toolchain: VALUE`, one `placement: VALUE`, one `include: [name]`
+and one `requires: [FEATURE]`, with
 one space after the colon and comma, no quotes, trailing comments, aliases or
 multiline forms. Dependency identifiers match `[a-z][a-z0-9_-]*`. The shared
 POSIX reader is `src/maketools/module-header`; Python and CMake enforce the same
@@ -136,13 +149,14 @@ The omitted `conda` section means empty declarations, unrestricted platforms
 and no dummy output. `platforms` restricts allowed conda subdirectories and
 intersects backend support. `dummy_package: true` preserves an empty
 `plumed-ext-NAME` compatibility output for a module built into the kernel.
-`unavailable_libraries` is informational and does not disable the module.
+`unavailable_libraries` records dependencies outside the current solve.
+Use `publish: false` for a module without a packaged dependency, such as KEnRef
+or ITensor, until the dependency is available.
 
 Hard package dependencies come from `use`, without duplication in `conda`.
-The base package inherits requirements of `always`/`default-on` modules and
-their native dependency closure. Restrictions propagate through hard dependencies.
-Libraries belonging only to default-off modules stay out of the base package.
-
+The base package and ordinary source builds use the same `placement`
+declarations. Separate placement propagates through hard dependencies. For example, FFTW belongs to Fourier, while VES and OPES are
+built into the base.
 ## Variants
 
 ```yaml

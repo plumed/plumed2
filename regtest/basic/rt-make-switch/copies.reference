@@ -1,0 +1,39 @@
+registerKeywords: 111
+cosinus: 2.6.  Using cosinus switching function with parameters d0=0 | copies identical | r0 2.6 d0 0 dmax 1.79769e+308 | same r0 1
+cosinus_nostretch: 2.6.  Using cosinus switching function with parameters d0=0 | copies identical | r0 2.6 d0 0 dmax 1.79769e+308 | same r0 1
+exp: 0.8.  Using exponential switching function with parameters d0=0.5 | copies identical | r0 0.8 d0 0.5 dmax 2.6 | same r0 1
+exp_nostretch: 0.8.  Using exponential switching function with parameters d0=0.5 | copies identical | r0 0.8 d0 0.5 dmax 2.6 | same r0 1
+fastgaussian: 1.  Using fastgaussian switching function with parameters d0=0 | copies identical | r0 1 d0 0 dmax 2.6 | same r0 1
+fastgaussian_nostretch: 1.  Using fastgaussian switching function with parameters d0=0 | copies identical | r0 1 d0 0 dmax 2.6 | same r0 1
+gaussian: 1.  Using gaussian switching function with parameters d0=0.3 | copies identical | r0 1 d0 0.3 dmax 2.6 | same r0 1
+gaussian_nostretch: 1.  Using gaussian switching function with parameters d0=0.3 | copies identical | r0 1 d0 0.3 dmax 2.6 | same r0 1
+fastrational: 1.3.  Using rational switching function with parameters d0=0 nn=6 mm=10 | copies identical | r0 1.3 d0 0 dmax 2.6 | same r0 1
+fastrational_nostretch: 1.3.  Using rational switching function with parameters d0=0 nn=6 mm=10 | copies identical | r0 1.3 d0 0 dmax 2.6 | same r0 1
+fastrational_NNeq2MM: 1.3.  Using rational switching function with parameters d0=0 nn=6 mm=12 | copies identical | r0 1.3 d0 0 dmax 2.6 | same r0 1
+fastrational_NNeq2MM_nostretch: 1.3.  Using rational switching function with parameters d0=0 nn=6 mm=12 | copies identical | r0 1.3 d0 0 dmax 2.6 | same r0 1
+rational: 1.3.  Using rational switching function with parameters d0=0 nn=5 mm=11 | copies identical | r0 1.3 d0 0 dmax 2.6 | same r0 1
+rational_nostretch: 1.3.  Using rational switching function with parameters d0=0 nn=5 mm=11 | copies identical | r0 1.3 d0 0 dmax 2.6 | same r0 1
+rational_NNeq2MM: 1.3.  Using rational switching function with parameters d0=0 nn=5 mm=10 | copies identical | r0 1.3 d0 0 dmax 2.6 | same r0 1
+rational_NNeq2MM_nostretch: 1.3.  Using rational switching function with parameters d0=0 nn=5 mm=10 | copies identical | r0 1.3 d0 0 dmax 2.6 | same r0 1
+q: 1.  Using nativeq switching function with parameters d0=0.3 beta=5 lambda=1 ref=1.3 | copies identical | r0 1 d0 0.3 dmax 2.6 | same r0 1
+q_nostretch: 1.  Using nativeq switching function with parameters d0=0.3 beta=5 lambda=1 ref=1.3 | copies identical | r0 1 d0 0.3 dmax 2.6 | same r0 1
+tanh: 1.3.  Using tanh switching function with parameters d0=0 | copies identical | r0 1.3 d0 0 dmax 2.6 | same r0 1
+tanh_nostretch: 1.3.  Using tanh switching function with parameters d0=0 | copies identical | r0 1.3 d0 0 dmax 2.6 | same r0 1
+smap: 1.3.  Using smap switching function with parameters d0=0 a=3 b=2 | copies identical | r0 1.3 d0 0 dmax 2.6 | same r0 1
+smap_nostretch: 1.3.  Using smap switching function with parameters d0=0 a=3 b=2 | copies identical | r0 1.3 d0 0 dmax 2.6 | same r0 1
+cubic: 2.  Using cubic switching function with parameters d0=0.6 dmax=2.6 | copies identical | r0 2 d0 0.6 dmax 2.6 | same r0 1
+cubic_nostretch: 2.  Using cubic switching function with parameters d0=0.6 dmax=2.6 | copies identical | r0 2 d0 0.6 dmax 2.6 | same r0 1
+rational_fixed2: 1.3.  Using rational switching function with parameters d0=0 nn=2 mm=4 | copies identical | r0 1.3 d0 0 dmax 2.6 | same r0 1
+rational_fixed2_nostretch: 1.3.  Using rational switching function with parameters d0=0 nn=2 mm=4 | copies identical | r0 1.3 d0 0 dmax 2.6 | same r0 1
+rational_fixed4: 1.3.  Using rational switching function with parameters d0=0 nn=4 mm=8 | copies identical | r0 1.3 d0 0 dmax 2.6 | same r0 1
+rational_fixed4_nostretch: 1.3.  Using rational switching function with parameters d0=0 nn=4 mm=8 | copies identical | r0 1.3 d0 0 dmax 2.6 | same r0 1
+rational_fixed8: 1.3.  Using rational switching function with parameters d0=0 nn=8 mm=16 | copies identical | r0 1.3 d0 0 dmax 2.6 | same r0 1
+rational_fixed8_nostretch: 1.3.  Using rational switching function with parameters d0=0 nn=8 mm=16 | copies identical | r0 1.3 d0 0 dmax 2.6 | same r0 1
+rational_fixed10: 1.3.  Using rational switching function with parameters d0=0 nn=10 mm=20 | copies identical | r0 1.3 d0 0 dmax 2.6 | same r0 1
+rational_fixed10_nostretch: 1.3.  Using rational switching function with parameters d0=0 nn=10 mm=20 | copies identical | r0 1.3 d0 0 dmax 2.6 | same r0 1
+rational_fixed12: 1.3.  Using rational switching function with parameters d0=0 nn=12 mm=24 | copies identical | r0 1.3 d0 0 dmax 2.6 | same r0 1
+rational_fixed12_nostretch: 1.3.  Using rational switching function with parameters d0=0 nn=12 mm=24 | copies identical | r0 1.3 d0 0 dmax 2.6 | same r0 1
+fastrational_NNeq2MM_14: 1.3.  Using rational switching function with parameters d0=0 nn=14 mm=28 | copies identical | r0 1.3 d0 0 dmax 2.6 | same r0 1
+fastrational_NNeq2MM_14_nostretch: 1.3.  Using rational switching function with parameters d0=0 nn=14 mm=28 | copies identical | r0 1.3 d0 0 dmax 2.6 | same r0 1
+rational_NNeq2MM_d0: 1.  Using rational switching function with parameters d0=0.3 nn=6 mm=12 | copies identical | r0 1 d0 0.3 dmax 2.6 | same r0 1
+rational_NNeq2MM_d0_nostretch: 1.  Using rational switching function with parameters d0=0.3 nn=6 mm=12 | copies identical | r0 1 d0 0.3 dmax 2.6 | same r0 1

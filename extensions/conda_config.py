@@ -125,8 +125,14 @@ def write_variants(path, policies):
 
 
 def regression_selection(catalog):
+    from inventory import kernel_modules, package_extensions
+
     tests = []
+    builtin = set(kernel_modules(catalog["modules"]))
+    extras = set(package_extensions(catalog["modules"]))
     for name, module in catalog["modules"].items():
+        if name not in builtin and name not in extras:
+            continue
         policy = module["conda"]
         for fixture in policy["test_regtests"]:
             path = Path(fixture)
@@ -134,7 +140,7 @@ def regression_selection(catalog):
                 raise ValueError(f"Invalid conda.tests.regtests path: {fixture}")
             packages = (
                 ["plumed-ext-" + name]
-                if module["type"] == "default-off" or policy["dummy_package"]
+                if name in extras or policy["dummy_package"]
                 else ["plumed"]
             )
             tests.append(
@@ -168,12 +174,12 @@ def build_environment(policy, environment):
 
 def run_build(catalog, module, command, environment=None):
     """Invoke a build backend without evaluating declaration text as shell code."""
-    from inventory import default_modules
+    from inventory import kernel_modules
 
     if module == "kernel":
         policies = [
             catalog["modules"][name]["conda"]
-            for name in default_modules(catalog["modules"])
+            for name in kernel_modules(catalog["modules"])
         ]
     else:
         policies = [catalog["modules"][module]["conda"]]
@@ -193,6 +199,10 @@ def run_build(catalog, module, command, environment=None):
             for value in policy.get("configure_flags", [])
         ]
         if module == "kernel":
+            # The packaged layout is deterministic even when additional libraries
+            # are visible to the native configure probes.
+            builtin = kernel_modules(catalog["modules"])
+            command.append("--enable-modules=" + ":".join(["none", *builtin]))
             options = re.findall(
                 r"PLUMED_CONFIG_ENABLE\(\[([^]]+)\]",
                 (Path(__file__).resolve().parents[1] / "configure.ac").read_text(),
@@ -217,14 +227,14 @@ def run_build(catalog, module, command, environment=None):
 
 
 def check_features(catalog, module, prefix):
-    from inventory import default_modules
+    from inventory import kernel_modules
 
     items = (
         catalog["modules"]
         if module == "kernel"
         else {module: catalog["modules"][module]}
     )
-    names = default_modules(items) if module == "kernel" else [module]
+    names = kernel_modules(items) if module == "kernel" else [module]
     for name in names:
         policy = items[name]["conda"]
         for field, expected in (("required_features", 0), ("disabled_features", 1)):

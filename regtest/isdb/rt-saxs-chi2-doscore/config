@@ -1,0 +1,3 @@
+plumed_modules=isdb
+type=driver
+arg="--plumed plumed.dat --ipdb structure.pdb"

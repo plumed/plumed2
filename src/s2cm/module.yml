@@ -1,5 +1,5 @@
 name: s2cm
-type: default-off
+type: default-on
 use: [core, tools, colvar]
 authors: Omar Valsson  
 description: S2 contact model collective variable (S2CM) 

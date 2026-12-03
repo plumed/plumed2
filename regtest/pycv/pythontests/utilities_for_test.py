@@ -17,27 +17,26 @@ def cd(newdir):
 
 
 def read_xyz(filename: str):
-    xyz = open(filename)
-    n_atoms = int(xyz.readline())
-    _ = xyz.readline()
-    trajectory = []
-    while True:
-        atom_type = np.zeros(n_atoms).astype(str)
-        coordinates = np.zeros([n_atoms, 3])
-        for i in range(0, n_atoms):
-            line = xyz.readline()
-            atom, x, y, z = line.split()
-            atom_type[i] = atom
-            coordinates[i, :] = np.array([x, y, z], dtype=np.float64)
-        trajectory.append(coordinates)
-        nextline = xyz.readline()
-        if nextline == "":
-            break
-        c_atoms = int(nextline)
-        if c_atoms != n_atoms:
-            break
+    with open(filename) as xyz:
+        n_atoms = int(xyz.readline())
         _ = xyz.readline()
-    xyz.close()
+        trajectory = []
+        while True:
+            atom_type = np.zeros(n_atoms).astype(str)
+            coordinates = np.zeros([n_atoms, 3])
+            for i in range(0, n_atoms):
+                line = xyz.readline()
+                atom, x, y, z = line.split()
+                atom_type[i] = atom
+                coordinates[i, :] = np.array([x, y, z], dtype=np.float64)
+            trajectory.append(coordinates)
+            nextline = xyz.readline()
+            if nextline == "":
+                break
+            c_atoms = int(nextline)
+            if c_atoms != n_atoms:
+                break
+            _ = xyz.readline()
     return trajectory
 
 
@@ -69,7 +68,7 @@ def preparePlumed(num_atoms: int):
     plmd.cmd("setNatoms", num_atoms)
     plmd.cmd("setLogFile", "test.log")
     plmd.cmd("init")
-    # pycv is loaded automatically; LOAD MODULE also works with PLUMED_AUTOLOAD=0
+    # Activate pycv when it was built as an extension.
     plmd.cmd("readInputLine", "LOAD MODULE=pycv")
     return plmd
 

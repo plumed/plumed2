@@ -159,6 +159,7 @@ In the example `plmdAction.data["pycv"]=0` is intialized in `pyinit` and its
 value is updated in calculate.
 
 \plumedfile
+LOAD MODULE=pycv
 cv1: PYCVINTERFACE  ...
   ATOMS=@mdatoms
   IMPORT=pycvPersistentData
@@ -192,6 +193,7 @@ dictionary and can be used to store data during the calculations
 You can obtain the manual of the module (and of its components)
 by running plumed driver with this plumed file
 \plumedfile
+LOAD MODULE=pycv
 cvdist: PYCVINTERFACE IMPORT=pyhelp
 PRINT FILE=colvar.out ARG=*
 \endplumedfile
@@ -355,9 +357,10 @@ def cv(action: PLMD.PythonCVInterface):
 
 \par Installation
 
-pycv is a module built as an extension against an installed PLUMED, once for
-each Python version (or installed with the conda package plumed-ext-pycv),
-and loaded automatically: see the page of the module pycv.
+Build pycv alongside the kernel or against an installed PLUMED, once for each
+Python version. Conda provides the plumed-ext-pycv package. In the default
+autoload mode, a pycv action loads its installed extension. Use
+`LOAD MODULE=pycv` for explicit loading. See the page of the module pycv.
 
 */
 //+ENDPLUMEDOC

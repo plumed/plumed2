@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Check real configure selection for hyphenated names and legacy expressions."""
 
+import os
 import re
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -19,7 +21,8 @@ default_seeds, default_modules = default_selection(headers)
 default_additions = default_modules - default_seeds
 with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
     root = Path(scratch)
-    shutil.copy2(source / "configure", root / "configure")
+    for name in ("configure", "Makefile.conf.in", "sourceme.sh.in", "stamp-h.in"):
+        shutil.copy2(source / name, root / name)
     (root / "src/maketools").mkdir(parents=True)
     for name in (
         "module-header",
@@ -137,16 +140,15 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
         # No partial automatic additions on a conflict.
         assert not (root / "Makefile.conf").exists()
 
-    # Broad selection still excludes modules requiring a separate toolchain or
-    # extension placement, while an explicit GPU selection resolves dependencies.
+    # Broad selection considers special toolchains before probing availability.
     extension_only = root / "src/extension_probe/module.yml"
     extension_only.parent.mkdir()
     extension_only.write_text("type: default-off\nuse: []\nplacement: extension\n")
     headers["extension_probe"] = {"type": "default-off", "use": []}
     for expression, enabled in (
-        ("reset", False),
-        ("all", False),
-        ("gpu_cuda_hip:all", False),
+        ("reset", True),
+        ("all", True),
+        ("gpu_cuda_hip:all", True),
         ("all:+gpu_cuda_hip", True),
         ("none:+gpu_cuda_hip", True),
         ("none:+gpu_cuda_hip:-gpu_cuda_hip", False),
@@ -154,7 +156,9 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
         result = resolve(expression)
         assert "compiler cannot create executables" in result.stderr, result.stderr
         assert selected_from_config(root, "gpu_cuda_hip", headers) == enabled
-        assert not selected_from_config(root, "extension_probe", headers)
+        assert selected_from_config(root, "extension_probe", headers) == (
+            "all" in expression
+        )
         if enabled:
             assert selected_from_config(root, "cltools", headers)
     extension_only.unlink()
@@ -172,6 +176,7 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
                 "bash",
                 "configure",
                 "--enable-modules=none:+gpu_cuda_hip",
+                "--with-module-placement=gpu_cuda_hip=kernel",
                 "--disable-mpi",
                 "--disable-openmp",
                 "--disable-doc",
@@ -187,10 +192,294 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
             check=False,
         )
         assert result.returncode != 0
-        assert variable + "=" + missing + " not found" in result.stderr, (
-            result.stdout + result.stderr
-        )
+        assert (
+            "requested gpu_cuda_hip needs CUDA-or-HIP-compiler-and-runtime"
+            in result.stderr
+        ), result.stdout + result.stderr
     (root / "src/gpu_cuda_hip.off").unlink()
+
+    # A missing capability is tolerable for defaults and broad selection.
+    # A request by name must either provide the functionality or fail.
+    for expression, success in (
+        ("reset", True),
+        ("all", True),
+        ("none:+fourier", False),
+    ):
+        result = subprocess.run(
+            [
+                "bash",
+                "configure",
+                "--enable-modules=" + expression,
+                "--disable-fftw",
+                "--disable-boost_serialization",
+                "--disable-mpi",
+                "--disable-openmp",
+                "--disable-python",
+                "--disable-doc",
+            ],
+            env=dict(
+                os.environ, PKG_CONFIG_PATH="", PKG_CONFIG_LIBDIR=str(root / "empty")
+            ),
+            cwd=root,
+            text=True,
+            capture_output=True,
+            timeout=120,
+            check=False,
+        )
+        if success:
+            assert result.returncode == 0, result.stdout + result.stderr
+            assert "Skipping module fourier: fourier needs FFTW" in result.stdout
+            assert not selected_from_config(root, "fourier", headers)
+            assert (
+                "Python embedding unavailable: Python support is disabled"
+                in result.stdout
+            )
+            assert not selected_from_config(root, "pycv", headers)
+            assert "skipping the kenref module" in result.stdout
+            assert not (root / "kenref-deps").exists()
+        else:
+            assert result.returncode != 0
+            assert "requested fourier needs FFTW" in result.stderr, result.stderr
+
+    # A static build uses the available dependency directly in the kernel.
+    # Its automatically added flags must not survive in the kernel.
+    fftw = root / "fftw-fixture"
+    fftw.mkdir()
+    (fftw / "fftw3.h").write_text("void fftw_execute(void);\n")
+    (fftw / "fftw.c").write_text("void fftw_execute(void) {}\n")
+    subprocess.run(
+        [*shlex.split(os.environ.get("CC", "cc")), "-c", "fftw.c"],
+        cwd=fftw,
+        check=True,
+    )
+    subprocess.run(["ar", "rcs", "libfftw3.a", "fftw.o"], cwd=fftw, check=True)
+    fftw_configure = [
+        "bash",
+        "configure",
+        "--disable-boost_serialization",
+        "--disable-mpi",
+        "--disable-openmp",
+        "--disable-python",
+        "--disable-doc",
+        f"CPPFLAGS=-I{fftw}",
+        f"LDFLAGS=-L{fftw}",
+    ]
+    fftw_env = dict(
+        os.environ, PKG_CONFIG_PATH="", PKG_CONFIG_LIBDIR=str(root / "empty")
+    )
+    result = subprocess.run(
+        [*fftw_configure, "--disable-shared"],
+        env=fftw_env,
+        cwd=root,
+        text=True,
+        capture_output=True,
+        check=False,
+        timeout=120,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "checking for library containing fftw_execute... -lfftw3" in result.stdout
+    assert selected_from_config(root, "fourier", headers)
+    config = (root / "Makefile.conf").read_text()
+    assert "__PLUMED_HAS_FFTW" in config
+    assert "-lfftw3" in config
+    assert "PLUMED_NATIVE_EXTENSIONS=\n" in config
+    result = subprocess.run(
+        [*fftw_configure, "--disable-shared", "--enable-modules=+fourier"],
+        env=fftw_env,
+        cwd=root,
+        text=True,
+        capture_output=True,
+        check=False,
+        timeout=120,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert selected_from_config(root, "fourier", headers)
+
+    for opts, succeeds in (
+        (["--disable-dlopen"], True),
+        (
+            [
+                "--disable-dlopen",
+                "--enable-modules=+fourier",
+                "--with-module-placement=fourier=extension",
+            ],
+            False,
+        ),
+    ):
+        result = subprocess.run(
+            [*fftw_configure, *opts],
+            env=fftw_env,
+            cwd=root,
+            text=True,
+            capture_output=True,
+            check=False,
+            timeout=120,
+        )
+        assert (result.returncode == 0) == succeeds, result.stdout + result.stderr
+        if succeeds:
+            assert selected_from_config(root, "fourier", headers)
+            assert "PLUMED_NATIVE_EXTENSIONS=\n" in (root / "Makefile.conf").read_text()
+        else:
+            assert (
+                "fourier" in result.stderr and "shared-library-support" in result.stderr
+            )
+
+    old_python = root / "python37"
+    old_python.write_text(
+        "#!/usr/bin/env python3\nimport sys\nfrom types import SimpleNamespace\n"
+        "sys.version_info = SimpleNamespace(major=3, minor=7)\n"
+        "exec(sys.argv[2])\n"
+    )
+    old_python.chmod(0o755)
+    result = subprocess.run(
+        [*fftw_configure, f"EXTENSION_PYTHON={old_python}"],
+        env=fftw_env,
+        cwd=root,
+        text=True,
+        capture_output=True,
+        check=False,
+        timeout=120,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "Skipping module fourier: fourier needs Python-3.8-or-newer" in result.stdout
+    assert not selected_from_config(root, "fourier", headers)
+
+    # Valid-looking metadata and interface files are insufficient when the
+    # installed library cannot resolve the bootstrap symbol.
+    fake_include = root / "kenref-probe-include"
+    (fake_include / "core").mkdir(parents=True)
+    (fake_include / "core/ModelRegistry.h").write_text(
+        "namespace kenref { void bootstrapModels(); }\n"
+    )
+    for name in ("KEnRefBias.h", "KEnRefBias_setup.cpp"):
+        (fake_include / name).touch()
+    fake_pkgconfig = root / "kenref-probe-pkgconfig"
+    fake_pkgconfig.mkdir()
+    for name in ("kenref_and_eigen3", "kenref_plumed_and_eigen3"):
+        libraries = (
+            "-lplumed_missing_kenref_fixture" if name == "kenref_and_eigen3" else ""
+        )
+        (fake_pkgconfig / (name + ".pc")).write_text(
+            f"Name: {name}\nDescription: KEnRef probe fixture\nVersion: 2.0.0\n"
+            f"Cflags: -I{fake_include}\nLibs: {libraries}\n"
+        )
+
+    def configure_kenref(*selection):
+        return subprocess.run(
+            [
+                "bash",
+                "configure",
+                *selection,
+                "--disable-mpi",
+                "--disable-openmp",
+                "--disable-python",
+                "--disable-doc",
+            ],
+            env=dict(
+                os.environ, PKG_CONFIG_PATH="", PKG_CONFIG_LIBDIR=str(fake_pkgconfig)
+            ),
+            cwd=root,
+            text=True,
+            capture_output=True,
+            check=False,
+            timeout=120,
+        )
+
+    for selection, success in (
+        ((), True),
+        (("--enable-modules=all",), True),
+        (("--enable-modules=none:+kenref",), False),
+    ):
+        result = configure_kenref(*selection)
+        assert (result.returncode == 0) == success, result.stdout + result.stderr
+        assert (
+            "whether kenref_and_eigen3 links with the exported PLUMED interface... no"
+            in result.stdout
+        )
+        assert not (root / "kenref-deps").exists()
+        if success:
+            assert not selected_from_config(root, "kenref", headers)
+            assert (
+                "-lplumed_missing_kenref_fixture"
+                not in (root / "Makefile.conf").read_text()
+            )
+        else:
+            assert "installed kenref_core is unusable" in result.stderr
+
+    # A usable installed library enables the default extension without
+    # contributing KEnRef to the kernel link or fetching any code.
+    core_source = root / "kenref_probe.cpp"
+    core_source.write_text("namespace kenref { void bootstrapModels() {} }\n")
+    core_object = core_source.with_suffix(".o")
+    subprocess.run(
+        [
+            *shlex.split(os.environ.get("CXX", "c++")),
+            "-c",
+            core_source,
+            "-o",
+            core_object,
+        ],
+        check=True,
+    )
+    subprocess.run(
+        ["ar", "cr", root / "libplumed_kenref_fixture.a", core_object], check=True
+    )
+    core_pc = fake_pkgconfig / "kenref_and_eigen3.pc"
+    core_pc.write_text(
+        core_pc.read_text().replace(
+            "-lplumed_missing_kenref_fixture", f"-L{root} -lplumed_kenref_fixture"
+        )
+    )
+    result = configure_kenref()
+    assert result.returncode == 0, result.stdout + result.stderr
+    configuration = (root / "Makefile.conf").read_text()
+    assert (
+        "kenref"
+        in re.search(r"^PLUMED_NATIVE_EXTENSIONS=(.*)$", configuration, re.M)[1].split()
+    )
+    assert (
+        "plumed_kenref_fixture"
+        not in re.search(r"^DYNAMIC_LIBS=(.*)$", configuration, re.M)[1]
+    )
+    assert not (root / "kenref-deps").exists()
+    result = configure_kenref("--enable-modules=-kenref")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (
+        "kenref"
+        not in re.search(
+            r"^PLUMED_NATIVE_EXTENSIONS=(.*)$",
+            (root / "Makefile.conf").read_text(),
+            re.M,
+        )[1].split()
+    )
+
+    for expression, expected in (("reset", 0), ("none:+pycv", 1)):
+        result = subprocess.run(
+            [
+                "bash",
+                "configure",
+                "--enable-modules=" + expression,
+                "--enable-python",
+                "--disable-mpi",
+                "--disable-openmp",
+                "--disable-doc",
+                f"PYTHON_BIN={root / 'missing-python'}",
+            ],
+            cwd=root,
+            text=True,
+            capture_output=True,
+            timeout=120,
+            check=False,
+        )
+        assert result.returncode == expected, result.stdout + result.stderr
+        assert (
+            "Python embedding unavailable: Python interpreter not found"
+            in result.stdout
+        )
+        if expected == 0:
+            assert not selected_from_config(root, "pycv", headers)
+        else:
+            assert "requested pycv needs PYTHON_EMBED" in result.stderr
 
     result = resolve("none", "--enable-kenref")
     assert "compiler cannot create executables" in result.stderr, result.stderr
@@ -290,6 +579,10 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
     declaration = root / "src/later_off/module.yml"
     declaration.write_text("type: default-on\nuse: [core, tools]\n")
     assert "later_off" in selected()
+    gated = root / "src/later_checked/module.yml"
+    gated.parent.mkdir()
+    gated.write_text("type: default-on\nuse: [core, tools]\nrequires: [FFTW]\n")
+    assert "later_checked" not in selected()
     assert configuration.read_bytes() == saved
 
     # Exercise the actual kernel Makefile's discovery using the unchanged config.

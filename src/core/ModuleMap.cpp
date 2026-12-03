@@ -22,10 +22,24 @@
 #include "ModuleMap.h"
 
 namespace PLMD {
-const std::map<std::string,std::string> & getModuleMap() {
-  static const std::map<std::string,std::string> actionToModule= {
+const std::multimap<std::string,std::string> & getModuleMap() {
+  static const std::multimap<std::string,std::string> actionToModule= {
+#define MODULE_ACTION(name,module) {name,module},
+#define MODULE_COMMAND(name,module)
 #include "ModuleMap.inc"
+#undef MODULE_COMMAND
+#undef MODULE_ACTION
   };
   return actionToModule;
+}
+const std::multimap<std::string,std::string> & getCommandModuleMap() {
+  static const std::multimap<std::string,std::string> commandToModule= {
+#define MODULE_ACTION(name,module)
+#define MODULE_COMMAND(name,module) {name,module},
+#include "ModuleMap.inc"
+#undef MODULE_COMMAND
+#undef MODULE_ACTION
+  };
+  return commandToModule;
 }
 } // namespace PLMD

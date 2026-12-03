@@ -627,13 +627,6 @@ void LinearBasisSetExpansion::setBiasMinimumToZero() {
 }
 
 
-void LinearBasisSetExpansion::setBiasMaximumToZero() {
-  plumed_massert(bias_grid_pntr_,"setBiasMaximumToZero can only be used if the bias grid is defined");
-  updateBiasGrid();
-  BiasCoeffs()[0]-=bias_grid_pntr_->getMaxValue();
-}
-
-
 bool LinearBasisSetExpansion::biasCutoffActive() const {
   if(vesbias_pntr_!=NULL) {
     return vesbias_pntr_->biasCutoffActive();

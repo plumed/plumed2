@@ -5,6 +5,7 @@ import argparse
 import importlib
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -49,7 +50,7 @@ if missing:
 environment = dict(
     os.environ,
     PLUMED_PROGRAM_NAME=str(prefix / "bin/plumed"),
-    PLUMED_AUTOLOAD="1",
+    PLUMED_AUTOLOAD="0",
     PLUMED_NUM_THREADS="2",
     OMP_NUM_THREADS="2",
 )
@@ -68,7 +69,18 @@ with tempfile.TemporaryDirectory(prefix="plumed-installed-regressions-") as scra
             fixture,
             ignore=shutil.ignore_patterns("tmp", "report.txt"),
         )
-        # Keep original inputs, hooks and references; eligibility forcing is explicit.
+        # Select the installed module only for this regression, including its
+        # requirements probes. Keep the fixture inputs and references intact.
+        wrapper = Path(scratch) / "plumed"
+        wrapper.write_text(
+            "#!/bin/sh\nexec "
+            + shlex.join(
+                [str(prefix / "bin/plumed"), "--load-module=" + case["module"]]
+            )
+            + ' "$@"\n'
+        )
+        wrapper.chmod(0o755)
+        environment["PLUMED_PROGRAM_NAME"] = str(wrapper)
         print(f"Running installed numerical regression: {name}", flush=True)
         environment["PLUMED_REGTEST_FORCE_REQUIREMENTS"] = (
             "yes" if case.get("force_requirements", False) else "no"

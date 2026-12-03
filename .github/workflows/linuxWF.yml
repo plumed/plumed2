@@ -76,6 +76,8 @@ jobs:
         path: ~/opt/kenref
         key: kenref-${{ steps.image.outputs.os }}-${{ steps.kenref_commit.outputs.sha }}-${{ hashFiles('.ci/install.kenref') }}-linux${{ matrix.variant }}
     - name: setup the CI environment
+      # normally 2-3 minutes: fail fast if apt-get or a download stalls
+      timeout-minutes: 20
       uses: ./.github/actions/linux-setup
       with:
         ccache: true
@@ -105,7 +107,14 @@ jobs:
         PIP_CPPFLAGS=$(python src/metatomic/flags-from-python.py --cppflags)
         PIP_LDFLAGS=$(python src/metatomic/flags-from-python.py --ldflags)
 
-        echo "LDFLAGS=$PIP_LDFLAGS $LDFLAGS" >> $GITHUB_ENV
+        # Configure tests and assigns the libraries to their owning modules.
+        # Carry search paths without adding Torch libraries to the kernel link.
+        read -r -a torch_flags <<< "$PIP_LDFLAGS"
+        torch_search=()
+        for flag in "${torch_flags[@]}"; do
+          [[ $flag == -l* ]] || torch_search+=("$flag")
+        done
+        echo "LDFLAGS=${torch_search[*]} $LDFLAGS" >> $GITHUB_ENV
         echo "CPPFLAGS=$PIP_CPPFLAGS $CPPFLAGS" >> $GITHUB_ENV
 
         # the flags above enable the use of both libmetatomic and libtorch
@@ -208,14 +217,14 @@ jobs:
       run: |
         python -m pip install --user "pybind11>=3.0" numpy pytest
         echo "PLUMED_MODULES=all:+pycv" >> $GITHUB_ENV
-        echo "PLUMED_CONFIG=$PLUMED_CONFIG PYTHON_BIN=python" >> $GITHUB_ENV
+        echo "PLUMED_CONFIG=$PLUMED_CONFIG --with-module-placement=pycv=kernel PYTHON_BIN=python" >> $GITHUB_ENV
     - name: Setup nvhpc flags
       if: contains( matrix.variant, '-nvhpc-' )
       # The base of the gpu_openacc module is built with GCC and OpenMP, as users build it (the module
       # does not use OpenMP, see extensions/build.py), without symfunc: symfunc, which the module needs,
-      # is installed as a separate extension, as in the conda packages.
+      # is installed as a separate extension for this dependency-closure test.
       run: |
-        echo "PLUMED_MODULES=all:-symfunc" >> $GITHUB_ENV
+        echo "PLUMED_MODULES=all:-symfunc:-gpu_openacc" >> $GITHUB_ENV
     - name: Install INTEL compiler
       # install INTEL at last since it modifies CC and CXX
       if: contains( matrix.variant, '-intel-' )
@@ -266,7 +275,6 @@ jobs:
         # also carries the -march the library was built with, which the module must match.
         echo "PKG_CONFIG_PATH=$HOME/opt/kenref/lib/pkgconfig:$PKG_CONFIG_PATH" >> $GITHUB_ENV
         echo "LD_LIBRARY_PATH=$HOME/opt/kenref/lib:$LD_LIBRARY_PATH" >> $GITHUB_ENV
-        echo "PLUMED_CONFIG=$PLUMED_CONFIG --enable-kenref" >> $GITHUB_ENV
     - name: Configure PLUMED
       id: config
       run: |
@@ -291,6 +299,14 @@ jobs:
         # check for global symbols, see https://github.com/plumed/plumed2/issues/549
         make nmcheck
         ccache -s -M "$PLUMED_CCACHE_SIZE"
+    - name: Check that the installed KEnRef extension loads
+      if: ${{ ! contains(matrix.variant, '-debug-') && ! contains(matrix.variant, '-nvhpc-') }}
+      run: |
+        if plumed --no-mpi config -q module kenref; then
+          echo "KEnRef was unexpectedly built into the kernel" >&2
+          exit 1
+        fi
+        plumed --no-mpi --load-module=kenref modules -q --has kenref
     - name: Check that chemfiles is enabled
       # configure only warns when it cannot link chemfiles: the regtests that need it would then be skipped
       if: steps.chemfiles.outputs.ref != ''
@@ -322,6 +338,7 @@ jobs:
         echo "NVFC=$nvcompdir/bin/nvfortran" >> $GITHUB_ENV
 
     - name: Build and test the gpu_openacc module (on the host)
+      id: openacc-host
       if: contains( matrix.variant, '-nvhpc-' )
       # The module is an extension of the installed PLUMED (built with GCC), compiled by nvc++ (src/gpu_openacc/module.md),
       # for the GPU and the host (ACCTARGET=gpu,host, as the conda package). The runners have no GPU, so the kernels run
@@ -335,7 +352,6 @@ jobs:
           PATH=$(echo "$PATH" | tr ':' '\n' | grep -v '/comm_libs/' | paste -sd: -)
           export PATH="$HOME/opt/bin:$PATH"
           export OMPI_MCA_pml=ob1 OMPI_MCA_btl=self,vader OMPI_MCA_osc=^ucx
-          pip install --user -r extensions/requirements.txt
           # in another work tree: the configuration of the extensions replaces Makefile.conf
           git worktree add "$HOME/ext-src" HEAD
           (
@@ -360,15 +376,67 @@ jobs:
           readelf -d "$library" | grep NEEDED | grep -q 'libplumed-ext-symfunc' || { echo "symfunc not linked"; exit 1; }
           grep -q "^requires symfunc$" "$HOME/opt/lib/plumed/plugins/gpu_openacc.plumed" || { echo "symfunc not required"; exit 1; }
           grep -q "^variant nvhpc[0-9.]*$" "$HOME/opt/lib/plumed/plugins/gpu_openacc.plumed" || { echo "wrong variant"; exit 1; }
-          plumed modules --module gpu_openacc --has-feature openacc -q || { echo "no feature openacc"; exit 1; }
-          make -C regtest/gpu_openacc
-          make -C regtest checkfail
+          if plumed modules -q --has gpu_openacc; then exit 1; fi
+          plumed --load-module=gpu_openacc modules --module gpu_openacc --has-feature openacc -q
           # autoload, and LOAD MODULE=gpu_openacc with PLUMED_AUTOLOAD=0 (which must load symfunc too)
           python3 extensions/tests/gpu_openacc.py --prefix "$HOME/opt" --device host
+          make -C regtest/gpu_openacc
+          .ci/check-module-regtests regtest/gpu_openacc --allow-not-implemented
+    - name: Verify native automatic OpenACC installation
+      id: openacc-native
+      if: contains(matrix.variant, '-nvhpc-')
+      run: |
+        export PATH=$(echo "$PATH" | tr ':' '\n' | grep -v '/comm_libs/' | paste -sd: -)
+        export OMPI_MCA_pml=ob1 OMPI_MCA_btl=self,vader OMPI_MCA_osc=^ucx
+        git worktree add "$RUNNER_TEMP/native-openacc" HEAD
+        (
+          cd "$RUNNER_TEMP/native-openacc"
+          unset PLUMED_ROOT PLUMED_KERNEL PLUMED_MODULE_PATH
+          prefix="$RUNNER_TEMP/auto-openacc"
+          ./configure CXX="ccache $CXX" --disable-dependency-tracking --disable-doc --disable-python \
+            --enable-modules=-gpu_cuda_hip:-gpu_voronoi \
+            --prefix="$prefix" ACCTARGET=gpu,host
+          grep -Eq '^PLUMED_NATIVE_EXTENSIONS=.*gpu_openacc' Makefile.conf
+          make -j 4
+          make install
+          export LD_LIBRARY_PATH="$prefix/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          "$prefix/bin/plumed" config module symfunc
+          if "$prefix/bin/plumed" modules -q --has gpu_openacc; then exit 1; fi
+          python3 extensions/tests/gpu_openacc.py --prefix "$prefix" --device host
+        )
+
+    - name: Verify installed C++ extension visibility and dependency closure
+      if: contains(matrix.variant, '-nvhpc-')
+      run: |
+        unset PLUMED_ROOT PLUMED_KERNEL
+        git worktree add "$RUNNER_TEMP/cxx-extension-source" HEAD
+        base="$RUNNER_TEMP/cxx-base"
+        export PLUMED_MODULE_PATH="$RUNNER_TEMP/cxx-extensions/lib/plumed/plugins"
+        (
+          cd "$RUNNER_TEMP/cxx-extension-source"
+          ./configure CXX="ccache /usr/bin/g++" CC=/usr/bin/gcc --disable-mpi \
+            --disable-dependency-tracking --disable-doc --disable-python \
+            --enable-modules=all:-symfunc:-gpu_openacc:-gpu_cuda_hip:-gpu_voronoi:-ves:-pamm:-adjmat --prefix="$base"
+          make -j 4 install
+        )
+        export LD_LIBRARY_PATH="$base/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+        (
+          cd "$RUNNER_TEMP/cxx-extension-source"
+          ./configure --with-extension-base="$base" --enable-extension-modules=ves:pamm \
+            --prefix="$RUNNER_TEMP/cxx-extensions"
+          make -j 4 install
+        )
+        python3 extensions/tests/installed.py --base "$base" --extensions "$RUNNER_TEMP/cxx-extensions"
+        /usr/bin/g++ -std=c++17 -pthread -I"$base/include" extensions/tests/visibility.cpp \
+          "$base/lib/libplumedWrapper.a" -ldl -o "$RUNNER_TEMP/visibility"
+        PLUMED_AUTOLOAD=0 PLUMED_KERNEL="$base/lib/libplumedKernel.so" "$RUNNER_TEMP/visibility"
+        /usr/bin/g++ -std=c++17 -pthread -I"$base/include" extensions/tests/context.cpp \
+          -L"$base/lib" -Wl,-rpath,"$base/lib" -lplumedKernel -o "$RUNNER_TEMP/context"
+        PLUMED_AUTOLOAD=0 "$RUNNER_TEMP/context"
+        CXX=/usr/bin/g++ python3 extensions/tests/lifetime.py --base "$base"
 
     - name: Diagnose the gpu_openacc module (only on failure)
-      # temporary: shows which OpenMP runtimes are loaded and the output of rt-volume-around
-      if: failure() && contains( matrix.variant, '-nvhpc-' )
+      if: failure() && (steps.openacc-host.outcome == 'failure' || steps.openacc-native.outcome == 'failure')
       run: |
           export PATH="$HOME/opt/bin:$PATH"
           echo "== OpenMP/OpenACC libraries linked by plumed, libplumedKernel and the module"
@@ -442,11 +510,10 @@ jobs:
       if: contains( matrix.variant, '-doc-' )
       run: |
          export PLUMED_MAXBACKUP=0 
-         make doc >/dev/null
+         PLUMED_AUTOLOAD=1 make doc >/dev/null
     - name: Exercise separate modules in the instrumented kernel
       if: contains( matrix.variant, '-coverage-' )
       run: |
-        # The ordinary native build includes every real module in the kernel.
         # These native-linked fixtures exercise discovery, hard dependencies,
         # autoloading and feature inquiries through the instrumented loader.
         python3 extensions/tests/module_features.py --base "$HOME/opt"
@@ -469,7 +536,11 @@ jobs:
       env:
         GIT_TOKEN: ${{ secrets.GIT_TOKEN_PLUMEDBOT }}
       if: ${{ contains( matrix.variant, '-coverage-' ) && github.event_name != 'schedule' }}
-      run: .ci/push coverage
+      run: |
+         # Publication uses the branch name in a repository name.
+         if [[ "${GITHUB_REF#refs/heads/}" != */* ]]; then
+           .ci/push coverage
+         fi
     # Replaces the deprecated codecov.io/bash uploader, disabled in 2024 because it was hanging.
     # Upload the lcov report built above (third-party libraries already removed, consistently
     # with .codecov.yml) instead of letting the action search for and re-process gcov files.
@@ -485,8 +556,8 @@ jobs:
         plugins: noop
         fail_ci_if_error: false
     - name: Push doc
-      # the nightly run publishes nothing: pushes to master already do
-      if: ${{ contains( matrix.variant, '-doc-' ) && github.event_name != 'schedule' }}
+      # The target repository name cannot include a slash from the ref name.
+      if: ${{ contains( matrix.variant, '-doc-' ) && github.event_name != 'schedule' && !contains(github.ref_name, '/') }}
       env:
         GIT_TOKEN: ${{ secrets.GIT_TOKEN_PLUMEDBOT }}
       run: |
@@ -496,13 +567,13 @@ jobs:
       if: contains( matrix.variant, '-doc-' )
       working-directory: ./new-manual
       run: |
-         python check_examples.py
+         PLUMED_AUTOLOAD=1 python check_examples.py
     # pycv (toolchain python) is built as an extension against the installed base, for the Python
     # of this job (see the python workflow for the other versions), with MPI
     - name: Build pycv as an extension and run its tests
       if: contains( matrix.variant, '-pycv-' )
       run: |
-        python -m pip install -r extensions/requirements.txt "pybind11>=3.0" numpy pytest
+        python -m pip install "pybind11>=3.0" numpy pytest
         git worktree add "$HOME/ext-src" HEAD
         (
           cd "$HOME/ext-src"
@@ -513,16 +584,20 @@ jobs:
         )
         grep -qx "variant python$(python -c 'import sys; print("%d.%d" % sys.version_info[:2])')" \
           "$HOME/pycv/lib/plumed/plugins/pycv.plumed"
-        export PLUMED_PLUGIN_PATH="$HOME/pycv/lib/plumed/plugins"
-        plumed modules -q --has pycv
-        plumed modules --module pycv --has-feature python_embed -q
+        export PLUMED_MODULE_PATH="$HOME/pycv/lib/plumed/plugins"
+        if plumed modules -q --has pycv; then exit 1; fi
+        plumed --load-module=pycv modules --module pycv --has-feature python_embed -q
         make -C regtest/pycv
         .ci/check-module-regtests regtest/pycv
+        export PLUMED_AUTOLOAD=1
         # the python package is the one installed with the base (PYTHONPATH from linux-setup)
         (cd regtest/pycv/pythontests && PLUMED_KERNEL="$HOME/opt/lib/libplumedKernel.so" python -m pytest -v)
 
   # A serial PLUMED build can use real MPI supplied by its host at runtime. Keep
   # this separate from the matrix so the full suite runs once through injection.
+  # Only src/mpiwrap is instrumented with gcov here: most of it is compiled only in
+  # serial builds, so the -coverage-mpi- job cannot measure it. Its report is
+  # uploaded to Codecov, which merges it with the one of the -coverage-mpi- job.
   serial-mpi-injection:
     runs-on: ubuntu-24.04
     timeout-minutes: 180
@@ -548,7 +623,16 @@ jobs:
     - name: Build and install PLUMED without MPI
       run: |
         ./configure --enable-boost_serialization --disable-dependency-tracking \
-          --enable-modules=all --disable-mpi --prefix="$HOME/opt"
+          --enable-modules=all --disable-mpi --prefix="$HOME/opt" LDFLAGS=--coverage
+        # Instrument only src/mpiwrap. LDFLAGS=--coverage links the gcov runtime into the
+        # kernel (configure moves it to DYNAMIC_LIBS). Do not add it to LDSHARED: that would
+        # also instrument the providers built at runtime by mkmpi, which then leave .gcda
+        # files in their temporary build directories (check-mpi-provider-selection.sh fails).
+        cat >> Makefile.conf << 'EOF'
+        ifeq ($(notdir $(CURDIR)),mpiwrap)
+        CXX := $(CXX) --coverage
+        endif
+        EOF
         make -j 4
         make install
     - name: Install Open MPI and build the injecting host
@@ -593,6 +677,9 @@ jobs:
           "$RUNNER_TEMP/provider-openmpi.so"
         bash regtest/basic/rt-mpiwrap-api/check-mpi-provider-selection.sh \
           plumed "$RUNNER_TEMP/provider-openmpi.so" /usr/bin/mpicc.openmpi
+        bash regtest/basic/rt-mpiwrap-api/check-mpi-api-provider.sh \
+          /usr/bin/mpic++.openmpi /usr/bin/mpiexec.openmpi "$PLUMED_KERNEL" \
+          "$RUNNER_TEMP/provider-openmpi.so"
         PLUMED_MPI_WRAPPER="$RUNNER_TEMP/provider-openmpi.so" \
           bash regtest/basic/rt-mpiwrap-api/check-mpi-provider-chdir.sh \
           "$RUNNER_TEMP/plumed-openmpi-host"
@@ -602,6 +689,44 @@ jobs:
         cmake -S regtest/basic/rt-mpiwrap-launcher -B "$RUNNER_TEMP/thread-mpi-tests"
         cmake --build "$RUNNER_TEMP/thread-mpi-tests" -j 4
         ctest --test-dir "$RUNNER_TEMP/thread-mpi-tests" --output-on-failure
+    # The suite above runs MPI through the host. Run the MPI regtests of basic/ (and the
+    # rt-mpiwrap-* ones) again with internal thread-MPI, for the coverage of that path.
+    # The MPI regtests of the other directories add no mpiwrap lines.
+    - name: Run the MPI regtests of basic with internal thread-MPI
+      if: ${{ !cancelled() }}
+      run: |
+        unset PLUMED_MPI_WRAPPER PLUMED_MPI_WRAPPER_FORCE
+        tests=$( (grep -l '^mpiprocs=[1-9]' regtest/basic/*/config | xargs -n 1 dirname ; ls -d regtest/basic/rt-mpiwrap-*) | sort -u)
+        echo "$tests" | xargs -P "$PLUMED_REGTEST_JOBS" -I{} make --no-print-directory -C {} testclean
+        failed=0
+        for t in $tests ; do
+          if grep -q FAILURE "$t/report.txt" ; then
+            echo "FAILURE in $t" ; cat "$t/report.txt" ; failed=1
+          fi
+        done
+        exit $failed
+    - name: Coverage of src/mpiwrap
+      if: ${{ !cancelled() }}
+      run: |
+        .ci/install.lcov v1.16
+        lcov -c -d src/mpiwrap --no-external -o mpiwrap-serial.info
+        genhtml -o mpiwrap-serial -t "src/mpiwrap, serial build" mpiwrap-serial.info
+    - name: Upload the coverage of src/mpiwrap as an artifact
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@v6
+      with:
+        name: mpiwrap-serial-coverage
+        path: mpiwrap-serial
+    - name: Upload the coverage of src/mpiwrap to Codecov
+      # the nightly run publishes nothing: pushes to master already do
+      if: ${{ !cancelled() && github.event_name != 'schedule' }}
+      uses: codecov/codecov-action@v7
+      with:
+        token: ${{ secrets.CODECOV_TOKEN }}
+        files: ./mpiwrap-serial.info
+        disable_search: true
+        plugins: noop
+        fail_ci_if_error: false
 
   # Regtests (no MPI, no optional libraries) on configurations that the jobs above do not cover:
   # - clang-noopenmp: the configuration built in the gate (build job of checksWF.yml, where its warnings
@@ -639,6 +764,8 @@ jobs:
         key: ccache-reset1-${{ steps.image.outputs.os }}-checks-${{ matrix.variant }}-hash-${{ github.sha }}
         restore-keys: ccache-reset1-${{ steps.image.outputs.os }}-checks-${{ matrix.variant }}-hash-
     - name: setup the CI environment
+      # normally 2-3 minutes: fail fast if apt-get or a download stalls
+      timeout-minutes: 20
       uses: ./.github/actions/linux-setup
       with:
         ccache: true
@@ -687,6 +814,8 @@ jobs:
         key: ccache-reset1-${{ steps.image.outputs.os }}-checks-sanitizers-hash-${{ github.sha }}
         restore-keys: ccache-reset1-${{ steps.image.outputs.os }}-checks-sanitizers-hash-
     - name: setup the CI environment
+      # normally 2-3 minutes: fail fast if apt-get or a download stalls
+      timeout-minutes: 20
       uses: ./.github/actions/linux-setup
       with:
         ccache: true

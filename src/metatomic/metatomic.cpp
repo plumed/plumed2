@@ -167,11 +167,30 @@ public:
 #include <metatensor/torch.hpp>
 #include <metatomic/torch.hpp>
 
+#ifdef __PLUMED_HAS_DLOPEN
+#include <dlfcn.h>
+#endif
+
 #include "vesin.h"
 
 
 namespace PLMD {
 namespace metatomic {
+
+// metatomic-torch 0.1.20 pins its own library. Older releases leave
+// LibTorch's process registry pointing into code that dlclose can unmap.
+#if defined(__PLUMED_HAS_DLADDR) && defined(RTLD_NODELETE) && METATOMIC_TORCH_VERSION_MAJOR == 0 && \
+    (METATOMIC_TORCH_VERSION_MINOR < 1 || \
+     (METATOMIC_TORCH_VERSION_MINOR == 1 && METATOMIC_TORCH_VERSION_PATCH < 20))
+namespace {
+[[maybe_unused]] const bool keepMetatomicTorchLoaded=[] {
+  Dl_info info;
+  return dladdr(reinterpret_cast<const void*>(&metatomic_torch::version),&info)
+         && info.dli_fname
+         && dlopen(info.dli_fname,RTLD_LAZY|RTLD_NOLOAD|RTLD_NODELETE);
+}();
+}
+#endif
 
 // We will cast Vector/Tensor to pointers to arrays and doubles, so let's make
 // sure this is legal to do

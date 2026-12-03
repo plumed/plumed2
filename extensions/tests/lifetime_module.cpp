@@ -6,6 +6,11 @@
 #include "core/Action.h"
 #include "core/ActionRegister.h"
 
+namespace {
+// A named extension can introduce a registry while the loader holds its lock.
+PLMD::RegisterBase<int> lifetimeRegistration;
+}
+
 namespace PLMD {
 class LifetimeAction:public Action {
 public:

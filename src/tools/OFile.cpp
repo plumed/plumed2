@@ -433,29 +433,6 @@ void OFile::setBackupString( const std::string& str ) {
   backstring=str;
 }
 
-void OFile::backupAllFiles( const std::string& str ) {
-  if(str=="/dev/null") {
-    return;
-  }
-  plumed_assert( backstring!="bck" && !checkRestart());
-  size_t found=str.find_last_of("/\\");
-  std::string filename = appendSuffix(str,getSuffix());
-  std::string directory=filename.substr(0,found+1);
-  std::string file=filename.substr(found+1);
-  if( FileExist(filename) ) {
-    backupFile("bck", filename);
-  }
-  for(int i=0;; i++) {
-    std::string num;
-    Tools::convert(i,num);
-    std::string filestr = directory + backstring + "." + num + "." + file;
-    if( !FileExist(filestr) ) {
-      break;
-    }
-    backupFile( "bck", filestr);
-  }
-}
-
 void OFile::backupFile( const std::string& bstring, const std::string& fname ) {
   if(fname=="/dev/null") {
     return;

@@ -14,16 +14,17 @@ covered by the [MPI wrapper documentation](../src/mpiwrap/README.md).
 | `py-plumed` | Python wrapper, depending on the same `plumed` | None |
 | `plumed-mklib` | Runtime C++ compiler and compilation scripts for the exact kernel | None |
 
-`plumed` retains its name; there is no `plumed-kernel` package or `nompi`
-add-on. It is built once per platform, explicitly disabling native MPI and
-using the non-MPI FFTW variant. Adding/removing an extension must not replace
-its kernel. Optional source modules are delivered as `plumed-ext-<module>` packages,
-without an MPI variant dimension. See [extension builds and loading](../extensions/README.md).
+`plumed` includes modules whose native dependencies are already part of the
+base, including VES, OPES and symfunc. It is built once per platform, with the
+embedded thread-MPI backend. Modules that need an additional library use
+`plumed-ext-<module>` packages, with no MPI variant dimension. For example,
+DRR owns Boost.Serialization, Fourier owns FFTW, and `plumed-ext-isdb-pytorch`
+supplies EMMIVOX and owns its LibTorch requirement. ISDB remains in the kernel.
 
-The base recipe inherits native requirements from the `module.yml` declarations
-of modules enabled by default. ISDB remains in the kernel without LibTorch;
-its Torch-dependent `EMMIVOX` action is supplied by `plumed-ext-isdb-pytorch`.
-That optional module owns its LibTorch requirement and build feature report.
+By default, requesting an action or command loads its installed extension. Use
+`LOAD MODULE=<module>` in an input or `plumed --load-module=<module> ...`
+on the command line for explicit loading. See
+[extension builds and loading](../extensions/README.md).
 
 Both MPI variants depend on the matching PLUMED version, use the installed
 `Plumed.h`/standard main via `plumed mkmpi`, and install only:
@@ -116,17 +117,9 @@ before compiling; `PLUMED_MKLIB_CXX` can override the compiler while preserving
 the kernel ABI flags. Cache entries include the kernel build ID and compiler
 flags, so a same-version kernel rebuild invalidates old compiled code.
 
-For code calling an optional module API, install that module and explicitly
-link its library, for example:
-
-```sh
-conda install -c CHANNEL plumed-mklib plumed-ext-ves
-export PLUMED_MKLIB_LDFLAGS="$CONDA_PREFIX/lib/libplumed-ext-ves.so"
-plumed mklib action.cpp
-```
-
-Use `.dylib` on macOS. The native dependency loads VES code; action visibility
-still follows the loader rules described in the extension documentation.
+For code calling an API supplied by a separate extension, link that extension's
+library using `PLUMED_MKLIB_LDFLAGS`. APIs supplied by the kernel, including VES,
+are available through the normal `plumed mklib` link.
 
 ## GPU validation and distribution handoff
 

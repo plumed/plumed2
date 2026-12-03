@@ -71,9 +71,14 @@ with tempfile.TemporaryDirectory(prefix="plumed-gpu-openacc-regressions-") as sc
     (regtest / "trajectories").symlink_to(
         source / "regtest/trajectories", target_is_directory=True
     )
-    for mode in ("autoload", "explicit"):
+    for mode, autoload in (("autoload", "1"), ("explicit", "0"), ("on-demand", "AUTO")):
         # rt-symfunc-q6: shortcuts that create actions of symfunc, which LOAD MODULE loads with the module
-        for name in ("rt-GPU-DISTANCE", "rt-GPU-saxs-chi2-deriv", "rt-symfunc-q6"):
+        for name in (
+            "rt-GPU-DISTANCE",
+            "rt-GPU-saxs-chi2-deriv",
+            "rt-multicolvar-filters",
+            "rt-symfunc-q6",
+        ):
             fixture = regtest / mode / name
             shutil.copytree(source / "regtest/gpu_openacc" / name, fixture)
             if name == "rt-GPU-saxs-chi2-deriv":
@@ -100,7 +105,7 @@ with tempfile.TemporaryDirectory(prefix="plumed-gpu-openacc-regressions-") as sc
                 cwd=fixture,
                 env=dict(
                     environment,
-                    PLUMED_AUTOLOAD="0" if mode == "explicit" else "1",
+                    PLUMED_AUTOLOAD=autoload,
                     PLUMED_PROGRAM_NAME=program,
                     # the module is required: run, never skip
                     PLUMED_REGTEST_FORCE_REQUIREMENTS="yes",

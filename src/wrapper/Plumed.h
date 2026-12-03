@@ -761,6 +761,15 @@
 #define __PLUMED_WRAPPER_LIBCXX17 0
 #endif
 
+/*
+ A C++17 compliant library is also C++11 compliant.
+*/
+
+#if __PLUMED_WRAPPER_LIBCXX17 && ! __PLUMED_WRAPPER_LIBCXX11
+#undef __PLUMED_WRAPPER_LIBCXX11
+#define __PLUMED_WRAPPER_LIBCXX11 1
+#endif
+
 /* The following macros are just to define shortcuts */
 
 /* This is needed to use non c-style cast when working in c++ */

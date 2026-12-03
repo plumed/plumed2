@@ -1,0 +1,5 @@
+plumed_modules=isdb
+mpiprocs=2
+type=driver
+# two replicas, one rank each; replica 1 reads structure.1.pdb
+arg="--plumed plumed.dat --ipdb structure.pdb --multi 2"

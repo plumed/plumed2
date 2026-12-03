@@ -1,0 +1,12 @@
+# FUNCPATHGENERAL with a periodic argument that crosses -pi/pi, both along the trajectory and along the path:
+# it must give the same s and z as the same path with the angle shifted by -pi (no crossing, not periodic).
+phi: READ FILE=COLVAR_TEST VALUES=phi IGNORE_FORCES
+d: READ FILE=COLVAR_TEST VALUES=d IGNORE_FORCES
+phis: READ FILE=COLVAR_TEST VALUES=phis IGNORE_FORCES
+# NEIGH_SIZE larger than the number of frames: the full list is used
+pp: FUNCPATHGENERAL ARG=phi,d COEFFICIENTS=1.0,0.5 REFERENCE=PATH_P LAMBDA=20 NEIGH_SIZE=10 NEIGH_STRIDE=4
+pn: FUNCPATHGENERAL ARG=phis,d COEFFICIENTS=1.0,0.5 REFERENCE=PATH_N LAMBDA=20
+ds: CUSTOM ARG=pp.s,pn.s FUNC=x-y PERIODIC=NO
+dz: CUSTOM ARG=pp.z,pn.z FUNC=x-y PERIODIC=NO
+PRINT ARG=pp.s,pp.z FILE=COLVAR FMT=%8.4f
+PRINT ARG=ds,dz FILE=DIFF FMT=%8.5f

@@ -1,5 +1,6 @@
 type=driver
 plumed_modules=gpu_voronoi
+plumed_load_modules=gpu_voronoi
 # skipped on the CI where gpu_voronoi is not built (e.g. --enable-modules=all with PLUMED_ALL_TESTS=yes):
 # the GPU workflow checks that the tests run when they can (.ci/check-nogpu-regtests)
 PLUMED_ALLOW_SKIP_ON_CI=yes

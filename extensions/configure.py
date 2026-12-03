@@ -10,7 +10,7 @@ import subprocess
 from pathlib import Path
 
 import python_embed
-from inventory import generate_catalog
+from inventory import build_modules, generate_catalog, package_extensions
 
 root = Path(__file__).resolve().parent.parent
 parser = argparse.ArgumentParser()
@@ -62,34 +62,31 @@ builtin = set(
 build_id = subprocess.check_output(
     [str(plumed), "--module-build-id"], env=environment, text=True
 ).strip()
-catalog = generate_catalog()
+conda_build = os.environ.get("PLUMED_CONDA_BUILD") == "1"
+catalog = generate_catalog()["modules"] if conda_build else build_modules()
 modules = args.enable_extension_modules.replace(":", " ").split()
 if modules == ["all"]:
     # Modules compiled with another toolchain are built only when named.
+    candidates = package_extensions(catalog) if conda_build else catalog
     modules = [
         name
-        for name, module in catalog["modules"].items()
-        if module["type"] == "default-off"
-        and module["toolchain"] == "cxx"
-        and name not in builtin
+        for name in candidates
+        if catalog[name]["toolchain"] == "cxx" and name not in builtin
     ]
 if not modules:
     parser.error("select at least one extension module")
 for name in modules:
-    if (
-        not name.replace("_", "").replace("-", "").isalnum()
-        or name not in catalog["modules"]
-    ):
+    if not name.replace("_", "").replace("-", "").isalnum() or name not in catalog:
         parser.error(f"unknown module: {name}")
     if name in builtin:
         parser.error(f"{name} is already built into the selected base")
 
 
 def closure(name, seen):
-    if name in seen or name in builtin or name not in catalog["modules"]:
+    if name in seen or name in builtin or name not in catalog:
         return seen
     seen.add(name)
-    for dependency in catalog["modules"][name]["source_use"]:
+    for dependency in catalog[name]["source_use"]:
         closure(dependency, seen)
     return seen
 
@@ -98,7 +95,7 @@ selection = set()
 for name in modules:
     closure(name, selection)
 cuda = []
-if any(catalog["modules"][name]["toolchain"] == "cuda" for name in selection):
+if any(catalog[name]["toolchain"] == "cuda" for name in selection):
     backend = "hipcc" if args.enable_hip else "nvcc"
     variable = "HIPCC" if args.enable_hip else "NVCC"
     command = shlex.split(
@@ -121,7 +118,7 @@ if any(catalog["modules"][name]["toolchain"] == "cuda" for name in selection):
 # Modules with "toolchain: python": built for the Python given by PYTHON_BIN, or
 # else for the Python running this script (one build for each Python version).
 python = []
-if any(catalog["modules"][name]["toolchain"] == "python" for name in selection):
+if any(catalog[name]["toolchain"] == "python" for name in selection):
     try:
         embed = python_embed.settings(
             os.environ.get("PYTHON_BIN") or os.sys.executable,
@@ -137,7 +134,7 @@ if any(catalog["modules"][name]["toolchain"] == "python" for name in selection):
 # targets (default gpu; host runs the kernels serially on the CPU, as the CI
 # does). NVCXXFLAGS is added to every compile and link.
 openacc = []
-if any(catalog["modules"][name]["toolchain"] == "openacc" for name in selection):
+if any(catalog[name]["toolchain"] == "openacc" for name in selection):
     command = shlex.split(os.environ.get("NVCXX", "nvc++"))
     if not shutil.which(command[0]):
         parser.error(

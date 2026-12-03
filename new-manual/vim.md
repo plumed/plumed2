@@ -35,7 +35,7 @@ completes directories in its colon-separated list.
 
 `LOAD MODULE=` completes built-in module names and names advertised by the
 selected installation's registration files, including registrations exposed by
-`PLUMED_PLUGIN_PATH` when `PLUMED_AUTOLOAD=0`. Registered names are suggestions;
+`PLUMED_MODULE_PATH`. Registered names are suggestions;
 the module loader checks compatibility and dependencies when you run PLUMED.
 The editor does not execute `LOAD` statements in the input. Module candidates
 reuse the runtime cache described below; static syntax copies offer built-in
@@ -62,7 +62,7 @@ See below for more detailed instructions.
 
 The installed Vim syntax and help describe the actions compiled into that PLUMED
 build. When you set `ft=plumed`, the Vim support also runs `plumed --no-mpi gen_vim`
-to include actions from the selected installation's autoloaded modules. This works
+to include actions from the selected installation and explicitly selected modules. This works
 with source builds, ordinary installations and conda packages. The edited input
 is not executed. `LOAD MODULE` statements in the input are not interpreted by the
 editor; explicitly selected modules can be configured as shown below.
@@ -104,15 +104,15 @@ Optional settings in `.vimrc`:
 let g:plumed_cache_dir = '/path/to/my/cache/plumed-vim'
 " Normally the executable beside the selected installation is used.
 let g:plumed_executable = '/path/to/plumed/bin/plumed'
-" Explicit module selection, useful with PLUMED_AUTOLOAD=0.
-let g:plumed_modules = ['ves']
+" Select a separately installed module.
+let g:plumed_modules = ['fourier']
 " Set to 0 to use only the installed static syntax and help.
 let g:plumed_vim_dynamic = 1
 " Set to 0 to wait for generation instead of refreshing in the background.
 let g:plumed_vim_async = 1
 ```
 
-The normal module environment, including `PLUMED_PLUGIN_PATH`, `PLUMED_AUTOLOAD`
+The normal module environment, including `PLUMED_MODULE_PATH`, `PLUMED_AUTOLOAD`
 and `PLUMED_MODULE_OVERRIDE`, is respected. No Python support in Vim is required.
 If you copy Vim support files manually, copy the entire `vim` directory, including
 `autoload` and `templates`, to retain runtime generation. Copying only the

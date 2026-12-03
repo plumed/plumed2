@@ -3,7 +3,7 @@
 The module is compiled with the headers of one Python and pybind11, and linked
 to that Python's shared libpython: one build for each Python version, with the
 registration variant python<version>. Used by configure.py (checks) and build.py,
-and by the native configure (with --enable-modules=+pycv) as a script:
+and by native configure as a script:
 
     python3 extensions/python_embed.py PYTHON SOEXT
 

@@ -206,7 +206,6 @@ public:
 class Grid : public GridBase {
   std::vector<double> grid_;
   std::vector<double> der_;
-  double contour_location=0.0;
 protected:
   void writeCheckpointData(CheckpointWriter& w) const override;
   void readCheckpointData(CheckpointReader& r) override;
@@ -269,8 +268,6 @@ public:
   void setMinToZero();
 /// apply function: takes  pointer to  function that accepts a double and apply
   void applyFunctionAllValuesAndDerivatives( double (*func)(double val), double (*funcder)(double valder) );
-/// Get the difference from the contour
-  double getDifferenceFromContour(const std::vector<double> & x, std::vector<double>& der) const ;
 /// Since this method returns a concrete Grid, it should be here and not in GridBase - GB
 /// project a high dimensional grid onto a low dimensional one: this should be changed at some time
 /// to enable many types of weighting

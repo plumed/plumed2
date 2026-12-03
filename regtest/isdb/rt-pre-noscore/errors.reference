@@ -1,0 +1,14 @@
+two SPINLABEL atoms: exit code 1
+ERROR in input to action PRE : Number of specified atom should be 1
+one RTWO for two PRE: exit code 1
+ERROR in input to action PRE : found wrong number of RTWO values
+TAUC equal to zero: exit code 1
+ERROR in input to action PRE : TAUC must be set
+OMEGA equal to zero: exit code 1
+ERROR in input to action PRE : OMEGA must be set
+INEPT equal to zero: exit code 1
+ERROR in input to action PRE : INEPT must be set
+one PREINT for two PRE: exit code 1
+ERROR in input to action PRE : found wrong number of PREINT values
+DOSCORE without PREINT: exit code 1
+ERROR in input to action PRE : with DOSCORE you need to set the PREINT values

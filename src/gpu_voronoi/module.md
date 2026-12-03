@@ -4,7 +4,8 @@ atoms to the CENTERS and its analytic derivatives, in double precision, on NVIDI
 CUDA sources are compiled with nvcc for NVIDIA GPUs and with hipcc for AMD GPUs. The actions are in the colvar module,
 and select the backend with their BACKEND keyword:
 
-```plumed
+```text
+LOAD MODULE=gpu_voronoi
 q: VORONOI_COORDINATION CENTERS=1,2 ASSIGNED=3,4 KAPPA=5 REFERENCE=1 POWER=2 BACKEND=CUDA
 PRINT ARG=q FILE=COLVAR
 ```
@@ -17,9 +18,8 @@ more than one MPI rank.
 
 ## Installation
 
-This module is not installed by default, and `--enable-modules=all` does not enable it: it has to be named. On a machine
-with the CUDA toolkit (nvcc), add `--enable-modules=+gpu_voronoi` to the `./configure` command, for AMD GPUs also
-`--enable-hip`:
+Configure selects this module as a separate library when CUDA or HIP is usable.
+Use a named request to require it, and `--enable-hip` to select ROCm explicitly:
 
 ```bash
 ./configure --enable-modules=+gpu_voronoi

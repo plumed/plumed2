@@ -16,6 +16,10 @@ import os, sys
 from pathlib import Path
 args = [arg for arg in sys.argv[1:] if arg != "--no-mpi"]
 mode = os.environ["TEST_MODE"]
+autoload = os.environ.get("PLUMED_AUTOLOAD", "unset")
+selected = ""
+if args[0].startswith("--load-module="):
+    selected = args.pop(0).split("=", 1)[1]
 if args == ["modules", "--help"]:
     if mode == "legacy": sys.exit(1)
     print("Usage: plumed modules --module NAME --has-feature FEATURE" if mode == "modern" else "Usage: plumed modules --has-feature FEATURE")
@@ -24,9 +28,11 @@ if args[:1] == ["modules"]:
     if "--module" in args:
         name = args[args.index("--module") + 1]
         feature = args[args.index("--has-feature") + 1]
-        sys.exit(0 if name == "enabled" and feature == "boost_serialization" else 1)
+        sys.exit(0 if autoload == "0" and selected == name == "enabled" and feature == "boost_serialization" else 1)
     if "--has-feature" in args:
-        sys.exit(0 if args[args.index("--has-feature") + 1] == "boost_serialization" else 1)
+        sys.exit(0 if autoload == "1" and args[args.index("--has-feature") + 1] == "boost_serialization" else 1)
+    if mode == "modern":
+        sys.exit(0 if autoload == "0" and selected == args[-1] == "enabled" else 1)
     sys.exit(0 if args[-1] in ("enabled", "drr") else 1)
 if args[:2] == ["config", "module"]:
     sys.exit(0 if args[2] in ("enabled", "drr") else 1)
@@ -42,7 +48,7 @@ if args == ["info", "--soext"]:
 if args == ["--is-installed"]:
     sys.exit(0)
 if args == ["dummy"]:
-    Path(os.environ["RUN_MARKER"]).write_text("executed")
+    Path(os.environ["RUN_MARKER"]).write_text(f"{autoload}:{selected}")
     print("EXECUTED")
     sys.exit(0)
 sys.exit(9)
@@ -84,16 +90,19 @@ sys.exit(9)
     fixture.mkdir(parents=True)
     (fixture / "out.reference").write_text("EXECUTED\n")
     marker = root / "executed"
-    variable = "plumed_needs"
-    for mode, requirement, executes in (
-        ("modern", "enabled:boost_serialization", True),
-        ("modern", "drr:boost_serialization", False),
-        ("legacy", "drr:boost_serialization", True),
-        ("modern", "disabled:boost_serialization", False),
+    for mode, variable, requirement, activation, result_mode in (
+        ("modern", "plumed_needs", "enabled:boost_serialization", "", "unset:"),
+        ("modern", "plumed_needs", "drr:boost_serialization", "", None),
+        ("legacy", "plumed_needs", "drr:boost_serialization", "", "unset:"),
+        ("modern", "plumed_needs", "disabled:boost_serialization", "", None),
+        ("modern", "plumed_modules", "enabled", "", "unset:"),
+        ("modern", "plumed_modules", "disabled", "", None),
+        ("modern", "plumed_modules", "enabled", "enabled", "unset:enabled"),
     ):
         marker.unlink(missing_ok=True)
         (fixture / "config").write_text(
             f'type=plumed\narg=dummy\n{variable}="{requirement}"\n'
+            f'plumed_load_modules="{activation}"\n'
         )
         environment = dict(
             os.environ,
@@ -105,6 +114,7 @@ sys.exit(9)
             GITHUB_ACTIONS="",
             PLUMED_CLI_PROGRAM_NAME="",
         )
+        environment.pop("PLUMED_AUTOLOAD", None)
         result = subprocess.run(
             ["bash", str(source / "regtest/scripts/run")],
             cwd=fixture,
@@ -115,14 +125,14 @@ sys.exit(9)
             timeout=20,
         )
         report = (fixture / "report.txt").read_text()
-        assert marker.exists() == executes, (
+        assert (marker.read_text() if marker.exists() else None) == result_mode, (
             variable,
             mode,
             requirement,
             report,
             result.stderr,
         )
-        assert ("NOT_APPLICABLE" in report) != executes, report
+        assert ("NOT_APPLICABLE" in report) == (result_mode is None), report
         assert "FAILURE" not in report, report
 
 # Audit the checked-in configurations, not just the dispatcher mock.

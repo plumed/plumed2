@@ -304,9 +304,6 @@ double KernelFunctions::evaluate( const std::vector<Value*>& pos,
     double r=std::sqrt(r2);
     if(ktype==kernelType::triangular) {
       if( r<1.0 ) {
-        if(r==0) {
-          kderiv=0;
-        }
         kderiv=-1;
         kval=height*( 1. - std::fabs(r) );
       } else {
@@ -323,7 +320,8 @@ double KernelFunctions::evaluate( const std::vector<Value*>& pos,
     } else {
       plumed_merror("Not a valid kernel type");
     }
-    kderiv*=height / r ;
+    // at the center (r=0) the derivatives are zero: kderiv would be 0/0
+    kderiv = (r>0.0) ? kderiv*height/r : 0.0;
   }
   for(unsigned i=0; i<ndim(); ++i) {
     derivatives[i]*=kderiv;

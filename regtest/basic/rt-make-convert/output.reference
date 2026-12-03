@@ -21,6 +21,13 @@ double "1.5x": not converted
 double "": not converted
 double "nanx": not converted
 double "1,5": not converted
+double "2PI": 6.2831853071795862
+double "0.5PI": 1.5707963267948966
+double "2PIx": not converted
+double "2.5pix": not converted
+double "xPI": not converted
+double "xpi": not converted
+double "-0.5pi": -1.5707963267948966
 float "0.1": 0.10000000149011612
 float "nan": nan
 float "-inf": -inf

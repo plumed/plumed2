@@ -40,10 +40,11 @@ fi
 for declaration do
   test -f "$declaration" || continue
   name=${declaration%/module.yml}; name=${name##*/}
-  kind=$("$reader" type "$declaration")
+  selection=$("$reader" selection "$declaration")
   use=""
   if test "$mode" = table; then use=$("$reader" use "$declaration"); fi
-  printf '%s %s %s\n' "$name" "$kind" "$use"
+  if test "$mode" = requirements; then use=$("$reader" requires "$declaration"); fi
+  printf '%s %s %s\n' "$name" "$selection" "$use"
 done > "$table"
 awk -v enabled="$enabled" -v disabled="$disabled" -v mode="$mode" '
   BEGIN {
@@ -56,13 +57,19 @@ awk -v enabled="$enabled" -v disabled="$disabled" -v mode="$mode" '
     if (bad) { print "Invalid or conflicting PLUMED_MODULE_ENABLED/PLUMED_MODULE_DISABLED module lists" > "/dev/stderr"; exit 1 }
   }
   {
-    active=($2 == "always" || ($1 in on) || ($2 == "default-on" && !($1 in off)))
+    active=($2 == "always" || ($1 in on) || ($2 == "default-on" && $3 == "unconditional" && !($1 in off)))
     if ($2 == "always" && $1 in off) {
       print "Always-enabled module " $1 " is disabled; rerun ./configure" > "/dev/stderr"; exit 1
     }
     if (mode == "table") {
       printf "%s %s", $1, active
-      for (i=3;i<=NF;i++) printf " %s", $i
+      for (i=4;i<=NF;i++) printf " %s", $i
       print ""
+    } else if (active && mode == "requirements") {
+      if (NF > 3) {
+        printf "%s", $1
+        for (i=4;i<=NF;i++) printf " %s", $i
+        print ""
+      }
     } else if (active) print $1
   }' "$table"

@@ -506,10 +506,6 @@ unsigned NeighborList::getLastUpdate() const {
   return lastupdate_;
 }
 
-void NeighborList::setLastUpdate(const unsigned step) {
-  lastupdate_=step;
-}
-
 unsigned NeighborList::size() const {
   if(!listBuilded) {
     return nallpairs_;
