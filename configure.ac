@@ -67,6 +67,32 @@ AC_ARG_ENABLE([$1],
 )
 ])
 
+# These library probes can be requested by selected modules or by the user.
+AC_DEFUN([PLUMED_CONFIG_LIBRARY], [
+AC_ARG_ENABLE([$1],
+  AS_HELP_STRING([--enable-$1@<:@=auto|yes|no@:>@], [search for $2 (default: auto, when a selected module needs it); yes requires it]),
+  [case "${enableval}" in
+    (auto|yes|no) ;;
+    (*) AC_MSG_ERROR([wrong argument to --enable-$1 (expected auto, yes, or no)]) ;;
+  esac],
+  [enable_$1=auto])
+])
+
+# Requires module_needs_feature, defined after reading the module requirements.
+AC_DEFUN([PLUMED_SELECT_LIBRARY_PROBE], [
+$1=false
+if test "$enable_$1" = yes ||
+   { test "$enable_$1" = auto && module_needs_feature $2; }; then
+  $1=true
+fi
+])
+
+AC_DEFUN([PLUMED_REQUIRE_LIBRARY], [
+if test "$enable_$1" = yes && test "$__PLUMED_HAS_$2" != yes; then
+  AC_MSG_ERROR([--enable-$1=yes requires a usable $3 installation. See config.log for probe details.])
+fi
+])
+
 # PLUMED_CHECK_CXXFLAG(flag)
 # use it to check if a flag is available on this compiler
 AC_DEFUN([PLUMED_CHECK_CXXFLAG], [
@@ -557,13 +583,13 @@ PLUMED_CONFIG_ENABLE([dladdr],[search for dladdr],[yes])
 PLUMED_CONFIG_ENABLE([rtld_default],[search for RTLD_DEFAULT macro],[yes])
 PLUMED_CONFIG_ENABLE([subprocess],[search for functions needed to manage a subprocess],[yes])
 PLUMED_CONFIG_ENABLE([execinfo],[search for execinfo],[yes])
-PLUMED_CONFIG_ENABLE([boost_serialization],[search for boost serialization],[no])
-PLUMED_CONFIG_ENABLE([fftw],[search for fftw],[no])
+PLUMED_CONFIG_LIBRARY([boost_serialization],[Boost Serialization])
+PLUMED_CONFIG_LIBRARY([fftw],[FFTW])
 PLUMED_CONFIG_ENABLE([python],[search for python],[yes])
 PLUMED_CONFIG_ENABLE([python-wrapper],[build the Python interface when Python support is enabled],[yes])
-PLUMED_CONFIG_ENABLE([libtorch],[search for libtorch],[no]) #added by luigibonati
-PLUMED_CONFIG_ENABLE([libmetatomic],[search for libmetatomic],[no])
-PLUMED_CONFIG_ENABLE([libitensor],[search for libitensor],[no])
+PLUMED_CONFIG_LIBRARY([libtorch],[LibTorch])
+PLUMED_CONFIG_LIBRARY([libmetatomic],[LibMetatomic])
+PLUMED_CONFIG_LIBRARY([libitensor],[ITensor])
 PLUMED_CONFIG_ENABLE([libhdf5],[search for libhdf5 (needed for the HDF5 tables, files with extension .h5)],[yes])
 PLUMED_CONFIG_ENABLE([system-gemmi],[the gemmi CIF parser installed in the system instead of the copy in src/gemmi],[no])
 PLUMED_CONFIG_ENABLE([libchemfiles],[search for chemfiles, to read more trajectory formats in driver and benchmark],[no])
@@ -1120,21 +1146,11 @@ module_needs_feature() {
     { for (i=2; i<=NF; i++) if ($[]i == capability) found=1 }
     END { exit !found }'
 }
-if test "${enable_fftw+set}" != set && module_needs_feature FFTW; then
-  fftw=true
-fi
-if test "${enable_boost_serialization+set}" != set && module_needs_feature BOOST_SERIALIZATION; then
-  boost_serialization=true
-fi
-if test "${enable_libtorch+set}" != set && module_needs_feature LIBTORCH; then
-  libtorch=true
-fi
-if test "${enable_libmetatomic+set}" != set && module_needs_feature LIBMETATOMIC; then
-  libmetatomic=true
-fi
-if test "${enable_libitensor+set}" != set && module_needs_feature LIBITENSOR; then
-  libitensor=true
-fi
+PLUMED_SELECT_LIBRARY_PROBE([fftw],[FFTW])
+PLUMED_SELECT_LIBRARY_PROBE([boost_serialization],[BOOST_SERIALIZATION])
+PLUMED_SELECT_LIBRARY_PROBE([libtorch],[LIBTORCH])
+PLUMED_SELECT_LIBRARY_PROBE([libmetatomic],[LIBMETATOMIC])
+PLUMED_SELECT_LIBRARY_PROBE([libitensor],[LIBITENSOR])
 
 feature_saved_LIBS="$LIBS"
 if test $boost_serialization = true ; then
@@ -1587,6 +1603,12 @@ if test "$LIBS" != "$feature_saved_LIBS"; then
   ITENSOR_LIBS=${LIBS%" $feature_saved_LIBS"}
 fi
 AC_SUBST([ITENSOR_LIBS])
+
+PLUMED_REQUIRE_LIBRARY([boost_serialization],[BOOST_SERIALIZATION],[Boost Serialization])
+PLUMED_REQUIRE_LIBRARY([fftw],[FFTW],[FFTW])
+PLUMED_REQUIRE_LIBRARY([libtorch],[LIBTORCH],[LibTorch])
+PLUMED_REQUIRE_LIBRARY([libmetatomic],[LIBMETATOMIC],[LibMetatomic and LibTorch])
+PLUMED_REQUIRE_LIBRARY([libitensor],[LIBITENSOR],[ITensor and HDF5])
 
 # in non-debug mode, add -DNDEBUG
 if test "$debug" = false ; then

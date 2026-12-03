@@ -1491,15 +1491,24 @@ Optional Features:
   --enable-subprocess     enable search for functions needed to manage a
                           subprocess, default: yes
   --enable-execinfo       enable search for execinfo, default: yes
-  --enable-boost_serialization
-                          enable search for boost serialization, default: no
-  --enable-fftw           enable search for fftw, default: no
+  --enable-boost_serialization[=auto|yes|no]
+                          search for Boost Serialization (default: auto, when
+                          a selected module needs it); yes requires it
+  --enable-fftw[=auto|yes|no]
+                          search for FFTW (default: auto, when a selected
+                          module needs it); yes requires it
   --enable-python         enable search for python, default: yes
   --enable-python-wrapper enable build the Python interface when Python
                           support is enabled, default: yes
-  --enable-libtorch       enable search for libtorch, default: no
-  --enable-libmetatomic   enable search for libmetatomic, default: no
-  --enable-libitensor     enable search for libitensor, default: no
+  --enable-libtorch[=auto|yes|no]
+                          search for LibTorch (default: auto, when a selected
+                          module needs it); yes requires it
+  --enable-libmetatomic[=auto|yes|no]
+                          search for LibMetatomic (default: auto, when a
+                          selected module needs it); yes requires it
+  --enable-libitensor[=auto|yes|no]
+                          search for ITensor (default: auto, when a selected
+                          module needs it); yes requires it
   --enable-libhdf5        enable search for libhdf5 (needed for the HDF5
                           tables, files with extension .h5), default: yes
   --enable-system-gemmi   enable the gemmi CIF parser installed in the system
@@ -2464,6 +2473,14 @@ done
 # (not allowed in shell variable names)
 
 
+# These library probes can be requested by selected modules or by the user.
+
+
+# Requires module_needs_feature, defined after reading the module requirements.
+
+
+
+
 # PLUMED_CHECK_CXXFLAG(flag)
 # use it to check if a flag is available on this compiler
 
@@ -3318,38 +3335,26 @@ fi
 
 
 
-boost_serialization=
 # Check whether --enable-boost_serialization was given.
 if test "${enable_boost_serialization+set}" = set; then :
   enableval=$enable_boost_serialization; case "${enableval}" in
-             (yes) boost_serialization=true ;;
-             (no)  boost_serialization=false ;;
-             (*)   as_fn_error $? "wrong argument to --enable-boost_serialization" "$LINENO" 5 ;;
+    (auto|yes|no) ;;
+    (*) as_fn_error $? "wrong argument to --enable-boost_serialization (expected auto, yes, or no)" "$LINENO" 5 ;;
   esac
 else
-  case "no" in
-             (yes) boost_serialization=true ;;
-             (no)  boost_serialization=false ;;
-  esac
-
+  enable_boost_serialization=auto
 fi
 
 
 
-fftw=
 # Check whether --enable-fftw was given.
 if test "${enable_fftw+set}" = set; then :
   enableval=$enable_fftw; case "${enableval}" in
-             (yes) fftw=true ;;
-             (no)  fftw=false ;;
-             (*)   as_fn_error $? "wrong argument to --enable-fftw" "$LINENO" 5 ;;
+    (auto|yes|no) ;;
+    (*) as_fn_error $? "wrong argument to --enable-fftw (expected auto, yes, or no)" "$LINENO" 5 ;;
   esac
 else
-  case "no" in
-             (yes) fftw=true ;;
-             (no)  fftw=false ;;
-  esac
-
+  enable_fftw=auto
 fi
 
 
@@ -3390,56 +3395,38 @@ fi
 
 
 
-libtorch=
 # Check whether --enable-libtorch was given.
 if test "${enable_libtorch+set}" = set; then :
   enableval=$enable_libtorch; case "${enableval}" in
-             (yes) libtorch=true ;;
-             (no)  libtorch=false ;;
-             (*)   as_fn_error $? "wrong argument to --enable-libtorch" "$LINENO" 5 ;;
+    (auto|yes|no) ;;
+    (*) as_fn_error $? "wrong argument to --enable-libtorch (expected auto, yes, or no)" "$LINENO" 5 ;;
   esac
 else
-  case "no" in
-             (yes) libtorch=true ;;
-             (no)  libtorch=false ;;
-  esac
-
+  enable_libtorch=auto
 fi
 
- #added by luigibonati
 
-libmetatomic=
+
 # Check whether --enable-libmetatomic was given.
 if test "${enable_libmetatomic+set}" = set; then :
   enableval=$enable_libmetatomic; case "${enableval}" in
-             (yes) libmetatomic=true ;;
-             (no)  libmetatomic=false ;;
-             (*)   as_fn_error $? "wrong argument to --enable-libmetatomic" "$LINENO" 5 ;;
+    (auto|yes|no) ;;
+    (*) as_fn_error $? "wrong argument to --enable-libmetatomic (expected auto, yes, or no)" "$LINENO" 5 ;;
   esac
 else
-  case "no" in
-             (yes) libmetatomic=true ;;
-             (no)  libmetatomic=false ;;
-  esac
-
+  enable_libmetatomic=auto
 fi
 
 
 
-libitensor=
 # Check whether --enable-libitensor was given.
 if test "${enable_libitensor+set}" = set; then :
   enableval=$enable_libitensor; case "${enableval}" in
-             (yes) libitensor=true ;;
-             (no)  libitensor=false ;;
-             (*)   as_fn_error $? "wrong argument to --enable-libitensor" "$LINENO" 5 ;;
+    (auto|yes|no) ;;
+    (*) as_fn_error $? "wrong argument to --enable-libitensor (expected auto, yes, or no)" "$LINENO" 5 ;;
   esac
 else
-  case "no" in
-             (yes) libitensor=true ;;
-             (no)  libitensor=false ;;
-  esac
-
+  enable_libitensor=auto
 fi
 
 
@@ -8906,21 +8893,41 @@ module_needs_feature() {
     { for (i=2; i<=NF; i++) if ($i == capability) found=1 }
     END { exit !found }'
 }
-if test "${enable_fftw+set}" != set && module_needs_feature FFTW; then
+
+fftw=false
+if test "$enable_fftw" = yes ||
+   { test "$enable_fftw" = auto && module_needs_feature FFTW; }; then
   fftw=true
 fi
-if test "${enable_boost_serialization+set}" != set && module_needs_feature BOOST_SERIALIZATION; then
+
+
+boost_serialization=false
+if test "$enable_boost_serialization" = yes ||
+   { test "$enable_boost_serialization" = auto && module_needs_feature BOOST_SERIALIZATION; }; then
   boost_serialization=true
 fi
-if test "${enable_libtorch+set}" != set && module_needs_feature LIBTORCH; then
+
+
+libtorch=false
+if test "$enable_libtorch" = yes ||
+   { test "$enable_libtorch" = auto && module_needs_feature LIBTORCH; }; then
   libtorch=true
 fi
-if test "${enable_libmetatomic+set}" != set && module_needs_feature LIBMETATOMIC; then
+
+
+libmetatomic=false
+if test "$enable_libmetatomic" = yes ||
+   { test "$enable_libmetatomic" = auto && module_needs_feature LIBMETATOMIC; }; then
   libmetatomic=true
 fi
-if test "${enable_libitensor+set}" != set && module_needs_feature LIBITENSOR; then
+
+
+libitensor=false
+if test "$enable_libitensor" = yes ||
+   { test "$enable_libitensor" = auto && module_needs_feature LIBITENSOR; }; then
   libitensor=true
 fi
+
 
 feature_saved_LIBS="$LIBS"
 if test $boost_serialization = true ; then
@@ -10453,6 +10460,32 @@ fi
 ITENSOR_LIBS=
 if test "$LIBS" != "$feature_saved_LIBS"; then
   ITENSOR_LIBS=${LIBS%" $feature_saved_LIBS"}
+fi
+
+
+
+if test "$enable_boost_serialization" = yes && test "$__PLUMED_HAS_BOOST_SERIALIZATION" != yes; then
+  as_fn_error $? "--enable-boost_serialization=yes requires a usable Boost Serialization installation. See config.log for probe details." "$LINENO" 5
+fi
+
+
+if test "$enable_fftw" = yes && test "$__PLUMED_HAS_FFTW" != yes; then
+  as_fn_error $? "--enable-fftw=yes requires a usable FFTW installation. See config.log for probe details." "$LINENO" 5
+fi
+
+
+if test "$enable_libtorch" = yes && test "$__PLUMED_HAS_LIBTORCH" != yes; then
+  as_fn_error $? "--enable-libtorch=yes requires a usable LibTorch installation. See config.log for probe details." "$LINENO" 5
+fi
+
+
+if test "$enable_libmetatomic" = yes && test "$__PLUMED_HAS_LIBMETATOMIC" != yes; then
+  as_fn_error $? "--enable-libmetatomic=yes requires a usable LibMetatomic and LibTorch installation. See config.log for probe details." "$LINENO" 5
+fi
+
+
+if test "$enable_libitensor" = yes && test "$__PLUMED_HAS_LIBITENSOR" != yes; then
+  as_fn_error $? "--enable-libitensor=yes requires a usable ITensor and HDF5 installation. See config.log for probe details." "$LINENO" 5
 fi
 
 
