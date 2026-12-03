@@ -573,6 +573,9 @@ jobs:
 
   # A serial PLUMED build can use real MPI supplied by its host at runtime. Keep
   # this separate from the matrix so the full suite runs once through injection.
+  # Only src/mpiwrap is instrumented with gcov here: most of it is compiled only in
+  # serial builds, so the -coverage-mpi- job cannot measure it. Its report is
+  # uploaded to Codecov, which merges it with the one of the -coverage-mpi- job.
   serial-mpi-injection:
     runs-on: ubuntu-24.04
     timeout-minutes: 180
@@ -598,7 +601,16 @@ jobs:
     - name: Build and install PLUMED without MPI
       run: |
         ./configure --enable-boost_serialization --disable-dependency-tracking \
-          --enable-modules=all --disable-mpi --prefix="$HOME/opt"
+          --enable-modules=all --disable-mpi --prefix="$HOME/opt" LDFLAGS=--coverage
+        # Instrument only src/mpiwrap. LDFLAGS=--coverage links the gcov runtime into the
+        # kernel (configure moves it to DYNAMIC_LIBS). Do not add it to LDSHARED: that would
+        # also instrument the providers built at runtime by mkmpi, which then leave .gcda
+        # files in their temporary build directories (check-mpi-provider-selection.sh fails).
+        cat >> Makefile.conf << 'EOF'
+        ifeq ($(notdir $(CURDIR)),mpiwrap)
+        CXX := $(CXX) --coverage
+        endif
+        EOF
         make -j 4
         make install
     - name: Install Open MPI and build the injecting host
@@ -643,6 +655,9 @@ jobs:
           "$RUNNER_TEMP/provider-openmpi.so"
         bash regtest/basic/rt-mpiwrap-api/check-mpi-provider-selection.sh \
           plumed "$RUNNER_TEMP/provider-openmpi.so" /usr/bin/mpicc.openmpi
+        bash regtest/basic/rt-mpiwrap-api/check-mpi-api-provider.sh \
+          /usr/bin/mpic++.openmpi /usr/bin/mpiexec.openmpi "$PLUMED_KERNEL" \
+          "$RUNNER_TEMP/provider-openmpi.so"
         PLUMED_MPI_WRAPPER="$RUNNER_TEMP/provider-openmpi.so" \
           bash regtest/basic/rt-mpiwrap-api/check-mpi-provider-chdir.sh \
           "$RUNNER_TEMP/plumed-openmpi-host"
@@ -652,6 +667,44 @@ jobs:
         cmake -S regtest/basic/rt-mpiwrap-launcher -B "$RUNNER_TEMP/thread-mpi-tests"
         cmake --build "$RUNNER_TEMP/thread-mpi-tests" -j 4
         ctest --test-dir "$RUNNER_TEMP/thread-mpi-tests" --output-on-failure
+    # The suite above runs MPI through the host. Run the MPI regtests of basic/ (and the
+    # rt-mpiwrap-* ones) again with internal thread-MPI, for the coverage of that path.
+    # The MPI regtests of the other directories add no mpiwrap lines.
+    - name: Run the MPI regtests of basic with internal thread-MPI
+      if: ${{ !cancelled() }}
+      run: |
+        unset PLUMED_MPI_WRAPPER PLUMED_MPI_WRAPPER_FORCE
+        tests=$( (grep -l '^mpiprocs=[1-9]' regtest/basic/*/config | xargs -n 1 dirname ; ls -d regtest/basic/rt-mpiwrap-*) | sort -u)
+        echo "$tests" | xargs -P "$PLUMED_REGTEST_JOBS" -I{} make --no-print-directory -C {} testclean
+        failed=0
+        for t in $tests ; do
+          if grep -q FAILURE "$t/report.txt" ; then
+            echo "FAILURE in $t" ; cat "$t/report.txt" ; failed=1
+          fi
+        done
+        exit $failed
+    - name: Coverage of src/mpiwrap
+      if: ${{ !cancelled() }}
+      run: |
+        .ci/install.lcov v1.16
+        lcov -c -d src/mpiwrap --no-external -o mpiwrap-serial.info
+        genhtml -o mpiwrap-serial -t "src/mpiwrap, serial build" mpiwrap-serial.info
+    - name: Upload the coverage of src/mpiwrap as an artifact
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@v6
+      with:
+        name: mpiwrap-serial-coverage
+        path: mpiwrap-serial
+    - name: Upload the coverage of src/mpiwrap to Codecov
+      # the nightly run publishes nothing: pushes to master already do
+      if: ${{ !cancelled() && github.event_name != 'schedule' }}
+      uses: codecov/codecov-action@v7
+      with:
+        token: ${{ secrets.CODECOV_TOKEN }}
+        files: ./mpiwrap-serial.info
+        disable_search: true
+        plugins: noop
+        fail_ci_if_error: false
 
   # Regtests (no MPI, no optional libraries) on configurations that the jobs above do not cover:
   # - clang-noopenmp: the configuration built in the gate (build job of checksWF.yml, where its warnings
