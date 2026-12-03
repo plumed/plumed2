@@ -13,8 +13,8 @@ pdb: same frames as --ipdb
 nc: same frames as --itrr
 xyz.gz: same frames as --itrr
 pdb.gz: same frames as --itrr
-lammpstrj: same frames as --itrr with orthogonal box
-lammps: same frames as --itrr with orthogonal box
+lammpstrj: same positions as --itrr
+lammps: same positions as --itrr
 trr: same steps as xtc
 lammpstrj: same steps as xtc
 tng: exit code 0

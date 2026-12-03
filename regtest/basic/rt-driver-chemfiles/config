@@ -2,10 +2,8 @@ type=driver
 plumed_needs="tools:libchemfiles"
 export PLUMED_STACK_TRACE=no
 # Trajectories read with chemfiles (--itraj). The files were written by make_files.py (chemfiles python 0.10.4):
-# the same 5 frames of 12 atoms as xtc, trr, dcd, pdb (also read by the native readers),
-# Amber NetCDF, LAMMPS dump, gzipped xyz and pdb. The LAMMPS fixtures use an orthogonal
-# cell because Chemfiles 0.10.4 and newer releases interpret triclinic bounds differently.
-# Every file must give the frames of the native readers
+# the same 5 frames of 12 atoms in a triclinic cell, as xtc, trr, dcd, pdb (also read by the native readers),
+# Amber NetCDF, LAMMPS dump, gzipped xyz and pdb. Every file must give the frames of the native readers
 # (the coordinates are exact in all the formats; DUMPATOMS writes 5 decimals).
 # example.tng (TNG) is from the chemfiles test files, topol.tpr is tpr/gmx_v2022_s.tpr from the same files
 # (GROMACS 2022, 293 atoms): the masses and charges of TPR and LAMMPS Data files go to PLUMED (DUMPMASSCHARGE).
@@ -19,9 +17,6 @@ function plumed_regtest_after(){
     dump native_$f
     $plumed driver --plumed plumed_native_$f.dat --i$f traj.$f > native_$f.out 2>&1
   done
-  # Apply the LAMMPS fixture's known cell only to the native reference.
-  dump native_lammps
-  $plumed driver --plumed plumed_native_lammps.dat --itrr traj.trr --box 3.2,3.0,2.8 > native_lammps.out 2>&1
   # the same files and the other formats, with chemfiles
   for f in xtc trr dcd pdb lammpstrj xyz.gz pdb.gz ; do
     dump $f
@@ -37,8 +32,15 @@ function plumed_regtest_after(){
   for f in nc xyz.gz pdb.gz ; do
     cmp -s $f.xyz native_trr.xyz && echo "$f: same frames as --itrr" >> messages
   done
+  # LAMMPS dump: the cell depends on the version of chemfiles. chemfiles 0.10 and 0.11 read the BOX BOUNDS of a
+  # triclinic cell as the limits of the cell (as chemfiles 0.10.4 wrote them in these files), the development
+  # version as its bounding box, as LAMMPS writes it (chemfiles PR 557). Only the positions are compared (xu yu zu,
+  # read as they are), without the line of the cell written by DUMPATOMS (the 2nd line of each frame of 12 atoms).
+  nocell(){ awk '(NR-1)%14!=1' $1 > $1.nocell ; }
+  nocell native_trr.xyz
   for f in lammpstrj lammps ; do
-    cmp -s $f.xyz native_lammps.xyz && echo "$f: same frames as --itrr with orthogonal box" >> messages
+    nocell $f.xyz
+    cmp -s $f.xyz.nocell native_trr.xyz.nocell && echo "$f: same positions as --itrr" >> messages
   done
 
   # the steps stored in the file, with --trajectory-stride 0
@@ -48,7 +50,14 @@ function plumed_regtest_after(){
   for f in trr lammpstrj ; do
     sed "s/FILE=steps/FILE=steps_$f/" plumed_steps.dat > plumed_steps_$f.dat
     $plumed driver --plumed plumed_steps_$f.dat --itraj traj.$f --trajectory-stride 0 --timestep 0.002 > steps_$f.out 2>&1
-    cmp -s steps steps_$f && echo "$f: same steps as xtc" >> messages
+    if test $f = lammpstrj ; then
+      # only the time: the cell of LAMMPS depends on the version of chemfiles (see above)
+      awk '{print $1}' steps > steps.time
+      awk '{print $1}' steps_$f > steps_$f.time
+      cmp -s steps.time steps_$f.time && echo "$f: same steps as xtc" >> messages
+    else
+      cmp -s steps steps_$f && echo "$f: same steps as xtc" >> messages
+    fi
   done
 
   # TNG
