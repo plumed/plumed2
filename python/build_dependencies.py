@@ -91,7 +91,7 @@ def audit_private_exports(kernel: Path, source: Path, dependencies: Path) -> Non
         if exported != expected or defined_count != len(expected):
             raise RuntimeError(
                 f"Unexpected kernel DLL exports ({defined_count} entries): "
-                f"extra {sorted(exported - expected)}, missing {sorted(expected - exported)}"
+                f"extra {sorted(exported - expected)[:12]}, missing {sorted(expected - exported)}"
             )
         return
 
@@ -335,6 +335,13 @@ def build_chemfiles(cmake: str, source: Path, build: Path, prefix: Path) -> None
             "-DCMAKE_C_FLAGS=-Doff64_t=off_t",
             "-DCMAKE_CXX_FLAGS=-Doff64_t=off_t",
         ]
+    elif WINDOWS:
+        # Vendored TNG defaults this macro to dllexport on Windows, even
+        # when its objects are archived inside static Chemfiles.
+        options += [
+            "-DCMAKE_C_FLAGS=-DDECLSPECDLLEXPORT=",
+            "-DCMAKE_CXX_FLAGS=-DDECLSPECDLLEXPORT=",
+        ]
     cmake_build(cmake, source, build, prefix, options, after_configure=patch_chemfiles)
     # licenses of the libraries included in chemfiles (all of them are also
     # reproduced in external/README.md)
@@ -362,12 +369,16 @@ def main() -> None:
     arguments = parser.parse_args()
     prefix = arguments.prefix.resolve()
     stamp = prefix / "plumed-dependencies.txt"
+    recipe_stamp = prefix / "plumed-dependencies-recipe.sha256"
+    recipe = hashlib.sha256(Path(__file__).read_bytes()).hexdigest() + "\n"
     description = "".join(
         f"{name} {version}\n" for name, (version, _, _) in LIBRARIES.items()
     )
     if (
         stamp.is_file()
         and stamp.read_text() == description
+        and recipe_stamp.is_file()
+        and recipe_stamp.read_text() == recipe
         and all(
             (prefix / "licenses" / name / filename).is_file()
             for name, filenames in LICENSE_FILES.items()
@@ -397,6 +408,7 @@ def main() -> None:
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(source / license_file, target)
     stamp.write_text(description)
+    recipe_stamp.write_text(recipe)
 
 
 if __name__ == "__main__":
