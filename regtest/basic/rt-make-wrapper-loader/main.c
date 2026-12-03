@@ -94,10 +94,13 @@ int main(void) {
   check_creation_error(plumed_create());
   check_creation_error(plumed_create_dlopen(path));
   {
+    plumed borrowed;
     void* handle=plumed_dlopen(path,__PLUMED_WRAPPER_RTLD_NOW|__PLUMED_WRAPPER_RTLD_LOCAL);
     require(handle!=NULL);
-    check_creation_error(plumed_create_dlsym(handle));
+    borrowed=plumed_create_dlsym(handle);
+    require(!plumed_valid(borrowed));
     require(plumed_dlclose(handle)==0);
+    check_creation_error(borrowed);
   }
   output=fopen("output","w");
   require(output!=NULL);
