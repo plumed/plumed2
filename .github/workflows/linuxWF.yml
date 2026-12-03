@@ -76,6 +76,8 @@ jobs:
         path: ~/opt/kenref
         key: kenref-${{ steps.image.outputs.os }}-${{ steps.kenref_commit.outputs.sha }}-${{ hashFiles('.ci/install.kenref') }}-linux${{ matrix.variant }}
     - name: setup the CI environment
+      # normally 2-3 minutes: fail fast if apt-get or a download stalls
+      timeout-minutes: 20
       uses: ./.github/actions/linux-setup
       with:
         ccache: true
@@ -742,6 +744,8 @@ jobs:
         key: ccache-reset1-${{ steps.image.outputs.os }}-checks-${{ matrix.variant }}-hash-${{ github.sha }}
         restore-keys: ccache-reset1-${{ steps.image.outputs.os }}-checks-${{ matrix.variant }}-hash-
     - name: setup the CI environment
+      # normally 2-3 minutes: fail fast if apt-get or a download stalls
+      timeout-minutes: 20
       uses: ./.github/actions/linux-setup
       with:
         ccache: true
@@ -790,6 +794,8 @@ jobs:
         key: ccache-reset1-${{ steps.image.outputs.os }}-checks-sanitizers-hash-${{ github.sha }}
         restore-keys: ccache-reset1-${{ steps.image.outputs.os }}-checks-sanitizers-hash-
     - name: setup the CI environment
+      # normally 2-3 minutes: fail fast if apt-get or a download stalls
+      timeout-minutes: 20
       uses: ./.github/actions/linux-setup
       with:
         ccache: true
