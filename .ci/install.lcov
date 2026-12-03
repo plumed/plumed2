@@ -22,6 +22,12 @@ else
   echo "installing latest lcov ($version)"
 fi
 
+# LCOV 2 is written in Perl and needs these modules
+if command -v apt-get >/dev/null ; then
+  sudo apt-get update -qq
+  sudo apt-get install -y libcapture-tiny-perl libdatetime-perl libdevel-stacktrace-perl libtimedate-perl
+fi
+
 #cloning ONLY the code we need
 git clone "$repo" --branch "$version" --depth 1
 cd lcov
