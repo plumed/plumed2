@@ -24,6 +24,8 @@ jobs:
         key: ccache-python-linux-${{ github.sha }}
         restore-keys: ccache-python-linux-
     - name: setup the CI environment
+      # normally 2-3 minutes: fail fast if apt-get or a download stalls
+      timeout-minutes: 20
       uses: ./.github/actions/linux-setup
       with:
         ccache: true
@@ -73,6 +75,8 @@ jobs:
         pip-install: pytest -r ./python/requirements_run.txt
 
     - name: setup the CI environment
+      # normally 2-3 minutes: fail fast if apt-get or a download stalls
+      timeout-minutes: 20
       uses: ./.github/actions/linux-setup
       with:
         export-kernel: true

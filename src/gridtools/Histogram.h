@@ -2,8 +2,6 @@
    Copyright (c) 2012-2023 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
-   See http://www.plumed.org for more information.
-
    This file is part of plumed, version 2.
 
    plumed is free software: you can redistribute it and/or modify
@@ -19,30 +17,26 @@
    You should have received a copy of the GNU Lesser General Public License
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
-#ifndef __PLUMED_core_TargetDist_h
-#define __PLUMED_core_TargetDist_h
+#ifndef __PLUMED_gridtools_Histogram_h
+#define __PLUMED_gridtools_Histogram_h
 
-#include <vector>
-#include <string>
+#include "core/ActionShortcut.h"
 
 namespace PLMD {
-
-class Log;
-class PDB;
 class Value;
+namespace gridtools {
 
-class TargetDist {
-private:
-  std::vector<Value*> args;
-  std::vector<double> target;
-  Log &log;
+class Histogram : public ActionShortcut {
+  Value* weightSum;
 public:
-  explicit TargetDist(Log& mylog) : log(mylog) {}
-  void read( const PDB& pdb, const std::vector<Value*> & myargs );
-  void read( const std::vector<double>& targ, const std::vector<Value*> & ar );
-  double calculate( std::vector<double>& derivs );
+  static void registerKeywords(Keywords& keys);
+  explicit Histogram(const ActionOptions&);
+/// Accumulated statistical weight, including for unnormalized output.
+  Value* getWeightSum() const {
+    return weightSum;
+  }
 };
 
 }
-
+}
 #endif

@@ -76,6 +76,8 @@ jobs:
         path: ~/opt/kenref
         key: kenref-${{ steps.image.outputs.os }}-${{ steps.kenref_commit.outputs.sha }}-${{ hashFiles('.ci/install.kenref') }}-linux${{ matrix.variant }}
     - name: setup the CI environment
+      # normally 2-3 minutes: fail fast if apt-get or a download stalls
+      timeout-minutes: 20
       uses: ./.github/actions/linux-setup
       with:
         ccache: true
@@ -197,8 +199,9 @@ jobs:
     - name: Install lcov
       if: contains( matrix.variant, '-coverage-' )
       run: |
-        .ci/install.lcov v1.16
-        echo "PLUMED_CONFIG=$PLUMED_CONFIG --disable-external-lapack --disable-external-blas --enable-gcov CXXFLAGS=-O" >> $GITHUB_ENV
+        .ci/install.lcov v2.6
+        lcov --version
+        echo "PLUMED_CONFIG=$PLUMED_CONFIG --disable-external-lapack --disable-external-blas --enable-gcov" >> $GITHUB_ENV
         # make sure all tests are run
         echo "PLUMED_ALL_TESTS=yes" >> $GITHUB_ENV
     - name: Setup debug flags
@@ -275,6 +278,11 @@ jobs:
       id: config
       run: |
         ccache -s -M "$PLUMED_CCACHE_SIZE"
+        # GCC's default profile increments can race in the threaded coverage tests.
+        if [[ "${{ matrix.variant }}" == *-coverage-* ]]; then
+          export CFLAGS="${CFLAGS:--g -O2} -fprofile-update=atomic"
+          export CXXFLAGS="-O -fprofile-update=atomic"
+        fi
         #removed LDFLAGS=-Wl,-rpath,$LD_LIBRARY_PATH
         ./configure CXX="ccache $CXX" --enable-boost_serialization --disable-dependency-tracking --enable-modules="${PLUMED_MODULES:-all}" $PLUMED_CONFIG  --prefix="$HOME/opt"
         ccache -s -M "$PLUMED_CCACHE_SIZE"
@@ -508,31 +516,24 @@ jobs:
         # These native-linked fixtures exercise discovery, hard dependencies,
         # autoloading and feature inquiries through the instrumented loader.
         python3 extensions/tests/module_features.py --base "$HOME/opt"
-    - name: Coverage
-      env:
-        GIT_TOKEN: ${{ secrets.GIT_TOKEN_PLUMEDBOT }}
-      # the nightly run publishes nothing: pushes to master already do
+    # Only the tracefile: the reports are made and published by the coverage-publish job,
+    # after merging it with the tracefile of the serial-mpi-injection job.
+    - name: Capture coverage
+      # The nightly run publishes nothing: pushes to master already do.
       if: ${{ contains( matrix.variant, '-coverage-' ) && github.event_name != 'schedule' }}
       run: |
-         make -C developer-doc coverage
-         # Publication uses the branch name in a repository name.
-         if [[ "${GITHUB_REF#refs/heads/}" != */* ]]; then
-           .ci/push coverage
-         fi
-    # Replaces the deprecated codecov.io/bash uploader, disabled in 2024 because it was hanging.
-    # Upload the lcov report built above (third-party libraries already removed, consistently
-    # with .codecov.yml) instead of letting the action search for and re-process gcov files.
-    # Errors are not fatal: a Codecov outage should not make CI fail.
-    - name: Upload coverage to Codecov
-      # the nightly run publishes nothing: pushes to master already do
+        make -C developer-doc coverage-capture
+        # genhtml runs in another job: keep the measured sources, generated ones included
+        grep '^SF:' developer-doc/coverage-full.info | cut -c4- | tar -czPf coverage-sources-mpi.tgz -T -
+    - name: Upload the tracefile
       if: ${{ contains( matrix.variant, '-coverage-' ) && github.event_name != 'schedule' }}
-      uses: codecov/codecov-action@v7
+      uses: actions/upload-artifact@v6
       with:
-        token: ${{ secrets.CODECOV_TOKEN }}
-        files: ./developer-doc/coverage.info
-        disable_search: true
-        plugins: noop
-        fail_ci_if_error: false
+        name: coverage-tracefile-mpi
+        path: |
+          developer-doc/coverage-full.info
+          coverage-sources-mpi.tgz
+        if-no-files-found: error
     - name: Push doc
       # The target repository name cannot include a slash from the ref name.
       if: ${{ contains( matrix.variant, '-doc-' ) && github.event_name != 'schedule' && !contains(github.ref_name, '/') }}
@@ -573,6 +574,9 @@ jobs:
 
   # A serial PLUMED build can use real MPI supplied by its host at runtime. Keep
   # this separate from the matrix so the full suite runs once through injection.
+  # Only src/mpiwrap is instrumented with gcov here: most of it is compiled only in
+  # serial builds, so the -coverage-mpi- job cannot measure it. Its tracefile is
+  # merged with the one of the -coverage-mpi- job by the coverage-publish job.
   serial-mpi-injection:
     runs-on: ubuntu-24.04
     timeout-minutes: 180
@@ -598,7 +602,17 @@ jobs:
     - name: Build and install PLUMED without MPI
       run: |
         ./configure --enable-boost_serialization --disable-dependency-tracking \
-          --enable-modules=all --disable-mpi --prefix="$HOME/opt"
+          --enable-modules=all --disable-mpi --prefix="$HOME/opt" LDFLAGS=--coverage
+        # Instrument only src/mpiwrap. LDFLAGS=--coverage links the gcov runtime into the
+        # kernel (configure moves it to DYNAMIC_LIBS). Do not add it to LDSHARED: that would
+        # also instrument the providers built at runtime by mkmpi, which then leave .gcda
+        # files in their temporary build directories (check-mpi-provider-selection.sh fails).
+        # Atomic counters: with internal thread-MPI the ranks are threads of the same process.
+        cat >> Makefile.conf << 'EOF'
+        ifeq ($(notdir $(CURDIR)),mpiwrap)
+        CXX := $(CXX) --coverage -fprofile-update=atomic
+        endif
+        EOF
         make -j 4
         make install
     - name: Install Open MPI and build the injecting host
@@ -643,6 +657,9 @@ jobs:
           "$RUNNER_TEMP/provider-openmpi.so"
         bash regtest/basic/rt-mpiwrap-api/check-mpi-provider-selection.sh \
           plumed "$RUNNER_TEMP/provider-openmpi.so" /usr/bin/mpicc.openmpi
+        bash regtest/basic/rt-mpiwrap-api/check-mpi-api-provider.sh \
+          /usr/bin/mpic++.openmpi /usr/bin/mpiexec.openmpi "$PLUMED_KERNEL" \
+          "$RUNNER_TEMP/provider-openmpi.so"
         PLUMED_MPI_WRAPPER="$RUNNER_TEMP/provider-openmpi.so" \
           bash regtest/basic/rt-mpiwrap-api/check-mpi-provider-chdir.sh \
           "$RUNNER_TEMP/plumed-openmpi-host"
@@ -652,6 +669,96 @@ jobs:
         cmake -S regtest/basic/rt-mpiwrap-launcher -B "$RUNNER_TEMP/thread-mpi-tests"
         cmake --build "$RUNNER_TEMP/thread-mpi-tests" -j 4
         ctest --test-dir "$RUNNER_TEMP/thread-mpi-tests" --output-on-failure
+    # The suite above runs MPI through the host. Run the MPI regtests of basic/ (and the
+    # rt-mpiwrap-* ones) again with internal thread-MPI, for the coverage of that path.
+    # The MPI regtests of the other directories add no mpiwrap lines.
+    - name: Run the MPI regtests of basic with internal thread-MPI
+      if: ${{ !cancelled() }}
+      run: |
+        unset PLUMED_MPI_WRAPPER PLUMED_MPI_WRAPPER_FORCE
+        tests=$( (grep -l '^mpiprocs=[1-9]' regtest/basic/*/config | xargs -n 1 dirname ; ls -d regtest/basic/rt-mpiwrap-*) | sort -u)
+        echo "$tests" | xargs -P "$PLUMED_REGTEST_JOBS" -I{} make --no-print-directory -C {} testclean
+        failed=0
+        for t in $tests ; do
+          if grep -q FAILURE "$t/report.txt" ; then
+            echo "FAILURE in $t" ; cat "$t/report.txt" ; failed=1
+          fi
+        done
+        exit $failed
+    - name: Capture the coverage of src/mpiwrap
+      # The nightly run publishes nothing: pushes to master already do.
+      if: ${{ !cancelled() && github.event_name != 'schedule' }}
+      run: |
+        .ci/install.lcov v2.6
+        lcov --rc ignore_errors=inconsistent -c -d src/mpiwrap --no-external -o mpiwrap-serial.info
+        grep '^SF:' mpiwrap-serial.info | cut -c4- | tar -czPf coverage-sources-serial.tgz -T -
+    - name: Upload the tracefile
+      if: ${{ !cancelled() && github.event_name != 'schedule' }}
+      uses: actions/upload-artifact@v6
+      with:
+        name: coverage-tracefile-serial
+        path: |
+          mpiwrap-serial.info
+          coverage-sources-serial.tgz
+        if-no-files-found: error
+
+  # Merges the tracefiles of the -coverage-mpi- job and of serial-mpi-injection, then
+  # publishes the reports once: the coverage site and a single upload to Codecov.
+  # It waits for the whole matrix of the linux job. It runs also when another variant
+  # failed, but it stops, publishing nothing, if one of the two tracefiles is missing.
+  coverage-publish:
+    needs: [linux, serial-mpi-injection]
+    if: ${{ !cancelled() && github.event_name != 'schedule' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+    - uses: actions/checkout@v6
+    - uses: actions/download-artifact@v7
+      with:
+        pattern: coverage-tracefile-*
+        merge-multiple: true
+    - name: Install lcov
+      run: |
+        .ci/install.lcov v2.6
+        echo "$HOME/opt/bin" >> $GITHUB_PATH
+        "$HOME/opt/bin/lcov" --version
+    - name: Generate coverage reports
+      run: |
+        test -f developer-doc/coverage-full.info
+        test -f mpiwrap-serial.info
+        # sources at the same absolute paths as in the jobs that measured them
+        for t in coverage-sources-*.tgz ; do tar -xzPf "$t" ; done
+        make -C developer-doc coverage-report COVERAGE_ADD="$PWD/mpiwrap-serial.info"
+    - name: Upload coverage reports
+      uses: actions/upload-artifact@v6
+      with:
+        name: coverage-reports
+        path: |
+          developer-doc/coverage/
+          developer-doc/coverage-libs/
+          developer-doc/coverage.info
+          developer-doc/coverage-libs.info
+        if-no-files-found: error
+    - name: Publish coverage reports
+      env:
+        GIT_TOKEN: ${{ secrets.GIT_TOKEN_PLUMEDBOT }}
+      run: |
+         # Publication uses the branch name in a repository name.
+         if [[ "${GITHUB_REF#refs/heads/}" != */* ]]; then
+           .ci/push coverage
+         fi
+    # Replaces the deprecated codecov.io/bash uploader, disabled in 2024 because it was hanging.
+    # Upload the lcov report built above (third-party libraries already removed, consistently
+    # with .codecov.yml) instead of letting the action search for and re-process gcov files.
+    # Errors are not fatal: a Codecov outage should not make CI fail.
+    - name: Upload coverage to Codecov
+      uses: codecov/codecov-action@v7
+      with:
+        token: ${{ secrets.CODECOV_TOKEN }}
+        files: ./developer-doc/coverage.info
+        disable_search: true
+        plugins: noop
+        fail_ci_if_error: false
 
   # Regtests (no MPI, no optional libraries) on configurations that the jobs above do not cover:
   # - clang-noopenmp: the configuration built in the gate (build job of checksWF.yml, where its warnings
@@ -689,6 +796,8 @@ jobs:
         key: ccache-reset1-${{ steps.image.outputs.os }}-checks-${{ matrix.variant }}-hash-${{ github.sha }}
         restore-keys: ccache-reset1-${{ steps.image.outputs.os }}-checks-${{ matrix.variant }}-hash-
     - name: setup the CI environment
+      # normally 2-3 minutes: fail fast if apt-get or a download stalls
+      timeout-minutes: 20
       uses: ./.github/actions/linux-setup
       with:
         ccache: true
@@ -737,6 +846,8 @@ jobs:
         key: ccache-reset1-${{ steps.image.outputs.os }}-checks-sanitizers-hash-${{ github.sha }}
         restore-keys: ccache-reset1-${{ steps.image.outputs.os }}-checks-sanitizers-hash-
     - name: setup the CI environment
+      # normally 2-3 minutes: fail fast if apt-get or a download stalls
+      timeout-minutes: 20
       uses: ./.github/actions/linux-setup
       with:
         ccache: true

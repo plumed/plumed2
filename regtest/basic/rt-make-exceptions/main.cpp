@@ -273,6 +273,36 @@ int main(){
       plumed_assert(e.path1().empty());
       plumed_assert(e.path2().empty());
     }
+    try { p.cmd("throw","std::filesystem::filesystem_error std::system_category 301 a/b/c"); } catch (std::filesystem::filesystem_error & e) {
+      plumed_assert(e.code().value()==301);
+      plumed_assert(e.code().category()==std::system_category());
+      plumed_assert(e.path1().native()=="a/b/c");
+    }
+    try { p.cmd("throw","std::filesystem::filesystem_error std::iostream_category 302"); } catch (std::filesystem::filesystem_error & e) {
+      plumed_assert(e.code().value()==302);
+      plumed_assert(e.code().category()==std::iostream_category());
+    }
+    try { p.cmd("throw","std::filesystem::filesystem_error std::future_category 303"); } catch (std::filesystem::filesystem_error & e) {
+      plumed_assert(e.code().value()==303);
+      plumed_assert(e.code().category()==std::future_category());
+    }
+
+    try { p.cmd("throw","std::ios_base::failure std::generic_category 100"); } catch (std::ios_base::failure & e) {
+      plumed_assert(e.code().value()==100);
+      plumed_assert(e.code().category()==std::generic_category());
+    }
+    try { p.cmd("throw","std::ios_base::failure std::system_category 200"); } catch (std::ios_base::failure & e) {
+      plumed_assert(e.code().value()==200);
+      plumed_assert(e.code().category()==std::system_category());
+    }
+    try { p.cmd("throw","std::ios_base::failure std::iostream_category 300"); } catch (std::ios_base::failure & e) {
+      plumed_assert(e.code().value()==300);
+      plumed_assert(e.code().category()==std::iostream_category());
+    }
+    try { p.cmd("throw","std::ios_base::failure std::future_category 400"); } catch (std::ios_base::failure & e) {
+      plumed_assert(e.code().value()==400);
+      plumed_assert(e.code().category()==std::future_category());
+    }
 
     try { p.cmd("throw","unknown_name"); } catch (PLMD::Plumed::Exception &e) {
     }
@@ -285,6 +315,15 @@ int main(){
         ok=false;
       } catch(const std::bad_exception &e) {
         std::rethrow_if_nested(e); // this checks that it's not nested anymore
+      }
+      plumed_assert(ok)<<"should not arrive here";
+    }
+    {
+      bool ok=true;
+      try {
+        p.cmd("throw","int 5");
+        ok=false;
+      } catch(const std::bad_exception &e) {
       }
       plumed_assert(ok)<<"should not arrive here";
     }
