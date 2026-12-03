@@ -2,13 +2,13 @@
 
 import argparse
 import os
-from pathlib import Path
 import re
 import runpy
 import shlex
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 import yaml
 
@@ -30,10 +30,9 @@ def check_pins(wheel_pins):
         raise SystemExit("Conda and wheel private I/O source pins differ")
 
 
-def build():
+def build(recipe):
     # Use the same portable CMake settings as the wheel, with Conda's
     # activated toolchain and the sources already provided by conda-build.
-    recipe = runpy.run_path(str(ROOT / "python/build_dependencies.py"))
     check_pins({name: pin[1:] for name, pin in recipe["LIBRARIES"].items()})
     licenses = recipe["LICENSE_FILES"]
     licenses["hdf5"] = [*licenses["hdf5"], "COPYING_LBNL_HDF5"]
@@ -107,9 +106,17 @@ def finish(prefix):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--finish", type=Path, metavar="PREFIX")
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--link-libraries", action="store_true")
+    action.add_argument("--configure-kernel", action="store_true")
+    action.add_argument("--finish", type=Path, metavar="PREFIX")
     args = parser.parse_args()
+    recipe = runpy.run_path(str(ROOT / "python/build_dependencies.py"))
     if args.finish:
         finish(args.finish)
+    elif args.link_libraries:
+        print(" ".join(recipe["private_link_libraries"](PRIVATE_IO)))
+    elif args.configure_kernel:
+        recipe["configure_private_kernel"](ROOT)
     else:
-        build()
+        build(recipe)

@@ -19,6 +19,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from build_dependencies import configure_private_kernel, private_link_libraries
 from setuptools import build_meta as _setuptools_backend
 
 PYTHON_ROOT = Path(__file__).resolve().parent
@@ -175,6 +176,7 @@ def _runtime_cache_key(source: Path, modules: list[str]) -> str:
     dependencies = _dependencies()
     if dependencies:
         settings.append((dependencies / "plumed-dependencies.txt").read_text())
+        digest.update((PYTHON_ROOT / "build_dependencies.py").read_bytes())
     for item in settings:
         digest.update(item.encode() + b"\0")
     digest.update(Path(__file__).read_bytes())
@@ -544,14 +546,8 @@ def _compile_runtime(source_root: Path, modules: list[str]) -> None:
         # the wheel, and remains valid after installation at any prefix.
         link_env = os.environ.copy()
         link_env["LD_RUN_PATH"] = "$ORIGIN/../lib"
-        if sys.platform == "darwin" and _dependencies():
-            # -load_hidden covers the archive. Also localize definitions
-            # emitted in PLUMED's own objects, including Chemfiles RTTI.
-            symbols = source / "wheel-kernel-local.symbols"
-            symbols.write_text("__Z*9chemfiles*\n")
-            flag = shlex.quote(f"-Wl,-unexported_symbols_list,{symbols}")
-            with (source / "Makefile.conf").open("a") as configuration:
-                configuration.write(f"\nKERNEL_LDFLAGS += {flag}\n")
+        if _dependencies():
+            configure_private_kernel(source)
         _run(["make", "-C", "src/config"], cwd=source, env=link_env)
         _run(["make", "-C", "src/lib", "-j" + jobs], cwd=source, env=link_env)
 
@@ -563,25 +559,13 @@ def _configure_dependencies() -> list[str]:
     dependencies = _dependencies()
     if dependencies is None:
         return []
-    lib = dependencies / "lib"
-    # full paths: the static libraries, not shared ones elsewhere in the paths
-    libs = [str(lib / name) for name in ("libchemfiles.a", "libhdf5.a", "libz.a")]
-    ldflags = os.environ.get("LDFLAGS", "")
-    # the kernel does not export their symbols, so that it can be loaded with
-    # other copies of these libraries (e.g. the HDF5 of h5py or of an MD code)
-    if sys.platform.startswith("linux"):
-        libs += ["-ldl", "-lm"]
-        ldflags += " -Wl,--exclude-libs,ALL"
-    elif sys.platform == "darwin":
-        libs = [f"-Wl,-load_hidden,{library}" for library in libs]
     return [
         "--enable-zlib",
         "--enable-libhdf5",
         "--enable-libchemfiles",
         "CPPFLAGS="
         + (os.environ.get("CPPFLAGS", "") + f" -I{dependencies / 'include'}").strip(),
-        "LDFLAGS=" + ldflags.strip(),
-        "LIBS=" + " ".join(libs),
+        "LIBS=" + " ".join(private_link_libraries(dependencies)),
     ]
 
 

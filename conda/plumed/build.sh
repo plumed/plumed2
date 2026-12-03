@@ -40,17 +40,10 @@ fi
 # Link the actual provider SONAME, not a switchable BLAS/LAPACK symlink.
 if [[ $(uname) == Darwin ]]; then
   blas_library="$PREFIX/lib/libopenblas.0.dylib"
-  io_libraries="-Wl,-load_hidden,$private_io/lib/libchemfiles.a -Wl,-load_hidden,$private_io/lib/libhdf5.a -Wl,-load_hidden,$private_io/lib/libz.a"
-  # Hide Chemfiles C++ definitions emitted in PLUMED's own objects too.
-  printf '%s\n' '__Z*9chemfiles*' > "$private_io/kernel-local.symbols"
-  kernel_link="-Wl,-unexported_symbols_list,$private_io/kernel-local.symbols"
 else
   blas_library="$PREFIX/lib/libopenblas.so.0"
-  io_libraries="$private_io/lib/libchemfiles.a $private_io/lib/libhdf5.a $private_io/lib/libz.a -ldl -lm"
-  # Hide Chemfiles C++ definitions emitted in PLUMED's own objects too.
-  printf '%s\n' '{ local: _Z*9chemfiles*; };' > "$private_io/kernel-local.map"
-  kernel_link="-Wl,--exclude-libs,libchemfiles.a:libhdf5.a:libz.a -Wl,--version-script,$private_io/kernel-local.map"
 fi
+io_libraries=$(python conda/plumed/private_io.py --link-libraries)
 export LIBS="$io_libraries $blas_library $LIBS"
 
 # python is disabled since it should be provided as a separate package
@@ -62,8 +55,9 @@ export LIBS="$io_libraries $blas_library $LIBS"
 BASH_COMPLETION_DIR="$PREFIX/share/bash-completion/completions" \
 python extensions/conda_config.py --module kernel -- ./configure --prefix=$PREFIX --disable-mpi --disable-python --disable-fftw --enable-zlib --enable-libhdf5 --disable-libsearch --disable-static-patch --disable-static-archive --disable-basic-warnings || { cat config.log; exit 1; }
 
-python extensions/conda_config.py --module kernel -- make -j${CPU_COUNT} "KERNEL_LDFLAGS=$kernel_link"
-make install "KERNEL_LDFLAGS=$kernel_link"
+python conda/plumed/private_io.py --configure-kernel
+python extensions/conda_config.py --module kernel -- make -j${CPU_COUNT}
+make install
 python conda/plumed/private_io.py --finish "$PREFIX"
 cp extensions/conda-source.json "$PREFIX/lib/plumed/conda-source.json"
 python extensions/conda_config.py --module kernel --check-features --prefix "$PREFIX"

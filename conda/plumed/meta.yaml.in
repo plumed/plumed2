@@ -2,22 +2,6 @@
 {% set name = "plumed" %}
 {% set version = environ['VERSION'] %}
 {% set build_number = environ.get('PLUMED_CONDA_BUILD_NUMBER', '0') | int %}
-{% set private_io = ['chemfiles-lib', 'hdf5', 'zlib'] %}
-{% set public_pin_compatible = pin_compatible %}
-{# The generator emits pins for all shared module requirements. Skip solving
-   the three private archives here while preserving other module pins. #}
-{% macro pin_compatible(name, max_pin) -%}
-{{ name if name in private_io else public_pin_compatible(name, max_pin=max_pin) }}
-{%- endmacro %}
-{% macro public_requirements(lines) -%}
-{% for line in lines.splitlines() if line.strip() and line.split()[1] not in private_io %}
-{{ line }}
-{% endfor %}
-{%- endmacro %}
-{% set module_host %}
-@MODULE_HOST_REQUIREMENTS@{% endset %}
-{% set module_run %}
-@MODULE_RUN_REQUIREMENTS@{% endset %}
 
 package:
   name: {{ name|lower }}
@@ -59,11 +43,9 @@ requirements:
     - python
     - pyyaml
 @MODULE_BUILD_REQUIREMENTS@  host:
-{{ public_requirements(module_host) }}
-    - llvm-openmp  # [osx]
+@MODULE_HOST_REQUIREMENTS@    - llvm-openmp  # [osx]
   run:
-{{ public_requirements(module_run) }}
-    - gawk
+@MODULE_RUN_REQUIREMENTS@    - gawk
     - llvm-openmp  # [osx]
 
 test:
