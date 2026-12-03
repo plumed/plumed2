@@ -778,6 +778,7 @@ enable_libmetatomic
 enable_libitensor
 enable_libhdf5
 enable_system_gemmi
+enable_external_gemmi
 enable_libchemfiles
 enable_linuxperf
 enable_kenref
@@ -1481,10 +1482,15 @@ Optional Features:
   --enable-mpi            enable search for mpi, default: yes
   --enable-thread-mpi     enable the internal thread-MPI provider; conflicts
                           with native MPI
-  --enable-external-lapack
-                          enable search for external lapack, default: yes
-  --enable-external-blas  enable search for external blas, default: yes
-  --enable-zlib           enable search for zlib, default: yes
+  --enable-external-lapack[=auto|yes|no]
+                          search for external LAPACK (default: auto, fall back
+                          to the bundled copy); yes requires it
+  --enable-external-blas[=auto|yes|no]
+                          search for external BLAS (default: auto, fall back
+                          to the bundled copy); yes requires it
+  --enable-zlib[=auto|yes|no]
+                          search for zlib (default: auto, always probe); yes
+                          requires it
   --enable-dlopen         enable search for dlopen, default: yes
   --enable-dladdr         enable search for dladdr, default: yes
   --enable-rtld_default   enable search for RTLD_DEFAULT macro, default: yes
@@ -1509,11 +1515,13 @@ Optional Features:
   --enable-libitensor[=auto|yes|no]
                           search for ITensor (default: auto, when a selected
                           module needs it); yes requires it
-  --enable-libhdf5        enable search for libhdf5 (needed for the HDF5
-                          tables, files with extension .h5), default: yes
-  --enable-system-gemmi[=auto|yes|no]
-                          search for system Gemmi headers (default: auto, fall
-                          back to the bundled copy); yes requires it
+  --enable-libhdf5[=auto|yes|no]
+                          search for HDF5 for HDF5 tables and TT-Sketch
+                          (default: auto, always probe); yes requires it
+  --enable-system-gemmi   alias for --enable-external-gemmi
+  --enable-external-gemmi[=auto|yes|no]
+                          search for external Gemmi headers (default: auto,
+                          fall back to the bundled copy); yes requires it
   --enable-libchemfiles[=auto|yes|no]
                           search for Chemfiles for additional trajectory
                           formats (default: auto, always probe); yes requires
@@ -2503,7 +2511,7 @@ done
 # Should be used instead of AC_SEARCH_LIBS in order to make --disable-libsearch work correctly
 
 
-# PLUMED_CHECK_PACKAGE(header,function,define[,library])
+# PLUMED_CHECK_PACKAGE(header,function,define[,library,quiet])
 # first we check if the header is present. if so, we check if the given function can be found.
 # if it cannot be found and the fourth argument (library) has been supplied, we look for it
 # in the library. finally, we set the define flag
@@ -3199,56 +3207,38 @@ if test "${enable_thread_mpi+set}" = set; then :
 fi
 
 
-external_lapack=
 # Check whether --enable-external-lapack was given.
 if test "${enable_external_lapack+set}" = set; then :
   enableval=$enable_external_lapack; case "${enableval}" in
-             (yes) external_lapack=true ;;
-             (no)  external_lapack=false ;;
-             (*)   as_fn_error $? "wrong argument to --enable-external-lapack" "$LINENO" 5 ;;
+    (auto|yes|no) ;;
+    (*) as_fn_error $? "wrong argument to --enable-external-lapack (expected auto, yes, or no)" "$LINENO" 5 ;;
   esac
 else
-  case "yes" in
-             (yes) external_lapack=true ;;
-             (no)  external_lapack=false ;;
-  esac
-
+  enable_external_lapack=auto
 fi
 
 
 
-external_blas=
 # Check whether --enable-external-blas was given.
 if test "${enable_external_blas+set}" = set; then :
   enableval=$enable_external_blas; case "${enableval}" in
-             (yes) external_blas=true ;;
-             (no)  external_blas=false ;;
-             (*)   as_fn_error $? "wrong argument to --enable-external-blas" "$LINENO" 5 ;;
+    (auto|yes|no) ;;
+    (*) as_fn_error $? "wrong argument to --enable-external-blas (expected auto, yes, or no)" "$LINENO" 5 ;;
   esac
 else
-  case "yes" in
-             (yes) external_blas=true ;;
-             (no)  external_blas=false ;;
-  esac
-
+  enable_external_blas=auto
 fi
 
 
 
-zlib=
 # Check whether --enable-zlib was given.
 if test "${enable_zlib+set}" = set; then :
   enableval=$enable_zlib; case "${enableval}" in
-             (yes) zlib=true ;;
-             (no)  zlib=false ;;
-             (*)   as_fn_error $? "wrong argument to --enable-zlib" "$LINENO" 5 ;;
+    (auto|yes|no) ;;
+    (*) as_fn_error $? "wrong argument to --enable-zlib (expected auto, yes, or no)" "$LINENO" 5 ;;
   esac
 else
-  case "yes" in
-             (yes) zlib=true ;;
-             (no)  zlib=false ;;
-  esac
-
+  enable_zlib=auto
 fi
 
 
@@ -3439,32 +3429,34 @@ fi
 
 
 
-libhdf5=
 # Check whether --enable-libhdf5 was given.
 if test "${enable_libhdf5+set}" = set; then :
   enableval=$enable_libhdf5; case "${enableval}" in
-             (yes) libhdf5=true ;;
-             (no)  libhdf5=false ;;
-             (*)   as_fn_error $? "wrong argument to --enable-libhdf5" "$LINENO" 5 ;;
+    (auto|yes|no) ;;
+    (*) as_fn_error $? "wrong argument to --enable-libhdf5 (expected auto, yes, or no)" "$LINENO" 5 ;;
   esac
 else
-  case "yes" in
-             (yes) libhdf5=true ;;
-             (no)  libhdf5=false ;;
-  esac
-
+  enable_libhdf5=auto
 fi
-
 
 
 # Check whether --enable-system-gemmi was given.
 if test "${enable_system_gemmi+set}" = set; then :
-  enableval=$enable_system_gemmi; case "${enableval}" in
+  enableval=$enable_system_gemmi; if test "${enable_external_gemmi+set}" = set && test "$enable_external_gemmi" != "$enableval"; then
+    as_fn_error $? "conflicting values for --enable-external-gemmi and --enable-system-gemmi" "$LINENO" 5
+  fi
+  enable_external_gemmi=$enableval
+fi
+
+
+# Check whether --enable-external-gemmi was given.
+if test "${enable_external_gemmi+set}" = set; then :
+  enableval=$enable_external_gemmi; case "${enableval}" in
     (auto|yes|no) ;;
-    (*) as_fn_error $? "wrong argument to --enable-system-gemmi (expected auto, yes, or no)" "$LINENO" 5 ;;
+    (*) as_fn_error $? "wrong argument to --enable-external-gemmi (expected auto, yes, or no)" "$LINENO" 5 ;;
   esac
 else
-  enable_system_gemmi=auto
+  enable_external_gemmi=auto
 fi
 
 
@@ -5977,18 +5969,8 @@ fi
 blas_found=
 lapack_found=
 
-# external lapack can only work with external blas
-# thus, if external blas are disabled also external lapack should be disabled
-if test "$external_blas" = false && test "$external_lapack" = true ; then
-  { $as_echo "$as_me:${as_lineno-$LINENO}: Internal blas can only be used with internal lapack" >&5
-$as_echo "$as_me: Internal blas can only be used with internal lapack" >&6;}
-  { $as_echo "$as_me:${as_lineno-$LINENO}: Will not search for external lapack" >&5
-$as_echo "$as_me: Will not search for external lapack" >&6;}
-  external_lapack=false
-fi
-
 # first look for blas
-if test "$external_blas" = true ; then
+if test "$enable_external_blas" != no ; then
   { $as_echo "$as_me:${as_lineno-$LINENO}: checking whether dgemv_ can be linked with no library" >&5
 $as_echo_n "checking whether dgemv_ can be linked with no library... " >&6; }
   cat confdefs.h - <<_ACEOF >conftest.$ac_ext
@@ -6418,8 +6400,14 @@ fi
 
 # if not found, then use internal lapack and blas
 if test -z "$blas_found" ; then
-{ $as_echo "$as_me:${as_lineno-$LINENO}: WARNING: using internal lapack and blas; an optimized external library (e.g. OpenBLAS or MKL) is only faster with large matrices" >&5
-$as_echo "$as_me: WARNING: using internal lapack and blas; an optimized external library (e.g. OpenBLAS or MKL) is only faster with large matrices" >&2;}
+  if test "$enable_external_blas" = yes ; then
+    as_fn_error $? "--enable-external-blas=yes requires a usable external BLAS library. See config.log for probe details." "$LINENO" 5
+  fi
+  if test "$enable_external_lapack" = yes ; then
+    as_fn_error $? "--enable-external-lapack=yes requires a usable external BLAS library as well as external LAPACK." "$LINENO" 5
+  fi
+  { $as_echo "$as_me:${as_lineno-$LINENO}: Using bundled BLAS and LAPACK" >&5
+$as_echo "$as_me: Using bundled BLAS and LAPACK" >&6;}
 fi
 
 # if found, also look for external lapack
@@ -6428,7 +6416,7 @@ if test -n "$blas_found" ; then
 $as_echo "#define __PLUMED_HAS_EXTERNAL_BLAS 1" >>confdefs.h
 
 
-if test "$external_lapack" = true ; then
+if test "$enable_external_lapack" != no ; then
 # Then we look for lapack using same underscoring
 case "$blas_found" in
 (underscore) search_for=dsyevr_ ;;
@@ -6559,8 +6547,11 @@ fi
 
 # if not found, then use internal lapack with external blas
 if test -z "$lapack_found" ; then
-{ $as_echo "$as_me:${as_lineno-$LINENO}: WARNING: using internal lapack; an optimized external library (e.g. OpenBLAS or MKL) is only faster with large matrices" >&5
-$as_echo "$as_me: WARNING: using internal lapack; an optimized external library (e.g. OpenBLAS or MKL) is only faster with large matrices" >&2;}
+  if test "$enable_external_lapack" = yes ; then
+    as_fn_error $? "--enable-external-lapack=yes requires a usable external LAPACK library. See config.log for probe details." "$LINENO" 5
+  fi
+  { $as_echo "$as_me:${as_lineno-$LINENO}: Using bundled LAPACK" >&5
+$as_echo "$as_me: Using bundled LAPACK" >&6;}
 else
 $as_echo "#define __PLUMED_HAS_EXTERNAL_LAPACK 1" >>confdefs.h
 
@@ -8068,7 +8059,7 @@ fi
 
 # Prefer compatible system headers when available (see CPPFLAGS).
 # The header-only fallback lives in src/gemmi.
-if test "$enable_system_gemmi" != no ; then
+if test "$enable_external_gemmi" != no ; then
   { $as_echo "$as_me:${as_lineno-$LINENO}: checking whether the gemmi CIF parser installed in the system can be used" >&5
 $as_echo_n "checking whether the gemmi CIF parser installed in the system can be used... " >&6; }
   cat confdefs.h - <<_ACEOF >conftest.$ac_ext
@@ -8096,8 +8087,8 @@ $as_echo "yes" >&6; };
 else
   { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
 $as_echo "no" >&6; };
-  if test "$enable_system_gemmi" = yes; then
-    as_fn_error $? "--enable-system-gemmi=yes requires compatible system Gemmi headers. See config.log for probe details." "$LINENO" 5
+  if test "$enable_external_gemmi" = yes; then
+    as_fn_error $? "--enable-external-gemmi=yes requires compatible external Gemmi headers. See config.log for probe details." "$LINENO" 5
   fi
 fi
 rm -f core conftest.err conftest.$ac_objext conftest.$ac_ext
@@ -8736,7 +8727,7 @@ $as_echo "$as_me: WARNING: cannot enable __PLUMED_HAS_EXECINFO" >&2;}
     fi
 
 fi
-if test $zlib = true ; then
+if test "$enable_zlib" != no ; then
 
     found=ko
     __PLUMED_HAS_ZLIB=no
@@ -8868,12 +8859,15 @@ fi
        $as_echo "#define __PLUMED_HAS_ZLIB 1" >>confdefs.h
 
        __PLUMED_HAS_ZLIB=yes
-    else
-       { $as_echo "$as_me:${as_lineno-$LINENO}: WARNING: cannot enable __PLUMED_HAS_ZLIB" >&5
-$as_echo "$as_me: WARNING: cannot enable __PLUMED_HAS_ZLIB" >&2;}
+
     fi
 
 fi
+
+if test "$enable_zlib" = yes && test "$__PLUMED_HAS_ZLIB" != yes; then
+  as_fn_error $? "--enable-zlib=yes requires a usable zlib installation. See config.log for probe details." "$LINENO" 5
+fi
+
 
 # Ask for library probes only when selected modules need them. Explicit feature
 # switches take precedence over the automatic probe request.
@@ -9041,8 +9035,7 @@ rm -f core conftest.err conftest.$ac_objext \
 
       __PLUMED_HAS_BOOST_SERIALIZATION=yes
     else
-      { $as_echo "$as_me:${as_lineno-$LINENO}: WARNING: cannot enable __PLUMED_HAS_BOOST_SERIALIZATION" >&5
-$as_echo "$as_me: WARNING: cannot enable __PLUMED_HAS_BOOST_SERIALIZATION" >&2;}
+
       LIBS="$save_LIBS"
     fi
 
@@ -9187,9 +9180,7 @@ fi
        $as_echo "#define __PLUMED_HAS_FFTW 1" >>confdefs.h
 
        __PLUMED_HAS_FFTW=yes
-    else
-       { $as_echo "$as_me:${as_lineno-$LINENO}: WARNING: cannot enable __PLUMED_HAS_FFTW" >&5
-$as_echo "$as_me: WARNING: cannot enable __PLUMED_HAS_FFTW" >&2;}
+
     fi
 
 fi
@@ -9679,8 +9670,7 @@ rm -f core conftest.err conftest.$ac_objext \
 
       __PLUMED_HAS_LIBTORCH=yes
     else
-      { $as_echo "$as_me:${as_lineno-$LINENO}: WARNING: cannot enable __PLUMED_HAS_LIBTORCH" >&5
-$as_echo "$as_me: WARNING: cannot enable __PLUMED_HAS_LIBTORCH" >&2;}
+
       LIBS="$save_LIBS"
     fi
 
@@ -9807,8 +9797,7 @@ rm -f core conftest.err conftest.$ac_objext \
 
       __PLUMED_HAS_LIBTORCH=yes
     else
-      { $as_echo "$as_me:${as_lineno-$LINENO}: WARNING: cannot enable __PLUMED_HAS_LIBTORCH" >&5
-$as_echo "$as_me: WARNING: cannot enable __PLUMED_HAS_LIBTORCH" >&2;}
+
       LIBS="$save_LIBS"
     fi
 
@@ -10002,8 +9991,7 @@ rm -f core conftest.err conftest.$ac_objext \
 
       __PLUMED_HAS_LIBMETATOMIC=yes
     else
-      { $as_echo "$as_me:${as_lineno-$LINENO}: WARNING: cannot enable __PLUMED_HAS_LIBMETATOMIC" >&5
-$as_echo "$as_me: WARNING: cannot enable __PLUMED_HAS_LIBMETATOMIC" >&2;}
+
       LIBS="$save_LIBS"
     fi
 
@@ -10014,13 +10002,8 @@ if test "$LIBS" != "$feature_saved_LIBS"; then
   metatomic_added_LIBS=${LIBS%" $feature_saved_LIBS"}
 fi
 
-# libitensor requires libhdf5
-if test $libitensor = true && test "$enable_libhdf5" != no ; then
-  libhdf5=true;
-fi
-
 feature_saved_LIBS="$LIBS"
-if test $libhdf5 = true ; then
+if test "$enable_libhdf5" != no ; then
   # distributions may install hdf5.h in a subdirectory (e.g. Debian/Ubuntu: /usr/include/hdf5/serial):
   # if it is not found as it is, the flags given by pkg-config are used
   { $as_echo "$as_me:${as_lineno-$LINENO}: checking whether hdf5.h needs the flags of pkg-config" >&5
@@ -10163,12 +10146,16 @@ rm -f core conftest.err conftest.$ac_objext \
 
       __PLUMED_HAS_LIBHDF5=yes
     else
-      { $as_echo "$as_me:${as_lineno-$LINENO}: WARNING: cannot enable __PLUMED_HAS_LIBHDF5" >&5
-$as_echo "$as_me: WARNING: cannot enable __PLUMED_HAS_LIBHDF5" >&2;}
+
       LIBS="$save_LIBS"
     fi
 
 fi
+
+if test "$enable_libhdf5" = yes && test "$__PLUMED_HAS_LIBHDF5" != yes; then
+  as_fn_error $? "--enable-libhdf5=yes requires a usable HDF5 installation. See config.log for probe details." "$LINENO" 5
+fi
+
 HDF5_LIBS=
 if test "$LIBS" != "$feature_saved_LIBS"; then
   HDF5_LIBS=${LIBS%" $feature_saved_LIBS"}
@@ -10437,8 +10424,7 @@ rm -f core conftest.err conftest.$ac_objext \
 
       __PLUMED_HAS_LIBITENSOR=yes
     else
-      { $as_echo "$as_me:${as_lineno-$LINENO}: WARNING: cannot enable __PLUMED_HAS_LIBITENSOR" >&5
-$as_echo "$as_me: WARNING: cannot enable __PLUMED_HAS_LIBITENSOR" >&2;}
+
       LIBS="$save_LIBS"
     fi
 

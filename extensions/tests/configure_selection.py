@@ -494,6 +494,12 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
     assert "kenref is explicitly disabled" in result.stderr
     result = resolve("none:+kenref", "--disable-kenref")
     assert "requested kenref is explicitly disabled" in result.stderr
+    result = resolve("none", "--enable-external-gemmi", "--disable-system-gemmi")
+    assert "conflicting values for --enable-external-gemmi" in result.stderr
+    result = resolve(
+        "none", "--enable-external-gemmi=auto", "--enable-system-gemmi=auto"
+    )
+    assert "compiler cannot create executables" in result.stderr, result.stderr
 
     # Unknown dependencies must not silently disappear as config support does.
     declaration = root / "src/colvar/module.yml"
