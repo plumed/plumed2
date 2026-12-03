@@ -197,7 +197,8 @@ void VesDeltaF::registerKeywords(Keywords& keys) {
 
 //output components
   keys.addOutputComponent("rct","default","scalar","the reweighting factor c(t)");
-  keys.addOutputComponent("work","default","scalar","the work done by the bias in one AV_STRIDE");
+  keys.addOutputComponent("avwork","default","scalar","the work done by the bias in one AV_STRIDE (it was called work before PLUMED 2.11). "
+                          "This is not the work done on the system by the changes of the bias, which is not computed");
   keys.addDOI("10.1021/acs.jctc.9b00032");
 }
 
@@ -434,8 +435,10 @@ VesDeltaF::VesDeltaF(const ActionOptions&ao)
 //add other output components
   addComponent("rct");
   componentIsNotPeriodic("rct");
-  addComponent("work");
-  componentIsNotPeriodic("work");
+  addComponent("avwork");
+  componentIsNotPeriodic("avwork");
+  // the work done on the system by the changes of the bias is not computed
+  plumed.workNotComputedBy(*this);
 
 //print some info
   log.printf("  Temperature T: %g\n",1./(Kb*beta_));
@@ -653,7 +656,7 @@ void VesDeltaF::update_alpha() {
     }
   }
   //set work and reset it
-  getPntrToComponent("work")->set(work_);
+  getPntrToComponent("avwork")->set(work_);
   work_=0;
 
 //build the gradient and the Hessian of the functional
