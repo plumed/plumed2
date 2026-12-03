@@ -25,6 +25,7 @@
 #include "core/ActionRegister.h"
 
 #include <string>
+#include <algorithm>
 #include <cmath>
 
 //+PLUMEDOC MATRIX HBOND_MATRIX
@@ -270,8 +271,13 @@ void HbondMatrix::parseInput( AdjacencyMatrixBase<HbondMatrix>* action ) {
     action->error("problem reading SWITCH keyword : " + errors );
   }
 
-  // Setup link cells
-  action->setLinkCellCutoff( false, distanceOOSwitch.get_dmax(), -1.0, true );
+  // Setup link cells. The weight is zero beyond the cutoff of SWITCH, and the
+  // contribution of a hydrogen is zero beyond the cutoff of HSWITCH (the hydrogens
+  // are measured from the donor): only the hydrogens within both cutoffs of the
+  // donor are used
+  action->setLinkCellCutoff( false, distanceOOSwitch.get_dmax(),
+                             std::min( distanceOOSwitch.get_dmax(), distanceOHSwitch.get_dmax() ),
+                             true, true );
 }
 
 void HbondMatrix::calculateWeight( const HbondMatrix& data,
