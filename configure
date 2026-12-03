@@ -1511,14 +1511,19 @@ Optional Features:
                           module needs it); yes requires it
   --enable-libhdf5        enable search for libhdf5 (needed for the HDF5
                           tables, files with extension .h5), default: yes
-  --enable-system-gemmi   enable the gemmi CIF parser installed in the system
-                          instead of the copy in src/gemmi, default: no
-  --enable-libchemfiles   enable search for chemfiles, to read more trajectory
-                          formats in driver and benchmark, default: no
+  --enable-system-gemmi[=auto|yes|no]
+                          search for system Gemmi headers (default: auto, fall
+                          back to the bundled copy); yes requires it
+  --enable-libchemfiles[=auto|yes|no]
+                          search for Chemfiles for additional trajectory
+                          formats (default: auto, always probe); yes requires
+                          it
   --enable-linuxperf      enable activate the compile options for a more
                           accurate report with perf on linux, default: no
-  --enable-kenref         enable build kenref and allow fetching
-                          libkenref_core if it is missing, default: no
+  --enable-kenref[=auto|yes|no]
+                          search for an installed KEnRef library (default:
+                          auto, when the module is selected); yes requires
+                          KEnRef and permits fetching
   --enable-hip            enable compile the modules with toolchain cuda with
                           hipcc, for AMD GPUs, instead of nvcc, default: no
   --disable-openmp        do not use OpenMP
@@ -2473,7 +2478,7 @@ done
 # (not allowed in shell variable names)
 
 
-# These library probes can be requested by selected modules or by the user.
+# The optional last arguments describe the auto and yes policies.
 
 
 # Requires module_needs_feature, defined after reading the module requirements.
@@ -2504,12 +2509,13 @@ done
 # in the library. finally, we set the define flag
 
 
-# PLUMED_CHECK_CXX_PACKAGE(name,program,define[,library,multiple_libraries])
+# PLUMED_CHECK_CXX_PACKAGE(name,program,define[,library,multiple_libraries,quiet])
 # Similar to PLUMED_CHECK_PACKAGE but suitable for checking C++ libraries.
 # Name is just a string used in the configure log
 # program is a string containing a short C++ program that should compiled.
 # If present and necessary, library is also linked.
 # If multiple_libraries is true check the program using all the libraries specified in `library` rather than as alternatives one at a time.
+# If quiet is set, report failure through the probe result without an additional warning.
 
 
 # PLUMED_OPENMP
@@ -2719,13 +2725,15 @@ fi
 }
 # Autoconf has already parsed enable_kenref; include this alternate module
 # entry point before compiler/library probes, too.
-if test "$enable_kenref" = yes; then
-  case "$modules_excluded" in
-    (*" kenref "*) as_fn_error $? "kenref is explicitly disabled but --enable-kenref was given" "$LINENO" 5 ;;
-  esac
-  modules_requested="${modules_requested}kenref "
-  plumed_module_enable kenref
-fi
+case "$enable_kenref" in
+  (yes)
+    case "$modules_excluded" in
+      (*" kenref "*) as_fn_error $? "kenref is explicitly disabled but --enable-kenref was given" "$LINENO" 5 ;;
+    esac
+    modules_requested="${modules_requested}kenref "
+    plumed_module_enable kenref ;;
+  (no) modules_excluded="${modules_excluded}kenref " ;;
+esac
 plumed_skip_unavailable_modules() {
   modules_skipped=$(src/maketools/resolve-modules src "$PLUMED_MODULE_ENABLED" "$PLUMED_MODULE_DISABLED" "$modules_requested" filter "$modules_unavailable") ||
     as_fn_error $? "cannot satisfy module requirements" "$LINENO" 5
@@ -3449,38 +3457,26 @@ fi
 
 
 
-system_gemmi=
 # Check whether --enable-system-gemmi was given.
 if test "${enable_system_gemmi+set}" = set; then :
   enableval=$enable_system_gemmi; case "${enableval}" in
-             (yes) system_gemmi=true ;;
-             (no)  system_gemmi=false ;;
-             (*)   as_fn_error $? "wrong argument to --enable-system-gemmi" "$LINENO" 5 ;;
+    (auto|yes|no) ;;
+    (*) as_fn_error $? "wrong argument to --enable-system-gemmi (expected auto, yes, or no)" "$LINENO" 5 ;;
   esac
 else
-  case "no" in
-             (yes) system_gemmi=true ;;
-             (no)  system_gemmi=false ;;
-  esac
-
+  enable_system_gemmi=auto
 fi
 
 
 
-libchemfiles=
 # Check whether --enable-libchemfiles was given.
 if test "${enable_libchemfiles+set}" = set; then :
   enableval=$enable_libchemfiles; case "${enableval}" in
-             (yes) libchemfiles=true ;;
-             (no)  libchemfiles=false ;;
-             (*)   as_fn_error $? "wrong argument to --enable-libchemfiles" "$LINENO" 5 ;;
+    (auto|yes|no) ;;
+    (*) as_fn_error $? "wrong argument to --enable-libchemfiles (expected auto, yes, or no)" "$LINENO" 5 ;;
   esac
 else
-  case "no" in
-             (yes) libchemfiles=true ;;
-             (no)  libchemfiles=false ;;
-  esac
-
+  enable_libchemfiles=auto
 fi
 
 
@@ -3503,23 +3499,17 @@ fi
 
 
 
-kenref=
 # Check whether --enable-kenref was given.
 if test "${enable_kenref+set}" = set; then :
   enableval=$enable_kenref; case "${enableval}" in
-             (yes) kenref=true ;;
-             (no)  kenref=false ;;
-             (*)   as_fn_error $? "wrong argument to --enable-kenref" "$LINENO" 5 ;;
+    (auto|yes|no) ;;
+    (*) as_fn_error $? "wrong argument to --enable-kenref (expected auto, yes, or no)" "$LINENO" 5 ;;
   esac
 else
-  case "no" in
-             (yes) kenref=true ;;
-             (no)  kenref=false ;;
-  esac
-
+  enable_kenref=auto
 fi
 
- # Added by Amr Alhossary
+
 # KEnRef find-or-fetch controls: with --enable-kenref, if kenref_core is not already installed, configure
 # clones the KEnRef repo and delegates the build to its own CMake. Override the source / coordinates here.
 
@@ -8076,9 +8066,9 @@ $as_echo "$as_me: WARNING: cannot link required clock or shared-memory functions
   fi
 fi
 
-# the gemmi CIF parser (header only) is in src/gemmi; with --enable-system-gemmi
-# the one installed in the system is used instead (put its include directory in CPPFLAGS)
-if test $system_gemmi = true ; then
+# Prefer compatible system headers when available (see CPPFLAGS).
+# The header-only fallback lives in src/gemmi.
+if test "$enable_system_gemmi" != no ; then
   { $as_echo "$as_me:${as_lineno-$LINENO}: checking whether the gemmi CIF parser installed in the system can be used" >&5
 $as_echo_n "checking whether the gemmi CIF parser installed in the system can be used... " >&6; }
   cat confdefs.h - <<_ACEOF >conftest.$ac_ext
@@ -8106,8 +8096,9 @@ $as_echo "yes" >&6; };
 else
   { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
 $as_echo "no" >&6; };
-  { $as_echo "$as_me:${as_lineno-$LINENO}: WARNING: cannot use the gemmi CIF parser installed in the system, the copy in src/gemmi will be used" >&5
-$as_echo "$as_me: WARNING: cannot use the gemmi CIF parser installed in the system, the copy in src/gemmi will be used" >&2;}
+  if test "$enable_system_gemmi" = yes; then
+    as_fn_error $? "--enable-system-gemmi=yes requires compatible system Gemmi headers. See config.log for probe details." "$LINENO" 5
+  fi
 fi
 rm -f core conftest.err conftest.$ac_objext conftest.$ac_ext
 fi
@@ -9331,17 +9322,10 @@ esac
 
 # Only this option permits fetching. Broad selection skips unavailable KEnRef.
 kenref_required=no
-test "$kenref" = true && kenref_required=yes
+test "$enable_kenref" = yes && kenref_required=yes
 
-# "KEnRef wanted" iff EITHER switch is set (the library flag OR the module flag).
-if test "$kenref" = true || test "$kenref_module_on" = yes ; then
-  # (a) make sure the module gets compiled — covers `--enable-kenref` given without +kenref (idempotent).
-  if test "$kenref_module_on" = no ; then
-    { $as_echo "$as_me:${as_lineno-$LINENO}: KEnRef: --enable-kenref implies the 'kenref' module -> enabling it" >&5
-$as_echo "$as_me: KEnRef: --enable-kenref implies the 'kenref' module -> enabling it" >&6;}
-    plumed_module_enable kenref
-  fi
-  # (b) FIND OR FETCH+BUILD the core library, so `--enable-kenref` ALONE is self-sufficient (no build.sh
+if test "$kenref_module_on" = yes ; then
+  # FIND OR FETCH+BUILD the core library, so `--enable-kenref` ALONE is self-sufficient (no build.sh
   #     needed). A plain pkg-config pre-check (NOT PKG_CHECK_MODULES, to dodge autoconf's result caching):
   #     if kenref_core is not already installed, clone the KEnRef repo and DELEGATE the build to its OWN
   #     build manager (CMake — core lib + the exported plumedinterface source the module compiles in-tree)
@@ -9411,7 +9395,7 @@ fi
 
 # Everything below wires the library in. It is skipped when the module was switched off just above
 # because it was only implied by --enable-modules and no library is present.
-if test "$kenref_skipped" != yes && ( test "$kenref" = true || test "$kenref_module_on" = yes ) ; then
+if test "$kenref_skipped" != yes && test "$kenref_module_on" = yes ; then
 
   # Broad selection also needs the exported interface before adding link flags.
   if test "$kenref_required" = no && ! pkg-config --exists kenref_plumed 2>/dev/null &&
@@ -9426,7 +9410,7 @@ $as_echo "$as_me: KEnRef: PLUMED interface not found -> skipping the kenref modu
   fi
 fi
 
-if test "$kenref_skipped" != yes && ( test "$kenref" = true || test "$kenref_module_on" = yes ) ; then
+if test "$kenref_skipped" != yes && test "$kenref_module_on" = yes ; then
   # The same link probe handles installed and explicitly fetched libraries.
 
   # PKG_CONFIG_ALLOW_SYSTEM_LIBS=1 on the --libs calls: pkg-config SUPPRESSES -L for any directory it
@@ -10191,7 +10175,7 @@ if test "$LIBS" != "$feature_saved_LIBS"; then
 fi
 
 
-if test $libchemfiles = true ; then
+if test "$enable_libchemfiles" != no ; then
 
     found=ko
     __PLUMED_HAS_LIBCHEMFILES=no
@@ -10314,12 +10298,16 @@ rm -f core conftest.err conftest.$ac_objext \
 
       __PLUMED_HAS_LIBCHEMFILES=yes
     else
-      { $as_echo "$as_me:${as_lineno-$LINENO}: WARNING: cannot enable __PLUMED_HAS_LIBCHEMFILES" >&5
-$as_echo "$as_me: WARNING: cannot enable __PLUMED_HAS_LIBCHEMFILES" >&2;}
+
       LIBS="$save_LIBS"
     fi
 
 fi
+
+if test "$enable_libchemfiles" = yes && test "$__PLUMED_HAS_LIBCHEMFILES" != yes; then
+  as_fn_error $? "--enable-libchemfiles=yes requires a usable Chemfiles 0.10 or later installation. See config.log for probe details." "$LINENO" 5
+fi
+
 
 feature_saved_LIBS="$LIBS"
 if test $libitensor = true && test "$__PLUMED_HAS_LIBHDF5" = yes ; then

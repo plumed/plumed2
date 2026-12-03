@@ -15,7 +15,9 @@ and automatic candidates are skipped. A named request such as
 Use `--enable-modules=-fourier` to omit that module, or start with
 `--enable-modules=none` to select only the mandatory modules and add others by
 name. Automatic selection and `all` discover existing dependencies.
-KEnRef's separate `--enable-kenref` option permits fetching its library.
+KEnRef defaults to `--enable-kenref=auto`, which uses an existing library when
+the module is selected. `--enable-kenref` requires the module and permits
+fetching its library. `--disable-kenref` excludes the module.
 
 Modules that require additional libraries or runtimes are placed in separate
 libraries by default. Conda uses the same placement declarations. To change placement without changing which modules configure selects,

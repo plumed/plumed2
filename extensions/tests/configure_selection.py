@@ -430,7 +430,7 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
             "-lplumed_missing_kenref_fixture", f"-L{root} -lplumed_kenref_fixture"
         )
     )
-    result = configure_kenref()
+    result = configure_kenref("--enable-kenref=auto")
     assert result.returncode == 0, result.stdout + result.stderr
     configuration = (root / "Makefile.conf").read_text()
     assert (
@@ -442,16 +442,18 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
         not in re.search(r"^DYNAMIC_LIBS=(.*)$", configuration, re.M)[1]
     )
     assert not (root / "kenref-deps").exists()
-    result = configure_kenref("--enable-modules=-kenref")
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert (
-        "kenref"
-        not in re.search(
-            r"^PLUMED_NATIVE_EXTENSIONS=(.*)$",
-            (root / "Makefile.conf").read_text(),
-            re.M,
-        )[1].split()
-    )
+    for exclude in ("--enable-modules=-kenref", "--disable-kenref"):
+        result = configure_kenref(exclude)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert "links with the exported PLUMED interface" not in result.stdout
+        assert (
+            "kenref"
+            not in re.search(
+                r"^PLUMED_NATIVE_EXTENSIONS=(.*)$",
+                (root / "Makefile.conf").read_text(),
+                re.M,
+            )[1].split()
+        )
 
     for expression, expected in (("reset", 0), ("none:+pycv", 1)):
         result = subprocess.run(
@@ -490,6 +492,8 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
     assert "kenref -> bias" in result.stderr and "explicitly disabled" in result.stderr
     result = resolve("none:-kenref", "--enable-kenref")
     assert "kenref is explicitly disabled" in result.stderr
+    result = resolve("none:+kenref", "--disable-kenref")
+    assert "requested kenref is explicitly disabled" in result.stderr
 
     # Unknown dependencies must not silently disappear as config support does.
     declaration = root / "src/colvar/module.yml"
