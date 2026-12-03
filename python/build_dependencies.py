@@ -99,10 +99,20 @@ def audit_private_exports(kernel: Path, source: Path, dependencies: Path) -> Non
     nm = shlex.split(os.environ.get("NM", "nm"))
 
     def symbols(path: Path, shared: bool = False) -> set[str]:
-        args = ["-gjU"] if macos else ["-g", "--defined-only", "-j"]
-        if shared and not macos:
+        if macos:
+            return set(
+                subprocess.check_output([*nm, "-gjU", path], text=True).splitlines()
+            )
+        # Older GNU nm in manylinux2014 has POSIX output but no -j option.
+        args = ["-g", "--defined-only", "-P"]
+        if shared:
             args.insert(0, "-D")
-        return set(subprocess.check_output([*nm, *args, path], text=True).splitlines())
+        lines = subprocess.check_output([*nm, *args, path], text=True).splitlines()
+        return {
+            line.split(maxsplit=1)[0].split("@", 1)[0]
+            for line in lines
+            if line.strip() and not line.rstrip().endswith(":")
+        }
 
     exported = symbols(kernel, shared=True)
     private = set().union(
