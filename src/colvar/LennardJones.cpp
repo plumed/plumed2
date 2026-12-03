@@ -60,6 +60,7 @@ This action is thus meant for the interaction between different molecules, or be
 
 For large groups use a neighbor list (NLIST or NLISTCELLS, see [COORDINATION](COORDINATION.md)). NL_CUTOFF must be larger than CUTOFF:
 the difference is a skin, and the list is exact as long as no pair of atoms gets closer by more than the skin between two updates.
+Without NL_STRIDE the list is updated when an atom has moved by more than half the skin, so that it is always exact.
 
 ## Examples
 
@@ -68,7 +69,7 @@ with the parameters of the TIP4P oxygens, and prints it
 
 ```plumed
 ow: GROUP ATOMS=1-1152:3
-lj: LENNARD_JONES GROUPA=ow SIGMA=0.315365 EPSILON=0.648520 CUTOFF=0.9 NLISTCELLS NL_CUTOFF=1.0 NL_STRIDE=10
+lj: LENNARD_JONES GROUPA=ow SIGMA=0.315365 EPSILON=0.648520 CUTOFF=0.9 NLISTCELLS NL_CUTOFF=1.0
 PRINT ARG=lj FILE=COLVAR STRIDE=100
 ```
 
