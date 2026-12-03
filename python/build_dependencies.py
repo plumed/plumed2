@@ -18,8 +18,10 @@ from __future__ import annotations
 import argparse
 import hashlib
 import os
+import re
 import shlex
 import shutil
+import struct
 import subprocess
 import sys
 import sysconfig
@@ -74,6 +76,92 @@ def configure_private_kernel(source: Path) -> None:
         flags = [f"-Wl,--exclude-libs,{archives}", f"-Wl,--version-script,{symbols}"]
     with (source / "Makefile.conf").open("a") as configuration:
         configuration.write(f"\nKERNEL_LDFLAGS += {shlex.join(flags)}\n")
+
+
+def audit_private_exports(kernel: Path, source: Path, dependencies: Path) -> None:
+    """Audit the linked kernel before packaging on both build systems."""
+    if WINDOWS:
+        definition = source / "cmake-msvc" / "plumedKernel.def"
+        expected = {
+            entry.split()[0]
+            for entry in definition.read_text().split("EXPORTS\n", 1)[1].splitlines()
+            if entry.strip()
+        }
+        defined_count, exported = _windows_exports(kernel)
+        if exported != expected or defined_count != len(expected):
+            raise RuntimeError(
+                f"Unexpected kernel DLL exports ({defined_count} entries): "
+                f"extra {sorted(exported - expected)}, missing {sorted(expected - exported)}"
+            )
+        return
+
+    macos = sys.platform == "darwin"
+    nm = shlex.split(os.environ.get("NM", "nm"))
+
+    def symbols(path: Path, shared: bool = False) -> set[str]:
+        args = ["-gjU"] if macos else ["-g", "--defined-only", "-j"]
+        if shared and not macos:
+            args.insert(0, "-D")
+        return set(subprocess.check_output([*nm, *args, path], text=True).splitlines())
+
+    exported = symbols(kernel, shared=True)
+    private = set().union(
+        *(symbols(dependencies / "lib" / archive) for archive in UNIX_ARCHIVES)
+    )
+    leaks = exported & private
+    if leaks:
+        # Compilers can emit the same standard library templates in both the
+        # archives and PLUMED. Require a matching definition in PLUMED itself.
+        plumed = symbols(source / "src/lib/install/kernel.o")
+        leaks -= {
+            name
+            for name in leaks & plumed
+            if re.match(r"^_+Z(?:N|ZN|T[IS]N?)(?:St|9__gnu_cxx)", name)
+        }
+    # Chemfiles RTTI can also originate in PLUMED's own translation units.
+    leaks |= {symbol for symbol in exported if re.search(r"^_+Z\S*9chemfiles", symbol)}
+    if leaks:
+        raise RuntimeError("Private I/O exports: " + ", ".join(sorted(leaks)))
+
+
+def _windows_exports(kernel: Path) -> tuple[int, set[str]]:
+    """Read the export directory of the Windows x64 kernel (PE32+)."""
+    data = kernel.read_bytes()
+    pe = struct.unpack_from("<I", data, 0x3C)[0]
+    optional = pe + 24
+    if (
+        data[pe : pe + 4] != b"PE\0\0"
+        or struct.unpack_from("<H", data, optional)[0] != 0x20B
+    ):
+        raise ValueError(f"{kernel} is not a PE32+ DLL")
+    (sections,) = struct.unpack_from("<H", data, pe + 6)
+    (optional_size,) = struct.unpack_from("<H", data, pe + 20)
+    section_table = optional + optional_size
+
+    def offset(rva: int) -> int:
+        for index in range(sections):
+            size, start, raw_size, file_offset = struct.unpack_from(
+                "<IIII", data, section_table + 40 * index + 8
+            )
+            if start <= rva < start + max(size, raw_size):
+                return file_offset + rva - start
+        raise ValueError(f"Export address {rva:#x} is outside the sections of {kernel}")
+
+    (export_rva,) = struct.unpack_from("<I", data, optional + 112)
+    if not export_rva:
+        return 0, set()
+    directory = offset(export_rva)
+    functions, names, _, name_table_rva = struct.unpack_from(
+        "<IIII", data, directory + 20
+    )
+    name_table = offset(name_table_rva)
+    exported = set()
+    for (name_rva,) in struct.iter_unpack(
+        "<I", data[name_table : name_table + 4 * names]
+    ):
+        start = offset(name_rva)
+        exported.add(data[start : data.index(b"\0", start)].decode("ascii"))
+    return functions, exported
 
 
 def run(command: list[str], cwd: Path) -> None:

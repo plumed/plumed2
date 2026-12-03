@@ -348,6 +348,8 @@ def _drop_dependency_paths(paths: list[Path]) -> None:
         for line in path.read_text().splitlines():
             words = []
             for word in line.split(" "):
+                if word == "-D__PLUMED_PRIVATE_HDF5":
+                    continue
                 if str(dependencies) in word:
                     # also as the first value of a variable (CPPFLAGS=-I...)
                     key, equal, _ = word.partition("=")
@@ -542,7 +544,8 @@ def _compile_runtime(source_root: Path, modules: list[str]) -> None:
                 "--enable-libchemfiles",
                 "CPPFLAGS="
                 + (
-                    os.environ.get("CPPFLAGS", "") + f" -I{dependencies / 'include'}"
+                    os.environ.get("CPPFLAGS", "")
+                    + f" -I{dependencies / 'include'} -D__PLUMED_PRIVATE_HDF5"
                 ).strip(),
                 "LIBS=" + " ".join(private_io["private_link_libraries"](dependencies)),
             ]
@@ -568,6 +571,13 @@ def _compile_runtime(source_root: Path, modules: list[str]) -> None:
         _run(["make", "-C", "src/lib", "-j" + jobs], cwd=source, env=link_env)
 
         _install_runtime(source, modules, link_env)
+        if dependencies is not None:
+            suffix = "dylib" if sys.platform == "darwin" else "so"
+            private_io["audit_private_exports"](
+                RUNTIME_PACKAGE / "lib" / f"libplumedKernel.{suffix}",
+                source,
+                dependencies,
+            )
 
 
 def _compile_runtime_cmake(source_root: Path, modules: list[str]) -> None:
@@ -627,6 +637,12 @@ def _compile_runtime_cmake(source_root: Path, modules: list[str]) -> None:
             cwd=Path(temporary),
         )
         _stage_runtime(installed)
+        dependencies = _dependencies()
+        if dependencies is not None:
+            private_io = runpy.run_path(str(PYTHON_ROOT / "build_dependencies.py"))
+            private_io["audit_private_exports"](
+                RUNTIME_PACKAGE / "bin" / "plumedKernel.dll", source, dependencies
+            )
         _finish_runtime(source, modules, "CMake")
 
 
@@ -638,6 +654,7 @@ def _cmake_dependencies() -> list[str]:
     return [
         "-DPLUMED_ENABLE_ZLIB=ON",
         "-DPLUMED_ENABLE_HDF5=ON",
+        "-DPLUMED_PRIVATE_HDF5=ON",
         "-DPLUMED_ENABLE_CHEMFILES=ON",
         f"-DCMAKE_PREFIX_PATH={dependencies.as_posix()}",
     ]
