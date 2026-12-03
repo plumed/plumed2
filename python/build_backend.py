@@ -177,6 +177,7 @@ def _runtime_cache_key(source: Path, modules: list[str]) -> str:
     if dependencies:
         settings.append((dependencies / "plumed-dependencies.txt").read_text())
         digest.update((PYTHON_ROOT / "build_dependencies.py").read_bytes())
+        digest.update((PYTHON_ROOT / "private-io-notices.txt").read_bytes())
     for item in settings:
         digest.update(item.encode() + b"\0")
     digest.update(Path(__file__).read_bytes())
@@ -306,6 +307,7 @@ def _finish_runtime(source: Path, modules: list[str], build_system: str) -> None
     if dependencies:
         # the licenses of the libraries linked statically in the kernel
         shutil.copytree(dependencies / "licenses", license_dir, dirs_exist_ok=True)
+        shutil.copy2(PYTHON_ROOT / "private-io-notices.txt", license_dir)
         libraries = ", ".join(
             (dependencies / "plumed-dependencies.txt").read_text().splitlines()
         )

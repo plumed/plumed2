@@ -10,7 +10,7 @@ Chemfiles 0.10.4
 https://github.com/chemfiles/chemfiles/releases/download/0.10.4/chemfiles-0.10.4.tar.gz
 
 Chemfiles' release archive includes its exact MPL-2.0-covered Gemmi
-headers in external/gemmi.tar.gz. The Conda build does not modify them.
+headers in external/gemmi.tar.gz. The bundled builds use them unmodified.
 PLUMED's separate Gemmi copy, including PLUMED's namespace changes, is
 available under MPL-2.0 in src/gemmi/include/gemmi of the corresponding
 PLUMED sources.

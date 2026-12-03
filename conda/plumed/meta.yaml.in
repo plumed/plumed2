@@ -84,7 +84,7 @@ about:
   license_file:
     - COPYING.LESSER
     - _private_io_bundle/licenses/
-    - conda/plumed/private-io-notices.txt
+    - python/private-io-notices.txt
   summary: 'Free energy calculations in molecular systems'
   description: |
     PLUMED is an open source library for free energy calculations in

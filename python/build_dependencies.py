@@ -263,7 +263,7 @@ def build_chemfiles(cmake: str, source: Path, build: Path, prefix: Path) -> None
 BUILDERS = {"zlib": build_zlib, "hdf5": build_hdf5, "chemfiles": build_chemfiles}
 LICENSE_FILES = {
     "zlib": ["LICENSE"],
-    "hdf5": ["COPYING"],
+    "hdf5": ["COPYING", "COPYING_LBNL_HDF5"],
     "chemfiles": ["LICENSE"],
 }
 
@@ -277,7 +277,15 @@ def main() -> None:
     description = "".join(
         f"{name} {version}\n" for name, (version, _, _) in LIBRARIES.items()
     )
-    if stamp.is_file() and stamp.read_text() == description:
+    if (
+        stamp.is_file()
+        and stamp.read_text() == description
+        and all(
+            (prefix / "licenses" / name / filename).is_file()
+            for name, filenames in LICENSE_FILES.items()
+            for filename in filenames
+        )
+    ):
         print(f"the libraries are already in {prefix}", flush=True)
         return
     cmake = shutil.which("cmake")

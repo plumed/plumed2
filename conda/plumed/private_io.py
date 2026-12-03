@@ -35,7 +35,6 @@ def build(recipe):
     # activated toolchain and the sources already provided by conda-build.
     check_pins({name: pin[1:] for name, pin in recipe["LIBRARIES"].items()})
     licenses = recipe["LICENSE_FILES"]
-    licenses["hdf5"] = [*licenses["hdf5"], "COPYING_LBNL_HDF5"]
     build_dir = PRIVATE_IO / "build"
     build_dir.mkdir(parents=True, exist_ok=True)
     for name, builder in recipe["BUILDERS"].items():

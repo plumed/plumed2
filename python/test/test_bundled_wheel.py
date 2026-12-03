@@ -321,7 +321,10 @@ def check_gzip(executable):
 
 
 def check_optional_libraries(bundled, executable):
-    """Check private I/O symbols and the OPES module in the bundled kernel."""
+    """Check private I/O symbols, notices and OPES in the bundled kernel."""
+    licenses = package_root() / "licenses"
+    assert (licenses / "hdf5" / "COPYING_LBNL_HDF5").is_file()
+    assert (licenses / "private-io-notices.txt").is_file()
     config = (resource_root() / "src" / "config" / "config.txt").read_text()
     for entry in (
         "has libhdf5 on",
