@@ -21,6 +21,9 @@
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "PathBase.h"
 #include "tools/SwitchingFunction.h"
+#include "core/Value.h"
+#include <algorithm>
+#include <limits>
 
 namespace PLMD {
 namespace mapping {
@@ -33,7 +36,9 @@ void PathBase::registerKeywords( Keywords& keys ) {
 
 PathBase::PathBase(const ActionOptions& ao):
   Action(ao),
-  Mapping(ao) {
+  Mapping(ao),
+  distanceShift(0),
+  zpathValue(nullptr) {
   setLowMemOption( true );
   weightHasDerivatives=true;
   bool noz;
@@ -57,6 +62,7 @@ PathBase::PathBase(const ActionOptions& ao):
       error("you must set LAMDBA value in order to calculate ZPATH coordinate.  Use LAMBDA/NOZPATH keyword");
     }
     addVessel("ZPATH",empty,0);
+    zpathValue=getPntrToComponent("zpath");
   }
 }
 
@@ -65,8 +71,35 @@ double PathBase::getLambda() {
 }
 
 void PathBase::calculate() {
-  // Loop over all frames is now performed by ActionWithVessel
+  // A common exponential shift cancels from normalized progress/property
+  // values. Keep at least one weight equal to one, even far from the path.
+  distanceShift=0;
+  if( lambda!=0 ) {
+    distanceShift=lambda>0 ? std::numeric_limits<double>::infinity() : -std::numeric_limits<double>::infinity();
+    const unsigned stride=serialCalculation() ? 1 : comm.Get_size();
+    const unsigned rank=serialCalculation() ? 0 : comm.Get_rank();
+    MultiValue scratch(1,getNumberOfDerivatives());
+    ReferenceValuePack pack(getNumberOfArguments(),getNumberOfAtoms(),scratch);
+    for(unsigned i=rank; i<getNumberOfReferencePoints(); i+=stride) {
+      scratch.clearAll();
+      finishPackSetup(i,pack);
+      const double distance=getReferenceConfiguration(i)->calculate(getPositions(),getPbc(),getArguments(),pack,true);
+      distanceShift=lambda>0 ? std::min(distanceShift,distance) : std::max(distanceShift,distance);
+    }
+    if( !serialCalculation() ) {
+      if( lambda>0 ) {
+        comm.Min(distanceShift);
+      } else {
+        comm.Max(distanceShift);
+      }
+    }
+  }
+  // Treat the shift as constant when differentiating. Its derivatives cancel
+  // analytically in the normalized ratios and the log-sum-exp distance.
   runAllTasks();
+  if( zpathValue ) {
+    zpathValue->set(zpathValue->get()+distanceShift);
+  }
 }
 
 void PathBase::performTask( const unsigned& task_index, const unsigned& current, MultiValue& myvals ) const {
@@ -86,7 +119,7 @@ double PathBase::transformHD( const double& dist, double& df ) const {
     df=1;
     return dist;
   }
-  double val = exp( -dist*lambda );
+  double val = exp( -(dist-distanceShift)*lambda );
   df = -lambda*val;
   return val;
 }

@@ -30,6 +30,8 @@ namespace mapping {
 class PathBase : public Mapping {
 private:
   double lambda;
+  double distanceShift;
+  Value* zpathValue;
 public:
   static void registerKeywords( Keywords& keys );
   explicit PathBase(const ActionOptions&);
