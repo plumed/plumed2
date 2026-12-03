@@ -199,8 +199,10 @@ jobs:
     - name: Install lcov
       if: contains( matrix.variant, '-coverage-' )
       run: |
-        .ci/install.lcov v1.16
-        echo "PLUMED_CONFIG=$PLUMED_CONFIG --disable-external-lapack --disable-external-blas --enable-gcov CXXFLAGS=-O" >> $GITHUB_ENV
+        sudo apt-get install -y libcapture-tiny-perl libdatetime-perl libdevel-stacktrace-perl libtimedate-perl
+        .ci/install.lcov v2.6
+        lcov --version
+        echo "PLUMED_CONFIG=$PLUMED_CONFIG --disable-external-lapack --disable-external-blas --enable-gcov" >> $GITHUB_ENV
         # make sure all tests are run
         echo "PLUMED_ALL_TESTS=yes" >> $GITHUB_ENV
     - name: Setup debug flags
@@ -277,6 +279,11 @@ jobs:
       id: config
       run: |
         ccache -s -M "$PLUMED_CCACHE_SIZE"
+        # GCC's default profile increments can race in the threaded coverage tests.
+        if [[ "${{ matrix.variant }}" == *-coverage-* ]]; then
+          export CFLAGS="${CFLAGS:--g -O2} -fprofile-update=atomic"
+          export CXXFLAGS="-O -fprofile-update=atomic"
+        fi
         #removed LDFLAGS=-Wl,-rpath,$LD_LIBRARY_PATH
         ./configure CXX="ccache $CXX" --enable-boost_serialization --disable-dependency-tracking --enable-modules="${PLUMED_MODULES:-all}" $PLUMED_CONFIG  --prefix="$HOME/opt"
         ccache -s -M "$PLUMED_CCACHE_SIZE"
@@ -510,13 +517,26 @@ jobs:
         # These native-linked fixtures exercise discovery, hard dependencies,
         # autoloading and feature inquiries through the instrumented loader.
         python3 extensions/tests/module_features.py --base "$HOME/opt"
-    - name: Coverage
+    - name: Generate coverage reports
+      # The nightly run publishes nothing: pushes to master already do.
+      if: ${{ contains( matrix.variant, '-coverage-' ) && github.event_name != 'schedule' }}
+      run: make -C developer-doc coverage
+    - name: Upload coverage reports
+      if: ${{ contains( matrix.variant, '-coverage-' ) && github.event_name != 'schedule' }}
+      uses: actions/upload-artifact@v6
+      with:
+        name: coverage-reports
+        path: |
+          developer-doc/coverage/
+          developer-doc/coverage-libs/
+          developer-doc/coverage.info
+          developer-doc/coverage-libs.info
+        if-no-files-found: error
+    - name: Publish coverage reports
       env:
         GIT_TOKEN: ${{ secrets.GIT_TOKEN_PLUMEDBOT }}
-      # the nightly run publishes nothing: pushes to master already do
       if: ${{ contains( matrix.variant, '-coverage-' ) && github.event_name != 'schedule' }}
       run: |
-         make -C developer-doc coverage
          # Publication uses the branch name in a repository name.
          if [[ "${GITHUB_REF#refs/heads/}" != */* ]]; then
            .ci/push coverage

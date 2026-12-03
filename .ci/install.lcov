@@ -26,4 +26,4 @@ fi
 git clone "$repo" --branch "$version" --depth 1
 cd lcov
 
-make install PREFIX="$HOME/opt"
+make install PREFIX="$HOME/opt" LCOV_NO_DOC=1 LCOV_NO_XS=1
