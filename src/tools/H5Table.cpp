@@ -47,9 +47,6 @@
 
 #ifdef __PLUMED_HAS_LIBHDF5
 #include <hdf5.h>
-#ifdef __PLUMED_PRIVATE_HDF5
-#include <H5PLpublic.h>
-#endif
 #endif
 
 namespace PLMD {
@@ -243,16 +240,6 @@ namespace {
 /// ranks of the embedded thread-MPI are threads of the same process: all the
 /// calls to HDF5 made here are serialized with this mutex.
 std::recursive_mutex& hdf5Mutex() {
-#ifdef __PLUMED_PRIVATE_HDF5
-  // The local static initialization serializes the first use of private HDF5.
-  // Built-in filters such as deflate and shuffle are unaffected.
-  static const bool filtersDisabled=[] {
-    unsigned int mask=0;
-    return H5PLget_loading_state(&mask)>=0
-           && H5PLset_loading_state(mask & ~H5PL_FILTER_PLUGIN)>=0;
-  }();
-  plumed_massert(filtersDisabled,"cannot disable external filter loading in private HDF5");
-#endif
   static std::recursive_mutex m;
   return m;
 }

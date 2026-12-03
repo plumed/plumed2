@@ -21,7 +21,7 @@ make clean
 # Build the private I/O libraries with the activated Conda toolchain.
 python conda/plumed/private_io.py
 private_io="$SRC_DIR/_private_io_bundle"
-export CPPFLAGS="-I$private_io/include -D__PLUMED_PRIVATE_HDF5 $CPPFLAGS"
+export CPPFLAGS="-I$private_io/include $CPPFLAGS"
 
 # enable optimization
 # and disable warnings, see below

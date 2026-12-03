@@ -61,8 +61,6 @@ def finish(prefix, recipe):
         for line in path.read_text().splitlines():
             words = []
             for word in line.split(" "):
-                if word == "-D__PLUMED_PRIVATE_HDF5":
-                    continue
                 if str(PRIVATE_IO) in word:
                     key, equal, _ = word.partition("=")
                     if not equal or str(PRIVATE_IO) in key:

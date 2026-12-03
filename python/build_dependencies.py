@@ -255,6 +255,29 @@ def build_zlib(cmake: str, source: Path, build: Path, prefix: Path) -> None:
 
 
 def build_hdf5(cmake: str, source: Path, build: Path, prefix: Path) -> None:
+    # HDF5 can load a VOL plugin during initialization, before its public
+    # plugin API can change the mask. Disable dynamic loading before the
+    # private library starts and prevent later calls from enabling it.
+    plugin_source = source / "src/H5PLint.c"
+    code = plugin_source.read_bytes()
+    for original, patched in (
+        (
+            b"static unsigned int H5PL_plugin_control_mask_g = H5PL_ALL_PLUGIN;",
+            b"static unsigned int H5PL_plugin_control_mask_g = 0;",
+        ),
+        (
+            b"static bool H5PL_allow_plugins_g = true;",
+            b"static bool H5PL_allow_plugins_g = false;",
+        ),
+    ):
+        original_count = code.count(original)
+        patched_count = code.count(patched)
+        if original_count == 1 and patched_count == 0:
+            code = code.replace(original, patched, 1)
+        elif original_count != 0 or patched_count != 1:
+            raise RuntimeError(f"Unexpected HDF5 plugin settings in {plugin_source}")
+    plugin_source.write_bytes(code)
+
     # Not thread safe (not available for static libraries on Windows): the
     # kernel serializes its HDF5 calls (see src/tools/H5Table.cpp)
     cmake_build(
