@@ -126,7 +126,7 @@ def audit_private_exports(kernel: Path, source: Path, dependencies: Path) -> Non
         leaks -= {
             name
             for name in leaks & plumed
-            if re.match(r"^_+Z(?:N|ZN|T[IS]N?)(?:St|9__gnu_cxx)", name)
+            if re.match(r"^_+Z(?:St|(?:N|ZN|T[IS]N?)(?:St|9__gnu_cxx))", name)
         }
     # Chemfiles RTTI can also originate in PLUMED's own translation units.
     leaks |= {symbol for symbol in exported if re.search(r"^_+Z\S*9chemfiles", symbol)}
