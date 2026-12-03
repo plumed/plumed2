@@ -660,11 +660,15 @@ void AdjacencyMatrixBase<CV, myPTM>::performTask( std::size_t task_index,
       }
     }
   } else {
+    // The derivatives of the values are stored with the stride set in calculate()
+    // (the longest list of third atoms), and getForceIndices reads them so: this
+    // row can have fewer third atoms, so its nderiv can be shorter than the stride
+    const std::size_t dstride = 6 + 3*actiondata.natoms_per_three_list + virialSize;
     for(unsigned i=0; i<nneigh; ++i ) {
       adjinp.pos = Vector(atoms[i][0],atoms[i][1],atoms[i][2]);
       const std::size_t valpos = static_cast<std::size_t>(i) * ncomponents;
       MatrixOutput adjout{View<double,1>{&output.values[valpos]},
-                          View{output.derivatives.data() + valpos*nderiv,nderiv}};
+                          View{output.derivatives.data() + valpos*dstride,nderiv}};
       CV::calculateWeight( actiondata.matrixdata, adjinp, adjout );
       if( !actiondata.components ) {
         continue ;
@@ -675,9 +679,9 @@ void AdjacencyMatrixBase<CV, myPTM>::performTask( std::size_t task_index,
       if( input.noderiv ) {
         continue ;
       }
-      //sugar for not having to repeat [valpos*nderiv+something]
+      //sugar for not having to repeat [valpos*dstride+something]
       for(int ii=1; ii<4; ++ii) {
-        auto derivs  = output.derivatives.template subview_n<5>(valpos*nderiv+ii*nderiv);
+        auto derivs  = output.derivatives.template subview_n<5>(valpos*dstride+ii*dstride);
         derivs[0] = -1.0;
         derivs[1] =  1.0;
         derivs[2] = -atoms[i][0];
