@@ -68,6 +68,8 @@ public:
 
 
 inline void HbondMatrix::registerKeywords( Keywords& keys ) {
+  // the CPU and GPU versions (HBOND_MATRIX_CPU, HBOND_MATRIX_ACC) are documented with the shortcut HBOND_MATRIX
+  keys.setDisplayName("HBOND_MATRIX");
   keys.reset_style("GROUP","deprecated");
   keys.remove("ATOMS");
   keys.remove("GROUPA");
