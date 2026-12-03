@@ -2,6 +2,7 @@ import os
 import subprocess
 import sys
 import textwrap
+from pathlib import Path
 
 import plumed
 import pytest
@@ -10,8 +11,10 @@ import pytest
 def run_with_invalid_autoload(script, *args):
     # Set the environment before Python starts so it is also visible to a
     # Windows kernel linked to a separate C runtime.
+    # Use the same package as the parent even when pytest runs from the source tree.
     result = subprocess.run(
         [sys.executable, "-c", textwrap.dedent(script), *args],
+        cwd=Path(plumed.__file__).resolve().parents[1],
         env={**os.environ, "PLUMED_AUTOLOAD": "invalid"},
         capture_output=True,
         text=True,
