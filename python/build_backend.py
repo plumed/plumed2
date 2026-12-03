@@ -544,6 +544,14 @@ def _compile_runtime(source_root: Path, modules: list[str]) -> None:
         # the wheel, and remains valid after installation at any prefix.
         link_env = os.environ.copy()
         link_env["LD_RUN_PATH"] = "$ORIGIN/../lib"
+        if sys.platform == "darwin" and _dependencies():
+            # -load_hidden covers the archive. Also localize definitions
+            # emitted in PLUMED's own objects, including Chemfiles RTTI.
+            symbols = source / "wheel-kernel-local.symbols"
+            symbols.write_text("__Z*9chemfiles*\n")
+            flag = shlex.quote(f"-Wl,-unexported_symbols_list,{symbols}")
+            with (source / "Makefile.conf").open("a") as configuration:
+                configuration.write(f"\nKERNEL_LDFLAGS += {flag}\n")
         _run(["make", "-C", "src/config"], cwd=source, env=link_env)
         _run(["make", "-C", "src/lib", "-j" + jobs], cwd=source, env=link_env)
 
@@ -567,6 +575,7 @@ def _configure_dependencies() -> list[str]:
     elif sys.platform == "darwin":
         libs = [f"-Wl,-load_hidden,{library}" for library in libs]
     return [
+        "--enable-zlib",
         "--enable-libhdf5",
         "--enable-libchemfiles",
         "CPPFLAGS="
@@ -642,6 +651,7 @@ def _cmake_dependencies() -> list[str]:
     if dependencies is None:
         return []
     return [
+        "-DPLUMED_ENABLE_ZLIB=ON",
         "-DPLUMED_ENABLE_HDF5=ON",
         "-DPLUMED_ENABLE_CHEMFILES=ON",
         f"-DCMAKE_PREFIX_PATH={dependencies.as_posix()}",

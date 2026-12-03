@@ -144,16 +144,15 @@ jobs:
         echo "LDFLAGS=$LDFLAGS -L${ITENSOR_DIR}/lib ${HDF5_LIBDIR}" >> $GITHUB_ENV
         echo "CPPFLAGS=$CPPFLAGS -I${ITENSOR_DIR} ${HDF5_CFLAGS} -DITENSOR_USE_HDF5 -DITENSOR_USE_OMP -D__ITENSOR_LAPACK_WRAP_h -DH5_USE_110_API" >> $GITHUB_ENV
         echo "PLUMED_CONFIG=$PLUMED_CONFIG --enable-libitensor" >> $GITHUB_ENV
-    # chemfiles (--itraj of the driver, configure option --enable-libchemfiles): the 0.10.4 release in the -mpi- and
-    # -coverage-mpi- jobs, the development version (master) in the -intel- job. Built with g++ before the compiler steps below.
+    # Build Chemfiles 0.10.4 with g++ for the MPI, coverage MPI and Intel jobs.
+    # The driver uses it for --itraj (configure option --enable-libchemfiles).
     # Not in the debug jobs (_GLIBCXX_DEBUG changes the STL ABI of the std::string and std::vector of its API).
-    # As for KEnRef, the cache key names the commit, so that a new commit on master is built again.
+    # The cache key includes the commit resolved from the release tag.
     - name: Resolve the chemfiles version
       id: chemfiles
       run: |
         case "${{ matrix.variant }}" in
-        (-mpi-|-coverage-mpi-) ref=0.10.4 ;;
-        (-intel-) ref=master ;;
+        (-mpi-|-coverage-mpi-|-intel-) ref=0.10.4 ;;
         (*) ref= ;;
         esac
         sha=
