@@ -35,7 +35,8 @@ jobs:
           - os: macos-15-intel
             python: '3.13'
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
+    # Full runs can build two MPI dependencies and rebuild the PLUMED core.
+    timeout-minutes: ${{ (inputs.macports_full || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 180 || 90 }}
     steps:
     - uses: actions/checkout@v6
       with:
