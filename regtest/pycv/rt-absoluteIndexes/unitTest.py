@@ -2,7 +2,7 @@ import plumedCommunications as PLMD
 from plumedCommunications.defaults import COMPONENT_NODEV as nodevnoperiod
 
 # import plumedUtilities
-log = open("pydist.log", "w")
+from sys import stderr as log
 
 print("Imported my pydist+.", file=log)
 plumedInit = dict(

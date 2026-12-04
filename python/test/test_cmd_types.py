@@ -119,8 +119,8 @@ class TestBufferSafety(unittest.TestCase):
                 def cmd(self, key, val=None):
                     if key == "getApiVersion":
                         val[0] = self.reported_api
-                        return
-                    return super().cmd(key, val)
+                    else:
+                        super().cmd(key, val)
 
             with self.subTest(api=api), VersionedPlumed() as p:
                 values = np.array([2], dtype=np.intc)

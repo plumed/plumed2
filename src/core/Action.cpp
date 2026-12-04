@@ -419,21 +419,6 @@ void Action::warning( const std::string & msg ) {
   log.printf("WARNING for action %s with label %s : %s \n", actionName.c_str(), actionLabel.c_str(), msg.c_str() );
 }
 
-void Action::calculateFromPDB( const PDB& pdb ) {
-  activate();
-  for(const auto & p : after) {
-    ActionWithValue*av=p->castToActionWithValue();
-    if(av) {
-      av->clearInputForces();
-      av->clearDerivatives();
-    }
-    p->readAtomsFromPDB( pdb );
-    p->calculate();
-  }
-  readAtomsFromPDB( pdb );
-  calculate();
-}
-
 bool Action::getExchangeStep()const {
   return plumed.getExchangeStep();
 }

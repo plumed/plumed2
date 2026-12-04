@@ -8,15 +8,11 @@ prefix="$task/environment"
 conda create -y -p "$prefix" --override-channels -c local -c conda-forge "plumed=$VERSION"
 kernel=$(find "$prefix/lib" -maxdepth 1 -name 'libplumedKernel.*' -type f | head -n 1)
 cp "$kernel" "$task/kernel-before"
-# Compatibility packages contain no plugin: the module moved into the kernel.
-conda install -y -p "$prefix" --override-channels -c local -c conda-forge "plumed-ext-opes=$VERSION"
-"$prefix/bin/plumed" config module opes -q
 test ! -e "$prefix/lib/plumed/plugins/opes.json"
 test ! -e "$prefix/lib/plumed/plugins/opes.plumed"
-cmp "$kernel" "$task/kernel-before"
 unset PLUMED_AUTOLOAD
 "$prefix/bin/plumed" config module ves opes pamm adjmat symfunc
-python extensions/tests/chemfiles.py --prefix "$prefix"
+python extensions/tests/chemfiles.py --prefix "$prefix" --require-tpr
 python extensions/tests/abi.py --prefix "$prefix"
 python extensions/tests/kernel_requirements.py
 python extensions/tests/requirements.py

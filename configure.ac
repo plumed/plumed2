@@ -67,6 +67,33 @@ AC_ARG_ENABLE([$1],
 )
 ])
 
+# The optional last arguments describe the auto and yes policies.
+AC_DEFUN([PLUMED_CONFIG_LIBRARY], [
+AC_ARG_ENABLE([$1],
+  AS_HELP_STRING([--enable-$1@<:@=auto|yes|no@:>@],
+    [search for $2 (default: auto, ]m4_default([$3], [when a selected module needs it])[); ]m4_default([$4], [yes requires it])),
+  [case "${enableval}" in
+    (auto|yes|no) ;;
+    (*) AC_MSG_ERROR([wrong argument to --enable-$1 (expected auto, yes, or no)]) ;;
+  esac],
+  [enable_[]m4_bpatsubst([$1], [-], [_])=auto])
+])
+
+# Requires module_needs_feature, defined after reading the module requirements.
+AC_DEFUN([PLUMED_SELECT_LIBRARY_PROBE], [
+$1=false
+if test "$enable_$1" = yes ||
+   { test "$enable_$1" = auto && module_needs_feature $2; }; then
+  $1=true
+fi
+])
+
+AC_DEFUN([PLUMED_REQUIRE_LIBRARY], [
+if test "$enable_$1" = yes && test "$__PLUMED_HAS_$2" != yes; then
+  AC_MSG_ERROR([--enable-$1=yes requires a usable $3 installation. See config.log for probe details.])
+fi
+])
+
 # PLUMED_CHECK_CXXFLAG(flag)
 # use it to check if a flag is available on this compiler
 AC_DEFUN([PLUMED_CHECK_CXXFLAG], [
@@ -123,7 +150,7 @@ AC_DEFUN([PLUMED_SEARCH_LIBS], [
   fi
 ])
 
-# PLUMED_CHECK_PACKAGE(header,function,define[,library])
+# PLUMED_CHECK_PACKAGE(header,function,define[,library,quiet])
 # first we check if the header is present. if so, we check if the given function can be found.
 # if it cannot be found and the fourth argument (library) has been supplied, we look for it
 # in the library. finally, we set the define flag
@@ -136,17 +163,18 @@ AC_DEFUN([PLUMED_CHECK_PACKAGE], [
     if test $found = ok ; then
        AC_DEFINE([$3])
        $3=yes
-    else
-       AC_MSG_WARN([cannot enable $3])
+    m4_ifblank([$5], [else
+       AC_MSG_WARN([cannot enable $3])])
     fi
 ])
 
-# PLUMED_CHECK_CXX_PACKAGE(name,program,define[,library,multiple_libraries])
+# PLUMED_CHECK_CXX_PACKAGE(name,program,define[,library,multiple_libraries,quiet])
 # Similar to PLUMED_CHECK_PACKAGE but suitable for checking C++ libraries.
 # Name is just a string used in the configure log
 # program is a string containing a short C++ program that should compiled.
 # If present and necessary, library is also linked.
 # If multiple_libraries is true check the program using all the libraries specified in `library` rather than as alternatives one at a time.
+# If quiet is set, report failure through the probe result without an additional warning.
 AC_DEFUN([PLUMED_CHECK_CXX_PACKAGE], [
     found=ko
     $3=no
@@ -208,7 +236,7 @@ AC_DEFUN([PLUMED_CHECK_CXX_PACKAGE], [
       AC_DEFINE([$3])
       $3=yes
     else
-      AC_MSG_WARN([cannot enable $3])
+      m4_ifblank([$6], [AC_MSG_WARN([cannot enable $3])])
       LIBS="$save_LIBS"
     fi
 ])
@@ -459,13 +487,15 @@ fi
 }
 # Autoconf has already parsed enable_kenref; include this alternate module
 # entry point before compiler/library probes, too.
-if test "$enable_kenref" = yes; then
-  case "$modules_excluded" in
-    (*" kenref "*) AC_MSG_ERROR([kenref is explicitly disabled but --enable-kenref was given]) ;;
-  esac
-  modules_requested="${modules_requested}kenref "
-  plumed_module_enable kenref
-fi
+case "$enable_kenref" in
+  (yes)
+    case "$modules_excluded" in
+      (*" kenref "*) AC_MSG_ERROR([kenref is explicitly disabled but --enable-kenref was given]) ;;
+    esac
+    modules_requested="${modules_requested}kenref "
+    plumed_module_enable kenref ;;
+  (no) modules_excluded="${modules_excluded}kenref " ;;
+esac
 plumed_skip_unavailable_modules() {
   modules_skipped=$(src/maketools/resolve-modules src "$PLUMED_MODULE_ENABLED" "$PLUMED_MODULE_DISABLED" "$modules_requested" filter "$modules_unavailable") ||
     AC_MSG_ERROR([cannot satisfy module requirements])
@@ -549,26 +579,32 @@ AC_ARG_ENABLE([thread-mpi],
      (*) AC_MSG_ERROR([wrong argument to --enable-thread-mpi]) ;;
    esac],
   [])
-PLUMED_CONFIG_ENABLE([external-lapack],[search for external lapack],[yes])
-PLUMED_CONFIG_ENABLE([external-blas],[search for external blas],[yes])
-PLUMED_CONFIG_ENABLE([zlib],[search for zlib],[yes])
+PLUMED_CONFIG_LIBRARY([external-lapack],[external LAPACK],[fall back to the bundled copy])
+PLUMED_CONFIG_LIBRARY([external-blas],[external BLAS],[fall back to the bundled copy])
+PLUMED_CONFIG_LIBRARY([zlib],[zlib],[always probe])
 PLUMED_CONFIG_ENABLE([dlopen],[search for dlopen],[yes])
 PLUMED_CONFIG_ENABLE([dladdr],[search for dladdr],[yes])
 PLUMED_CONFIG_ENABLE([rtld_default],[search for RTLD_DEFAULT macro],[yes])
 PLUMED_CONFIG_ENABLE([subprocess],[search for functions needed to manage a subprocess],[yes])
 PLUMED_CONFIG_ENABLE([execinfo],[search for execinfo],[yes])
-PLUMED_CONFIG_ENABLE([boost_serialization],[search for boost serialization],[no])
-PLUMED_CONFIG_ENABLE([fftw],[search for fftw],[no])
+PLUMED_CONFIG_LIBRARY([boost_serialization],[Boost Serialization])
+PLUMED_CONFIG_LIBRARY([fftw],[FFTW])
 PLUMED_CONFIG_ENABLE([python],[search for python],[yes])
 PLUMED_CONFIG_ENABLE([python-wrapper],[build the Python interface when Python support is enabled],[yes])
-PLUMED_CONFIG_ENABLE([libtorch],[search for libtorch],[no]) #added by luigibonati
-PLUMED_CONFIG_ENABLE([libmetatomic],[search for libmetatomic (metatomic-core)],[no])
-PLUMED_CONFIG_ENABLE([libitensor],[search for libitensor],[no])
-PLUMED_CONFIG_ENABLE([libhdf5],[search for libhdf5 (needed for the HDF5 tables, files with extension .h5)],[yes])
-PLUMED_CONFIG_ENABLE([system-gemmi],[the gemmi CIF parser installed in the system instead of the copy in src/gemmi],[no])
-PLUMED_CONFIG_ENABLE([libchemfiles],[search for chemfiles, to read more trajectory formats in driver and benchmark],[no])
+PLUMED_CONFIG_LIBRARY([libtorch],[LibTorch])
+PLUMED_CONFIG_LIBRARY([libmetatomic],[libmetatomic (metatomic-core)])
+PLUMED_CONFIG_LIBRARY([libitensor],[ITensor])
+PLUMED_CONFIG_LIBRARY([libhdf5],[HDF5 for HDF5 tables and TT-Sketch],[always probe])
+AC_ARG_ENABLE([system-gemmi],
+  AS_HELP_STRING([--enable-system-gemmi], [alias for --enable-external-gemmi]),
+  [if test "${enable_external_gemmi+set}" = set && test "$enable_external_gemmi" != "$enableval"; then
+    AC_MSG_ERROR([conflicting values for --enable-external-gemmi and --enable-system-gemmi])
+  fi
+  enable_external_gemmi=$enableval])
+PLUMED_CONFIG_LIBRARY([external-gemmi],[external Gemmi headers],[fall back to the bundled copy])
+PLUMED_CONFIG_LIBRARY([libchemfiles],[Chemfiles for additional trajectory formats],[always probe])
 PLUMED_CONFIG_ENABLE([linuxperf],[activate the compile options for a more accurate report with perf on linux],[no])
-PLUMED_CONFIG_ENABLE([kenref],[build kenref and allow fetching libkenref_core if it is missing],[no]) # Added by Amr Alhossary
+PLUMED_CONFIG_LIBRARY([kenref],[an installed KEnRef library],[when the module is selected],[yes requires KEnRef and permits fetching])
 # KEnRef find-or-fetch controls: with --enable-kenref, if kenref_core is not already installed, configure
 # clones the KEnRef repo and delegates the build to its own CMake. Override the source / coordinates here.
 AC_ARG_WITH([kenref-src],
@@ -800,16 +836,8 @@ fi
 blas_found=
 lapack_found=
 
-# external lapack can only work with external blas
-# thus, if external blas are disabled also external lapack should be disabled
-if test "$external_blas" = false && test "$external_lapack" = true ; then
-  AC_MSG_NOTICE([Internal blas can only be used with internal lapack])
-  AC_MSG_NOTICE([Will not search for external lapack])
-  external_lapack=false
-fi
-
 # first look for blas
-if test "$external_blas" = true ; then
+if test "$enable_external_blas" != no ; then
   AC_MSG_CHECKING([whether dgemv_ can be linked with no library])
   AC_LINK_IFELSE([AC_LANG_CALL([], [dgemv_])],[
     AC_MSG_RESULT([yes])
@@ -831,7 +859,13 @@ fi
 
 # if not found, then use internal lapack and blas
 if test -z "$blas_found" ; then
-AC_MSG_WARN([using internal lapack and blas; an optimized external library (e.g. OpenBLAS or MKL) is only faster with large matrices])
+  if test "$enable_external_blas" = yes ; then
+    AC_MSG_ERROR([--enable-external-blas=yes requires a usable external BLAS library. See config.log for probe details.])
+  fi
+  if test "$enable_external_lapack" = yes ; then
+    AC_MSG_ERROR([--enable-external-lapack=yes requires a usable external BLAS library as well as external LAPACK.])
+  fi
+  AC_MSG_NOTICE([Using bundled BLAS and LAPACK])
 fi
 
 # if found, also look for external lapack
@@ -839,7 +873,7 @@ if test -n "$blas_found" ; then
 
 AC_DEFINE([__PLUMED_HAS_EXTERNAL_BLAS])
 
-if test "$external_lapack" = true ; then
+if test "$enable_external_lapack" != no ; then
 # Then we look for lapack using same underscoring
 case "$blas_found" in
 (underscore) search_for=dsyevr_ ;;
@@ -850,7 +884,10 @@ fi
 
 # if not found, then use internal lapack with external blas
 if test -z "$lapack_found" ; then
-AC_MSG_WARN([using internal lapack; an optimized external library (e.g. OpenBLAS or MKL) is only faster with large matrices])
+  if test "$enable_external_lapack" = yes ; then
+    AC_MSG_ERROR([--enable-external-lapack=yes requires a usable external LAPACK library. See config.log for probe details.])
+  fi
+  AC_MSG_NOTICE([Using bundled LAPACK])
 else
 AC_DEFINE([__PLUMED_HAS_EXTERNAL_LAPACK])
 fi
@@ -1025,9 +1062,9 @@ if test $asmjit = true ; then
   fi
 fi
 
-# the gemmi CIF parser (header only) is in src/gemmi; with --enable-system-gemmi
-# the one installed in the system is used instead (put its include directory in CPPFLAGS)
-if test $system_gemmi = true ; then
+# Prefer compatible system headers when available (see CPPFLAGS).
+# The header-only fallback lives in src/gemmi.
+if test "$enable_external_gemmi" != no ; then
   AC_MSG_CHECKING([whether the gemmi CIF parser installed in the system can be used])
   AC_COMPILE_IFELSE([AC_LANG_PROGRAM([
 #include <gemmi/cif.hpp>
@@ -1039,7 +1076,9 @@ template<typename Rule> struct plumed_test_action : tao::pegtl::nothing<Rule> {}
   [AC_MSG_RESULT([yes]);
   AC_DEFINE([__PLUMED_HAS_SYSTEM_GEMMI])],
   [AC_MSG_RESULT([no]);
-  AC_MSG_WARN([cannot use the gemmi CIF parser installed in the system, the copy in src/gemmi will be used])])
+  if test "$enable_external_gemmi" = yes; then
+    AC_MSG_ERROR([--enable-external-gemmi=yes requires compatible external Gemmi headers. See config.log for probe details.])
+  fi])
 fi
 
 if test $dlopen = true ; then
@@ -1107,9 +1146,10 @@ fi
 if test $execinfo = true ; then
   PLUMED_CHECK_PACKAGE([execinfo.h],[backtrace],[__PLUMED_HAS_EXECINFO])
 fi
-if test $zlib = true ; then
-  PLUMED_CHECK_PACKAGE([zlib.h],[gzopen],[__PLUMED_HAS_ZLIB],[z])
+if test "$enable_zlib" != no ; then
+  PLUMED_CHECK_PACKAGE([zlib.h],[gzopen],[__PLUMED_HAS_ZLIB],[z],[quiet])
 fi
+PLUMED_REQUIRE_LIBRARY([zlib],[ZLIB],[zlib])
 
 # Ask for library probes only when selected modules need them. Explicit feature
 # switches take precedence over the automatic probe request.
@@ -1120,21 +1160,11 @@ module_needs_feature() {
     { for (i=2; i<=NF; i++) if ($[]i == capability) found=1 }
     END { exit !found }'
 }
-if test "${enable_fftw+set}" != set && module_needs_feature FFTW; then
-  fftw=true
-fi
-if test "${enable_boost_serialization+set}" != set && module_needs_feature BOOST_SERIALIZATION; then
-  boost_serialization=true
-fi
-if test "${enable_libtorch+set}" != set && module_needs_feature LIBTORCH; then
-  libtorch=true
-fi
-if test "${enable_libmetatomic+set}" != set && module_needs_feature LIBMETATOMIC; then
-  libmetatomic=true
-fi
-if test "${enable_libitensor+set}" != set && module_needs_feature LIBITENSOR; then
-  libitensor=true
-fi
+PLUMED_SELECT_LIBRARY_PROBE([fftw],[FFTW])
+PLUMED_SELECT_LIBRARY_PROBE([boost_serialization],[BOOST_SERIALIZATION])
+PLUMED_SELECT_LIBRARY_PROBE([libtorch],[LIBTORCH])
+PLUMED_SELECT_LIBRARY_PROBE([libmetatomic],[LIBMETATOMIC])
+PLUMED_SELECT_LIBRARY_PROBE([libitensor],[LIBITENSOR])
 
 feature_saved_LIBS="$LIBS"
 if test $boost_serialization = true ; then
@@ -1146,7 +1176,7 @@ int main() {
     boost::archive::text_oarchive oa(ofs);
     return 0;
 }
-  ], [__PLUMED_HAS_BOOST_SERIALIZATION],[boost_serialization boost_serialization-mt])
+  ], [__PLUMED_HAS_BOOST_SERIALIZATION],[boost_serialization boost_serialization-mt], [], [quiet])
 # notice: macports install libraries with -mt suffix
 fi
 
@@ -1157,7 +1187,7 @@ fi
 
 feature_saved_LIBS="$LIBS"
 if test $fftw = true ; then
-  PLUMED_CHECK_PACKAGE([fftw3.h],[fftw_execute],[__PLUMED_HAS_FFTW],[fftw3])
+  PLUMED_CHECK_PACKAGE([fftw3.h],[fftw_execute],[__PLUMED_HAS_FFTW],[fftw3],[quiet])
 fi
 
 fftw_added_LIBS=
@@ -1304,16 +1334,10 @@ esac
 
 # Only this option permits fetching. Broad selection skips unavailable KEnRef.
 kenref_required=no
-test "$kenref" = true && kenref_required=yes
+test "$enable_kenref" = yes && kenref_required=yes
 
-# "KEnRef wanted" iff EITHER switch is set (the library flag OR the module flag).
-if test "$kenref" = true || test "$kenref_module_on" = yes ; then
-  # (a) make sure the module gets compiled — covers `--enable-kenref` given without +kenref (idempotent).
-  if test "$kenref_module_on" = no ; then
-    AC_MSG_NOTICE([KEnRef: --enable-kenref implies the 'kenref' module -> enabling it])
-    plumed_module_enable kenref
-  fi
-  # (b) FIND OR FETCH+BUILD the core library, so `--enable-kenref` ALONE is self-sufficient (no build.sh
+if test "$kenref_module_on" = yes ; then
+  # FIND OR FETCH+BUILD the core library, so `--enable-kenref` ALONE is self-sufficient (no build.sh
   #     needed). A plain pkg-config pre-check (NOT PKG_CHECK_MODULES, to dodge autoconf's result caching):
   #     if kenref_core is not already installed, clone the KEnRef repo and DELEGATE the build to its OWN
   #     build manager (CMake — core lib + the exported plumedinterface source the module compiles in-tree)
@@ -1377,7 +1401,7 @@ fi
 
 # Everything below wires the library in. It is skipped when the module was switched off just above
 # because it was only implied by --enable-modules and no library is present.
-if test "$kenref_skipped" != yes && ( test "$kenref" = true || test "$kenref_module_on" = yes ) ; then
+if test "$kenref_skipped" != yes && test "$kenref_module_on" = yes ; then
 
   # Broad selection also needs the exported interface before adding link flags.
   if test "$kenref_required" = no && ! pkg-config --exists kenref_plumed 2>/dev/null &&
@@ -1391,7 +1415,7 @@ if test "$kenref_skipped" != yes && ( test "$kenref" = true || test "$kenref_mod
   fi
 fi
 
-if test "$kenref_skipped" != yes && ( test "$kenref" = true || test "$kenref_module_on" = yes ) ; then
+if test "$kenref_skipped" != yes && test "$kenref_module_on" = yes ; then
   # The same link probe handles installed and explicitly fetched libraries.
   KENREF_CHECK_LIBS
   if test "$HAVE_KENREF" != yes ; then
@@ -1444,7 +1468,7 @@ if test $libtorch = true ; then
       tensor.to(device);
       return 0;
     }
-  ], [__PLUMED_HAS_LIBTORCH], [ torch_cpu c10 c10_cuda torch_cuda ], [true])
+  ], [__PLUMED_HAS_LIBTORCH], [ torch_cpu c10 c10_cuda torch_cuda ], [true], [quiet])
 
   # if not found test CPU version
   if test "$__PLUMED_HAS_LIBTORCH" = no; then
@@ -1457,7 +1481,7 @@ if test $libtorch = true ; then
 
       return 0;
     }
-  ], [__PLUMED_HAS_LIBTORCH], [ torch_cpu c10 ], [true])
+  ], [__PLUMED_HAS_LIBTORCH], [ torch_cpu c10 ], [true], [quiet])
   fi
 fi
 
@@ -1478,7 +1502,7 @@ if test $libmetatomic = true ; then
       mts_version();
       return static_cast<int>(outputs.size());
     }
-  ], [__PLUMED_HAS_LIBMETATOMIC], [metatomic metatensor], [true])
+  ], [__PLUMED_HAS_LIBMETATOMIC], [metatomic metatensor], [true], [quiet])
 fi
 
 metatomic_added_LIBS=
@@ -1486,13 +1510,8 @@ if test "$LIBS" != "$feature_saved_LIBS"; then
   metatomic_added_LIBS=${LIBS%" $feature_saved_LIBS"}
 fi
 
-# libitensor requires libhdf5
-if test $libitensor = true && test "$enable_libhdf5" != no ; then
-  libhdf5=true;
-fi
-
 feature_saved_LIBS="$LIBS"
-if test $libhdf5 = true ; then
+if test "$enable_libhdf5" != no ; then
   # distributions may install hdf5.h in a subdirectory (e.g. Debian/Ubuntu: /usr/include/hdf5/serial):
   # if it is not found as it is, the flags given by pkg-config are used
   AC_MSG_CHECKING([whether hdf5.h needs the flags of pkg-config])
@@ -1516,15 +1535,16 @@ int main() { return 0; }
       H5get_libversion(&majnum, &minnum, &relnum);
       return 0;
     }
-  ], [__PLUMED_HAS_LIBHDF5], [ hdf5_hl hdf5 ], [true])
+  ], [__PLUMED_HAS_LIBHDF5], [ hdf5_hl hdf5 ], [true], [quiet])
 fi
+PLUMED_REQUIRE_LIBRARY([libhdf5],[LIBHDF5],[HDF5])
 HDF5_LIBS=
 if test "$LIBS" != "$feature_saved_LIBS"; then
   HDF5_LIBS=${LIBS%" $feature_saved_LIBS"}
 fi
 AC_SUBST([HDF5_LIBS])
 
-if test $libchemfiles = true ; then
+if test "$enable_libchemfiles" != no ; then
   PLUMED_CHECK_CXX_PACKAGE([libchemfiles],[
     #include <chemfiles.hpp>
     #if CHEMFILES_VERSION_MAJOR == 0 && CHEMFILES_VERSION_MINOR < 10
@@ -1534,8 +1554,9 @@ if test $libchemfiles = true ; then
       chemfiles::Frame frame;
       return static_cast<int>(frame.size());
     }
-  ], [__PLUMED_HAS_LIBCHEMFILES], [chemfiles])
+  ], [__PLUMED_HAS_LIBCHEMFILES], [chemfiles], [], [quiet])
 fi
+PLUMED_REQUIRE_LIBRARY([libchemfiles],[LIBCHEMFILES],[Chemfiles 0.10 or later])
 
 feature_saved_LIBS="$LIBS"
 if test $libitensor = true && test "$__PLUMED_HAS_LIBHDF5" = yes ; then
@@ -1554,7 +1575,7 @@ if test $libitensor = true && test "$__PLUMED_HAS_LIBHDF5" = yes ; then
       auto T = itensor::ITensor(i,j);
       return 0;
     }
-  ], [__PLUMED_HAS_LIBITENSOR], [ itensor openblas ], [true])
+  ], [__PLUMED_HAS_LIBITENSOR], [ itensor openblas ], [true], [quiet])
   CXXFLAGS="$save_CXXFLAGS"
 fi
 
@@ -1563,6 +1584,12 @@ if test "$LIBS" != "$feature_saved_LIBS"; then
   ITENSOR_LIBS=${LIBS%" $feature_saved_LIBS"}
 fi
 AC_SUBST([ITENSOR_LIBS])
+
+PLUMED_REQUIRE_LIBRARY([boost_serialization],[BOOST_SERIALIZATION],[Boost Serialization])
+PLUMED_REQUIRE_LIBRARY([fftw],[FFTW],[FFTW])
+PLUMED_REQUIRE_LIBRARY([libtorch],[LIBTORCH],[LibTorch])
+PLUMED_REQUIRE_LIBRARY([libmetatomic],[LIBMETATOMIC],[libmetatomic (metatomic-core)])
+PLUMED_REQUIRE_LIBRARY([libitensor],[LIBITENSOR],[ITensor and HDF5])
 
 # in non-debug mode, add -DNDEBUG
 if test "$debug" = false ; then

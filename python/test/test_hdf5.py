@@ -138,6 +138,7 @@ class HDF5IO(unittest.TestCase):
                 try:
                     result[0] = np.pi if expression == "pi" else float(expression)
                 except ValueError:
+                    # keep the NaN: read_as_pandas then leaves the string unconverted
                     pass
 
         with patch("plumed._io.Plumed", Kernel):

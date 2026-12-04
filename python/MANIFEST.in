@@ -6,6 +6,7 @@ include cplumed.pxd
 include LICENSE
 include build_backend.py
 include build_dependencies.py
+include private-io-notices.txt
 #this should be refined
 include test/*
 recursive-include plumed *

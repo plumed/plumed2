@@ -2,6 +2,7 @@
 
 import array
 import ctypes
+import gzip
 import importlib.util
 import json
 import os
@@ -296,17 +297,65 @@ p.finalize()
         assert [float(row[1]) for row in rows] == [1.0, 2.0], rows
 
 
+def check_gzip(executable):
+    """Read and write compressed COLVAR files with Unicode filenames."""
+    with temporary_directory() as directory:
+        work = Path(directory)
+        input_file = work / "入力.gz"
+        output_file = work / "出力.gz"
+        (work / "traj.xyz").write_text("2\nprobe\nAr 0 0 0\nAr 0 0 10\n")
+        with gzip.open(input_file, "wt", encoding="utf-8") as stream:
+            stream.write("#! FIELDS time q\n0.0 2.5\n")
+        (work / "plumed.dat").write_text(
+            "d: DISTANCE ATOMS=1,2 NOPBC\n"
+            f"q: READ FILE={input_file.name} VALUES=q IGNORE_TIME\n"
+            f"PRINT ARG=d,q FILE={output_file.name}\n",
+            encoding="utf-8",
+        )
+        subprocess.run(
+            [str(executable), "driver", "--itraj", "traj.xyz"], cwd=work, check=True
+        )
+        with gzip.open(output_file, "rt", encoding="utf-8") as stream:
+            rows = [line.split()[1:] for line in stream if not line.startswith("#")]
+        assert [tuple(map(float, row)) for row in rows] == [(1.0, 2.5)], rows
+
+
 def check_optional_libraries(bundled, executable):
-    """HDF5 and chemfiles, linked statically in the kernel, and the opes module."""
+    """Check private I/O symbols, notices and OPES in the bundled kernel."""
+    licenses = package_root() / "licenses"
+    assert (licenses / "hdf5" / "COPYING_LBNL_HDF5").is_file()
+    assert (licenses / "private-io-notices.txt").is_file()
     config = (resource_root() / "src" / "config" / "config.txt").read_text()
-    for entry in ("has libhdf5 on", "has libchemfiles on", "module opes on"):
-        assert re.search(rf"^{entry}\b", config, re.M), entry
+    for entry in (
+        "has libhdf5 on",
+        "has libchemfiles on",
+        "has zlib on",
+        "module opes on",
+    ):
+        assert re.search(rf"^{entry}\b", config, re.MULTILINE), entry
     # their symbols are not exported (Linux: --exclude-libs, macOS: -load_hidden,
     # Windows: only the C entry points of the kernel are exported), so that
     # they cannot clash with other copies in the same process
     kernel = ctypes.WinDLL(str(bundled)) if WINDOWS else ctypes.CDLL(str(bundled))
-    for symbol in ("H5Fopen", "chfl_version", "deflate", "lzma_code"):
+    for symbol in (
+        "H5Fopen",
+        "chfl_version",
+        "deflate",
+        "gzopen",
+        "gzread",
+        "gzwrite",
+        "lzma_code",
+    ):
         assert not hasattr(kernel, symbol), symbol
+    if not WINDOWS:
+        command = (
+            ["dyld_info", "-exports", str(bundled)]
+            if sys.platform == "darwin"
+            else ["nm", "-D", "--defined-only", str(bundled)]
+        )
+        exports = subprocess.check_output(command, text=True)
+        leaked = re.findall(r"\b_+Z\S*9chemfiles\S*", exports)
+        assert not leaked, f"Exported Chemfiles C++ symbols: {leaked}"
     check_other_hdf5(executable)
     try:
         # the HDF5 library of h5py, loaded in the same process
@@ -986,6 +1035,7 @@ def main():
     check_load()
     check_dynamic_cltool_module(EXECUTABLE)
     check_optional_libraries(bundled, EXECUTABLE)
+    check_gzip(EXECUTABLE)
 
     source_tree = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else None
     hidden_source = (

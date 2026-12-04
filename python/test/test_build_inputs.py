@@ -6,8 +6,8 @@ import sys
 import tempfile
 import types
 import unittest
+import unittest.mock
 from pathlib import Path
-from unittest import mock
 
 PYTHON_ROOT = Path(__file__).resolve().parents[1]
 SOURCE_ROOT = (
@@ -20,7 +20,7 @@ SOURCE_ROOT = (
 setuptools_stub = types.ModuleType("setuptools")
 build_meta_stub = types.ModuleType("setuptools.build_meta")
 setuptools_stub.build_meta = build_meta_stub
-with mock.patch.dict(
+with unittest.mock.patch.dict(
     "sys.modules",
     {"setuptools": setuptools_stub, "setuptools.build_meta": build_meta_stub},
 ):
@@ -72,7 +72,7 @@ class TestBuildInputs(unittest.TestCase):
             python_root = root / "python"
             python_root.mkdir()
             staged = Path(temporary) / "sdist-source"
-            with mock.patch.object(backend, "PYTHON_ROOT", python_root):
+            with unittest.mock.patch.object(backend, "PYTHON_ROOT", python_root):
                 backend._copy_sdist_source(staged)
             self.assert_portable_sources(staged)
             self.assertFalse((staged / "src" / "include" / "plumed").exists())
@@ -80,7 +80,7 @@ class TestBuildInputs(unittest.TestCase):
     def test_cache_ignores_module_outputs_but_tracks_sources(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = self.make_source_tree(Path(temporary) / "source")
-            with mock.patch.dict(os.environ, {"PLUMED_DEPENDENCIES": ""}):
+            with unittest.mock.patch.dict(os.environ, {"PLUMED_DEPENDENCIES": ""}):
                 original = backend._runtime_cache_key(root, ["core"])
                 for path in (root / "fortran" / "modules").iterdir():
                     path.write_bytes(b"different compiler output")
