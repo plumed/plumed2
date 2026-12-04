@@ -21,7 +21,13 @@
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "CoordinationBase.h"
 #include "core/ActionRegister.h"
+#include "core/ActionSet.h"
+#include "core/GenericMolInfo.h"
+#include "core/PlumedMain.h"
+#include "tools/GromacsTopology.h"
+#include "tools/Units.h"
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 
@@ -47,8 +53,12 @@ With MODIFIER=NONE the potential is not shifted.
 
 The parameters are given either as SIGMA and EPSILON, or as C6 and C12 ($C_6=4\epsilon\sigma^6$ and $C_{12}=4\epsilon\sigma^{12}$),
 in PLUMED units (see [UNITS](UNITS.md)): SIGMA and CUTOFF are lengths, EPSILON is an energy, C6 is an energy times a length to the sixth power
-and C12 an energy times a length to the twelfth power.
-All the atoms have the same parameters.
+and C12 an energy times a length to the twelfth power. All the atoms then have the same parameters.
+
+If none of these parameters is given, each pair of atoms has the parameters of its atom types in the GROMACS topology given to [MOLINFO](MOLINFO.md) with TOPOLOGY:
+the topology written by `gmx grompp -pp processed.top`, where the `#include` files are expanded. The parameters are those of `[ nonbond_params ]`
+when the pair of types is there (e.g. the NBFIX corrections of CHARMM, or Martini 3), otherwise they are obtained from those of the two types in `[ atomtypes ]`
+with the combination rule of `[ defaults ]`, as GROMACS does.
 
 The value is an energy, with its derivatives with respect to the positions and to the box: it can be used as a bias with [BIASVALUE](BIASVALUE.md),
 so that the atoms feel the Lennard-Jones forces.
@@ -81,15 +91,29 @@ lj: LENNARD_JONES GROUPA=1-30 GROUPB=31-2000 C6=0.0026 C12=2.6e-6 CUTOFF=1.0 MOD
 BIASVALUE ARG=lj
 ```
 
+The following input calculates the Lennard-Jones energy between a ligand and the rest of the system with the parameters of the force field,
+read from the processed GROMACS topology, with the cutoff of the simulation and a neighbor list updated when an atom moves by more than half the skin
+
+```plumed
+#SETTINGS MOLFILE=regtest/basic/rt-lennard-jones-topology/conf.pdb
+MOLINFO STRUCTURE=regtest/basic/rt-lennard-jones-topology/conf.pdb TOPOLOGY=regtest/basic/rt-lennard-jones-topology/processed.top
+lj: LENNARD_JONES GROUPA=1-10 GROUPB=11-108 CUTOFF=2.5 NLISTCELLS NL_CUTOFF=3.0
+PRINT ARG=lj FILE=COLVAR
+```
+
 */
 //+ENDPLUMEDOC
 
 class LennardJones : public CoordinationBase {
-  double c6=0.0;
-  double c12=0.0;
   double cutoff2=0.0;
-/// V(cutoff), subtracted from each pair (zero with MODIFIER=NONE)
-  double shift=0.0;
+/// The number of atom types: 1 with the parameters given in the input
+  unsigned ntypes=1;
+/// The type of each atom, by its index in the system (only with more than one type)
+  std::vector<unsigned> typeOf;
+/// C6, C12 and V(cutoff) (subtracted from each pair, zero with MODIFIER=NONE) for each pair of types (ntypes*ntypes)
+  std::vector<double> c6;
+  std::vector<double> c12;
+  std::vector<double> shift;
 public:
   explicit LennardJones(const ActionOptions&);
   static void registerKeywords( Keywords& keys );
@@ -117,14 +141,14 @@ LennardJones::LennardJones(const ActionOptions&ao):
   const double unset=std::numeric_limits<double>::quiet_NaN();
   double sigma=unset;
   double epsilon=unset;
-  c6=unset;
-  c12=unset;
+  double c6Input=unset;
+  double c12Input=unset;
   parse("SIGMA",sigma);
   parse("EPSILON",epsilon);
-  parse("C6",c6);
-  parse("C12",c12);
+  parse("C6",c6Input);
+  parse("C12",c12Input);
   const bool sigmaEpsilon=!std::isnan(sigma) || !std::isnan(epsilon);
-  const bool cCoefficients=!std::isnan(c6) || !std::isnan(c12);
+  const bool cCoefficients=!std::isnan(c6Input) || !std::isnan(c12Input);
   if(sigmaEpsilon && cCoefficients) {
     error("give either SIGMA and EPSILON or C6 and C12, not both");
   }
@@ -139,17 +163,70 @@ LennardJones::LennardJones(const ActionOptions&ao):
       error("EPSILON should not be negative");
     }
     const double s6=sigma*sigma*sigma*sigma*sigma*sigma;
-    c6=4.0*epsilon*s6;
-    c12=4.0*epsilon*s6*s6;
+    c6.push_back(4.0*epsilon*s6);
+    c12.push_back(4.0*epsilon*s6*s6);
   } else if(cCoefficients) {
-    if(std::isnan(c6) || std::isnan(c12)) {
+    if(std::isnan(c6Input) || std::isnan(c12Input)) {
       error("C6 and C12 should be given together");
     }
+    if(c12Input<0.0) {
+      error("C12 should not be negative");
+    }
+    c6.push_back(c6Input);
+    c12.push_back(c12Input);
   } else {
-    error("give the parameters, either SIGMA and EPSILON or C6 and C12");
+    // the parameters of each pair of atom types, from the topology of the MOLINFO
+    auto* moldat=plumed.getActionSet().selectLatest<GenericMolInfo*>(this);
+    if(!moldat || !moldat->getTopology()) {
+      error("give the parameters, either SIGMA and EPSILON or C6 and C12, or a MOLINFO with a TOPOLOGY before this action");
+    }
+    if(usingNaturalUnits()) {
+      error("the parameters of the TOPOLOGY are in nm and kJ/mol: they cannot be used with natural units");
+    }
+    const auto & atoms=moldat->getTopology()->getAtoms();
+    // the types of the atoms of this action, numbered in the order in which they appear
+    std::vector<std::string> types;
+    unsigned maxIndex=0;
+    for(const auto & a : getAbsoluteIndexes()) {
+      maxIndex=std::max(maxIndex,a.index());
+    }
+    if(maxIndex>=atoms.size()) {
+      error("atom "+std::to_string(maxIndex+1)+" is not in the topology "+moldat->getTopology()->getFileName()+", which has "+std::to_string(atoms.size())+" atoms");
+    }
+    typeOf.assign(maxIndex+1,0);
+    for(const auto & a : getAbsoluteIndexes()) {
+      const auto & type=atoms[a.index()].type;
+      auto t=std::find(types.begin(),types.end(),type);
+      typeOf[a.index()]=t-types.begin();
+      if(t==types.end()) {
+        types.push_back(type);
+      }
+    }
+    ntypes=types.size();
+    // GROMACS units (nm and kJ/mol) to PLUMED units
+    const double length6=std::pow(getUnits().getLength(),6);
+    const double c6Unit=1.0/(getUnits().getEnergy()*length6);
+    const double c12Unit=c6Unit/length6;
+    c6.resize(ntypes*ntypes);
+    c12.resize(ntypes*ntypes);
+    for(unsigned t1=0; t1<ntypes; t1++) {
+      for(unsigned t2=0; t2<ntypes; t2++) {
+        double pc6,pc12;
+        moldat->getTopology()->getLennardJones(types[t1],types[t2],pc6,pc12);
+        c6[t1*ntypes+t2]=pc6*c6Unit;
+        c12[t1*ntypes+t2]=pc12*c12Unit;
+      }
+    }
+    log<<"  with the parameters of the topology "<<moldat->getTopology()->getFileName()<<" of MOLINFO "<<moldat->getLabel()
+       <<": "<<ntypes<<" atom types\n";
+    for(unsigned t1=0; t1<ntypes; t1++) {
+      for(unsigned t2=t1; t2<ntypes; t2++) {
+        log<<"    "<<types[t1]<<" "<<types[t2]<<": C6 "<<c6[t1*ntypes+t2]<<" C12 "<<c12[t1*ntypes+t2]<<"\n";
+      }
+    }
   }
-  if(c12<0.0) {
-    error("C12 should not be negative");
+  if(ntypes==1) {
+    log<<"  with C6 "<<c6[0]<<" and C12 "<<c12[0]<<"\n";
   }
 
   double cutoff=0.0;
@@ -161,36 +238,37 @@ LennardJones::LennardJones(const ActionOptions&ao):
 
   std::string modifier;
   parse("MODIFIER",modifier);
+  shift.assign(c6.size(),0.0);
   if(modifier=="SHIFT") {
     const double inv6=1.0/(cutoff2*cutoff2*cutoff2);
-    shift=inv6*(c12*inv6-c6);
+    for(unsigned k=0; k<c6.size(); k++) {
+      shift[k]=inv6*(c12[k]*inv6-c6[k]);
+    }
   } else if(modifier!="NONE") {
     error("MODIFIER should be SHIFT or NONE");
   }
   checkRead();
 
-  if(sigmaEpsilon) {
-    log<<"  with SIGMA "<<sigma<<" and EPSILON "<<epsilon<<"\n";
-  }
-  log<<"  with C6 "<<c6<<" and C12 "<<c12<<"\n";
   log<<"  with cutoff "<<cutoff<<", ";
   if(modifier=="SHIFT") {
-    log<<"the potential is shifted by "<<-shift<<" so that it is zero at the cutoff\n";
+    log<<"the potential is shifted so that it is zero at the cutoff\n";
   } else {
     log<<"the potential is not shifted\n";
   }
 }
 
 double LennardJones::pairing(double distance2,double&dfunc,unsigned i,unsigned j)const {
-  (void) i; // all the atoms have the same parameters
-  (void) j;
+  unsigned k=0;
+  if(ntypes>1) {
+    k=typeOf[getAbsoluteIndex(i).index()]*ntypes+typeOf[getAbsoluteIndex(j).index()];
+  }
   const double inv2=1.0/distance2;
   const double inv6=inv2*inv2*inv2;
-  const double repulsion=c12*inv6*inv6;
-  const double attraction=c6*inv6;
+  const double repulsion=c12[k]*inv6*inv6;
+  const double attraction=c6[k]*inv6;
   // dfunc is the derivative with respect to the distance, divided by the distance
   dfunc=(6.0*attraction-12.0*repulsion)*inv2;
-  return repulsion-attraction-shift;
+  return repulsion-attraction-shift[k];
 }
 
 double LennardJones::pairCutoff2() const {
