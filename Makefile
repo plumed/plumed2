@@ -52,11 +52,20 @@ lib:
 # the python interface that is installed is built (against the installed kernel)
 # during make install in src/lib, so the in-place one is not needed here
 install: lib vim json
-	sh src/maketools/remove-native-extensions "$(DESTDIR)$(libdir)" "$(DESTDIR)$(includedir)/$(program_name)" "$(program_name)"
-	$(MAKE) -C src install
-ifneq ($(strip $(PLUMED_NATIVE_EXTENSIONS)),)
-	$(EXTENSION_PYTHON) extensions/build.py install --native-kernel "src/lib/install/lib$(program_name)Kernel.$(SOEXT)" --destdir "$(DESTDIR)" --libdir "$(libdir)" --includedir "$(includedir)"
-endif
+	+@set -e; \
+	case "$(filter-out --%,$(firstword $(MAKEFLAGS)))" in \
+	  *[nqt]*) $(MAKE) -C src install; exit;; \
+	esac; \
+	if test -n "$(strip $(PLUMED_NATIVE_EXTENSIONS))" || \
+	   test -f "$(DESTDIR)$(libdir)/.$(program_name)-native-extensions"; then \
+	  stage=$$(mktemp -d) || exit 1; \
+	  trap 'rm -rf "$$stage"' EXIT; \
+	  $(MAKE) -C src install DESTDIR="$$stage"; \
+	  $(if $(strip $(PLUMED_NATIVE_EXTENSIONS)),$(EXTENSION_PYTHON) extensions/build.py install --native-kernel "src/lib/install/lib$(program_name)Kernel.$(SOEXT)" --destdir "$$stage" --libdir "$(libdir)" --includedir "$(includedir)";) \
+	  $(or $(EXTENSION_PYTHON),python3) extensions/publish.py "$$stage" "$(DESTDIR)" "$(libdir)" "$(includedir)" "$(htmldir)" "$(program_name)"; \
+	else \
+	  $(MAKE) -C src install; \
+	fi
 
 ifneq ($(strip $(PLUMED_NATIVE_EXTENSIONS)),)
 .PHONY: native-extensions

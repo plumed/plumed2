@@ -153,8 +153,11 @@ PLUMED_REGISTER_ACTION(AutoloadShortcut,"AUTOLOAD_SHORTCUT")
 
     stale = registers / "stale.plumed"
     stale.write_text("module stale\nbuild old\nlibrary ../../missing.so\n")
+    stale.with_suffix(".json").write_text("{}\n")
     (tree / "vim/.syntax.stamp").unlink()
     (tree / "json/syntax.json").unlink()
+    run(build[0], "-n", "install", cwd=tree)
+    assert not prefix.exists()
 
     compiled_objects = {
         obj: obj.stat().st_mtime_ns
@@ -171,6 +174,7 @@ PLUMED_REGISTER_ACTION(AutoloadShortcut,"AUTOLOAD_SHORTCUT")
     staged_prefix = stage / prefix.relative_to("/")
     staged_prefix.rename(prefix)
     assert not stale.exists()
+    assert not stale.with_suffix(".json").exists()
     recompiled = [
         obj.name
         for obj, modified in compiled_objects.items()
@@ -406,15 +410,39 @@ PLUMED_REGISTER_ACTION(AutoloadShortcut,"AUTOLOAD_SHORTCUT")
         )
         == own_library.resolve()
     )
+    # Force a file update to fail after earlier entries have been replaced.
+    # The previously installed files and manifest must survive that failure.
+    before_install = libdir / "plumed/fortran/plumed.f90"
+    previous_contents = before_install.read_bytes() + b"\n! previous install\n"
+    before_install.write_bytes(previous_contents)
+    blocked = libdir / "plumed/src/lib/Plumed.inc"
+    saved = blocked.with_suffix(".saved")
+    blocked.rename(saved)
+    blocked.mkdir()
+    previous_manifest = manifest.read_bytes()
+    failed = run(
+        *build, "install", cwd=tree, expected=2, stderr=subprocess.PIPE, text=True
+    )
+    assert f"cannot install a file over {blocked}" in failed.stderr, failed.stderr
+    assert before_install.read_bytes() == previous_contents
+    assert manifest.read_bytes() == previous_manifest
+    blocked.rmdir()
+    saved.rename(blocked)
+    run(program, "--load-module=refdist", "modules", "-q", "--has", "refdist")
+
+    alternate_bin = prefix / "tools-bin"
+    alternate_include = prefix / "headers"
     run(
         *configure,
         modules,
         split_dependency,
         "--program-suffix=-alternate",
+        f"--bindir={alternate_bin}",
+        f"--includedir={alternate_include}",
         cwd=tree,
     )
     run(*build, "install", cwd=tree)
-    alternate = prefix / "bin/plumed-alternate"
+    alternate = alternate_bin / "plumed-alternate"
     alternate_library = libdir / own_library.name.replace(
         "libplumed-", "libplumed-alternate-", 1
     )
@@ -427,6 +455,26 @@ PLUMED_REGISTER_ACTION(AutoloadShortcut,"AUTOLOAD_SHORTCUT")
         "--has",
         "refdist",
         env=dict(environment, PLUMED_AUTOLOAD="1", PLUMED_PROGRAM_NAME=str(alternate)),
+    )
+    run(
+        "./configure",
+        f"--with-extension-base={alternate}",
+        "--enable-extension-modules=annfunc",
+        cwd=tree,
+    )
+    extension_record = libdir / "plumed-alternate/plugins/annfunc.plumed"
+    run(*build, "install", f"DESTDIR={stage}", cwd=tree)
+    assert (stage / extension_record.relative_to("/")).is_file()
+    assert not extension_record.exists()
+    run(*build, "install", cwd=tree)
+    run(
+        alternate,
+        "--load-module=annfunc",
+        "modules",
+        "-q",
+        "--has",
+        "annfunc",
+        "function",
     )
     run(program, "--load-module=refdist", "modules", "-q", "--has", "refdist")
     independently_installed = [

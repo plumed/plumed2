@@ -37,8 +37,11 @@ A compatible kernel placement keeps the dependency in its native link.
 ## Build against an installed base
 
 Use the same source version and a compatible compiler/toolchain as the base.
-This configure mode expects a native installation with `bin/plumed`, the shared
-kernel in `lib`, and headers in `include/plumed`.
+Pass an installed prefix containing `bin/plumed`, or pass the absolute path to
+the installed executable if its name or binary directory is customized. The
+builder queries that executable for the location of the shared kernel and
+headers. The prefix form also supports a standard-layout base without the
+`info` command.
 
 ```sh
 ./configure --with-extension-base=/path/to/base \
@@ -47,6 +50,19 @@ make
 make install
 ```
 
+For example, to add an extension to a base configured with a program suffix
+and custom library directory, run:
+
+```sh
+./configure --with-extension-base=/site/plumed/bin/plumed-2.11 \
+  --enable-extension-modules=ves
+make install
+```
+
+By default, the extension installs alongside the selected kernel, using that
+installation's header and library directories. With a distinct `--prefix`, it
+installs under that prefix's `lib` and `include` directories, and uses the selected
+base's program name for libraries, headers and registration paths.
 For package staging, use `make install DESTDIR=/path/to/staging`. The stage
 contains the configured extension prefix, and the extension's links and headers
 refer to their final installation paths.
@@ -62,7 +78,11 @@ build uses Python 3.8 or later. Set `EXTENSION_PYTHON` to choose that interprete
 packaging, exclude the modules you plan to ship separately with
 `--enable-modules=-NAME`, install the base, and use the installed-base
 build above with separate prefixes. The source build keeps extension files in
-`_extensions/native` until installation. Source the generated `sourceme.sh`
+`_extensions/native` until installation. When installing native extensions or
+replacing a native installation that included them, `make install` stages the
+complete install before updating the destination. If a file update fails,
+it restores the previous files. This installation path requires Python 3.8
+or later. Source the generated `sourceme.sh`
 to expose these registrations through `PLUMED_MODULE_PATH` when running PLUMED
 from the build tree. The regression targets set the search path automatically.
 When shared libraries or dynamic loading are unavailable, modules that support
