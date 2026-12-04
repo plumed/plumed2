@@ -8,7 +8,18 @@ package:
   version: {{ version }}
 
 source:
-  path: ../..
+  - path: ../..
+  # Match python/build_dependencies.py. conda-build verifies and unpacks these
+  # before entering the build environment.
+  - url: https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.tar.gz
+    sha256: 9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23
+    folder: _private_io_sources/zlib
+  - url: https://github.com/HDFGroup/hdf5/releases/download/hdf5_1.14.6/hdf5-1.14.6.tar.gz
+    sha256: e4defbac30f50d64e1556374aa49e574417c9e72c6b1de7a4ff88c4b1bea6e9b
+    folder: _private_io_sources/hdf5
+  - url: https://github.com/chemfiles/chemfiles/releases/download/0.10.4/chemfiles-0.10.4.tar.gz
+    sha256: b8232ddaae2953538274982838aa6c2df87d300f7e2f80e92c171581e06325ba
+    folder: _private_io_sources/chemfiles
 
 build:
   number: {{ build_number }}
@@ -27,6 +38,7 @@ requirements:
     - {{ compiler('cxx') }}
     - {{ stdlib('c') }}  # [linux]
     - llvm-openmp  # [osx]
+    - cmake
     - make
     - python
     - pyyaml
@@ -37,6 +49,11 @@ requirements:
     - llvm-openmp  # [osx]
 
 test:
+  files:
+    - test_private_io.py
+  requires:
+    - python
+    - binutils  # [linux]
   commands:
     - plumed info --root
     - plumed info --long-version
@@ -50,11 +67,13 @@ test:
     - $PREFIX/lib/plumed/plumed-runtime -h
     - test -f $PREFIX/lib/libplumed$SHLIB_EXT
     - test -f $PREFIX/lib/libplumedWrapper.a
+    - test ! -f $PREFIX/lib/libplumed.a
     - test -f $PREFIX/lib/libplumedKernel$SHLIB_EXT
     - test -f "$PREFIX/share/bash-completion/completions/plumed"
     - test -f "$PREFIX/lib/plumed/vim/syntax/plumed.vim"
     - test -f "$PREFIX/lib/plumed/vim/autoload/plumed.vim"
     - test -f "$PREFIX/lib/plumed/conda-source.json"
+    - python test_private_io.py "$PREFIX"
     - conda inspect linkages -p $PREFIX $PKG_NAME
     - conda inspect objects -p $PREFIX $PKG_NAME  # [osx]
 
@@ -62,7 +81,10 @@ about:
   home: http://www.plumed.org/
   license: LGPL-3.0
   license_family: GPL
-  license_file: COPYING.LESSER
+  license_file:
+    - COPYING.LESSER
+    - _private_io_bundle/licenses/
+    - python/private-io-notices.txt
   summary: 'Free energy calculations in molecular systems'
   description: |
     PLUMED is an open source library for free energy calculations in

@@ -439,8 +439,6 @@ Set `conda: {dummy_package: true}` in a kernel-built module's `module.yml` to re
 its historical `plumed-ext-<name>` package as an empty compatibility output.
 The generated package pins the exact main kernel and installs no module library
 or registration. Its test requires the module in the static kernel config.
-OPES uses this setting so existing `plumed-ext-opes` installations can upgrade
-when OPES is supplied by the main package. No shortcut dependencies are added.
 
 ### Per-module build features and regression prerequisites
 
