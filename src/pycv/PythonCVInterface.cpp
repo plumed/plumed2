@@ -358,8 +358,10 @@ def cv(action: PLMD.PythonCVInterface):
 \par Installation
 
 Build pycv alongside the kernel or against an installed PLUMED, once for each
-Python version. Conda provides the plumed-ext-pycv package. In the default
-autoload mode, a pycv action loads its installed extension. Use
+Python version. Conda provides the plumed-ext-pycv package for the environment's
+Python. The PLUMED 2.11 MacPorts recipes provide plumed-ext-pycv built for
+MacPorts Python 3.14. In the default autoload mode, a pycv action loads its
+installed extension. Use
 `LOAD MODULE=pycv` for explicit loading. See the page of the module pycv.
 
 */
