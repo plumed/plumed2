@@ -42,10 +42,13 @@ function plumed_regtest_after(){
   while read -r name text ; do
     $plumed driver --plumed bad_$name.dat --ixyz structure.xyz --length-units A \
         > bad_$name.out 2> bad_$name.err
-    if test $? -ne 0 && grep -q -F "$text" bad_$name.out bad_$name.err ; then
+    # the message is printed before the driver exits, so a crash after it
+    # (exit code 139) must not count as a rejection: only exit code 1 does
+    code=$?
+    if test $code -eq 1 && grep -q -F "$text" bad_$name.out bad_$name.err ; then
       echo "$name: rejected" >> errors
     else
-      echo "$name: NOT REJECTED PROPERLY" >> errors
+      echo "$name: NOT REJECTED PROPERLY (exit code $code)" >> errors
     fi
   done <<'EOT'
 atom returned a positions gradient with respect to atom 2, which is outside the 2 atoms given to it
