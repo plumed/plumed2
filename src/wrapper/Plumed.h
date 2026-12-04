@@ -4828,7 +4828,8 @@ typedef struct {
    the NVIDIA HPC compilers (nvc, nvc++), which define __GNUC__, compile the __sync
    builtins on a long as calls to __sync_*_8 functions of their own runtime, so that
    the wrapper compiled with nvc cannot be linked by another compiler (e.g. PLUMED
-   configured with CC=nvc, which the NVHPC environment modules set, and CXX=g++). */
+   configured with CC=nvc, which the NVHPC environment modules set, and CXX=g++).
+   Keep __sync for GCC versions that predate __atomic. */
 #if defined(_MSC_VER)
 #include <intrin.h>
 #define __PLUMED_WRAPPER_REFCOUNT_INC(p) _InterlockedIncrement(p)
@@ -4838,6 +4839,10 @@ typedef struct {
 #define __PLUMED_WRAPPER_REFCOUNT_INC(p) __atomic_add_fetch(p,1,__ATOMIC_SEQ_CST)
 #define __PLUMED_WRAPPER_REFCOUNT_DEC(p) __atomic_sub_fetch(p,1,__ATOMIC_SEQ_CST)
 #define __PLUMED_WRAPPER_REFCOUNT_LOAD(p) __atomic_load_n(p,__ATOMIC_SEQ_CST)
+#elif defined(__GNUC__) && (__GNUC__*100+__GNUC_MINOR__>=401) && !defined(__NVCOMPILER) && !defined(__PGI)
+#define __PLUMED_WRAPPER_REFCOUNT_INC(p) __sync_add_and_fetch(p,1)
+#define __PLUMED_WRAPPER_REFCOUNT_DEC(p) __sync_sub_and_fetch(p,1)
+#define __PLUMED_WRAPPER_REFCOUNT_LOAD(p) __sync_fetch_and_add(p,0)
 #else
 #define __PLUMED_WRAPPER_REFCOUNT_INC(p) (++*(p))
 #define __PLUMED_WRAPPER_REFCOUNT_DEC(p) (--*(p))
