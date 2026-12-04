@@ -48,6 +48,12 @@ int main() {
   require(valid.useCount()==0);
   PLMD::Plumed empty=valid;
   require(!empty.valid());
+  require(valid.toVoid()==nullptr);
+  PLMD::Plumed empty_from_void(valid.toVoid());
+  require(!empty_from_void.valid());
+  require(empty_from_void.useCount()==0);
+  require(empty==empty_from_void);
+  require(moved!=empty_from_void);
   try {
     valid.checkValid();
     return 1;
