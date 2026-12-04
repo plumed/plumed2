@@ -70,7 +70,7 @@ public:
   using value_type = T;
   using pointer = value_type *;
   using iterator = pointer;
-  using const_iterator = const pointer;
+  using const_iterator = const value_type *;
   using reference = value_type &;
   using const_reference = const value_type &;
 
