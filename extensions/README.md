@@ -36,7 +36,9 @@ A compatible kernel placement keeps the dependency in its native link.
 
 ## Build against an installed base
 
-Use the same source version and a compatible compiler/toolchain as the base:
+Use the same source version and a compatible compiler/toolchain as the base.
+This configure mode expects a native installation with `bin/plumed`, the shared
+kernel in `lib`, and headers in `include/plumed`.
 
 ```sh
 ./configure --with-extension-base=/path/to/base \
@@ -44,6 +46,10 @@ Use the same source version and a compatible compiler/toolchain as the base:
 make
 make install
 ```
+
+For package staging, use `make install DESTDIR=/path/to/staging`. The stage
+contains the configured extension prefix, and the extension's links and headers
+refer to their final installation paths.
 
 This builds VES, PAMM and its hard adjmat dependency; it does not rebuild or
 install a kernel. A hard dependency already installed as an extension of the base,

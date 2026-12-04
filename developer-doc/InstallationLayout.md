@@ -86,7 +86,8 @@ will find its paths correctly.
 
 I here describe what's the content of the most important files installed by plumed.
 
-`/usr/local/bin/plumed`: this is a static executable that can be used to launch plumed.
+`/usr/local/bin/plumed`: this executable links to the shared PLUMED library when
+shared libraries are enabled.
 It is typically used to launch a command line tool (e.g. `plumed sum_hills`).
 Notice that some command line tools are actually implemented as bash scripts (e.g. `plumed patch`).
 Those scripts are located in `$PLUMED_ROOT/scripts/` with an extra `.sh`  suffix. E.g.
@@ -102,12 +103,12 @@ Notice that `/usr/local/lib/libplumed.so` described above is equal to the combin
 `/usr/local/lib/libplumedKernel.so` with a single object file compiled from `buildroot/src/wrapper/PlumedStatic.cpp`
 
 `/usr/local/lib/libplumedWrapper.a`: this is a static library containing exclusively the
-object file compiled from `buildroot/src/wrapper/Plumed.cpp`
+object file compiled from `buildroot/src/wrapper/Plumed.c`
 
 To summarize:
 - `bin/plumed` = `buildroot/src/main/main.cpp` + `lib/libplumed.so`
 - `lib/libplumed.so` = `buildroot/src/wrapper/PlumedStatic.cpp` + `lib/libplumedKernel.so`
-- `lib/libplumedWrapper.a` = `buildroot/src/wrapper/Plumed.cpp`
+- `lib/libplumedWrapper.a` = `buildroot/src/wrapper/Plumed.c`
 
 The logic of this subdivision is that it is possible to either link the MD code to `/usr/local/lib/libplumed.so`
 or to link it to a single object file (the one compiled from `buildroot/src/wrapper/Plumed.c` or the installed `libplumedWrapper.a`)
@@ -156,7 +157,15 @@ and, if necessary, recompiles them. If not, it just copies all the material in p
 files are real files (no symlinks). This is a novelty with respect to PLUMED 2.1 and allows for a proper implementation
 of the DESTDIR feature required by unix distributions.
 
-Using the standard behavior explained in the autoconf documentation, it is possible to change the paths
-for plumed install either during configure (with `--prefix`) or by setting `prefix` during `make install`.
+Choose the final paths at configure time with `--prefix` and, if needed,
+directory options such as `--libdir`. Run `make clean` and reconfigure to change
+the prefix. To stage a package, run `make install DESTDIR=/path/to/staging`.
+The installed binaries and metadata still use the configured paths.
+
+Selected modules that use extension placement are compiled separately and
+installed alongside the kernel. An installed shared kernel can also serve
+as the base for a separate extension installation. See the
+[extension build guide](https://github.com/plumed/plumed2/blob/master/extensions/README.md)
+for the build commands and runtime discovery rules.
 
 

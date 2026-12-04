@@ -56,7 +56,7 @@ Python wheels
 -------------
 
 All the wheels are built from the same sources with the same choice of modules
-and libraries (HDF5 and chemfiles are linked statically and their symbols are
+and libraries (HDF5, chemfiles and zlib are linked statically and their symbols are
 not exported, so that they do not interfere with other copies of them loaded in
 the same process, e.g. by h5py or by an MD code), so that a simulation input gives the same results on every
 platform. They are meant to analyze data from Python and to run small
@@ -74,7 +74,8 @@ simulations; for production runs coupled to an MD code, use a standard build
 | Parallelism | embedded thread-MPI (`--tmpi-threads N`); no MPI library, no OpenMP | same | same |
 | BLAS and LAPACK | internal | internal | internal |
 | HDF5 tables (`.hpa`, `.h5`), more trajectory formats with chemfiles (driver `--itraj`, GROMACS `.tpr` files) | yes | yes | yes |
-| Compressed files (zlib), FFTW | no | no | no |
+| Compressed files (zlib) | yes | yes | yes |
+| FFTW | no | no | no |
 | Python interface (`Plumed`, `InputBuilder`, I/O helpers) | yes | yes | yes |
 | `plumed` command line tools written in C++ (`driver`, `sum_hills`, ...) | yes | yes | yes |
 | Tools written as shell scripts (`plumed patch`, `config`, `mklib`, `newcv`, ...) | yes | yes | no |
@@ -122,7 +123,7 @@ does not change the kernel.
 | BLAS and LAPACK | from conda (`libblas`, `liblapack`) | same | |
 | Compressed files (zlib), HDF5 files | yes | yes | |
 | Fourier (FFTW) | `plumed-ext-fourier` | same | |
-| chemfiles (`plumed driver --itraj`) | yes (no GROMACS TPR files on aarch64, where only chemfiles 0.10.3 is available) | yes | |
+| chemfiles (`plumed driver --itraj`), including GROMACS TPR files | yes | yes | |
 | Python interface | `py-plumed`, CPython 3.11 and later | same | |
 | Plugins, i.e. your own actions (`LOAD`, `plumed mklib`; compiling them needs a C++ compiler, e.g. from `plumed-mklib`) | yes | yes | |
 | Patching MD codes (`plumed patch`) and tools written as shell scripts | yes | yes | |
