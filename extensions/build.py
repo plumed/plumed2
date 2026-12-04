@@ -65,23 +65,28 @@ if native:
 else:
     base = Path(config["EXTENSION_BASE"])
     prefix = Path(config["EXTENSION_PREFIX"])
-    base_libdir = base / "lib"
-    base_headers = base / "include/plumed"
-    base_kernel = base_libdir / f"libplumedKernel.{soext}"
-    install_libdir = Path(args.destdir + str(prefix / "lib"))
-    header_prefix = prefix / "include" / program_name
+    base_libdir = Path(config.get("EXTENSION_BASE_LIBDIR", base / "lib"))
+    base_headers = Path(
+        config.get("EXTENSION_BASE_HEADERS", base / "include" / program_name)
+    )
+    base_kernel = base_libdir / f"lib{program_name}Kernel.{soext}"
+    libdir = base_libdir if prefix == base else prefix / "lib"
+    install_libdir = Path(args.destdir + str(libdir))
+    header_prefix = (
+        base_headers if prefix == base else prefix / "include" / program_name
+    )
     selected = config["EXTENSION_MODULES"].split()
     build_id = config["EXTENSION_BUILD_ID"]
     work = root / "_extensions"
     object_work = work
-    program = str(base / "bin/plumed")
+    program = config.get("EXTENSION_BASE_PROGRAM", str(base / "bin/plumed"))
     builtin = set(
         subprocess.check_output(
-            [program, "--list-modules"], env=environment, text=True
+            [program, "--no-mpi", "--list-modules"], env=environment, text=True
         ).split()
     )
     current_id = subprocess.check_output(
-        [program, "--module-build-id"], env=environment, text=True
+        [program, "--no-mpi", "--module-build-id"], env=environment, text=True
     ).strip()
     if current_id != build_id:
         raise SystemExit("The installed base changed: configure the extensions again")
@@ -247,10 +252,13 @@ for module in selected:
         continue
     visit(module)
 
+records = install_libdir / registrations_dir
 if native and args.action == "build":
-    for registration in (work / registrations_dir).glob("*.plumed"):
-        if registration.stem not in order:
-            registration.unlink()
+    # Eager consumers such as the Vim and JSON generators need just this build.
+    for pattern in ("*.plumed", "*.json"):
+        for record in records.glob(pattern):
+            if record.stem not in order:
+                record.unlink()
 
 
 def run(command, env=None):
@@ -719,15 +727,6 @@ def python_runtime(name, module_cppflags, module_cxxflags, search):
     )
     return library
 
-
-records = install_libdir / registrations_dir
-if native and args.action == "build":
-    # A previous configuration may have selected a different set of extensions.
-    # Eager consumers such as the Vim and JSON generators need just this build.
-    for pattern in ("*.plumed", "*.json"):
-        for record in records.glob(pattern):
-            if record.stem not in order:
-                record.unlink()
 
 installed_files = []
 for name in order:

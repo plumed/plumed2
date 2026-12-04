@@ -401,9 +401,15 @@ class ModuleOptions(unittest.TestCase):
         base = self.root / "base"
         program = base / "bin/plumed"
         program.parent.mkdir(parents=True)
+        (base / "lib").mkdir()
+        (base / "lib/libplumedKernel.so").touch()
+        headers = base / "include/plumed/wrapper"
+        headers.mkdir(parents=True)
+        (headers / "Plumed.h").touch()
         program.write_text(
-            '#!/bin/sh\ncase "$1" in\n'
+            '#!/bin/sh\n[ "$1" != --no-mpi ] || shift\ncase "$1" in\n'
             "config) echo SOEXT=so ;;\n"
+            "info) printf '%s\\n' /unused/lib/plumed /unused/include ;;\n"
             "--list-modules) echo builtin ;;\n"
             "--module-build-id) echo fixture-id ;;\nesac\n"
         )
@@ -436,6 +442,8 @@ class ModuleOptions(unittest.TestCase):
         self.assertNotIn("EXTENSION_NVCXX=", original)
         self.assertIn("EXTENSION_CUDART=shared\n", original)
         self.assertIn(f"EXTENSION_PREFIX={base}\n", original)
+        self.assertIn(f"EXTENSION_BASE_LIBDIR={base / 'lib'}\n", original)
+        self.assertIn(f"EXTENSION_BASE_HEADERS={base / 'include/plumed'}\n", original)
         result = subprocess.run(
             command, cwd=tree, env=env, text=True, capture_output=True, timeout=30
         )
