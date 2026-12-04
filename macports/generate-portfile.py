@@ -103,7 +103,10 @@ def checksum_lines(archive):
             size += len(chunk)
             for digest in hashes:
                 digest.update(chunk)
-    values = [f"{digest.name:<7} {digest.hexdigest()}" for digest in hashes]
+    values = [
+        f"{label:<7} {digest.hexdigest()}"
+        for label, digest in zip(("rmd160", "sha256"), hashes)
+    ]
     values.append(f"size    {size}")
     return "checksums           " + " \\\n                    ".join(values)
 
@@ -124,7 +127,10 @@ def build_checkout_archive(path, distname, commit):
     with path.open("wb") as target, gzip.GzipFile(
         filename="", mode="wb", fileobj=target, mtime=0, compresslevel=1
     ) as compressed:
-        command = ["git", "-C", str(ROOT), "archive", f"--prefix={distname}/", commit]
+        command = [
+            "git", "-C", str(ROOT), "-c", "tar.umask=0022", "archive",
+            f"--prefix={distname}/", commit,
+        ]
         with subprocess.Popen(command, stdout=subprocess.PIPE) as archive:
             shutil.copyfileobj(archive.stdout, compressed)
             if archive.wait() != 0:

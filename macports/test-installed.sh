@@ -38,11 +38,16 @@ with tempfile.TemporaryDirectory() as work:
     pl.cmd("readInputLine", "d: DISTANCE ATOMS=1,2 NOPBC")
     pl.cmd("readInputLine", f"PRINT ARG=d FILE={output}")
     pl.cmd("setStep", 0)
-    pl.cmd("setPositions", array.array("d", [0, 0, 0, 1, 0, 0]))
-    pl.cmd("setMasses", array.array("d", [1, 1]))
-    pl.cmd("setBox", array.array("d", [2, 0, 0, 0, 2, 0, 0, 0, 2]))
-    pl.cmd("setForces", array.array("d", [0] * 6))
-    pl.cmd("setVirial", array.array("d", [0] * 9))
+    buffers = {
+        "setPositions": [0, 0, 0, 1, 0, 0],
+        "setMasses": [1, 1],
+        "setBox": [2, 0, 0, 0, 2, 0, 0, 0, 2],
+        "setForces": [0] * 6,
+        "setVirial": [0] * 9,
+    }
+    buffers = {command: array.array("d", values) for command, values in buffers.items()}
+    for command, values in buffers.items():
+        pl.cmd(command, values)
     pl.cmd("calc")
     pl.finalize()
     assert abs(float(output.read_text().splitlines()[-1].split()[1]) - 1) < 1e-8
