@@ -17,3 +17,14 @@ PLUMED knows that it does not need to calculate these zero terms in what are ess
 In fact when D_MAX is set PLUMED uses linked lists when calculating these coordination numbers, which is what
 gives you such a dramatic increase in performance.__
 
+The lists of the atoms within D_MAX are built again at every step. With the `NL_SKIN` keyword of the matrices whose elements are
+exactly zero beyond D_MAX ([CONTACT_MATRIX](CONTACT_MATRIX.md) with D_MAX and [HBOND_MATRIX](HBOND_MATRIX.md))
+the lists are built with the cutoffs plus this skin and kept for the following steps, until an atom could have come within a cutoff:
+until twice the largest displacement of an atom since the lists were built, plus the change of the box vectors, exceeds the skin.
+The results are the same as without `NL_SKIN`; the lists are also built again when the rows of the matrix change (`MASK`).
+A larger skin means fewer builds but longer lists (more elements and, on the GPU, more memory for the derivatives). The number of
+builds is printed in the log at the end of the run, e.g.:
+
+```plumed
+c1: CONTACT_MATRIX GROUP=1-100 SWITCH={RATIONAL R_0=0.3 D_MAX=0.5} NL_SKIN=0.05
+```

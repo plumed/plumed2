@@ -6,3 +6,5 @@ envsim_reference: rejected
 threebody_function: rejected
 sparsity_pattern: rejected
 topology_removed: rejected
+skin_not_exact: rejected
+skin_negative: rejected

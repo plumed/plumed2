@@ -18,6 +18,8 @@ function plumed_regtest_before(){
   printf "es: ENVIRONMENTSIMILARITY SPECIES=1-5 SIGMA=0.05 CRYSTAL_STRUCTURE=CUSTOM MEAN\n" > bad_envsim_reference.dat
   printf "cm: CONTACT_MATRIX GROUP=1-5 SWITCH={RATIONAL R_0=1.0} COMPONENTS\ng: GSYMFUNC_THREEBODY WEIGHT=cm.w ARG=cm.x,cm.y,cm.z\n" > bad_threebody_function.dat
   printf "mat: TOPOLOGY_MATRIX GROUP=1,2 BACKGROUND_ATOMS=3-5 BIN_SIZE=1 SIGMA=0.17 KERNEL=triangular CYLINDER_SWITCH={RATIONAL R_0=0.5 D_MAX=1.0} SWITCH={RATIONAL R_0=0.5 D_MAX=2} RADIUS={RATIONAL R_0=0.1 D_MAX=0.4} DENSITY_THRESHOLD={RATIONAL R_0=0.1 D_MAX=0.5}\ns: SUM ARG=mat PERIODIC=NO\nPRINT ARG=s FILE=out\n" > bad_topology_removed.dat
+  printf "d: DISTANCE_MATRIX GROUP=1-5 LINKCELL_CUTOFF=2 NL_SKIN=0.1\ns: SUM ARG=d PERIODIC=NO\nPRINT ARG=s FILE=out\n" > bad_skin_not_exact.dat
+  printf "c: CONTACT_MATRIX GROUP=1-5 SWITCH={RATIONAL R_0=1.0 D_MAX=1.2} NL_SKIN=-0.1\ns: SUM ARG=c PERIODIC=NO\nPRINT ARG=s FILE=out\n" > bad_skin_negative.dat
   printf "cm: CONTACT_MATRIX GROUP=1-5 SWITCH={RATIONAL R_0=1.0 D_MAX=1.2}\nc: COORDINATIONNUMBER SPECIES=1-5 SWITCH={RATIONAL R_0=1.0 D_MAX=1.2}\nom: OUTER_PRODUCT ARG=c,c\nm: CUSTOM ARG=cm,om FUNC=x*y PERIODIC=NO\ns: SUM ARG=m PERIODIC=NO\nPRINT ARG=s FILE=out\n" > bad_sparsity_pattern.dat
 }
 function plumed_regtest_after(){
@@ -38,5 +40,7 @@ envsim_reference the reference environments should be given with REFERENCE
 threebody_function no functions to compute: use FUNCTION1
 sparsity_pattern have different sparsity patterns
 topology_removed TOPOLOGY_MATRIX was removed from PLUMED 2.11
+skin_not_exact NL_SKIN can be used only with the matrices whose elements are exactly zero beyond the cutoff
+skin_negative NL_SKIN should not be negative
 EOT
 }

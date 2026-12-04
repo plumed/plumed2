@@ -28,6 +28,7 @@
 #include "core/ActionWithMatrix.h"
 #include "core/PlumedMain.h"
 #include "tools/LinkCells.h"
+#include "tools/OpenMP.h"
 
 namespace PLMD {
 namespace adjmat {
@@ -119,6 +120,17 @@ private:
   std::vector<unsigned> ablocks, threeblocks;
   double nl_cut, nl_cut2;
   unsigned nl_stride;
+/// NL_SKIN: the lists are built with the cutoffs plus the skin and kept until an atom
+/// could have come within a cutoff (see listsNeedRebuild)
+  double nl_skin{0.0};
+/// The positions of the atoms, the box and the active tasks when the lists were built
+  bool lists_built{false};
+  std::vector<Vector> list_positions;
+  Tensor list_box;
+  std::vector<unsigned> list_tasks;
+/// The number of steps and of the builds of the lists, logged at the end with NL_SKIN
+  unsigned long list_steps{0}, list_builds{0};
+  bool listsNeedRebuild( const std::vector<unsigned>& tasks );
   void setupThirdAtomBlock( const std::vector<AtomNumber>& tc,
                             std::vector<AtomNumber>& t );
 public:
@@ -127,6 +139,7 @@ public:
   explicit AdjacencyMatrixBase(const ActionOptions&);
   unsigned getNumberOfDerivatives() override ;
   void calculate() override ;
+  void runFinalJobs() override ;
   void applyNonZeroRankForces( std::vector<double>& outforces ) override ;
 /// With MPI each row of the matrix can be computed by one process only (not on the GPU, where the rows are not shared)
   bool canDistributeRows() const override {
@@ -183,6 +196,9 @@ void AdjacencyMatrixBase<CV, myPTM>::registerKeywords( Keywords& keys ) {
   keys.addFlag("NOPBC",false,"don't use pbc");
   keys.add("compulsory","NL_CUTOFF","0.0","The cutoff for the neighbor list.  A value of 0 means we are not using a neighbor list");
   keys.add("compulsory","NL_STRIDE","1","The frequency with which we are updating the atoms in the neighbor list");
+  keys.add("compulsory","NL_SKIN","0.0","build the neighbor lists with the cutoffs plus this skin, and keep them until an atom could have come within a cutoff. "
+           "The results are the same as without it. Only for the matrices whose elements are exactly zero beyond the cutoff (such as CONTACT_MATRIX with D_MAX and HBOND_MATRIX). "
+           "With 0 the lists are built at every step");
   CV::registerKeywords( keys );
   PTM::registerKeywords( keys );
   keys.addOutputComponent("w","COMPONENTS","matrix","a matrix containing the weights for the bonds between each pair of atoms");
@@ -312,7 +328,11 @@ AdjacencyMatrixBase<CV, myPTM>::AdjacencyMatrixBase(const ActionOptions& ao):
   // calculate() rebuilds the neighbor list at every step and cannot reuse it:
   // reject NL_STRIDE>1 here, so that the input fails at setup and not at the first step
   if( nl_stride!=1 ) {
-    error("NL_STRIDE different from 1 is not implemented: the neighbor list is rebuilt at every step with link cells (cutoff from D_MAX, or NL_CUTOFF if set). Remove NL_STRIDE from the input");
+    error("NL_STRIDE different from 1 is not implemented: the neighbor list is rebuilt at every step with link cells (cutoff from D_MAX, or NL_CUTOFF if set). Remove NL_STRIDE from the input; NL_SKIN keeps the lists between steps");
+  }
+  parse("NL_SKIN",nl_skin);
+  if( nl_skin<0 ) {
+    error("NL_SKIN should not be negative");
   }
   if( nl_cut>0 ) {
     log.printf("  using neighbor list with cutoff %f.  List is updated every %u steps.\n",nl_cut,nl_stride);
@@ -379,14 +399,20 @@ void AdjacencyMatrixBase<CV, myPTM>::setLinkCellCutoff( const bool& symmetric,
   if( tcut<0 ) {
     tcut=lcut;
   }
+  // with the skin the lists are kept while no pair beyond the cutoff can have come within it:
+  // the elements beyond the cutoff must be exactly zero, or the results would change
+  if( nl_skin>0 && (!exact || (threeblocks.size()>0 && !exactThree)) ) {
+    error("NL_SKIN can be used only with the matrices whose elements are exactly zero beyond the cutoff of the link cells (such as CONTACT_MATRIX with D_MAX and HBOND_MATRIX)");
+  }
   if( nl_cut>0 ) {
-    linkcells.setCutoff( nl_cut );
+    linkcells.setCutoff( nl_cut + nl_skin );
   } else {
     if( !(lcut>0) ) {
       error("the cutoff for the link cells should be positive: check the parameters of the switching function, or LINKCELL_CUTOFF");
     }
-    linkcells.setCutoff( lcut );
+    linkcells.setCutoff( lcut + nl_skin );
   }
+  tcut += nl_skin;
   if( linkcells.getCutoff()<std::numeric_limits<double>::max() ) {
     log.printf("  set link cell cutoff to %f \n", linkcells.getCutoff() );
     if( exact_cutoff ) {
@@ -400,6 +426,58 @@ void AdjacencyMatrixBase<CV, myPTM>::setLinkCellCutoff( const bool& symmetric,
     if( exact_three_cutoff ) {
       log.printf("  only the third atoms within this cutoff of the central atom are used \n");
     }
+  }
+  if( nl_skin>0 ) {
+    log.printf("  the cutoffs above include a skin of %f: the lists are kept until an atom could have come within a cutoff \n", nl_skin );
+  }
+}
+
+template <class CV, typename myPTM>
+bool AdjacencyMatrixBase<CV, myPTM>::listsNeedRebuild( const std::vector<unsigned>& tasks ) {
+  if( !(nl_skin>0) || !lists_built || tasks!=list_tasks ) {
+    return true;
+  }
+  // A pair (or a central and a third atom) beyond the cutoff plus the skin at the last build is
+  // still beyond the cutoff if 2*(largest displacement) + (change of the box vectors) <= skin:
+  // the minimum image of a pair within reach uses at most one box vector in each direction,
+  // and the displacements include the rescaling of the positions by a barostat
+  double boxshift=0.0;
+  if( !nopbc ) {
+    const Tensor dbox = getBox() - list_box;
+    for(unsigned k=0; k<3; ++k) {
+      boxshift += dbox.getRow(k).modulo();
+    }
+  }
+  const double budget = 0.5*( nl_skin - boxshift );
+  if( !(budget>0) ) {
+    return true;
+  }
+  const double budget2 = budget*budget;
+  const Pbc& pbc = getPbc();
+  const unsigned nat = getNumberOfAtoms();
+  // a minimum image distance per atom: cheap, threaded only for many atoms
+  constexpr unsigned minAtomsPerThread=1024;
+  unsigned moved=0;
+  OpenMP::parallel( OpenMP::getGoodNumThreads( nat, minAtomsPerThread ), [&]() {
+    unsigned mymoved=0;
+    #pragma omp for schedule(static) nowait
+    for(unsigned i=0; i<nat; ++i) {
+      // the minimum image: the MD code may have moved an atom to another periodic image
+      const Vector d = nopbc ? delta( list_positions[i], getPosition(i) ) : pbc.distance( list_positions[i], getPosition(i) );
+      if( d.modulo2()>budget2 ) {
+        mymoved=1;
+      }
+    }
+    #pragma omp atomic
+    moved |= mymoved;
+  } );
+  return moved>0;
+}
+
+template <class CV, typename myPTM>
+void AdjacencyMatrixBase<CV, myPTM>::runFinalJobs() {
+  if( nl_skin>0 ) {
+    log.printf("  %s: the neighbor lists were built %lu times in %lu steps (NL_SKIN)\n", getLabel().c_str(), list_builds, list_steps );
   }
 }
 
@@ -461,6 +539,19 @@ void AdjacencyMatrixBase<CV, myPTM>::calculate() {
     error("neighbour list non updates are not actually implemented or tested");
   }
 
+  ++list_steps;
+  // With NL_SKIN the lists, the bookkeeping of the matrix and the input of the task manager
+  // are kept until an atom could have come within a cutoff. The input of the task manager is
+  // then not touched (the GPU keeps its copy).
+  if( !listsNeedRebuild( pTaskList ) ) {
+    // AVOID_THREAD_GATHER: the backward pass left the bookkeeping of the columns in outmat
+    if( no_thread_gather ) {
+      copyMatrixBookeepingFromFirstComponent( taskmanager.getActionInput().outmat );
+    }
+    taskmanager.runAllTasks();
+    return;
+  }
+  ++list_builds;
   // Get the atoms
   std::vector<Vector> ltmp_pos2( ntasks );
   for(unsigned i=0; i<ntasks; ++i) {
@@ -503,6 +594,12 @@ void AdjacencyMatrixBase<CV, myPTM>::calculate() {
     matdata.update();
   } else {
     error("neighbour list non updates are not actually implemented or tested");
+  }
+  if( nl_skin>0 ) {
+    list_positions = getPositions();
+    list_box = getBox();
+    list_tasks = pTaskList;
+    lists_built = true;
   }
   // And finally work out maximum number of columns to use
   unsigned maxcol = nlist_v[0];
