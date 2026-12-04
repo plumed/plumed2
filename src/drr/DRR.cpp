@@ -352,7 +352,7 @@ void DRRForceGrid::write1DPMF(string filename, const string &fmt) const {
   filename += suffix + ".pmf";
   std::string fmtv=fmt+" "+fmt+"\n";
   FILE *ppmf;
-  ppmf = fopenOutputUTF8(filename, false);
+  ppmf = fopenUTF8(filename, "w");
   if (!ppmf) {
     throw std::runtime_error("cannot open " + filename + " for writing");
   }
@@ -376,11 +376,11 @@ void DRRForceGrid::writeAll(const string &filename, const string &fmt, bool addi
   vector<double> pos(ndims, 0);
   FILE *pGrad, *pCount;
   if (addition) {
-    pGrad = fopenOutputUTF8(gradname, true);
-    pCount = fopenOutputUTF8(countname, true);
+    pGrad = fopenUTF8(gradname, "a");
+    pCount = fopenUTF8(countname, "a");
   } else {
-    pGrad = fopenOutputUTF8(gradname, false);
-    pCount = fopenOutputUTF8(countname, false);
+    pGrad = fopenUTF8(gradname, "w");
+    pCount = fopenUTF8(countname, "w");
   }
   if (!pGrad || !pCount) {
     if (pGrad) {
@@ -427,7 +427,7 @@ void DRRForceGrid::writeDivergence(const string &filename, const string &fmt) co
   std::string fmtv=" "+fmt;
   vector<double> pos(ndims, 0);
   FILE *pDiv;
-  pDiv = fopenOutputUTF8(divname, false);
+  pDiv = fopenUTF8(divname, "w");
   if (!pDiv) {
     throw std::runtime_error("cannot open " + divname + " for writing");
   }
@@ -599,11 +599,11 @@ void CZAR:: writeZCountZGrad(const string &filename, bool addition) const {
   FILE *pCount;
   FILE *pGrad;
   if (addition) {
-    pCount = fopenOutputUTF8(countname, true);
-    pGrad = fopenOutputUTF8(gradname, true);
+    pCount = fopenUTF8(countname, "a");
+    pGrad = fopenUTF8(gradname, "a");
   } else {
-    pCount = fopenOutputUTF8(countname, false);
-    pGrad = fopenOutputUTF8(gradname, false);
+    pCount = fopenUTF8(countname, "w");
+    pGrad = fopenUTF8(gradname, "w");
   }
   if (!pCount || !pGrad) {
     if (pCount) {
