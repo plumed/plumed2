@@ -21,9 +21,11 @@ shipped by gemmi in `include/gemmi/third_party/tao`.
   are skipped), `version.hpp` and the licences from an
   extracted release (GitHub tarball or PyPI sdist). The pinned version is
   at the top of the script and is checked against `version.hpp`.
-- `cif.h` is PLUMED's only entry point. It includes the copy in `include/`,
-  or `<gemmi/cif.hpp>` when PLUMED is configured with `--enable-system-gemmi`
-  (a gemmi installed in the system; configure checks that it can be used).
+- `cif.h` is PLUMED's only entry point. Native configure tries a compatible
+  system `<gemmi/cif.hpp>` by default and falls back to the bundled copy in
+  `include/`. Use `--enable-external-gemmi` to require the system headers or
+  `--disable-external-gemmi` to use the bundled copy. The `system-gemmi`
+  option is an alias.
   A system gemmi stays in the global namespaces, and `cif.h` makes
   `PLMD::gemmi` and `PLMD::tao` aliases of them, so the code is the same.
   The upstream headers are treated as system headers, so that PLUMED's
