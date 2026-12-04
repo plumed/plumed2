@@ -183,7 +183,7 @@ std::string getMakefile() {
 #include "Makefile.conf.xxd"
     , 0x00
   };
-  auto conf=(char*)confu;
+  auto conf=reinterpret_cast<const char*>(confu);
   return std::string(conf,conf+std::strlen(conf));
 }
 

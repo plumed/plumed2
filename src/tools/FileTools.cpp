@@ -32,10 +32,6 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
-#else
-#include <fcntl.h>
-#include <sys/stat.h>
-#include <unistd.h>
 #endif
 
 namespace PLMD {
@@ -84,24 +80,6 @@ std::FILE* fopenUTF8(const std::string& path,const char* mode) {
   return _wfopen(widen(path).c_str(),widen(mode).c_str());
 #else
   return std::fopen(path.c_str(),mode);
-#endif
-}
-
-std::FILE* fopenOutputUTF8(const std::string& path,bool append) {
-  const char* mode=append ? "a" : "w";
-#ifdef _WIN32
-  return fopenUTF8(path,mode);
-#else
-  const int fd=open(path.c_str(),O_WRONLY|O_CREAT|(append ? O_APPEND : O_TRUNC),
-                    S_IRUSR|S_IWUSR|S_IRGRP|S_IROTH);
-  if(fd<0) {
-    return nullptr;
-  }
-  std::FILE* fp=fdopen(fd,mode);
-  if(!fp) {
-    close(fd);
-  }
-  return fp;
 #endif
 }
 

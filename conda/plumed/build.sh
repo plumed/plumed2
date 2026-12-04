@@ -7,7 +7,9 @@ if [[ $(uname) == "Linux" ]]; then
   # When using env modules the dependent libraries can be found through the
   # LD_LIBRARY_PATH or encoded configuring with -rpath.
   # Conda does not use LD_LIBRARY_PATH and it is thus necessary to suggest where libraries are.
-  export STATIC_LIBS=-Wl,-rpath-link,$PREFIX/lib
+  # The private I/O flags supply libdl for the kernel. The runtime wrapper
+  # needs it on its own link line.
+  export STATIC_LIBS="-Wl,-rpath-link,$PREFIX/lib -ldl"
   # The 2.28 sysroot keeps pthreads separate from libc. Library search is
   # disabled below, so both system libraries must be requested explicitly.
   export LIBS="-lpthread -lrt $LIBS"

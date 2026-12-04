@@ -45,10 +45,6 @@ using unique_FILE = std::unique_ptr<FILE,fileDeleter>;
 ///@{
 /// std::fopen
 std::FILE* fopenUTF8(const std::string& path,const char* mode);
-/// open an output file for writing (append=false) or appending (append=true),
-/// creating it as rw-r--r-- (further restricted by the umask) where std::fopen
-/// would ask for rw-rw-rw-; on Windows it is fopenUTF8 with "w" or "a"
-std::FILE* fopenOutputUTF8(const std::string& path,bool append);
 /// std::rename (0 on success, errno set on failure)
 int renameUTF8(const std::string& from,const std::string& to);
 /// a std::filesystem::path

@@ -71,5 +71,10 @@ END {
     }
   }
   if (bad) exit 1
+  # Extension configure needs the complete selection to inspect its toolchains.
+  if (mode == "closure") {
+    for (i=1; i<=tail; ++i) print queue[i]
+    exit
+  }
   for (i=1; i<=count; ++i) print additions[i]
 }

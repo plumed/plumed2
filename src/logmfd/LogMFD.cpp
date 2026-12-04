@@ -942,7 +942,7 @@ void LogMFD::calculate() {
 
     // open LogMFD's log file
     if( comm.Get_rank()==0 && getReplicaIndex()==0 ) {
-      FILE *outlog = fopenOutputUTF8("logmfd.out",false);
+      FILE *outlog = fopenUTF8("logmfd.out","w");
       if (!outlog) {
         error("cannot open logmfd.out for writing");
       }
@@ -983,7 +983,7 @@ void LogMFD::calculate() {
 
     if( comm.Get_rank()==0 ) {
       // the number of replica is added to file name to distingwish replica.
-      FILE *outlog2 = fopenOutputUTF8("replica.out",false);
+      FILE *outlog2 = fopenUTF8("replica.out","w");
       if (!outlog2) {
         error("cannot open replica.out for writing");
       }
@@ -1068,7 +1068,7 @@ void LogMFD::update() {
     const double ekin = calcEkin();
     const double temp = 2.0*ekin/getNumberOfArguments()/getKBoltzmann();
 
-    FILE *outlog = fopenOutputUTF8("logmfd.out",true);
+    FILE *outlog = fopenUTF8("logmfd.out","a");
     if (!outlog) {
       error("cannot open logmfd.out for appending");
     }
@@ -1089,7 +1089,7 @@ void LogMFD::update() {
   // record log for collective variables
   if( comm.Get_rank()==0 ) {
     // the number of replica is added to file name to distingwish replica.
-    FILE *outlog2 = fopenOutputUTF8("replica.out",true);
+    FILE *outlog2 = fopenUTF8("replica.out","a");
     if (!outlog2) {
       error("cannot open replica.out for appending");
     }

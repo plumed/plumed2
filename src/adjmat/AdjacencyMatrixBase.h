@@ -276,14 +276,6 @@ AdjacencyMatrixBase<CV, myPTM>::AdjacencyMatrixBase(const ActionOptions& ao):
     }
     log.printf("  hydrogen atoms are ");
     setupThirdAtomBlock( tc, t );
-  } else if( keywords.exists("BACKGROUND_ATOMS") ) {
-    std::vector<AtomNumber> tc;
-    parseAtomList("BACKGROUND_ATOMS",tc);
-    if( tc.size()==0 ) {
-      error("no ATOMS atoms specified");
-    }
-    log.printf("  atoms for background density are ");
-    setupThirdAtomBlock( tc, t );
   }
   // Request the atoms from the ActionAtomistic
   requestAtoms( t, false );
