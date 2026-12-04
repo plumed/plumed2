@@ -11,6 +11,7 @@ import hashlib
 import os
 import platform
 import re
+import runpy
 import shlex
 import shutil
 import subprocess
@@ -175,6 +176,8 @@ def _runtime_cache_key(source: Path, modules: list[str]) -> str:
     dependencies = _dependencies()
     if dependencies:
         settings.append((dependencies / "plumed-dependencies.txt").read_text())
+        digest.update((PYTHON_ROOT / "build_dependencies.py").read_bytes())
+        digest.update((PYTHON_ROOT / "private-io-notices.txt").read_bytes())
     for item in settings:
         digest.update(item.encode() + b"\0")
     digest.update(Path(__file__).read_bytes())
@@ -304,6 +307,7 @@ def _finish_runtime(source: Path, modules: list[str], build_system: str) -> None
     if dependencies:
         # the licenses of the libraries linked statically in the kernel
         shutil.copytree(dependencies / "licenses", license_dir, dirs_exist_ok=True)
+        shutil.copy2(PYTHON_ROOT / "private-io-notices.txt", license_dir)
         libraries = ", ".join(
             (dependencies / "plumed-dependencies.txt").read_text().splitlines()
         )
@@ -527,7 +531,21 @@ def _compile_runtime(source_root: Path, modules: list[str]) -> None:
         ]
         if sys.platform == "darwin":
             configure.append("--disable-absolute-install-name")
-        configure += _configure_dependencies()
+        dependencies = _dependencies()
+        if dependencies is not None:
+            # The backend can also be loaded by filename without its directory
+            # on sys.path. Resolve the shared helper alongside this file.
+            private_io = runpy.run_path(str(PYTHON_ROOT / "build_dependencies.py"))
+            configure += [
+                "--enable-zlib",
+                "--enable-libhdf5",
+                "--enable-libchemfiles",
+                "CPPFLAGS="
+                + (
+                    os.environ.get("CPPFLAGS", "") + f" -I{dependencies / 'include'}"
+                ).strip(),
+                "LIBS=" + " ".join(private_io["private_link_libraries"](dependencies)),
+            ]
         try:
             _run(configure, cwd=source)
         except subprocess.CalledProcessError:
@@ -544,45 +562,19 @@ def _compile_runtime(source_root: Path, modules: list[str]) -> None:
         # the wheel, and remains valid after installation at any prefix.
         link_env = os.environ.copy()
         link_env["LD_RUN_PATH"] = "$ORIGIN/../lib"
-        if sys.platform == "darwin" and _dependencies():
-            # -load_hidden covers the archive. Also localize definitions
-            # emitted in PLUMED's own objects, including Chemfiles RTTI.
-            symbols = source / "wheel-kernel-local.symbols"
-            symbols.write_text("__Z*9chemfiles*\n")
-            flag = shlex.quote(f"-Wl,-unexported_symbols_list,{symbols}")
-            with (source / "Makefile.conf").open("a") as configuration:
-                configuration.write(f"\nKERNEL_LDFLAGS += {flag}\n")
+        if dependencies is not None:
+            private_io["configure_private_kernel"](source)
         _run(["make", "-C", "src/config"], cwd=source, env=link_env)
         _run(["make", "-C", "src/lib", "-j" + jobs], cwd=source, env=link_env)
 
         _install_runtime(source, modules, link_env)
-
-
-def _configure_dependencies() -> list[str]:
-    """configure options for the libraries of build_dependencies.py."""
-    dependencies = _dependencies()
-    if dependencies is None:
-        return []
-    lib = dependencies / "lib"
-    # full paths: the static libraries, not shared ones elsewhere in the paths
-    libs = [str(lib / name) for name in ("libchemfiles.a", "libhdf5.a", "libz.a")]
-    ldflags = os.environ.get("LDFLAGS", "")
-    # the kernel does not export their symbols, so that it can be loaded with
-    # other copies of these libraries (e.g. the HDF5 of h5py or of an MD code)
-    if sys.platform.startswith("linux"):
-        libs += ["-ldl", "-lm"]
-        ldflags += " -Wl,--exclude-libs,ALL"
-    elif sys.platform == "darwin":
-        libs = [f"-Wl,-load_hidden,{library}" for library in libs]
-    return [
-        "--enable-zlib",
-        "--enable-libhdf5",
-        "--enable-libchemfiles",
-        "CPPFLAGS="
-        + (os.environ.get("CPPFLAGS", "") + f" -I{dependencies / 'include'}").strip(),
-        "LDFLAGS=" + ldflags.strip(),
-        "LIBS=" + " ".join(libs),
-    ]
+        if dependencies is not None:
+            suffix = "dylib" if sys.platform == "darwin" else "so"
+            private_io["audit_private_exports"](
+                RUNTIME_PACKAGE / "lib" / f"libplumedKernel.{suffix}",
+                source,
+                dependencies,
+            )
 
 
 def _compile_runtime_cmake(source_root: Path, modules: list[str]) -> None:
@@ -642,6 +634,12 @@ def _compile_runtime_cmake(source_root: Path, modules: list[str]) -> None:
             cwd=Path(temporary),
         )
         _stage_runtime(installed)
+        dependencies = _dependencies()
+        if dependencies is not None:
+            private_io = runpy.run_path(str(PYTHON_ROOT / "build_dependencies.py"))
+            private_io["audit_private_exports"](
+                RUNTIME_PACKAGE / "bin" / "plumedKernel.dll", source, dependencies
+            )
         _finish_runtime(source, modules, "CMake")
 
 

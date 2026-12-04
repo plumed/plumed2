@@ -18,8 +18,10 @@ from __future__ import annotations
 import argparse
 import hashlib
 import os
-from pathlib import Path
+import re
+import shlex
 import shutil
+import struct
 import subprocess
 import sys
 import sysconfig
@@ -27,6 +29,7 @@ import tarfile
 import tempfile
 import time
 import urllib.request
+from pathlib import Path
 
 # name, version, url, sha256 (of the release archives)
 LIBRARIES = {
@@ -48,6 +51,127 @@ LIBRARIES = {
 }
 
 WINDOWS = sys.platform == "win32"
+UNIX_ARCHIVES = ("libchemfiles.a", "libhdf5.a", "libz.a")
+
+
+def private_link_libraries(prefix: Path) -> list[str]:
+    """Libraries for the configure/make builds of the private kernel."""
+    libraries = [str(prefix / "lib" / name) for name in UNIX_ARCHIVES]
+    if sys.platform == "darwin":
+        return [f"-Wl,-load_hidden,{library}" for library in libraries]
+    return [*libraries, "-ldl", "-lm"]
+
+
+def configure_private_kernel(source: Path) -> None:
+    """Append private-library visibility flags to the configured kernel flags."""
+    # Archive visibility alone misses Chemfiles C++ definitions (such as
+    # exception RTTI) emitted by PLUMED's own translation units.
+    symbols = source / "private-kernel.symbols"
+    if sys.platform == "darwin":
+        symbols.write_text("__Z*9chemfiles*\n")
+        flags = [f"-Wl,-unexported_symbols_list,{symbols}"]
+    else:
+        symbols.write_text("{ local: _Z*9chemfiles*; };\n")
+        archives = ":".join(UNIX_ARCHIVES)
+        flags = [f"-Wl,--exclude-libs,{archives}", f"-Wl,--version-script,{symbols}"]
+    with (source / "Makefile.conf").open("a") as configuration:
+        configuration.write(f"\nKERNEL_LDFLAGS += {shlex.join(flags)}\n")
+
+
+def audit_private_exports(kernel: Path, source: Path, dependencies: Path) -> None:
+    """Audit the linked kernel before packaging on both build systems."""
+    if WINDOWS:
+        definition = source / "cmake-msvc" / "plumedKernel.def"
+        expected = {
+            entry.split()[0]
+            for entry in definition.read_text().split("EXPORTS\n", 1)[1].splitlines()
+            if entry.strip()
+        }
+        defined_count, exported = _windows_exports(kernel)
+        if exported != expected or defined_count != len(expected):
+            raise RuntimeError(
+                f"Unexpected kernel DLL exports ({defined_count} entries): "
+                f"extra {sorted(exported - expected)[:12]}, missing {sorted(expected - exported)}"
+            )
+        return
+
+    macos = sys.platform == "darwin"
+    nm = shlex.split(os.environ.get("NM", "nm"))
+
+    def symbols(path: Path, shared: bool = False) -> set[str]:
+        if macos:
+            return set(
+                subprocess.check_output([*nm, "-gjU", path], text=True).splitlines()
+            )
+        # Older GNU nm in manylinux2014 has POSIX output but no -j option.
+        args = ["-g", "--defined-only", "-P"]
+        if shared:
+            args.insert(0, "-D")
+        lines = subprocess.check_output([*nm, *args, path], text=True).splitlines()
+        return {
+            line.split(maxsplit=1)[0].split("@", 1)[0]
+            for line in lines
+            if line.strip() and not line.rstrip().endswith(":")
+        }
+
+    exported = symbols(kernel, shared=True)
+    private = set().union(
+        *(symbols(dependencies / "lib" / archive) for archive in UNIX_ARCHIVES)
+    )
+    leaks = exported & private
+    if leaks:
+        # Compilers can emit the same standard library templates in both the
+        # archives and PLUMED. Require a matching definition in PLUMED itself.
+        plumed = symbols(source / "src/lib/install/kernel.o")
+        leaks -= {
+            name
+            for name in leaks & plumed
+            if re.match(r"^_+Z(?:St|(?:N|ZN|T[IS]N?)(?:St|9__gnu_cxx))", name)
+        }
+    # Chemfiles RTTI can also originate in PLUMED's own translation units.
+    leaks |= {symbol for symbol in exported if re.search(r"^_+Z\S*9chemfiles", symbol)}
+    if leaks:
+        raise RuntimeError("Private I/O exports: " + ", ".join(sorted(leaks)))
+
+
+def _windows_exports(kernel: Path) -> tuple[int, set[str]]:
+    """Read the export directory of the Windows x64 kernel (PE32+)."""
+    data = kernel.read_bytes()
+    pe = struct.unpack_from("<I", data, 0x3C)[0]
+    optional = pe + 24
+    if (
+        data[pe : pe + 4] != b"PE\0\0"
+        or struct.unpack_from("<H", data, optional)[0] != 0x20B
+    ):
+        raise ValueError(f"{kernel} is not a PE32+ DLL")
+    (sections,) = struct.unpack_from("<H", data, pe + 6)
+    (optional_size,) = struct.unpack_from("<H", data, pe + 20)
+    section_table = optional + optional_size
+
+    def offset(rva: int) -> int:
+        for index in range(sections):
+            size, start, raw_size, file_offset = struct.unpack_from(
+                "<IIII", data, section_table + 40 * index + 8
+            )
+            if start <= rva < start + max(size, raw_size):
+                return file_offset + rva - start
+        raise ValueError(f"Export address {rva:#x} is outside the sections of {kernel}")
+
+    (export_rva,) = struct.unpack_from("<I", data, optional + 112)
+    if not export_rva:
+        return 0, set()
+    directory = offset(export_rva)
+    functions, names, _, name_table_rva = struct.unpack_from(
+        "<IIII", data, directory + 20
+    )
+    name_table = offset(name_table_rva)
+    exported = set()
+    for (name_rva,) in struct.iter_unpack(
+        "<I", data[name_table : name_table + 4 * names]
+    ):
+        start = offset(name_rva)
+        exported.add(data[start : data.index(b"\0", start)].decode("ascii"))
+    return functions, exported
 
 
 def run(command: list[str], cwd: Path) -> None:
@@ -141,6 +265,29 @@ def build_zlib(cmake: str, source: Path, build: Path, prefix: Path) -> None:
 
 
 def build_hdf5(cmake: str, source: Path, build: Path, prefix: Path) -> None:
+    # HDF5 can load a VOL plugin during initialization, before its public
+    # plugin API can change the mask. Disable dynamic loading before the
+    # private library starts and prevent later calls from enabling it.
+    plugin_source = source / "src/H5PLint.c"
+    code = plugin_source.read_bytes()
+    for original, patched in (
+        (
+            b"static unsigned int H5PL_plugin_control_mask_g = H5PL_ALL_PLUGIN;",
+            b"static unsigned int H5PL_plugin_control_mask_g = 0;",
+        ),
+        (
+            b"static bool H5PL_allow_plugins_g = true;",
+            b"static bool H5PL_allow_plugins_g = false;",
+        ),
+    ):
+        original_count = code.count(original)
+        patched_count = code.count(patched)
+        if original_count == 1 and patched_count == 0:
+            code = code.replace(original, patched, 1)
+        elif original_count != 0 or patched_count != 1:
+            raise RuntimeError(f"Unexpected HDF5 plugin settings in {plugin_source}")
+    plugin_source.write_bytes(code)
+
     # Not thread safe (not available for static libraries on Windows): the
     # kernel serializes its HDF5 calls (see src/tools/H5Table.cpp)
     cmake_build(
@@ -170,20 +317,39 @@ def build_hdf5(cmake: str, source: Path, build: Path, prefix: Path) -> None:
     )
 
 
-def patch_fmt(build: Path) -> None:
-    """Make the copy of fmt 6.1 in chemfiles 0.10.4 work with recent MSVC.
-
-    It uses stdext::checked_array_iterator when _SECURE_SCL is defined, also as
-    0, and recent versions of the MSVC library do not have it any more: the
-    same test as in fmt 7 (the archive is unpacked when chemfiles is configured).
-    """
-    header = build / "external" / "fmt" / "include" / "fmt" / "format.h"
-    text = header.read_text()
-    old = "#ifdef _SECURE_SCL\n"
-    if old in text:
-        header.write_text(
-            text.replace(old, "#if defined(_SECURE_SCL) && _SECURE_SCL\n")
-        )
+def patch_chemfiles(build: Path) -> None:
+    """Apply the compatibility fixes after CMake unpacks the vendored headers."""
+    external = build / "external"
+    fmt = external / "fmt/include/fmt/format.h"
+    msgpack = external / "mmtf-cpp/msgpack-c/include/msgpack/v1/cpp_config_decl.hpp"
+    patches = (
+        # Recent MSVC can define _SECURE_SCL as zero without checked iterators.
+        (
+            fmt,
+            b"#ifdef _SECURE_SCL\n// Make a checked iterator",
+            b"#if defined(_SECURE_SCL) && _SECURE_SCL\n// Make a checked iterator",
+        ),
+        # Calculate the byte count without char_traits<fmt::char8_t>.
+        (
+            fmt,
+            b"reinterpret_cast<const char8_t*>(s)) {}",
+            b"reinterpret_cast<const char8_t*>(s), std::strlen(s)) {}",
+        ),
+        # MessagePack uses type traits directly.
+        (
+            msgpack,
+            b"#include <tuple>\n\nnamespace msgpack",
+            b"#include <tuple>\n#include <type_traits>\n\nnamespace msgpack",
+        ),
+    )
+    for header, original, patched in patches:
+        source = header.read_bytes()
+        original_count = source.count(original)
+        patched_count = source.count(patched)
+        if original_count == 1 and patched_count == 0:
+            header.write_bytes(source.replace(original, patched, 1))
+        elif original_count != 0 or patched_count != 1:
+            raise RuntimeError(f"Unexpected Chemfiles vendored header: {header}")
 
 
 def build_chemfiles(cmake: str, source: Path, build: Path, prefix: Path) -> None:
@@ -202,7 +368,14 @@ def build_chemfiles(cmake: str, source: Path, build: Path, prefix: Path) -> None
             "-DCMAKE_C_FLAGS=-Doff64_t=off_t",
             "-DCMAKE_CXX_FLAGS=-Doff64_t=off_t",
         ]
-    cmake_build(cmake, source, build, prefix, options, after_configure=patch_fmt)
+    elif WINDOWS:
+        # Vendored TNG defaults this macro to dllexport on Windows, even
+        # when its objects are archived inside static Chemfiles.
+        options += [
+            "-DCMAKE_C_FLAGS=-DDECLSPECDLLEXPORT=",
+            "-DCMAKE_CXX_FLAGS=-DDECLSPECDLLEXPORT=",
+        ]
+    cmake_build(cmake, source, build, prefix, options, after_configure=patch_chemfiles)
     # licenses of the libraries included in chemfiles (all of them are also
     # reproduced in external/README.md)
     licenses = prefix / "licenses" / "chemfiles" / "external"
@@ -218,7 +391,7 @@ def build_chemfiles(cmake: str, source: Path, build: Path, prefix: Path) -> None
 BUILDERS = {"zlib": build_zlib, "hdf5": build_hdf5, "chemfiles": build_chemfiles}
 LICENSE_FILES = {
     "zlib": ["LICENSE"],
-    "hdf5": ["COPYING"],
+    "hdf5": ["COPYING", "COPYING_LBNL_HDF5"],
     "chemfiles": ["LICENSE"],
 }
 
@@ -229,10 +402,22 @@ def main() -> None:
     arguments = parser.parse_args()
     prefix = arguments.prefix.resolve()
     stamp = prefix / "plumed-dependencies.txt"
+    recipe_stamp = prefix / "plumed-dependencies-recipe.sha256"
+    recipe = hashlib.sha256(Path(__file__).read_bytes()).hexdigest() + "\n"
     description = "".join(
         f"{name} {version}\n" for name, (version, _, _) in LIBRARIES.items()
     )
-    if stamp.is_file() and stamp.read_text() == description:
+    if (
+        stamp.is_file()
+        and stamp.read_text() == description
+        and recipe_stamp.is_file()
+        and recipe_stamp.read_text() == recipe
+        and all(
+            (prefix / "licenses" / name / filename).is_file()
+            for name, filenames in LICENSE_FILES.items()
+            for filename in filenames
+        )
+    ):
         print(f"the libraries are already in {prefix}", flush=True)
         return
     cmake = shutil.which("cmake")
@@ -256,6 +441,7 @@ def main() -> None:
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(source / license_file, target)
     stamp.write_text(description)
+    recipe_stamp.write_text(recipe)
 
 
 if __name__ == "__main__":
