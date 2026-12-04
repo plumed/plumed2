@@ -919,13 +919,13 @@ typedef struct {
 
 typedef struct {
   /** Pointer to data */
-  // C API aggregate initialized by callers; preserve C compatibility.
-  // cppcheck-suppress uninitMemberVarNoCtor
+  /* C API aggregate initialized by callers. Preserve C compatibility. */
+  /* cppcheck-suppress uninitMemberVarNoCtor */
   const void* ptr;
   /** Number of elements (in case pointing to an array) */
   __PLUMED_WRAPPER_STD size_t nelem;
   /** Shape (scanned up to a zero value is found) */
-  // cppcheck-suppress uninitMemberVarNoCtor
+  /* cppcheck-suppress uninitMemberVarNoCtor */
   const __PLUMED_WRAPPER_STD size_t* shape;
   /**
     sum of:
@@ -955,15 +955,15 @@ typedef struct {
   */
   __PLUMED_WRAPPER_STD size_t flags;
   /** Optional information, not used yet  */
-  // cppcheck-suppress uninitMemberVarNoCtor
+  /* cppcheck-suppress uninitMemberVarNoCtor */
   const void* opt;
 } plumed_safeptr;
 
 /* local structure */
 typedef struct plumed_error_filesystem_path {
   __PLUMED_WRAPPER_STD size_t numbytes;
-  // C API aggregate initialized by callers; preserve C compatibility.
-  // cppcheck-suppress uninitMemberVarNoCtor
+  /* C API aggregate initialized by callers. Preserve C compatibility. */
+  /* cppcheck-suppress uninitMemberVarNoCtor */
   void* ptr;
 } plumed_error_filesystem_path;
 
@@ -2772,8 +2772,8 @@ private:
     /// The byte array supplies capacity; long double supplies the alignment
     /// required by the supported arithmetic types on our target ABIs.
     /// A union keeps this compatible with C++98, where alignas is unavailable.
-    /// The alignment member is never read: scalar constructors start the stored
-    /// object's lifetime with placement new in buffer.
+    /// Scalar constructors use placement new in buffer to create the object.
+    /// They never read the alignment member.
     union {
       char buffer[32];
       long double buffer_alignment;
@@ -3541,7 +3541,7 @@ private:
   }
 
 /// cmd_helper with raw pointer val
-/// temporaries are not detected. We can indeed save the pointer, even if it's a temporary as it is in the case cmd("a",&a)
+/// temporaries are not detected. The pointer can be saved even for a temporary pointer value such as cmd("a",&a)
 /// here we use std::remove_reference to detect properly pointers to arrays
   template<typename Key,typename T, typename std::enable_if<!wrapper::is_custom_array<typename std::remove_reference<T>::type>::value && !wrapper::has_size_and_data<T>::value && std::is_pointer<typename std::remove_reference<T>::type>::value, int>::type = 0>
   void cmd_helper(Key && key,T&& val) {
