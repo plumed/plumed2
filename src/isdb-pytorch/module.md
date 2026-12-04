@@ -6,9 +6,7 @@ it is not a dependency of `isdb-pytorch`.
 ## Installation
 
 With the matching conda channel, install `plumed-ext-isdb-pytorch`. This supplies
-CPU LibTorch. The PLUMED 2.11 MacPorts recipes provide the same extension name.
-The `plumed-libtorch` port selects the PyTorch package used by both LibTorch
-extensions. In the default autoload mode, `EMMIVOX` loads its installed
+CPU LibTorch. In the default autoload mode, `EMMIVOX` loads its installed
 extension. To load it explicitly, use `plumed --load-module=isdb-pytorch ...`
 or `LOAD MODULE=isdb-pytorch` in the input.
 Query its own build with `plumed --load-module=isdb-pytorch modules --module isdb-pytorch --has-feature libtorch`.

@@ -27,7 +27,7 @@ REQUIREMENTS = {
     "LIBHDF5": ("hdf5",),
     "LIBITENSOR": "no compatible ITensor C++ port",
     "LIBMETATOMIC": "no metatomic C++ port",
-    "LIBTORCH": ("plumed-libtorch",),
+    "LIBTORCH": "MacPorts PyTorch must share libomp with the kernel",
     "PYTHON_EMBED": (),
 }
 TOOLCHAINS = {

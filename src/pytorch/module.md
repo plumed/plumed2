@@ -11,11 +11,6 @@ The CVs are optimized in Python and the resulting model is compiled with TorchSc
 
 ## Installation
 
-The PLUMED 2.11 MacPorts recipes provide `plumed-ext-pytorch`. The
-`plumed-libtorch` port selects the MacPorts PyTorch package that supplies its
-C++ libraries, with Python 3.11–3.14 variants. Use `LOAD MODULE=pytorch` to
-select the extension explicitly.
-
 This module is not installed by default. It requires the LibTorch library to be linked.  To install libtorch you first need to **Download LibTorch C++ API library**
 You can download the pre-built LibTorch library from their <a href="https://pytorch.org/get-started/locally/"> website</a>. For example, the following script downloads 
 the <a href="https://download.pytorch.org/libtorch/cpu/libtorch-cxx11-abi-shared-with-deps-2.0.0%2Bcpu.zip"> `libtorch-cxx11-abi-shared-with-deps-2.0.0%2Bcpu.zip`</a> (2.0.0, CPU, with C++11 ABI compatibility).

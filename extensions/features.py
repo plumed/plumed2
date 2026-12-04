@@ -89,16 +89,6 @@ class FeatureProbes:
         ]
         includes += definition.get("flags", [])
         native = ["-l" + name for name in definition["libraries"]]
-        torch_root = os.environ.get("PLUMED_LIBTORCH_ROOT")
-        if torch_root and feature in ("LIBTORCH", "LIBMETATOMIC"):
-            torch_root = os.path.realpath(torch_root)
-            torch_include = os.path.join(torch_root, "include")
-            torch_lib = os.path.join(torch_root, "lib")
-            includes[:0] = [
-                "-I" + torch_include,
-                "-I" + os.path.join(torch_include, "torch/csrc/api/include"),
-            ]
-            native[:0] = ["-L" + torch_lib, "-Wl,-rpath," + torch_lib]
         configured = self.resolved.get(feature)
         if configured:
             includes += configured[0]
