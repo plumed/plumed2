@@ -131,7 +131,8 @@ it is not needed for HDF5 reading in a normal wheel installation. Writing
 HDF5 files needs no kernel.
 
 The kernel of the wheels reads and writes these files in native tools and
-simulations (a kernel built from the sources needs ``--enable-libhdf5``).
+simulations. Source builds probe for HDF5 by default, and ``--enable-libhdf5``
+requires it.
 Python HDF5 I/O uses ``h5py`` independently
 of whether the selected PLUMED kernel was built with HDF5 support. If a
 compatible h5py binary wheel is unavailable, building h5py from source requires

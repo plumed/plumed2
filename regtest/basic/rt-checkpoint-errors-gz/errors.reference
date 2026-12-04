@@ -1,0 +1,1 @@
+compressed output with CHECKPOINT: exit code 1 : file COLVAR.gz: compressed output files cannot be trimmed at restart, remove the .gz extension or the CHECKPOINT action

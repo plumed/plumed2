@@ -26,7 +26,6 @@
 #include "ActionWithVector.h"
 #include "ActionWithVirtualAtom.h"
 #include "ActionShortcut.h"
-#include "tools/PDB.h"
 #include "PlumedMain.h"
 #include "ActionSet.h"
 #include <iostream>
@@ -296,14 +295,6 @@ void ActionWithArguments::interpretArgumentList(const std::vector<std::string>& 
     if( maskedValueNotAllowed( readact, arg[i] ) ) {
       readact->error("cannot use argument " + arg[i]->getName() + " in input as not all elements are computed");
     }
-  }
-}
-
-void ActionWithArguments::expandArgKeywordInPDB( const PDB& pdb ) {
-  std::vector<std::string> arg_names = pdb.getArgumentNames();
-  if( arg_names.size()>0 ) {
-    std::vector<Value*> arg_vals;
-    interpretArgumentList( arg_names, plumed.getActionSet(), this, arg_vals );
   }
 }
 

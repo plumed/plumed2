@@ -144,7 +144,16 @@ kernel = (root / "conda/plumed/meta.yaml.in").read_text()
 kernel_skip = skip_selector(kernel_policies)
 if kernel_skip:
     kernel = kernel.replace("# [win]", "# [win or (" + kernel_skip + ")]", 1)
+# The base recipe builds these archives from its own sources. Keep the module
+# metadata usable for shared builds and the requirements of separate modules.
+private_kernel_dependencies = {"chemfiles-lib", "hdf5", "libzlib", "zlib"}
 for kind, entries in kernel_requirements(catalog["modules"]).items():
+    if kind in {"host", "run"}:
+        entries = [
+            entry
+            for entry in entries
+            if entry["spec"].split()[0] not in private_kernel_dependencies
+        ]
     kernel = kernel.replace(
         "@MODULE_" + kind.upper() + "_REQUIREMENTS@",
         "".join(requirement(entry, "    ", pin=kind == "run") for entry in entries),

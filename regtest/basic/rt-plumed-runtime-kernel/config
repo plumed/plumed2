@@ -1,0 +1,43 @@
+type=plumed
+# src/main/main.cpp as the plumed-runtime executable (wrapper only, kernel
+# loaded at runtime through PLUMED_KERNEL): a working kernel, and a kernel that
+# cannot be loaded (invalid plumed object: exit code 1 instead of a crash).
+arg="kt --temp 300"
+plumed_needs="tools:dlopen"
+
+function plumed_regtest_before(){
+  local root
+  root="$($plumed_nompi info --root)"
+  runtime=""
+  for f in "$root/src/lib/plumed-runtime" "$root/plumed-runtime" ; do
+    if test -x "$f" ; then
+      runtime="$f"
+      break
+    fi
+  done
+  if test -z "$runtime" ; then
+    echo "NOT_APPLICABLE (no plumed-runtime executable, shared libraries disabled)"
+    exit 0
+  fi
+}
+
+function plumed_regtest_after(){
+  {
+    "$runtime" --no-mpi kt --temp 300 > runtime.out 2> runtime.err
+    echo "working kernel: exit code $?"
+    if cmp -s runtime.out out ; then
+      echo "working kernel: same output as plumed"
+    else
+      echo "working kernel: output differs from plumed"
+    fi
+    # --mpi after --no-mpi is parsed by main.cpp too: the last one wins
+    PLUMED_KERNEL="$PWD/missing/libplumedKernel.so" "$runtime" --mpi --no-mpi kt --temp 300 > missing.out 2> missing.err
+    echo "missing kernel: exit code $?"
+    echo "missing kernel: $(wc -c < missing.out | tr -d ' ') bytes on stdout"
+    if grep -q "$PWD/missing/libplumedKernel.so" missing.err ; then
+      echo "missing kernel: path reported on stderr"
+    else
+      echo "missing kernel: path NOT reported on stderr"
+    fi
+  } > checks
+}

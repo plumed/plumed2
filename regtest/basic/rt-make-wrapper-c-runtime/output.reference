@@ -1,0 +1,14 @@
+valid: 1
+installed: 1
+use count with a reference from void*: 2
+use count with a reference from Fortran: 2
+invalid object valid: 0
+invalid object, error code: 1
+invalid object, message: not available
+missing kernel valid: 0
+missing kernel, error code: 1
+missing library valid: 0
+no path valid: 0
+global valid: 1
+registration result: null
+registration of null: null
