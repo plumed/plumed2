@@ -31,6 +31,7 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
         "resolve-modules.awk",
         "module-selection",
         "find_modules.sh",
+        "cuda-flags",
     ):
         shutil.copy2(source / "src/maketools" / name, root / "src/maketools" / name)
     for declaration in (source / "src").glob("*/module.yml"):
@@ -192,10 +193,12 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
             check=False,
         )
         assert result.returncode != 0
-        assert (
-            "requested gpu_cuda_hip needs CUDA-or-HIP-compiler-and-runtime"
-            in result.stderr
-        ), result.stdout + result.stderr
+        expected = (
+            "--enable-hip=yes requires a usable HIP compiler and runtime"
+            if variable == "HIPCC"
+            else "requested gpu_cuda_hip needs CUDA-or-HIP-compiler-and-runtime"
+        )
+        assert expected in result.stderr, result.stdout + result.stderr
     (root / "src/gpu_cuda_hip.off").unlink()
 
     # A missing capability is tolerable for defaults and broad selection.
@@ -461,7 +464,7 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
                 "bash",
                 "configure",
                 "--enable-modules=" + expression,
-                "--enable-python",
+                "--enable-python=auto",
                 "--disable-mpi",
                 "--disable-openmp",
                 "--disable-doc",
@@ -500,6 +503,37 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
         "none", "--enable-external-gemmi=auto", "--enable-system-gemmi=auto"
     )
     assert "compiler cannot create executables" in result.stderr, result.stderr
+    result = resolve("none", "--enable-mpi", "--enable-thread-mpi")
+    assert "--enable-thread-mpi=yes conflicts with --enable-mpi=yes" in result.stderr
+
+    # A missing dlfcn.h is fatal only when dlopen was required. Disabling
+    # both loader probes must leave the header check entirely unexecuted.
+    for mode, status in (("auto", 0), ("yes", 1), ("no", 0)):
+        result = subprocess.run(
+            [
+                "bash",
+                "configure",
+                "--enable-modules=none",
+                "--disable-mpi",
+                "--disable-openmp",
+                "--disable-doc",
+                "--disable-python",
+                "--disable-dladdr",
+                "--disable-rtld_default",
+                f"--enable-dlopen={mode}",
+            ],
+            env=dict(os.environ, ac_cv_header_dlfcn_h="no"),
+            cwd=root,
+            text=True,
+            capture_output=True,
+            check=False,
+            timeout=120,
+        )
+        assert result.returncode == status, result.stdout + result.stderr
+        assert ("checking for dlfcn.h" in result.stdout) == (mode != "no")
+        assert "checking for dladdr" not in result.stdout
+        if mode == "yes":
+            assert "requires a usable dlopen function" in result.stderr
 
     # Unknown dependencies must not silently disappear as config support does.
     declaration = root / "src/colvar/module.yml"

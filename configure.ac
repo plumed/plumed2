@@ -25,20 +25,6 @@ plumed_usable_extension_python() {
   "$[]1" -c 'import sys; sys.exit(sys.version_info.major != 3 or sys.version_info.minor < 8)'
 }
 
-# Extension-only builds reuse the installed base's compiler/ABI configuration.
-# Dispatch before ordinary configure probes or module-selection mutations.
-for plumed_option in "$[]@"; do
-  case "$plumed_option" in
-    --with-extension-base=*)
-      if ! plumed_usable_extension_python python3; then
-        AC_MSG_ERROR([building separate extensions requires Python 3.8 or newer])
-      fi
-      rm -f confdefs.h
-      exec python3 "$(dirname "$[]0")/extensions/configure.py" "$[]@"
-      ;;
-  esac
-done
-
 ##################################################################
 # In order to add m4 macros, put then in a m4 directory and include them here.
 # E.g.:
@@ -67,16 +53,35 @@ AC_ARG_ENABLE([$1],
 )
 ])
 
-# The optional last arguments describe the auto and yes policies.
-AC_DEFUN([PLUMED_CONFIG_LIBRARY], [
+# The last arguments describe the automatic choice and the explicit request.
+AC_DEFUN([PLUMED_CONFIG_MODE], [
 AC_ARG_ENABLE([$1],
   AS_HELP_STRING([--enable-$1@<:@=auto|yes|no@:>@],
-    [search for $2 (default: auto, ]m4_default([$3], [when a selected module needs it])[); ]m4_default([$4], [yes requires it])),
+    [$2 (default: auto, $3); ]m4_default([$4], [yes requires it])),
   [case "${enableval}" in
     (auto|yes|no) ;;
     (*) AC_MSG_ERROR([wrong argument to --enable-$1 (expected auto, yes, or no)]) ;;
   esac],
   [enable_[]m4_bpatsubst([$1], [-], [_])=auto])
+])
+
+AC_DEFUN([PLUMED_CONFIG_LIBRARY], [
+PLUMED_CONFIG_MODE([$1], [search for $2], m4_default([$3], [when a selected module needs it]), [$4])
+])
+
+# Keep the existing boolean used by build checks while retaining the request.
+AC_DEFUN([PLUMED_CONFIG_FEATURE], [
+PLUMED_CONFIG_MODE([$1], [$2], [$3], [$4])
+m4_bpatsubst([$1], [-], [_])=false
+if test "$enable_[]m4_bpatsubst([$1], [-], [_])" != no; then
+  m4_bpatsubst([$1], [-], [_])=true
+fi
+])
+
+AC_DEFUN([PLUMED_REQUIRE_FEATURE], [
+if test "$enable_[]m4_bpatsubst([$1], [-], [_])" = yes && ! { $2; }; then
+  AC_MSG_ERROR([--enable-$1=yes $3. See config.log for probe details.])
+fi
 ])
 
 # Requires module_needs_feature, defined after reading the module requirements.
@@ -89,9 +94,7 @@ fi
 ])
 
 AC_DEFUN([PLUMED_REQUIRE_LIBRARY], [
-if test "$enable_$1" = yes && test "$__PLUMED_HAS_$2" != yes; then
-  AC_MSG_ERROR([--enable-$1=yes requires a usable $3 installation. See config.log for probe details.])
-fi
+PLUMED_REQUIRE_FEATURE([$1], [test "$__PLUMED_HAS_$2" = yes], [requires a usable $3 installation])
 ])
 
 # PLUMED_CHECK_CXXFLAG(flag)
@@ -104,9 +107,11 @@ AC_DEFUN([PLUMED_CHECK_CXXFLAG], [
     [
       AC_LINK_IFELSE([AC_LANG_PROGRAM([])],
         [AC_MSG_RESULT([yes])],
-        [AC_MSG_RESULT([not linking]); CXXFLAGS="$save_CXXFLAGS"])
+        [AC_MSG_RESULT([not linking]); CXXFLAGS="$save_CXXFLAGS"
+         $2])
     ],
-    [AC_MSG_RESULT([no]); CXXFLAGS="$save_CXXFLAGS"]
+    [AC_MSG_RESULT([no]); CXXFLAGS="$save_CXXFLAGS"
+     $2]
   )
 ])
 
@@ -136,7 +141,8 @@ AC_DEFUN([PLUMED_CHECK_LDFLAGS], [
   AC_MSG_CHECKING([whether LDFLAGS can contain $1])
   AC_LINK_IFELSE([AC_LANG_PROGRAM([])],
     [AC_MSG_RESULT([yes])],
-    [AC_MSG_RESULT([no]); LDFLAGS="$save_LDFLAGS"])
+    [AC_MSG_RESULT([no]); LDFLAGS="$save_LDFLAGS"
+     $2])
 ])
 
 # PLUMED_SEARCH_LIBS(function,search-libs[,action-if-found][,action-if-not-found][,other-libraries])
@@ -248,8 +254,6 @@ AC_DEFUN([PLUMED_CHECK_CXX_PACKAGE], [
 AC_DEFUN([PLUMED_OPENMP],
 [
   OPENMP_[]_AC_LANG_PREFIX[]FLAGS=
-  AC_ARG_ENABLE([openmp],
-    [AS_HELP_STRING([--disable-openmp], [do not use OpenMP])])
   if test "$enable_openmp" != no; then
     AC_CACHE_CHECK([for $[]_AC_CC[] option to support OpenMP],
       [ac_cv_prog_[]_AC_LANG_ABBREV[]_openmp],
@@ -288,11 +292,52 @@ AC_DEFUN([PLUMED_OPENMP],
       *)
 	OPENMP_[]_AC_LANG_PREFIX[]FLAGS=$ac_cv_prog_[]_AC_LANG_ABBREV[]_openmp ;;
     esac
+    PLUMED_REQUIRE_FEATURE([openmp], [test "$ac_cv_prog_[]_AC_LANG_ABBREV[]_openmp" != unsupported], [requires a compiler and runtime with OpenMP support])
   fi
   AC_SUBST([OPENMP_]_AC_LANG_PREFIX[FLAGS])
 ])
 
 ##################################################################
+
+# Parse the shared GPU options before dispatching to the extension builder.
+PLUMED_CONFIG_MODE([hip], [use HIP for modules with the CUDA toolchain], [try CUDA first and fall back to HIP],
+  [yes requires HIP and no uses CUDA only])
+AC_ARG_WITH([cudart],
+  AS_HELP_STRING([--with-cudart=static|shared],[CUDA runtime for modules with toolchain cuda (default: static in a native build, shared against an installed base)]),
+  [case "$withval" in
+   (static|shared) ;;
+   (*) AC_MSG_ERROR([wrong argument to --with-cudart: $withval (static or shared)]) ;;
+   esac])
+
+plumed_default_openacc() {
+  : "${NVCXX:=nvc++}" "${ACCTARGET:=gpu}"
+}
+
+# Reuse the base configuration before running any native probes.
+if test "${with_extension_base-no}" != no; then
+  # Reject native-only options because extensions inherit the base settings.
+  for plumed_option do
+    case "$plumed_option" in
+      --with-extension-base=*|--enable-extension-modules=*|--with-cudart=*|--prefix=*|\
+      --enable-hip|--enable-hip=*|--disable-hip|\
+      PYTHON_BIN=*|NVCC=*|HIPCC=*|CUDACXX=*|NVCCFLAGS=*|HIP_ARCHITECTURES=*|CUDA_LIBDIR=*|\
+      NVCXX=*|ACCTARGET=*|NVCXXFLAGS=*) ;;
+      *) AC_MSG_ERROR([unsupported extension configure argument: $plumed_option (see extensions/README.md)]) ;;
+    esac
+  done
+  test -n "$with_extension_base" || AC_MSG_ERROR([--with-extension-base needs a prefix])
+  test -n "$enable_extension_modules" || AC_MSG_ERROR([--enable-extension-modules is required])
+  if ! plumed_usable_extension_python python3; then
+    AC_MSG_ERROR([building separate extensions requires Python 3.8 or newer])
+  fi
+  test "$prefix" != NONE || prefix=$with_extension_base
+  plumed_default_openacc
+  export NVCXX ACCTARGET
+  rm -f confdefs.h
+  exec python3 "$srcdir/extensions/configure.py" "$with_extension_base" \
+    "$enable_extension_modules" "$prefix" "$enable_hip" "${with_cudart:-shared}"
+fi
+: "${with_cudart:=static}"
 
 src/maketools/module-header check-obsolete src ||
   AC_MSG_ERROR([obsolete module declaration])
@@ -522,17 +567,15 @@ AC_MSG_NOTICE([Module overrides: PLUMED_MODULE_ENABLED=$PLUMED_MODULE_ENABLED PL
 
 # set enable flags for ./configure
 
-# This can be disabled when configuring within a package manager
-# such as macports to make sure that only libraries explicitly
-# listed in LDFLAGS are linked
-PLUMED_CONFIG_ENABLE([libsearch],[search for libraries],[yes])
+# Package builds can disable discovery and supply libraries in LIBS.
+# STATIC_LIBS supplies the separate runtime-wrapper and host-engine links.
+PLUMED_CONFIG_ENABLE([libsearch], [library searches that add flags during probes], [yes])
 
-# This can be disabled to avoid the extra tests for static patching.
-# In the future, when this is disabled, we could disable the "--static" flag
-# of "plumed patch"
-PLUMED_CONFIG_ENABLE([static-patch],[allow statically linking plumed],[yes])
+# The host engine's C or Fortran compiler may need an explicit C++ runtime
+# library when linking PLUMED statically. These probes can add it to LIBS.
+PLUMED_CONFIG_FEATURE([static-patch], [check C and Fortran linking of C++ objects for static patching], [warn on failed checks], [yes requires successful checks])
 
-PLUMED_CONFIG_ENABLE([doc],[documentation],[yes])
+PLUMED_CONFIG_FEATURE([doc], [generate documentation], [when Doxygen is usable])
 PLUMED_CONFIG_ENABLE([pdfdoc],[pdf version of the manual],[no])
 PLUMED_CONFIG_ENABLE([debug],[debugging],[no])
 PLUMED_CONFIG_ENABLE([gcov],[gcov to estimate code coverage],[no])
@@ -554,43 +597,42 @@ AC_ARG_ENABLE([cxx],
     cxx_level="17"
   ]
 )
-PLUMED_CONFIG_ENABLE([basic-warnings],[basic warnings],[yes])
+PLUMED_CONFIG_FEATURE([basic-warnings], [enable basic compiler warnings], [when the compiler accepts them])
 PLUMED_CONFIG_ENABLE([fussy],[fussy warnings, ignored if basic-warnings is disabled],[no])
 PLUMED_CONFIG_ENABLE([debug-glibcxx],[enable boundary check],[no])
-PLUMED_CONFIG_ENABLE([shared],[shared libs],[yes])
-PLUMED_CONFIG_ENABLE([dependency-tracking],[dependency tracking],[yes])
-PLUMED_CONFIG_ENABLE([no-gnu-unique],[a flag to avoid gnu unique symbols],[yes])
-PLUMED_CONFIG_ENABLE([rpath],[store rpath (Linux)],[yes])
+PLUMED_CONFIG_FEATURE([shared], [build shared libraries], [when supported by the platform and linker])
+PLUMED_CONFIG_FEATURE([dependency-tracking], [track header dependencies], [when the compiler supports it])
+PLUMED_CONFIG_FEATURE([no-gnu-unique], [avoid GNU unique symbols with -fno-gnu-unique], [when the compiler accepts the flag])
+PLUMED_CONFIG_FEATURE([rpath], [store the library runtime path], [on Linux when supported])
 PLUMED_CONFIG_ENABLE([absolute-soname],[store absolute soname (Linux only - this is the default behavior on OSX). Only enable for testing!],[no])
-PLUMED_CONFIG_ENABLE([absolute-install-name],[store absolute relative (OSX only - disable to have a behavior similar to Linux). Only disable for testing!],[yes])
-PLUMED_CONFIG_ENABLE([loader-path],[use @loader_path to find libplumedKernel.dylib (OSX only)],[yes])
-PLUMED_CONFIG_ENABLE([bsymbolic],[use -Bsymbolic flag in making shared libraries (Linux only)],[yes])
-PLUMED_CONFIG_ENABLE([ld-r],[group object files],[yes])
-PLUMED_CONFIG_ENABLE([ar-cr],[use ar to build libplumedWrapper.a],[yes])
-PLUMED_CONFIG_ENABLE([static-archive],[try to build libplumed.a for static linking],[yes])
-PLUMED_CONFIG_ENABLE([asmjit],[enable embedded asmjit],[yes])
-PLUMED_CONFIG_ENABLE([mpi],[search for mpi],[yes])
-thread_mpi_request=auto
-AC_ARG_ENABLE([thread-mpi],
-  AS_HELP_STRING([--enable-thread-mpi], [enable the internal thread-MPI provider; conflicts with native MPI]),
-  [case "${enableval}" in
-     (yes) thread_mpi_request=yes ;;
-     (no)  thread_mpi_request=no ;;
-     (*) AC_MSG_ERROR([wrong argument to --enable-thread-mpi]) ;;
-   esac],
-  [])
+PLUMED_CONFIG_FEATURE([absolute-install-name], [use an absolute shared-library install name], [on macOS])
+PLUMED_CONFIG_FEATURE([loader-path], [use @loader_path for libplumedKernel.dylib], [on macOS])
+PLUMED_CONFIG_FEATURE([bsymbolic], [link shared libraries with -Bsymbolic], [on Linux when the linker supports it])
+PLUMED_CONFIG_FEATURE([ld-r], [group object files with ld -r], [when the linker supports it])
+PLUMED_CONFIG_FEATURE([ar-cr], [build libplumedWrapper.a with ar], [when supported])
+PLUMED_CONFIG_FEATURE([static-archive], [build libplumed.a for static linking], [when the archive can be linked])
+PLUMED_CONFIG_FEATURE([asmjit], [enable embedded AsmJit], [on supported architectures and platforms])
+PLUMED_CONFIG_FEATURE([mpi], [build with native MPI], [when usable unless thread-MPI is required])
+PLUMED_CONFIG_MODE([thread-mpi], [build with the internal thread-MPI provider], [when native MPI is unavailable and POSIX threads work])
+PLUMED_CONFIG_MODE([openmp], [enable OpenMP], [when the compiler and runtime support it])
+if test "$enable_thread_mpi" = yes; then
+  if test "$enable_mpi" = yes; then
+    AC_MSG_ERROR([--enable-thread-mpi=yes conflicts with --enable-mpi=yes])
+  fi
+  mpi=false
+fi
 PLUMED_CONFIG_LIBRARY([external-lapack],[external LAPACK],[fall back to the bundled copy])
 PLUMED_CONFIG_LIBRARY([external-blas],[external BLAS],[fall back to the bundled copy])
 PLUMED_CONFIG_LIBRARY([zlib],[zlib],[always probe])
-PLUMED_CONFIG_ENABLE([dlopen],[search for dlopen],[yes])
-PLUMED_CONFIG_ENABLE([dladdr],[search for dladdr],[yes])
-PLUMED_CONFIG_ENABLE([rtld_default],[search for RTLD_DEFAULT macro],[yes])
-PLUMED_CONFIG_ENABLE([subprocess],[search for functions needed to manage a subprocess],[yes])
-PLUMED_CONFIG_ENABLE([execinfo],[search for execinfo],[yes])
+PLUMED_CONFIG_FEATURE([dlopen], [enable dynamic library loading], [when dlopen is usable])
+PLUMED_CONFIG_FEATURE([dladdr], [enable library path discovery], [when dladdr is usable])
+PLUMED_CONFIG_FEATURE([rtld_default], [enable default-scope symbol lookup], [when RTLD_DEFAULT is usable])
+PLUMED_CONFIG_FEATURE([subprocess], [enable POSIX subprocess support], [when the required APIs are usable])
+PLUMED_CONFIG_FEATURE([execinfo], [enable backtraces], [when execinfo.h and backtrace are usable])
 PLUMED_CONFIG_LIBRARY([boost_serialization],[Boost Serialization])
 PLUMED_CONFIG_LIBRARY([fftw],[FFTW])
-PLUMED_CONFIG_ENABLE([python],[search for python],[yes])
-PLUMED_CONFIG_ENABLE([python-wrapper],[build the Python interface when Python support is enabled],[yes])
+PLUMED_CONFIG_FEATURE([python], [enable Python interpreter discovery], [when the wrapper or a selected module needs it])
+PLUMED_CONFIG_FEATURE([python-wrapper], [build the Python interface], [when Python and its build packages are usable])
 PLUMED_CONFIG_LIBRARY([libtorch],[LibTorch])
 PLUMED_CONFIG_LIBRARY([libmetatomic],[LibMetatomic])
 PLUMED_CONFIG_LIBRARY([libitensor],[ITensor])
@@ -618,14 +660,6 @@ dnl its own builds. Set it explicitly for a portable binary (e.g. KENREF_ACCEL=A
 AC_ARG_VAR([KENREF_ACCEL],[ACCEL/SIMD width to build the fetched kenref_core with (default: auto-detect this machine's SIMD)])
 
 # modules with "toolchain: cuda" in module.yml (e.g. --enable-modules=+gpu_cuda_hip)
-PLUMED_CONFIG_ENABLE([hip],[compile the modules with toolchain cuda with hipcc, for AMD GPUs, instead of nvcc],[no])
-AC_ARG_WITH([cudart],
-  AS_HELP_STRING([--with-cudart=static|shared],[CUDA runtime linked into the kernel when it contains modules with toolchain cuda (not with --enable-hip), default: static]),
-  [case "$withval" in
-   (static|shared) ;;
-   (*) AC_MSG_ERROR([wrong argument to --with-cudart: $withval (static or shared)]) ;;
-   esac],
-  [with_cudart=static])
 AC_ARG_VAR(NVCC,[CUDA compiler for the modules with toolchain cuda - default: nvcc])
 AC_ARG_VAR(NVCC_CCBIN,[host compiler given to nvcc with -ccbin - default: CXX without ccache])
 AC_ARG_VAR(HIPCC,[HIP compiler for the modules with toolchain cuda with --enable-hip - default: hipcc])
@@ -701,7 +735,9 @@ fi
 
 if test $basic_warnings = true
 then
-  PLUMED_CHECK_CXXFLAG([-Wall])
+  basic_warnings_supported=yes
+  PLUMED_CHECK_CXXFLAG([-Wall], [basic_warnings_supported=no])
+  PLUMED_REQUIRE_FEATURE([basic-warnings], [test "$basic_warnings_supported" = yes], [requires compiler support for -Wall])
   PLUMED_CHECK_CXXFLAG([-pedantic])
   PLUMED_CHECK_CXXFLAG([-Wno-unknown-pragmas])
   if test $fussy = true
@@ -796,6 +832,7 @@ else
 fi
 
 if test "$disable_dependency_tracking" = yes ; then
+  PLUMED_REQUIRE_FEATURE([dependency-tracking], [false], [requires compiler support for -MM -MF])
   AC_MSG_WARN([dependencies tracking disabled - always make clean before make])
 else
   AC_MSG_NOTICE([dependency tracking enabled])
@@ -804,7 +841,9 @@ fi
 
 if test "$no_gnu_unique" = true
 then
-  PLUMED_CHECK_CXXFLAG([-fno-gnu-unique])
+  no_gnu_unique_supported=yes
+  PLUMED_CHECK_CXXFLAG([-fno-gnu-unique], [no_gnu_unique_supported=no])
+  PLUMED_REQUIRE_FEATURE([no-gnu-unique], [test "$no_gnu_unique_supported" = yes], [requires compiler support for -fno-gnu-unique])
 fi
 
 #### Compulsory libraries ####
@@ -969,47 +1008,38 @@ fi
 #### Optional libraries ####
 AC_MSG_NOTICE([Now we will check for optional headers and libraries])
 
-# this is special and is also attached to STATIC_LIBS
-# this flag should be used also when linking MD engines to allow plumed
-# to be loaded later
-AC_CHECK_LIB([dl],dlopen, [STATIC_LIBS="-ldl $STATIC_LIBS"] [LIBS="-ldl $LIBS"])
+# libdl may also need to be on the host engine's link line.
+if test "$libsearch" = true &&
+   { test "$dlopen" = true || test "$dladdr" = true || test "$rtld_default" = true; }; then
+  AC_CHECK_LIB([dl],dlsym, [STATIC_LIBS="-ldl $STATIC_LIBS"] [LIBS="-ldl $LIBS"])
+fi
 
-
-PLUMED_CHECK_PACKAGE([dlfcn.h],[dladdr],[__PLUMED_HAS_DLADDR])
+if test "$dladdr" = true; then
+  PLUMED_CHECK_PACKAGE([dlfcn.h],[dladdr],[__PLUMED_HAS_DLADDR], [], [quiet])
+fi
+PLUMED_REQUIRE_FEATURE([dladdr], [test "$__PLUMED_HAS_DLADDR" = yes], [requires a usable dladdr function])
 
 mpi_found=ko
 # optional libraries follow
-if test $mpi = true ; then
-  PLUMED_CHECK_PACKAGE([mpi.h],[MPI_Init],[__PLUMED_HAS_MPI])
+if test "$mpi" = true ; then
+  PLUMED_CHECK_PACKAGE([mpi.h],[MPI_Init],[__PLUMED_HAS_MPI], [], [quiet])
   if test "$__PLUMED_HAS_MPI" = yes; then
     mpi_found=ok
   fi
-else
-  mpi_found=ko
 fi
+PLUMED_REQUIRE_FEATURE([mpi], [test "$mpi_found" = ok], [requires usable native MPI headers and libraries])
 
-# Native MPI and the internal thread-MPI provider are mutually exclusive.
-# Unless explicitly disabled, thread-MPI fills in when native MPI is unavailable.
-if test "$mpi_found" = ok; then
-  if test "$thread_mpi_request" = yes; then
-    AC_MSG_ERROR([--enable-thread-mpi conflicts with an available native MPI implementation])
-  fi
-  thread_mpi_found=ko
-else
-  if test "$thread_mpi_request" = no; then
-    thread_mpi_found=ko
-  else
-    thread_mpi_found=ok
-  fi
-fi
-
-if test "$thread_mpi_found" = ok; then
+# An explicit thread-MPI request has already turned off the native MPI probe.
+thread_mpi_found=no
+if test "$mpi_found" != ok && test "$enable_thread_mpi" != no; then
   # OpenMP may be disabled, and older libc implementations require a separate
   # pthread library for the embedded runtime even when C++ links successfully.
-  PLUMED_SEARCH_LIBS([pthread_create],[pthread],[],
-    [AC_MSG_ERROR([internal thread-MPI requires POSIX threads; use --disable-thread-mpi to omit it])])
-  AC_DEFINE([__PLUMED_HAS_THREAD_MPI])
+  PLUMED_SEARCH_LIBS([pthread_create],[pthread],[thread_mpi_found=yes])
+  if test "$thread_mpi_found" = yes; then
+    AC_DEFINE([__PLUMED_HAS_THREAD_MPI])
+  fi
 fi
+PLUMED_REQUIRE_FEATURE([thread-mpi], [test "$thread_mpi_found" = yes], [requires POSIX threads])
 # The provider frontend also supplies runtime-selected serial fallbacks.
 # Compiling it does not select or initialize an MPI implementation.
 AC_DEFINE([__PLUMED_MPIWRAP])
@@ -1037,6 +1067,7 @@ this_is_not_x86_x64_or_aarch64
 fi
 
 if test $asmjit = true && test $asmjit_arch_supported = false ; then
+  PLUMED_REQUIRE_FEATURE([asmjit], [false], [requires an x86 or AArch64 architecture])
   AC_MSG_WARN([asmjit does not support this architecture, it will be disabled])
   asmjit=false
 fi
@@ -1058,6 +1089,7 @@ if test $asmjit = true ; then
     AC_MSG_NOTICE([Enabling embedded asmjit])
     AC_DEFINE([__PLUMED_HAS_ASMJIT])
   else
+    PLUMED_REQUIRE_FEATURE([asmjit], [false], [requires usable clock and shared-memory functions])
     AC_MSG_WARN([cannot link required clock or shared-memory functions on this Linux, asmjit will not be enabled])
   fi
 fi
@@ -1082,8 +1114,9 @@ template<typename Rule> struct plumed_test_action : tao::pegtl::nothing<Rule> {}
 fi
 
 if test $dlopen = true ; then
-  PLUMED_CHECK_PACKAGE([dlfcn.h],[dlopen],[__PLUMED_HAS_DLOPEN])
+  PLUMED_CHECK_PACKAGE([dlfcn.h],[dlopen],[__PLUMED_HAS_DLOPEN], [], [quiet])
 fi
+PLUMED_REQUIRE_FEATURE([dlopen], [test "$__PLUMED_HAS_DLOPEN" = yes], [requires a usable dlopen function])
 
 if test $rtld_default = true ; then
   PLUMED_CHECK_CXX_PACKAGE([RTLD_DEFAULT],[
@@ -1094,8 +1127,9 @@ main ()
   void* f=dlsym(RTLD_DEFAULT,"path");
   return 0;
 }
-  ], [__PLUMED_HAS_RTLD_DEFAULT])
+  ], [__PLUMED_HAS_RTLD_DEFAULT], [], [], [quiet])
 fi
+PLUMED_REQUIRE_FEATURE([rtld_default], [test "$__PLUMED_HAS_RTLD_DEFAULT" = yes], [requires usable RTLD_DEFAULT symbol lookup])
 
 if test $subprocess = true ; then
   PLUMED_CHECK_CXX_PACKAGE([subprocess],[
@@ -1140,12 +1174,14 @@ main ()
   return 0;
 }
 
-  ], [__PLUMED_HAS_SUBPROCESS])
+  ], [__PLUMED_HAS_SUBPROCESS], [], [], [quiet])
 fi
+PLUMED_REQUIRE_FEATURE([subprocess], [test "$__PLUMED_HAS_SUBPROCESS" = yes], [requires usable POSIX subprocess APIs])
 
 if test $execinfo = true ; then
-  PLUMED_CHECK_PACKAGE([execinfo.h],[backtrace],[__PLUMED_HAS_EXECINFO])
+  PLUMED_CHECK_PACKAGE([execinfo.h],[backtrace],[__PLUMED_HAS_EXECINFO], [], [quiet])
 fi
+PLUMED_REQUIRE_FEATURE([execinfo], [test "$__PLUMED_HAS_EXECINFO" = yes], [requires a usable backtrace function and execinfo.h])
 if test "$enable_zlib" != no ; then
   PLUMED_CHECK_PACKAGE([zlib.h],[gzopen],[__PLUMED_HAS_ZLIB],[z],[quiet])
 fi
@@ -1203,9 +1239,10 @@ AC_SUBST(PYTHON_BUILD_FOUND)
 # if PYTHON_BIN is defined, it is expected to be the full path to python
 # A single interpreter can serve the Python interface and embedded Python.
 if test "$python" = true && test -z "$PYTHON_BIN" &&
-   { test "$python_wrapper" = true || module_needs_feature PYTHON_EMBED; }; then
+   { test "$enable_python" = yes || test "$python_wrapper" = true || module_needs_feature PYTHON_EMBED; }; then
     AC_CHECK_PROGS([PYTHON_BIN],[python3])
 fi
+PLUMED_REQUIRE_FEATURE([python], [test -n "$PYTHON_BIN" && "$PYTHON_BIN" -c 'import sys; sys.exit(sys.version_info.major != 3)' >&AS_MESSAGE_LOG_FD 2>&1], [requires a usable Python 3 interpreter])
 # Save the interpreter before the wrapper's separate dependencies are checked.
 python_embed_bin="$PYTHON_BIN"
 PYTHON_BUILD_FOUND=
@@ -1229,6 +1266,7 @@ if sys.version_info < (3,):
      AC_MSG_WARN([cannot build the Python wrapper without setuptools and build])
   fi
 fi
+PLUMED_REQUIRE_FEATURE([python-wrapper], [test "$PYTHON_BUILD_FOUND" = yes], [requires Python 3 with setuptools and build])
 
 if test "${PYTHON_BUILD_FOUND}" != yes; then
   #this deactivate python bin if no package was found
@@ -1705,6 +1743,62 @@ modules_unavailable=$(
 plumed_skip_unavailable_modules
 modules_unavailable=
 
+# Test shared-library support before deciding which modules can be extensions.
+bsymbolic_supported=no
+if test "$shared" = true ; then
+  case `(uname)` in
+  (Darwin)
+    AC_MSG_NOTICE([*** Special settings for dynamic libraries on OSX ***])
+    AC_MSG_NOTICE([Dynamic library extension is 'dylib'])
+    AC_MSG_NOTICE([LDSHARED needs special flags])
+    SOEXT=dylib
+    LDSHARED="$LDSHARED -dynamiclib -Wl,-headerpad_max_install_names"
+  ;;
+  (Linux)
+    AC_MSG_NOTICE([*** Special settings for dynamic libraries on Linux ***])
+    AC_MSG_NOTICE([Dynamic library extension is 'so'])
+    AC_MSG_NOTICE([LDSHARED and LDFLAGS need special flags])
+    SOEXT=so
+    LDSHARED="$LDSHARED -shared"
+    PLUMED_CHECK_LDFLAGS([-rdynamic])
+    if test "$bsymbolic" = true ; then
+      bsymbolic_supported=yes
+      PLUMED_CHECK_LDFLAGS([-Wl,-Bsymbolic], [bsymbolic_supported=no])
+    fi
+  ;;
+  (*)
+    AC_MSG_NOTICE([*** Dynamic library only enabled on OSX and Linux ***])
+  esac
+else
+  SOEXT=
+fi
+
+# check linking of runtime library
+if test -n "$SOEXT"
+then
+  AC_MSG_NOTICE([Using LDSHARED='$LDSHARED'])
+  AC_MSG_NOTICE([Using LDFLAGS='$LDFLAGS'])
+  AC_MSG_CHECKING([whether LDSHARED can create dynamic libraries])
+  rm -f conftest.*
+  echo "void f(void){ return;}" > conftest.cpp
+  $CXX $CXXFLAGS $CPPFLAGS -c conftest.cpp 1>/dev/null 2>/dev/null
+  $LDSHARED $LDFLAGS conftest.o -o conftest.$SOEXT 1>/dev/null 2>/dev/null
+  if test -f conftest.$SOEXT
+  then
+    AC_MSG_RESULT([yes])
+  else
+    AC_MSG_RESULT([no])
+    AC_MSG_WARN([dynamic library will be disabled])
+    SOEXT=
+  fi
+  rm -f conftest.*
+fi
+PLUMED_REQUIRE_FEATURE([shared], [test -n "$SOEXT"], [requires a linker that can create a shared library])
+PLUMED_REQUIRE_FEATURE([bsymbolic], [test -n "$SOEXT" && test "$bsymbolic_supported" = yes], [requires Linux shared libraries and linker support for -Bsymbolic])
+if test -z "$SOEXT"; then
+  shared=false
+fi
+
 #### Modules with "toolchain: cuda" in module.yml ####
 # Only when such a module is enabled: their .cu files are compiled by nvcc (or hipcc with
 # --enable-hip); the kernel is still linked by the C++ compiler (LDSHARED), with the GPU runtime
@@ -1759,8 +1853,7 @@ for modules_name in $toolchain_modules; do
     case "$(src/maketools/module-header toolchain "$modules_file")" in
       cxx|cuda|python) ;;
       openacc)
-        test -n "$NVCXX" || NVCXX=nvc++
-        test -n "$ACCTARGET" || ACCTARGET=gpu
+        plumed_default_openacc
         AC_MSG_CHECKING([whether $NVCXX can compile and link an OpenACC program])
         cat > conftest_openacc.cpp <<_PLUMED_OPENACC_EOF
 #include <openacc.h>
@@ -1791,7 +1884,7 @@ plumed_probe_cuda() {
   for cuda_flag in $CXXFLAGS $OPENMP_CXXFLAGS ; do
     cuda_cxxflags="$cuda_cxxflags $cuda_flag"
   done
-  if test "$hip" = true ; then
+  if test "$[]1" = hipcc ; then
     test -n "$HIPCC" || HIPCC=hipcc
     AC_MSG_CHECKING([for the HIP compiler])
     cuda_path=`command -v "$HIPCC"`
@@ -1801,10 +1894,7 @@ plumed_probe_cuda() {
     fi
     AC_MSG_RESULT([$cuda_path])
     CUDA_COMPILER="$HIPCC"
-    CUDA_FLAGS="-x hip"
-    for cuda_flag in $HIP_ARCHITECTURES ; do
-      CUDA_FLAGS="$CUDA_FLAGS --offload-arch=$cuda_flag"
-    done
+    CUDA_FLAGS=$(src/maketools/cuda-flags hip-options $HIP_ARCHITECTURES | paste -sd ' ' -)
     CUDA_FLAGS="$CUDA_FLAGS "`src/maketools/cuda-flags compile hipcc $cuda_cxxflags | tr '\n' ' '`
     # hipcc does not use the C++ compiler, that may be an MPI wrapper
     if grep -q __PLUMED_HAS_MPI confdefs.h ; then
@@ -1817,7 +1907,6 @@ plumed_probe_cuda() {
       CUDA_LIBDIR=`cd "$CUDA_LIBDIR/../lib" 2>/dev/null && pwd`
     fi
     # the HIP runtime is a shared library
-    cuda_libs="-L$CUDA_LIBDIR -lamdhip64"
     cuda_runtime="shared HIP runtime (amdhip64)"
   else
     test -n "$NVCC" || NVCC=nvcc
@@ -1832,24 +1921,18 @@ plumed_probe_cuda() {
     test -n "$NVCC_CCBIN" || NVCC_CCBIN=`src/maketools/cuda-flags host-compiler $CXX`
     CUDA_FLAGS="-ccbin $NVCC_CCBIN "`src/maketools/cuda-flags compile nvcc $cuda_cxxflags | tr '\n' ' '`
     if test -z "$CUDA_LIBDIR" ; then
-      for cuda_dir in `src/maketools/cuda-flags libdirs $NVCC` ; do
-        if test -f "$cuda_dir/libcudart_static.a" || test -f "$cuda_dir/libcudart.so" ; then
-          CUDA_LIBDIR="$cuda_dir"
-          break
-        fi
-      done
+      CUDA_LIBDIR=$(src/maketools/cuda-flags runtime-dir so $NVCC)
     fi
     test -n "$CUDA_LIBDIR" || return 1
     # The static runtime (the default, as nvcc does) lets the kernel load also on machines
     # without the CUDA toolkit or a GPU: the driver is opened at the first use.
     if test "$with_cudart" = static ; then
-      cuda_libs="-L$CUDA_LIBDIR -lcudart_static -ldl -lrt -lpthread"
       cuda_runtime="static CUDA runtime"
     else
-      cuda_libs="-L$CUDA_LIBDIR -lcudart"
       cuda_runtime="shared CUDA runtime"
     fi
   fi
+  cuda_libs="-L$CUDA_LIBDIR $(src/maketools/cuda-flags runtime "$[]1" "$with_cudart" | paste -sd ' ' -)"
   # no -L for the directories that the linker searches anyway
   case "$CUDA_LIBDIR" in
   (/usr/lib|/usr/lib/|/usr/lib64|/usr/lib64/|/lib|/lib64|/usr/lib/*-linux-gnu|/usr/lib/*-linux-gnu/)
@@ -1893,18 +1976,20 @@ _PLUMED_CUDA_EOF
   rm -f conftest*
 
 }
-if test -n "$cuda_modules"; then
+EXTENSION_CUDA_BACKEND=nvcc
+if test -n "$cuda_modules" || test "$enable_hip" = yes; then
   cuda_saved_libdir=$CUDA_LIBDIR
-  if plumed_probe_cuda; then
-    :
-  elif test "${enable_hip+set}" != set && test -z "$ac_env_NVCC_value" &&
-       test -z "$cuda_saved_libdir" && command -v "${HIPCC:-hipcc}" >/dev/null 2>&1; then
-    hip=true
-    CUDA_LIBDIR=
-    plumed_probe_cuda || CUDA_COMPILER=
-  else
+  cuda_backends=$(src/maketools/cuda-flags backends "$enable_hip" "$NVCC" "$cuda_saved_libdir") ||
+    AC_MSG_ERROR([cannot determine CUDA toolchain candidates])
+  for cuda_backend in $cuda_backends; do
+    CUDA_LIBDIR=$cuda_saved_libdir
+    if plumed_probe_cuda "$cuda_backend"; then
+      EXTENSION_CUDA_BACKEND=$cuda_backend
+      break
+    fi
     CUDA_COMPILER=
-  fi
+  done
+  PLUMED_REQUIRE_FEATURE([hip], [test -n "$CUDA_COMPILER"], [requires a usable HIP compiler and runtime])
   if test -z "$CUDA_COMPILER"; then
     CUDA_FLAGS=
     for modules_name in $cuda_modules; do
@@ -1931,8 +2016,6 @@ for modules_name in $PLUMED_NATIVE_EXTENSIONS; do
       ;;
   esac
 done
-EXTENSION_CUDA_BACKEND=nvcc
-test "$hip" != true || EXTENSION_CUDA_BACKEND=hipcc
 AC_SUBST(EXTENSION_CUDA_BACKEND)
 AC_SUBST(CUDA_LIBDIR)
 AC_SUBST(NVCCFLAGS)
@@ -2037,54 +2120,11 @@ AC_SUBST(STATIC_LIBS)
 AC_SUBST(MPIEXEC)
 AC_SUBST([EXTENSION_RPATH], ["$rpath"])
 
-if test "$shared" = true ; then
-  case `(uname)` in
-  (Darwin)
-    AC_MSG_NOTICE([*** Special settings for dynamic libraries on OSX ***])
-    AC_MSG_NOTICE([Dynamic library extension is 'dylib'])
-    AC_MSG_NOTICE([LDSHARED needs special flags])
-    SOEXT=dylib
-    LDSHARED="$LDSHARED -dynamiclib -Wl,-headerpad_max_install_names"
-    if test "$rpath" = true ; then
-      AC_MSG_NOTICE([Switching off rpath on OSX])
-      rpath=false
-    fi
-  ;;
-  (Linux)
-    AC_MSG_NOTICE([*** Special settings for dynamic libraries on Linux ***])
-    AC_MSG_NOTICE([Dynamic library extension is 'so'])
-    AC_MSG_NOTICE([LDSHARED and LDFLAGS need special flags])
-    SOEXT=so
-    LDSHARED="$LDSHARED -shared"
-    PLUMED_CHECK_LDFLAGS([-rdynamic])
-    if test "$bsymbolic" = true ; then
-      PLUMED_CHECK_LDFLAGS([-Wl,-Bsymbolic])
-    fi
-  ;;
-  (*)
-    AC_MSG_NOTICE([*** Dynamic library only enabled on OSX and Linux ***])
-  esac
-fi
-
-# check linking of runtime library
-if test -n "$SOEXT"
-then
-  AC_MSG_NOTICE([Using LDSHARED='$LDSHARED'])
-  AC_MSG_NOTICE([Using LDFLAGS='$LDFLAGS'])
-  AC_MSG_CHECKING([whether LDSHARED can create dynamic libraries])
-  rm -f conftest.*
-  echo "void f(void){ return;}" > conftest.cpp
-  $CXX $CXXFLAGS $CPPFLAGS -c conftest.cpp 1>/dev/null 2>/dev/null
-  $LDSHARED $LDFLAGS conftest.o -o conftest.$SOEXT 1>/dev/null 2>/dev/null
-  if test -f conftest.$SOEXT
-  then
-    AC_MSG_RESULT([yes])
-  else
-    AC_MSG_RESULT([no])
-    AC_MSG_WARN([dynamic library will be disabled])
-    SOEXT=
-  fi
-  if test -n "$SOEXT" && test "$rpath" = true ; then
+LD_MAIN_RUNPATH=
+if test -n "$SOEXT" && test "$rpath" = true && test "$(uname)" = Linux; then
+    rm -f conftest.*
+    echo "void f(void){ return;}" > conftest.cpp
+    $CXX $CXXFLAGS $CPPFLAGS -c conftest.cpp 1>/dev/null 2>/dev/null
     # Empty path components would make the loader search the working directory.
     runtime_path=`printf '%s\n' "$libdir:$LIBRARY_PATH" | sed 's/::*/:/g; s/^://; s/:$//'`
     rm -f conftest.$SOEXT
@@ -2120,9 +2160,9 @@ then
     else
       AC_MSG_WARN([readelf not available, no way to set rpath])
     fi
-  fi
-  rm -f conftest.*
+    rm -f conftest.*
 fi
+PLUMED_REQUIRE_FEATURE([rpath], [test -n "$LD_MAIN_RUNPATH"], [requires Linux shared libraries and linker support for runtime paths])
 #### Options for dynamic library to work properly ####
 
 AC_SUBST(make_doc)
@@ -2160,6 +2200,7 @@ then
 else
   AC_MSG_NOTICE([Manuals will not be generated])
 fi
+PLUMED_REQUIRE_FEATURE([doc], [test "$make_doc" = yes], [requires Doxygen 1.8 or newer])
 
 AC_SUBST(make_pdfdoc)
 make_pdfdoc=""
@@ -2252,6 +2293,7 @@ if test "$absolute_install_name" = false ; then
     use_absolute_soname=no
   fi
 fi
+PLUMED_REQUIRE_FEATURE([absolute-install-name], [test "$SOEXT" = dylib && test "$use_absolute_soname" = yes], [requires a macOS shared library])
 
 AC_SUBST(use_loader_path)
 if test "$SOEXT" = "dylib" ; then
@@ -2263,6 +2305,7 @@ if test "$SOEXT" = "dylib" ; then
 else
   use_loader_path=no
 fi
+PLUMED_REQUIRE_FEATURE([loader-path], [test "$use_loader_path" = yes], [requires a macOS shared library])
 
 #### This further tests are required to allow linking with non c++ compiler
 AC_MSG_NOTICE([PLUMED seems to be configured properly!])
@@ -2307,6 +2350,7 @@ EOF
 done
 
 fi
+PLUMED_REQUIRE_FEATURE([ld-r], [test -n "$LD_RO"], [requires a linker that can group object files])
 
 AC_SUBST(AR_CR)
 AR_CR=
@@ -2348,6 +2392,7 @@ EOF
 done
 
 fi
+PLUMED_REQUIRE_FEATURE([ar-cr], [test -n "$AR_CR"], [requires ar and a linker that can read its archives])
 
 make_static_archive=no
 AC_SUBST(make_static_archive)
@@ -2398,6 +2443,7 @@ EOF
     AC_MSG_RESULT([no])
   fi
 fi
+PLUMED_REQUIRE_FEATURE([static-archive], [test "$make_static_archive" = yes], [requires a usable static library with linked object constructors])
 
 if test "${static_patch}" = true ; then
 
@@ -2459,6 +2505,7 @@ EOF
       fi
     done
     if test -z "$found" ; then
+      PLUMED_REQUIRE_FEATURE([static-patch], [false], [requires the configured $name compiler to link C++ objects])
       AC_MSG_WARN([You might have problems linking $name programs.])
       AC_MSG_WARN([Please add c++ library to LIBS])
     fi
@@ -2469,7 +2516,7 @@ EOF
 done
 
 else
-AC_MSG_NOTICE([Static patching is disabled, thus tests required for static patching will be skipped])
+AC_MSG_NOTICE([Skipping the C and Fortran link checks for static patching])
 fi
 
 if test "$prefix" = NONE

@@ -59,6 +59,13 @@ def finish(prefix, recipe):
     for path in paths:
         lines = []
         for line in path.read_text().splitlines():
+            # Keep the quotes around shell assignments when their first or
+            # last token is a private path.
+            name, equal, value = line.partition("=")
+            quote = value[:1]
+            quoted_assignment = equal and quote in ("'", '"') and value.endswith(quote)
+            if quoted_assignment:
+                line = value[1:-1]
             words = []
             for word in line.split(" "):
                 if str(PRIVATE_IO) in word:
@@ -67,7 +74,10 @@ def finish(prefix, recipe):
                         continue
                     word = key + equal
                 words.append(word)
-            lines.append(" ".join(words))
+            cleaned = " ".join(words)
+            if quoted_assignment:
+                cleaned = f"{name}={quote}{cleaned}{quote}"
+            lines.append(cleaned)
         path.write_text("\n".join(lines) + "\n")
 
 

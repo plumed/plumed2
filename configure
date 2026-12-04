@@ -735,6 +735,8 @@ ac_user_opts='
 enable_option_checking
 with_extension_base
 enable_extension_modules
+enable_hip
+with_cudart
 with_module_placement
 enable_modules
 enable_libsearch
@@ -761,6 +763,7 @@ enable_static_archive
 enable_asmjit
 enable_mpi
 enable_thread_mpi
+enable_openmp
 enable_external_lapack
 enable_external_blas
 enable_zlib
@@ -783,9 +786,6 @@ enable_libchemfiles
 enable_linuxperf
 enable_kenref
 with_kenref_src
-enable_hip
-with_cudart
-enable_openmp
 '
       ac_precious_vars='build_alias
 host_alias
@@ -1437,51 +1437,86 @@ Optional Features:
   --enable-extension-modules=LIST
                           colon-separated extension modules (requires
                           --with-extension-base)
+  --enable-hip[=auto|yes|no]
+                          use HIP for modules with the CUDA toolchain
+                          (default: auto, try CUDA first and fall back to
+                          HIP); yes requires HIP and no uses CUDA only
   --enable-modules        choose modules with a colon-separated expression
                           (default: reset). +NAME requires a module alongside
                           the current selection. -NAME excludes it. all also
                           considers default-off modules. none starts with
                           always-enabled modules, as in none:+bias.
-  --enable-libsearch      enable search for libraries, default: yes
-  --enable-static-patch   enable allow statically linking plumed, default: yes
-  --enable-doc            enable documentation, default: yes
+  --enable-libsearch      enable library searches that add flags during
+                          probes, default: yes
+  --enable-static-patch[=auto|yes|no]
+                          check C and Fortran linking of C++ objects for
+                          static patching (default: auto, warn on failed
+                          checks); yes requires successful checks
+  --enable-doc[=auto|yes|no]
+                          generate documentation (default: auto, when Doxygen
+                          is usable); yes requires it
   --enable-pdfdoc         enable pdf version of the manual, default: no
   --enable-debug          enable debugging, default: no
   --enable-gcov           enable gcov to estimate code coverage, default: no
   --enable-cxx            17, 20, or 23. To link libraries with headers that
                           need this C++ level. Use --enable-cxx=none to remove
                           -std=c++ flag
-  --enable-basic-warnings enable basic warnings, default: yes
+  --enable-basic-warnings[=auto|yes|no]
+                          enable basic compiler warnings (default: auto, when
+                          the compiler accepts them); yes requires it
   --enable-fussy          enable fussy warnings, ignored if basic-warnings is
                           disabled, default: no
   --enable-debug-glibcxx  enable enable boundary check, default: no
-  --enable-shared         enable shared libs, default: yes
-  --enable-dependency-tracking
-                          enable dependency tracking, default: yes
-  --enable-no-gnu-unique  enable a flag to avoid gnu unique symbols, default:
-                          yes
-  --enable-rpath          enable store rpath (Linux), default: yes
+  --enable-shared[=auto|yes|no]
+                          build shared libraries (default: auto, when
+                          supported by the platform and linker); yes requires
+                          it
+  --enable-dependency-tracking[=auto|yes|no]
+                          track header dependencies (default: auto, when the
+                          compiler supports it); yes requires it
+  --enable-no-gnu-unique[=auto|yes|no]
+                          avoid GNU unique symbols with -fno-gnu-unique
+                          (default: auto, when the compiler accepts the flag);
+                          yes requires it
+  --enable-rpath[=auto|yes|no]
+                          store the library runtime path (default: auto, on
+                          Linux when supported); yes requires it
   --enable-absolute-soname
                           enable store absolute soname (Linux only - this is
                           the default behavior on OSX). Only enable for
                           testing!, default: no
-  --enable-absolute-install-name
-                          enable store absolute relative (OSX only - disable
-                          to have a behavior similar to Linux). Only disable
-                          for testing!, default: yes
-  --enable-loader-path    enable use @loader_path to find
-                          libplumedKernel.dylib (OSX only), default: yes
-  --enable-bsymbolic      enable use -Bsymbolic flag in making shared
-                          libraries (Linux only), default: yes
-  --enable-ld-r           enable group object files, default: yes
-  --enable-ar-cr          enable use ar to build libplumedWrapper.a, default:
-                          yes
-  --enable-static-archive enable try to build libplumed.a for static linking,
-                          default: yes
-  --enable-asmjit         enable enable embedded asmjit, default: yes
-  --enable-mpi            enable search for mpi, default: yes
-  --enable-thread-mpi     enable the internal thread-MPI provider; conflicts
-                          with native MPI
+  --enable-absolute-install-name[=auto|yes|no]
+                          use an absolute shared-library install name
+                          (default: auto, on macOS); yes requires it
+  --enable-loader-path[=auto|yes|no]
+                          use @loader_path for libplumedKernel.dylib (default:
+                          auto, on macOS); yes requires it
+  --enable-bsymbolic[=auto|yes|no]
+                          link shared libraries with -Bsymbolic (default:
+                          auto, on Linux when the linker supports it); yes
+                          requires it
+  --enable-ld-r[=auto|yes|no]
+                          group object files with ld -r (default: auto, when
+                          the linker supports it); yes requires it
+  --enable-ar-cr[=auto|yes|no]
+                          build libplumedWrapper.a with ar (default: auto,
+                          when supported); yes requires it
+  --enable-static-archive[=auto|yes|no]
+                          build libplumed.a for static linking (default: auto,
+                          when the archive can be linked); yes requires it
+  --enable-asmjit[=auto|yes|no]
+                          enable embedded AsmJit (default: auto, on supported
+                          architectures and platforms); yes requires it
+  --enable-mpi[=auto|yes|no]
+                          build with native MPI (default: auto, when usable
+                          unless thread-MPI is required); yes requires it
+  --enable-thread-mpi[=auto|yes|no]
+                          build with the internal thread-MPI provider
+                          (default: auto, when native MPI is unavailable and
+                          POSIX threads work); yes requires it
+  --enable-openmp[=auto|yes|no]
+                          enable OpenMP (default: auto, when the compiler and
+                          runtime support it); yes requires it
   --enable-external-lapack[=auto|yes|no]
                           search for external LAPACK (default: auto, fall back
                           to the bundled copy); yes requires it
@@ -1491,21 +1526,35 @@ Optional Features:
   --enable-zlib[=auto|yes|no]
                           search for zlib (default: auto, always probe); yes
                           requires it
-  --enable-dlopen         enable search for dlopen, default: yes
-  --enable-dladdr         enable search for dladdr, default: yes
-  --enable-rtld_default   enable search for RTLD_DEFAULT macro, default: yes
-  --enable-subprocess     enable search for functions needed to manage a
-                          subprocess, default: yes
-  --enable-execinfo       enable search for execinfo, default: yes
+  --enable-dlopen[=auto|yes|no]
+                          enable dynamic library loading (default: auto, when
+                          dlopen is usable); yes requires it
+  --enable-dladdr[=auto|yes|no]
+                          enable library path discovery (default: auto, when
+                          dladdr is usable); yes requires it
+  --enable-rtld_default[=auto|yes|no]
+                          enable default-scope symbol lookup (default: auto,
+                          when RTLD_DEFAULT is usable); yes requires it
+  --enable-subprocess[=auto|yes|no]
+                          enable POSIX subprocess support (default: auto, when
+                          the required APIs are usable); yes requires it
+  --enable-execinfo[=auto|yes|no]
+                          enable backtraces (default: auto, when execinfo.h
+                          and backtrace are usable); yes requires it
   --enable-boost_serialization[=auto|yes|no]
                           search for Boost Serialization (default: auto, when
                           a selected module needs it); yes requires it
   --enable-fftw[=auto|yes|no]
                           search for FFTW (default: auto, when a selected
                           module needs it); yes requires it
-  --enable-python         enable search for python, default: yes
-  --enable-python-wrapper enable build the Python interface when Python
-                          support is enabled, default: yes
+  --enable-python[=auto|yes|no]
+                          enable Python interpreter discovery (default: auto,
+                          when the wrapper or a selected module needs it); yes
+                          requires it
+  --enable-python-wrapper[=auto|yes|no]
+                          build the Python interface (default: auto, when
+                          Python and its build packages are usable); yes
+                          requires it
   --enable-libtorch[=auto|yes|no]
                           search for LibTorch (default: auto, when a selected
                           module needs it); yes requires it
@@ -1532,9 +1581,6 @@ Optional Features:
                           search for an installed KEnRef library (default:
                           auto, when the module is selected); yes requires
                           KEnRef and permits fetching
-  --enable-hip            enable compile the modules with toolchain cuda with
-                          hipcc, for AMD GPUs, instead of nvcc, default: no
-  --disable-openmp        do not use OpenMP
 
 Optional Packages:
   --with-PACKAGE[=ARG]    use PACKAGE [ARG=yes]
@@ -1542,15 +1588,15 @@ Optional Packages:
   --with-extension-base=PREFIX
                           build extensions only, against an installed
                           exact-compatible base
+  --with-cudart=static|shared
+                          CUDA runtime for modules with toolchain cuda
+                          (default: static in a native build, shared against
+                          an installed base)
   --with-module-placement=MODULE=PLACEMENT,...
                           override native module placement with kernel or
                           extension
   --with-kenref-src=DIR   use a local KEnRef checkout instead of cloning it
                           (with --enable-kenref)
-  --with-cudart=static|shared
-                          CUDA runtime linked into the kernel when it contains
-                          modules with toolchain cuda (not with --enable-hip),
-                          default: static
 
 Some influential environment variables:
   KENREF_GIT_URL
@@ -2458,20 +2504,6 @@ plumed_usable_extension_python() {
   "$1" -c 'import sys; sys.exit(sys.version_info.major != 3 or sys.version_info.minor < 8)'
 }
 
-# Extension-only builds reuse the installed base's compiler/ABI configuration.
-# Dispatch before ordinary configure probes or module-selection mutations.
-for plumed_option in "$@"; do
-  case "$plumed_option" in
-    --with-extension-base=*)
-      if ! plumed_usable_extension_python python3; then
-        as_fn_error $? "building separate extensions requires Python 3.8 or newer" "$LINENO" 5
-      fi
-      rm -f confdefs.h
-      exec python3 "$(dirname "$0")/extensions/configure.py" "$@"
-      ;;
-  esac
-done
-
 ##################################################################
 # In order to add m4 macros, put then in a m4 directory and include them here.
 # E.g.:
@@ -2486,7 +2518,14 @@ done
 # (not allowed in shell variable names)
 
 
-# The optional last arguments describe the auto and yes policies.
+# The last arguments describe the automatic choice and the explicit request.
+
+
+
+
+# Keep the existing boolean used by build checks while retaining the request.
+
+
 
 
 # Requires module_needs_feature, defined after reading the module requirements.
@@ -2533,6 +2572,59 @@ done
 
 
 ##################################################################
+
+# Parse the shared GPU options before dispatching to the extension builder.
+
+# Check whether --enable-hip was given.
+if test "${enable_hip+set}" = set; then :
+  enableval=$enable_hip; case "${enableval}" in
+    (auto|yes|no) ;;
+    (*) as_fn_error $? "wrong argument to --enable-hip (expected auto, yes, or no)" "$LINENO" 5 ;;
+  esac
+else
+  enable_hip=auto
+fi
+
+
+
+# Check whether --with-cudart was given.
+if test "${with_cudart+set}" = set; then :
+  withval=$with_cudart; case "$withval" in
+   (static|shared) ;;
+   (*) as_fn_error $? "wrong argument to --with-cudart: $withval (static or shared)" "$LINENO" 5 ;;
+   esac
+fi
+
+
+plumed_default_openacc() {
+  : "${NVCXX:=nvc++}" "${ACCTARGET:=gpu}"
+}
+
+# Reuse the base configuration before running any native probes.
+if test "${with_extension_base-no}" != no; then
+  # Reject native-only options because extensions inherit the base settings.
+  for plumed_option do
+    case "$plumed_option" in
+      --with-extension-base=*|--enable-extension-modules=*|--with-cudart=*|--prefix=*|\
+      --enable-hip|--enable-hip=*|--disable-hip|\
+      PYTHON_BIN=*|NVCC=*|HIPCC=*|CUDACXX=*|NVCCFLAGS=*|HIP_ARCHITECTURES=*|CUDA_LIBDIR=*|\
+      NVCXX=*|ACCTARGET=*|NVCXXFLAGS=*) ;;
+      *) as_fn_error $? "unsupported extension configure argument: $plumed_option (see extensions/README.md)" "$LINENO" 5 ;;
+    esac
+  done
+  test -n "$with_extension_base" || as_fn_error $? "--with-extension-base needs a prefix" "$LINENO" 5
+  test -n "$enable_extension_modules" || as_fn_error $? "--enable-extension-modules is required" "$LINENO" 5
+  if ! plumed_usable_extension_python python3; then
+    as_fn_error $? "building separate extensions requires Python 3.8 or newer" "$LINENO" 5
+  fi
+  test "$prefix" != NONE || prefix=$with_extension_base
+  plumed_default_openacc
+  export NVCXX ACCTARGET
+  rm -f confdefs.h
+  exec python3 "$srcdir/extensions/configure.py" "$with_extension_base" \
+    "$enable_extension_modules" "$prefix" "$enable_hip" "${with_cudart:-shared}"
+fi
+: "${with_cudart:=static}"
 
 src/maketools/module-header check-obsolete src ||
   as_fn_error $? "obsolete module declaration" "$LINENO" 5
@@ -2770,9 +2862,8 @@ $as_echo "$as_me: Module overrides: PLUMED_MODULE_ENABLED=$PLUMED_MODULE_ENABLED
 
 # set enable flags for ./configure
 
-# This can be disabled when configuring within a package manager
-# such as macports to make sure that only libraries explicitly
-# listed in LDFLAGS are linked
+# Package builds can disable discovery and supply libraries in LIBS.
+# STATIC_LIBS supplies the separate runtime-wrapper and host-engine links.
 
 libsearch=
 # Check whether --enable-libsearch was given.
@@ -2792,45 +2883,44 @@ fi
 
 
 
-# This can be disabled to avoid the extra tests for static patching.
-# In the future, when this is disabled, we could disable the "--static" flag
-# of "plumed patch"
+# The host engine's C or Fortran compiler may need an explicit C++ runtime
+# library when linking PLUMED statically. These probes can add it to LIBS.
 
-static_patch=
+
 # Check whether --enable-static-patch was given.
 if test "${enable_static_patch+set}" = set; then :
   enableval=$enable_static_patch; case "${enableval}" in
-             (yes) static_patch=true ;;
-             (no)  static_patch=false ;;
-             (*)   as_fn_error $? "wrong argument to --enable-static-patch" "$LINENO" 5 ;;
+    (auto|yes|no) ;;
+    (*) as_fn_error $? "wrong argument to --enable-static-patch (expected auto, yes, or no)" "$LINENO" 5 ;;
   esac
 else
-  case "yes" in
-             (yes) static_patch=true ;;
-             (no)  static_patch=false ;;
-  esac
+  enable_static_patch=auto
+fi
 
+
+static_patch=false
+if test "$enable_static_patch" != no; then
+  static_patch=true
 fi
 
 
 
 
-doc=
 # Check whether --enable-doc was given.
 if test "${enable_doc+set}" = set; then :
   enableval=$enable_doc; case "${enableval}" in
-             (yes) doc=true ;;
-             (no)  doc=false ;;
-             (*)   as_fn_error $? "wrong argument to --enable-doc" "$LINENO" 5 ;;
+    (auto|yes|no) ;;
+    (*) as_fn_error $? "wrong argument to --enable-doc (expected auto, yes, or no)" "$LINENO" 5 ;;
   esac
 else
-  case "yes" in
-             (yes) doc=true ;;
-             (no)  doc=false ;;
-  esac
-
+  enable_doc=auto
 fi
 
+
+doc=false
+if test "$enable_doc" != no; then
+  doc=true
+fi
 
 
 pdfdoc=
@@ -2909,22 +2999,22 @@ else
 fi
 
 
-basic_warnings=
+
 # Check whether --enable-basic-warnings was given.
 if test "${enable_basic_warnings+set}" = set; then :
   enableval=$enable_basic_warnings; case "${enableval}" in
-             (yes) basic_warnings=true ;;
-             (no)  basic_warnings=false ;;
-             (*)   as_fn_error $? "wrong argument to --enable-basic-warnings" "$LINENO" 5 ;;
+    (auto|yes|no) ;;
+    (*) as_fn_error $? "wrong argument to --enable-basic-warnings (expected auto, yes, or no)" "$LINENO" 5 ;;
   esac
 else
-  case "yes" in
-             (yes) basic_warnings=true ;;
-             (no)  basic_warnings=false ;;
-  esac
-
+  enable_basic_warnings=auto
 fi
 
+
+basic_warnings=false
+if test "$enable_basic_warnings" != no; then
+  basic_warnings=true
+fi
 
 
 fussy=
@@ -2963,76 +3053,76 @@ fi
 
 
 
-shared=
+
 # Check whether --enable-shared was given.
 if test "${enable_shared+set}" = set; then :
   enableval=$enable_shared; case "${enableval}" in
-             (yes) shared=true ;;
-             (no)  shared=false ;;
-             (*)   as_fn_error $? "wrong argument to --enable-shared" "$LINENO" 5 ;;
+    (auto|yes|no) ;;
+    (*) as_fn_error $? "wrong argument to --enable-shared (expected auto, yes, or no)" "$LINENO" 5 ;;
   esac
 else
-  case "yes" in
-             (yes) shared=true ;;
-             (no)  shared=false ;;
-  esac
+  enable_shared=auto
+fi
 
+
+shared=false
+if test "$enable_shared" != no; then
+  shared=true
 fi
 
 
 
-dependency_tracking=
 # Check whether --enable-dependency-tracking was given.
 if test "${enable_dependency_tracking+set}" = set; then :
   enableval=$enable_dependency_tracking; case "${enableval}" in
-             (yes) dependency_tracking=true ;;
-             (no)  dependency_tracking=false ;;
-             (*)   as_fn_error $? "wrong argument to --enable-dependency-tracking" "$LINENO" 5 ;;
+    (auto|yes|no) ;;
+    (*) as_fn_error $? "wrong argument to --enable-dependency-tracking (expected auto, yes, or no)" "$LINENO" 5 ;;
   esac
 else
-  case "yes" in
-             (yes) dependency_tracking=true ;;
-             (no)  dependency_tracking=false ;;
-  esac
+  enable_dependency_tracking=auto
+fi
 
+
+dependency_tracking=false
+if test "$enable_dependency_tracking" != no; then
+  dependency_tracking=true
 fi
 
 
 
-no_gnu_unique=
 # Check whether --enable-no-gnu-unique was given.
 if test "${enable_no_gnu_unique+set}" = set; then :
   enableval=$enable_no_gnu_unique; case "${enableval}" in
-             (yes) no_gnu_unique=true ;;
-             (no)  no_gnu_unique=false ;;
-             (*)   as_fn_error $? "wrong argument to --enable-no-gnu-unique" "$LINENO" 5 ;;
+    (auto|yes|no) ;;
+    (*) as_fn_error $? "wrong argument to --enable-no-gnu-unique (expected auto, yes, or no)" "$LINENO" 5 ;;
   esac
 else
-  case "yes" in
-             (yes) no_gnu_unique=true ;;
-             (no)  no_gnu_unique=false ;;
-  esac
+  enable_no_gnu_unique=auto
+fi
 
+
+no_gnu_unique=false
+if test "$enable_no_gnu_unique" != no; then
+  no_gnu_unique=true
 fi
 
 
 
-rpath=
 # Check whether --enable-rpath was given.
 if test "${enable_rpath+set}" = set; then :
   enableval=$enable_rpath; case "${enableval}" in
-             (yes) rpath=true ;;
-             (no)  rpath=false ;;
-             (*)   as_fn_error $? "wrong argument to --enable-rpath" "$LINENO" 5 ;;
+    (auto|yes|no) ;;
+    (*) as_fn_error $? "wrong argument to --enable-rpath (expected auto, yes, or no)" "$LINENO" 5 ;;
   esac
 else
-  case "yes" in
-             (yes) rpath=true ;;
-             (no)  rpath=false ;;
-  esac
-
+  enable_rpath=auto
 fi
 
+
+rpath=false
+if test "$enable_rpath" != no; then
+  rpath=true
+fi
 
 
 absolute_soname=
@@ -3053,157 +3143,178 @@ fi
 
 
 
-absolute_install_name=
+
 # Check whether --enable-absolute-install-name was given.
 if test "${enable_absolute_install_name+set}" = set; then :
   enableval=$enable_absolute_install_name; case "${enableval}" in
-             (yes) absolute_install_name=true ;;
-             (no)  absolute_install_name=false ;;
-             (*)   as_fn_error $? "wrong argument to --enable-absolute-install-name" "$LINENO" 5 ;;
+    (auto|yes|no) ;;
+    (*) as_fn_error $? "wrong argument to --enable-absolute-install-name (expected auto, yes, or no)" "$LINENO" 5 ;;
   esac
 else
-  case "yes" in
-             (yes) absolute_install_name=true ;;
-             (no)  absolute_install_name=false ;;
-  esac
+  enable_absolute_install_name=auto
+fi
 
+
+absolute_install_name=false
+if test "$enable_absolute_install_name" != no; then
+  absolute_install_name=true
 fi
 
 
 
-loader_path=
 # Check whether --enable-loader-path was given.
 if test "${enable_loader_path+set}" = set; then :
   enableval=$enable_loader_path; case "${enableval}" in
-             (yes) loader_path=true ;;
-             (no)  loader_path=false ;;
-             (*)   as_fn_error $? "wrong argument to --enable-loader-path" "$LINENO" 5 ;;
+    (auto|yes|no) ;;
+    (*) as_fn_error $? "wrong argument to --enable-loader-path (expected auto, yes, or no)" "$LINENO" 5 ;;
   esac
 else
-  case "yes" in
-             (yes) loader_path=true ;;
-             (no)  loader_path=false ;;
-  esac
+  enable_loader_path=auto
+fi
 
+
+loader_path=false
+if test "$enable_loader_path" != no; then
+  loader_path=true
 fi
 
 
 
-bsymbolic=
 # Check whether --enable-bsymbolic was given.
 if test "${enable_bsymbolic+set}" = set; then :
   enableval=$enable_bsymbolic; case "${enableval}" in
-             (yes) bsymbolic=true ;;
-             (no)  bsymbolic=false ;;
-             (*)   as_fn_error $? "wrong argument to --enable-bsymbolic" "$LINENO" 5 ;;
+    (auto|yes|no) ;;
+    (*) as_fn_error $? "wrong argument to --enable-bsymbolic (expected auto, yes, or no)" "$LINENO" 5 ;;
   esac
 else
-  case "yes" in
-             (yes) bsymbolic=true ;;
-             (no)  bsymbolic=false ;;
-  esac
+  enable_bsymbolic=auto
+fi
 
+
+bsymbolic=false
+if test "$enable_bsymbolic" != no; then
+  bsymbolic=true
 fi
 
 
 
-ld_r=
 # Check whether --enable-ld-r was given.
 if test "${enable_ld_r+set}" = set; then :
   enableval=$enable_ld_r; case "${enableval}" in
-             (yes) ld_r=true ;;
-             (no)  ld_r=false ;;
-             (*)   as_fn_error $? "wrong argument to --enable-ld-r" "$LINENO" 5 ;;
+    (auto|yes|no) ;;
+    (*) as_fn_error $? "wrong argument to --enable-ld-r (expected auto, yes, or no)" "$LINENO" 5 ;;
   esac
 else
-  case "yes" in
-             (yes) ld_r=true ;;
-             (no)  ld_r=false ;;
-  esac
+  enable_ld_r=auto
+fi
 
+
+ld_r=false
+if test "$enable_ld_r" != no; then
+  ld_r=true
 fi
 
 
 
-ar_cr=
 # Check whether --enable-ar-cr was given.
 if test "${enable_ar_cr+set}" = set; then :
   enableval=$enable_ar_cr; case "${enableval}" in
-             (yes) ar_cr=true ;;
-             (no)  ar_cr=false ;;
-             (*)   as_fn_error $? "wrong argument to --enable-ar-cr" "$LINENO" 5 ;;
+    (auto|yes|no) ;;
+    (*) as_fn_error $? "wrong argument to --enable-ar-cr (expected auto, yes, or no)" "$LINENO" 5 ;;
   esac
 else
-  case "yes" in
-             (yes) ar_cr=true ;;
-             (no)  ar_cr=false ;;
-  esac
+  enable_ar_cr=auto
+fi
 
+
+ar_cr=false
+if test "$enable_ar_cr" != no; then
+  ar_cr=true
 fi
 
 
 
-static_archive=
 # Check whether --enable-static-archive was given.
 if test "${enable_static_archive+set}" = set; then :
   enableval=$enable_static_archive; case "${enableval}" in
-             (yes) static_archive=true ;;
-             (no)  static_archive=false ;;
-             (*)   as_fn_error $? "wrong argument to --enable-static-archive" "$LINENO" 5 ;;
+    (auto|yes|no) ;;
+    (*) as_fn_error $? "wrong argument to --enable-static-archive (expected auto, yes, or no)" "$LINENO" 5 ;;
   esac
 else
-  case "yes" in
-             (yes) static_archive=true ;;
-             (no)  static_archive=false ;;
-  esac
+  enable_static_archive=auto
+fi
 
+
+static_archive=false
+if test "$enable_static_archive" != no; then
+  static_archive=true
 fi
 
 
 
-asmjit=
 # Check whether --enable-asmjit was given.
 if test "${enable_asmjit+set}" = set; then :
   enableval=$enable_asmjit; case "${enableval}" in
-             (yes) asmjit=true ;;
-             (no)  asmjit=false ;;
-             (*)   as_fn_error $? "wrong argument to --enable-asmjit" "$LINENO" 5 ;;
+    (auto|yes|no) ;;
+    (*) as_fn_error $? "wrong argument to --enable-asmjit (expected auto, yes, or no)" "$LINENO" 5 ;;
   esac
 else
-  case "yes" in
-             (yes) asmjit=true ;;
-             (no)  asmjit=false ;;
-  esac
+  enable_asmjit=auto
+fi
 
+
+asmjit=false
+if test "$enable_asmjit" != no; then
+  asmjit=true
 fi
 
 
 
-mpi=
 # Check whether --enable-mpi was given.
 if test "${enable_mpi+set}" = set; then :
   enableval=$enable_mpi; case "${enableval}" in
-             (yes) mpi=true ;;
-             (no)  mpi=false ;;
-             (*)   as_fn_error $? "wrong argument to --enable-mpi" "$LINENO" 5 ;;
+    (auto|yes|no) ;;
+    (*) as_fn_error $? "wrong argument to --enable-mpi (expected auto, yes, or no)" "$LINENO" 5 ;;
   esac
 else
-  case "yes" in
-             (yes) mpi=true ;;
-             (no)  mpi=false ;;
-  esac
-
+  enable_mpi=auto
 fi
 
 
-thread_mpi_request=auto
+mpi=false
+if test "$enable_mpi" != no; then
+  mpi=true
+fi
+
+
 # Check whether --enable-thread-mpi was given.
 if test "${enable_thread_mpi+set}" = set; then :
   enableval=$enable_thread_mpi; case "${enableval}" in
-     (yes) thread_mpi_request=yes ;;
-     (no)  thread_mpi_request=no ;;
-     (*) as_fn_error $? "wrong argument to --enable-thread-mpi" "$LINENO" 5 ;;
-   esac
+    (auto|yes|no) ;;
+    (*) as_fn_error $? "wrong argument to --enable-thread-mpi (expected auto, yes, or no)" "$LINENO" 5 ;;
+  esac
+else
+  enable_thread_mpi=auto
+fi
+
+
+
+# Check whether --enable-openmp was given.
+if test "${enable_openmp+set}" = set; then :
+  enableval=$enable_openmp; case "${enableval}" in
+    (auto|yes|no) ;;
+    (*) as_fn_error $? "wrong argument to --enable-openmp (expected auto, yes, or no)" "$LINENO" 5 ;;
+  esac
+else
+  enable_openmp=auto
+fi
+
+
+if test "$enable_thread_mpi" = yes; then
+  if test "$enable_mpi" = yes; then
+    as_fn_error $? "--enable-thread-mpi=yes conflicts with --enable-mpi=yes" "$LINENO" 5
+  fi
+  mpi=false
 fi
 
 
@@ -3219,6 +3330,8 @@ fi
 
 
 
+
+
 # Check whether --enable-external-blas was given.
 if test "${enable_external_blas+set}" = set; then :
   enableval=$enable_external_blas; case "${enableval}" in
@@ -3228,6 +3341,8 @@ if test "${enable_external_blas+set}" = set; then :
 else
   enable_external_blas=auto
 fi
+
+
 
 
 
@@ -3243,92 +3358,94 @@ fi
 
 
 
-dlopen=
+
+
 # Check whether --enable-dlopen was given.
 if test "${enable_dlopen+set}" = set; then :
   enableval=$enable_dlopen; case "${enableval}" in
-             (yes) dlopen=true ;;
-             (no)  dlopen=false ;;
-             (*)   as_fn_error $? "wrong argument to --enable-dlopen" "$LINENO" 5 ;;
+    (auto|yes|no) ;;
+    (*) as_fn_error $? "wrong argument to --enable-dlopen (expected auto, yes, or no)" "$LINENO" 5 ;;
   esac
 else
-  case "yes" in
-             (yes) dlopen=true ;;
-             (no)  dlopen=false ;;
-  esac
+  enable_dlopen=auto
+fi
 
+
+dlopen=false
+if test "$enable_dlopen" != no; then
+  dlopen=true
 fi
 
 
 
-dladdr=
 # Check whether --enable-dladdr was given.
 if test "${enable_dladdr+set}" = set; then :
   enableval=$enable_dladdr; case "${enableval}" in
-             (yes) dladdr=true ;;
-             (no)  dladdr=false ;;
-             (*)   as_fn_error $? "wrong argument to --enable-dladdr" "$LINENO" 5 ;;
+    (auto|yes|no) ;;
+    (*) as_fn_error $? "wrong argument to --enable-dladdr (expected auto, yes, or no)" "$LINENO" 5 ;;
   esac
 else
-  case "yes" in
-             (yes) dladdr=true ;;
-             (no)  dladdr=false ;;
-  esac
+  enable_dladdr=auto
+fi
 
+
+dladdr=false
+if test "$enable_dladdr" != no; then
+  dladdr=true
 fi
 
 
 
-rtld_default=
 # Check whether --enable-rtld_default was given.
 if test "${enable_rtld_default+set}" = set; then :
   enableval=$enable_rtld_default; case "${enableval}" in
-             (yes) rtld_default=true ;;
-             (no)  rtld_default=false ;;
-             (*)   as_fn_error $? "wrong argument to --enable-rtld_default" "$LINENO" 5 ;;
+    (auto|yes|no) ;;
+    (*) as_fn_error $? "wrong argument to --enable-rtld_default (expected auto, yes, or no)" "$LINENO" 5 ;;
   esac
 else
-  case "yes" in
-             (yes) rtld_default=true ;;
-             (no)  rtld_default=false ;;
-  esac
+  enable_rtld_default=auto
+fi
 
+
+rtld_default=false
+if test "$enable_rtld_default" != no; then
+  rtld_default=true
 fi
 
 
 
-subprocess=
 # Check whether --enable-subprocess was given.
 if test "${enable_subprocess+set}" = set; then :
   enableval=$enable_subprocess; case "${enableval}" in
-             (yes) subprocess=true ;;
-             (no)  subprocess=false ;;
-             (*)   as_fn_error $? "wrong argument to --enable-subprocess" "$LINENO" 5 ;;
+    (auto|yes|no) ;;
+    (*) as_fn_error $? "wrong argument to --enable-subprocess (expected auto, yes, or no)" "$LINENO" 5 ;;
   esac
 else
-  case "yes" in
-             (yes) subprocess=true ;;
-             (no)  subprocess=false ;;
-  esac
+  enable_subprocess=auto
+fi
 
+
+subprocess=false
+if test "$enable_subprocess" != no; then
+  subprocess=true
 fi
 
 
 
-execinfo=
 # Check whether --enable-execinfo was given.
 if test "${enable_execinfo+set}" = set; then :
   enableval=$enable_execinfo; case "${enableval}" in
-             (yes) execinfo=true ;;
-             (no)  execinfo=false ;;
-             (*)   as_fn_error $? "wrong argument to --enable-execinfo" "$LINENO" 5 ;;
+    (auto|yes|no) ;;
+    (*) as_fn_error $? "wrong argument to --enable-execinfo (expected auto, yes, or no)" "$LINENO" 5 ;;
   esac
 else
-  case "yes" in
-             (yes) execinfo=true ;;
-             (no)  execinfo=false ;;
-  esac
+  enable_execinfo=auto
+fi
 
+
+execinfo=false
+if test "$enable_execinfo" != no; then
+  execinfo=true
 fi
 
 
@@ -3345,6 +3462,8 @@ fi
 
 
 
+
+
 # Check whether --enable-fftw was given.
 if test "${enable_fftw+set}" = set; then :
   enableval=$enable_fftw; case "${enableval}" in
@@ -3357,38 +3476,40 @@ fi
 
 
 
-python=
+
+
 # Check whether --enable-python was given.
 if test "${enable_python+set}" = set; then :
   enableval=$enable_python; case "${enableval}" in
-             (yes) python=true ;;
-             (no)  python=false ;;
-             (*)   as_fn_error $? "wrong argument to --enable-python" "$LINENO" 5 ;;
+    (auto|yes|no) ;;
+    (*) as_fn_error $? "wrong argument to --enable-python (expected auto, yes, or no)" "$LINENO" 5 ;;
   esac
 else
-  case "yes" in
-             (yes) python=true ;;
-             (no)  python=false ;;
-  esac
+  enable_python=auto
+fi
 
+
+python=false
+if test "$enable_python" != no; then
+  python=true
 fi
 
 
 
-python_wrapper=
 # Check whether --enable-python-wrapper was given.
 if test "${enable_python_wrapper+set}" = set; then :
   enableval=$enable_python_wrapper; case "${enableval}" in
-             (yes) python_wrapper=true ;;
-             (no)  python_wrapper=false ;;
-             (*)   as_fn_error $? "wrong argument to --enable-python-wrapper" "$LINENO" 5 ;;
+    (auto|yes|no) ;;
+    (*) as_fn_error $? "wrong argument to --enable-python-wrapper (expected auto, yes, or no)" "$LINENO" 5 ;;
   esac
 else
-  case "yes" in
-             (yes) python_wrapper=true ;;
-             (no)  python_wrapper=false ;;
-  esac
+  enable_python_wrapper=auto
+fi
 
+
+python_wrapper=false
+if test "$enable_python_wrapper" != no; then
+  python_wrapper=true
 fi
 
 
@@ -3405,6 +3526,8 @@ fi
 
 
 
+
+
 # Check whether --enable-libmetatomic was given.
 if test "${enable_libmetatomic+set}" = set; then :
   enableval=$enable_libmetatomic; case "${enableval}" in
@@ -3414,6 +3537,8 @@ if test "${enable_libmetatomic+set}" = set; then :
 else
   enable_libmetatomic=auto
 fi
+
+
 
 
 
@@ -3429,6 +3554,8 @@ fi
 
 
 
+
+
 # Check whether --enable-libhdf5 was given.
 if test "${enable_libhdf5+set}" = set; then :
   enableval=$enable_libhdf5; case "${enableval}" in
@@ -3440,6 +3567,7 @@ else
 fi
 
 
+
 # Check whether --enable-system-gemmi was given.
 if test "${enable_system_gemmi+set}" = set; then :
   enableval=$enable_system_gemmi; if test "${enable_external_gemmi+set}" = set && test "$enable_external_gemmi" != "$enableval"; then
@@ -3447,6 +3575,7 @@ if test "${enable_system_gemmi+set}" = set; then :
   fi
   enable_external_gemmi=$enableval
 fi
+
 
 
 # Check whether --enable-external-gemmi was given.
@@ -3461,6 +3590,8 @@ fi
 
 
 
+
+
 # Check whether --enable-libchemfiles was given.
 if test "${enable_libchemfiles+set}" = set; then :
   enableval=$enable_libchemfiles; case "${enableval}" in
@@ -3470,6 +3601,7 @@ if test "${enable_libchemfiles+set}" = set; then :
 else
   enable_libchemfiles=auto
 fi
+
 
 
 
@@ -3491,6 +3623,7 @@ fi
 
 
 
+
 # Check whether --enable-kenref was given.
 if test "${enable_kenref+set}" = set; then :
   enableval=$enable_kenref; case "${enableval}" in
@@ -3500,6 +3633,7 @@ if test "${enable_kenref+set}" = set; then :
 else
   enable_kenref=auto
 fi
+
 
 
 # KEnRef find-or-fetch controls: with --enable-kenref, if kenref_core is not already installed, configure
@@ -3517,35 +3651,6 @@ fi
 
 
 # modules with "toolchain: cuda" in module.yml (e.g. --enable-modules=+gpu_cuda_hip)
-
-hip=
-# Check whether --enable-hip was given.
-if test "${enable_hip+set}" = set; then :
-  enableval=$enable_hip; case "${enableval}" in
-             (yes) hip=true ;;
-             (no)  hip=false ;;
-             (*)   as_fn_error $? "wrong argument to --enable-hip" "$LINENO" 5 ;;
-  esac
-else
-  case "no" in
-             (yes) hip=true ;;
-             (no)  hip=false ;;
-  esac
-
-fi
-
-
-
-# Check whether --with-cudart was given.
-if test "${with_cudart+set}" = set; then :
-  withval=$with_cudart; case "$withval" in
-   (static|shared) ;;
-   (*) as_fn_error $? "wrong argument to --with-cudart: $withval (static or shared)" "$LINENO" 5 ;;
-   esac
-else
-  with_cudart=static
-fi
-
 
 
 
@@ -4728,6 +4833,7 @@ $as_echo "yes" >&6; }
 else
   { $as_echo "$as_me:${as_lineno-$LINENO}: result: not linking" >&5
 $as_echo "not linking" >&6; }; CXXFLAGS="$save_CXXFLAGS"
+
 fi
 rm -f core conftest.err conftest.$ac_objext \
     conftest$ac_exeext conftest.$ac_ext
@@ -4735,6 +4841,7 @@ rm -f core conftest.err conftest.$ac_objext \
 else
   { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
 $as_echo "no" >&6; }; CXXFLAGS="$save_CXXFLAGS"
+
 
 fi
 rm -f core conftest.err conftest.$ac_objext conftest.$ac_ext
@@ -4802,6 +4909,7 @@ fi
 
 if test $basic_warnings = true
 then
+  basic_warnings_supported=yes
 
   save_CXXFLAGS="$CXXFLAGS"
   CXXFLAGS="$CXXFLAGS -Wall"
@@ -4837,6 +4945,7 @@ $as_echo "yes" >&6; }
 else
   { $as_echo "$as_me:${as_lineno-$LINENO}: result: not linking" >&5
 $as_echo "not linking" >&6; }; CXXFLAGS="$save_CXXFLAGS"
+         basic_warnings_supported=no
 fi
 rm -f core conftest.err conftest.$ac_objext \
     conftest$ac_exeext conftest.$ac_ext
@@ -4844,9 +4953,15 @@ rm -f core conftest.err conftest.$ac_objext \
 else
   { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
 $as_echo "no" >&6; }; CXXFLAGS="$save_CXXFLAGS"
+     basic_warnings_supported=no
 
 fi
 rm -f core conftest.err conftest.$ac_objext conftest.$ac_ext
+
+
+if test "$enable_basic_warnings" = yes && ! { test "$basic_warnings_supported" = yes; }; then
+  as_fn_error $? "--enable-basic-warnings=yes requires compiler support for -Wall. See config.log for probe details." "$LINENO" 5
+fi
 
 
   save_CXXFLAGS="$CXXFLAGS"
@@ -4883,6 +4998,7 @@ $as_echo "yes" >&6; }
 else
   { $as_echo "$as_me:${as_lineno-$LINENO}: result: not linking" >&5
 $as_echo "not linking" >&6; }; CXXFLAGS="$save_CXXFLAGS"
+
 fi
 rm -f core conftest.err conftest.$ac_objext \
     conftest$ac_exeext conftest.$ac_ext
@@ -4890,6 +5006,7 @@ rm -f core conftest.err conftest.$ac_objext \
 else
   { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
 $as_echo "no" >&6; }; CXXFLAGS="$save_CXXFLAGS"
+
 
 fi
 rm -f core conftest.err conftest.$ac_objext conftest.$ac_ext
@@ -4929,6 +5046,7 @@ $as_echo "yes" >&6; }
 else
   { $as_echo "$as_me:${as_lineno-$LINENO}: result: not linking" >&5
 $as_echo "not linking" >&6; }; CXXFLAGS="$save_CXXFLAGS"
+
 fi
 rm -f core conftest.err conftest.$ac_objext \
     conftest$ac_exeext conftest.$ac_ext
@@ -4936,6 +5054,7 @@ rm -f core conftest.err conftest.$ac_objext \
 else
   { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
 $as_echo "no" >&6; }; CXXFLAGS="$save_CXXFLAGS"
+
 
 fi
 rm -f core conftest.err conftest.$ac_objext conftest.$ac_ext
@@ -4977,6 +5096,7 @@ $as_echo "yes" >&6; }
 else
   { $as_echo "$as_me:${as_lineno-$LINENO}: result: not linking" >&5
 $as_echo "not linking" >&6; }; CXXFLAGS="$save_CXXFLAGS"
+
 fi
 rm -f core conftest.err conftest.$ac_objext \
     conftest$ac_exeext conftest.$ac_ext
@@ -4984,6 +5104,7 @@ rm -f core conftest.err conftest.$ac_objext \
 else
   { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
 $as_echo "no" >&6; }; CXXFLAGS="$save_CXXFLAGS"
+
 
 fi
 rm -f core conftest.err conftest.$ac_objext conftest.$ac_ext
@@ -5023,6 +5144,7 @@ $as_echo "yes" >&6; }
 else
   { $as_echo "$as_me:${as_lineno-$LINENO}: result: not linking" >&5
 $as_echo "not linking" >&6; }; CXXFLAGS="$save_CXXFLAGS"
+
 fi
 rm -f core conftest.err conftest.$ac_objext \
     conftest$ac_exeext conftest.$ac_ext
@@ -5030,6 +5152,7 @@ rm -f core conftest.err conftest.$ac_objext \
 else
   { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
 $as_echo "no" >&6; }; CXXFLAGS="$save_CXXFLAGS"
+
 
 fi
 rm -f core conftest.err conftest.$ac_objext conftest.$ac_ext
@@ -5069,6 +5192,7 @@ $as_echo "yes" >&6; }
 else
   { $as_echo "$as_me:${as_lineno-$LINENO}: result: not linking" >&5
 $as_echo "not linking" >&6; }; CXXFLAGS="$save_CXXFLAGS"
+
 fi
 rm -f core conftest.err conftest.$ac_objext \
     conftest$ac_exeext conftest.$ac_ext
@@ -5076,6 +5200,7 @@ rm -f core conftest.err conftest.$ac_objext \
 else
   { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
 $as_echo "no" >&6; }; CXXFLAGS="$save_CXXFLAGS"
+
 
 fi
 rm -f core conftest.err conftest.$ac_objext conftest.$ac_ext
@@ -5115,6 +5240,7 @@ $as_echo "yes" >&6; }
 else
   { $as_echo "$as_me:${as_lineno-$LINENO}: result: not linking" >&5
 $as_echo "not linking" >&6; }; CXXFLAGS="$save_CXXFLAGS"
+
 fi
 rm -f core conftest.err conftest.$ac_objext \
     conftest$ac_exeext conftest.$ac_ext
@@ -5122,6 +5248,7 @@ rm -f core conftest.err conftest.$ac_objext \
 else
   { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
 $as_echo "no" >&6; }; CXXFLAGS="$save_CXXFLAGS"
+
 
 fi
 rm -f core conftest.err conftest.$ac_objext conftest.$ac_ext
@@ -5161,6 +5288,7 @@ $as_echo "yes" >&6; }
 else
   { $as_echo "$as_me:${as_lineno-$LINENO}: result: not linking" >&5
 $as_echo "not linking" >&6; }; CXXFLAGS="$save_CXXFLAGS"
+
 fi
 rm -f core conftest.err conftest.$ac_objext \
     conftest$ac_exeext conftest.$ac_ext
@@ -5168,6 +5296,7 @@ rm -f core conftest.err conftest.$ac_objext \
 else
   { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
 $as_echo "no" >&6; }; CXXFLAGS="$save_CXXFLAGS"
+
 
 fi
 rm -f core conftest.err conftest.$ac_objext conftest.$ac_ext
@@ -5207,6 +5336,7 @@ $as_echo "yes" >&6; }
 else
   { $as_echo "$as_me:${as_lineno-$LINENO}: result: not linking" >&5
 $as_echo "not linking" >&6; }; CXXFLAGS="$save_CXXFLAGS"
+
 fi
 rm -f core conftest.err conftest.$ac_objext \
     conftest$ac_exeext conftest.$ac_ext
@@ -5214,6 +5344,7 @@ rm -f core conftest.err conftest.$ac_objext \
 else
   { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
 $as_echo "no" >&6; }; CXXFLAGS="$save_CXXFLAGS"
+
 
 fi
 rm -f core conftest.err conftest.$ac_objext conftest.$ac_ext
@@ -5253,6 +5384,7 @@ $as_echo "yes" >&6; }
 else
   { $as_echo "$as_me:${as_lineno-$LINENO}: result: not linking" >&5
 $as_echo "not linking" >&6; }; CXXFLAGS="$save_CXXFLAGS"
+
 fi
 rm -f core conftest.err conftest.$ac_objext \
     conftest$ac_exeext conftest.$ac_ext
@@ -5260,6 +5392,7 @@ rm -f core conftest.err conftest.$ac_objext \
 else
   { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
 $as_echo "no" >&6; }; CXXFLAGS="$save_CXXFLAGS"
+
 
 fi
 rm -f core conftest.err conftest.$ac_objext conftest.$ac_ext
@@ -5299,6 +5432,7 @@ $as_echo "yes" >&6; }
 else
   { $as_echo "$as_me:${as_lineno-$LINENO}: result: not linking" >&5
 $as_echo "not linking" >&6; }; CXXFLAGS="$save_CXXFLAGS"
+
 fi
 rm -f core conftest.err conftest.$ac_objext \
     conftest$ac_exeext conftest.$ac_ext
@@ -5306,6 +5440,7 @@ rm -f core conftest.err conftest.$ac_objext \
 else
   { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
 $as_echo "no" >&6; }; CXXFLAGS="$save_CXXFLAGS"
+
 
 fi
 rm -f core conftest.err conftest.$ac_objext conftest.$ac_ext
@@ -5345,6 +5480,7 @@ $as_echo "yes" >&6; }
 else
   { $as_echo "$as_me:${as_lineno-$LINENO}: result: not linking" >&5
 $as_echo "not linking" >&6; }; CXXFLAGS="$save_CXXFLAGS"
+
 fi
 rm -f core conftest.err conftest.$ac_objext \
     conftest$ac_exeext conftest.$ac_ext
@@ -5352,6 +5488,7 @@ rm -f core conftest.err conftest.$ac_objext \
 else
   { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
 $as_echo "no" >&6; }; CXXFLAGS="$save_CXXFLAGS"
+
 
 fi
 rm -f core conftest.err conftest.$ac_objext conftest.$ac_ext
@@ -5391,6 +5528,7 @@ $as_echo "yes" >&6; }
 else
   { $as_echo "$as_me:${as_lineno-$LINENO}: result: not linking" >&5
 $as_echo "not linking" >&6; }; CXXFLAGS="$save_CXXFLAGS"
+
 fi
 rm -f core conftest.err conftest.$ac_objext \
     conftest$ac_exeext conftest.$ac_ext
@@ -5398,6 +5536,7 @@ rm -f core conftest.err conftest.$ac_objext \
 else
   { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
 $as_echo "no" >&6; }; CXXFLAGS="$save_CXXFLAGS"
+
 
 fi
 rm -f core conftest.err conftest.$ac_objext conftest.$ac_ext
@@ -5439,6 +5578,7 @@ $as_echo "yes" >&6; }
 else
   { $as_echo "$as_me:${as_lineno-$LINENO}: result: not linking" >&5
 $as_echo "not linking" >&6; }; CXXFLAGS="$save_CXXFLAGS"
+
 fi
 rm -f core conftest.err conftest.$ac_objext \
     conftest$ac_exeext conftest.$ac_ext
@@ -5446,6 +5586,7 @@ rm -f core conftest.err conftest.$ac_objext \
 else
   { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
 $as_echo "no" >&6; }; CXXFLAGS="$save_CXXFLAGS"
+
 
 fi
 rm -f core conftest.err conftest.$ac_objext conftest.$ac_ext
@@ -5496,6 +5637,7 @@ $as_echo "yes" >&6; }
 else
   { $as_echo "$as_me:${as_lineno-$LINENO}: result: not linking" >&5
 $as_echo "not linking" >&6; }; CXXFLAGS="$save_CXXFLAGS"
+
 fi
 rm -f core conftest.err conftest.$ac_objext \
     conftest$ac_exeext conftest.$ac_ext
@@ -5503,6 +5645,7 @@ rm -f core conftest.err conftest.$ac_objext \
 else
   { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
 $as_echo "no" >&6; }; CXXFLAGS="$save_CXXFLAGS"
+
 
 fi
 rm -f core conftest.err conftest.$ac_objext conftest.$ac_ext
@@ -5546,6 +5689,7 @@ $as_echo "yes" >&6; }
 else
   { $as_echo "$as_me:${as_lineno-$LINENO}: result: not linking" >&5
 $as_echo "not linking" >&6; }; CXXFLAGS="$save_CXXFLAGS"
+
 fi
 rm -f core conftest.err conftest.$ac_objext \
     conftest$ac_exeext conftest.$ac_ext
@@ -5553,6 +5697,7 @@ rm -f core conftest.err conftest.$ac_objext \
 else
   { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
 $as_echo "no" >&6; }; CXXFLAGS="$save_CXXFLAGS"
+
 
 fi
 rm -f core conftest.err conftest.$ac_objext conftest.$ac_ext
@@ -5586,6 +5731,7 @@ $as_echo "yes" >&6; }
 else
   { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
 $as_echo "no" >&6; }; LDFLAGS="$save_LDFLAGS"
+
 fi
 rm -f core conftest.err conftest.$ac_objext \
     conftest$ac_exeext conftest.$ac_ext
@@ -5631,6 +5777,7 @@ $as_echo "yes" >&6; }
 else
   { $as_echo "$as_me:${as_lineno-$LINENO}: result: not linking" >&5
 $as_echo "not linking" >&6; }; CXXFLAGS="$save_CXXFLAGS"
+
 fi
 rm -f core conftest.err conftest.$ac_objext \
     conftest$ac_exeext conftest.$ac_ext
@@ -5638,6 +5785,7 @@ rm -f core conftest.err conftest.$ac_objext \
 else
   { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
 $as_echo "no" >&6; }; CXXFLAGS="$save_CXXFLAGS"
+
 
 fi
 rm -f core conftest.err conftest.$ac_objext conftest.$ac_ext
@@ -5677,6 +5825,7 @@ $as_echo "yes" >&6; }
 else
   { $as_echo "$as_me:${as_lineno-$LINENO}: result: not linking" >&5
 $as_echo "not linking" >&6; }; CXXFLAGS="$save_CXXFLAGS"
+
 fi
 rm -f core conftest.err conftest.$ac_objext \
     conftest$ac_exeext conftest.$ac_ext
@@ -5684,6 +5833,7 @@ rm -f core conftest.err conftest.$ac_objext \
 else
   { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
 $as_echo "no" >&6; }; CXXFLAGS="$save_CXXFLAGS"
+
 
 fi
 rm -f core conftest.err conftest.$ac_objext conftest.$ac_ext
@@ -5758,6 +5908,11 @@ else
 fi
 
 if test "$disable_dependency_tracking" = yes ; then
+
+if test "$enable_dependency_tracking" = yes && ! { false; }; then
+  as_fn_error $? "--enable-dependency-tracking=yes requires compiler support for -MM -MF. See config.log for probe details." "$LINENO" 5
+fi
+
   { $as_echo "$as_me:${as_lineno-$LINENO}: WARNING: dependencies tracking disabled - always make clean before make" >&5
 $as_echo "$as_me: WARNING: dependencies tracking disabled - always make clean before make" >&2;}
 else
@@ -5768,6 +5923,7 @@ fi
 
 if test "$no_gnu_unique" = true
 then
+  no_gnu_unique_supported=yes
 
   save_CXXFLAGS="$CXXFLAGS"
   CXXFLAGS="$CXXFLAGS -fno-gnu-unique"
@@ -5803,6 +5959,7 @@ $as_echo "yes" >&6; }
 else
   { $as_echo "$as_me:${as_lineno-$LINENO}: result: not linking" >&5
 $as_echo "not linking" >&6; }; CXXFLAGS="$save_CXXFLAGS"
+         no_gnu_unique_supported=no
 fi
 rm -f core conftest.err conftest.$ac_objext \
     conftest$ac_exeext conftest.$ac_ext
@@ -5810,9 +5967,15 @@ rm -f core conftest.err conftest.$ac_objext \
 else
   { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
 $as_echo "no" >&6; }; CXXFLAGS="$save_CXXFLAGS"
+     no_gnu_unique_supported=no
 
 fi
 rm -f core conftest.err conftest.$ac_objext conftest.$ac_ext
+
+
+if test "$enable_no_gnu_unique" = yes && ! { test "$no_gnu_unique_supported" = yes; }; then
+  as_fn_error $? "--enable-no-gnu-unique=yes requires compiler support for -fno-gnu-unique. See config.log for probe details." "$LINENO" 5
+fi
 
 fi
 
@@ -6695,12 +6858,12 @@ fi
 { $as_echo "$as_me:${as_lineno-$LINENO}: Now we will check for optional headers and libraries" >&5
 $as_echo "$as_me: Now we will check for optional headers and libraries" >&6;}
 
-# this is special and is also attached to STATIC_LIBS
-# this flag should be used also when linking MD engines to allow plumed
-# to be loaded later
-{ $as_echo "$as_me:${as_lineno-$LINENO}: checking for dlopen in -ldl" >&5
-$as_echo_n "checking for dlopen in -ldl... " >&6; }
-if ${ac_cv_lib_dl_dlopen+:} false; then :
+# libdl may also need to be on the host engine's link line.
+if test "$libsearch" = true &&
+   { test "$dlopen" = true || test "$dladdr" = true || test "$rtld_default" = true; }; then
+  { $as_echo "$as_me:${as_lineno-$LINENO}: checking for dlsym in -ldl" >&5
+$as_echo_n "checking for dlsym in -ldl... " >&6; }
+if ${ac_cv_lib_dl_dlsym+:} false; then :
   $as_echo_n "(cached) " >&6
 else
   ac_check_lib_save_LIBS=$LIBS
@@ -6714,33 +6877,34 @@ cat confdefs.h - <<_ACEOF >conftest.$ac_ext
 #ifdef __cplusplus
 extern "C"
 #endif
-char dlopen ();
+char dlsym ();
 int
 main ()
 {
-return dlopen ();
+return dlsym ();
   ;
   return 0;
 }
 _ACEOF
 if ac_fn_cxx_try_link "$LINENO"; then :
-  ac_cv_lib_dl_dlopen=yes
+  ac_cv_lib_dl_dlsym=yes
 else
-  ac_cv_lib_dl_dlopen=no
+  ac_cv_lib_dl_dlsym=no
 fi
 rm -f core conftest.err conftest.$ac_objext \
     conftest$ac_exeext conftest.$ac_ext
 LIBS=$ac_check_lib_save_LIBS
 fi
-{ $as_echo "$as_me:${as_lineno-$LINENO}: result: $ac_cv_lib_dl_dlopen" >&5
-$as_echo "$ac_cv_lib_dl_dlopen" >&6; }
-if test "x$ac_cv_lib_dl_dlopen" = xyes; then :
+{ $as_echo "$as_me:${as_lineno-$LINENO}: result: $ac_cv_lib_dl_dlsym" >&5
+$as_echo "$ac_cv_lib_dl_dlsym" >&6; }
+if test "x$ac_cv_lib_dl_dlsym" = xyes; then :
   STATIC_LIBS="-ldl $STATIC_LIBS" LIBS="-ldl $LIBS"
 fi
 
+fi
 
-
-ac_ext=cpp
+if test "$dladdr" = true; then
+  ac_ext=cpp
 ac_cpp='$CXXCPP $CPPFLAGS'
 ac_compile='$CXX -c $CXXFLAGS $CPPFLAGS conftest.$ac_ext >&5'
 ac_link='$CXX -o conftest$ac_exeext $CXXFLAGS $CPPFLAGS $LDFLAGS conftest.$ac_ext $LIBS >&5'
@@ -7264,15 +7428,19 @@ fi
        $as_echo "#define __PLUMED_HAS_DLADDR 1" >>confdefs.h
 
        __PLUMED_HAS_DLADDR=yes
-    else
-       { $as_echo "$as_me:${as_lineno-$LINENO}: WARNING: cannot enable __PLUMED_HAS_DLADDR" >&5
-$as_echo "$as_me: WARNING: cannot enable __PLUMED_HAS_DLADDR" >&2;}
+
     fi
+
+fi
+
+if test "$enable_dladdr" = yes && ! { test "$__PLUMED_HAS_DLADDR" = yes; }; then
+  as_fn_error $? "--enable-dladdr=yes requires a usable dladdr function. See config.log for probe details." "$LINENO" 5
+fi
 
 
 mpi_found=ko
 # optional libraries follow
-if test $mpi = true ; then
+if test "$mpi" = true ; then
 
     found=ko
     __PLUMED_HAS_MPI=no
@@ -7404,34 +7572,22 @@ fi
        $as_echo "#define __PLUMED_HAS_MPI 1" >>confdefs.h
 
        __PLUMED_HAS_MPI=yes
-    else
-       { $as_echo "$as_me:${as_lineno-$LINENO}: WARNING: cannot enable __PLUMED_HAS_MPI" >&5
-$as_echo "$as_me: WARNING: cannot enable __PLUMED_HAS_MPI" >&2;}
+
     fi
 
   if test "$__PLUMED_HAS_MPI" = yes; then
     mpi_found=ok
   fi
-else
-  mpi_found=ko
 fi
 
-# Native MPI and the internal thread-MPI provider are mutually exclusive.
-# Unless explicitly disabled, thread-MPI fills in when native MPI is unavailable.
-if test "$mpi_found" = ok; then
-  if test "$thread_mpi_request" = yes; then
-    as_fn_error $? "--enable-thread-mpi conflicts with an available native MPI implementation" "$LINENO" 5
-  fi
-  thread_mpi_found=ko
-else
-  if test "$thread_mpi_request" = no; then
-    thread_mpi_found=ko
-  else
-    thread_mpi_found=ok
-  fi
+if test "$enable_mpi" = yes && ! { test "$mpi_found" = ok; }; then
+  as_fn_error $? "--enable-mpi=yes requires usable native MPI headers and libraries. See config.log for probe details." "$LINENO" 5
 fi
 
-if test "$thread_mpi_found" = ok; then
+
+# An explicit thread-MPI request has already turned off the native MPI probe.
+thread_mpi_found=no
+if test "$mpi_found" != ok && test "$enable_thread_mpi" != no; then
   # OpenMP may be disabled, and older libc implementations require a separate
   # pthread library for the embedded runtime even when C++ links successfully.
 
@@ -7489,9 +7645,7 @@ $as_echo "$ac_cv_search_pthread_create" >&6; }
 ac_res=$ac_cv_search_pthread_create
 if test "$ac_res" != no; then :
   test "$ac_res" = "none required" || LIBS="$ac_res $LIBS"
-
-else
-  as_fn_error $? "internal thread-MPI requires POSIX threads; use --disable-thread-mpi to omit it" "$LINENO" 5
+  thread_mpi_found=yes
 fi
 
   else
@@ -7548,16 +7702,21 @@ $as_echo "$ac_cv_search_pthread_create" >&6; }
 ac_res=$ac_cv_search_pthread_create
 if test "$ac_res" != no; then :
   test "$ac_res" = "none required" || LIBS="$ac_res $LIBS"
-
-else
-  as_fn_error $? "internal thread-MPI requires POSIX threads; use --disable-thread-mpi to omit it" "$LINENO" 5
+  thread_mpi_found=yes
 fi
 
   fi
 
-  $as_echo "#define __PLUMED_HAS_THREAD_MPI 1" >>confdefs.h
+  if test "$thread_mpi_found" = yes; then
+    $as_echo "#define __PLUMED_HAS_THREAD_MPI 1" >>confdefs.h
 
+  fi
 fi
+
+if test "$enable_thread_mpi" = yes && ! { test "$thread_mpi_found" = yes; }; then
+  as_fn_error $? "--enable-thread-mpi=yes requires POSIX threads. See config.log for probe details." "$LINENO" 5
+fi
+
 # The provider frontend also supplies runtime-selected serial fallbacks.
 # Compiling it does not select or initialize an MPI implementation.
 $as_echo "#define __PLUMED_MPIWRAP 1" >>confdefs.h
@@ -7567,11 +7726,6 @@ $as_echo "#define __PLUMED_MPIWRAP 1" >>confdefs.h
 # when configuring with --disable-openmp
 
   OPENMP_CXXFLAGS=
-  # Check whether --enable-openmp was given.
-if test "${enable_openmp+set}" = set; then :
-  enableval=$enable_openmp;
-fi
-
   if test "$enable_openmp" != no; then
     { $as_echo "$as_me:${as_lineno-$LINENO}: checking for $CXX option to support OpenMP" >&5
 $as_echo_n "checking for $CXX option to support OpenMP... " >&6; }
@@ -7628,6 +7782,11 @@ $as_echo "$ac_cv_prog_cxx_openmp" >&6; }
       *)
 	OPENMP_CXXFLAGS=$ac_cv_prog_cxx_openmp ;;
     esac
+
+if test "$enable_openmp" = yes && ! { test "$ac_cv_prog_cxx_openmp" != unsupported; }; then
+  as_fn_error $? "--enable-openmp=yes requires a compiler and runtime with OpenMP support. See config.log for probe details." "$LINENO" 5
+fi
+
   fi
 
 
@@ -7668,6 +7827,11 @@ rm -f core conftest.err conftest.$ac_objext conftest.$ac_ext
 fi
 
 if test $asmjit = true && test $asmjit_arch_supported = false ; then
+
+if test "$enable_asmjit" = yes && ! { false; }; then
+  as_fn_error $? "--enable-asmjit=yes requires an x86 or AArch64 architecture. See config.log for probe details." "$LINENO" 5
+fi
+
   { $as_echo "$as_me:${as_lineno-$LINENO}: WARNING: asmjit does not support this architecture, it will be disabled" >&5
 $as_echo "$as_me: WARNING: asmjit does not support this architecture, it will be disabled" >&2;}
   asmjit=false
@@ -8052,6 +8216,11 @@ $as_echo "$as_me: Enabling embedded asmjit" >&6;}
     $as_echo "#define __PLUMED_HAS_ASMJIT 1" >>confdefs.h
 
   else
+
+if test "$enable_asmjit" = yes && ! { false; }; then
+  as_fn_error $? "--enable-asmjit=yes requires usable clock and shared-memory functions. See config.log for probe details." "$LINENO" 5
+fi
+
     { $as_echo "$as_me:${as_lineno-$LINENO}: WARNING: cannot link required clock or shared-memory functions on this Linux, asmjit will not be enabled" >&5
 $as_echo "$as_me: WARNING: cannot link required clock or shared-memory functions on this Linux, asmjit will not be enabled" >&2;}
   fi
@@ -8226,12 +8395,15 @@ fi
        $as_echo "#define __PLUMED_HAS_DLOPEN 1" >>confdefs.h
 
        __PLUMED_HAS_DLOPEN=yes
-    else
-       { $as_echo "$as_me:${as_lineno-$LINENO}: WARNING: cannot enable __PLUMED_HAS_DLOPEN" >&5
-$as_echo "$as_me: WARNING: cannot enable __PLUMED_HAS_DLOPEN" >&2;}
+
     fi
 
 fi
+
+if test "$enable_dlopen" = yes && ! { test "$__PLUMED_HAS_DLOPEN" = yes; }; then
+  as_fn_error $? "--enable-dlopen=yes requires a usable dlopen function. See config.log for probe details." "$LINENO" 5
+fi
+
 
 if test $rtld_default = true ; then
 
@@ -8353,12 +8525,16 @@ rm -f core conftest.err conftest.$ac_objext \
 
       __PLUMED_HAS_RTLD_DEFAULT=yes
     else
-      { $as_echo "$as_me:${as_lineno-$LINENO}: WARNING: cannot enable __PLUMED_HAS_RTLD_DEFAULT" >&5
-$as_echo "$as_me: WARNING: cannot enable __PLUMED_HAS_RTLD_DEFAULT" >&2;}
+
       LIBS="$save_LIBS"
     fi
 
 fi
+
+if test "$enable_rtld_default" = yes && ! { test "$__PLUMED_HAS_RTLD_DEFAULT" = yes; }; then
+  as_fn_error $? "--enable-rtld_default=yes requires usable RTLD_DEFAULT symbol lookup. See config.log for probe details." "$LINENO" 5
+fi
+
 
 if test $subprocess = true ; then
 
@@ -8582,12 +8758,16 @@ rm -f core conftest.err conftest.$ac_objext \
 
       __PLUMED_HAS_SUBPROCESS=yes
     else
-      { $as_echo "$as_me:${as_lineno-$LINENO}: WARNING: cannot enable __PLUMED_HAS_SUBPROCESS" >&5
-$as_echo "$as_me: WARNING: cannot enable __PLUMED_HAS_SUBPROCESS" >&2;}
+
       LIBS="$save_LIBS"
     fi
 
 fi
+
+if test "$enable_subprocess" = yes && ! { test "$__PLUMED_HAS_SUBPROCESS" = yes; }; then
+  as_fn_error $? "--enable-subprocess=yes requires usable POSIX subprocess APIs. See config.log for probe details." "$LINENO" 5
+fi
+
 
 if test $execinfo = true ; then
 
@@ -8721,12 +8901,15 @@ fi
        $as_echo "#define __PLUMED_HAS_EXECINFO 1" >>confdefs.h
 
        __PLUMED_HAS_EXECINFO=yes
-    else
-       { $as_echo "$as_me:${as_lineno-$LINENO}: WARNING: cannot enable __PLUMED_HAS_EXECINFO" >&5
-$as_echo "$as_me: WARNING: cannot enable __PLUMED_HAS_EXECINFO" >&2;}
+
     fi
 
 fi
+
+if test "$enable_execinfo" = yes && ! { test "$__PLUMED_HAS_EXECINFO" = yes; }; then
+  as_fn_error $? "--enable-execinfo=yes requires a usable backtrace function and execinfo.h. See config.log for probe details." "$LINENO" 5
+fi
+
 if test "$enable_zlib" != no ; then
 
     found=ko
@@ -8864,9 +9047,11 @@ fi
 
 fi
 
-if test "$enable_zlib" = yes && test "$__PLUMED_HAS_ZLIB" != yes; then
+
+if test "$enable_zlib" = yes && ! { test "$__PLUMED_HAS_ZLIB" = yes; }; then
   as_fn_error $? "--enable-zlib=yes requires a usable zlib installation. See config.log for probe details." "$LINENO" 5
 fi
+
 
 
 # Ask for library probes only when selected modules need them. Explicit feature
@@ -9198,7 +9383,7 @@ fi
 # if PYTHON_BIN is defined, it is expected to be the full path to python
 # A single interpreter can serve the Python interface and embedded Python.
 if test "$python" = true && test -z "$PYTHON_BIN" &&
-   { test "$python_wrapper" = true || module_needs_feature PYTHON_EMBED; }; then
+   { test "$enable_python" = yes || test "$python_wrapper" = true || module_needs_feature PYTHON_EMBED; }; then
     for ac_prog in python3
 do
   # Extract the first word of "$ac_prog", so it can be a program name with args.
@@ -9242,6 +9427,11 @@ fi
 done
 
 fi
+
+if test "$enable_python" = yes && ! { test -n "$PYTHON_BIN" && "$PYTHON_BIN" -c 'import sys; sys.exit(sys.version_info.major != 3)' >&5 2>&1; }; then
+  as_fn_error $? "--enable-python=yes requires a usable Python 3 interpreter. See config.log for probe details." "$LINENO" 5
+fi
+
 # Save the interpreter before the wrapper's separate dependencies are checked.
 python_embed_bin="$PYTHON_BIN"
 PYTHON_BUILD_FOUND=
@@ -9271,6 +9461,11 @@ $as_echo "no" >&6; }
 $as_echo "$as_me: WARNING: cannot build the Python wrapper without setuptools and build" >&2;}
   fi
 fi
+
+if test "$enable_python_wrapper" = yes && ! { test "$PYTHON_BUILD_FOUND" = yes; }; then
+  as_fn_error $? "--enable-python-wrapper=yes requires Python 3 with setuptools and build. See config.log for probe details." "$LINENO" 5
+fi
+
 
 if test "${PYTHON_BUILD_FOUND}" != yes; then
   #this deactivate python bin if no package was found
@@ -10152,9 +10347,11 @@ rm -f core conftest.err conftest.$ac_objext \
 
 fi
 
-if test "$enable_libhdf5" = yes && test "$__PLUMED_HAS_LIBHDF5" != yes; then
+
+if test "$enable_libhdf5" = yes && ! { test "$__PLUMED_HAS_LIBHDF5" = yes; }; then
   as_fn_error $? "--enable-libhdf5=yes requires a usable HDF5 installation. See config.log for probe details." "$LINENO" 5
 fi
+
 
 HDF5_LIBS=
 if test "$LIBS" != "$feature_saved_LIBS"; then
@@ -10291,9 +10488,11 @@ rm -f core conftest.err conftest.$ac_objext \
 
 fi
 
-if test "$enable_libchemfiles" = yes && test "$__PLUMED_HAS_LIBCHEMFILES" != yes; then
+
+if test "$enable_libchemfiles" = yes && ! { test "$__PLUMED_HAS_LIBCHEMFILES" = yes; }; then
   as_fn_error $? "--enable-libchemfiles=yes requires a usable Chemfiles 0.10 or later installation. See config.log for probe details." "$LINENO" 5
 fi
+
 
 
 feature_saved_LIBS="$LIBS"
@@ -10438,29 +10637,39 @@ fi
 
 
 
-if test "$enable_boost_serialization" = yes && test "$__PLUMED_HAS_BOOST_SERIALIZATION" != yes; then
+
+if test "$enable_boost_serialization" = yes && ! { test "$__PLUMED_HAS_BOOST_SERIALIZATION" = yes; }; then
   as_fn_error $? "--enable-boost_serialization=yes requires a usable Boost Serialization installation. See config.log for probe details." "$LINENO" 5
 fi
 
 
-if test "$enable_fftw" = yes && test "$__PLUMED_HAS_FFTW" != yes; then
+
+
+if test "$enable_fftw" = yes && ! { test "$__PLUMED_HAS_FFTW" = yes; }; then
   as_fn_error $? "--enable-fftw=yes requires a usable FFTW installation. See config.log for probe details." "$LINENO" 5
 fi
 
 
-if test "$enable_libtorch" = yes && test "$__PLUMED_HAS_LIBTORCH" != yes; then
+
+
+if test "$enable_libtorch" = yes && ! { test "$__PLUMED_HAS_LIBTORCH" = yes; }; then
   as_fn_error $? "--enable-libtorch=yes requires a usable LibTorch installation. See config.log for probe details." "$LINENO" 5
 fi
 
 
-if test "$enable_libmetatomic" = yes && test "$__PLUMED_HAS_LIBMETATOMIC" != yes; then
+
+
+if test "$enable_libmetatomic" = yes && ! { test "$__PLUMED_HAS_LIBMETATOMIC" = yes; }; then
   as_fn_error $? "--enable-libmetatomic=yes requires a usable LibMetatomic and LibTorch installation. See config.log for probe details." "$LINENO" 5
 fi
 
 
-if test "$enable_libitensor" = yes && test "$__PLUMED_HAS_LIBITENSOR" != yes; then
+
+
+if test "$enable_libitensor" = yes && ! { test "$__PLUMED_HAS_LIBITENSOR" = yes; }; then
   as_fn_error $? "--enable-libitensor=yes requires a usable ITensor and HDF5 installation. See config.log for probe details." "$LINENO" 5
 fi
+
 
 
 # in non-debug mode, add -DNDEBUG
@@ -10564,6 +10773,135 @@ modules_unavailable=$(
 plumed_skip_unavailable_modules
 modules_unavailable=
 
+# Test shared-library support before deciding which modules can be extensions.
+bsymbolic_supported=no
+if test "$shared" = true ; then
+  case `(uname)` in
+  (Darwin)
+    { $as_echo "$as_me:${as_lineno-$LINENO}: *** Special settings for dynamic libraries on OSX ***" >&5
+$as_echo "$as_me: *** Special settings for dynamic libraries on OSX ***" >&6;}
+    { $as_echo "$as_me:${as_lineno-$LINENO}: Dynamic library extension is 'dylib'" >&5
+$as_echo "$as_me: Dynamic library extension is 'dylib'" >&6;}
+    { $as_echo "$as_me:${as_lineno-$LINENO}: LDSHARED needs special flags" >&5
+$as_echo "$as_me: LDSHARED needs special flags" >&6;}
+    SOEXT=dylib
+    LDSHARED="$LDSHARED -dynamiclib -Wl,-headerpad_max_install_names"
+  ;;
+  (Linux)
+    { $as_echo "$as_me:${as_lineno-$LINENO}: *** Special settings for dynamic libraries on Linux ***" >&5
+$as_echo "$as_me: *** Special settings for dynamic libraries on Linux ***" >&6;}
+    { $as_echo "$as_me:${as_lineno-$LINENO}: Dynamic library extension is 'so'" >&5
+$as_echo "$as_me: Dynamic library extension is 'so'" >&6;}
+    { $as_echo "$as_me:${as_lineno-$LINENO}: LDSHARED and LDFLAGS need special flags" >&5
+$as_echo "$as_me: LDSHARED and LDFLAGS need special flags" >&6;}
+    SOEXT=so
+    LDSHARED="$LDSHARED -shared"
+
+  save_LDFLAGS="$LDFLAGS"
+  LDFLAGS="$LDFLAGS -rdynamic"
+  { $as_echo "$as_me:${as_lineno-$LINENO}: checking whether LDFLAGS can contain -rdynamic" >&5
+$as_echo_n "checking whether LDFLAGS can contain -rdynamic... " >&6; }
+  cat confdefs.h - <<_ACEOF >conftest.$ac_ext
+/* end confdefs.h.  */
+
+int
+main ()
+{
+
+  ;
+  return 0;
+}
+_ACEOF
+if ac_fn_cxx_try_link "$LINENO"; then :
+  { $as_echo "$as_me:${as_lineno-$LINENO}: result: yes" >&5
+$as_echo "yes" >&6; }
+else
+  { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
+$as_echo "no" >&6; }; LDFLAGS="$save_LDFLAGS"
+
+fi
+rm -f core conftest.err conftest.$ac_objext \
+    conftest$ac_exeext conftest.$ac_ext
+
+    if test "$bsymbolic" = true ; then
+      bsymbolic_supported=yes
+
+  save_LDFLAGS="$LDFLAGS"
+  LDFLAGS="$LDFLAGS -Wl,-Bsymbolic"
+  { $as_echo "$as_me:${as_lineno-$LINENO}: checking whether LDFLAGS can contain -Wl,-Bsymbolic" >&5
+$as_echo_n "checking whether LDFLAGS can contain -Wl,-Bsymbolic... " >&6; }
+  cat confdefs.h - <<_ACEOF >conftest.$ac_ext
+/* end confdefs.h.  */
+
+int
+main ()
+{
+
+  ;
+  return 0;
+}
+_ACEOF
+if ac_fn_cxx_try_link "$LINENO"; then :
+  { $as_echo "$as_me:${as_lineno-$LINENO}: result: yes" >&5
+$as_echo "yes" >&6; }
+else
+  { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
+$as_echo "no" >&6; }; LDFLAGS="$save_LDFLAGS"
+     bsymbolic_supported=no
+fi
+rm -f core conftest.err conftest.$ac_objext \
+    conftest$ac_exeext conftest.$ac_ext
+
+    fi
+  ;;
+  (*)
+    { $as_echo "$as_me:${as_lineno-$LINENO}: *** Dynamic library only enabled on OSX and Linux ***" >&5
+$as_echo "$as_me: *** Dynamic library only enabled on OSX and Linux ***" >&6;}
+  esac
+else
+  SOEXT=
+fi
+
+# check linking of runtime library
+if test -n "$SOEXT"
+then
+  { $as_echo "$as_me:${as_lineno-$LINENO}: Using LDSHARED='$LDSHARED'" >&5
+$as_echo "$as_me: Using LDSHARED='$LDSHARED'" >&6;}
+  { $as_echo "$as_me:${as_lineno-$LINENO}: Using LDFLAGS='$LDFLAGS'" >&5
+$as_echo "$as_me: Using LDFLAGS='$LDFLAGS'" >&6;}
+  { $as_echo "$as_me:${as_lineno-$LINENO}: checking whether LDSHARED can create dynamic libraries" >&5
+$as_echo_n "checking whether LDSHARED can create dynamic libraries... " >&6; }
+  rm -f conftest.*
+  echo "void f(void){ return;}" > conftest.cpp
+  $CXX $CXXFLAGS $CPPFLAGS -c conftest.cpp 1>/dev/null 2>/dev/null
+  $LDSHARED $LDFLAGS conftest.o -o conftest.$SOEXT 1>/dev/null 2>/dev/null
+  if test -f conftest.$SOEXT
+  then
+    { $as_echo "$as_me:${as_lineno-$LINENO}: result: yes" >&5
+$as_echo "yes" >&6; }
+  else
+    { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
+$as_echo "no" >&6; }
+    { $as_echo "$as_me:${as_lineno-$LINENO}: WARNING: dynamic library will be disabled" >&5
+$as_echo "$as_me: WARNING: dynamic library will be disabled" >&2;}
+    SOEXT=
+  fi
+  rm -f conftest.*
+fi
+
+if test "$enable_shared" = yes && ! { test -n "$SOEXT"; }; then
+  as_fn_error $? "--enable-shared=yes requires a linker that can create a shared library. See config.log for probe details." "$LINENO" 5
+fi
+
+
+if test "$enable_bsymbolic" = yes && ! { test -n "$SOEXT" && test "$bsymbolic_supported" = yes; }; then
+  as_fn_error $? "--enable-bsymbolic=yes requires Linux shared libraries and linker support for -Bsymbolic. See config.log for probe details." "$LINENO" 5
+fi
+
+if test -z "$SOEXT"; then
+  shared=false
+fi
+
 #### Modules with "toolchain: cuda" in module.yml ####
 # Only when such a module is enabled: their .cu files are compiled by nvcc (or hipcc with
 # --enable-hip); the kernel is still linked by the C++ compiler (LDSHARED), with the GPU runtime
@@ -10619,8 +10957,7 @@ $as_echo "$as_me: use --with-module-placement=$modules_name=kernel to build $mod
     case "$(src/maketools/module-header toolchain "$modules_file")" in
       cxx|cuda|python) ;;
       openacc)
-        test -n "$NVCXX" || NVCXX=nvc++
-        test -n "$ACCTARGET" || ACCTARGET=gpu
+        plumed_default_openacc
         { $as_echo "$as_me:${as_lineno-$LINENO}: checking whether $NVCXX can compile and link an OpenACC program" >&5
 $as_echo_n "checking whether $NVCXX can compile and link an OpenACC program... " >&6; }
         cat > conftest_openacc.cpp <<_PLUMED_OPENACC_EOF
@@ -10655,7 +10992,7 @@ $as_echo "$as_me: Modules compiled with the cuda toolchain:$cuda_modules" >&6;}
   for cuda_flag in $CXXFLAGS $OPENMP_CXXFLAGS ; do
     cuda_cxxflags="$cuda_cxxflags $cuda_flag"
   done
-  if test "$hip" = true ; then
+  if test "$1" = hipcc ; then
     test -n "$HIPCC" || HIPCC=hipcc
     { $as_echo "$as_me:${as_lineno-$LINENO}: checking for the HIP compiler" >&5
 $as_echo_n "checking for the HIP compiler... " >&6; }
@@ -10668,10 +11005,7 @@ $as_echo "no" >&6; }
     { $as_echo "$as_me:${as_lineno-$LINENO}: result: $cuda_path" >&5
 $as_echo "$cuda_path" >&6; }
     CUDA_COMPILER="$HIPCC"
-    CUDA_FLAGS="-x hip"
-    for cuda_flag in $HIP_ARCHITECTURES ; do
-      CUDA_FLAGS="$CUDA_FLAGS --offload-arch=$cuda_flag"
-    done
+    CUDA_FLAGS=$(src/maketools/cuda-flags hip-options $HIP_ARCHITECTURES | paste -sd ' ' -)
     CUDA_FLAGS="$CUDA_FLAGS "`src/maketools/cuda-flags compile hipcc $cuda_cxxflags | tr '\n' ' '`
     # hipcc does not use the C++ compiler, that may be an MPI wrapper
     if grep -q __PLUMED_HAS_MPI confdefs.h ; then
@@ -10684,7 +11018,6 @@ $as_echo "$cuda_path" >&6; }
       CUDA_LIBDIR=`cd "$CUDA_LIBDIR/../lib" 2>/dev/null && pwd`
     fi
     # the HIP runtime is a shared library
-    cuda_libs="-L$CUDA_LIBDIR -lamdhip64"
     cuda_runtime="shared HIP runtime (amdhip64)"
   else
     test -n "$NVCC" || NVCC=nvcc
@@ -10702,24 +11035,18 @@ $as_echo "$cuda_path" >&6; }
     test -n "$NVCC_CCBIN" || NVCC_CCBIN=`src/maketools/cuda-flags host-compiler $CXX`
     CUDA_FLAGS="-ccbin $NVCC_CCBIN "`src/maketools/cuda-flags compile nvcc $cuda_cxxflags | tr '\n' ' '`
     if test -z "$CUDA_LIBDIR" ; then
-      for cuda_dir in `src/maketools/cuda-flags libdirs $NVCC` ; do
-        if test -f "$cuda_dir/libcudart_static.a" || test -f "$cuda_dir/libcudart.so" ; then
-          CUDA_LIBDIR="$cuda_dir"
-          break
-        fi
-      done
+      CUDA_LIBDIR=$(src/maketools/cuda-flags runtime-dir so $NVCC)
     fi
     test -n "$CUDA_LIBDIR" || return 1
     # The static runtime (the default, as nvcc does) lets the kernel load also on machines
     # without the CUDA toolkit or a GPU: the driver is opened at the first use.
     if test "$with_cudart" = static ; then
-      cuda_libs="-L$CUDA_LIBDIR -lcudart_static -ldl -lrt -lpthread"
       cuda_runtime="static CUDA runtime"
     else
-      cuda_libs="-L$CUDA_LIBDIR -lcudart"
       cuda_runtime="shared CUDA runtime"
     fi
   fi
+  cuda_libs="-L$CUDA_LIBDIR $(src/maketools/cuda-flags runtime "$1" "$with_cudart" | paste -sd ' ' -)"
   # no -L for the directories that the linker searches anyway
   case "$CUDA_LIBDIR" in
   (/usr/lib|/usr/lib/|/usr/lib64|/usr/lib64/|/lib|/lib64|/usr/lib/*-linux-gnu|/usr/lib/*-linux-gnu/)
@@ -10767,18 +11094,24 @@ $as_echo "$cuda_ok" >&6; }
   rm -f conftest*
 
 }
-if test -n "$cuda_modules"; then
+EXTENSION_CUDA_BACKEND=nvcc
+if test -n "$cuda_modules" || test "$enable_hip" = yes; then
   cuda_saved_libdir=$CUDA_LIBDIR
-  if plumed_probe_cuda; then
-    :
-  elif test "${enable_hip+set}" != set && test -z "$ac_env_NVCC_value" &&
-       test -z "$cuda_saved_libdir" && command -v "${HIPCC:-hipcc}" >/dev/null 2>&1; then
-    hip=true
-    CUDA_LIBDIR=
-    plumed_probe_cuda || CUDA_COMPILER=
-  else
+  cuda_backends=$(src/maketools/cuda-flags backends "$enable_hip" "$NVCC" "$cuda_saved_libdir") ||
+    as_fn_error $? "cannot determine CUDA toolchain candidates" "$LINENO" 5
+  for cuda_backend in $cuda_backends; do
+    CUDA_LIBDIR=$cuda_saved_libdir
+    if plumed_probe_cuda "$cuda_backend"; then
+      EXTENSION_CUDA_BACKEND=$cuda_backend
+      break
+    fi
     CUDA_COMPILER=
-  fi
+  done
+
+if test "$enable_hip" = yes && ! { test -n "$CUDA_COMPILER"; }; then
+  as_fn_error $? "--enable-hip=yes requires a usable HIP compiler and runtime. See config.log for probe details." "$LINENO" 5
+fi
+
   if test -z "$CUDA_COMPILER"; then
     CUDA_FLAGS=
     for modules_name in $cuda_modules; do
@@ -10805,8 +11138,6 @@ for modules_name in $PLUMED_NATIVE_EXTENSIONS; do
       ;;
   esac
 done
-EXTENSION_CUDA_BACKEND=nvcc
-test "$hip" != true || EXTENSION_CUDA_BACKEND=hipcc
 
 
 
@@ -10896,6 +11227,7 @@ $as_echo "yes" >&6; }
 else
   { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
 $as_echo "no" >&6; }; LDFLAGS="$save_LDFLAGS"
+
 fi
 rm -f core conftest.err conftest.$ac_objext \
     conftest$ac_exeext conftest.$ac_ext
@@ -10937,118 +11269,11 @@ esac
 EXTENSION_RPATH="$rpath"
 
 
-if test "$shared" = true ; then
-  case `(uname)` in
-  (Darwin)
-    { $as_echo "$as_me:${as_lineno-$LINENO}: *** Special settings for dynamic libraries on OSX ***" >&5
-$as_echo "$as_me: *** Special settings for dynamic libraries on OSX ***" >&6;}
-    { $as_echo "$as_me:${as_lineno-$LINENO}: Dynamic library extension is 'dylib'" >&5
-$as_echo "$as_me: Dynamic library extension is 'dylib'" >&6;}
-    { $as_echo "$as_me:${as_lineno-$LINENO}: LDSHARED needs special flags" >&5
-$as_echo "$as_me: LDSHARED needs special flags" >&6;}
-    SOEXT=dylib
-    LDSHARED="$LDSHARED -dynamiclib -Wl,-headerpad_max_install_names"
-    if test "$rpath" = true ; then
-      { $as_echo "$as_me:${as_lineno-$LINENO}: Switching off rpath on OSX" >&5
-$as_echo "$as_me: Switching off rpath on OSX" >&6;}
-      rpath=false
-    fi
-  ;;
-  (Linux)
-    { $as_echo "$as_me:${as_lineno-$LINENO}: *** Special settings for dynamic libraries on Linux ***" >&5
-$as_echo "$as_me: *** Special settings for dynamic libraries on Linux ***" >&6;}
-    { $as_echo "$as_me:${as_lineno-$LINENO}: Dynamic library extension is 'so'" >&5
-$as_echo "$as_me: Dynamic library extension is 'so'" >&6;}
-    { $as_echo "$as_me:${as_lineno-$LINENO}: LDSHARED and LDFLAGS need special flags" >&5
-$as_echo "$as_me: LDSHARED and LDFLAGS need special flags" >&6;}
-    SOEXT=so
-    LDSHARED="$LDSHARED -shared"
-
-  save_LDFLAGS="$LDFLAGS"
-  LDFLAGS="$LDFLAGS -rdynamic"
-  { $as_echo "$as_me:${as_lineno-$LINENO}: checking whether LDFLAGS can contain -rdynamic" >&5
-$as_echo_n "checking whether LDFLAGS can contain -rdynamic... " >&6; }
-  cat confdefs.h - <<_ACEOF >conftest.$ac_ext
-/* end confdefs.h.  */
-
-int
-main ()
-{
-
-  ;
-  return 0;
-}
-_ACEOF
-if ac_fn_cxx_try_link "$LINENO"; then :
-  { $as_echo "$as_me:${as_lineno-$LINENO}: result: yes" >&5
-$as_echo "yes" >&6; }
-else
-  { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
-$as_echo "no" >&6; }; LDFLAGS="$save_LDFLAGS"
-fi
-rm -f core conftest.err conftest.$ac_objext \
-    conftest$ac_exeext conftest.$ac_ext
-
-    if test "$bsymbolic" = true ; then
-
-  save_LDFLAGS="$LDFLAGS"
-  LDFLAGS="$LDFLAGS -Wl,-Bsymbolic"
-  { $as_echo "$as_me:${as_lineno-$LINENO}: checking whether LDFLAGS can contain -Wl,-Bsymbolic" >&5
-$as_echo_n "checking whether LDFLAGS can contain -Wl,-Bsymbolic... " >&6; }
-  cat confdefs.h - <<_ACEOF >conftest.$ac_ext
-/* end confdefs.h.  */
-
-int
-main ()
-{
-
-  ;
-  return 0;
-}
-_ACEOF
-if ac_fn_cxx_try_link "$LINENO"; then :
-  { $as_echo "$as_me:${as_lineno-$LINENO}: result: yes" >&5
-$as_echo "yes" >&6; }
-else
-  { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
-$as_echo "no" >&6; }; LDFLAGS="$save_LDFLAGS"
-fi
-rm -f core conftest.err conftest.$ac_objext \
-    conftest$ac_exeext conftest.$ac_ext
-
-    fi
-  ;;
-  (*)
-    { $as_echo "$as_me:${as_lineno-$LINENO}: *** Dynamic library only enabled on OSX and Linux ***" >&5
-$as_echo "$as_me: *** Dynamic library only enabled on OSX and Linux ***" >&6;}
-  esac
-fi
-
-# check linking of runtime library
-if test -n "$SOEXT"
-then
-  { $as_echo "$as_me:${as_lineno-$LINENO}: Using LDSHARED='$LDSHARED'" >&5
-$as_echo "$as_me: Using LDSHARED='$LDSHARED'" >&6;}
-  { $as_echo "$as_me:${as_lineno-$LINENO}: Using LDFLAGS='$LDFLAGS'" >&5
-$as_echo "$as_me: Using LDFLAGS='$LDFLAGS'" >&6;}
-  { $as_echo "$as_me:${as_lineno-$LINENO}: checking whether LDSHARED can create dynamic libraries" >&5
-$as_echo_n "checking whether LDSHARED can create dynamic libraries... " >&6; }
-  rm -f conftest.*
-  echo "void f(void){ return;}" > conftest.cpp
-  $CXX $CXXFLAGS $CPPFLAGS -c conftest.cpp 1>/dev/null 2>/dev/null
-  $LDSHARED $LDFLAGS conftest.o -o conftest.$SOEXT 1>/dev/null 2>/dev/null
-  if test -f conftest.$SOEXT
-  then
-    { $as_echo "$as_me:${as_lineno-$LINENO}: result: yes" >&5
-$as_echo "yes" >&6; }
-  else
-    { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
-$as_echo "no" >&6; }
-    { $as_echo "$as_me:${as_lineno-$LINENO}: WARNING: dynamic library will be disabled" >&5
-$as_echo "$as_me: WARNING: dynamic library will be disabled" >&2;}
-    SOEXT=
-  fi
-  if test -n "$SOEXT" && test "$rpath" = true ; then
+LD_MAIN_RUNPATH=
+if test -n "$SOEXT" && test "$rpath" = true && test "$(uname)" = Linux; then
+    rm -f conftest.*
+    echo "void f(void){ return;}" > conftest.cpp
+    $CXX $CXXFLAGS $CPPFLAGS -c conftest.cpp 1>/dev/null 2>/dev/null
     # Empty path components would make the loader search the working directory.
     runtime_path=`printf '%s\n' "$libdir:$LIBRARY_PATH" | sed 's/::*/:/g; s/^://; s/:$//'`
     rm -f conftest.$SOEXT
@@ -11126,9 +11351,13 @@ $as_echo "$as_me: WARNING: -R option seems not working, disabling rpath" >&2;}
       { $as_echo "$as_me:${as_lineno-$LINENO}: WARNING: readelf not available, no way to set rpath" >&5
 $as_echo "$as_me: WARNING: readelf not available, no way to set rpath" >&2;}
     fi
-  fi
-  rm -f conftest.*
+    rm -f conftest.*
 fi
+
+if test "$enable_rpath" = yes && ! { test -n "$LD_MAIN_RUNPATH"; }; then
+  as_fn_error $? "--enable-rpath=yes requires Linux shared libraries and linker support for runtime paths. See config.log for probe details." "$LINENO" 5
+fi
+
 #### Options for dynamic library to work properly ####
 
 
@@ -11243,6 +11472,11 @@ else
   { $as_echo "$as_me:${as_lineno-$LINENO}: Manuals will not be generated" >&5
 $as_echo "$as_me: Manuals will not be generated" >&6;}
 fi
+
+if test "$enable_doc" = yes && ! { test "$make_doc" = yes; }; then
+  as_fn_error $? "--enable-doc=yes requires Doxygen 1.8 or newer. See config.log for probe details." "$LINENO" 5
+fi
+
 
 
 make_pdfdoc=""
@@ -11376,6 +11610,11 @@ $as_echo "$as_me: enabling relative install_name. You will have to set DYLD_LIBR
   fi
 fi
 
+if test "$enable_absolute_install_name" = yes && ! { test "$SOEXT" = dylib && test "$use_absolute_soname" = yes; }; then
+  as_fn_error $? "--enable-absolute-install-name=yes requires a macOS shared library. See config.log for probe details." "$LINENO" 5
+fi
+
+
 
 if test "$SOEXT" = "dylib" ; then
   if test "$loader_path" = true ; then
@@ -11386,6 +11625,11 @@ if test "$SOEXT" = "dylib" ; then
 else
   use_loader_path=no
 fi
+
+if test "$enable_loader_path" = yes && ! { test "$use_loader_path" = yes; }; then
+  as_fn_error $? "--enable-loader-path=yes requires a macOS shared library. See config.log for probe details." "$LINENO" 5
+fi
+
 
 #### This further tests are required to allow linking with non c++ compiler
 { $as_echo "$as_me:${as_lineno-$LINENO}: PLUMED seems to be configured properly!" >&5
@@ -11436,6 +11680,11 @@ done
 
 fi
 
+if test "$enable_ld_r" = yes && ! { test -n "$LD_RO"; }; then
+  as_fn_error $? "--enable-ld-r=yes requires a linker that can group object files. See config.log for probe details." "$LINENO" 5
+fi
+
+
 
 AR_CR=
 if test "$ar_cr" = true ; then
@@ -11479,6 +11728,11 @@ $as_echo "no" >&6; }
 done
 
 fi
+
+if test "$enable_ar_cr" = yes && ! { test -n "$AR_CR"; }; then
+  as_fn_error $? "--enable-ar-cr=yes requires ar and a linker that can read its archives. See config.log for probe details." "$LINENO" 5
+fi
+
 
 make_static_archive=no
 
@@ -11533,6 +11787,11 @@ $as_echo "yes" >&6; }
 $as_echo "no" >&6; }
   fi
 fi
+
+if test "$enable_static_archive" = yes && ! { test "$make_static_archive" = yes; }; then
+  as_fn_error $? "--enable-static-archive=yes requires a usable static library with linked object constructors. See config.log for probe details." "$LINENO" 5
+fi
+
 
 if test "${static_patch}" = true ; then
 
@@ -11599,6 +11858,11 @@ $as_echo "no" >&6; }
       fi
     done
     if test -z "$found" ; then
+
+if test "$enable_static_patch" = yes && ! { false; }; then
+  as_fn_error $? "--enable-static-patch=yes requires the configured $name compiler to link C++ objects. See config.log for probe details." "$LINENO" 5
+fi
+
       { $as_echo "$as_me:${as_lineno-$LINENO}: WARNING: You might have problems linking $name programs." >&5
 $as_echo "$as_me: WARNING: You might have problems linking $name programs." >&2;}
       { $as_echo "$as_me:${as_lineno-$LINENO}: WARNING: Please add c++ library to LIBS" >&5
@@ -11612,8 +11876,8 @@ $as_echo "$as_me: $compiler compiler not configured" >&6;}
 done
 
 else
-{ $as_echo "$as_me:${as_lineno-$LINENO}: Static patching is disabled, thus tests required for static patching will be skipped" >&5
-$as_echo "$as_me: Static patching is disabled, thus tests required for static patching will be skipped" >&6;}
+{ $as_echo "$as_me:${as_lineno-$LINENO}: Skipping the C and Fortran link checks for static patching" >&5
+$as_echo "$as_me: Skipping the C and Fortran link checks for static patching" >&6;}
 fi
 
 if test "$prefix" = NONE
