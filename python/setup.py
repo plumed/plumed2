@@ -44,7 +44,7 @@ print("""You can manipulate the behaviour of the compilation
 by exporting the following variables [default values for pypi]:
 
  - plumed_program_name          ["plumed"]
- - plumed_version               [-greps from ../Version.txt-]
+ - plumed_version               [from PLUMED_VERSION or VERSION.txt]
  - plumed_default_kernel        [None] - set the full path
  - plumed_force_cython          [None] - active if set to "yes"
  - plumed_disable_rtld_deepbind [None] - active if exported
@@ -56,10 +56,13 @@ if plumedname is None:
 
 plumedversion = os.getenv("plumed_version")
 if plumedversion is None:
-    # TODO: if PLUMED_VERSION is not present copy the file from the
-    # base directory (or use Unknown ?)
-    # as grep -v "#" PLUMED_VERSION, which is not available on Windows
-    with open("./PLUMED_VERSION") as f:
+    package_dir = Path(__file__).resolve().parent
+    version_file = package_dir / "PLUMED_VERSION"
+    if not version_file.is_file():
+        version_file = package_dir / "plumed_source" / "VERSION.txt"
+    if not version_file.is_file():
+        version_file = package_dir.parent / "VERSION.txt"
+    with version_file.open() as f:
         plumedversion = "".join(line for line in f if "#" not in line).rstrip()
 
 print("Module name " + plumedname)
