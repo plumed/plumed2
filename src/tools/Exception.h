@@ -261,7 +261,7 @@ public:
   }
 
 /// Destructor should be defined and should not throw other exceptions
-  ~Exception() noexcept override;
+  ~Exception() noexcept override {}
 
 /// Insert location.
 /// Format the location properly.
@@ -293,7 +293,6 @@ class ExceptionError :
   public Exception {
 public:
   using Exception::Exception;
-  ~ExceptionError() noexcept override;
   template<typename T>
   ExceptionError& operator<<(const T & x) {
     *static_cast<Exception*>(this) <<x;
@@ -306,7 +305,6 @@ class ExceptionDebug :
   public Exception {
 public:
   using Exception::Exception;
-  ~ExceptionDebug() noexcept override;
   template<typename T>
   ExceptionDebug& operator<<(const T & x) {
     *static_cast<Exception*>(this) <<x;
@@ -319,7 +317,6 @@ class ExceptionTypeError :
   public Exception {
 public:
   using Exception::Exception;
-  ~ExceptionTypeError() noexcept override;
   template<typename T>
   ExceptionTypeError& operator<<(const T & x) {
     *static_cast<Exception*>(this) <<x;

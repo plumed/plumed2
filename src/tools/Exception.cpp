@@ -139,11 +139,6 @@ Exception::Exception() {
 #endif
 }
 
-Exception::~Exception() noexcept = default;
-ExceptionError::~ExceptionError() noexcept = default;
-ExceptionDebug::~ExceptionDebug() noexcept = default;
-ExceptionTypeError::~ExceptionTypeError() noexcept = default;
-
 Exception::Exception(const Exception & e):
   msg(e.msg),
   note(e.note),
