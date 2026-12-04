@@ -503,7 +503,7 @@ extern "C" void plumed_plumedmain_finalize(void*plumed) {
   delete static_cast<PLMD::PlumedMain*>(plumed);
 }
 
-// values here should be consistent with those in plumed_symbol_table_init !!!!
+// Constant initialization makes the table available before any loader call.
 plumed_symbol_table_type_x plumed_symbol_table= {
   4,
   {plumed_plumedmain_create,plumed_plumedmain_cmd,plumed_plumedmain_finalize},
@@ -515,18 +515,9 @@ plumed_symbol_table_type_x plumed_symbol_table= {
   plumed_plumedmain_use_count
 };
 
-// values here should be consistent with those above !!!!
 extern "C" void plumed_symbol_table_init() {
-  plumed_symbol_table.version=4;
-  plumed_symbol_table.functions.create=plumed_plumedmain_create;
-  plumed_symbol_table.functions.cmd=plumed_plumedmain_cmd;
-  plumed_symbol_table.functions.finalize=plumed_plumedmain_finalize;
-  plumed_symbol_table.cmd_nothrow=plumed_plumedmain_cmd_nothrow;
-  plumed_symbol_table.cmd_safe=plumed_plumedmain_cmd_safe;
-  plumed_symbol_table.cmd_safe_nothrow=plumed_plumedmain_cmd_safe_nothrow;
-  plumed_symbol_table.create_reference=plumed_plumedmain_create_reference;
-  plumed_symbol_table.delete_reference=plumed_plumedmain_delete_reference;
-  plumed_symbol_table.use_count=plumed_plumedmain_use_count;
+  // Retain this entry point for linked wrappers. Rewriting the exported
+  // table here can race with concurrent lookups.
 }
 
 namespace PLMD {
@@ -547,8 +538,6 @@ class PlumedMainInitializer {
 public:
   PlumedMainInitializer():
     debug(std::getenv("PLUMED_LOAD_DEBUG")) {
-// make sure static plumed_function_pointers is initialized here
-    plumed_symbol_table_init();
     if(debug) {
       std::fprintf(stderr,"+++ Initializing PLUMED with plumed_symbol_table version %i at %p\n",plumed_symbol_table.version,(void*)&plumed_symbol_table);
     }
