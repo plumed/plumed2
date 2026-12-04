@@ -371,6 +371,117 @@ class ModuleOptions(unittest.TestCase):
             if "conda:" in path.read_text():
                 self.assertIn("conda/module-options.md", path.read_text(), path)
 
+    def test_extension_configure_dependency_toolchain(self):
+        tree = self.root / "source"
+        files = (
+            "configure",
+            "extensions/conda_policy.py",
+            "extensions/configure.py",
+            "extensions/inventory.py",
+            "extensions/metadata.py",
+            "extensions/python_embed.py",
+            "extensions/toolchains.py",
+            "src/maketools/cuda-flags",
+            "src/maketools/module_header.py",
+            "src/maketools/resolve-modules.awk",
+        )
+        for name in files:
+            target = tree / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source / name, target)
+        for name, metadata in (
+            ("requested", "use: [device, builtin]\n"),
+            ("device", "use: []\ntoolchain: cuda\n"),
+            ("builtin", "use: [openacc]\n"),
+            ("openacc", "use: []\ntoolchain: openacc\nplacement: extension\n"),
+        ):
+            target = tree / "src" / name / "module.yml"
+            target.parent.mkdir()
+            target.write_text("type: default-off\n" + metadata)
+        base = self.root / "base"
+        program = base / "bin/plumed"
+        program.parent.mkdir(parents=True)
+        program.write_text(
+            '#!/bin/sh\ncase "$1" in\n'
+            "config) echo SOEXT=so ;;\n"
+            "--list-modules) echo builtin ;;\n"
+            "--module-build-id) echo fixture-id ;;\nesac\n"
+        )
+        program.chmod(0o755)
+        env = dict(os.environ, PLUMED_CONDA_BUILD="0")
+        env.pop("ACCTARGET", None)
+        python_path = str(Path(sys.executable).parent)
+        env["PATH"] = os.pathsep.join((python_path, env["PATH"]))
+        command = [
+            "bash",
+            "configure",
+            f"--with-extension-base={base}",
+            "--enable-extension-modules=requested",
+            f"HIPCC={program}",
+            f"NVCC={base / 'missing-nvcc'}",
+        ]
+        result = subprocess.run(
+            [*command, "--enable-hip"],
+            cwd=tree,
+            env=env,
+            text=True,
+            capture_output=True,
+            timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        config = tree / "Makefile.conf"
+        original = config.read_text()
+        self.assertIn("EXTENSION_CUDA_BACKEND=hipcc\n", original)
+        self.assertIn("EXTENSION_MODULES=requested\n", original)
+        self.assertNotIn("EXTENSION_NVCXX=", original)
+        self.assertIn("EXTENSION_CUDART=shared\n", original)
+        self.assertIn(f"EXTENSION_PREFIX={base}\n", original)
+        result = subprocess.run(
+            command, cwd=tree, env=env, text=True, capture_output=True, timeout=30
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("missing-nvcc not found", result.stderr)
+        self.assertEqual(config.read_text(), original)
+        prefix = self.root / "install"
+        result = subprocess.run(
+            [
+                *command,
+                "--enable-extension-modules=requested:openacc",
+                "--with-cudart=static",
+                f"--prefix={prefix}",
+                "--enable-hip",
+                f"NVCXX={program}",
+                "NVCCFLAGS=-O2 -g",
+            ],
+            cwd=tree,
+            env=env,
+            text=True,
+            capture_output=True,
+            timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        updated = config.read_text()
+        for field in (
+            f"EXTENSION_PREFIX={prefix}",
+            "EXTENSION_MODULES=requested openacc",
+            "EXTENSION_CUDART=static",
+            "EXTENSION_ACCTARGET=gpu",
+            "EXTENSION_NVCCFLAGS=-O2 -g",
+        ):
+            self.assertIn(field + "\n", updated)
+        for option in ("--enable-hip=maybe", "--with-cudart=maybe", "CXX=clang++"):
+            result = subprocess.run(
+                [*command, option],
+                cwd=tree,
+                env=env,
+                text=True,
+                capture_output=True,
+                timeout=30,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(option.partition("=")[0], result.stderr)
+            self.assertEqual(config.read_text(), updated)
+
     @unittest.skipUnless(options.base, "installed kernel supplied by conda integration")
     def test_real_native_extension_policy(self):
         base = options.base.resolve()
@@ -380,10 +491,8 @@ class ModuleOptions(unittest.TestCase):
             shutil.copy2(file, tree / "extensions" / file.name)
         shutil.copy2(source / "COPYING.LESSER", tree / "COPYING.LESSER")
         (tree / "src/maketools").mkdir(parents=True)
-        shutil.copy2(
-            source / "src/maketools/module_header.py",
-            tree / "src/maketools/module_header.py",
-        )
+        for name in ("module_header.py", "resolve-modules.awk"):
+            shutil.copy2(source / "src/maketools" / name, tree / "src/maketools" / name)
         for module, kind in (
             ("tools", "always"),
             ("policy-fixture", "default-off"),

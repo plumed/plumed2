@@ -25,20 +25,6 @@ plumed_usable_extension_python() {
   "$[]1" -c 'import sys; sys.exit(sys.version_info.major != 3 or sys.version_info.minor < 8)'
 }
 
-# Extension-only builds reuse the installed base's compiler/ABI configuration.
-# Dispatch before ordinary configure probes or module-selection mutations.
-for plumed_option in "$[]@"; do
-  case "$plumed_option" in
-    --with-extension-base=*)
-      if ! plumed_usable_extension_python python3; then
-        AC_MSG_ERROR([building separate extensions requires Python 3.8 or newer])
-      fi
-      rm -f confdefs.h
-      exec python3 "$(dirname "$[]0")/extensions/configure.py" "$[]@"
-      ;;
-  esac
-done
-
 ##################################################################
 # In order to add m4 macros, put then in a m4 directory and include them here.
 # E.g.:
@@ -312,6 +298,46 @@ AC_DEFUN([PLUMED_OPENMP],
 ])
 
 ##################################################################
+
+# Parse the shared GPU options before dispatching to the extension builder.
+PLUMED_CONFIG_MODE([hip], [use HIP for modules with the CUDA toolchain], [try CUDA first and fall back to HIP],
+  [yes requires HIP and no uses CUDA only])
+AC_ARG_WITH([cudart],
+  AS_HELP_STRING([--with-cudart=static|shared],[CUDA runtime for modules with toolchain cuda (default: static in a native build, shared against an installed base)]),
+  [case "$withval" in
+   (static|shared) ;;
+   (*) AC_MSG_ERROR([wrong argument to --with-cudart: $withval (static or shared)]) ;;
+   esac])
+
+plumed_default_openacc() {
+  : "${NVCXX:=nvc++}" "${ACCTARGET:=gpu}"
+}
+
+# Reuse the base configuration before running any native probes.
+if test "${with_extension_base-no}" != no; then
+  # Reject native-only options because extensions inherit the base settings.
+  for plumed_option do
+    case "$plumed_option" in
+      --with-extension-base=*|--enable-extension-modules=*|--with-cudart=*|--prefix=*|\
+      --enable-hip|--enable-hip=*|--disable-hip|\
+      PYTHON_BIN=*|NVCC=*|HIPCC=*|CUDACXX=*|NVCCFLAGS=*|HIP_ARCHITECTURES=*|CUDA_LIBDIR=*|\
+      NVCXX=*|ACCTARGET=*|NVCXXFLAGS=*) ;;
+      *) AC_MSG_ERROR([unsupported extension configure argument: $plumed_option (see extensions/README.md)]) ;;
+    esac
+  done
+  test -n "$with_extension_base" || AC_MSG_ERROR([--with-extension-base needs a prefix])
+  test -n "$enable_extension_modules" || AC_MSG_ERROR([--enable-extension-modules is required])
+  if ! plumed_usable_extension_python python3; then
+    AC_MSG_ERROR([building separate extensions requires Python 3.8 or newer])
+  fi
+  test "$prefix" != NONE || prefix=$with_extension_base
+  plumed_default_openacc
+  export NVCXX ACCTARGET
+  rm -f confdefs.h
+  exec python3 "$srcdir/extensions/configure.py" "$with_extension_base" \
+    "$enable_extension_modules" "$prefix" "$enable_hip" "${with_cudart:-shared}"
+fi
+: "${with_cudart:=static}"
 
 src/maketools/module-header check-obsolete src ||
   AC_MSG_ERROR([obsolete module declaration])
@@ -634,17 +660,6 @@ dnl its own builds. Set it explicitly for a portable binary (e.g. KENREF_ACCEL=A
 AC_ARG_VAR([KENREF_ACCEL],[ACCEL/SIMD width to build the fetched kenref_core with (default: auto-detect this machine's SIMD)])
 
 # modules with "toolchain: cuda" in module.yml (e.g. --enable-modules=+gpu_cuda_hip)
-PLUMED_CONFIG_MODE([hip], [use HIP for modules with the CUDA toolchain], [try CUDA first and fall back to HIP],
-  [yes requires HIP and no uses CUDA only])
-hip=false
-test "$enable_hip" != yes || hip=true
-AC_ARG_WITH([cudart],
-  AS_HELP_STRING([--with-cudart=static|shared],[CUDA runtime linked into the kernel when it contains modules with toolchain cuda (not with --enable-hip), default: static]),
-  [case "$withval" in
-   (static|shared) ;;
-   (*) AC_MSG_ERROR([wrong argument to --with-cudart: $withval (static or shared)]) ;;
-   esac],
-  [with_cudart=static])
 AC_ARG_VAR(NVCC,[CUDA compiler for the modules with toolchain cuda - default: nvcc])
 AC_ARG_VAR(NVCC_CCBIN,[host compiler given to nvcc with -ccbin - default: CXX without ccache])
 AC_ARG_VAR(HIPCC,[HIP compiler for the modules with toolchain cuda with --enable-hip - default: hipcc])
@@ -1838,8 +1853,7 @@ for modules_name in $toolchain_modules; do
     case "$(src/maketools/module-header toolchain "$modules_file")" in
       cxx|cuda|python) ;;
       openacc)
-        test -n "$NVCXX" || NVCXX=nvc++
-        test -n "$ACCTARGET" || ACCTARGET=gpu
+        plumed_default_openacc
         AC_MSG_CHECKING([whether $NVCXX can compile and link an OpenACC program])
         cat > conftest_openacc.cpp <<_PLUMED_OPENACC_EOF
 #include <openacc.h>
@@ -1870,7 +1884,7 @@ plumed_probe_cuda() {
   for cuda_flag in $CXXFLAGS $OPENMP_CXXFLAGS ; do
     cuda_cxxflags="$cuda_cxxflags $cuda_flag"
   done
-  if test "$hip" = true ; then
+  if test "$[]1" = hipcc ; then
     test -n "$HIPCC" || HIPCC=hipcc
     AC_MSG_CHECKING([for the HIP compiler])
     cuda_path=`command -v "$HIPCC"`
@@ -1880,10 +1894,7 @@ plumed_probe_cuda() {
     fi
     AC_MSG_RESULT([$cuda_path])
     CUDA_COMPILER="$HIPCC"
-    CUDA_FLAGS="-x hip"
-    for cuda_flag in $HIP_ARCHITECTURES ; do
-      CUDA_FLAGS="$CUDA_FLAGS --offload-arch=$cuda_flag"
-    done
+    CUDA_FLAGS=$(src/maketools/cuda-flags hip-options $HIP_ARCHITECTURES | paste -sd ' ' -)
     CUDA_FLAGS="$CUDA_FLAGS "`src/maketools/cuda-flags compile hipcc $cuda_cxxflags | tr '\n' ' '`
     # hipcc does not use the C++ compiler, that may be an MPI wrapper
     if grep -q __PLUMED_HAS_MPI confdefs.h ; then
@@ -1896,7 +1907,6 @@ plumed_probe_cuda() {
       CUDA_LIBDIR=`cd "$CUDA_LIBDIR/../lib" 2>/dev/null && pwd`
     fi
     # the HIP runtime is a shared library
-    cuda_libs="-L$CUDA_LIBDIR -lamdhip64"
     cuda_runtime="shared HIP runtime (amdhip64)"
   else
     test -n "$NVCC" || NVCC=nvcc
@@ -1911,24 +1921,18 @@ plumed_probe_cuda() {
     test -n "$NVCC_CCBIN" || NVCC_CCBIN=`src/maketools/cuda-flags host-compiler $CXX`
     CUDA_FLAGS="-ccbin $NVCC_CCBIN "`src/maketools/cuda-flags compile nvcc $cuda_cxxflags | tr '\n' ' '`
     if test -z "$CUDA_LIBDIR" ; then
-      for cuda_dir in `src/maketools/cuda-flags libdirs $NVCC` ; do
-        if test -f "$cuda_dir/libcudart_static.a" || test -f "$cuda_dir/libcudart.so" ; then
-          CUDA_LIBDIR="$cuda_dir"
-          break
-        fi
-      done
+      CUDA_LIBDIR=$(src/maketools/cuda-flags runtime-dir so $NVCC)
     fi
     test -n "$CUDA_LIBDIR" || return 1
     # The static runtime (the default, as nvcc does) lets the kernel load also on machines
     # without the CUDA toolkit or a GPU: the driver is opened at the first use.
     if test "$with_cudart" = static ; then
-      cuda_libs="-L$CUDA_LIBDIR -lcudart_static -ldl -lrt -lpthread"
       cuda_runtime="static CUDA runtime"
     else
-      cuda_libs="-L$CUDA_LIBDIR -lcudart"
       cuda_runtime="shared CUDA runtime"
     fi
   fi
+  cuda_libs="-L$CUDA_LIBDIR $(src/maketools/cuda-flags runtime "$[]1" "$with_cudart" | paste -sd ' ' -)"
   # no -L for the directories that the linker searches anyway
   case "$CUDA_LIBDIR" in
   (/usr/lib|/usr/lib/|/usr/lib64|/usr/lib64/|/lib|/lib64|/usr/lib/*-linux-gnu|/usr/lib/*-linux-gnu/)
@@ -1972,18 +1976,19 @@ _PLUMED_CUDA_EOF
   rm -f conftest*
 
 }
+EXTENSION_CUDA_BACKEND=nvcc
 if test -n "$cuda_modules" || test "$enable_hip" = yes; then
   cuda_saved_libdir=$CUDA_LIBDIR
-  if plumed_probe_cuda; then
-    :
-  elif test "$enable_hip" = auto && test -z "$ac_env_NVCC_value" &&
-       test -z "$cuda_saved_libdir" && command -v "${HIPCC:-hipcc}" >/dev/null 2>&1; then
-    hip=true
-    CUDA_LIBDIR=
-    plumed_probe_cuda || CUDA_COMPILER=
-  else
+  cuda_backends=$(src/maketools/cuda-flags backends "$enable_hip" "$NVCC" "$cuda_saved_libdir") ||
+    AC_MSG_ERROR([cannot determine CUDA toolchain candidates])
+  for cuda_backend in $cuda_backends; do
+    CUDA_LIBDIR=$cuda_saved_libdir
+    if plumed_probe_cuda "$cuda_backend"; then
+      EXTENSION_CUDA_BACKEND=$cuda_backend
+      break
+    fi
     CUDA_COMPILER=
-  fi
+  done
   PLUMED_REQUIRE_FEATURE([hip], [test -n "$CUDA_COMPILER"], [requires a usable HIP compiler and runtime])
   if test -z "$CUDA_COMPILER"; then
     CUDA_FLAGS=
@@ -2011,8 +2016,6 @@ for modules_name in $PLUMED_NATIVE_EXTENSIONS; do
       ;;
   esac
 done
-EXTENSION_CUDA_BACKEND=nvcc
-test "$hip" != true || EXTENSION_CUDA_BACKEND=hipcc
 AC_SUBST(EXTENSION_CUDA_BACKEND)
 AC_SUBST(CUDA_LIBDIR)
 AC_SUBST(NVCCFLAGS)

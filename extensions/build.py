@@ -18,6 +18,7 @@ from conda_config import build_environment, supported
 from features import FeatureProbes, dependency_identity, feature_identity
 from inventory import build_modules, generate_catalog
 from symbols import module_symbol
+from toolchains import cuda_flags
 
 root = Path(__file__).resolve().parent.parent
 config = {}
@@ -367,14 +368,6 @@ def numeric_link_flags(objects):
     return selected, needed
 
 
-def cuda_flags(*arguments):
-    """The only copy of the flag rules for nvcc and hipcc, shared with configure."""
-    output = subprocess.check_output(
-        [str(root / "src/maketools/cuda-flags"), *map(str, arguments)], text=True
-    )
-    return output.splitlines()
-
-
 cuda_toolchain = {}
 
 
@@ -388,15 +381,12 @@ def cuda_settings():
         hipcc = shutil.which(cuda_compiler[0])
         if not hipcc:
             raise SystemExit(f"{cuda_compiler[0]} not found")
-        targets = config.get("EXTENSION_HIP_ARCHITECTURES", "")
-        flags_ = ["-x", "hip"] + [
-            "--offload-arch=" + target for target in targets.split()
-        ]
+        targets = config.get("EXTENSION_HIP_ARCHITECTURES", "").split()
+        flags_ = cuda_flags("hip-options", *targets)
         if any(flag.startswith("-D__PLUMED_HAS_MPI") for flag in cppflags):
             flags_ += cuda_flags("mpi-include", *compiler)
         if not libdir:
             libdir = str(Path(hipcc).resolve().parent.parent / "lib")
-        libraries = ["-lamdhip64"]
         version = subprocess.check_output(
             [str(Path(hipcc).parent / "hipconfig"), "--version"], text=True
         )
@@ -405,27 +395,19 @@ def cuda_settings():
     else:
         flags_ = ["-ccbin", *cuda_flags("host-compiler", *compiler)]
         if not libdir:
-            for directory in cuda_flags("libdirs", *cuda_compiler):
-                if (Path(directory) / f"libcudart.{soext}").exists() or (
-                    Path(directory) / "libcudart_static.a"
-                ).exists():
-                    libdir = directory
-                    break
-            else:
+            directories = cuda_flags("runtime-dir", soext, *cuda_compiler)
+            if not directories:
                 raise SystemExit(
                     "cannot find the CUDA runtime library: set CUDA_LIBDIR"
                 )
-        libraries = (
-            ["-lcudart"]
-            if cudart == "shared"
-            else ["-lcudart_static", "-ldl", "-lrt", "-lpthread"]
-        )
+            libdir = directories[0]
         version = subprocess.check_output([*cuda_compiler, "--version"], text=True)
         release = re.search(r"release ([0-9]+\.[0-9]+)", version)
         if not release:
             raise SystemExit(f"cannot read the CUDA version from {cuda_compiler[0]}")
         variant = "cuda" + release[1]
         macro = "-D__PLUMED_HAS_CUDA=1"
+    libraries = cuda_flags("runtime", cuda_backend, cudart)
     # The GPU runtime belongs to this library: never unload it while an MD code
     # may still hold GPU memory (PLUMED unloads libraries when it is destroyed).
     nodelete = [] if soext == "dylib" else ["-Wl,-z,nodelete"]

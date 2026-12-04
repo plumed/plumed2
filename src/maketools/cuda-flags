@@ -1,8 +1,14 @@
 #! /bin/sh
 # Flags for the compilers of the modules with "toolchain: cuda" in their module.yml.
-# The only copy of these rules: used by configure (native build) and by
-# extensions/build.py (build against an installed base). No Python is needed.
+# These rules are shared by native configure and the extension build scripts.
+# No Python is needed.
 #
+#   cuda-flags backends MODE NVCC_OVERRIDE LIBDIR
+#                                           candidates in preference order
+#   cuda-flags hip-options ARCH...          language and architecture flags for hipcc
+#   cuda-flags runtime nvcc|hipcc shared|static
+#                                           libraries for the selected runtime
+#   cuda-flags runtime-dir SOEXT NVCC...    directory containing the CUDA runtime
 #   cuda-flags compile nvcc|hipcc FLAGS...   C++ compiler flags (CXXFLAGS) translated for nvcc or hipcc
 #   cuda-flags host-compiler CXX...          the host compiler for nvcc -ccbin (CXX without a launcher such as ccache)
 #   cuda-flags mpi-include CXX...            -I for the directory of mpi.h found by CXX (hipcc does not use
@@ -12,7 +18,7 @@
 # Each translated flag is printed on its own line.
 
 usage() {
-  echo "usage: $0 compile nvcc|hipcc FLAGS... | host-compiler CXX... | mpi-include CXX... | libdirs NVCC..." >&2
+  echo "usage: $0 backends MODE NVCC_OVERRIDE LIBDIR | hip-options ARCH... | runtime BACKEND LINKAGE | runtime-dir SOEXT NVCC... | compile BACKEND FLAGS... | host-compiler CXX... | mpi-include CXX... | libdirs NVCC..." >&2
   exit 1
 }
 
@@ -21,6 +27,45 @@ mode=$1
 shift
 
 case $mode in
+(backends)
+  test "$#" -eq 3 || usage
+  case $1 in
+    (yes) printf '%s\n' hipcc ;;
+    (no) printf '%s\n' nvcc ;;
+    (auto)
+      printf '%s\n' nvcc
+      if test -z "$2" && test -z "$3"; then
+        printf '%s\n' hipcc
+      fi ;;
+    (*) usage ;;
+  esac
+  ;;
+(hip-options)
+  printf '%s\n' -x hip
+  for arch do
+    printf '%s\n' "--offload-arch=$arch"
+  done
+  ;;
+(runtime)
+  test "$#" -eq 2 || usage
+  case $1:$2 in
+    (hipcc:shared|hipcc:static) printf '%s\n' -lamdhip64 ;;
+    (nvcc:shared) printf '%s\n' -lcudart ;;
+    (nvcc:static) printf '%s\n' -lcudart_static -ldl -lrt -lpthread ;;
+    (*) usage ;;
+  esac
+  ;;
+(runtime-dir)
+  test "$#" -ge 2 || usage
+  soext=$1
+  shift
+  "$0" libdirs "$@" | while IFS= read -r directory; do
+    if test -f "$directory/libcudart.$soext" || test -f "$directory/libcudart_static.a"; then
+      printf '%s\n' "$directory"
+      break
+    fi
+  done
+  ;;
 (compile)
   test $# -ge 1 || usage
   kind=$1

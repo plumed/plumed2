@@ -31,6 +31,7 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
         "resolve-modules.awk",
         "module-selection",
         "find_modules.sh",
+        "cuda-flags",
     ):
         shutil.copy2(source / "src/maketools" / name, root / "src/maketools" / name)
     for declaration in (source / "src").glob("*/module.yml"):

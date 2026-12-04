@@ -735,6 +735,8 @@ ac_user_opts='
 enable_option_checking
 with_extension_base
 enable_extension_modules
+enable_hip
+with_cudart
 with_module_placement
 enable_modules
 enable_libsearch
@@ -784,8 +786,6 @@ enable_libchemfiles
 enable_linuxperf
 enable_kenref
 with_kenref_src
-enable_hip
-with_cudart
 '
       ac_precious_vars='build_alias
 host_alias
@@ -1437,6 +1437,10 @@ Optional Features:
   --enable-extension-modules=LIST
                           colon-separated extension modules (requires
                           --with-extension-base)
+  --enable-hip[=auto|yes|no]
+                          use HIP for modules with the CUDA toolchain
+                          (default: auto, try CUDA first and fall back to
+                          HIP); yes requires HIP and no uses CUDA only
   --enable-modules        choose modules with a colon-separated expression
                           (default: reset). +NAME requires a module alongside
                           the current selection. -NAME excludes it. all also
@@ -1577,10 +1581,6 @@ Optional Features:
                           search for an installed KEnRef library (default:
                           auto, when the module is selected); yes requires
                           KEnRef and permits fetching
-  --enable-hip[=auto|yes|no]
-                          use HIP for modules with the CUDA toolchain
-                          (default: auto, try CUDA first and fall back to
-                          HIP); yes requires HIP and no uses CUDA only
 
 Optional Packages:
   --with-PACKAGE[=ARG]    use PACKAGE [ARG=yes]
@@ -1588,15 +1588,15 @@ Optional Packages:
   --with-extension-base=PREFIX
                           build extensions only, against an installed
                           exact-compatible base
+  --with-cudart=static|shared
+                          CUDA runtime for modules with toolchain cuda
+                          (default: static in a native build, shared against
+                          an installed base)
   --with-module-placement=MODULE=PLACEMENT,...
                           override native module placement with kernel or
                           extension
   --with-kenref-src=DIR   use a local KEnRef checkout instead of cloning it
                           (with --enable-kenref)
-  --with-cudart=static|shared
-                          CUDA runtime linked into the kernel when it contains
-                          modules with toolchain cuda (not with --enable-hip),
-                          default: static
 
 Some influential environment variables:
   KENREF_GIT_URL
@@ -2504,20 +2504,6 @@ plumed_usable_extension_python() {
   "$1" -c 'import sys; sys.exit(sys.version_info.major != 3 or sys.version_info.minor < 8)'
 }
 
-# Extension-only builds reuse the installed base's compiler/ABI configuration.
-# Dispatch before ordinary configure probes or module-selection mutations.
-for plumed_option in "$@"; do
-  case "$plumed_option" in
-    --with-extension-base=*)
-      if ! plumed_usable_extension_python python3; then
-        as_fn_error $? "building separate extensions requires Python 3.8 or newer" "$LINENO" 5
-      fi
-      rm -f confdefs.h
-      exec python3 "$(dirname "$0")/extensions/configure.py" "$@"
-      ;;
-  esac
-done
-
 ##################################################################
 # In order to add m4 macros, put then in a m4 directory and include them here.
 # E.g.:
@@ -2586,6 +2572,59 @@ done
 
 
 ##################################################################
+
+# Parse the shared GPU options before dispatching to the extension builder.
+
+# Check whether --enable-hip was given.
+if test "${enable_hip+set}" = set; then :
+  enableval=$enable_hip; case "${enableval}" in
+    (auto|yes|no) ;;
+    (*) as_fn_error $? "wrong argument to --enable-hip (expected auto, yes, or no)" "$LINENO" 5 ;;
+  esac
+else
+  enable_hip=auto
+fi
+
+
+
+# Check whether --with-cudart was given.
+if test "${with_cudart+set}" = set; then :
+  withval=$with_cudart; case "$withval" in
+   (static|shared) ;;
+   (*) as_fn_error $? "wrong argument to --with-cudart: $withval (static or shared)" "$LINENO" 5 ;;
+   esac
+fi
+
+
+plumed_default_openacc() {
+  : "${NVCXX:=nvc++}" "${ACCTARGET:=gpu}"
+}
+
+# Reuse the base configuration before running any native probes.
+if test "${with_extension_base-no}" != no; then
+  # Reject native-only options because extensions inherit the base settings.
+  for plumed_option do
+    case "$plumed_option" in
+      --with-extension-base=*|--enable-extension-modules=*|--with-cudart=*|--prefix=*|\
+      --enable-hip|--enable-hip=*|--disable-hip|\
+      PYTHON_BIN=*|NVCC=*|HIPCC=*|CUDACXX=*|NVCCFLAGS=*|HIP_ARCHITECTURES=*|CUDA_LIBDIR=*|\
+      NVCXX=*|ACCTARGET=*|NVCXXFLAGS=*) ;;
+      *) as_fn_error $? "unsupported extension configure argument: $plumed_option (see extensions/README.md)" "$LINENO" 5 ;;
+    esac
+  done
+  test -n "$with_extension_base" || as_fn_error $? "--with-extension-base needs a prefix" "$LINENO" 5
+  test -n "$enable_extension_modules" || as_fn_error $? "--enable-extension-modules is required" "$LINENO" 5
+  if ! plumed_usable_extension_python python3; then
+    as_fn_error $? "building separate extensions requires Python 3.8 or newer" "$LINENO" 5
+  fi
+  test "$prefix" != NONE || prefix=$with_extension_base
+  plumed_default_openacc
+  export NVCXX ACCTARGET
+  rm -f confdefs.h
+  exec python3 "$srcdir/extensions/configure.py" "$with_extension_base" \
+    "$enable_extension_modules" "$prefix" "$enable_hip" "${with_cudart:-shared}"
+fi
+: "${with_cudart:=static}"
 
 src/maketools/module-header check-obsolete src ||
   as_fn_error $? "obsolete module declaration" "$LINENO" 5
@@ -3612,31 +3651,6 @@ fi
 
 
 # modules with "toolchain: cuda" in module.yml (e.g. --enable-modules=+gpu_cuda_hip)
-
-# Check whether --enable-hip was given.
-if test "${enable_hip+set}" = set; then :
-  enableval=$enable_hip; case "${enableval}" in
-    (auto|yes|no) ;;
-    (*) as_fn_error $? "wrong argument to --enable-hip (expected auto, yes, or no)" "$LINENO" 5 ;;
-  esac
-else
-  enable_hip=auto
-fi
-
-
-hip=false
-test "$enable_hip" != yes || hip=true
-
-# Check whether --with-cudart was given.
-if test "${with_cudart+set}" = set; then :
-  withval=$with_cudart; case "$withval" in
-   (static|shared) ;;
-   (*) as_fn_error $? "wrong argument to --with-cudart: $withval (static or shared)" "$LINENO" 5 ;;
-   esac
-else
-  with_cudart=static
-fi
-
 
 
 
@@ -10943,8 +10957,7 @@ $as_echo "$as_me: use --with-module-placement=$modules_name=kernel to build $mod
     case "$(src/maketools/module-header toolchain "$modules_file")" in
       cxx|cuda|python) ;;
       openacc)
-        test -n "$NVCXX" || NVCXX=nvc++
-        test -n "$ACCTARGET" || ACCTARGET=gpu
+        plumed_default_openacc
         { $as_echo "$as_me:${as_lineno-$LINENO}: checking whether $NVCXX can compile and link an OpenACC program" >&5
 $as_echo_n "checking whether $NVCXX can compile and link an OpenACC program... " >&6; }
         cat > conftest_openacc.cpp <<_PLUMED_OPENACC_EOF
@@ -10979,7 +10992,7 @@ $as_echo "$as_me: Modules compiled with the cuda toolchain:$cuda_modules" >&6;}
   for cuda_flag in $CXXFLAGS $OPENMP_CXXFLAGS ; do
     cuda_cxxflags="$cuda_cxxflags $cuda_flag"
   done
-  if test "$hip" = true ; then
+  if test "$1" = hipcc ; then
     test -n "$HIPCC" || HIPCC=hipcc
     { $as_echo "$as_me:${as_lineno-$LINENO}: checking for the HIP compiler" >&5
 $as_echo_n "checking for the HIP compiler... " >&6; }
@@ -10992,10 +11005,7 @@ $as_echo "no" >&6; }
     { $as_echo "$as_me:${as_lineno-$LINENO}: result: $cuda_path" >&5
 $as_echo "$cuda_path" >&6; }
     CUDA_COMPILER="$HIPCC"
-    CUDA_FLAGS="-x hip"
-    for cuda_flag in $HIP_ARCHITECTURES ; do
-      CUDA_FLAGS="$CUDA_FLAGS --offload-arch=$cuda_flag"
-    done
+    CUDA_FLAGS=$(src/maketools/cuda-flags hip-options $HIP_ARCHITECTURES | paste -sd ' ' -)
     CUDA_FLAGS="$CUDA_FLAGS "`src/maketools/cuda-flags compile hipcc $cuda_cxxflags | tr '\n' ' '`
     # hipcc does not use the C++ compiler, that may be an MPI wrapper
     if grep -q __PLUMED_HAS_MPI confdefs.h ; then
@@ -11008,7 +11018,6 @@ $as_echo "$cuda_path" >&6; }
       CUDA_LIBDIR=`cd "$CUDA_LIBDIR/../lib" 2>/dev/null && pwd`
     fi
     # the HIP runtime is a shared library
-    cuda_libs="-L$CUDA_LIBDIR -lamdhip64"
     cuda_runtime="shared HIP runtime (amdhip64)"
   else
     test -n "$NVCC" || NVCC=nvcc
@@ -11026,24 +11035,18 @@ $as_echo "$cuda_path" >&6; }
     test -n "$NVCC_CCBIN" || NVCC_CCBIN=`src/maketools/cuda-flags host-compiler $CXX`
     CUDA_FLAGS="-ccbin $NVCC_CCBIN "`src/maketools/cuda-flags compile nvcc $cuda_cxxflags | tr '\n' ' '`
     if test -z "$CUDA_LIBDIR" ; then
-      for cuda_dir in `src/maketools/cuda-flags libdirs $NVCC` ; do
-        if test -f "$cuda_dir/libcudart_static.a" || test -f "$cuda_dir/libcudart.so" ; then
-          CUDA_LIBDIR="$cuda_dir"
-          break
-        fi
-      done
+      CUDA_LIBDIR=$(src/maketools/cuda-flags runtime-dir so $NVCC)
     fi
     test -n "$CUDA_LIBDIR" || return 1
     # The static runtime (the default, as nvcc does) lets the kernel load also on machines
     # without the CUDA toolkit or a GPU: the driver is opened at the first use.
     if test "$with_cudart" = static ; then
-      cuda_libs="-L$CUDA_LIBDIR -lcudart_static -ldl -lrt -lpthread"
       cuda_runtime="static CUDA runtime"
     else
-      cuda_libs="-L$CUDA_LIBDIR -lcudart"
       cuda_runtime="shared CUDA runtime"
     fi
   fi
+  cuda_libs="-L$CUDA_LIBDIR $(src/maketools/cuda-flags runtime "$1" "$with_cudart" | paste -sd ' ' -)"
   # no -L for the directories that the linker searches anyway
   case "$CUDA_LIBDIR" in
   (/usr/lib|/usr/lib/|/usr/lib64|/usr/lib64/|/lib|/lib64|/usr/lib/*-linux-gnu|/usr/lib/*-linux-gnu/)
@@ -11091,18 +11094,19 @@ $as_echo "$cuda_ok" >&6; }
   rm -f conftest*
 
 }
+EXTENSION_CUDA_BACKEND=nvcc
 if test -n "$cuda_modules" || test "$enable_hip" = yes; then
   cuda_saved_libdir=$CUDA_LIBDIR
-  if plumed_probe_cuda; then
-    :
-  elif test "$enable_hip" = auto && test -z "$ac_env_NVCC_value" &&
-       test -z "$cuda_saved_libdir" && command -v "${HIPCC:-hipcc}" >/dev/null 2>&1; then
-    hip=true
-    CUDA_LIBDIR=
-    plumed_probe_cuda || CUDA_COMPILER=
-  else
+  cuda_backends=$(src/maketools/cuda-flags backends "$enable_hip" "$NVCC" "$cuda_saved_libdir") ||
+    as_fn_error $? "cannot determine CUDA toolchain candidates" "$LINENO" 5
+  for cuda_backend in $cuda_backends; do
+    CUDA_LIBDIR=$cuda_saved_libdir
+    if plumed_probe_cuda "$cuda_backend"; then
+      EXTENSION_CUDA_BACKEND=$cuda_backend
+      break
+    fi
     CUDA_COMPILER=
-  fi
+  done
 
 if test "$enable_hip" = yes && ! { test -n "$CUDA_COMPILER"; }; then
   as_fn_error $? "--enable-hip=yes requires a usable HIP compiler and runtime. See config.log for probe details." "$LINENO" 5
@@ -11134,8 +11138,6 @@ for modules_name in $PLUMED_NATIVE_EXTENSIONS; do
       ;;
   esac
 done
-EXTENSION_CUDA_BACKEND=nvcc
-test "$hip" != true || EXTENSION_CUDA_BACKEND=hipcc
 
 
 
