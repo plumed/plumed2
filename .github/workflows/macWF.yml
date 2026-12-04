@@ -2,6 +2,13 @@ name: macCI
 
 on:
   workflow_call:
+    inputs:
+      macports_only:
+        type: boolean
+        default: false
+      macports_full:
+        type: boolean
+        default: false
 
 env:
 # on CI, better dump stack trace in case there is an error
@@ -16,60 +23,57 @@ env:
 
 jobs:
 
-# commented out, see #1388
-# macports:
-#   strategy:
-#     fail-fast: false
-#     # see https://github.community/t/how-to-conditionally-include-exclude-items-in-matrix-eg-based-on-branch/16853/6 for possible exclusions
-#     matrix:
-#       variant: [ "" , "+allmodules" ]
-#       # this is to test both intel and arm64 macs
-#       # note: macos-14 has a problem in fetching the git repository of plumed, namely a
-#       # "fatal: detected dubious ownership in repository" error
-#       # I didn't find any solution, so for the moment I keep macos-14 off
-#       os: [ macos-13 ]
-#       exclude:
-#       # many tests on contributed modules are still failing for numerical reasons on arm64, see https://github.com/plumed/plumed2/pull/950
-#       # once fixed we could introduce this back:
-#       - os: macos-14
-#         variant: "+allmodules"
-#   runs-on: ${{ matrix.os }}
-#   env:
-#     PYVERS: "py39 py310"
-#   steps:
-#   - uses: actions/checkout@v6
-#   - uses: actions/cache@v5
-#     with:
-#       path: ~/.macports-ci-ccache
-#       key: ccache-macports-${{ matrix.os }}-${{ matrix.variant }}-${{ github.sha }}
-#       restore-keys: ccache-macports-${{ matrix.os }}-${{ matrix.variant }}-
-#   - name: Install MacPorts
-#     run: |
-#       wget https://raw.githubusercontent.com/GiovanniBussi/macports-ci/master/macports-ci
-#       source ./macports-ci install
-#       source ./macports-ci ccache
-#   - name: Build local Portfile
-#     run: |
-#       make macports
-#       source ./macports-ci localports macports
-#   - name: Build PLUMED
-#     run: |
-#       sudo port -N -k install plumed ${{ matrix.variant }}
-#       plumed config show
-#       for p in $PYVERS ; do
-#         sudo port -N install $p-plumed
-#       done
-#       source ./macports-ci ccache --save
-#   - name: Run tests
-#     run: |
-#       sudo port -N -d test plumed ${{ matrix.variant }}
-#   - name: Run python tests
-#     run: |
-#       for p in $PYVERS ; do
-#         sudo port test $p-plumed
-#       done
+
+  macports:
+    name: MacPorts (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            python: '3.14'
+          - os: macos-15-intel
+            python: '3.13'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+    - uses: actions/checkout@v6
+      with:
+        persist-credentials: false
+    - name: Install MacPorts and index the local checkout recipes
+      run: |
+        helper="$RUNNER_TEMP/macports-ci"
+        # Pin the tested helper snapshot until the independent repository
+        # publishes the corresponding changes.
+        curl -fsSLo "$helper" https://raw.githubusercontent.com/GiovanniBussi/plumed2/5197e5d32aacbfed531b97ebc7fd7a06446072af/.github/macports-ci/macports-ci
+        source "$helper" install
+        macports/generate-portfile.sh --output "$RUNNER_TEMP/plumed-ports"
+        source "$helper" localports "$RUNNER_TEMP/plumed-ports"
+        for package in chemfiles plumed plumed-mpi plumed-ext-drr plumed-ext-fourier plumed-ext-pycv py-plumed; do
+          port -N lint "$package"
+        done
+    - name: Install the core and Python binding
+      env:
+        PYTHON: ${{ matrix.python }}
+      run: |
+        sudo /opt/local/bin/port -N -k install plumed "py${PYTHON/./}-plumed"
+        bash macports/test-installed.sh "$PYTHON"
+    - name: Test native variants and separate extensions
+      if: inputs.macports_full || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+      run: bash macports/test-variants.sh
+    - name: Preserve native packaging logs on failure
+      if: failure()
+      run: |
+        sudo ditto /opt/local/var/macports/logs "$RUNNER_TEMP/macports-logs"
+        sudo chown -R "$(id -u):$(id -g)" "$RUNNER_TEMP/macports-logs"
+    - uses: actions/upload-artifact@v6
+      if: failure()
+      with:
+        name: macports-logs-${{ matrix.os }}
+        path: ${{ runner.temp }}/macports-logs
 
   macos:
+    if: "!inputs.macports_only"
     name: macOS (${{ matrix.arch }})
     strategy:
       fail-fast: false

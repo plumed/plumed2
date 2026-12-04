@@ -18,6 +18,79 @@ sys.path.insert(0, str(ROOT / "extensions"))
 from inventory import build_modules, kernel_modules
 
 
+# Native dependencies for capabilities in module.yml. A string records an
+# unavailable or unverified capability instead of silently omitting its ports.
+REQUIREMENTS = {
+    "BOOST_SERIALIZATION": ("boost",),
+    "FFTW": ("fftw-3",),
+    "KENREF": "no packaged KEnRef core",
+    "LIBHDF5": ("hdf5",),
+    "LIBITENSOR": "no compatible ITensor C++ port",
+    "LIBMETATOMIC": "no metatomic C++ port",
+    "LIBTORCH": "C++ consumption of py*-pytorch needs validation",
+    "PYTHON_EMBED": ("python314", "py314-pybind11", "py314-numpy"),
+}
+TOOLCHAINS = {
+    "cxx": None,
+    "python": None,
+    "cuda": "CUDA/HIP is unavailable on supported macOS runners",
+    "openacc": "NVHPC OpenACC is unavailable on macOS",
+}
+
+
+def extension_ports(modules, builtin):
+    external = modules.keys() - set(builtin)
+    ports = {}
+    unavailable = {}
+    for name in sorted(external):
+        module = modules[name]
+        toolchain = module["toolchain"]
+        if toolchain not in TOOLCHAINS:
+            raise ValueError(f"{name}: map the {toolchain} toolchain for MacPorts")
+        reasons = [TOOLCHAINS[toolchain]] if TOOLCHAINS[toolchain] else []
+        deps = []
+        for feature in module["requires"]:
+            if feature not in REQUIREMENTS:
+                raise ValueError(f"{name}: map the {feature} dependency for MacPorts")
+            dependency = REQUIREMENTS[feature]
+            if isinstance(dependency, str):
+                reasons.append(dependency)
+            else:
+                deps.extend(dependency)
+        if reasons:
+            unavailable[name] = "; ".join(reasons)
+        else:
+            ports[name] = deps
+    while True:
+        affected = {
+            name: sorted(set(modules[name]["source_use"]) & unavailable.keys())
+            for name in ports
+            if set(modules[name]["source_use"]) & unavailable.keys()
+        }
+        if not affected:
+            break
+        for name, dependencies in affected.items():
+            unavailable[name] = "unavailable module dependencies " + ", ".join(dependencies)
+            del ports[name]
+
+    definitions = []
+    for name, deps in ports.items():
+        deps.extend(
+            f"plumed-ext-{dep}"
+            for dep in modules[name]["source_use"]
+            if dep in ports
+        )
+        dependencies = " ".join(f"port:{port}" for port in dict.fromkeys(deps))
+        definitions.append(
+            f"subport plumed-ext-{name} {{\n"
+            f"    plumed_extension {name} {{{dependencies}}}\n"
+            "}"
+        )
+    for name, reason in sorted(unavailable.items()):
+        definitions.append(f"# plumed-ext-{name} excluded: {reason}")
+    return "\n".join(definitions)
+
+
 def git(*args):
     return subprocess.check_output(["git", "-C", str(ROOT), *args], text=True).strip()
 
@@ -49,7 +122,7 @@ def build_checkout_archive(path, distname, commit):
     # Quote ref and prefix as separate arguments. The tar is streamed and gzip
     # stores no timestamp or local filesystem path in its header.
     with path.open("wb") as target, gzip.GzipFile(
-        filename="", mode="wb", fileobj=target, mtime=0
+        filename="", mode="wb", fileobj=target, mtime=0, compresslevel=1
     ) as compressed:
         command = ["git", "-C", str(ROOT), "archive", f"--prefix={distname}/", commit]
         with subprocess.Popen(command, stdout=subprocess.PIPE) as archive:
@@ -64,11 +137,14 @@ def render(stage, version, revision, archive, distname, local):
         if local
         else f"https://github.com/plumed/plumed2/releases/download/v{version}/"
     )
+    modules = build_modules()
+    builtin = kernel_modules(modules)
     replacements = {
         "@_VERSION_@": version,
         "@_REVISION_@": str(revision),
         "@_FETCH_@": source_description(archive, distname, site),
-        "@_KERNEL_MODULES_@": ":".join(kernel_modules(build_modules())),
+        "@_KERNEL_MODULES_@": ":".join(builtin),
+        "@_EXTENSION_PORTS_@": extension_ports(modules, builtin),
     }
     for template, port in [
         ("Portfile.in", "science/plumed"),

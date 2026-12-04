@@ -19,6 +19,8 @@ worksrcdir          ${distname}/python
 
 if {${name} ne ${subport}} {
     depends_build-append port:py${python.version}-cython
+    # MacPorts provides the build tools from its own Python ecosystem.
+    build.args-append --skip-dependency-check
     depends_lib-append path:${prefix}/lib/libplumedKernel.dylib:plumed
 
     build.env-append PLUMED_BUILD_KERNEL=0 \

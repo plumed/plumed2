@@ -13,43 +13,105 @@ homepage            https://www.plumed.org/
 
 @_FETCH_@
 
-compiler.cxx_standard 2017
-configure.cxxflags-replace -Os -O3
+if {${subport} eq ${name}} {
+    PortGroup           active_variants 1.1
+    require_active_variants hdf5 {} {mpich openmpi}
 
-depends_build-append port:gawk \
-                     port:pkgconfig \
-                     port:python314
-depends_lib-append   port:chemfiles \
-                     port:hdf5 \
-                     port:libomp \
-                     port:OpenBLAS \
-                     port:zlib
+    compiler.cxx_standard 2017
+    compiler.blacklist-append *gcc*
+    configure.cxxflags-replace -Os -O3
 
-configure.args      --disable-doc \
-                    --disable-libsearch \
-                    --disable-static-patch \
-                    --disable-mpi \
-                    --enable-thread-mpi \
-                    --enable-openmp \
-                    --disable-python \
-                    --disable-fftw \
-                    --enable-external-blas \
-                    --enable-external-lapack \
-                    --enable-libchemfiles \
-                    --enable-libhdf5 \
-                    --enable-zlib \
-                    --enable-modules=none:@_KERNEL_MODULES_@ \
-                    BASH_COMPLETION_DIR=${prefix}/share/bash-completion/completions
+    depends_build-append port:gawk \
+                         port:jq \
+                         port:pkgconfig \
+                         port:python314
+    depends_lib-append   port:chemfiles \
+                         port:hdf5 \
+                         port:libomp \
+                         port:OpenBLAS \
+                         port:zlib
 
-configure.cppflags-append -I${prefix}/include/libomp \
-                    -D__PLUMED_DEFAULT_KERNEL=${prefix}/lib/libplumedKernel.dylib
-if {[string match *clang* ${configure.compiler}]} {
-    configure.cppflags-append -Xpreprocessor -fopenmp
+    configure.args      --disable-doc \
+                        --disable-libsearch \
+                        --disable-static-patch \
+                        --disable-mpi \
+                        --enable-thread-mpi \
+                        --enable-openmp \
+                        --disable-python \
+                        --disable-fftw \
+                        --enable-external-blas \
+                        --enable-external-lapack \
+                        --enable-libchemfiles \
+                        --enable-libhdf5 \
+                        --enable-zlib \
+                        --enable-modules=none:@_KERNEL_MODULES_@ \
+                        BASH_COMPLETION_DIR=${prefix}/share/bash-completion/completions
+
+    configure.cppflags-append -I${prefix}/include/libomp \
+                        -D__PLUMED_DEFAULT_KERNEL=${prefix}/lib/libplumedKernel.dylib
+    if {[string match *clang* ${configure.compiler}]} {
+        configure.cppflags-append -Xpreprocessor -fopenmp
+    }
+    configure.ldflags-append -L${prefix}/lib/libomp
+    configure.env-append EXTENSION_PYTHON=${prefix}/bin/python3.14 \
+                        "LIBS=-lomp -lchemfiles -lhdf5_hl -lhdf5 -lz ${prefix}/lib/libopenblas.dylib"
+
+    test.run            yes
+    test.target         check
+    test.env-append     PLUMED_NUM_THREADS=2
 }
-configure.ldflags-append -L${prefix}/lib/libomp
-configure.env-append EXTENSION_PYTHON=${prefix}/bin/python3.14 \
-                    "LIBS=-lomp -lchemfiles -lhdf5_hl -lhdf5 -lz ${prefix}/lib/libopenblas.dylib"
 
-test.run            yes
-test.target         check
-test.env-append     PLUMED_NUM_THREADS=2
+subport plumed-mpi {
+    description         Native MPI provider and launcher for PLUMED
+    long_description    Native MPI tools for the installed MPI-independent PLUMED kernel.
+    depends_lib-append  port:plumed
+
+    distfiles           {}
+    checksums           {}
+    use_configure       no
+    universal_variant   no
+
+    variant openmpi conflicts mpich description {Build with Open MPI} {
+        depends_lib-append port:openmpi-default
+        set mpi_compiler ${prefix}/bin/mpicc-openmpi-mp
+    }
+
+    variant mpich conflicts openmpi description {Build with MPICH} {
+        depends_lib-append port:mpich-default
+        set mpi_compiler ${prefix}/bin/mpicc-mpich-mp
+    }
+
+    if {![variant_isset openmpi] && ![variant_isset mpich]} {
+        default_variants +openmpi
+    }
+
+    build {
+        if {![info exists mpi_compiler]} {
+            return -code error "Select +openmpi or +mpich for ${subport}"
+        }
+        exec ${prefix}/bin/plumed mkmpi --compiler ${mpi_compiler} \
+            --out ${workpath}/libplumed-mpi-provider.dylib
+        exec ${prefix}/bin/plumed mkmpi --compiler ${mpi_compiler} --executable \
+            --link shared --out ${workpath}/plumed-mpi
+    }
+
+    destroot {
+        xinstall -m 755 ${workpath}/plumed-mpi ${destroot}${prefix}/bin/
+        xinstall -m 755 ${workpath}/libplumed-mpi-provider.dylib ${destroot}${prefix}/lib/
+    }
+}
+
+proc plumed_extension {module dependencies} {
+    global prefix worksrcpath
+    description         PLUMED extension for the ${module} module
+    long_description    The ${module} extension, built against the installed PLUMED kernel.
+    depends_build-append port:python314
+    depends_lib-append  port:plumed {*}$dependencies
+    universal_variant   no
+
+    configure.cmd       "${prefix}/bin/python3.14 ${worksrcpath}/extensions/configure.py"
+    configure.pre_args  ${prefix} ${module} ${prefix} auto shared
+    configure.args      {}
+}
+
+@_EXTENSION_PORTS_@
