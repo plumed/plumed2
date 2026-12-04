@@ -59,7 +59,7 @@ if native:
         if not (args.libdir and args.includedir):
             parser.error("native install needs --libdir and --includedir")
         install_libdir = Path(args.destdir + str(args.libdir))
-        install_headers = Path(args.destdir + str(args.includedir)) / program_name
+        header_prefix = args.includedir / program_name
     else:
         install_libdir = work
 else:
@@ -68,8 +68,8 @@ else:
     base_libdir = base / "lib"
     base_headers = base / "include/plumed"
     base_kernel = base_libdir / f"libplumedKernel.{soext}"
-    install_libdir = prefix / "lib"
-    install_headers = prefix / "include/plumed"
+    install_libdir = Path(args.destdir + str(prefix / "lib"))
+    header_prefix = prefix / "include" / program_name
     selected = config["EXTENSION_MODULES"].split()
     build_id = config["EXTENSION_BUILD_ID"]
     work = root / "_extensions"
@@ -720,6 +720,15 @@ def python_runtime(name, module_cppflags, module_cxxflags, search):
     return library
 
 
+records = install_libdir / registrations_dir
+if native and args.action == "build":
+    # A previous configuration may have selected a different set of extensions.
+    # Eager consumers such as the Vim and JSON generators need just this build.
+    for pattern in ("*.plumed", "*.json"):
+        for record in records.glob(pattern):
+            if record.stem not in order:
+                record.unlink()
+
 installed_files = []
 for name in order:
     directory = object_work / name
@@ -985,7 +994,7 @@ for name in order:
     )
     metadata.write_text(json.dumps(installed_report, indent=2) + "\n")
     if args.action == "install":
-        include_root = install_headers
+        include_root = Path(args.destdir + str(header_prefix))
         for header in (root / "src" / name).rglob("*"):
             if not header.is_file() or header.suffix not in (
                 ".h",
@@ -1002,18 +1011,18 @@ for name in order:
 
             # Keep includes relative to the installed header. With a chosen
             # base, kernel and already-installed extension headers live there.
-            def installed_include(
-                match, include_root=include_root, destination=destination
-            ):
+            def installed_include(match, relative=relative):
                 module, rest = match.groups()
                 if module not in modules and module != "config":
                     return match[0]
-                location = include_root
+                location = header_prefix
                 if not native and (
                     module == "config" or module in builtin or module in installed
                 ):
                     location = base_headers
-                target = os.path.relpath(location / module, destination.parent)
+                target = os.path.relpath(
+                    location / module, (header_prefix / relative).parent
+                )
                 return '#include "' + target + "/" + rest
 
             text = re.sub(
@@ -1027,7 +1036,6 @@ for name in order:
                 ("include", destination.relative_to(include_root), destination)
             )
     if native or args.action == "install":
-        records = install_libdir / registrations_dir
         records.mkdir(parents=True, exist_ok=True)
         shutil.copy2(metadata, records / metadata.name)
         if args.action == "install":

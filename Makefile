@@ -63,9 +63,13 @@ ifneq ($(strip $(PLUMED_NATIVE_EXTENSIONS)),)
 native-extensions: lib
 	$(EXTENSION_PYTHON) extensions/build.py build --native-kernel "src/lib/libplumedKernel.$(SOEXT)"
 
-all install check check_failed json: native-extensions
-check check_failed json: export PLUMED_MODULE_PATH := $(abspath _extensions/native/plumed/plugins)$(if $(PLUMED_MODULE_PATH),:$(PLUMED_MODULE_PATH))
-json: export PLUMED_AUTOLOAD := 1
+all install check check_failed json vim: native-extensions
+check check_failed: export PLUMED_MODULE_PATH := $(abspath _extensions/native/plumed/plugins)$(if $(PLUMED_MODULE_PATH),:$(PLUMED_MODULE_PATH))
+json: export PLUMED_MODULE_PATH := $(abspath _extensions/native/plumed/plugins)
+# vimsyntax.sh sources sourceme.sh, which adds the native extension path.
+vim: export PLUMED_MODULE_PATH :=
+json vim: export PLUMED_MODULE_OVERRIDE :=
+json vim: export PLUMED_AUTOLOAD := 1
 endif
 
 uninstall:
@@ -122,7 +126,7 @@ endif
 
 clean: $(SUBDIRSCLEAN)
 	rm -f *~ */*~ */*/*~
-	rm -rf _extensions/native _extensions/native-install
+	rm -rf _extensions
 
 $(SUBDIRSCLEAN): %.clean:
 	[ ! -e $* ] || $(MAKE) -C $* clean

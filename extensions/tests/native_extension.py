@@ -151,6 +151,11 @@ PLUMED_REGISTER_ACTION(AutoloadShortcut,"AUTOLOAD_SHORTCUT")
     )
     assert not prefix.exists()
 
+    stale = registers / "stale.plumed"
+    stale.write_text("module stale\nbuild old\nlibrary ../../missing.so\n")
+    (tree / "vim/.syntax.stamp").unlink()
+    (tree / "json/syntax.json").unlink()
+
     compiled_objects = {
         obj: obj.stat().st_mtime_ns
         for obj in (tree / "_extensions/native/refdist").glob("*.o")
@@ -165,6 +170,7 @@ PLUMED_REGISTER_ACTION(AutoloadShortcut,"AUTOLOAD_SHORTCUT")
     )
     staged_prefix = stage / prefix.relative_to("/")
     staged_prefix.rename(prefix)
+    assert not stale.exists()
     recompiled = [
         obj.name
         for obj, modified in compiled_objects.items()
@@ -177,6 +183,7 @@ PLUMED_REGISTER_ACTION(AutoloadShortcut,"AUTOLOAD_SHORTCUT")
     assert manifest.stat().st_mode & 0o077 == 0
     registration = libdir / "plumed/plugins/refdist.plumed"
     assert registration.is_file()
+    assert (libdir / "plumed/vim/help/AUTOLOAD_PROBE.txt").is_file()
     assert "requires function\n" in registration.read_text()
     missing = run(
         program,
@@ -445,7 +452,20 @@ PLUMED_REGISTER_ACTION(AutoloadShortcut,"AUTOLOAD_SHORTCUT")
         registration.with_suffix(".json"),
     ):
         assert not artifact.exists(), artifact
+    remaining_doc = prefix / "share/doc/plumed/README.local"
+    remaining_doc.parent.mkdir(parents=True, exist_ok=True)
+    remaining_doc.write_text("site documentation\n")
     run("make", "uninstall", cwd=tree, input="yes\n", text=True)
+    for artifact in (
+        prefix / "bin/plumed-config",
+        libdir / "libplumedWrapper.a",
+        *(
+            libdir / "pkgconfig" / f"plumed{suffix}.pc"
+            for suffix in ("", "Internals", "Wrapper")
+        ),
+    ):
+        assert not artifact.exists(), artifact
+    assert remaining_doc.is_file()
     for artifact in independently_installed:
         assert artifact.is_file(), artifact
     run(alternate, "--load-module=refdist", "modules", "-q", "--has", "refdist")

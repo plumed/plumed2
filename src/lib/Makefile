@@ -394,32 +394,16 @@ endif
 	@echo "To create a tcl module that sets all the variables above, use this one as a starting point:"
 	@echo "$(libdir)/$(program_name)/modulefile"
 	@echo
-	@echo "To uninstall, remove the following files and directories:"
-	@echo $(libdir)/$(program_name)
-	@echo $(htmldir)
-	@echo $(includedir)/$(program_name)
-	@echo $(bindir)/$(program_name)
-	@echo $(bindir)/$(program_name)-patch
-	@echo $(bindir)/$(program_name)-config
-	@echo $(libdir)/pkgconfig/$(program_name).pc
-ifdef SOEXT
-	@echo $(libdir)/lib$(program_name).$(SOEXT)
-	@echo $(libdir)/lib$(program_name)Kernel.$(SOEXT)
-endif
-ifdef BASH_COMPLETION_DIR
-	@echo $(BASH_COMPLETION_DIR)/$(program_name)
-endif
+	@echo 'Use "make uninstall" from this configured source tree to remove this installation.'
 	@if test -d ../../vim/help ; then echo "A vim plugin can be found here: $(libdir)/$(program_name)/vim/" ; fi
 	@if test -d ../../vim/help ; then echo "Copy it to $(HOME)/.vim/ directory" ; fi
 	@if test -d ../../vim/help ; then echo "Alternatively:" ; fi
 	@if test -d ../../vim/help ; then echo "- Set this environment variable         : PLUMED_VIMPATH=$(libdir)/$(program_name)/vim" ; fi
 	@if test -d ../../vim/help ; then echo "- Add the command 'let &runtimepath.=','.\$$PLUMED_VIMPATH' to your .vimrc file" ; fi
 	@if test -d ../../vim/help ; then echo "From vim, you can use :set syntax=$(program_name) to enable it" ; fi
-	@if test -d ../../python/build ; then echo "A python plugin can be found here: $(libdir)/$(program_name)/python/" ; fi
-	@if test -d ../../python/build ; then echo "To use PLUMED through python either : " ; fi
-	@if test -d ../../python/build ; then echo "- Add $(libdir)/$(program_name)/python/ to your PYTHONPATH" ; fi
-	@if test -d ../../python/build ; then echo "- Execute the command python buildPythonInterface.py install in the plumed2/python directory"; fi
-	@if test -d ../../python/build ; then echo "Plumed can be loaded in a python script using the command import plumed" ; fi
+ifdef python_bin
+	@echo "Add $(libdir)/$(program_name)/python to PYTHONPATH to import plumed."
+endif
 ifeq ($(program_can_run),no)
 	@echo "WARNING: $(program_name) executable will not run on this machine"
 	@echo "WARNING: This is normal if you are cross compiling."
@@ -486,17 +470,35 @@ ifdef BASH_COMPLETION_DIR
 	rm -f "$(DESTDIR)$(BASH_COMPLETION_DIR)/$(program_name)"
 endif
 
+# Use the same list for the confirmation prompt and the removal commands.
+uninstall-files = "$(DESTDIR)$(bindir)/$(program_name)" \
+                  "$(DESTDIR)$(bindir)/$(program_name)-patch" \
+                  "$(DESTDIR)$(bindir)/$(program_name)-config" \
+                  "$(DESTDIR)$(libdir)/pkgconfig/$(program_name).pc" \
+                  "$(DESTDIR)$(libdir)/pkgconfig/$(program_name)Internals.pc"
+ifdef SOEXT
+uninstall-files += "$(DESTDIR)$(libdir)/lib$(program_name).$(SOEXT)" \
+                   "$(DESTDIR)$(libdir)/lib$(program_name)Kernel.$(SOEXT)"
+ifdef AR_CR
+uninstall-files += "$(DESTDIR)$(libdir)/lib$(program_name)Wrapper.a"
+endif
+endif
+ifdef AR_CR
+uninstall-files += "$(DESTDIR)$(libdir)/pkgconfig/$(program_name)Wrapper.pc"
+endif
+ifeq ($(make_static_archive),yes)
+uninstall-files += "$(DESTDIR)$(libdir)/lib$(program_name).a"
+endif
+uninstall-docs = "$(DESTDIR)$(htmldir)/user-doc" \
+                 "$(DESTDIR)$(htmldir)/developer-doc/html" \
+                 "$(DESTDIR)$(htmldir)/developer-doc/coverage"
+
 uninstall:
 	@echo WARNING
 	@echo I will remove the following files now
 	@echo "$(DESTDIR)$(libdir)/$(program_name)"
-	@echo "$(DESTDIR)$(htmldir)"
 	@echo "$(DESTDIR)$(includedir)/$(program_name)"
-	@echo "$(DESTDIR)$(bindir)/$(program_name)"
-	@echo "$(DESTDIR)$(bindir)/$(program_name)-patch"
-	@echo "$(DESTDIR)$(bindir)/$(program_name)-config"
-	@echo "$(DESTDIR)$(libdir)/lib$(program_name).$(SOEXT)"
-	@echo "$(DESTDIR)$(libdir)/lib$(program_name)Kernel.$(SOEXT)"
+	@printf '%s\n' $(uninstall-docs) $(uninstall-files)
 ifdef BASH_COMPLETION_DIR
 	@echo "$(DESTDIR)$(BASH_COMPLETION_DIR)/$(program_name)"
 endif
@@ -509,17 +511,13 @@ endif
 	  case "$${entry##*/}" in plugins) ;; *) rm -rf "$$entry" || exit ;; esac; \
 	done
 	rmdir "$(DESTDIR)$(libdir)/$(program_name)/plugins" "$(DESTDIR)$(libdir)/$(program_name)" 2>/dev/null || :
-	rm -fr "$(DESTDIR)$(htmldir)"
+	rm -rf $(uninstall-docs)
+	rmdir "$(DESTDIR)$(htmldir)/developer-doc" "$(DESTDIR)$(htmldir)" 2>/dev/null || :
 	for entry in "$(DESTDIR)$(includedir)/$(program_name)"/*; do \
 	  test -f "$(DESTDIR)$(libdir)/$(program_name)/plugins/$${entry##*/}.plumed" || rm -rf "$$entry" || exit; \
 	done
 	rmdir "$(DESTDIR)$(includedir)/$(program_name)" 2>/dev/null || :
-	rm -f "$(DESTDIR)$(bindir)/$(program_name)"
-	rm -f "$(DESTDIR)$(bindir)/$(program_name)-patch"
-	rm -f "$(DESTDIR)$(bindir)/bin/$(program_name)-config"
-	rm -f "$(DESTDIR)$(libdir)/lib$(program_name).$(SOEXT)"
-	rm -f "$(DESTDIR)$(libdir)/lib$(program_name)Kernel.$(SOEXT)"
-	rm -f "$(DESTDIR)$(libdir)/lib/pkgconfig/$(program_name).pc"
+	rm -f $(uninstall-files)
 
 $(DIRS):
 	$(MAKE) -C $@ obj
