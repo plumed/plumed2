@@ -175,7 +175,7 @@ public:
 /// Macro that generate a constructor with given type and flags
 #define __PLUMED_WRAPPER_TYPESAFEPTR_INNER(type,type_,flags_) \
   TypesafePtr(type_*ptr, std::size_t nelem=0, const std::size_t* shape=nullptr) : \
-    myptr((void*)const_cast<type*>(ptr)), \
+    myptr(const_cast<type*>(ptr)), \
     mynelem(nelem), \
     myflags((flags_) | mpiCommExclusionFlag(ptr)) \
   { \
@@ -201,7 +201,7 @@ public:
 /// allow pass-by-value
 #define __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(type,code,member_) \
   __PLUMED_WRAPPER_TYPESAFEPTR(type,code,sizeof(type)) \
-  TypesafePtr(type val, std::size_t nelem=0, const std::size_t* shape=nullptr): \
+  TypesafePtr(type val, std::size_t /*nelem*/=0, const std::size_t* shape=nullptr): \
       mynelem(1), \
       myflags(sizeof(type) | (0x10000*(code)) | (0x2000000*1) | mpiCommExclusionFlag(val)) \
     { \
@@ -303,7 +303,7 @@ private:
   T* get_priv(std::size_t nelem, const std::size_t* shape, bool byvalue) const {
 
     if(typesafePtrSkipCheck()) {
-      return (T*) myptr;
+      return static_cast<T*>(myptr);
     }
     typedef typename std::remove_pointer<T>::type T_noptr;
 #if defined(__PLUMED_HAS_MPI) || defined(__PLUMED_MPIWRAP)
@@ -316,7 +316,7 @@ private:
     typedef T_noptr T_size;
 #endif
     if(myflags==0) {
-      return (T*) myptr;  // no check
+      return static_cast<T*>(myptr);  // no check
     }
     auto size=myflags&0xffff;
     auto type=(myflags>>16)&0xff;
@@ -449,7 +449,7 @@ private:
       if(!(nelem<=mynelem)) {
         throw ExceptionTypeError() << "This command wants to access " << nelem << " from this pointer, but only " << mynelem << " have been passed"<<extra_msg();
       }
-    return (T*) myptr;
+    return static_cast<T*>(myptr);
   }
 
 public:

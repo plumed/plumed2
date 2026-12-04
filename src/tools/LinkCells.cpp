@@ -486,12 +486,14 @@ std::array<unsigned,3> LinkCells::findMyCell( Vector mypos ) const {
   }
   Vector fpos=mypbc.realToScaled( mypos );
   for(unsigned j=0; j<3; ++j) {
-    celn[j] = std::floor( ( Tools::pbc(fpos[j]) + 0.5 ) * ncells[j] );
-    plumed_assert( celn[j]>=0 && celn[j]<ncells[j] ) <<"in link cell "<<celn[j]
+    const double scaled = ( Tools::pbc(fpos[j]) + 0.5 ) * ncells[j];
+    // check before converting: a negative value cannot be stored in an unsigned
+    plumed_assert( scaled>=0 && scaled<ncells[j] ) <<"in link cell "<<std::floor(scaled)
         <<" but should be between 0 and "<<ncells[j]
         <<" link cell cutoff is "<<link_cutoff
         <<" position is "<<fpos[0]<<" "<<fpos[1]<<" "<<fpos[2]
         <<" box is "<<mypbc.getBox()(0,0)<<" "<<mypbc.getBox()(1,1)<<" "<<mypbc.getBox()(2,2);
+    celn[j] = static_cast<unsigned>(scaled);
   }
   return celn;
 }
