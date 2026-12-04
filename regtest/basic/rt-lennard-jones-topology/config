@@ -43,7 +43,9 @@ function plumed_regtest_after(){
   # topologies
   check "missing topology" "MOLINFO STRUCTURE=conf.pdb TOPOLOGY=missing.top"
   check "structure larger than the topology" "MOLINFO STRUCTURE=conf.pdb TOPOLOGY=small.top"
-  topology "preprocessor directive" '1i #include "forcefield.itp"'
+  # not with sed "1i": BSD sed (macOS) wants the text on a new line
+  { echo '#include "forcefield.itp"' ; cat processed.top ; } > bad.top
+  check "preprocessor directive" "MOLINFO STRUCTURE=conf.pdb TOPOLOGY=bad.top"
   topology "function type 2" 's/^1 2 yes/2 2 yes/'
   topology "combination rule 4" 's/^1 2 yes/1 4 yes/'
   topology "defaults without combination rule" 's/^1 2 yes 0.5 0.8333/1/'
