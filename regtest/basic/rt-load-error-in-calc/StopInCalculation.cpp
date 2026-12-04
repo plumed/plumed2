@@ -41,7 +41,11 @@ public:
 
   void calculate() override {
     if(custom) {
-      throw LoadedActionError();
+      try {
+        throw LoadedActionError();
+      } catch(...) {
+        plumed_error_nested() << "nested error thrown inside loaded action";
+      }
     }
     plumed_error() << "PLUMED error from loaded action";
   }
