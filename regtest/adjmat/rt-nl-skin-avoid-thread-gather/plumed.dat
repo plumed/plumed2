@@ -1,0 +1,14 @@
+# NL_SKIN with AVOID_THREAD_GATHER: the backward pass leaves the bookkeeping of the columns in the input of the
+# task manager, which is restored when the lists are kept. Same values (d) and forces as without NL_SKIN.
+c0: CONTACT_MATRIX GROUP=1-192:3 SWITCH={RATIONAL R_0=0.3 D_MAX=0.5} AVOID_THREAD_GATHER
+c1: CONTACT_MATRIX GROUP=1-192:3 SWITCH={RATIONAL R_0=0.3 D_MAX=0.5} AVOID_THREAD_GATHER NL_SKIN=0.04
+ones: ONES SIZE=64
+r0: MATRIX_VECTOR_PRODUCT ARG=c0,ones
+r1: MATRIX_VECTOR_PRODUCT ARG=c1,ones
+q0: CUSTOM ARG=r0 FUNC=x*x PERIODIC=NO
+q1: CUSTOM ARG=r1 FUNC=x*x PERIODIC=NO
+s0: SUM ARG=q0 PERIODIC=NO
+s1: SUM ARG=q1 PERIODIC=NO
+d: CUSTOM ARG=s0,s1 FUNC=x-y PERIODIC=NO
+PRINT ARG=s1,d FILE=colvar FMT=%14.9f
+BIASVALUE ARG=s1

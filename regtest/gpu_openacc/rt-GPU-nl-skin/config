@@ -1,0 +1,11 @@
+type=driver
+plumed_modules="gpu_openacc adjmat volumes"
+arg="--plumed plumed.dat --ixyz traj.xyz --length-units A --dump-forces forces --dump-forces-fmt %10.5f"
+extra_files="../../adjmat/rt-nl-skin/traj.xyz"
+# the matrices are in double precision on the GPU; the forces are summed with atomics there
+plumed_tolerance=(colvar:2e-6 differences:1e-8 forces:2e-5)
+# skipped on the CI where gpu_openacc is not built (it is built only as an extension, with nvc++)
+PLUMED_ALLOW_SKIP_ON_CI=yes
+function plumed_regtest_after(){
+  grep "neighbor lists were built" out | sed 's/^PLUMED: *//' > builds
+}

@@ -1,0 +1,10 @@
+type=driver
+plumed_modules="adjmat volumes"
+mpiprocs=2
+# rt-nl-skin with 2 processes: the rows are split between them, and both take the same decisions on
+# building the lists again (same positions, same box): the same results and number of builds as rt-nl-skin
+arg="--plumed plumed.dat --ixyz traj.xyz --length-units A --dump-forces forces --dump-forces-fmt %10.5f"
+extra_files="../../adjmat/rt-nl-skin/traj.xyz"
+function plumed_regtest_after(){
+  grep "neighbor lists were built" out | sed 's/^PLUMED: *//' > builds
+}

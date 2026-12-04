@@ -1,0 +1,8 @@
+type=driver
+plumed_modules="adjmat volumes"
+# NL_SKIN: the same values as without it (differences), the forces of a run without it (forces.reference),
+# and the number of builds of the lists (builds.reference, from the log)
+arg="--plumed plumed.dat --ixyz traj.xyz --length-units A --dump-forces forces --dump-forces-fmt %10.5f"
+function plumed_regtest_after(){
+  grep "neighbor lists were built" out | sed 's/^PLUMED: *//' > builds
+}
