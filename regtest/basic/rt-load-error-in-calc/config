@@ -1,0 +1,37 @@
+type=plumed
+plumed_needs="tools:dlopen"
+plumed_modules="cltools setup"
+arg="--has-dlopen"
+
+function plumed_regtest_after() (
+  export PLUMED_AUTOLOAD=0
+  printf '1\n1 1 1\nX 0 0 0\n' > one.xyz
+  for kind in plumed custom ; do
+    flags=
+    message="PLUMED error from loaded action"
+    if [[ "$kind" = custom ]]; then
+      flags=CUSTOM
+      message="custom error from loaded action"
+    fi
+    printf 'LOAD FILE=StopInCalculation.cpp\nstop: STOP_IN_CALCULATION %s\n' "$flags" > plumed.dat
+    status=0
+    $plumed_nompi driver --plumed plumed.dat --ixyz one.xyz > "$kind.out" 2> "$kind.err" || status=$?
+    echo "$kind exit code: $status"
+    if grep -Fq "$message" "$kind.err" && grep -Fq "An error happened while calculating stop" "$kind.err"; then
+      echo "$kind diagnostic preserved"
+    fi
+  done > result
+  # On macOS this fixture also verifies that the final dlclose unmaps the library.
+  # Other loaders can retain a mapping even after a successful dlclose.
+  if awk -v platform="$(uname -s)" '
+    /custom exception destroyed/ { destroyed = NR }
+    /test library unloaded/ { unloaded = NR }
+    /ERROR : in input for command line tool driver/ { reported = NR }
+    END {
+      if (!(destroyed && destroyed < reported)) exit 1
+      if (platform == "Darwin" && !(destroyed < unloaded && unloaded < reported)) exit 1
+    }
+  ' custom.err; then
+    echo "custom exception destroyed before reporting" >> result
+  fi
+)
