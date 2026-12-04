@@ -3,9 +3,10 @@ plumed_needs="tools:dlopen"
 arg="--plumed plumed.dat --ixyz traj.xyz"
 
 # An action of a library loaded with LOAD stops with an error during the
-# calculation: the driver reports it and exits with code 1. It used to crash,
-# since the library was unloaded with PLUMED while the error propagated, before
-# the driver printed its message.
+# calculation: the driver reports it and exits with code 1. It used to crash:
+# the library is unloaded with PLUMED while the error propagates, and it held
+# the destructor, vtable and typeinfo of the exception that the driver then
+# reports.
 function plumed_regtest_after(){
   rm -f stopped
   sed "s/STEP=100/STEP=1/;s/FILE=colvar/FILE=stop.colvar/" plumed.dat > stop.dat

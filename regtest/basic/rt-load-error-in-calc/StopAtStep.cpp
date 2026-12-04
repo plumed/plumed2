@@ -1,6 +1,6 @@
 // An action that stops with an error during the calculation, from a library
-// loaded with LOAD. The exception is created by this library, so reporting it
-// runs code of this library (the virtual functions of the exception).
+// loaded with LOAD. The exception is created by this library, and is reported
+// by the driver after the library is unloaded.
 #include "core/ActionPilot.h"
 #include "core/ActionRegister.h"
 
