@@ -60,7 +60,9 @@ jobs:
         bash macports/test-installed.sh "$PYTHON"
     - name: Test native variants and separate extensions
       if: inputs.macports_full || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-      run: bash macports/test-variants.sh
+      env:
+        PYTHON: ${{ matrix.python }}
+      run: bash macports/test-variants.sh "$PYTHON"
     - name: Preserve native packaging logs on failure
       if: failure()
       run: |

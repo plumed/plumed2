@@ -42,4 +42,37 @@ for name in drr fourier pycv; do
     sudo "$port" -N install "plumed-ext-$name"
     PLUMED_AUTOLOAD=0 "$plumed" --load-module="$name" modules --has "$name" -q
 done
-sudo "$port" -N uninstall plumed-ext-drr plumed-ext-fourier plumed-ext-pycv
+# Upgrade only the core first. The intentionally changed build fingerprint must
+# leave a clear error for the still-active old extension. Upgrading the extension
+# restores its usual loading behavior.
+"$prefix/bin/python3.14" extensions/tests/registration_abi.py --base "$prefix"
+old_build=$(PLUMED_AUTOLOAD=0 "$plumed" --module-build-id)
+upgrade_tree="$RUNNER_TEMP/plumed-ports-upgrade"
+macports/generate-portfile.sh --revision 1 --output "$upgrade_tree"
+"$prefix/bin/python3.14" - "$upgrade_tree/science/plumed/Portfile" <<'PY'
+import sys
+from pathlib import Path
+
+portfile = Path(sys.argv[1])
+text = portfile.read_text()
+line = "    configure.cxxflags-replace -Os -O3"
+assert text.count(line) == 1
+portfile.write_text(text.replace(line, line + "\n    configure.cxxflags-append -DPLUMED_MACPORTS_UPGRADE_TEST=1"))
+PY
+source "$RUNNER_TEMP/macports-ci" localports "$upgrade_tree"
+sudo "$port" -N -n upgrade --no-rev-upgrade plumed
+new_build=$(PLUMED_AUTOLOAD=0 "$plumed" --module-build-id)
+test "$old_build" != "$new_build"
+if PLUMED_AUTOLOAD=0 "$plumed" --load-module=fourier modules --has fourier -q > "$scratch/abi.log" 2>&1; then
+    echo "The old extension loaded after the kernel build identity changed." >&2
+    exit 1
+fi
+grep -F 'was built for a different PLUMED base' "$scratch/abi.log"
+# The wrapper still works against the upgraded kernel at the same path.
+bash macports/test-installed.sh "${1:?supply the Python version}"
+sudo "$port" -N upgrade --no-rev-upgrade plumed-ext-fourier
+PLUMED_AUTOLOAD=0 "$plumed" --load-module=fourier modules --has fourier -q
+for package in plumed-ext-drr plumed-ext-fourier plumed-ext-pycv "py${1/./}-plumed" plumed; do
+    sudo "$port" -N uninstall "$package" and installed
+done
+test ! -e "$kernel"
