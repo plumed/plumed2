@@ -27,8 +27,8 @@ REQUIREMENTS = {
     "LIBHDF5": ("hdf5",),
     "LIBITENSOR": "no compatible ITensor C++ port",
     "LIBMETATOMIC": "no metatomic C++ port",
-    "LIBTORCH": "C++ consumption of py*-pytorch needs validation",
-    "PYTHON_EMBED": ("python314", "py314-pybind11", "py314-numpy"),
+    "LIBTORCH": ("plumed-libtorch",),
+    "PYTHON_EMBED": (),
 }
 TOOLCHAINS = {
     "cxx": None,
@@ -81,9 +81,10 @@ def extension_ports(modules, builtin):
             if dep in ports
         )
         dependencies = " ".join(f"port:{port}" for port in dict.fromkeys(deps))
+        flags = " ".join(modules[name]["requires"])
         definitions.append(
             f"subport plumed-ext-{name} {{\n"
-            f"    plumed_extension {name} {{{dependencies}}}\n"
+            f"    plumed_extension {name} {{{dependencies}}} {{{flags}}}\n"
             "}"
         )
     for name, reason in sorted(unavailable.items()):

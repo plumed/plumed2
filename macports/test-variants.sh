@@ -38,10 +38,36 @@ for mpi in openmpi mpich; do
 done
 
 # An extension is found beside the real kernel and explicitly loaded by name.
-for name in drr fourier pycv; do
+for name in drr fourier; do
     sudo "$port" -N install "plumed-ext-$name"
     PLUMED_AUTOLOAD=0 "$plumed" --load-module="$name" modules --has "$name" -q
 done
+python_version=${1:?supply the Python version}
+sudo "$port" -N install plumed-ext-pycv "+python${python_version/./}"
+PLUMED_AUTOLOAD=0 "$plumed" --load-module=pycv modules --has pycv -q
+
+# MacPorts has a prebuilt py314-pytorch archive for the ARM64 runner.
+if [[ $(uname -m) == arm64 ]]; then
+    sudo "$port" -N install py314-pytorch
+    torch_omp="$prefix/Library/Frameworks/Python.framework/Versions/3.14/lib/python3.14/site-packages/torch/lib/libomp.dylib"
+    if [[ -f "$torch_omp" && ! "$torch_omp" -ef "$prefix/lib/libomp/libomp.dylib" ]]; then
+        echo "::warning::Torch numerical regressions require the py-pytorch shared-libomp fix"
+    else
+        sudo "$port" -N install plumed-ext-pytorch plumed-ext-isdb-pytorch
+        "$prefix/bin/python3.14" extensions/tests/isdb_pytorch.py --prefix "$prefix"
+        for regression in pytorch/rt-pytorch_model_strided isdb-pytorch/rt-emmivox-fixed; do
+            (
+                cd "regtest/$regression"
+                PLUMED_PREPEND_PATH="$prefix/bin" bash ../../scripts/run
+                if grep -Eq '^FAILURE|^NOT_APPLICABLE|^DEFERRED' report.txt; then
+                    exit 1
+                fi
+            )
+        done
+        sudo "$port" -N uninstall plumed-ext-pytorch plumed-ext-isdb-pytorch
+    fi
+fi
+
 # Upgrade only the core first. The intentionally changed build fingerprint must
 # leave a clear error for the still-active old extension. Upgrading the extension
 # restores its usual loading behavior.

@@ -49,7 +49,7 @@ jobs:
         source "$helper" install
         macports/generate-portfile.sh --output "$RUNNER_TEMP/plumed-ports"
         source "$helper" localports "$RUNNER_TEMP/plumed-ports"
-        for package in chemfiles plumed plumed-mpi plumed-ext-drr plumed-ext-fourier plumed-ext-pycv py-plumed; do
+        for package in chemfiles plumed plumed-mpi plumed-libtorch plumed-ext-drr plumed-ext-fourier plumed-ext-pycv plumed-ext-pytorch plumed-ext-isdb-pytorch py-plumed; do
           port -N lint "$package"
         done
     - name: Install the core and Python binding

@@ -18,13 +18,32 @@ release recipes.
 | `plumed` | CLI, core modules, and one kernel with OpenMP and thread-MPI |
 | `plumed-mpi` | Native MPI provider and launcher, with mutually exclusive `+openmpi` and `+mpich` variants |
 | `plumed-ext-drr`, `plumed-ext-fourier`, `plumed-ext-pycv` | Separately built modules |
+| `plumed-libtorch` | Shared selection of a MacPorts PyTorch package for the two C++ extensions |
+| `plumed-ext-pytorch`, `plumed-ext-isdb-pytorch` | Separate extensions built against the selected LibTorch |
 | `py-plumed` | Python 3.11–3.14 binding subports using the installed kernel by default |
 
 MacPorts uses shared OpenBLAS, zlib, serial HDF5, Chemfiles and libomp. The
 Conda and pip builds can link or bundle some of these libraries privately.
 Both use the same PLUMED module declarations for kernel placement. The
-generated Portfile shows the reason for each excluded extension. PyCV embeds
-the MacPorts Python 3.14 interpreter and uses its pybind11 and NumPy ports.
+generated Portfile shows the reason for each excluded extension.
+
+`plumed-ext-pycv` and `plumed-libtorch` offer `+python311`, `+python312`,
+`+python313` and `+python314`. Both default to Python 3.14. PyCV embeds one
+selected interpreter per installation; its variant is independent of the
+Python binding subports. The two LibTorch extensions use the same
+`plumed-libtorch` selection, which can differ from PyCV's interpreter.
+
+```sh
+sudo port install plumed-ext-pycv +python313
+sudo port install plumed-libtorch +python313
+sudo port install plumed-ext-pytorch plumed-ext-isdb-pytorch
+```
+
+The selected `pyXY-pytorch` package must use MacPorts' shared `libomp`. If
+its Portfile still bundles a second copy, apply the shared-libomp correction
+to that Portfile and rebuild it first. To change the LibTorch Python variant,
+uninstall the two LibTorch extensions, switch `plumed-libtorch` to the desired
+variant, then reinstall the extensions against that selection.
 
 Use the same extension loading conventions as other PLUMED installations.
 Once a module is installed, an input can request `LOAD MODULE=fourier`. The

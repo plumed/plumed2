@@ -101,7 +101,63 @@ subport plumed-mpi {
     }
 }
 
-proc plumed_extension {module dependencies} {
+proc plumed_python_variant {role branch} {
+    global prefix plumed_torch_root
+    set number [string map {. {}} $branch]
+    if {$role eq "libtorch"} {
+        depends_lib-append port:py${number}-pytorch port:libomp
+        set plumed_torch_root ${prefix}/Library/Frameworks/Python.framework/Versions/${branch}/lib/python${branch}/site-packages/torch
+    } else {
+        depends_lib-append port:python${number} port:py${number}-pybind11 port:py${number}-numpy
+        configure.env-append PYTHON_BIN=${prefix}/bin/python${branch}
+    }
+}
+
+proc plumed_python_variants {role} {
+    set versions {3.11 3.12 3.13 3.14}
+    set variants [lmap version $versions {format "python%s" [string map {. {}} $version]}]
+    set selected no
+    foreach branch $versions choice $variants {
+        set conflicts [lsearch -all -inline -not -exact $variants $choice]
+        variant $choice conflicts {*}$conflicts description "Use Python ${branch}" \
+            [list plumed_python_variant $role $branch]
+        if {[variant_isset $choice]} {
+            set selected yes
+        }
+    }
+    if {!$selected} {
+        default_variants +python314
+    }
+}
+
+subport plumed-libtorch {
+    description         Shared LibTorch selection for PLUMED extensions
+    long_description    Selects which MacPorts PyTorch package supplies LibTorch to all PLUMED extensions.
+    distfiles           {}
+    checksums           {}
+    use_configure       no
+    universal_variant   no
+    build               {}
+    plumed_python_variants libtorch
+
+    destroot {
+        if {![info exists plumed_torch_root]} {
+            return -code error "Select a Python variant for ${subport}"
+        }
+        set bundled ${plumed_torch_root}/lib/libomp.dylib
+        if {[file exists $bundled]} {
+            file stat $bundled torch_omp
+            file stat ${prefix}/lib/libomp/libomp.dylib shared_omp
+            if {$torch_omp(dev) != $shared_omp(dev) || $torch_omp(ino) != $shared_omp(ino)} {
+                return -code error "The selected MacPorts PyTorch embeds a separate libomp. Use a py-pytorch Portfile with the shared-libomp fix."
+            }
+        }
+        xinstall -d ${destroot}${prefix}/share/plumed
+        ln -s ${plumed_torch_root} ${destroot}${prefix}/share/plumed/libtorch
+    }
+}
+
+proc plumed_extension {module dependencies requirements} {
     global prefix worksrcpath
     description         PLUMED extension for the ${module} module
     long_description    The ${module} extension, built against the installed PLUMED kernel.
@@ -112,6 +168,14 @@ proc plumed_extension {module dependencies} {
     configure.cmd       "${prefix}/bin/python3.14 ${worksrcpath}/extensions/configure.py"
     configure.pre_args  ${prefix} ${module} ${prefix} auto shared
     configure.args      {}
+
+    if {"PYTHON_EMBED" in $requirements} {
+        plumed_python_variants embed
+    }
+    if {"LIBTORCH" in $requirements} {
+        build.env-append PLUMED_LIBTORCH_ROOT=${prefix}/share/plumed/libtorch
+        destroot.env-append PLUMED_LIBTORCH_ROOT=${prefix}/share/plumed/libtorch
+    }
 }
 
 @_EXTENSION_PORTS_@
