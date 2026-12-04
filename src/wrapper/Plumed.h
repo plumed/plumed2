@@ -4823,13 +4823,23 @@ typedef struct {
 
 /* Keep invalid objects safe to copy across threads too. This path is not used
    for successful calls to modern kernels, which own their atomic counter.
-   Retain the serial fallback for compilers without atomic intrinsics. */
+   Retain the serial fallback for compilers without atomic intrinsics.
+   The __atomic builtins (GCC 4.7, clang) are used rather than the older __sync ones:
+   the NVIDIA HPC compilers (nvc, nvc++), which define __GNUC__, compile the __sync
+   builtins on a long as calls to __sync_*_8 functions of their own runtime, so that
+   the wrapper compiled with nvc cannot be linked by another compiler (e.g. PLUMED
+   configured with CC=nvc, which the NVHPC environment modules set, and CXX=g++).
+   Keep __sync for GCC versions that predate __atomic. */
 #if defined(_MSC_VER)
 #include <intrin.h>
 #define __PLUMED_WRAPPER_REFCOUNT_INC(p) _InterlockedIncrement(p)
 #define __PLUMED_WRAPPER_REFCOUNT_DEC(p) _InterlockedDecrement(p)
 #define __PLUMED_WRAPPER_REFCOUNT_LOAD(p) _InterlockedCompareExchange(p,0,0)
-#elif defined(__clang__) || (defined(__GNUC__) && (__GNUC__*100+__GNUC_MINOR__>=401))
+#elif defined(__clang__) || (defined(__GNUC__) && (__GNUC__*100+__GNUC_MINOR__>=407))
+#define __PLUMED_WRAPPER_REFCOUNT_INC(p) __atomic_add_fetch(p,1,__ATOMIC_SEQ_CST)
+#define __PLUMED_WRAPPER_REFCOUNT_DEC(p) __atomic_sub_fetch(p,1,__ATOMIC_SEQ_CST)
+#define __PLUMED_WRAPPER_REFCOUNT_LOAD(p) __atomic_load_n(p,__ATOMIC_SEQ_CST)
+#elif defined(__GNUC__) && (__GNUC__*100+__GNUC_MINOR__>=401) && !defined(__NVCOMPILER) && !defined(__PGI)
 #define __PLUMED_WRAPPER_REFCOUNT_INC(p) __sync_add_and_fetch(p,1)
 #define __PLUMED_WRAPPER_REFCOUNT_DEC(p) __sync_sub_and_fetch(p,1)
 #define __PLUMED_WRAPPER_REFCOUNT_LOAD(p) __sync_fetch_and_add(p,0)
