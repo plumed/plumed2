@@ -73,12 +73,10 @@ subport plumed-mpi {
 
     variant openmpi conflicts mpich description {Build with Open MPI} {
         depends_lib-append port:openmpi-default
-        set mpi_compiler ${prefix}/bin/mpicc-openmpi-mp
     }
 
     variant mpich conflicts openmpi description {Build with MPICH} {
         depends_lib-append port:mpich-default
-        set mpi_compiler ${prefix}/bin/mpicc-mpich-mp
     }
 
     if {![variant_isset openmpi] && ![variant_isset mpich]} {
@@ -86,7 +84,11 @@ subport plumed-mpi {
     }
 
     build {
-        if {![info exists mpi_compiler]} {
+        if {[variant_isset openmpi]} {
+            set mpi_compiler ${prefix}/bin/mpicc-openmpi-mp
+        } elseif {[variant_isset mpich]} {
+            set mpi_compiler ${prefix}/bin/mpicc-mpich-mp
+        } else {
             return -code error "Select +openmpi or +mpich for ${subport}"
         }
         exec ${prefix}/bin/plumed mkmpi --compiler ${mpi_compiler} \
