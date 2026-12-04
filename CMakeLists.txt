@@ -475,22 +475,21 @@ endif()
 
 # headers, with the same include rewrite as maketools/install.headers
 install(CODE "
-  include(${CMAKE_CURRENT_SOURCE_DIR}/cmake-msvc/PlumedInstall.cmake)
+  include(\"${CMAKE_CURRENT_SOURCE_DIR}/cmake-msvc/PlumedInstall.cmake\")
   message(STATUS \"Installing headers\")
-  plumed_install_headers(\"${PLUMED_SRC}\" \"\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_INCLUDEDIR}/plumed\")
+  plumed_install_headers(\"${PLUMED_SRC}\" \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_INCLUDEDIR}/plumed\")
 ")
 
 # link files for MD engines (make and cmake), pkg-config file, patches/scripts
 set(_libplumeddir "\${CMAKE_INSTALL_PREFIX}/${PLUMED_INSTALL_PROGRAM_DIR}")
-set(_srcroot "${CMAKE_CURRENT_SOURCE_DIR}")
 set(_libdir "\${CMAKE_INSTALL_PREFIX}/${PLUMED_INSTALL_LIBDIR}")
 install(CODE "
-  include(${CMAKE_CURRENT_SOURCE_DIR}/cmake-msvc/PlumedInstall.cmake)
-  file(MAKE_DIRECTORY \"${_libplumeddir}/src/lib\" \"\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}/pkgconfig\")
+  include(\"${CMAKE_CURRENT_SOURCE_DIR}/cmake-msvc/PlumedInstall.cmake\")
+  file(MAKE_DIRECTORY \"\$ENV{DESTDIR}${_libplumeddir}/src/lib\" \"\$ENV{DESTDIR}${_libdir}/pkgconfig\")
   message(STATUS \"Writing Plumed.inc / Plumed.cmake\")
-  plumed_write_link_files(\"${_libdir}/plumedKernel.lib\" \"${_libdir}\" plumed \"${_libplumeddir}/src/lib\" \"${_srcroot}\")
+  plumed_write_link_files(\"${_libdir}/$<TARGET_LINKER_FILE_NAME:plumedKernel>\" \"${_libdir}\" plumed \"\$ENV{DESTDIR}${_libplumeddir}/src/lib\")
   message(STATUS \"Writing pkg-config file\")
-  plumed_write_pkgconfig(plumed \"\${CMAKE_INSTALL_PREFIX}\" \"\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_INCLUDEDIR}\" \"${_libdir}\" \"${PLUMED_VERSION_LONG}\" \"\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}/pkgconfig/plumed.pc\")
+  plumed_write_pkgconfig(plumed \"\${CMAKE_INSTALL_PREFIX}\" \"\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_INCLUDEDIR}\" \"${_libdir}\" \"${PLUMED_VERSION_LONG}\" \"\$ENV{DESTDIR}${_libdir}/pkgconfig/plumed.pc\")
 ")
 install(DIRECTORY ${PLUMED_SRC}/patches ${PLUMED_SRC}/scripts DESTINATION ${PLUMED_INSTALL_PROGRAM_DIR})
 install(FILES ${PLUMED_SRC}/fortran/plumed.f90 ${PLUMED_SRC}/fortran/plumed_f08.f90 DESTINATION ${PLUMED_INSTALL_PROGRAM_DIR}/fortran)
@@ -502,9 +501,10 @@ install(FILES ${PLUMED_SRC}/src/config/config.txt DESTINATION ${PLUMED_INSTALL_P
 install(DIRECTORY ${PLUMED_SRC}/vim/templates DESTINATION ${PLUMED_INSTALL_PROGRAM_DIR}/vim)
 install(DIRECTORY ${PLUMED_SRC}/vim/autoload DESTINATION ${PLUMED_INSTALL_PROGRAM_DIR}/vim)
 install(FILES ${PLUMED_SRC}/vim/scripts.vim DESTINATION ${PLUMED_INSTALL_PROGRAM_DIR}/vim)
-install(CODE "
-  set(_plumed \"\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}/plumed${CMAKE_EXECUTABLE_SUFFIX}\")
-  set(_root \"\${CMAKE_INSTALL_PREFIX}/${PLUMED_INSTALL_PROGRAM_DIR}\")
+if(cltools IN_LIST MODULES)
+  install(CODE "
+  set(_plumed \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}/plumed${CMAKE_EXECUTABLE_SUFFIX}\")
+  set(_root \"\$ENV{DESTDIR}${_libplumeddir}\")
   message(STATUS \"Generating the vim and json syntax files\")
   execute_process(COMMAND \"\${_plumed}\" --no-mpi gen_vim --outdir \"\${_root}/vim\" --template-dir \"${PLUMED_SRC}/vim/templates\"
                   RESULT_VARIABLE _rc_vim)
@@ -515,3 +515,4 @@ install(CODE "
     message(FATAL_ERROR \"cannot generate the vim and json syntax files with \${_plumed}\")
   endif()
 ")
+endif()
