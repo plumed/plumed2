@@ -41,6 +41,7 @@
 #include "tools/Units.h"
 #include "tools/PDB.h"
 #include "tools/FileBase.h"
+#include "tools/FileTools.h"
 #include "tools/IFile.h"
 #include "tools/TrajectoryParser.h"
 
@@ -671,7 +672,7 @@ int Driver<real>::main(FILE* in,FILE*out,Communicator& pc) {
           Tools::convert(pc.Get_rank(),n);
           dumpforces+="."+n;
         }
-        fp_forces=std::fopen(dumpforces.c_str(),"w");
+        fp_forces=fopenOutputUTF8(dumpforces,false);
         if(!fp_forces) {
           error("cannot open file "+dumpforces+" for writing");
         }
