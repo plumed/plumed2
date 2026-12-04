@@ -7,6 +7,7 @@ import re
 import shlex
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import python_embed
@@ -17,10 +18,12 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--with-extension-base", required=True, type=Path)
 parser.add_argument("--enable-extension-modules", required=True)
 parser.add_argument("--prefix", type=Path)
-# Modules with "toolchain: cuda" (as for the native configure): nvcc by default,
-# hipcc with --enable-hip. The CUDA runtime is shared by default, as for the
-# conda packages (one package per CUDA version on the same base).
-parser.add_argument("--enable-hip", action="store_true")
+# Auto prefers nvcc and can fall back to hipcc. The CUDA runtime is shared by
+# default, as for the Conda packages.
+parser.add_argument("--enable-hip", default="auto", choices=("auto", "yes", "no"))
+parser.add_argument(
+    "--disable-hip", dest="enable_hip", action="store_const", const="no"
+)
 parser.add_argument("--with-cudart", choices=("shared", "static"), default="shared")
 # Variables read by this script can also be given as arguments, as for the native
 # configure (e.g. PYTHON_BIN=python3.12 for the modules with toolchain python).
@@ -36,7 +39,9 @@ VARIABLES = (
     "ACCTARGET",
     "NVCXXFLAGS",
 )
-args, assignments = parser.parse_known_args()
+# Preserve Autoconf syntax, including bare --enable-hip followed by VAR=value.
+options = ["--enable-hip=yes" if arg == "--enable-hip" else arg for arg in sys.argv[1:]]
+args, assignments = parser.parse_known_args(options)
 for assignment in assignments:
     match = re.fullmatch(r"([A-Za-z_][A-Za-z0-9_]*)=(.*)", assignment, re.DOTALL)
     if not match:
@@ -95,17 +100,24 @@ selection = set()
 for name in modules:
     closure(name, selection)
 cuda = []
-if any(catalog[name]["toolchain"] == "cuda" for name in selection):
-    backend = "hipcc" if args.enable_hip else "nvcc"
-    variable = "HIPCC" if args.enable_hip else "NVCC"
-    command = shlex.split(
-        os.environ.get(variable)
-        or ("" if args.enable_hip else os.environ.get("CUDACXX", ""))
-        or backend
+uses_cuda_toolchain = any(catalog[name]["toolchain"] == "cuda" for name in selection)
+if uses_cuda_toolchain or args.enable_hip == "yes":
+    cuda_override = os.environ.get("NVCC") or os.environ.get("CUDACXX")
+    nvcc = shlex.split(cuda_override or "") or ["nvcc"]
+    hipcc = shlex.split(os.environ.get("HIPCC", "")) or ["hipcc"]
+    use_hip = args.enable_hip == "yes" or (
+        args.enable_hip == "auto"
+        and not cuda_override
+        and not os.environ.get("CUDA_LIBDIR")
+        and not shutil.which(nvcc[0])
+        and shutil.which(hipcc[0])
+    )
+    backend, variable, command = (
+        ("hipcc", "HIPCC", hipcc) if use_hip else ("nvcc", "NVCC", nvcc)
     )
     if not shutil.which(command[0]):
         parser.error(
-            f"{variable}={command[0]} not found: it is needed by the modules with toolchain cuda"
+            f"{variable}={command[0]} not found: required by the requested GPU backend"
         )
     cuda = [
         f"EXTENSION_CUDA_BACKEND={backend}",
