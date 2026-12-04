@@ -672,7 +672,7 @@ int Driver<real>::main(FILE* in,FILE*out,Communicator& pc) {
           Tools::convert(pc.Get_rank(),n);
           dumpforces+="."+n;
         }
-        fp_forces=fopenOutputUTF8(dumpforces,false);
+        fp_forces=fopenUTF8(dumpforces,"w");
         if(!fp_forces) {
           error("cannot open file "+dumpforces+" for writing");
         }
