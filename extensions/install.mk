@@ -25,4 +25,9 @@ ifneq ($(extension-base-kernel),)
 	  exit 1; \
 	fi
 endif
-	bash src/maketools/publish-install "$(install-stage)/root" "$(DESTDIR)" $(publish-dirs)
+	@newer=$$(find src extensions -type f \( -name '*.c' -o -name '*.cpp' -o -name '*.h' -o -name '*.hpp' -o -name '*.cu' -o -name '*.cuh' -o -name '*.yml' -o -name '*.mk' -o -name '*.py' -o -name Makefile \) -newer "$(install-stage)/config" -print -quit); \
+	if test -n "$$newer"; then \
+	  printf 'Warning: %s is newer than the prepared installation. Run make to include source changes.\n' "$$newer" >&2; \
+	fi
+	@bash src/maketools/publish-install "$(install-stage)/root" "$(DESTDIR)" $(publish-dirs)
+	@$(or $(publish-report),printf '%s\n' "PLUMED extensions installed in $(DESTDIR)$(extension-libdir).")

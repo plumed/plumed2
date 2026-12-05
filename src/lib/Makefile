@@ -241,12 +241,11 @@ endif
 # The user manual is built with MkDocs into new-manual/site and installed as user-doc/html,
 # which is where "plumed info --user-doc" looks for it and the same layout used online
 # (see .ci/push); the manual's link to the developer docs also relies on it.
-# Any previously installed user-doc (possibly an old Doxygen manual) is removed first,
-# so that a stale manual is never left behind. The legacy user-doc/html and
+# When a new user manual is available, remove the previously installed one
+# (possibly an old Doxygen manual) before copying it. The legacy user-doc/html and
 # user-doc/manual.pdf are no longer built by "make doc" and are not installed.
 install-html:
-	rm -fr "$(DESTDIR)$(htmldir)/user-doc"
-	if test -d ../../new-manual/site ; then mkdir -p "$(DESTDIR)$(htmldir)/user-doc/html" && cd ../../new-manual/site && tar cf - . | tar xf - -C "$(DESTDIR)$(htmldir)/user-doc/html/" ; fi
+	if test -d ../../new-manual/site ; then rm -fr "$(DESTDIR)$(htmldir)/user-doc" && mkdir -p "$(DESTDIR)$(htmldir)/user-doc/html" && cd ../../new-manual/site && tar cf - . | tar xf - -C "$(DESTDIR)$(htmldir)/user-doc/html/" ; fi
 	if test -d ../../developer-doc/html ; then mkdir -p "$(DESTDIR)$(htmldir)" && cd ../../ && tar cf - developer-doc/html | tar xf - -C "$(DESTDIR)$(htmldir)/" ; fi
 	if test -d ../../developer-doc/coverage ; then mkdir -p "$(DESTDIR)$(htmldir)" && cd ../../ && tar cf - developer-doc/coverage | tar xf - -C "$(DESTDIR)$(htmldir)/" ; fi
 
@@ -295,7 +294,6 @@ endif
 	mkdir -p "$(DESTDIR)$(libdir)"
 	mkdir -p "$(DESTDIR)$(libdir)/pkgconfig"
 	mkdir -p "$(DESTDIR)$(includedir)/$(program_name)"
-	mkdir -p "$(DESTDIR)$(libdir)/$(program_name)/obj"
 	mkdir -p "$(DESTDIR)$(libdir)/$(program_name)/src/lib"
 	mkdir -p "$(DESTDIR)$(libdir)/$(program_name)/src/config"
 	mkdir -p "$(DESTDIR)$(libdir)/$(program_name)/src/main"
@@ -303,7 +301,9 @@ endif
 # rebuild libraries and main using new target dir
 	$(MAKE) install-build
 # copy documentation:
+ifndef PLUMED_PREPARE_INSTALL
 	$(MAKE) install-html
+endif
 # copy patches and scripts
 	cd ../../ ; tar cf - patches scripts | tar xf - -C "$(DESTDIR)$(libdir)/$(program_name)/"
 # copy Template.cpp file (we leave it in src/colvar/ for backward compatibility)
@@ -372,6 +372,7 @@ endif
 	chmod -R go+rX,go-w "$(DESTDIR)$(includedir)/$(program_name)"
 	chmod -R go+rX,go-w "$(DESTDIR)$(bindir)/$(program_name)"
 	chmod -R go+rX,go-w "$(DESTDIR)$(bindir)/$(program_name)-patch"
+ifndef PLUMED_PREPARE_INSTALL
 	@echo
 	@echo "*** PLUMED has been installed ***"
 	@echo
@@ -419,6 +420,8 @@ else ifeq ($(program_can_run_mpi),no)
 	@echo "WARNING: - all command line tools are available as '$(program_name) --no-mpi name-of-the-tool'"
 	@echo "WARNING:   e.g. '$(program_name) --no-mpi driver'"
 	@echo "WARNING:   (MPI will be disabled in this case)"
+endif
+
 endif
 
 # python interface for the installed version of plumed.

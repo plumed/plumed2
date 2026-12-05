@@ -26,7 +26,7 @@ manifest=
 docs=
 if test "$#" -eq 6; then
   headers=$(absolute_path "$4")/$6
-  docs=$(absolute_path "$5")/user-doc
+  docs=$(absolute_path "$5")
   manifest=$libdir/.$6-native-extensions
 fi
 if ! test -d "$stage"; then
@@ -81,12 +81,12 @@ trap finish EXIT
 trap 'exit 1' HUP INT TERM
 
 update() {
-  local path=$1 source=$2 target parent backup work i
+  local path=$1 source=$2 layout=${3:-} target parent backup work i
   target=$destination$path
   if test -z "$source" && ! test -e "$target" && ! test -L "$target"; then
     return
   fi
-  if test "$path" != "$docs" && test -d "$target" && ! test -L "$target"; then
+  if test -z "$layout" && test -d "$target" && ! test -L "$target"; then
     echo "cannot install a file over $target" >&2
     return 1
   fi
@@ -105,7 +105,14 @@ update() {
   work=${backups[i]}
   if test -n "$source"; then
     # Keep ordinary file modes while giving new files to the installing user.
-    (umask 000; cp -RP "$source" "$work/new")
+    if test "$layout" = user-doc; then
+      mkdir "$work/new"
+      (umask 000; cp -RP "$source/." "$work/new/html")
+    elif test "$layout" = developer-doc; then
+      (umask 000; cp -RP "$source/." "$work/new")
+    else
+      (umask 000; cp -RP "$source" "$work/new")
+    fi
   fi
   backup=
   if test -e "$target" || test -L "$target"; then
@@ -132,7 +139,7 @@ while IFS= read -r -d '' source; do
   path=${source#"$stage"}
   if test -n "$manifest"; then
     case "$path" in
-      "$manifest"|"$docs"|"$docs/"*) continue ;;
+      "$manifest"|"$docs/user-doc"|"$docs/user-doc/"*|"$docs/developer-doc/"*) continue ;;
     esac
   fi
   update "$path" "$source"
@@ -149,11 +156,17 @@ if test -n "$manifest"; then
       update "$path" ""
     fi
   done < "$lock/obsolete"
-  for path in "$docs" "$manifest"; do
-    source=
-    if test -e "$stage$path" || test -L "$stage$path"; then
-      source=$stage$path
+  if test -d new-manual/site; then
+    update "$docs/user-doc" new-manual/site user-doc
+  fi
+  for directory in html coverage; do
+    if test -d "developer-doc/$directory"; then
+      update "$docs/developer-doc/$directory" "developer-doc/$directory" developer-doc
     fi
-    update "$path" "$source"
   done
+  source=
+  if test -e "$stage$manifest"; then
+    source=$stage$manifest
+  fi
+  update "$manifest" "$source"
 fi

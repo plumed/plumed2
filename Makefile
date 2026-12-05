@@ -40,20 +40,27 @@ python:
 json: lib
 	LD_LIBRARY_PATH="$(realpath .)/src/lib":${LD_LIBRARY_PATH} PLUMED_PREPEND_PATH="$(realpath .)/src/lib" $(MAKE) -C json
 
-# target useful for macports
-# it builds the code then the documentation
+# Build the code and optional documentation.
 all_plus_docs:
-	$(MAKE) lib vim python json
+	$(MAKE) all
 	$(MAKE) docs
-	$(MAKE) prepare-install
 
 lib:
 	$(MAKE)	-C src
 
 prepare-install: lib vim python json
-prepare-stage = $(MAKE) -C src install DESTDIR="$$stage/root"; \
+prepare-stage = $(MAKE) -C src install PLUMED_PREPARE_INSTALL=yes DESTDIR="$$stage/root"; \
                 $(if $(strip $(PLUMED_NATIVE_EXTENSIONS)),$(EXTENSION_PYTHON) extensions/build.py install --native-kernel "src/lib/install/lib$(program_name)Kernel.$(SOEXT)" --destdir "$$stage/root" --libdir "$(libdir)" --includedir "$(includedir)";)
 publish-dirs = "$(libdir)" "$(includedir)" "$(htmldir)" "$(program_name)"
+define publish-report
+	printf '%s\n' "*** PLUMED has been installed ***" \
+	  "Install prefix: $(DESTDIR)$(prefix)" \
+	  "Executable: $(DESTDIR)$(bindir)/$(program_name)" \
+	  $(if $(SOEXT),"Kernel: $(DESTDIR)$(libdir)/lib$(program_name)Kernel.$(SOEXT)") \
+	  "Environment modulefile: $(DESTDIR)$(libdir)/$(program_name)/modulefile" \
+	  $(if $(python_bin),"Python module directory: $(DESTDIR)$(libdir)/$(program_name)/python") \
+	  'Use "make uninstall" from this configured source tree to remove this installation.'
+endef
 include extensions/install.mk
 
 ifneq ($(strip $(PLUMED_NATIVE_EXTENSIONS)),)
@@ -99,7 +106,6 @@ docs:
 # perform tests using non-installed plumed
 # python regtests (regtest/python) use the in-place python interface ($PLUMED_ROOT/python),
 # which is therefore built (or checked to be up to date) here.
-# This is needed since make install does not build it anymore.
 check: python
 	LD_LIBRARY_PATH="$(realpath .)/src/lib":${LD_LIBRARY_PATH} PLUMED_PREPEND_PATH="$(realpath .)/src/lib" $(MAKE) -C regtest
 	$(MAKE) -C regtest checkfail

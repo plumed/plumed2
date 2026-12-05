@@ -130,7 +130,8 @@ PLUMED_REGISTER_ACTION(AutoloadShortcut,"AUTOLOAD_SHORTCUT")
     split_dependency = "--with-module-placement=function=extension"
     run(*configure, modules, split_dependency, cwd=tree)
     build = (os.environ.get("MAKE", "make"), "-j" + os.environ.get("CPU_COUNT", "4"))
-    run(*build, cwd=tree)
+    prepared = run(*build, cwd=tree, stdout=subprocess.PIPE, text=True)
+    assert "PLUMED has been installed" not in prepared.stdout
     install_tools = scratch / "install-tools"
     install_tools.mkdir()
     for tool in (
@@ -179,6 +180,10 @@ PLUMED_REGISTER_ACTION(AutoloadShortcut,"AUTOLOAD_SHORTCUT")
     run(build[0], "-n", "install", cwd=tree)
     assert not prefix.exists()
     run(*build, cwd=tree)
+    site = tree / "new-manual/site"
+    site.mkdir()
+    (site / "index.html").write_text("manual generated after make\n")
+    (tree / "src/refdist/module.yml").touch()
 
     compiled_objects = {
         obj: obj.stat().st_mtime_ns
@@ -186,7 +191,7 @@ PLUMED_REGISTER_ACTION(AutoloadShortcut,"AUTOLOAD_SHORTCUT")
     }
     assert compiled_objects
 
-    run(
+    result = run(
         *build,
         "install",
         f"DESTDIR={stage}",
@@ -195,9 +200,20 @@ PLUMED_REGISTER_ACTION(AutoloadShortcut,"AUTOLOAD_SHORTCUT")
         "EXTENSION_PYTHON=false",
         cwd=tree,
         env=install_environment,
+        capture_output=True,
+        text=True,
     )
+    assert "PLUMED has been installed" in result.stdout
+    assert "newer than the prepared installation" in result.stderr
     staged_prefix = stage / prefix.relative_to("/")
     staged_prefix.rename(prefix)
+    installed_manual = prefix / "share/doc/plumed/user-doc/html/index.html"
+    assert installed_manual.read_text() == "manual generated after make\n"
+    (site / "index.html").write_text("manual published separately\n")
+    run(build[0], "-C", "src", "install-html", cwd=tree)
+    site.rename(scratch / "previous-site")
+    run(*build, "install", cwd=tree, env=install_environment)
+    assert installed_manual.read_text() == "manual published separately\n"
     assert not stale.exists()
     assert not stale.with_suffix(".json").exists()
     recompiled = [
