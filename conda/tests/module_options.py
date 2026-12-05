@@ -224,15 +224,16 @@ class ModuleOptions(unittest.TestCase):
     def test_libtorch_modules_share_one_version(self):
         # Native extensions are compiled in one environment, but each output
         # solves its own host environment and pins its run requirements to it.
-        # An unversioned libtorch lets pytorch/isdb-pytorch follow a release that
-        # libmetatomic-torch does not support yet, so they cannot be co-installed.
+        # An unversioned libtorch lets pytorch and isdb-pytorch each follow a
+        # different libtorch release, so they cannot be co-installed. metatomic
+        # has no conda package for metatomic-core yet and does not use libtorch.
         specs = {
             name: entry["spec"]
             for name, module in generate_catalog(write=False)["modules"].items()
             for entry in module["conda"]["host"]
             if entry["spec"].split()[0] == "libtorch"
         }
-        self.assertGreaterEqual(set(specs), {"pytorch", "isdb-pytorch", "metatomic"})
+        self.assertGreaterEqual(set(specs), {"pytorch", "isdb-pytorch"})
         self.assertEqual(len(set(specs.values())), 1, specs)
         self.assertNotEqual(next(iter(specs.values())).split()[1], "*", specs)
 

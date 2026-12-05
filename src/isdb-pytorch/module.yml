@@ -12,8 +12,8 @@ tags:
 # Packaging options: see conda/module-options.md.
 # EMMIVOX uses LibTorch directly; it does not link the PLUMED pytorch module.
 # All LibTorch modules are compiled in one shared conda build environment and
-# must be co-installable: keep this libtorch version identical in pytorch,
-# isdb-pytorch and metatomic, at most the newest one with libmetatomic-torch builds.
+# must be co-installable: keep this libtorch version identical in pytorch and
+# isdb-pytorch.
 conda:
   requirements:
     host: [libtorch 2.14.* cpu_generic*]

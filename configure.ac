@@ -634,7 +634,7 @@ PLUMED_CONFIG_LIBRARY([fftw],[FFTW])
 PLUMED_CONFIG_FEATURE([python], [enable Python interpreter discovery], [when the wrapper or a selected module needs it])
 PLUMED_CONFIG_FEATURE([python-wrapper], [build the Python interface], [when Python and its build packages are usable])
 PLUMED_CONFIG_LIBRARY([libtorch],[LibTorch])
-PLUMED_CONFIG_LIBRARY([libmetatomic],[LibMetatomic])
+PLUMED_CONFIG_LIBRARY([libmetatomic],[libmetatomic (metatomic-core)])
 PLUMED_CONFIG_LIBRARY([libitensor],[ITensor])
 PLUMED_CONFIG_LIBRARY([libhdf5],[HDF5 for HDF5 tables and TT-Sketch],[always probe])
 AC_ARG_ENABLE([system-gemmi],
@@ -1489,11 +1489,6 @@ else
   have_kenref=no
 fi
 
-# libmetatomic requires libtorch
-if test $libmetatomic = true && test "$enable_libtorch" != no ; then
-  libtorch=true;
-fi
-
 #added by luigibonati
 feature_saved_LIBS="$LIBS"
 if test $libtorch = true ; then
@@ -1534,37 +1529,18 @@ if test "$LIBS" != "$feature_saved_LIBS"; then
 fi
 
 feature_saved_LIBS="$LIBS"
-if test $libmetatomic = true && test "$__PLUMED_HAS_LIBTORCH" = yes ; then
-  # find metatomic & related libraries
+# metatomic-core, which also runs TorchScript models through its Python plugin
+if test $libmetatomic = true ; then
   PLUMED_CHECK_CXX_PACKAGE([libmetatomic],[
-    // torch header creates a lot a pedantic warnings, which we can't do anything about
-    // we disable them to make finding the relevant part in the config.log easier
-    #pragma GCC diagnostic push
-    #pragma GCC diagnostic ignored "-Wpedantic"
-    #pragma GCC diagnostic ignored "-Wunused-parameter"
-    #pragma GCC diagnostic ignored "-Wfloat-equal"
-    #pragma GCC diagnostic ignored "-Wfloat-conversion"
-    #pragma GCC diagnostic ignored "-Wimplicit-float-conversion"
-    #pragma GCC diagnostic ignored "-Wimplicit-int-conversion"
-    #pragma GCC diagnostic ignored "-Wshorten-64-to-32"
-    #pragma GCC diagnostic ignored "-Wsign-conversion"
-    #pragma GCC diagnostic ignored "-Wold-style-cast"
-    #include <torch/torch.h>
-    #include <torch/script.h>
-    #pragma GCC diagnostic pop
     #include <metatensor.hpp>
-    #include <metatensor/torch.hpp>
-    #include <metatomic/torch.hpp>
-    #if METATOMIC_TORCH_VERSION_MAJOR != 0 || METATOMIC_TORCH_VERSION_MINOR != 1 || METATOMIC_TORCH_VERSION_PATCH < 12
-    #error "this code is only compatible with metatomic-torch >=0.1.12,<0.2"
-    #endif
+    #include <metatomic.hpp>
     int main() {
-      metatomic_torch::version();
-      metatensor_torch::version();
+      auto model = metatomic::load_model("model");
+      auto outputs = metatomic::execute_model(model, std::vector<metatomic::System>(), std::nullopt, {}, false);
       mts_version();
-      return 0;
+      return static_cast<int>(outputs.size());
     }
-  ], [__PLUMED_HAS_LIBMETATOMIC], [metatomic_torch metatensor_torch metatensor], [true], [quiet])
+  ], [__PLUMED_HAS_LIBMETATOMIC], [metatomic metatensor], [true], [quiet])
 fi
 
 metatomic_added_LIBS=
@@ -1650,7 +1626,7 @@ AC_SUBST([ITENSOR_LIBS])
 PLUMED_REQUIRE_LIBRARY([boost_serialization],[BOOST_SERIALIZATION],[Boost Serialization])
 PLUMED_REQUIRE_LIBRARY([fftw],[FFTW],[FFTW])
 PLUMED_REQUIRE_LIBRARY([libtorch],[LIBTORCH],[LibTorch])
-PLUMED_REQUIRE_LIBRARY([libmetatomic],[LIBMETATOMIC],[LibMetatomic and LibTorch])
+PLUMED_REQUIRE_LIBRARY([libmetatomic],[LIBMETATOMIC],[libmetatomic (metatomic-core)])
 PLUMED_REQUIRE_LIBRARY([libitensor],[LIBITENSOR],[ITensor and HDF5])
 
 # in non-debug mode, add -DNDEBUG
@@ -2075,14 +2051,9 @@ remove_non_kernel_feature() {
 remove_non_kernel_feature BOOST_SERIALIZATION "$boost_added_LIBS" "${enable_boost_serialization-no}"
 remove_non_kernel_feature FFTW "$fftw_added_LIBS" "${enable_fftw-no}"
 remove_non_kernel_feature LIBMETATOMIC "$metatomic_added_LIBS" "${enable_libmetatomic-no}"
-# A kernel build of metatomic uses the Torch libraries even if other Torch
-# modules are routed separately.
-case "$(module_feature_location LIBMETATOMIC)" in
-  (*kernel*) ;;
-  (*) remove_non_kernel_feature LIBTORCH "$torch_added_LIBS" "${enable_libtorch-no}" ;;
-esac
+remove_non_kernel_feature LIBTORCH "$torch_added_LIBS" "${enable_libtorch-no}"
 # Retain Torch registration libraries when their modules are in the kernel.
-case "$(module_feature_location LIBTORCH) $(module_feature_location LIBMETATOMIC)" in
+case "$(module_feature_location LIBTORCH)" in
   (*kernel*) PLUMED_CHECK_LDFLAGS([-Wl,--no-as-needed]) ;;
 esac
 remove_non_kernel_feature LIBITENSOR "$ITENSOR_LIBS" "${enable_libitensor-no}"
