@@ -1239,6 +1239,7 @@ __PLUMED_WRAPPER_STATIC_INLINE void plumed_error_set(void*ptr,int code,const cha
     while(*options) {
       /* n: nested exception */
       if(*(__PLUMED_WRAPPER_STATIC_CAST(const char*, *options))=='n' && *(options+1)) {
+        void* nested_slot;
         /* notice that once this is allocated it is guaranteed to be deallocated by the recursive destructor */
         error->nested=__PLUMED_WRAPPER_STATIC_CAST(plumed_error*, plumed_malloc(sizeof(plumed_error)));
         /* this is if malloc fails */
@@ -1249,7 +1250,8 @@ __PLUMED_WRAPPER_STATIC_INLINE void plumed_error_set(void*ptr,int code,const cha
         plumed_error_init(__PLUMED_WRAPPER_STATIC_CAST(plumed_error*,error->nested));
         /* plumed will make sure to only use this if it is not null */
         /* The kernel supplies a writable pointer slot for this option. */
-        *__PLUMED_WRAPPER_STATIC_CAST(void**,*__PLUMED_WRAPPER_STATIC_CAST(void*const*,__PLUMED_WRAPPER_STATIC_CAST(const void*,(options+1))))=error->nested;
+        __PLUMED_WRAPPER_STD memcpy(&nested_slot, options+1, sizeof(nested_slot));
+        *__PLUMED_WRAPPER_STATIC_CAST(void**,nested_slot)=error->nested;
         break;
       }
       options+=2;
