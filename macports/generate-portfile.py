@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Render MacPorts recipes for the recorded Git tree or an official release."""
+
 import argparse
 import gzip
 import hashlib
@@ -12,10 +13,11 @@ import tempfile
 from pathlib import Path
 
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "extensions"))
+from inventory import build_modules, kernel_modules
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
-sys.path.insert(0, str(ROOT / "extensions"))
-from inventory import build_modules, kernel_modules
 
 
 # Native dependencies for capabilities in module.yml. A string records an
@@ -70,15 +72,15 @@ def extension_ports(modules, builtin):
         if not affected:
             break
         for name, dependencies in affected.items():
-            unavailable[name] = "unavailable module dependencies " + ", ".join(dependencies)
+            unavailable[name] = "unavailable module dependencies " + ", ".join(
+                dependencies
+            )
             del ports[name]
 
     definitions = []
     for name, deps in ports.items():
         deps.extend(
-            f"plumed-ext-{dep}"
-            for dep in modules[name]["source_use"]
-            if dep in ports
+            f"plumed-ext-{dep}" for dep in modules[name]["source_use"] if dep in ports
         )
         dependencies = " ".join(f"port:{port}" for port in dict.fromkeys(deps))
         flags = " ".join(modules[name]["requires"])
@@ -117,20 +119,28 @@ def source_description(archive, distname, master_sites):
         f"distname            {distname}\n"
         f"distfiles           {archive.name}\n"
         f"master_sites        {master_sites}\n"
-        "dist_subdir         plumed\n"
-        + checksum_lines(archive)
+        "dist_subdir         plumed\n" + checksum_lines(archive)
     )
 
 
 def build_checkout_archive(path, distname, commit):
     # Quote ref and prefix as separate arguments. The tar is streamed and gzip
     # stores no timestamp or local filesystem path in its header.
-    with path.open("wb") as target, gzip.GzipFile(
-        filename="", mode="wb", fileobj=target, mtime=0, compresslevel=1
-    ) as compressed:
+    with (
+        path.open("wb") as target,
+        gzip.GzipFile(
+            filename="", mode="wb", fileobj=target, mtime=0, compresslevel=1
+        ) as compressed,
+    ):
         command = [
-            "git", "-C", str(ROOT), "-c", "tar.umask=0022", "archive",
-            f"--prefix={distname}/", commit,
+            "git",
+            "-C",
+            str(ROOT),
+            "-c",
+            "tar.umask=0022",
+            "archive",
+            f"--prefix={distname}/",
+            commit,
         ]
         with subprocess.Popen(command, stdout=subprocess.PIPE) as archive:
             shutil.copyfileobj(archive.stdout, compressed)
@@ -140,7 +150,7 @@ def build_checkout_archive(path, distname, commit):
 
 def render(stage, version, revision, archive, distname, local):
     site = (
-        'file://${filespath}/'
+        "file://${filespath}/"
         if local
         else f"https://github.com/plumed/plumed2/releases/download/v{version}/"
     )
@@ -180,7 +190,8 @@ def main():
     if output.exists():
         parser.error(f"{output} already exists. Choose a fresh --output directory.")
     version_line = [
-        line for line in (ROOT / "VERSION.txt").read_text().splitlines()
+        line
+        for line in (ROOT / "VERSION.txt").read_text().splitlines()
         if line.strip() and not line.startswith("#")
     ][0]
     version, _, _qualifier = version_line.partition("-")
@@ -193,11 +204,15 @@ def main():
         if args.release:
             archive = args.release.resolve()
             if archive.name != f"plumed-src-{version}.tgz" or not archive.is_file():
-                parser.error(f"--release requires the plumed-src-{version}.tgz release archive")
+                parser.error(
+                    f"--release requires the plumed-src-{version}.tgz release archive"
+                )
             distname = f"plumed-{version}"
         else:
             if git("status", "--porcelain", "--untracked-files=no"):
-                parser.error("commit tracked changes before generating a checkout archive")
+                parser.error(
+                    "commit tracked changes before generating a checkout archive"
+                )
             commit = git("rev-parse", "HEAD")
             distname = f"plumed-checkout-{commit}"
             archive = Path(tmp) / f"{distname}.tar.gz"
