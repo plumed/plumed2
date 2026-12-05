@@ -499,7 +499,7 @@ class ModuleOptions(unittest.TestCase):
             shutil.copy2(file, tree / "extensions" / file.name)
         shutil.copy2(source / "COPYING.LESSER", tree / "COPYING.LESSER")
         (tree / "src/maketools").mkdir(parents=True)
-        for name in ("module_header.py", "resolve-modules.awk"):
+        for name in ("module_header.py", "resolve-modules.awk", "publish-install"):
             shutil.copy2(source / "src/maketools" / name, tree / "src/maketools" / name)
         for module, kind in (
             ("tools", "always"),
@@ -581,6 +581,7 @@ class ModuleOptions(unittest.TestCase):
         shutil.copy2(source / "configure", tree / "configure")
         shutil.copy2(source / "Makefile", tree / "Makefile")
         shutil.copy2(source / "extensions/Makefile", tree / "extensions/Makefile")
+        shutil.copy2(source / "extensions/install.mk", tree / "extensions/install.mk")
         env["PATH"] = os.pathsep.join((str(Path(sys.executable).parent), env["PATH"]))
         configure = [
             "bash",

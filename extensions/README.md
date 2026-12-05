@@ -73,7 +73,8 @@ rebuilding the kernel. A hard dependency already installed as an extension of
 the same base build is reused unless explicitly selected. Configure and build
 require Python 3.8 or later. Once `make` succeeds, `make install` publishes the
 prepared files using Bash and system file utilities. Run `make` again to refresh
-the prepared files after source or build-option changes.
+the prepared files after source or build-option changes. If the installed base
+changes between build and install, reconfigure and build the extensions again.
 
 A source build can also build a selected C++ module declared with
 `placement: extension` alongside the kernel. OpenACC uses this route when the

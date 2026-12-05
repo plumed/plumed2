@@ -5,7 +5,7 @@ install-stage := $(CURDIR)/_extensions/install-stage
 prepare-install:
 	@mkdir -p "$(dir $(install-stage))"
 	+@set -e; \
-	case "$(filter-out --%,$(firstword $(MAKEFLAGS)))" in *[nqt]*) exit 0;; esac; \
+	case "$(filter-out --%,$(firstword $(MFLAGS)))" in *[nqt]*) exit 0;; esac; \
 	stage=$$(mktemp -d "$(install-stage).XXXXXXXX"); \
 	trap 'rm -rf "$$stage"' EXIT; \
 	mkdir "$$stage/root"; \
