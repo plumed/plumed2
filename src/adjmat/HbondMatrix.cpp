@@ -21,6 +21,7 @@
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "HbondMatrix.h"
 #include "core/ActionRegister.h"
+#include "core/AccelerableShortcut.h"
 
 
 //+PLUMEDOC MATRIX HBOND_MATRIX
@@ -200,7 +201,10 @@ should be relatively straightforward.
 namespace PLMD {
 namespace adjmat {
 typedef AdjacencyMatrixBase<HbondMatrix> hmap;
-PLUMED_REGISTER_ACTION(hmap,"HBOND_MATRIX")
+PLUMED_REGISTER_ACTION(hmap,"HBOND_MATRIX_CPU")
+// with USEGPU, HBOND_MATRIX_ACC of the gpu_openacc module
+typedef AccelerableShortcut<hmap> hmapshortcut;
+PLUMED_REGISTER_ACTION(hmapshortcut,"HBOND_MATRIX")
 
 }
 }

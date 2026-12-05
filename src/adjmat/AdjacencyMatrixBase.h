@@ -139,7 +139,13 @@ public:
       //TODO:this will change to  std::is_same_v<ContactMatrix<precision>,CV> when adding the mixed precision to the contact matrix
       return "CONTACT_MATRIX";
     }
-    return getName();
+    // the CPU and GPU versions of the actions with USEGPU (NAME_CPU, NAME_ACC) are shown as NAME
+    const std::string& name=getName();
+    const std::size_t n=name.size();
+    if( n>4 && (name.compare(n-4,4,"_CPU")==0 || name.compare(n-4,4,"_ACC")==0) ) {
+      return name.substr(0,n-4);
+    }
+    return name;
   }
 /// Set the cutoff of the link cells. With exact=true the matrix elements are
 /// known to be zero when the atoms are further apart than lcut, so the rows of
@@ -200,7 +206,9 @@ AdjacencyMatrixBase<CV, myPTM>::AdjacencyMatrixBase(const ActionOptions& ao):
   std::vector<std::size_t> shape(2);
   std::vector<AtomNumber> t;
   parseAtomList("GROUP", t );
-  if( getName()!="HBOND_MATRIX" ) {
+  // HBOND_MATRIX (and its CPU and GPU versions) reads DONORS and ACCEPTORS instead of GROUPA and GROUPB
+  const bool donorsAcceptors=keywords.exists("DONORS");
+  if( !donorsAcceptors ) {
     if( t.size()==0 ) {
       parseAtomList("ATOMS", t);
       if( t.size()>0 ) {
@@ -213,13 +221,13 @@ AdjacencyMatrixBase<CV, myPTM>::AdjacencyMatrixBase(const ActionOptions& ao):
 
   if( t.size()==0 ) {
     std::vector<AtomNumber> ta;
-    if( getName()=="HBOND_MATRIX") {
+    if( donorsAcceptors ) {
       parseAtomList("DONORS",ta);
     } else {
       parseAtomList("GROUPA",ta);
     }
     std::vector<AtomNumber> tb;
-    if( getName()=="HBOND_MATRIX") {
+    if( donorsAcceptors ) {
       parseAtomList("ACCEPTORS",tb);
     } else {
       parseAtomList("GROUPB",tb);

@@ -1,0 +1,31 @@
+# the rows of the oxygens far from the center are not computed (MASK)
+center: FIXEDATOM AT=1.24,1.24,1.24
+sphere: INSPHERE ATOMS=1-1536:3 CENTER=center RADIUS={GAUSSIAN D_0=0.6 R_0=0.1 D_MAX=0.8} USEGPU
+mat: HBOND_MATRIX ...
+  DONORS=1-1536:3 ACCEPTORS=1-1536:3 HYDROGENS=2-1536:3,3-1536:3
+  SWITCH={RATIONAL R_0=0.32 D_MAX=0.35}
+  HSWITCH={RATIONAL R_0=0.12 D_MAX=0.25}
+  ASWITCH={RATIONAL R_0=0.167pi}
+  MASK=sphere USEGPU
+...
+ones: ONES SIZE=512
+cc: MATRIX_VECTOR_PRODUCT ARG=mat,ones USEGPU
+prod: CUSTOM ARG=cc,sphere FUNC=x*y PERIODIC=NO
+numer: SUM ARG=prod PERIODIC=NO
+denom: SUM ARG=sphere PERIODIC=NO
+av: CUSTOM ARG=numer,denom FUNC=x/y PERIODIC=NO
+
+# COMPONENTS: the x component of the donor-acceptor vectors of the hydrogen bonds
+c4: HBOND_MATRIX ...
+  DONORS=1-300:3 ACCEPTORS=1-1536:3 HYDROGENS=2-1536:3,3-1536:3
+  SWITCH={RATIONAL R_0=0.32 D_MAX=0.35}
+  HSWITCH={RATIONAL R_0=0.12 D_MAX=0.25}
+  ASWITCH={RATIONAL R_0=0.167pi}
+  COMPONENTS USEGPU
+...
+wx: CUSTOM ARG=c4.w,c4.x FUNC=x*y PERIODIC=NO
+wxs: SUM ARG=wx PERIODIC=NO
+ws: SUM ARG=c4.w PERIODIC=NO
+
+BIASVALUE ARG=av,wxs,ws
+PRINT ARG=numer,denom,av,wxs,ws FILE=colvar FMT=%10.5f
