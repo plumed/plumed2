@@ -1,0 +1,48 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -114,8 +114,12 @@
+ # Default flag:
+ target_compile_definitions(chemfiles_objects PRIVATE -D_FILE_OFFSET_BITS=64)
+ # Required for zlib 64-bit support:
+-target_compile_definitions(chemfiles_objects PRIVATE -D_LARGEFILE64_SOURCE=1)
+-target_compile_definitions(chemfiles_objects PRIVATE -D_LFS64_LARGEFILE=1)
++if(APPLE AND CHFL_SYSTEM_ZLIB)
++    target_compile_definitions(chemfiles_objects PRIVATE CHFL_DARWIN_SYSTEM_ZLIB)
++else()
++    target_compile_definitions(chemfiles_objects PRIVATE -D_LARGEFILE64_SOURCE=1)
++    target_compile_definitions(chemfiles_objects PRIVATE -D_LFS64_LARGEFILE=1)
++endif()
+ 
+ if(MSVC)
+     target_compile_definitions(chemfiles_objects PRIVATE -D_CRT_SECURE_NO_WARNINGS)
+--- a/src/files/GzFile.cpp
++++ b/src/files/GzFile.cpp
+@@ -42,7 +42,11 @@
+         unreachable();
+     }
+ 
++#ifdef CHFL_DARWIN_SYSTEM_ZLIB
++    file_ = gzopen(path.c_str(), openmode);
++#else
+     file_ = gzopen64(path.c_str(), openmode);
++#endif
+     if (file_ == nullptr) {
+         throw file_error("could not open the file at '{}'", path);
+     }
+@@ -85,11 +89,16 @@
+ }
+ 
+ void GzFile::seek(uint64_t position) {
++#ifdef CHFL_DARWIN_SYSTEM_ZLIB
++    static_assert(sizeof(uint64_t) == sizeof(z_off_t), "zlib offsets must be 64-bit");
++    auto status = gzseek(file_, static_cast<z_off_t>(position), SEEK_SET);
++#else
+     static_assert(
+         sizeof(uint64_t) == sizeof(z_off64_t),
+         "uint64_t and z_off64_t do not have the same size"
+     );
+     auto status = gzseek64(file_, static_cast<z_off64_t>(position), SEEK_SET);
++#endif
+     if (status == -1) {
+         auto message = check_error();
+         throw file_error("error while seeking gziped file: {}", message);
