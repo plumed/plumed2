@@ -1,0 +1,1 @@
+PLUMED: WARNING: the MD code asks for the work done by the biases, but these time-dependent biases do not compute their work: METAD m (use CALC_WORK) PBMETAD pb. The work is not complete, and the energy that the MD code computes with it is not conserved

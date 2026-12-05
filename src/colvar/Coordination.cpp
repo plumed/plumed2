@@ -60,6 +60,9 @@ and only those are computed at the following steps.
   The difference NL_CUTOFF-D_MAX is a skin: the list is exact as long as no pair of atoms gets closer by more than the skin between two updates.
   For atoms in a liquid at room temperature with a time step of 2 fs, a skin of 0.1 nm with NL_STRIDE=10 is a safe choice.
   A larger skin allows a larger stride but makes every step slower, since more pairs are computed. You can check your choice by comparing a short run with one without neighbor list.
+- Without NL_STRIDE the list is updated when an atom has moved by more than half the skin since the last update (less if the box changed), as done by MD codes:
+  the list is then always exact. The positions of all the atoms are requested at every step, to check their displacements,
+  while with NL_STRIDE only the atoms in the list are requested between the updates.
 
 If GROUPB is empty, the coordination  number will be calculated based on the $\frac{N(N-1)}{2}$ pairs in GROUPA. This avoids computing
 permuted indexes (e.g. pair (i,j) and (j,i)) twice and ensures that the calculation runs at twice the speed.
