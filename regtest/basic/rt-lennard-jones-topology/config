@@ -1,0 +1,74 @@
+type=driver
+# LENNARD_JONES with the parameters of the atom types of processed GROMACS topologies (MOLINFO TOPOLOGY),
+# with the combination rules 1, 2 and 3 and [ nonbond_params ], on the 108-atom Lennard-Jones trajectory
+# (a ligand of 10 atoms and 98 one-site waters). The energies were checked against an independent python calculation.
+arg="--plumed plumed.dat --ixyz trajectory.xyz --dump-forces forces --dump-forces-fmt=%10.6f"
+extra_files="../../trajectories/trajectory.xyz"
+# The input errors of LENNARD_JONES, of the topologies and of the neighbor lists updated with a skin are checked in plumed_regtest_after.
+export PLUMED_STACK_TRACE=no
+
+function check(){
+# check "description" "plumed input": write the exit code and the first error
+  local what="$1"
+  printf "%b\n" "$2" > bad.dat
+  $plumed_nompi driver --plumed bad.dat --ixyz trajectory.xyz > bad.out 2>&1
+  local rc=$?
+  echo "== $what: exit code $rc" >> errors
+  grep -m1 "^PLUMED: ERROR in input" bad.out | sed -e 's/^PLUMED: //' -e 's/ *$//' >> errors
+}
+
+function topology(){
+# topology "description" "sed script": a wrong topology, made from processed.top
+  sed -e "$2" processed.top > bad.top
+  check "$1" "MOLINFO STRUCTURE=conf.pdb TOPOLOGY=bad.top"
+}
+
+function plumed_regtest_after(){
+  rm -f errors
+  # parameters of LENNARD_JONES
+  check "both SIGMA/EPSILON and C6/C12" "lj: LENNARD_JONES GROUPA=1-10 SIGMA=1 EPSILON=1 C6=1 C12=1 CUTOFF=2"
+  check "SIGMA without EPSILON" "lj: LENNARD_JONES GROUPA=1-10 SIGMA=1 CUTOFF=2"
+  check "C6 without C12" "lj: LENNARD_JONES GROUPA=1-10 C6=1 CUTOFF=2"
+  check "negative SIGMA" "lj: LENNARD_JONES GROUPA=1-10 SIGMA=-1 EPSILON=1 CUTOFF=2"
+  check "negative EPSILON" "lj: LENNARD_JONES GROUPA=1-10 SIGMA=1 EPSILON=-1 CUTOFF=2"
+  check "negative C12" "lj: LENNARD_JONES GROUPA=1-10 C6=1 C12=-1 CUTOFF=2"
+  check "zero CUTOFF" "lj: LENNARD_JONES GROUPA=1-10 SIGMA=1 EPSILON=1 CUTOFF=0"
+  check "unknown MODIFIER" "lj: LENNARD_JONES GROUPA=1-10 SIGMA=1 EPSILON=1 CUTOFF=2 MODIFIER=SWITCH"
+  check "no parameters and no MOLINFO" "lj: LENNARD_JONES GROUPA=1-10 CUTOFF=2"
+  check "no parameters and a MOLINFO without TOPOLOGY" "MOLINFO STRUCTURE=conf.pdb\nlj: LENNARD_JONES GROUPA=1-10 CUTOFF=2"
+  head -10 conf.pdb > small.pdb
+  sed -e 's/^SOL 98/SOL 10/' processed.top > small.top
+  check "atom not in the topology" "MOLINFO STRUCTURE=small.pdb TOPOLOGY=small.top\nlj: LENNARD_JONES GROUPA=1-108 CUTOFF=2"
+  check "topology with natural units" "UNITS NATURAL\nMOLINFO STRUCTURE=conf.pdb TOPOLOGY=processed.top\nlj: LENNARD_JONES GROUPA=1-10 CUTOFF=2"
+  # topologies
+  check "missing topology" "MOLINFO STRUCTURE=conf.pdb TOPOLOGY=missing.top"
+  check "structure larger than the topology" "MOLINFO STRUCTURE=conf.pdb TOPOLOGY=small.top"
+  # not with sed "1i": BSD sed (macOS) wants the text on a new line
+  { echo '#include "forcefield.itp"' ; cat processed.top ; } > bad.top
+  check "preprocessor directive" "MOLINFO STRUCTURE=conf.pdb TOPOLOGY=bad.top"
+  topology "function type 2" 's/^1 2 yes/2 2 yes/'
+  topology "combination rule 4" 's/^1 2 yes/1 4 yes/'
+  topology "defaults without combination rule" 's/^1 2 yes 0.5 0.8333/1/'
+  topology "number that cannot be read" 's/^LA   6  12.011 0.0 A 1.00 1.00/LA 6 12.011 0.0 A x 1.00/'
+  topology "integer that cannot be read" 's/^SOL 98/SOL many/'
+  topology "atom type without particle type" 's/^LA   6  12.011 0.0 A 1.00 1.00/LA 6 12.011 0.0 1.00 1.00/'
+  topology "nonbond_params with function type 2" 's/^LA SW 1 1.05 0.50/LA SW 2 1.05 0.50/'
+  topology "short nonbond_params" 's/^LA SW 1 1.05 0.50/LA SW 1/'
+  topology "section without name" 's/^\[ system \]/[ ]/'
+  topology "atoms numbered wrongly" 's/^    2 LB  /    3 LB  /'
+  topology "short atom" 's/^1 SW 1 SOL OW 1 0.0 18.0/1 SW 1 SOL/'
+  topology "undefined atom type" 's/^1 SW 1 SOL OW/1 XX 1 SOL OW/'
+  topology "molecule type defined twice" 's/^SOL 1$/LIG 1/'
+  topology "undefined molecule type" 's/^SOL 98/WAT 98/'
+  topology "short molecules" 's/^SOL 98/SOL/'
+  topology "negative number of molecules" 's/^SOL 98/SOL -1/'
+  topology "no defaults" '/^\[ defaults \]/,/^1 2 yes/d'
+  topology "no molecules" '/^\[ molecules \]/,$d'
+  printf "[ defaults ]\n1 2\n[ atoms ]\n1 LA 1 LIG C1\n" > bad.top
+  check "atoms outside a moleculetype" "MOLINFO STRUCTURE=conf.pdb TOPOLOGY=bad.top"
+  # neighbor lists updated with a skin (no NL_STRIDE)
+  check "skin without a cutoff" "d: DHENERGY GROUPA=1-50 GROUPB=51-108 I=0.1 EPSILON=80 NLIST NL_CUTOFF=3.0\nPRINT ARG=d FILE=colvar_bad"
+  check "skin not positive" "c: COORDINATION GROUPA=1-50 GROUPB=51-108 SWITCH={RATIONAL R_0=1.0 D_MAX=2.5} NLIST NL_CUTOFF=2.0\nPRINT ARG=c FILE=colvar_bad"
+  check "negative NL_STRIDE" "c: COORDINATION GROUPA=1-50 GROUPB=51-108 SWITCH={RATIONAL R_0=1.0 D_MAX=2.5} NLIST NL_CUTOFF=3.0 NL_STRIDE=-2"
+  rm -f bad.dat bad.out bad.top small.pdb small.top colvar_bad
+}

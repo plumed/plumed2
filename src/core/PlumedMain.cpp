@@ -859,7 +859,7 @@ void PlumedMain::cmd(std::string_view word,const TypesafePtr & val) {
       break;
       case cmd_getApiVersion:
         CHECK_NOTNULL(val,word);
-        val.set(int(14));
+        val.set(int(15));
         break;
       case cmd_getInputBuilderJSONLength: {
         CHECK_NOTNULL(val,word);
@@ -1167,6 +1167,19 @@ void PlumedMain::cmd(std::string_view word,const TypesafePtr & val) {
         CHECK_INIT(initialized,word);
         CHECK_NOTNULL(val,word);
         plumedQuantityToMD( "energy", getBias(), val );
+        break;
+      case cmd_getWork:
+        CHECK_INIT(initialized,word);
+        CHECK_NOTNULL(val,word);
+        if(!workNotComputedWarned && !workNotComputed.empty()) {
+          log<<"WARNING: the MD code asks for the work done by the biases, but these time-dependent biases do not compute their work:";
+          for(const auto & a : workNotComputed) {
+            log<<" "<<a;
+          }
+          log<<". The work is not complete, and the energy that the MD code computes with it is not conserved\n";
+          workNotComputedWarned=true;
+        }
+        plumedQuantityToMD( "energy", getWork(), val );
         break;
       case cmd_checkModule:
         CHECK_NOTNULL(val,word);
@@ -2106,6 +2119,10 @@ double PlumedMain::getBias() const {
 
 double PlumedMain::getWork() const {
   return work;
+}
+
+void PlumedMain::workNotComputedBy(const Action& action,const std::string& hint) {
+  workNotComputed.push_back(action.getName()+" "+action.getLabel()+(hint.empty() ? "" : " ("+hint+")"));
 }
 
 FILE* PlumedMain::fopen(const char *path, const char *mode) {
