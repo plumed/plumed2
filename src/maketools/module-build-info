@@ -32,6 +32,7 @@ build=$({
 } | $hash | awk '{print $1}')
 {
   echo "#define PLUMED_MODULE_BUILD_ID \"$build\""
+  echo "#define PLUMED_MODULE_ABI_SYMBOL plumed_extension_abi_$build"
   echo "#define PLUMED_BUILTIN_MODULES \"$modules\""
 } > "$output.tmp"
 cmp -s "$output.tmp" "$output" || cp "$output.tmp" "$output"

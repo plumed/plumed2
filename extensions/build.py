@@ -17,7 +17,7 @@ import python_embed
 from conda_config import build_environment, supported
 from features import FeatureProbes, dependency_identity, feature_identity
 from inventory import build_modules, generate_catalog
-from symbols import module_symbol
+from symbols import module_identity
 from toolchains import cuda_flags
 
 root = Path(__file__).resolve().parent.parent
@@ -777,9 +777,7 @@ for name in order:
     except ValueError as error:
         raise SystemExit(f"{name}: {error}") from error
     identity.write_text(
-        '#include "config/Config.h"\n'
-        + f'extern "C" const char* {module_symbol(name)}() {{ return "{build_id}"; }}\n'
-        + f'extern "C" const void* {module_symbol(name)}_kernel() {{ return reinterpret_cast<const void*>(&PLMD::config::getModuleBuildID); }}\n'
+        module_identity(name, build_id)
         + dependency_identity(name, dependencies(name))
         + feature_identity(
             name,

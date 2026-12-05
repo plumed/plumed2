@@ -41,6 +41,10 @@
 #include <dlfcn.h>
 #endif
 
+// A generated extension reads this data symbol when identifying its kernel.
+// Native loaders must resolve the import before running initializers.
+extern "C" const char PLUMED_MODULE_ABI_SYMBOL = 1;
+
 namespace PLMD {
 namespace config {
 
