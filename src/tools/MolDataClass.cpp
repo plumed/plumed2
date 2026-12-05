@@ -46,7 +46,7 @@ unsigned MolDataClass::numberOfAtomsPerResidueInBackbone( const std::string& typ
 std::string MolDataClass::baseResidueName( const std::string& residuename ) {
   if( residuename.length()==4 && residuename.find(' ')==std::string::npos ) {
     const std::string base=residuename.substr(0,3);
-    if( allowedResidue("protein",base) ) {
+    if( isStandardResidue("protein",base) ) {
       return base;
     }
   }
@@ -58,6 +58,10 @@ bool MolDataClass::allowedResidue( const std::string& type, const std::string& r
   if( type=="protein" && residuename.length()==4 && baseResidueName(residuename)!=residuename ) {
     return true;
   }
+  return isStandardResidue( type, residuename );
+}
+
+bool MolDataClass::isStandardResidue( const std::string& type, const std::string& residuename ) {
   if( type=="protein" ) {
     if(residuename=="ALA") {
       return true;

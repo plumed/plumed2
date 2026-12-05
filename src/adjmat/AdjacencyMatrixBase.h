@@ -105,6 +105,9 @@ public:
   typedef typename PTM::ParallelActionsOutput ParallelActionsOutput;
 private:
   PTM taskmanager;
+/// The single implementation of the two precisions of getAtomicInputData
+  template <typename FP>
+  void fillAtomicInputData( std::vector<FP>& inputdata ) const ;
   bool nopbc, read_one_group;
   unsigned natoms_per_list;
   std::vector<std::size_t> nlist_v;
@@ -381,7 +384,8 @@ void AdjacencyMatrixBase<CV, myPTM>::setLinkCellCutoff( const bool& symmetric,
 }
 
 template <class CV, typename myPTM>
-void AdjacencyMatrixBase<CV, myPTM>::getAtomicInputData( std::vector<double>& inputdata ) const {
+template <typename FP>
+void AdjacencyMatrixBase<CV, myPTM>::fillAtomicInputData( std::vector<FP>& inputdata ) const {
   if( inputdata.size()!=3*getNumberOfAtoms() ) {
     inputdata.resize( 3*getNumberOfAtoms() );
   }
@@ -399,21 +403,13 @@ void AdjacencyMatrixBase<CV, myPTM>::getAtomicInputData( std::vector<double>& in
 }
 
 template <class CV, typename myPTM>
-void AdjacencyMatrixBase<CV, myPTM>::getAtomicInputData( std::vector<float>& inputdata ) const {
-  if( inputdata.size()!=3*getNumberOfAtoms() ) {
-    inputdata.resize( 3*getNumberOfAtoms() );
-  }
+void AdjacencyMatrixBase<CV, myPTM>::getAtomicInputData( std::vector<double>& inputdata ) const {
+  fillAtomicInputData( inputdata );
+}
 
-  std::size_t k=0;
-  for(unsigned i=0; i<getNumberOfAtoms(); ++i) {
-    Vector mypos( ActionAtomistic::getPosition(i) );
-    inputdata[k] = mypos[0];
-    k++;
-    inputdata[k] = mypos[1];
-    k++;
-    inputdata[k] = mypos[2];
-    k++;
-  }
+template <class CV, typename myPTM>
+void AdjacencyMatrixBase<CV, myPTM>::getAtomicInputData( std::vector<float>& inputdata ) const {
+  fillAtomicInputData( inputdata );
 }
 
 template <class CV, typename myPTM>

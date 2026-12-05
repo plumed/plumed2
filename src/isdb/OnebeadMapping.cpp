@@ -128,9 +128,8 @@ std::string OnebeadTypes::onebeadResidueAlias(const std::string &resname) {
 }
 
 // Residues that the ONEBEAD model represents with a single bead per residue.
-// PDB::allowedResidue already covers all of them, CYX included; the explicit test is
-// kept only so that this stays correct if the module is ever pointed at
-// MolDataClass::allowedResidue, whose protein list does not contain CYX.
+// PDB::allowedResidue (the table of MolDataClass::isStandardResidue) already covers
+// all of them, CYX included; the explicit test is kept so that this does not depend on it.
 bool OnebeadTypes::isOnebeadProteinResidue(const PDB &pdb, const std::string &resname) {
   return pdb.allowedResidue("protein",resname) || resname=="CYX";
 }
