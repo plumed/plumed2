@@ -365,6 +365,12 @@
   Ordinary commands in mode 0 retain their existing semantics. This optional
   capability is not a marker for action fixes backported to older releases.
 
+  Command API version 15 adds `getWork`, used after `calc` like `getBias`: it
+  returns the work done on the system by the time dependence of the biases,
+  accumulated since the start of the simulation (the sum of the `work` components
+  of the actions). A conserved energy is then the energy of the MD code, plus the
+  kinetic energy, plus `getBias`, minus `getWork` (plus the thermostat terms).
+
 \verbatim
   #define __PLUMED_WRAPPER_MPI_HOST_ADAPTER 1
   #include <mpi.h>
@@ -1239,6 +1245,7 @@ __PLUMED_WRAPPER_STATIC_INLINE void plumed_error_set(void*ptr,int code,const cha
     while(*options) {
       /* n: nested exception */
       if(*(__PLUMED_WRAPPER_STATIC_CAST(const char*, *options))=='n' && *(options+1)) {
+        void* nested_slot;
         /* notice that once this is allocated it is guaranteed to be deallocated by the recursive destructor */
         error->nested=__PLUMED_WRAPPER_STATIC_CAST(plumed_error*, plumed_malloc(sizeof(plumed_error)));
         /* this is if malloc fails */
@@ -1249,7 +1256,8 @@ __PLUMED_WRAPPER_STATIC_INLINE void plumed_error_set(void*ptr,int code,const cha
         plumed_error_init(__PLUMED_WRAPPER_STATIC_CAST(plumed_error*,error->nested));
         /* plumed will make sure to only use this if it is not null */
         /* The kernel supplies a writable pointer slot for this option. */
-        *(void**)*(options+1)=error->nested;
+        __PLUMED_WRAPPER_STD memcpy(&nested_slot, options+1, sizeof(nested_slot));
+        *__PLUMED_WRAPPER_STATIC_CAST(void**,nested_slot)=error->nested;
         break;
       }
       options+=2;

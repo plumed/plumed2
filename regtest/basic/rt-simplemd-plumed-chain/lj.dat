@@ -1,0 +1,6 @@
+# the first object computes the Lennard-Jones interactions
+lj: LENNARD_JONES GROUPA=1-108 SIGMA=1.0 EPSILON=1.0 CUTOFF=2.5
+BIASVALUE ARG=lj
+# the energy of simplemd, zero with epsilon 0
+e: ENERGY
+PRINT ARG=e,lj FILE=COLVAR_LJ FMT=%10.6f STRIDE=10

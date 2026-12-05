@@ -258,6 +258,9 @@ OPESexpanded::OPESexpanded(const ActionOptions&ao)
 
 //work flag
   parseFlag("CALC_WORK",calc_work_);
+  if(!calc_work_) {
+    plumed.workNotComputedBy(*this,"use CALC_WORK");
+  }
 
 //multiple walkers //external MW for cp2k not supported, but anyway cp2k cannot put bias on energy!
   bool walkers_mpi=false;

@@ -276,13 +276,13 @@ double Value::get(const std::size_t ival, const bool trueind) const {
     plumed_dbg_massert( ival<getNumberOfValues(), "could not get value from " + name );
   }
   if( shape.size()==2 && ncols<shape[1] && trueind ) {
-    const unsigned irow = std::floor( ival / shape[1] );
-    const unsigned jcol = ival%shape[1];
+    const std::size_t irow = ival / shape[1];
+    const std::size_t jcol = ival%shape[1];
     // This is a special treatment for the lower triangular matrices that are used when
     // we do ITRE with COLLECT_FRAMES
     if( ncols==0 ) {
       if( jcol<=irow ) {
-        return data[0.5*irow*(irow+1) + jcol];
+        return data[irow*(irow+1)/2 + jcol];
       }
       return 0.0;
     }
@@ -477,7 +477,7 @@ void Value::convertIndexToindices(const std::size_t& index, std::vector<unsigned
       indices[shape.size()-1]=(kk-indices[shape.size()-2])/shape[shape.size()-2];
     }
   } else if( getRank()==2 ) {
-    indices[0]=std::floor( index/shape[1] );
+    indices[0]=index/shape[1];
     indices[1] = index%shape[1];
   }
 }

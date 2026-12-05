@@ -25,6 +25,7 @@
 #include "tools/Communicator.h"
 #include "tools/SwitchingFunction.h"
 #include "tools/LinkCells.h"
+#include "tools/NeighborListSkin.h"
 
 
 #include "cudaHelpers.cuh"
@@ -1055,12 +1056,8 @@ class CudaCoordination : public Colvar {
   bool firstNLUpdate{true};
   /// if true the lists are also updated when an atom moves more than half the skin
   bool checkDisplacement{false};
-  /// the skin, NL_CUTOFF-D_MAX
-  double skin{0.0};
-  /// the positions at the last update of the neighbor lists
-  std::vector<Vector> positionsAtLastUpdate;
-  /// the box at the last update of the neighbor lists
-  Tensor boxAtLastUpdate;
+  /// the skin (NL_CUTOFF-D_MAX), and the positions and the box at the last update of the neighbor lists
+  NeighborListSkin skinCheck;
 
   std::unique_ptr<worker<calculateFloat>> runner=nullptr;
 
@@ -1294,40 +1291,10 @@ bool CudaCoordination<calculateFloat>::needsListUpdate() {
   if (!update && checkDisplacement) {
     //same condition on all the MPI processes, so the Bcast is safe
     if (mpiActive) {
-      // A pair at distance r through the periodic image n (each component -1, 0 or 1
-      // for a cutoff smaller than half the box) was at most at
-      // r + |dx_i| + |dx_j| + |n.dB| <= r + 2 max|dx| + sum_k |dB_k| at the last update,
-      // where dx are the displacements of the atoms and dB_k the changes of the box
-      // vectors (e.g. with pressure coupling): the lists, built with NL_CUTOFF = D_MAX + skin,
-      // are exact as long as max|dx| < (skin - sum_k |dB_k|)/2.
-      double boxChange = 0.0;
-      if (pbc) {
-        const Tensor & box = getPbc().getBox();
-        for (unsigned k = 0; k < 3; ++k) {
-          boxChange += (box.getRow(k) - boxAtLastUpdate.getRow(k)).modulo();
-        }
-      }
-      const double maxDisplacement = 0.5 * (skin - boxChange);
-      const double maxDisplacementSQ = maxDisplacement * maxDisplacement;
-      if (maxDisplacement <= 0.0) {
+      // the lists, built with NL_CUTOFF = D_MAX + skin, are exact as long as no atom
+      // moved more than half the skin (less if the box changed), see NeighborListSkin
+      if (skinCheck.exceeded(getPositions(), pbc ? &getPbc() : nullptr)) {
         update = 1;
-      }
-      // The cheap raw displacement is checked first; an atom that has been
-      // wrapped in the box by the MD code (at its neighbour search steps) has
-      // a large raw displacement but a small physical one: only for those few
-      // atoms the minimum image displacement is computed, so that the wrapping
-      // does not trigger an update at every neighbour search step of the MD code.
-      // The lists are exact as long as the physical displacements are smaller
-      // than maxDisplacement, so the minimum image criterion is as rigorous.
-      const auto & positions = getPositions();
-      for (unsigned i = 0; i < nat && !update; ++i) {
-        const Vector d = delta(positionsAtLastUpdate[i],positions[i]);
-        if (d.modulo2() > maxDisplacementSQ) {
-          if (!pbc || pbcDistance(positionsAtLastUpdate[i],positions[i]).modulo2() > maxDisplacementSQ) {
-            update = 1;
-            break;
-          }
-        }
       }
     }
     comm.Bcast (update, 0);
@@ -1389,11 +1356,7 @@ void CudaCoordination<calculateFloat>::updateNeighborLists() {
   {}
   }
   if (checkDisplacement) {
-    const auto & positions = getPositions();
-    std::copy(positions.begin(), positions.end(), positionsAtLastUpdate.begin());
-    if (pbc) {
-      boxAtLastUpdate = getPbc().getBox();
-    }
+    skinCheck.save(getPositions(), pbc ? &getPbc() : nullptr);
   }
 }
 
@@ -1785,12 +1748,13 @@ CudaCoordination<calculateFloat>::CudaCoordination (const ActionOptions &ao)
     // without a skin a list is valid only at the step it was built
     error("You must setup manually the cutoff of the neigbor list to be higher than DMAX if you want to setup manually the stride");
   }
-  skin = NL.cutoff - dmax;
+  const double skin = NL.cutoff - dmax;
   if (skin > 0.0) {
     //with a skin the lists are exact as long as no atom moves more than skin/2
     //since the last update (less if the box changed, see needsListUpdate()):
     //we check that, so that the lists are always valid
     checkDisplacement = true;
+    skinCheck.setSkin(skin);
     if (NL.stride < 0) {
       NL.stride = std::numeric_limits<int>::max();
       log << "  (the neighbor list will be updated only when an atom moves more than half the skin, "
@@ -1847,9 +1811,6 @@ CudaCoordination<calculateFloat>::CudaCoordination (const ActionOptions &ao)
   comm.Bcast (switchingParameters.mm,0);
 
   nat = getPositions().size();
-  if (checkDisplacement) {
-    positionsAtLastUpdate.resize(nat);
-  }
   //these are needed by all the MPI processes
   deriv.resize(nat);
   indexesForCells.resize(nat);

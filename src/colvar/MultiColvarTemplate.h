@@ -60,6 +60,9 @@ public:
 private:
 /// The parallel task manager
   PTM taskmanager;
+/// The single implementation of the two precisions of getAtomicInputData
+  template <typename FP>
+  void fillAtomicInputData( std::vector<FP>& inputdata ) const ;
 /// An index that decides what we are calculating
   unsigned mode;
 /// Are we using pbc to calculate the CVs
@@ -219,7 +222,8 @@ void MultiColvarTemplate<T,myPTM>::addComponentWithDerivatives( const std::strin
 }
 
 template <class CV, typename myPTM>
-void MultiColvarTemplate<CV,myPTM>::getAtomicInputData( std::vector<double>& inputdata ) const {
+template <typename FP>
+void MultiColvarTemplate<CV,myPTM>::fillAtomicInputData( std::vector<FP>& inputdata ) const {
   std::size_t ntasks = getConstPntrToComponent(0)->getNumberOfStoredValues();
   if( inputdata.size()!=5*natoms_per_task*ntasks ) {
     inputdata.resize( 5*natoms_per_task*ntasks );
@@ -252,36 +256,13 @@ void MultiColvarTemplate<CV,myPTM>::getAtomicInputData( std::vector<double>& inp
 }
 
 template <class CV, typename myPTM>
-void MultiColvarTemplate<CV,myPTM>::getAtomicInputData( std::vector<float>& inputdata ) const {
-  std::size_t ntasks = getConstPntrToComponent(0)->getNumberOfStoredValues();
-  if( inputdata.size()!=5*natoms_per_task*ntasks ) {
-    inputdata.resize( 5*natoms_per_task*ntasks );
-  }
+void MultiColvarTemplate<CV,myPTM>::getAtomicInputData( std::vector<double>& inputdata ) const {
+  fillAtomicInputData( inputdata );
+}
 
-  std::size_t k=0;
-  for(unsigned i=0; i<ntasks; ++i) {
-    for(unsigned j=0; j<natoms_per_task; ++j) {
-      Vector mypos( getPosition( natoms_per_task*i + j ) );
-      inputdata[k] = mypos[0];
-      k++;
-      inputdata[k] = mypos[1];
-      k++;
-      inputdata[k] = mypos[2];
-      k++;
-    }
-    for(unsigned j=0; j<natoms_per_task; ++j) {
-      inputdata[k] = getMass( natoms_per_task*i + j );
-      k++;
-    }
-    if( !chargesWereSet && !needs_charges ) {
-      k += natoms_per_task;
-      continue ;
-    }
-    for(unsigned j=0; j<natoms_per_task; ++j) {
-      inputdata[k] = getCharge( natoms_per_task*i + j );
-      k++;
-    }
-  }
+template <class CV, typename myPTM>
+void MultiColvarTemplate<CV,myPTM>::getAtomicInputData( std::vector<float>& inputdata ) const {
+  fillAtomicInputData( inputdata );
 }
 
 template <class CV, typename myPTM>

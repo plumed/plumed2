@@ -1,0 +1,9 @@
+# the Lennard-Jones energy computed by simplemd
+e: ENERGY
+# the same energy computed by PLUMED, with the parameters of simplemd (sigma 1, epsilon 1, forcecutoff 2.5)
+lj: LENNARD_JONES GROUPA=1-108 SIGMA=1.0 EPSILON=1.0 CUTOFF=2.5
+ljcells: LENNARD_JONES GROUPA=1-108 SIGMA=1.0 EPSILON=1.0 CUTOFF=2.5 NLISTCELLS NL_CUTOFF=3.0 NL_STRIDE=1
+# the differences must be zero
+diff: CUSTOM ARG=e,lj,ljcells VAR=x,a,b FUNC=abs(a-x)+abs(b-x) PERIODIC=NO
+PRINT ARG=e,lj FILE=COLVAR FMT=%10.6f STRIDE=10
+PRINT ARG=diff FILE=DIFF FMT=%10.6f

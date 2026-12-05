@@ -101,6 +101,11 @@ The forces of the matrices are gathered in one pass, adding with atomics the for
 version (`AVOID_THREAD_GATHER`), which computes the matrix again column by column, was the default on the GPU, but it makes the
 backward pass about two times slower ([CONTACT_MATRIX](CONTACT_MATRIX.md) of 20000 atoms on an A100).
 
+The derivatives of all the elements of a matrix stay on the GPU between the forward and the backward pass. For the matrices
+with a list of third atoms ([HBOND_MATRIX](HBOND_MATRIX.md)) each element has
+15+3*n3 of them, with n3 the length of the longest list of third atoms (the hydrogens within the `D_MAX` of `HSWITCH` of
+the donor). Set `D_MAX` in the switching functions to keep the lists short. The log reports the memory taken by the derivatives and the workspaces of an action when it is above 1 GiB.
+
 ### Coordination numbers and Steinhardt parameters
 
 With `USEGPU`, [COORDINATIONNUMBER](COORDINATIONNUMBER.md) and [Q1](Q1.md), [Q3](Q3.md), [Q4](Q4.md), [Q6](Q6.md) (and so
@@ -197,6 +202,7 @@ The next section contains a list of the actions that can take the USEGPU command
    - [INSPHERE](INSPHERE.md)
 - adjmat
    - [CONTACT_MATRIX](CONTACT_MATRIX.md)
+   - [HBOND_MATRIX](HBOND_MATRIX.md)
 - function
    - [LESS_THAN](LESS_THAN.md)
    - [MORE_THAN](MORE_THAN.md)
