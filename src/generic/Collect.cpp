@@ -365,7 +365,7 @@ void Collect::update() {
         clearnextstep=true;
       }
     } else {
-      unsigned step = getStep() - clearstride*std::floor( getStep() / clearstride );
+      unsigned step = getStep()%clearstride;
       if( getStep()%clearstride==0 ) {
         step = step + clearstride;
       }

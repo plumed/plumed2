@@ -1,0 +1,10 @@
+# a restraint that moves and gets stiffer: the work it does is taken out of the conserved energy of simplemd
+d: DISTANCE ATOMS=1,10
+MOVINGRESTRAINT ...
+  LABEL=r
+  ARG=d
+  STEP0=0    AT0=1.2 KAPPA0=0.0
+  STEP1=500  AT1=1.8 KAPPA1=50.0
+  STEP2=1000 AT2=1.5 KAPPA2=50.0
+...
+PRINT ARG=d,r.bias,r.work FILE=COLVAR FMT=%10.6f STRIDE=50

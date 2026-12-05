@@ -1076,6 +1076,9 @@ void MetaD::parseHillsAndTempering(SetupInput& in) {
   }
 
   parseFlag("CALC_WORK",calc_work_);
+  if(!calc_work_ && biasf_!=1.0) {
+    plumed.workNotComputedBy(*this,"use CALC_WORK");
+  }
 
   // Set transition tempering parameters.
   // Transition wells are read later via calc_transition_bias_.

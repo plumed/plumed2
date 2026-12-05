@@ -175,7 +175,7 @@ public:
   const Tensor & getBoxVec()const;
 /// Returns the space group of the CRYST1 record (empty if there is none)
   const std::string & getSpaceGroup()const;
-/// Return true if the residue name is one of the allowed reisude names e.g. one of the 20 amino acids for proteins
+/// Return true if the residue name is in the table of MolDataClass::isStandardResidue e.g. one of the 20 amino acids for proteins
   bool allowedResidue( const std::string& type, const std::string& residuename ) const;
 };
 

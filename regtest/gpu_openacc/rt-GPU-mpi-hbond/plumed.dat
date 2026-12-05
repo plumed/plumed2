@@ -1,0 +1,24 @@
+# by default only the first of the 2 processes computes the GPU actions, on its GPU, and sends the results to
+# the other one; with MULTIGPU each process computes half of the rows on its GPU
+mat: HBOND_MATRIX ...
+  DONORS=1-1536:3 ACCEPTORS=1-1536:3 HYDROGENS=2-1536:3,3-1536:3
+  SWITCH={RATIONAL R_0=0.32 D_MAX=0.35}
+  HSWITCH={RATIONAL R_0=0.12 D_MAX=0.25}
+  ASWITCH={RATIONAL R_0=0.167pi}
+  USEGPU
+...
+ones: ONES SIZE=512
+rsums: MATRIX_VECTOR_PRODUCT ARG=mat,ones USEGPU
+s: SUM ARG=rsums PERIODIC=NO
+
+matm: HBOND_MATRIX ...
+  DONORS=1-768:3 ACCEPTORS=1-1536:3 HYDROGENS=2-1536:3,3-1536:3
+  SWITCH={RATIONAL R_0=0.32 D_MAX=0.35}
+  HSWITCH={RATIONAL R_0=0.12 D_MAX=0.25}
+  ASWITCH={RATIONAL R_0=0.167pi}
+  USEGPU MULTIGPU
+...
+sm: SUM ARG=matm PERIODIC=NO
+
+BIASVALUE ARG=s,sm
+PRINT ARG=s,sm FILE=colvar FMT=%10.4f
