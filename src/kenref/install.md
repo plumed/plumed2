@@ -112,8 +112,9 @@ plumed --version        # runs with no module / no LD_LIBRARY_PATH
 
 - If every linked library (including `libkenref_core`) is already on the system loader path — e.g. installed
   under a prefix covered by `ldconfig` — rpath is harmless and simply records nothing new.
-- **Opt out** with `--disable-rpath` (e.g. if you deploy runtime paths via environment modules instead); then
-  the installed binaries — and `sudo make install` — need those non-system libs on `LD_LIBRARY_PATH`.
+- **Opt out** with `--disable-rpath` if you supply runtime paths via environment
+  modules. The installed binaries then need those libraries on `LD_LIBRARY_PATH`.
+  After a successful `make`, `sudo make install` copies the prepared files.
 - At **build time**, `libc++` must also be on `LD_LIBRARY_PATH` (configure runs test programs that have no
   rpath yet) — normally provided by loading your compiler/toolchain module.
 

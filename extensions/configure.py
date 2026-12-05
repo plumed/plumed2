@@ -20,21 +20,66 @@ def fail(message):
 
 root = Path(__file__).resolve().parent.parent
 base_path, module_list, prefix_path, enable_hip, cudart = sys.argv[1:]
-base = Path(base_path).resolve()
-prefix = Path(prefix_path).resolve()
 environment = dict(os.environ, PLUMED_AUTOLOAD="0")
-plumed = base / "bin/plumed"
-config = subprocess.check_output(
-    [str(plumed), "config", "makefile_conf"], env=environment, text=True
-)
-builtin = set(
-    subprocess.check_output(
-        [str(plumed), "--list-modules"], env=environment, text=True
-    ).split()
-)
-build_id = subprocess.check_output(
-    [str(plumed), "--module-build-id"], env=environment, text=True
-).strip()
+for variable in ("PLUMED_ROOT", "PLUMED_INCLUDEDIR", "PLUMED_PROGRAM_NAME"):
+    environment.pop(variable, None)
+location = Path(base_path).absolute()
+standard_layout = location.is_dir()
+plumed = location / "bin/plumed" if standard_layout else location
+if not plumed.is_file() or not os.access(plumed, os.X_OK):
+    fail(f"cannot run {plumed}; pass the path to the installed PLUMED executable")
+
+
+def query(*arguments, optional=False):
+    try:
+        return subprocess.check_output(
+            [str(plumed), "--no-mpi", *arguments],
+            env=environment,
+            text=True,
+            stderr=subprocess.PIPE,
+        ).strip()
+    except (OSError, subprocess.CalledProcessError) as error:
+        if optional:
+            return ""
+        diagnostic = getattr(error, "stderr", "") or str(error)
+        fail(f"{plumed}: {' '.join(arguments)} failed: {diagnostic.strip()}")
+
+
+config = query("config", "makefile_conf")
+settings = dict(re.findall(r"^(\w+)=(.*)$", config, re.MULTILINE))
+program_name = settings.get("program_name", "plumed")
+soext = settings.get("SOEXT")
+if not soext:
+    fail(f"{plumed} was built without a shared kernel")
+if standard_layout:
+    base = location.resolve()
+else:
+    configured_prefix = Path(settings.get("prefix", ""))
+    if not configured_prefix.is_absolute():
+        fail(f"{plumed} did not report an absolute installation prefix")
+    base = configured_prefix.resolve()
+layout = query("info", "--root", "--include-dir", optional=standard_layout).splitlines()
+locations = []
+if len(layout) == 2 and all(Path(directory).is_absolute() for directory in layout):
+    locations.append(
+        (Path(layout[0]).resolve().parent, Path(layout[1]).resolve() / program_name)
+    )
+if standard_layout:
+    locations.append((base / "lib", base / "include" / program_name))
+if not locations:
+    fail(f"{plumed} did not report its installed library and header directories")
+for base_libdir, base_headers in locations:
+    kernel = base_libdir / f"lib{program_name}Kernel.{soext}"
+    if kernel.is_file() and (base_headers / "wrapper" / "Plumed.h").is_file():
+        break
+else:
+    fail(
+        f"{plumed} needs a shared kernel at {kernel} "
+        f"and installed headers at {base_headers}"
+    )
+prefix = base if prefix_path == "NONE" else Path(prefix_path).resolve()
+builtin = set(query("--list-modules").split())
+build_id = query("--module-build-id")
 conda_build = os.environ.get("PLUMED_CONDA_BUILD") == "1"
 catalog = generate_catalog()["modules"] if conda_build else build_modules()
 modules = module_list.replace(":", " ").split()
@@ -114,7 +159,7 @@ if any(catalog[name]["toolchain"] == "python" for name in selection):
     try:
         embed = python_embed.settings(
             os.environ.get("PYTHON_BIN") or os.sys.executable,
-            re.search(r"^SOEXT=(.*)$", config, re.MULTILINE)[1],
+            soext,
         )
     except ValueError as error:
         fail(f"{error} (needed by the modules with toolchain python)")
@@ -138,7 +183,7 @@ if any(catalog[name]["toolchain"] == "openacc" for name in selection):
         f"EXTENSION_NVCXXFLAGS={os.environ.get('NVCXXFLAGS', '')}",
     ]
 # GNU Make paths are intentionally constrained; shell commands quote all paths.
-for path in (base, prefix, root):
+for path in (base, prefix, root, plumed, base_libdir, base_headers):
     if any(c in str(path) for c in " \t\n#$"):
         fail("extension build paths must not contain whitespace, #, or $")
 (root / "Makefile.conf").write_text(
@@ -147,6 +192,9 @@ for path in (base, prefix, root):
     + "\n".join(
         [
             f"EXTENSION_BASE={base}",
+            f"EXTENSION_BASE_PROGRAM={plumed}",
+            f"EXTENSION_BASE_LIBDIR={base_libdir}",
+            f"EXTENSION_BASE_HEADERS={base_headers}",
             f"EXTENSION_PREFIX={prefix}",
             f"EXTENSION_MODULES={' '.join(modules)}",
             f"EXTENSION_BUILD_ID={build_id}",

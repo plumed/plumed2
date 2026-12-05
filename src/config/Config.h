@@ -71,10 +71,8 @@ std::string getEnvCommand();
 
 /// Return the content of `Makefile.conf` in a single string.
 /// Can be used to inspect the variables used to customize PLUMED.
-/// Notice that this reflects the content of the `Makefile.conf` file.
-/// Since some of the there defined variables can be overwritten at install
-/// (e.g., one can use `make install prefix=/new/path` to change the installation path)
-/// their values could be not faithful
+/// This reflects the build-time configuration. Installation paths are chosen
+/// with `./configure`, while `DESTDIR` only redirects files during staging.
 std::string getMakefile();
 
 /// Return the short PLUMED version.

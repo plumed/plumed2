@@ -12,7 +12,7 @@ Before PLUMED 2.11 was released these actions were in the `openaccPTM` plugin, l
 The module is compiled by `nvc++`, the C++ compiler of the [NVIDIA HPC SDK](https://developer.nvidia.com/hpc-sdk), and
 only as an extension. Its separate library keeps NVIDIA's OpenMP runtime
 apart from the kernel's runtime. A source build with a usable NVIDIA HPC SDK can build the extension alongside
-the kernel. Building it needs Python 3. To build it against PLUMED installed in `/path/to/plumed`:
+the kernel. Building it needs Python 3.8 or later. To build it against PLUMED installed in `/path/to/plumed`:
 
 ```bash
 ACCTARGET=gpu ./configure --with-extension-base=/path/to/plumed --enable-extension-modules=gpu_openacc
