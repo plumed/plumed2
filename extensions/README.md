@@ -119,14 +119,25 @@ Each extension checks its declared native requirements with compile and link
 probes. A missing required library prevents the build. Optional features
 declared by the module may still be disabled when unavailable.
 
-Each package owns its library in `PREFIX/lib` and a small `.plumed` registration
-file in `PREFIX/lib/plumed/plugins`. The file declares `module`, exact `build`,
+Each package owns its library in the selected library directory and a small
+`.plumed` registration under `PROGRAM/plugins` in that directory. The file
+declares `module`, exact `build`,
 `library` (relative to the registration directory), optional `variant`, and
 `requires` (direct hard module dependencies). Compatibility of the complete
 selected dependency closure is checked before loading it. Its native shared
 library links must independently resolve every dependency.
 With a native `--program-suffix` build, the installed program name replaces
 `plumed` in the extension library name and registration directory.
+
+### Removing a separately installed extension
+
+Use the package manager to remove packaged extensions. For an extension
+installed from source, remove its `libPROGRAM-ext-NAME.so` (or `.dylib` on
+macOS), its `NAME.plumed` and `NAME.json` files in `PROGRAM/plugins` under the
+library directory, and its `PROGRAM/NAME` header directory under the include
+directory, if present. For `pycv`, also remove `libPROGRAM-ext-pycv-python.dylib`
+if present. Keep any hard dependencies still used by other extensions. The base
+`make uninstall` preserves separately installed extensions.
 
 ## Loading
 
@@ -399,7 +410,7 @@ private to the library), `-z nodelete` and `-Bsymbolic`. The registration declar
 the variant `nvhpc<version>_cuda<version>` (the CUDA version when it is chosen
 with `-gpu=...,cudaX.Y`, otherwise `nvhpc<version>`; `nvhpc<version>_host`
 without the gpu target), and the library exports the feature `openacc`.
-Building these modules needs Python 3, as every extension.
+Building these modules needs Python 3.8 or later, as every extension.
 
 ```sh
 ACCTARGET=gpu ./configure --with-extension-base=/path/to/base \

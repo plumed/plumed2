@@ -12,7 +12,7 @@ python extensions/conda_recipe.py
 ```
 
 The Conda recipe and manual generators use PyYAML for the full metadata.
-Native extension builds use only the Python 3 standard library.
+Native extension builds use only the Python 3.8 or later standard library.
 
 ## Native build fields
 
@@ -71,7 +71,7 @@ requires a separate build. Native configure checks the toolchain for automatical
 selected modules, including those considered by `--enable-modules=all`.
 Configure probes CUDA first and can fall back to HIP when no backend was
 specified. OpenACC uses the separate extension build during `make`, with
-Python 3 as a build requirement. After `make`, installation publishes the
+Python 3.8 or later as a build requirement. After `make`, installation publishes the
 prepared files. CMake supports C++
 modules with kernel placement and no additional required features.
 

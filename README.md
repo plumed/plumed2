@@ -134,7 +134,7 @@ and enabled if available):
     developer manual.
 * For the modules that run on GPUs (Linux only): the CUDA toolkit (nvcc), or ROCm 6.2 or later (hipcc),
   for `gpu_cuda_hip` and `gpu_voronoi`; the NVIDIA HPC SDK (nvc++) for `gpu_openacc`.
-* Python 3 for building separate extensions during a source build or against
+* Python 3.8 or later for building separate extensions during a source build or against
   an installed PLUMED.
 
 MPI runtimes and optional packages
@@ -220,13 +220,16 @@ the conda packages are also described in [PLATFORMS.md](PLATFORMS.md).
 Quick compilation instructions
 ------------------------------
 
-Extensive installation instructions are in the [user documentation](https://www.plumed.org/doc).
+See the [installation tutorial](https://www.plumed-tutorials.org/lessons/20/001/data/NAVIGATION.html) for the full guide.
 Quick instructions for Linux and macOS (for Windows, see [below](#windows)):
 
+    umask 022
     ./configure --prefix=$HOME/opt
     make
     make doc # optional
     make test # optional
+
+After `make doc`, the next `make install` copies the generated documentation.
 
 User documentation can be found at `new-manual/site/index.html`.
 Developer documentation can be found at `developer-doc/html/index.html`.
@@ -246,8 +249,6 @@ In order to run PLUMED without installing it you should type `source sourceme.sh
 we recommend installing PLUMED.
 To install it in `$HOME/opt` (directory should be set during `./configure`):
 
-    umask 022
-    make
     make install
 
 For a system-wide prefix, run `make` as your normal user. Once it succeeds,
@@ -264,7 +265,7 @@ Now you will be able to run plumed using e.g.
 If you compiled your own documentation, paths to the installed documentation can be found with command `plumed info --user-doc`.
 
 A sample modulefile with environment variable will be placed in
-`$HOME/opt/lib/plumed/src/lib/modulefile`. This can be useful if you want to
+`$HOME/opt/lib/plumed/modulefile`. This can be useful if you want to
 install multiple PLUMED versions side by side and select them with env modules.
 
 ### Windows

@@ -535,7 +535,7 @@ and the Python wheels omit these modules.
 - `toolchain: openacc` ([gpu_openacc](module_gpu_openacc.md)): compiled by nvc++ of the NVIDIA HPC SDK, on Linux, and only built separately against a base compiled by another C++ compiler.
 - `toolchain: python` ([pycv](module_pycv.md)): embeds a Python interpreter, so it is built for one Python version, usually separately (one library for each Python version).
 
-Separate builds need Python 3. Which of these modules are available in each kind of installation is summarized in the file `PLATFORMS.md` of the PLUMED sources.
+Separate builds need Python 3.8 or later. Which of these modules are available in each kind of installation is summarized in the file `PLATFORMS.md` of the PLUMED sources.
 `plumed modules --has-feature libtorch` checks native features provided by the base and loaded extensions. Both `plumed config` and the standalone `plumed-config` script describe the static base build; the latter can be used when cross compiling.
 
 The table below lists the modules, their default build setting and their direct native dependencies. The [graph](modulegraph.md) also includes action requirements.

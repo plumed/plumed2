@@ -14,8 +14,8 @@ The tables below summarize which features are available in each case. A feature
 marked as "no" is not compiled in, and the related actions or command line tools
 report an error when they are used. The features of an installed PLUMED are
 listed by `plumed config show`. How to install PLUMED is explained in
-[README.md](README.md#required-software) and in the
-[user documentation](https://www.plumed.org/doc).
+[README.md](README.md#quick-compilation-instructions) and the
+[installation tutorial](https://www.plumed-tutorials.org/lessons/20/001/data/NAVIGATION.html).
 
 Standard builds
 ---------------
@@ -25,7 +25,7 @@ Standard builds
 | Build system | `./configure` and `make` | `./configure` and `make` | CMake and Visual Studio (experimental) |
 | Libraries | shared kernel, static archive, wrapper library | same | static kernel (to be linked into an MD code), or shared kernel with `-DPLUMED_SHARED_KERNEL=ON` |
 | Modules (see [README.md](README.md#modules-and-plugins)) | any (`--enable-modules`) | any, except the GPU ones | C++ modules with supported dependencies and kernel placement (`-DPLUMED_MODULES`) |
-| Separate extensions (built with the kernel or with `--with-extension-base`, activated with `LOAD MODULE`; building them needs Python 3) | yes | yes | no |
+| Separate extensions (built with the kernel or with `--with-extension-base`, activated with `LOAD MODULE`; building them needs Python 3.8 or later) | yes | yes | no |
 | GPU modules `gpu_cuda_hip` and `gpu_voronoi` (CUDA with nvcc, or HIP with hipcc and `--enable-hip`), in the kernel or as extensions | yes | no | no |
 | GPU module `gpu_openacc` (OpenACC, nvc++ of the NVIDIA HPC SDK), as an extension only | yes | no | no |
 | `pycv` (Python collective variables), for one Python version, as an extension or in the kernel | yes | yes | no |

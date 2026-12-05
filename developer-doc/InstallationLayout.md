@@ -86,62 +86,25 @@ will find its paths correctly.
 
 I here describe what's the content of the most important files installed by plumed.
 
-`/usr/local/bin/plumed`: this executable links to the shared PLUMED library when
-shared libraries are enabled.
-It is typically used to launch a command line tool (e.g. `plumed sum_hills`).
-Notice that some command line tools are actually implemented as bash scripts (e.g. `plumed patch`).
-Those scripts are located in `$PLUMED_ROOT/scripts/` with an extra `.sh`  suffix. E.g.
-the `plumed patch` command will set properly the environment then call `$PLUMED_ROOT/scripts/patch.sh`.
+On a native Linux build with shared libraries enabled, the installed executable
+`/usr/local/bin/plumed` links the main program and the static wrapper object
+directly to `libplumedKernel.so`. Commands implemented as Bash scripts, such as
+`plumed patch`, run the corresponding script under `$PLUMED_ROOT/scripts/`.
 
-`/usr/local/lib/libplumed.so`: this is a library containing all the plumed routines.
-Notice that `/usr/local/bin/plumed` described above is equal to the combination of
-`/usr/local/lib/libplumed.so` with a single object file compiled from `buildroot/src/main/main.cpp`.
+- `libplumedKernel.so` contains the kernel and the configured modules placed in it.
+- `libplumed.so` links `PlumedStatic.o` with `libplumedKernel.so` for external
+  applications, including MD codes.
+- `libplumedWrapper.a` contains the standalone C wrapper from `Plumed.c`, which
+  can load a selected kernel at runtime. This is the basis of runtime patching.
+- When static archive support is enabled, `libplumed.a` contains the combined
+  kernel object and its wrapper. Installed static link files reference this
+  archive. Calling a wrapper function pulls in the kernel and its registration
+  objects. Individual kernel objects stay in the build tree. Configure with
+  `--disable-static-archive` to omit the archive.
 
-`/usr/local/lib/libplumedKernel.so`: this is a library containing almost all the plumed routines,
-with the exception of those called from MD engines.
-Notice that `/usr/local/lib/libplumed.so` described above is equal to the combination of
-`/usr/local/lib/libplumedKernel.so` with a single object file compiled from `buildroot/src/wrapper/PlumedStatic.cpp`
-
-`/usr/local/lib/libplumedWrapper.a`: this is a static library containing exclusively the
-object file compiled from `buildroot/src/wrapper/Plumed.c`
-
-To summarize:
-- `bin/plumed` = `buildroot/src/main/main.cpp` + `lib/libplumed.so`
-- `lib/libplumed.so` = `buildroot/src/wrapper/PlumedStatic.cpp` + `lib/libplumedKernel.so`
-- `lib/libplumedWrapper.a` = `buildroot/src/wrapper/Plumed.c`
-
-The logic of this subdivision is that it is possible to either link the MD code to `/usr/local/lib/libplumed.so`
-or to link it to a single object file (the one compiled from `buildroot/src/wrapper/Plumed.c` or the installed `libplumedWrapper.a`)
-so as to allow linking at run time an a posteriori chosen plumed library. This is the trick behind the `--runtime` patching procedure.
-
-Notice that the only differences between `buildroot/src/wrapper/PlumedStatic.cpp` and `buildroot/src/wrapper/Plumed.c` are that
-runtime binding is disabled for the first one and that the second one is compiled as plain C.
-This makes it less likely to do mistakes when linking lib/libplumed.so (by unintentionally using a different version
-of plumed), and makes C++ library unnecessary if an external code is only interesting in linking the PLUMED
-wrappers in `buildroot/src/wrapper/Plumed.c` or in `libplumedWrapper.a`.
-
-We can then dissect more the content of `/usr/local/lib/libplumedKernel.so`.
-This library puts together a large list of object files. The same object files will be located after install
-in `/usr/local/lib/plumed/obj/k*.o`. I use a wildcard here because these might be many files (named `k0.o`, 'k1.o', etc) or
-a single `kernel.o` file (when `ld -r -o` can be used to merge them together). The reason why we 
-store object files in the installed directory is that this is the most portable way to link statically C++
-objects to another executable. Indeed, merging them in a single .a file (such as libplumed.a) 
-would require this library to be linked with special flags so as to allow dropping all the static constructors.
-Whereas the special flags could be found by autoconf, it seems simpler to directly link `/usr/local/lib/plumed/obj/k*.o`.
-
-
-Also notice that this library changes slighlty in the installed version (`/usr/local/lib/libplumedKernel.so`)
-and in the pre-install version (`buildroot/src/lib/libplumedKernel.so`). Indeed, whereas the former
-include the object file from `buildroot/src/config/ConfigInstall.cpp` the latter includes the object file from
-`buildroot/src/config/Config.cpp`. This object file is the one containing the hardcoded paths discussed above,
-and thus should include different strings in the installed and pre-install versions.
-
-\note
-New in PLUMED v2.5, the `./configure` script will check if it is possible to build a `/usr/local/lib/libplumed.a` library.
-This library contains basically `buildroot/src/wrapper/PlumedStatic.cpp` and the single object obtained
-merging all the objects in the kernel. When this library is linked, if at least one of the functions in the wrappers
-is called (e.g. `plumed_cmd`) then all the objects are pulled in. In principle, this should solve the problem
-with C++ static constructors. This feature can be disabled with `--disable-static-archive`.
+The installed and build-tree kernels use different configuration objects.
+The installed kernel links `ConfigInstall.o` for the configured installation
+paths. The build-tree kernel links `Config.o` for the source tree paths.
 
 \section InstallationLayout-installation Installation procedure
 
@@ -162,9 +125,10 @@ utilities. If the stage is missing or its configure settings differ,
 
 For a system-wide installation, build as the normal user before running
 `sudo make install`. Rerun `make` after changing sources, compiler options,
-or the installation configuration. Use `make all_plus_docs` to prepare an
-installation that includes locally generated documentation, or
-`make install-html` to build and install just the documentation.
+or the installation configuration. Run `make doc` before `make install` to include generated documentation.
+The installer copies the current documentation output and preserves the
+installed manuals when there is no local output. Use `make install-html` to
+build and install just the documentation.
 
 Choose the final paths at configure time with `--prefix` and, if needed,
 directory options such as `--libdir`. Run `make clean` and reconfigure to change
