@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Check that mismatched registrations and native imports fail before constructors."""
+
 import argparse
 import os
 import shlex
@@ -44,34 +45,51 @@ def check_registration(base):
             identity.write_text(module_identity("probe", build_id))
             subprocess.run(
                 [
-                    *compiler, *shared_flags, "-I" + str(base / "include/plumed"),
-                    identity, fixture, kernel, *providers,
-                    "-Wl,-rpath," + str(base / "lib"), "-o", extension,
+                    *compiler,
+                    *shared_flags,
+                    "-I" + str(base / "include/plumed"),
+                    identity,
+                    fixture,
+                    kernel,
+                    *providers,
+                    "-Wl,-rpath," + str(base / "lib"),
+                    "-o",
+                    extension,
                 ],
                 check=True,
             )
 
         def expect_failure(diagnostic):
-            result = subprocess.run(command, env=environment, capture_output=True, text=True)
+            result = subprocess.run(
+                command, env=environment, capture_output=True, text=True
+            )
             assert result.returncode != 0, result
             assert diagnostic in result.stdout + result.stderr, result
             assert not marker.exists(), "an incompatible extension ran its constructor"
 
         compile_extension(build)
-        registration.write_text(f"module probe\nbuild {build}\nlibrary {extension.name}\n")
+        registration.write_text(
+            f"module probe\nbuild {build}\nlibrary {extension.name}\n"
+        )
         subprocess.run(command, env=environment, check=True)
         assert marker.is_file()
         marker.unlink()
 
-        registration.write_text(f"module probe\nbuild {wrong}\nlibrary {extension.name}\n")
+        registration.write_text(
+            f"module probe\nbuild {wrong}\nlibrary {extension.name}\n"
+        )
         expect_failure("was built for a different PLUMED base")
 
         # Keep a matching registration but replace the native provider with a
         # library at the same path lacking the imported symbol.
-        registration.write_text(f"module probe\nbuild {build}\nlibrary {extension.name}\n")
+        registration.write_text(
+            f"module probe\nbuild {build}\nlibrary {extension.name}\n"
+        )
         shim = work / "shim.cpp"
         provider = work / f"provider{suffix}"
-        link_identity = f"-Wl,-install_name,{provider}" if darwin else f"-Wl,-soname,{provider}"
+        link_identity = (
+            f"-Wl,-install_name,{provider}" if darwin else f"-Wl,-soname,{provider}"
+        )
         symbol = f"plumed_extension_abi_{wrong}"
         shim.write_text(f'extern "C" const char {symbol} = 1;\n')
         subprocess.run(
@@ -83,7 +101,9 @@ def check_registration(base):
             [*compiler, *shared_flags, link_identity, shim, "-o", provider], check=True
         )
         expect_failure(symbol)
-    print("Matching registration and both pre-constructor incompatibility checks passed.")
+    print(
+        "Matching registration and both pre-constructor incompatibility checks passed."
+    )
 
 
 if __name__ == "__main__":
