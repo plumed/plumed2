@@ -615,7 +615,7 @@ Add this in the part of the file where there are similar names.  This command al
 using `--enable-library_name` when they run the configure command.  Obviously, library_name here should be replaced
 with the name of the particular library you are using. A shell variable named `library_name` will be set
 to `true` if the library has been requested. The last argument says that, by default, the library is not requested.
-If you replace it with a `[yes]`, then you will be able to use `--disable--library_name` to disable the library.
+If you replace it with a `[yes]`, then you will be able to use `--disable-library_name` to disable the library.
 
 The second edit you need to make to the configure.ac file is as follows:
 

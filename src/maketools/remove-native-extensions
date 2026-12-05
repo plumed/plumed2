@@ -4,6 +4,7 @@ set -e
 libdir=$1
 includedir=$2
 program=$3
+list=${4:-}
 manifest="$libdir/.$program-native-extensions"
 test -f "$manifest" || exit 0
 while read -r crc bytes relative; do
@@ -17,10 +18,16 @@ while read -r crc bytes relative; do
     (*) continue ;;
   esac
   if test -f "$file" && test "$(cksum < "$file")" = "$crc $bytes"; then
+    if test "$list" = --list; then
+      printf '%s\n' "$relative"
+      continue
+    fi
     rm -f "$file"
     case "$relative" in
       (include/*) rmdir "$(dirname "$file")" 2>/dev/null || : ;;
     esac
   fi
 done < "$manifest"
-rm -f "$manifest"
+if test "$list" != --list; then
+  rm -f "$manifest"
+fi

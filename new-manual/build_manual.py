@@ -506,6 +506,10 @@ make
 make install
 ```
 
+Run `make` in the environment with the compiler and Python available.
+Once it succeeds, `make install` copies the prepared files. Use
+`sudo make install` when the configured prefix requires administrator access.
+
 The extension must match the exact kernel build. PLUMED finds registrations
 under `lib/plumed/plugins` beside the loaded kernel. If the extension uses a
 different prefix, add its registration directory to `PLUMED_MODULE_PATH`.
@@ -531,7 +535,7 @@ and the Python wheels omit these modules.
 - `toolchain: openacc` ([gpu_openacc](module_gpu_openacc.md)): compiled by nvc++ of the NVIDIA HPC SDK, on Linux, and only built separately against a base compiled by another C++ compiler.
 - `toolchain: python` ([pycv](module_pycv.md)): embeds a Python interpreter, so it is built for one Python version, usually separately (one library for each Python version).
 
-Separate builds need Python 3. Which of these modules are available in each kind of installation is summarized in the file `PLATFORMS.md` of the PLUMED sources.
+Separate builds need Python 3.8 or later. Which of these modules are available in each kind of installation is summarized in the file `PLATFORMS.md` of the PLUMED sources.
 `plumed modules --has-feature libtorch` checks native features provided by the base and loaded extensions. Both `plumed config` and the standalone `plumed-config` script describe the static base build; the latter can be used when cross compiling.
 
 The table below lists the modules, their default build setting and their direct native dependencies. The [graph](modulegraph.md) also includes action requirements.
