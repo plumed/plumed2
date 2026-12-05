@@ -35,19 +35,41 @@ namespace PLMD {
 namespace adjmat {
 class HbondMatrix {
 public:
+#ifdef _OPENACC
+  SwitchingFunctionAccelerable distanceOOSwitch;
+  SwitchingFunctionAccelerable distanceOHSwitch;
+  SwitchingFunctionAccelerable angleSwitch;
+#else
   SwitchingFunction distanceOOSwitch;
   SwitchingFunction distanceOHSwitch;
   SwitchingFunction angleSwitch;
+#endif
   static void registerKeywords( Keywords& keys );
   template <typename myPTM>
   void parseInput( AdjacencyMatrixBase<HbondMatrix,myPTM>* action );
   static void calculateWeight( const HbondMatrix& data,
                                const AdjacencyMatrixInput& input,
                                MatrixOutput output );
+#ifdef _OPENACC
+  void toACCDevice() const {
+#pragma acc enter data copyin(this[0:1])
+    distanceOOSwitch.toACCDevice();
+    distanceOHSwitch.toACCDevice();
+    angleSwitch.toACCDevice();
+  }
+  void removeFromACCDevice() const {
+    angleSwitch.removeFromACCDevice();
+    distanceOHSwitch.removeFromACCDevice();
+    distanceOOSwitch.removeFromACCDevice();
+#pragma acc exit data delete(this[0:1])
+  }
+#endif //_OPENACC
 };
 
 
 inline void HbondMatrix::registerKeywords( Keywords& keys ) {
+  // the CPU and GPU versions (HBOND_MATRIX_CPU, HBOND_MATRIX_ACC) are documented with the shortcut HBOND_MATRIX
+  keys.setDisplayName("HBOND_MATRIX");
   keys.reset_style("GROUP","deprecated");
   keys.remove("ATOMS");
   keys.remove("GROUPA");
