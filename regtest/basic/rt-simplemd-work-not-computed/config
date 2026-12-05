@@ -1,0 +1,6 @@
+type=simplemd
+# Two PLUMED objects with time-dependent biases that do not compute their work:
+# simplemd asks for the work, and each object lists them in one warning in its log.
+function plumed_regtest_after(){
+  grep -h "WARNING: the MD code asks for the work" metad.log restraint.log > warnings
+}
