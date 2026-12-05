@@ -247,7 +247,15 @@ we recommend installing PLUMED.
 To install it in `$HOME/opt` (directory should be set during `./configure`):
 
     umask 022
+    make
     make install
+
+For a system-wide prefix, run `make` as your normal user. Once it succeeds,
+`sudo make install` copies the prepared files using standard system utilities.
+The compiler, Python and any extension toolchains only need to be available for
+the build. Rerun `make` after source or build-option changes to refresh the
+prepared files. For packages, use `make install DESTDIR=/absolute/staging/path`
+with the final prefix already set by `./configure`.
 
 Now you will be able to run plumed using e.g.
 

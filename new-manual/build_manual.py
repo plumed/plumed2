@@ -506,6 +506,10 @@ make
 make install
 ```
 
+Run `make` in the environment with the compiler and Python available.
+Once it succeeds, `make install` copies the prepared files. Use
+`sudo make install` when the configured prefix requires administrator access.
+
 The extension must match the exact kernel build. PLUMED finds registrations
 under `lib/plumed/plugins` beside the loaded kernel. If the extension uses a
 different prefix, add its registration directory to `PLUMED_MODULE_PATH`.

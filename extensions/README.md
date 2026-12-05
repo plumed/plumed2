@@ -56,6 +56,7 @@ and custom library directory, run:
 ```sh
 ./configure --with-extension-base=/site/plumed/bin/plumed-2.11 \
   --enable-extension-modules=ves
+make
 make install
 ```
 
@@ -67,9 +68,12 @@ For package staging, use `make install DESTDIR=/path/to/staging`. The stage
 contains the configured extension prefix, and the extension's links and headers
 refer to their final installation paths.
 
-This builds VES, PAMM and its hard adjmat dependency; it does not rebuild or
-install a kernel. A hard dependency already installed as an extension of the base,
-for the same build (e.g. by an earlier `make install`), is linked instead of being built again, unless it is selected. This build interface requires Python 3.8 or later.
+The first example builds VES, PAMM and its hard adjmat dependency without
+rebuilding the kernel. A hard dependency already installed as an extension of
+the same base build is reused unless explicitly selected. Configure and build
+require Python 3.8 or later. Once `make` succeeds, `make install` publishes the
+prepared files using Bash and system file utilities. Run `make` again to refresh
+the prepared files after source or build-option changes.
 
 A source build can also build a selected C++ module declared with
 `placement: extension` alongside the kernel. OpenACC uses this route when the
@@ -78,11 +82,9 @@ build uses Python 3.8 or later. Set `EXTENSION_PYTHON` to choose that interprete
 packaging, exclude the modules you plan to ship separately with
 `--enable-modules=-NAME`, install the base, and use the installed-base
 build above with separate prefixes. The source build keeps extension files in
-`_extensions/native` until installation. When installing native extensions or
-replacing a native installation that included them, `make install` stages the
-complete install before updating the destination. If a file update fails,
-it restores the previous files. This installation path requires Python 3.8
-or later. Source the generated `sourceme.sh`
+`_extensions/native` for use from the build tree. The top-level `make` also
+prepares the kernel and extensions for installation. If publication fails,
+`make install` restores the previous files. Source the generated `sourceme.sh`
 to expose these registrations through `PLUMED_MODULE_PATH` when running PLUMED
 from the build tree. The regression targets set the search path automatically.
 When shared libraries or dynamic loading are unavailable, modules that support
@@ -91,8 +93,8 @@ explicit extension placement was requested. OpenACC requires shared extension su
 The installed base supplies its compiler flags and public headers. An explicitly
 set CXX/CXXFLAGS/CPPFLAGS can adapt paths/toolchain activation for a package build;
 it remains the builder's responsibility to preserve C++ ABI compatibility.
-When using Make, pass overrides as command-line assignments, for example
-`make CXX=/path/to/compatible-c++ install`. Assignments in `Makefile.conf` take
+Pass overrides to the build as Make command-line assignments, for example
+`make CXX=/path/to/compatible-c++`. Assignments in `Makefile.conf` take
 precedence over ordinary shell environment variables.
 Modules with `toolchain: python` (pycv) embed a Python interpreter: they are
 built for one Python version, the one given by `PYTHON_BIN` (by default, the

@@ -70,8 +70,9 @@ when the module and toolchain support the chosen placement. OpenACC always
 requires a separate build. Native configure checks the toolchain for automatically
 selected modules, including those considered by `--enable-modules=all`.
 Configure probes CUDA first and can fall back to HIP when no backend was
-specified. OpenACC uses the separate extension build during `make` and
-`make install`, with Python 3 as a build requirement. CMake supports C++
+specified. OpenACC uses the separate extension build during `make`, with
+Python 3 as a build requirement. After `make`, installation publishes the
+prepared files. CMake supports C++
 modules with kernel placement and no additional required features.
 
 A module that uses only the headers of another module lists it in `include`:

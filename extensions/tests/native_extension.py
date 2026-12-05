@@ -131,6 +131,26 @@ PLUMED_REGISTER_ACTION(AutoloadShortcut,"AUTOLOAD_SHORTCUT")
     run(*configure, modules, split_dependency, cwd=tree)
     build = (os.environ.get("MAKE", "make"), "-j" + os.environ.get("CPU_COUNT", "4"))
     run(*build, cwd=tree)
+    install_tools = scratch / "install-tools"
+    install_tools.mkdir()
+    for tool in (
+        "bash",
+        "sh",
+        "make",
+        "cmp",
+        "mkdir",
+        "dirname",
+        "find",
+        "sort",
+        "cp",
+        "mktemp",
+        "mv",
+        "rm",
+        "rmdir",
+        "cksum",
+    ):
+        (install_tools / tool).symlink_to(shutil.which(tool))
+    install_environment = dict(environment, PATH=str(install_tools))
     registers = tree / "_extensions/native/plumed/plugins"
     assert (registers / "refdist.plumed").is_file()
     extra_registrations = scratch / "extra-registrations"
@@ -158,6 +178,7 @@ PLUMED_REGISTER_ACTION(AutoloadShortcut,"AUTOLOAD_SHORTCUT")
     (tree / "json/syntax.json").unlink()
     run(build[0], "-n", "install", cwd=tree)
     assert not prefix.exists()
+    run(*build, cwd=tree)
 
     compiled_objects = {
         obj: obj.stat().st_mtime_ns
@@ -169,7 +190,11 @@ PLUMED_REGISTER_ACTION(AutoloadShortcut,"AUTOLOAD_SHORTCUT")
         *build,
         "install",
         f"DESTDIR={stage}",
+        "CC=false",
+        "CXX=false",
+        "EXTENSION_PYTHON=false",
         cwd=tree,
+        env=install_environment,
     )
     staged_prefix = stage / prefix.relative_to("/")
     staged_prefix.rename(prefix)
@@ -463,7 +488,35 @@ PLUMED_REGISTER_ACTION(AutoloadShortcut,"AUTOLOAD_SHORTCUT")
         cwd=tree,
     )
     extension_record = libdir / "plumed-alternate/plugins/annfunc.plumed"
-    run(*build, "install", f"DESTDIR={stage}", cwd=tree)
+    run(*build, cwd=tree)
+    alternate_kernel = kernel.with_name(
+        kernel.name.replace("libplumed", "libplumed-alternate", 1)
+    )
+    saved_kernel = alternate_kernel.with_suffix(".saved")
+    alternate_kernel.rename(saved_kernel)
+    try:
+        alternate_kernel.write_text("changed base\n")
+        failed = run(
+            *build,
+            "install",
+            cwd=tree,
+            env=install_environment,
+            expected=2,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        assert "The installed base changed" in failed.stderr, failed.stderr
+        assert not extension_record.exists()
+    finally:
+        saved_kernel.replace(alternate_kernel)
+    run(
+        *build,
+        "install",
+        f"DESTDIR={stage}",
+        "EXTENSION_PYTHON=false",
+        cwd=tree,
+        env=install_environment,
+    )
     assert (stage / extension_record.relative_to("/")).is_file()
     assert not extension_record.exists()
     run(*build, "install", cwd=tree)

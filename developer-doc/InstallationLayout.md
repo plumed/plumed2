@@ -152,10 +152,19 @@ of the executable and library files are produced and located in `buildroot/src/l
 those located in `buildroot/src/lib` in that they include the `buildroot/src/config/ConfigInstall.o` object so as
 to hardcode the proper paths.
 
-When `make install` is invoked, the makefile checks if the objects in `buildroot/src/lib/install` should be updated
-and, if necessary, recompiles them. If not, it just copies all the material in place. Notice that all the resulting
-files are real files (no symlinks). This is a novelty with respect to PLUMED 2.1 and allows for a proper implementation
-of the DESTDIR feature required by unix distributions.
+The top-level `make` also prepares a complete installation under
+`buildroot/_extensions/install-stage/root`. This includes the installed variants
+of native extensions, generated metadata, and the optional Python wrapper.
+After a successful build, `make install` publishes that tree and restores
+previous files if publication fails. This step uses Bash and system file
+utilities. If the stage is missing or its configure settings differ,
+`make install` prepares it first and needs the build tools.
+
+For a system-wide installation, build as the normal user before running
+`sudo make install`. Rerun `make` after changing sources, compiler options,
+or the installation configuration. Use `make all_plus_docs` to prepare an
+installation that includes locally generated documentation, or
+`make install-html` to build and install just the documentation.
 
 Choose the final paths at configure time with `--prefix` and, if needed,
 directory options such as `--libdir`. Run `make clean` and reconfigure to change

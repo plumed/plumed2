@@ -1,0 +1,159 @@
+#!/usr/bin/env bash
+# Publish a prepared installation using only shell and system file utilities.
+set -eo pipefail
+
+absolute_path() {
+  local part result=
+  local -a parts
+  IFS=/ read -r -a parts <<< "$1"
+  for part in "${parts[@]}"; do
+    case "$part" in
+      ''|.) ;;
+      ..) result=${result%/*} ;;
+      *) result=$result/$part ;;
+    esac
+  done
+  printf '%s\n' "$result"
+}
+
+stage=$1
+case "$2" in
+  /*|'') destination=$(absolute_path "$2") ;;
+  *) destination=$(absolute_path "$PWD/$2") ;;
+esac
+libdir=$(absolute_path "$3")
+manifest=
+docs=
+if test "$#" -eq 6; then
+  headers=$(absolute_path "$4")/$6
+  docs=$(absolute_path "$5")/user-doc
+  manifest=$libdir/.$6-native-extensions
+fi
+if ! test -d "$stage"; then
+  echo "Missing prepared installation. Run make before installing." >&2
+  exit 1
+fi
+
+lock=$destination$libdir/.plumed-install-lock
+mkdir -p "$destination$libdir"
+if ! mkdir "$lock"; then
+  echo "Cannot lock the installation directory at $lock" >&2
+  exit 1
+fi
+
+parents=()
+backups=()
+targets=()
+previous=()
+parent_count=0
+change_count=0
+
+finish() {
+  local status=$? i
+  local recovered=yes
+  trap '' HUP INT TERM
+  set +e
+  if test "$status" -ne 0; then
+    for ((i=change_count-1; i>=0; i--)); do
+      if test -z "${previous[i]}"; then
+        rm -rf "${targets[i]}" || recovered=no
+      elif test -e "${previous[i]}" || test -L "${previous[i]}"; then
+        if ! rm -rf "${targets[i]}" ||
+           ! mv -f "${previous[i]}" "${targets[i]}"; then
+          recovered=no
+        fi
+      fi
+    done
+  fi
+  for ((i=0; i<parent_count; i++)); do
+    if test "$recovered" = yes; then
+      rm -rf "${backups[i]}" ||
+        printf 'Could not remove install backups at %s\n' "${backups[i]}" >&2
+    else
+      printf 'Rollback incomplete. Installation backups are in %s\n' "${backups[i]}" >&2
+    fi
+  done
+  rm -f "$lock/files" "$lock/obsolete"
+  rmdir "$lock"
+  exit "$status"
+}
+trap finish EXIT
+trap 'exit 1' HUP INT TERM
+
+update() {
+  local path=$1 source=$2 target parent backup work i
+  target=$destination$path
+  if test -z "$source" && ! test -e "$target" && ! test -L "$target"; then
+    return
+  fi
+  if test "$path" != "$docs" && test -d "$target" && ! test -L "$target"; then
+    echo "cannot install a file over $target" >&2
+    return 1
+  fi
+  parent=${target%/*}
+  mkdir -p "$parent"
+  for ((i=0; i<parent_count; i++)); do
+    if test "${parents[i]}" = "$parent"; then
+      break
+    fi
+  done
+  if test "$i" -eq "$parent_count"; then
+    parents[i]=$parent
+    backups[i]=$(mktemp -d "$parent/.plumed-install.XXXXXXXX")
+    parent_count=$((parent_count + 1))
+  fi
+  work=${backups[i]}
+  if test -n "$source"; then
+    # Keep ordinary file modes while giving new files to the installing user.
+    (umask 000; cp -RP "$source" "$work/new")
+  fi
+  backup=
+  if test -e "$target" || test -L "$target"; then
+    backup=$work/old-$change_count
+  fi
+  targets[change_count]=$target
+  previous[change_count]=$backup
+  change_count=$((change_count + 1))
+  if test -n "$backup"; then
+    mv -f "$target" "$backup"
+  fi
+  if test -n "$source"; then
+    mv -f "$work/new" "$target"
+  fi
+}
+
+if test -n "$manifest"; then
+  sh "$(dirname "$0")/remove-native-extensions" \
+    "$destination$libdir" "$destination$headers" "$6" --list > "$lock/obsolete"
+fi
+
+find "$stage" \( -type f -o -type l \) -print0 | LC_ALL=C sort -z > "$lock/files"
+while IFS= read -r -d '' source; do
+  path=${source#"$stage"}
+  if test -n "$manifest"; then
+    case "$path" in
+      "$manifest"|"$docs"|"$docs/"*) continue ;;
+    esac
+  fi
+  update "$path" "$source"
+done < "$lock/files"
+
+if test -n "$manifest"; then
+  while IFS= read -r path; do
+    case "$path" in
+      lib/*) path=$libdir/${path#lib/} ;;
+      include/*) path=$headers/${path#include/} ;;
+      *) continue ;;
+    esac
+    if ! test -e "$stage$path" && ! test -L "$stage$path"; then
+      update "$path" ""
+    fi
+  done < "$lock/obsolete"
+  for path in "$docs" "$manifest"; do
+    source=
+    if test -e "$stage$path" || test -L "$stage$path"; then
+      source=$stage$path
+    fi
+    update "$path" "$source"
+  done
+fi
