@@ -716,6 +716,7 @@ PBMetaD::PBMetaD(const ActionOptions& ao):
     parse("SELECTOR_ID", select_value_);
   }
 
+  plumed.workNotComputedBy(*this);
   checkRead();
 
   log.printf("  Gaussian width ");

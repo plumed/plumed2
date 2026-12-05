@@ -362,6 +362,12 @@
   Ordinary commands in mode 0 retain their existing semantics. This optional
   capability is not a marker for action fixes backported to older releases.
 
+  Command API version 15 adds `getWork`, used after `calc` like `getBias`: it
+  returns the work done on the system by the time dependence of the biases,
+  accumulated since the start of the simulation (the sum of the `work` components
+  of the actions). A conserved energy is then the energy of the MD code, plus the
+  kinetic energy, plus `getBias`, minus `getWork` (plus the thermostat terms).
+
 \verbatim
   #define __PLUMED_WRAPPER_MPI_HOST_ADAPTER 1
   #include <mpi.h>
