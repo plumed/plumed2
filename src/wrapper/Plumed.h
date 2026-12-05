@@ -1249,7 +1249,7 @@ __PLUMED_WRAPPER_STATIC_INLINE void plumed_error_set(void*ptr,int code,const cha
         plumed_error_init(__PLUMED_WRAPPER_STATIC_CAST(plumed_error*,error->nested));
         /* plumed will make sure to only use this if it is not null */
         /* The kernel supplies a writable pointer slot for this option. */
-        *(void**)*(options+1)=error->nested;
+        *__PLUMED_WRAPPER_STATIC_CAST(void**,*__PLUMED_WRAPPER_STATIC_CAST(void*const*,__PLUMED_WRAPPER_STATIC_CAST(const void*,(options+1))))=error->nested;
         break;
       }
       options+=2;
