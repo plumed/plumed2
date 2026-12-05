@@ -41,15 +41,13 @@ jobs:
     - uses: actions/checkout@v6
       with:
         persist-credentials: false
-    - name: Install MacPorts and index the local checkout recipes
+    - name: Generate the local checkout recipes
+      run: macports/generate-portfile.sh --output "$RUNNER_TEMP/plumed-ports"
+    - uses: GiovanniBussi/macports-ci@v1
+      with:
+        local-ports: ${{ runner.temp }}/plumed-ports
+    - name: Lint the local checkout recipes
       run: |
-        helper="$RUNNER_TEMP/macports-ci"
-        # Pin the diagnostic helper snapshot until the independent repository
-        # publishes the corresponding changes.
-        curl -fsSLo "$helper" https://raw.githubusercontent.com/GiovanniBussi/plumed2/5197e5d32aacbfed531b97ebc7fd7a06446072af/.github/macports-ci/macports-ci
-        source "$helper" install
-        macports/generate-portfile.sh --output "$RUNNER_TEMP/plumed-ports"
-        source "$helper" localports "$RUNNER_TEMP/plumed-ports"
         for package in chemfiles plumed plumed-mpi plumed-ext-drr plumed-ext-fourier plumed-ext-pycv py-plumed; do
           port -N lint "$package"
         done
@@ -64,6 +62,31 @@ jobs:
       env:
         PYTHON: ${{ matrix.python }}
       run: bash macports/test-variants.sh "$PYTHON"
+    - name: Generate the upgrade recipes
+      if: inputs.macports_full || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+      run: |
+        upgrade_tree="$RUNNER_TEMP/plumed-ports-upgrade"
+        macports/generate-portfile.sh --revision 1 --output "$upgrade_tree"
+        /opt/local/bin/python3.14 - "$upgrade_tree/science/plumed/Portfile" <<'PY'
+        import sys
+        from pathlib import Path
+
+        portfile = Path(sys.argv[1])
+        text = portfile.read_text()
+        line = "    configure.cxxflags-replace -Os -O3"
+        assert text.count(line) == 1
+        portfile.write_text(text.replace(line, line + "\n    configure.cxxflags-append -DPLUMED_MACPORTS_UPGRADE_TEST=1"))
+        PY
+    - uses: GiovanniBussi/macports-ci@v1
+      if: inputs.macports_full || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+      with:
+        command: localports
+        local-ports: ${{ runner.temp }}/plumed-ports-upgrade
+    - name: Test the core and extension upgrades
+      if: inputs.macports_full || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+      env:
+        PYTHON: ${{ matrix.python }}
+      run: bash macports/test-upgrade.sh "$PYTHON"
     - name: Preserve native packaging logs on failure
       if: failure()
       run: |
