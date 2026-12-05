@@ -48,7 +48,7 @@ all_plus_docs:
 lib:
 	$(MAKE)	-C src
 
-prepare-install: lib vim python json
+prepare-install: lib vim json $(if $(python_bin),python)
 prepare-stage = $(MAKE) -C src install PLUMED_PREPARE_INSTALL=yes DESTDIR="$$stage/root"; \
                 $(if $(strip $(PLUMED_NATIVE_EXTENSIONS)),$(EXTENSION_PYTHON) extensions/build.py install --native-kernel "src/lib/install/lib$(program_name)Kernel.$(SOEXT)" --destdir "$$stage/root" --libdir "$(libdir)" --includedir "$(includedir)";)
 publish-dirs = "$(libdir)" "$(includedir)" "$(htmldir)" "$(program_name)"

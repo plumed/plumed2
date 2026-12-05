@@ -42,6 +42,7 @@ BUILD_INPUT_FILES = (
 )
 BUILD_INPUT_DIRS = (
     "src",
+    "extensions",
     "json",
     "scripts",
     "patches",
