@@ -25,34 +25,38 @@
 #include "core/Action.h"
 #include "lepton/Lepton.h"
 #include "View.h"
+#include <array>
+#include <memory>
 
 namespace PLMD {
+
+/// Scratch used only for the current evaluation. Typical expressions fit inline.
+class LeptonWorkspace {
+  std::array<double,64> localWorkspace;
+  std::array<double,8> localArguments;
+  std::unique_ptr<double[]> largeWorkspace;
+  std::unique_ptr<double[]> largeArguments;
+public:
+  LeptonWorkspace(std::size_t workspaceSize, std::size_t argumentBufferSize)
+    : largeWorkspace(workspaceSize > localWorkspace.size() ? new double[workspaceSize] : nullptr),
+      largeArguments(argumentBufferSize > localArguments.size() ? new double[argumentBufferSize] : nullptr) {}
+  double* workspace() {
+    return largeWorkspace ? largeWorkspace.get() : localWorkspace.data();
+  }
+  double* arguments() {
+    return largeArguments ? largeArguments.get() : localArguments.data();
+  }
+};
 
 /// \ingroup TOOLBOX
 class LeptonCall {
 private:
   unsigned nargs{0};
   bool allow_extra_args{false};
-/// The names of the variables
-  std::vector<std::string> varnames;
-/// Lepton expression.
-/// \warning Since lepton::CompiledExpression is mutable, a vector is necessary for multithreading!
-  std::vector<lepton::CompiledExpression> expression;
-/// Lepton expression for derivative
-/// \warning Since lepton::CompiledExpression is mutable, a vector is necessary for multithreading!
-  std::vector<std::vector<lepton::CompiledExpression> > expression_deriv;
-  std::vector<double*> lepton_ref;
-  std::vector<double*> lepton_ref_deriv;
-/// Point lepton_ref and lepton_ref_deriv to the variables of the expressions owned by this object
-  void linkVariables();
+  std::shared_ptr<const lepton::CompiledArgumentExpression> expression;
+  std::vector<std::shared_ptr<const lepton::CompiledArgumentExpression>> expression_deriv;
+  double evaluateProgram(const lepton::CompiledArgumentExpression&, View<const double>) const;
 public:
-  LeptonCall() = default;
-/// A copy must not point to the variables of the original expressions
-  LeptonCall(const LeptonCall&);
-  LeptonCall& operator=(const LeptonCall&);
-/// Moving the vectors keeps the expressions at the same address, so the references stay valid
-  LeptonCall(LeptonCall&&) = default;
-  LeptonCall& operator=(LeptonCall&&) = default;
   void set(const std::string & func,
            const std::vector<std::string>& var,
            Action* action=nullptr,

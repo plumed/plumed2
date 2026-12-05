@@ -1,4 +1,6 @@
 #include "plumed/lepton/Lepton.h"
+#include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdlib>
 #include <fstream>
@@ -6,6 +8,7 @@
 #include <map>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 using namespace PLMD::lepton;
@@ -32,6 +35,10 @@ int main() {
     auto compiled = parsed.createCompiledExpression();
     auto derivative = parsed.differentiate("x").optimize();
     auto compiledDerivative = derivative.createCompiledExpression();
+    const CompiledUnaryExpression unary(parsed);
+    const CompiledUnaryExpression unaryDerivative(derivative);
+    std::vector<double> workspace(std::max(unary.workspaceSize(), unaryDerivative.workspaceSize()));
+    std::vector<double> arguments(std::max(unary.argumentBufferSize(), unaryDerivative.argumentBufferSize()));
     for (double x : {-2.0, -0.5, -0.0, 0.0, 0.5, 2.0, nan, inf, -inf}) {
       std::map<std::string, double> variables{{"x", x}};
       if (compiled.getVariables().count("x")) compiled.getVariableReference("x") = x;
@@ -40,8 +47,45 @@ int main() {
         throw std::runtime_error("JIT value mismatch: " + text + " x=" + std::to_string(x));
       if (!same(compiledDerivative.evaluate(), derivative.evaluate(variables)))
         throw std::runtime_error("JIT derivative mismatch: " + text + " x=" + std::to_string(x) + " actual=" + std::to_string(compiledDerivative.evaluate()) + " expected=" + std::to_string(derivative.evaluate(variables)));
+      if (!same(unary.evaluate(x, workspace.data(), arguments.data()), parsed.evaluate(variables)) ||
+          !same(unaryDerivative.evaluate(x, workspace.data(), arguments.data()), derivative.evaluate(variables)))
+        throw std::runtime_error("Unary value or derivative mismatch: " + text + " x=" + std::to_string(x));
     }
   }
+  // erf exercises the JIT fallback that writes into the caller's argument buffer.
+  const CompiledUnaryExpression shared(Parser::parse("erf(x)+x^3"));
+  const CompiledArgumentExpression sharedTwo(Parser::parse("erf(x)+y*x^2"), {"y", "unused", "x"});
+  std::atomic<bool> mismatch{false};
+  std::vector<std::thread> workers;
+  for (int worker = 0; worker < 4; ++worker) {
+    workers.emplace_back([&,worker] {
+      std::vector<double> workspace(std::max(shared.workspaceSize(), sharedTwo.workspaceSize()));
+      std::vector<double> arguments(std::max(shared.argumentBufferSize(), sharedTwo.argumentBufferSize()));
+      for (int i = 0; i < 2048; ++i) {
+        const double x = (2048*worker+i)/2048.0-2.0;
+        const double y = worker - 1.5;
+        const double values[] = {y, 42, x};
+        if (!same(shared.evaluate(x, workspace.data(), arguments.data()), std::erf(x)+x*x*x) ||
+            !same(sharedTwo.evaluate(values, workspace.data(), arguments.data()), std::erf(x)+y*x*x)) {
+          mismatch.store(true, std::memory_order_relaxed);
+        }
+      }
+    });
+  }
+  for (auto& worker : workers) worker.join();
+  if (mismatch.load(std::memory_order_relaxed)) throw std::runtime_error("Concurrent Lepton evaluation mismatch");
+  // ARM64's scaled load displacement has a limit of 4095 doubles.
+  std::vector<std::string> inputNames(4097, "unused");
+  inputNames.front() = "y";
+  inputNames.back() = "x";
+  const CompiledArgumentExpression wide(Parser::parse("x-y"), inputNames);
+  std::vector<double> values(inputNames.size());
+  std::vector<double> wideWorkspace(wide.workspaceSize());
+  std::vector<double> wideArguments(wide.argumentBufferSize());
+  values.front() = 4;
+  values.back() = 9;
+  if (!same(wide.evaluate(values.data(), wideWorkspace.data(), wideArguments.data()), 5))
+    throw std::runtime_error("Large input offset mismatch");
   // Check the derivative convention against independent expectations, including
   // signed zero. Comparing two evaluators alone cannot detect a symbolic error.
   struct DerivativeCase {

@@ -36,6 +36,9 @@ excluded: PLUMED uses the scalar API and does not expose the separate upstream
   compilation failures.
 - Releasing generated code before rebuilding it on variable rebinding.
 - Floating-point ARM64 step/delta comparisons, including negative zero and NaN.
+- Reentrant evaluation with caller-owned scratch and explicit inputs, including
+  a scalar fast path and an ordered array for multiple variables. The interpreter
+  and both JIT backends support both forms.
 
 To inspect or update the patch, generate an unpatched baseline:
 
