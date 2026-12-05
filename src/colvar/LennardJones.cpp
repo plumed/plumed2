@@ -107,7 +107,7 @@ PRINT ARG=lj FILE=COLVAR
 class LennardJones : public CoordinationBase {
   double cutoff2=0.0;
 /// The number of atom types: 1 with the parameters given in the input
-  unsigned ntypes=1;
+  std::size_t ntypes=1;
 /// The type of each atom, by its index in the system (only with more than one type)
   std::vector<unsigned> typeOf;
 /// C6, C12 and V(cutoff) (subtracted from each pair, zero with MODIFIER=NONE) for each pair of types (ntypes*ntypes)
@@ -258,7 +258,7 @@ LennardJones::LennardJones(const ActionOptions&ao):
 }
 
 double LennardJones::pairing(double distance2,double&dfunc,unsigned i,unsigned j)const {
-  unsigned k=0;
+  std::size_t k=0;
   if(ntypes>1) {
     k=typeOf[getAbsoluteIndex(i).index()]*ntypes+typeOf[getAbsoluteIndex(j).index()];
   }
