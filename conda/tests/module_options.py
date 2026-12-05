@@ -401,9 +401,15 @@ class ModuleOptions(unittest.TestCase):
         base = self.root / "base"
         program = base / "bin/plumed"
         program.parent.mkdir(parents=True)
+        (base / "lib").mkdir()
+        (base / "lib/libplumedKernel.so").touch()
+        headers = base / "include/plumed/wrapper"
+        headers.mkdir(parents=True)
+        (headers / "Plumed.h").touch()
         program.write_text(
-            '#!/bin/sh\ncase "$1" in\n'
+            '#!/bin/sh\n[ "$1" != --no-mpi ] || shift\ncase "$1" in\n'
             "config) echo SOEXT=so ;;\n"
+            "info) printf '%s\\n' /unused/lib/plumed /unused/include ;;\n"
             "--list-modules) echo builtin ;;\n"
             "--module-build-id) echo fixture-id ;;\nesac\n"
         )
@@ -436,6 +442,8 @@ class ModuleOptions(unittest.TestCase):
         self.assertNotIn("EXTENSION_NVCXX=", original)
         self.assertIn("EXTENSION_CUDART=shared\n", original)
         self.assertIn(f"EXTENSION_PREFIX={base}\n", original)
+        self.assertIn(f"EXTENSION_BASE_LIBDIR={base / 'lib'}\n", original)
+        self.assertIn(f"EXTENSION_BASE_HEADERS={base / 'include/plumed'}\n", original)
         result = subprocess.run(
             command, cwd=tree, env=env, text=True, capture_output=True, timeout=30
         )
@@ -491,7 +499,7 @@ class ModuleOptions(unittest.TestCase):
             shutil.copy2(file, tree / "extensions" / file.name)
         shutil.copy2(source / "COPYING.LESSER", tree / "COPYING.LESSER")
         (tree / "src/maketools").mkdir(parents=True)
-        for name in ("module_header.py", "resolve-modules.awk"):
+        for name in ("module_header.py", "resolve-modules.awk", "publish-install"):
             shutil.copy2(source / "src/maketools" / name, tree / "src/maketools" / name)
         for module, kind in (
             ("tools", "always"),
@@ -573,6 +581,7 @@ class ModuleOptions(unittest.TestCase):
         shutil.copy2(source / "configure", tree / "configure")
         shutil.copy2(source / "Makefile", tree / "Makefile")
         shutil.copy2(source / "extensions/Makefile", tree / "extensions/Makefile")
+        shutil.copy2(source / "extensions/install.mk", tree / "extensions/install.mk")
         env["PATH"] = os.pathsep.join((str(Path(sys.executable).parent), env["PATH"]))
         configure = [
             "bash",

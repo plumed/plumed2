@@ -60,10 +60,8 @@ kn_prefix_needs_root() {          # kn_prefix_needs_root <prefix>
     while [ -n "$d" ] && [ "$d" != "/" ] && [ ! -e "$d" ]; do d="$(dirname "$d")"; done
     [ ! -w "$d" ]
 }
-# NOTE on `sudo make install`: PLUMED's install target RE-RUNS the build as root, with sudo's env_reset
-# stripping PKG_CONFIG_PATH. That is survivable only because configure BAKES the kenref compile flags into
-# Makefile.conf (KENREF_PLUMED_CPPFLAGS) and rpath is on by default for kenref builds, so the root pass
-# needs neither pkg-config nor LD_LIBRARY_PATH. Do not "fix" this by re-introducing parse-time pkg-config.
+# Build PLUMED with the user's toolchain before calling this helper. A prepared
+# installation can then be published without the build environment.
 kn_install_as_needed() {          # kn_install_as_needed <prefix> <cmd...>
     local prefix="$1"; shift
     if kn_prefix_needs_root "$prefix"; then
