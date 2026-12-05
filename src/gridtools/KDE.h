@@ -358,6 +358,9 @@ private:
   PbcAction* pbcaction;
 /// The parallel task manager
   PTM taskmanager;
+/// The single implementation of the two precisions of getArgumentInputData
+  template <typename FP>
+  void fillArgumentInputData( std::vector<FP>& inputdata ) const ;
   GridCoordinatesObject gridobject;
 public:
   static void registerKeywords( Keywords& keys );
@@ -502,7 +505,8 @@ void KDE<K,P,G,myPTM>::calculate() {
 }
 
 template <class K, class P, class G, typename myPTM>
-void KDE<K,P,G,myPTM>::getArgumentInputData( std::vector<double>& inputdata ) const {
+template <typename FP>
+void KDE<K,P,G,myPTM>::fillArgumentInputData( std::vector<FP>& inputdata ) const {
   std::size_t ndim = gridobject.getDimension();
   std::size_t nstored = getConstPntrToComponent(0)->getNumberOfStoredValues();
   std::vector<double> pos( ndim );
@@ -519,20 +523,13 @@ void KDE<K,P,G,myPTM>::getArgumentInputData( std::vector<double>& inputdata ) co
 }
 
 template <class K, class P, class G, typename myPTM>
-void KDE<K,P,G,myPTM>::getArgumentInputData( std::vector<float>& inputdata ) const {
-  std::size_t ndim = gridobject.getDimension();
-  std::size_t nstored = getConstPntrToComponent(0)->getNumberOfStoredValues();
-  std::vector<double> pos( ndim );
-  if( inputdata.size()!=nstored*ndim ) {
-    inputdata.resize( ndim*nstored );
-  }
+void KDE<K,P,G,myPTM>::getArgumentInputData( std::vector<double>& inputdata ) const {
+  fillArgumentInputData( inputdata );
+}
 
-  for(unsigned i=0; i<nstored; ++i) {
-    gridobject.getGridPointCoordinates( i, pos );
-    for(unsigned j=0; j<ndim; ++j) {
-      inputdata[ i*ndim + j ] = pos[j];
-    }
-  }
+template <class K, class P, class G, typename myPTM>
+void KDE<K,P,G,myPTM>::getArgumentInputData( std::vector<float>& inputdata ) const {
+  fillArgumentInputData( inputdata );
 }
 
 template <class K, class P, class G, typename myPTM>

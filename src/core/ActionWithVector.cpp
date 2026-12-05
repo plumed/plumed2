@@ -189,43 +189,8 @@ void ActionWithVector::getAtomicInputData( std::vector<float>& inputdata ) const
   plumed_dbg_assert( getNumberOfAtoms()==0 );
 }
 
-void ActionWithVector::getArgumentInputData( std::vector<double>& inputdata ) const {
-  unsigned nargs = getNumberOfArguments();
-  unsigned nmasks=getNumberOfMasks();
-  // getNumberOfMasks(); returns nmask, that it is an int
-  // nmasks cant be <0 (it is unsigned), so I check nmask for that
-  if( nargs>=nmasks && nmask>0 ) {
-    nargs = nargs - nmasks;
-  }
-
-  std::size_t total_args = 0;
-  for(unsigned i=0; i<nargs; ++i) {
-    total_args += getPntrToArgument(i)->getNumberOfStoredValues();
-  }
-
-  if( inputdata.size()!=total_args ) {
-    inputdata.resize( total_args );
-  }
-
-  // when the tasks are shared by row, the tasks of this process only read its rows of these arguments
-  const bool byRow = getRowDistribution().byRow;
-  const unsigned size = byRow ? comm.Get_size() : 1, rank = byRow ? comm.Get_rank() : 0;
-  total_args = 0;
-  for(unsigned i=0; i<nargs; ++i) {
-    Value* myarg = getPntrToArgument(i);
-    if( byRow && readsOnlyOwnRowOfArgument(i) ) {
-      const std::size_t ncols = myarg->getNumberOfColumns();
-      for(std::size_t r=rank; r<myarg->getShape()[0]; r+=size) {
-        std::copy_n( myarg->data.begin()+r*ncols, ncols, inputdata.begin()+total_args+r*ncols );
-      }
-      total_args += myarg->getNumberOfStoredValues();
-      continue;
-    }
-    total_args+= myarg->assignValues(View<double> {inputdata.data()+total_args,inputdata.size()-total_args});
-  }
-}
-
-void ActionWithVector::getArgumentInputData( std::vector<float>& inputdata ) const {
+template <typename FP>
+void ActionWithVector::fillArgumentInputData( std::vector<FP>& inputdata ) const {
   unsigned nargs = getNumberOfArguments();
   int nmasks=getNumberOfMasks();
   if( nargs>=static_cast<unsigned>(nmasks) && nmasks>0 ) {
@@ -255,8 +220,16 @@ void ActionWithVector::getArgumentInputData( std::vector<float>& inputdata ) con
       total_args += myarg->getNumberOfStoredValues();
       continue;
     }
-    total_args+= myarg->assignValues(View<float> {inputdata.data()+total_args,inputdata.size()-total_args});
+    total_args+= myarg->assignValues(View<FP> {inputdata.data()+total_args,inputdata.size()-total_args});
   }
+}
+
+void ActionWithVector::getArgumentInputData( std::vector<double>& inputdata ) const {
+  fillArgumentInputData( inputdata );
+}
+
+void ActionWithVector::getArgumentInputData( std::vector<float>& inputdata ) const {
+  fillArgumentInputData( inputdata );
 }
 
 void ActionWithVector::copyArgumentBookeeping( ArgumentsBookkeeping& argumentsMap ) const {
@@ -331,7 +304,8 @@ void ActionWithVector::copyArgumentBookeeping( ArgumentsBookkeeping& argumentsMa
   }
 }
 
-void ActionWithVector::getInputData( std::vector<double>& inputdata, ArgumentsBookkeeping& argumentsMap ) const {
+template <typename FP>
+void ActionWithVector::fillInputData( std::vector<FP>& inputdata, ArgumentsBookkeeping& argumentsMap ) const {
   getAtomicInputData( inputdata );
   if( getNumberOfArguments()==0 ) {
     return;
@@ -346,19 +320,12 @@ void ActionWithVector::getInputData( std::vector<double>& inputdata, ArgumentsBo
   copyArgumentBookeeping( argumentsMap );
 }
 
+void ActionWithVector::getInputData( std::vector<double>& inputdata, ArgumentsBookkeeping& argumentsMap ) const {
+  fillInputData( inputdata, argumentsMap );
+}
+
 void ActionWithVector::getInputData( std::vector<float>& inputdata, ArgumentsBookkeeping& argumentsMap ) const {
-  getAtomicInputData( inputdata );
-  if( getNumberOfArguments()==0 ) {
-    return;
-  }
-  // The masks are not part of the input data.  If the only arguments are masks
-  // the buffer holds the atomic data only and must not be touched: the default
-  // getArgumentInputData resizes it to the size of the (non-mask) arguments,
-  // which would discard the atomic data (and leave a null pointer on the GPU)
-  if( nmask<=0 || getNumberOfArguments()>static_cast<unsigned>(nmask) ) {
-    getArgumentInputData( inputdata );
-  }
-  copyArgumentBookeeping( argumentsMap );
+  fillInputData( inputdata, argumentsMap );
 }
 
 // The stash holds the values of a task contiguously ([task][component]),
