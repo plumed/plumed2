@@ -20,6 +20,7 @@
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "LeptonCall.h"
+#include "LeptonWorkspace.h"
 #include "lepton/Operation.h"
 #include <algorithm>
 
@@ -79,6 +80,7 @@ double LeptonCall::evaluate(const std::vector<double>& args) const {
 }
 
 double LeptonCall::evaluate(View<const double> args) const {
+  plumed_dbg_assert(expression);
   return evaluateProgram(*expression, args);
 }
 

@@ -485,7 +485,7 @@
      void compileExpression(const ExpressionTreeNode& node, std::vector<std::pair<ExpressionTreeNode, int> >& temps);
      int findTempIndex(const ExpressionTreeNode& node, std::vector<std::pair<ExpressionTreeNode, int> >& temps);
      std::map<std::string, double*> variablePointers;
-@@ -102,20 +128,66 @@
+@@ -102,20 +128,70 @@
      mutable std::vector<double> workspace;
      mutable std::vector<double> argValues;
      std::map<std::string, double> dummyVariables;
@@ -524,7 +524,8 @@
 +    CompiledUnaryExpression(const CompiledUnaryExpression&) = delete;
 +    CompiledUnaryExpression& operator=(const CompiledUnaryExpression&) = delete;
 +
-+    std::size_t workspaceSize() const { return compiled.workspace.size(); }
++    /** Interpreter workspace size. Generated code needs no workspace. */
++    std::size_t workspaceSize() const { return compiled.unaryCode ? 0 : compiled.workspace.size(); }
 +    std::size_t argumentBufferSize() const { return compiled.argValues.size(); }
 +
 +    /** The two buffers must have workspaceSize() and argumentBufferSize() elements, respectively. */
@@ -549,7 +550,10 @@
 +    CompiledArgumentExpression(const CompiledArgumentExpression&) = delete;
 +    CompiledArgumentExpression& operator=(const CompiledArgumentExpression&) = delete;
 +
-+    std::size_t workspaceSize() const { return compiled.workspace.size(); }
++    /** Interpreter workspace size. Generated code needs no workspace. */
++    std::size_t workspaceSize() const {
++        return compiled.unaryCode || compiled.argumentCode ? 0 : compiled.workspace.size();
++    }
 +    std::size_t argumentBufferSize() const { return compiled.argValues.size(); }
 +
 +    /** The input array follows the construction order. The scratch buffers must have the reported sizes. */

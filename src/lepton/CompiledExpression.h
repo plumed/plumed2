@@ -152,7 +152,8 @@ public:
     CompiledUnaryExpression(const CompiledUnaryExpression&) = delete;
     CompiledUnaryExpression& operator=(const CompiledUnaryExpression&) = delete;
 
-    std::size_t workspaceSize() const { return compiled.workspace.size(); }
+    /** Interpreter workspace size. Generated code needs no workspace. */
+    std::size_t workspaceSize() const { return compiled.unaryCode ? 0 : compiled.workspace.size(); }
     std::size_t argumentBufferSize() const { return compiled.argValues.size(); }
 
     /** The two buffers must have workspaceSize() and argumentBufferSize() elements, respectively. */
@@ -177,7 +178,10 @@ public:
     CompiledArgumentExpression(const CompiledArgumentExpression&) = delete;
     CompiledArgumentExpression& operator=(const CompiledArgumentExpression&) = delete;
 
-    std::size_t workspaceSize() const { return compiled.workspace.size(); }
+    /** Interpreter workspace size. Generated code needs no workspace. */
+    std::size_t workspaceSize() const {
+        return compiled.unaryCode || compiled.argumentCode ? 0 : compiled.workspace.size();
+    }
     std::size_t argumentBufferSize() const { return compiled.argValues.size(); }
 
     /** The input array follows the construction order. The scratch buffers must have the reported sizes. */

@@ -22,12 +22,14 @@
 #include "SwitchingFunction.h"
 #include "Tools.h"
 #include "Keywords.h"
-#include "LeptonCall.h"
+#include "LeptonWorkspace.h"
+#include "lepton/Lepton.h"
 #include "lepton/Operation.h"
 #include <cmath>
 #include <vector>
 #include <limits>
 #include <algorithm>
+#include <memory>
 
 #pragma GCC diagnostic error "-Wswitch"
 /*

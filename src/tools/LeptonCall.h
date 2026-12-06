@@ -25,28 +25,9 @@
 #include "core/Action.h"
 #include "lepton/Lepton.h"
 #include "View.h"
-#include <array>
 #include <memory>
 
 namespace PLMD {
-
-/// Scratch used only for the current evaluation. Typical expressions fit inline.
-class LeptonWorkspace {
-  std::array<double,64> localWorkspace;
-  std::array<double,8> localArguments;
-  std::unique_ptr<double[]> largeWorkspace;
-  std::unique_ptr<double[]> largeArguments;
-public:
-  LeptonWorkspace(std::size_t workspaceSize, std::size_t argumentBufferSize)
-    : largeWorkspace(workspaceSize > localWorkspace.size() ? new double[workspaceSize] : nullptr),
-      largeArguments(argumentBufferSize > localArguments.size() ? new double[argumentBufferSize] : nullptr) {}
-  double* workspace() {
-    return largeWorkspace ? largeWorkspace.get() : localWorkspace.data();
-  }
-  double* arguments() {
-    return largeArguments ? largeArguments.get() : localArguments.data();
-  }
-};
 
 /// \ingroup TOOLBOX
 class LeptonCall {
