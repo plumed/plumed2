@@ -19,6 +19,7 @@
    You should have received a copy of the GNU Lesser General Public License
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
+// PLUMED_HEADER_ONLY
 #ifndef __PLUMED_tools_LeptonWorkspace_h
 #define __PLUMED_tools_LeptonWorkspace_h
 
@@ -35,6 +36,8 @@ class LeptonWorkspace {
   std::unique_ptr<double[]> largeWorkspace;
   std::unique_ptr<double[]> largeArguments;
 public:
+  // The evaluator writes each scratch entry before reading it.
+  // cppcheck-suppress uninitMemberVar
   LeptonWorkspace(std::size_t workspaceSize, std::size_t argumentBufferSize)
     : largeWorkspace(workspaceSize > localWorkspace.size() ? new double[workspaceSize] : nullptr),
       largeArguments(argumentBufferSize > localArguments.size() ? new double[argumentBufferSize] : nullptr) {}
