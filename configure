@@ -1559,8 +1559,9 @@ Optional Features:
                           search for LibTorch (default: auto, when a selected
                           module needs it); yes requires it
   --enable-libmetatomic[=auto|yes|no]
-                          search for LibMetatomic (default: auto, when a
-                          selected module needs it); yes requires it
+                          search for libmetatomic (metatomic-core) (default:
+                          auto, when a selected module needs it); yes requires
+                          it
   --enable-libitensor[=auto|yes|no]
                           search for ITensor (default: auto, when a selected
                           module needs it); yes requires it
@@ -9723,11 +9724,6 @@ $as_echo "$as_me: KEnRef: module excluded from this configuration." >&6;}
   have_kenref=no
 fi
 
-# libmetatomic requires libtorch
-if test $libmetatomic = true && test "$enable_libtorch" != no ; then
-  libtorch=true;
-fi
-
 #added by luigibonati
 feature_saved_LIBS="$LIBS"
 if test $libtorch = true ; then
@@ -10004,13 +10000,13 @@ if test "$LIBS" != "$feature_saved_LIBS"; then
 fi
 
 feature_saved_LIBS="$LIBS"
-if test $libmetatomic = true && test "$__PLUMED_HAS_LIBTORCH" = yes ; then
-  # find metatomic & related libraries
+# metatomic-core, which also runs TorchScript models through its Python plugin
+if test $libmetatomic = true ; then
 
     found=ko
     __PLUMED_HAS_LIBMETATOMIC=no
     if test "${libsearch}" = true ; then
-      testlibs="metatomic_torch metatensor_torch metatensor"
+      testlibs="metatomic metatensor"
     else
       testlibs=""
     fi
@@ -10034,32 +10030,13 @@ $as_echo_n "checking libmetatomic without extra libs... " >&6; }
     cat confdefs.h - <<_ACEOF >conftest.$ac_ext
 /* end confdefs.h.  */
 
-    // torch header creates a lot a pedantic warnings, which we can't do anything about
-    // we disable them to make finding the relevant part in the config.log easier
-    #pragma GCC diagnostic push
-    #pragma GCC diagnostic ignored "-Wpedantic"
-    #pragma GCC diagnostic ignored "-Wunused-parameter"
-    #pragma GCC diagnostic ignored "-Wfloat-equal"
-    #pragma GCC diagnostic ignored "-Wfloat-conversion"
-    #pragma GCC diagnostic ignored "-Wimplicit-float-conversion"
-    #pragma GCC diagnostic ignored "-Wimplicit-int-conversion"
-    #pragma GCC diagnostic ignored "-Wshorten-64-to-32"
-    #pragma GCC diagnostic ignored "-Wsign-conversion"
-    #pragma GCC diagnostic ignored "-Wold-style-cast"
-    #include <torch/torch.h>
-    #include <torch/script.h>
-    #pragma GCC diagnostic pop
     #include <metatensor.hpp>
-    #include <metatensor/torch.hpp>
-    #include <metatomic/torch.hpp>
-    #if METATOMIC_TORCH_VERSION_MAJOR != 0 || METATOMIC_TORCH_VERSION_MINOR != 1 || METATOMIC_TORCH_VERSION_PATCH < 12
-    #error "this code is only compatible with metatomic-torch >=0.1.12,<0.2"
-    #endif
+    #include <metatomic.hpp>
     int main() {
-      metatomic_torch::version();
-      metatensor_torch::version();
+      auto model = metatomic::load_model("model");
+      auto outputs = metatomic::execute_model(model, std::vector<metatomic::System>(), std::nullopt, {}, false);
       mts_version();
-      return 0;
+      return static_cast<int>(outputs.size());
     }
 
 _ACEOF
@@ -10083,32 +10060,13 @@ $as_echo_n "checking libmetatomic with $all_LIBS... " >&6; }
         cat confdefs.h - <<_ACEOF >conftest.$ac_ext
 /* end confdefs.h.  */
 
-    // torch header creates a lot a pedantic warnings, which we can't do anything about
-    // we disable them to make finding the relevant part in the config.log easier
-    #pragma GCC diagnostic push
-    #pragma GCC diagnostic ignored "-Wpedantic"
-    #pragma GCC diagnostic ignored "-Wunused-parameter"
-    #pragma GCC diagnostic ignored "-Wfloat-equal"
-    #pragma GCC diagnostic ignored "-Wfloat-conversion"
-    #pragma GCC diagnostic ignored "-Wimplicit-float-conversion"
-    #pragma GCC diagnostic ignored "-Wimplicit-int-conversion"
-    #pragma GCC diagnostic ignored "-Wshorten-64-to-32"
-    #pragma GCC diagnostic ignored "-Wsign-conversion"
-    #pragma GCC diagnostic ignored "-Wold-style-cast"
-    #include <torch/torch.h>
-    #include <torch/script.h>
-    #pragma GCC diagnostic pop
     #include <metatensor.hpp>
-    #include <metatensor/torch.hpp>
-    #include <metatomic/torch.hpp>
-    #if METATOMIC_TORCH_VERSION_MAJOR != 0 || METATOMIC_TORCH_VERSION_MINOR != 1 || METATOMIC_TORCH_VERSION_PATCH < 12
-    #error "this code is only compatible with metatomic-torch >=0.1.12,<0.2"
-    #endif
+    #include <metatomic.hpp>
     int main() {
-      metatomic_torch::version();
-      metatensor_torch::version();
+      auto model = metatomic::load_model("model");
+      auto outputs = metatomic::execute_model(model, std::vector<metatomic::System>(), std::nullopt, {}, false);
       mts_version();
-      return 0;
+      return static_cast<int>(outputs.size());
     }
 
 _ACEOF
@@ -10132,32 +10090,13 @@ $as_echo_n "checking libmetatomic with -l$testlib... " >&6; }
           cat confdefs.h - <<_ACEOF >conftest.$ac_ext
 /* end confdefs.h.  */
 
-    // torch header creates a lot a pedantic warnings, which we can't do anything about
-    // we disable them to make finding the relevant part in the config.log easier
-    #pragma GCC diagnostic push
-    #pragma GCC diagnostic ignored "-Wpedantic"
-    #pragma GCC diagnostic ignored "-Wunused-parameter"
-    #pragma GCC diagnostic ignored "-Wfloat-equal"
-    #pragma GCC diagnostic ignored "-Wfloat-conversion"
-    #pragma GCC diagnostic ignored "-Wimplicit-float-conversion"
-    #pragma GCC diagnostic ignored "-Wimplicit-int-conversion"
-    #pragma GCC diagnostic ignored "-Wshorten-64-to-32"
-    #pragma GCC diagnostic ignored "-Wsign-conversion"
-    #pragma GCC diagnostic ignored "-Wold-style-cast"
-    #include <torch/torch.h>
-    #include <torch/script.h>
-    #pragma GCC diagnostic pop
     #include <metatensor.hpp>
-    #include <metatensor/torch.hpp>
-    #include <metatomic/torch.hpp>
-    #if METATOMIC_TORCH_VERSION_MAJOR != 0 || METATOMIC_TORCH_VERSION_MINOR != 1 || METATOMIC_TORCH_VERSION_PATCH < 12
-    #error "this code is only compatible with metatomic-torch >=0.1.12,<0.2"
-    #endif
+    #include <metatomic.hpp>
     int main() {
-      metatomic_torch::version();
-      metatensor_torch::version();
+      auto model = metatomic::load_model("model");
+      auto outputs = metatomic::execute_model(model, std::vector<metatomic::System>(), std::nullopt, {}, false);
       mts_version();
-      return 0;
+      return static_cast<int>(outputs.size());
     }
 
 _ACEOF
@@ -10659,7 +10598,7 @@ fi
 
 
 if test "$enable_libmetatomic" = yes && ! { test "$__PLUMED_HAS_LIBMETATOMIC" = yes; }; then
-  as_fn_error $? "--enable-libmetatomic=yes requires a usable LibMetatomic and LibTorch installation. See config.log for probe details." "$LINENO" 5
+  as_fn_error $? "--enable-libmetatomic=yes requires a usable libmetatomic (metatomic-core) installation. See config.log for probe details." "$LINENO" 5
 fi
 
 
@@ -11196,14 +11135,9 @@ remove_non_kernel_feature() {
 remove_non_kernel_feature BOOST_SERIALIZATION "$boost_added_LIBS" "${enable_boost_serialization-no}"
 remove_non_kernel_feature FFTW "$fftw_added_LIBS" "${enable_fftw-no}"
 remove_non_kernel_feature LIBMETATOMIC "$metatomic_added_LIBS" "${enable_libmetatomic-no}"
-# A kernel build of metatomic uses the Torch libraries even if other Torch
-# modules are routed separately.
-case "$(module_feature_location LIBMETATOMIC)" in
-  (*kernel*) ;;
-  (*) remove_non_kernel_feature LIBTORCH "$torch_added_LIBS" "${enable_libtorch-no}" ;;
-esac
+remove_non_kernel_feature LIBTORCH "$torch_added_LIBS" "${enable_libtorch-no}"
 # Retain Torch registration libraries when their modules are in the kernel.
-case "$(module_feature_location LIBTORCH) $(module_feature_location LIBMETATOMIC)" in
+case "$(module_feature_location LIBTORCH)" in
   (*kernel*)
   save_LDFLAGS="$LDFLAGS"
   LDFLAGS="$LDFLAGS -Wl,--no-as-needed"
