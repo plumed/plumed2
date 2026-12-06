@@ -124,8 +124,11 @@ Each package owns its library in the selected library directory and a small
 declares `module`, exact `build`,
 `library` (relative to the registration directory), optional `variant`, and
 `requires` (direct hard module dependencies). Compatibility of the complete
-selected dependency closure is checked before loading it. Its native shared
-library links must independently resolve every dependency.
+selected dependency closure is checked before loading it. Each generated
+extension also imports a data symbol specific to that build identity. A native
+loader must resolve that import before it runs extension constructors. The
+extension's resolved kernel identity is checked again on the selected handle.
+The public runtime wrapper and Python bindings retain their separate ABI.
 With a native `--program-suffix` build, the installed program name replaces
 `plumed` in the extension library name and registration directory.
 
