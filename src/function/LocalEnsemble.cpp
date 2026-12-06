@@ -50,10 +50,10 @@ chaind: GROUP ATOMS=4921-6560
 
 WHOLEMOLECULES ENTITY0=chaina ENTITY1=chainb ENTITY2=chainc ENTITY3=chaind
 
-csa: CS2BACKBONE ATOMS=chaina NRES=100 DATA=data/ TEMPLATE=chaina.pdb NOPBC
-csb: CS2BACKBONE ATOMS=chainb NRES=100 DATA=data/ TEMPLATE=chainb.pdb NOPBC
-csc: CS2BACKBONE ATOMS=chainc NRES=100 DATA=data/ TEMPLATE=chainc.pdb NOPBC
-csd: CS2BACKBONE ATOMS=chaind NRES=100 DATA=data/ TEMPLATE=chaind.pdb NOPBC
+csa: CS2BACKBONE ATOMS=chaina NRES=100 DATA=data/ NOPBC
+csb: CS2BACKBONE ATOMS=chainb NRES=100 DATA=data/ NOPBC
+csc: CS2BACKBONE ATOMS=chainc NRES=100 DATA=data/ NOPBC
+csd: CS2BACKBONE ATOMS=chaind NRES=100 DATA=data/ NOPBC
 
 ensca: LOCALENSEMBLE NUM=4 ARG1=(csa\.ca_.*) ARG2=(csb\.ca_.*) ARG3=(csc\.ca_.*) ARG4=(csd\.ca_.*)
 enscb: LOCALENSEMBLE NUM=4 ARG1=(csa\.cb_.*) ARG2=(csb\.cb_.*) ARG3=(csc\.cb_.*) ARG4=(csd\.cb_.*)

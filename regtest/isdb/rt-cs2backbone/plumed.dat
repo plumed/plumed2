@@ -17,5 +17,5 @@ PRINT ARG=csa,(cs\.ca-.*),(cs\.cb-.*),(cs\.hn-.*),(cs\.nh-.*),(cs\.expca-.*),(cs
 PRINT ARG=ens.* STRIDE=1 FILE=ecolvar FMT=%8.4f
 PRINT ARG=st.sqdevsum,ste.corr FILE=stat STRIDE=1
 
-#csn: CS2BACKBONE ATOMS=1-2612 DATADIR=../data/ TEMPLATE=template.pdb NEIGH_FREQ=1 NOPBC CAMSHIFT NUMERICAL-DERIVATIVES 
+#csn: CS2BACKBONE ATOMS=1-2612 DATADIR=../data/ NEIGH_FREQ=1 NOPBC CAMSHIFT NUMERICAL-DERIVATIVES 
 #DUMPDERIVATIVES ARG=csa,csn  FILE=derivatives1 FMT=%8.2f STRIDE=1

@@ -3,6 +3,6 @@ type=driver
 plumed_modules=gpu_openacc
 arg="--plumed plumed.dat --mf_pdb protein_rna.pdb"
 # input files and CPU references are those of regtest/isdb/rt-saxs-3
-extra_files="../../isdb/rt-saxs-3/forces.reference ../../isdb/rt-saxs-3/forces_sans.reference ../../isdb/rt-saxs-3/protein_rna.pdb ../../isdb/rt-saxs-3/psans_onebead_surf.dat.reference ../../isdb/rt-saxs-3/psaxs.dat.reference ../../isdb/rt-saxs-3/psaxs_onebead.dat.reference ../../isdb/rt-saxs-3/psaxs_onebead_surf.dat.reference ../../isdb/rt-saxs-3/sans.dat.reference ../../isdb/rt-saxs-3/saxs.dat.reference ../../isdb/rt-saxs-3/template.pdb"
+extra_files="../../isdb/rt-saxs-3/forces.reference ../../isdb/rt-saxs-3/forces_sans.reference ../../isdb/rt-saxs-3/protein_rna.pdb ../../isdb/rt-saxs-3/psans_onebead_surf.dat.reference ../../isdb/rt-saxs-3/psaxs.dat.reference ../../isdb/rt-saxs-3/psaxs_onebead.dat.reference ../../isdb/rt-saxs-3/psaxs_onebead_surf.dat.reference ../../isdb/rt-saxs-3/sans.dat.reference ../../isdb/rt-saxs-3/saxs.dat.reference"
 # skipped on the CI where gpu_openacc is not built (it is built only as an extension, with nvc++)
 PLUMED_ALLOW_SKIP_ON_CI=yes
