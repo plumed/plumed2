@@ -3,7 +3,7 @@ type=driver
 export PLUMED_STACK_TRACE=no
 arg="--plumed plumed.dat --ipdb template.pdb"
 
-# The TEMPLATE has an asparagine (named NLN) N-linked to a NAG-NAG-BMA-MAN chain, and
+# The structure has an asparagine (named NLN) N-linked to a NAG-NAG-BMA-MAN chain, and
 # free monosaccharides under all the PDB names the ONEBEAD mapping recognises. Glycan
 # beads are mapped, but no form factors are tabulated for them yet: both SAXS and SANS
 # must stop with a clear message, after logging how each residue name was resolved.
@@ -17,12 +17,15 @@ function run_onebead(){
 function plumed_regtest_after(){
   rm -f glycans
   n=$(grep -c "^ATOM" template.pdb)
-  run_onebead "SAXS ATOMS=1-$n ONEBEAD TEMPLATE=template.pdb NOPBC QVALUE1=0.1" template.pdb
-  run_onebead "SANS ATOMS=1-$n ONEBEAD TEMPLATE=template.pdb NOPBC DEUTER_CONC=0.5 QVALUE1=0.1" template.pdb
+  run_onebead "MOLINFO STRUCTURE=template.pdb
+SAXS ATOMS=1-$n ONEBEAD NOPBC QVALUE1=0.1" template.pdb
+  run_onebead "MOLINFO STRUCTURE=template.pdb
+SANS ATOMS=1-$n ONEBEAD NOPBC DEUTER_CONC=0.5 QVALUE1=0.1" template.pdb
   # rhamnose is recognised as a monosaccharide without parameters
   awk '$1=="ATOM" && substr($0,18,4)=="FUC " {n++; printf("ATOM  %5d %s\n",n,substr($0,13,5) "RAM " substr($0,22))} END{print "END"}' template.pdb > ram.pdb
   echo "rhamnose:" >> glycans
-  echo "SAXS ATOMS=1-$(grep -c '^ATOM' ram.pdb) ONEBEAD TEMPLATE=ram.pdb NOPBC QVALUE1=0.1" > bad.dat
+  echo "MOLINFO STRUCTURE=ram.pdb
+SAXS ATOMS=1-$(grep -c '^ATOM' ram.pdb) ONEBEAD NOPBC QVALUE1=0.1" > bad.dat
   $plumed_nompi driver --plumed bad.dat --ipdb ram.pdb > bad.out 2>&1
   grep -m1 "^PLUMED: ERROR in input" bad.out | sed -e "s/^PLUMED: //" -e "s/with label [^ ]* //" >> glycans
   rm -f bad.dat bad.out ram.pdb

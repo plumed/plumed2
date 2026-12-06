@@ -163,6 +163,10 @@ public:
   const std::vector<unsigned> & getAtomBlockEnds() const ;
 /// Get the number of blocks of atoms in the pdb
   unsigned getNumberOfAtomBlocks() const ;
+/// Return a copy of this structure with only the atoms listed, kept in the order of the file.
+/// The blocks of atoms (TER) and all the other data are preserved.
+/// It is an error to list an atom that is not in the structure.
+  PDB selectAtoms(const std::vector<AtomNumber>& atoms) const;
 /// Set the position array
   void setPositions(const std::vector<Vector> &v);
 /// Access to the position array
