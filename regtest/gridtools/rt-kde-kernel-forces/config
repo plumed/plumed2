@@ -1,0 +1,5 @@
+type=driver
+plumed_modules="adjmat gridtools"
+mpiprocs=2
+arg="--plumed plumed.dat --ixyz trajectory.xyz --dump-forces forces --dump-forces-fmt=%16.8f"
+plumed_tolerance=(forces.0:1e-6 forces.1:1e-6)
