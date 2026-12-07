@@ -36,6 +36,27 @@
 namespace PLMD {
 namespace gridtools {
 
+class ForceHolder {
+public:
+  View<double> gridder;
+  View<double> paramder;
+  ForceHolder( const std::size_t& ndim,
+               const std::size_t& nparams,
+               double* p ) :
+    gridder(p,ndim),
+    paramder(p+ndim,nparams) {
+  }
+  static void applyForce( const std::size_t& ikernel,
+                          View<const double,1> f,
+                          View<double> paramder,
+                          const std::vector<std::size_t>& argstarts,
+                          std::vector<double>& outforces ) {
+    for(unsigned i=0; i<paramder.size(); ++i) {
+      outforces[argstarts[i]+ikernel] += f[0]*paramder[i];
+    }
+  }
+};
+
 template <class K, class P, class G>
 class KDEHelper {
 public:
@@ -362,6 +383,10 @@ private:
   template <typename FP>
   void fillArgumentInputData( std::vector<FP>& inputdata ) const ;
   GridCoordinatesObject gridobject;
+  std::vector<double> grid_forces;
+  std::vector<std::size_t> argstarts;
+  std::vector<double> all_grid_points;
+  std::vector<double> kernel_derivs;
 public:
   static void registerKeywords( Keywords& keys );
   explicit KDE(const ActionOptions&ao);
@@ -389,6 +414,17 @@ public:
                            ParallelActionsInput& input,
                            ParallelActionsOutput& output );
   void applyNonZeroRankForces( std::vector<double>& outforces ) override ;
+  void computeForcesOnKernels( std::vector<double>& outforces );
+  static void computeForceOnKernel( const std::size_t& ikernel,
+                                    const std::size_t& ndim,
+                                    const P& kerneltype,
+                                    const K& params,
+                                    View<std::size_t> gpoints,
+                                    const std::vector<double>& grid_p,
+                                    ForceHolder& fh,
+                                    const std::vector<double>& grid_f,
+                                    const std::vector<std::size_t>& argstarts,
+                                    std::vector<double>& outforces );
   static int getNumberOfValuesPerTask( std::size_t task_index,
                                        const KDEHelper<K, P, G>& actiondata );
   static void getForceIndices( std::size_t task_index,
@@ -549,7 +585,80 @@ void KDE<K,P,G,myPTM>::performTask( std::size_t task_index,
 
 template <class K, class P, class G, typename myPTM>
 void KDE<K,P,G,myPTM>::applyNonZeroRankForces( std::vector<double>& outforces ) {
-  taskmanager.applyForces( outforces );
+  std::vector<unsigned> & grid_tasks( getListOfActiveTasks() );
+  std::size_t nkernels = taskmanager.getActionInput().kernel_id.size();
+  if( nkernels<grid_tasks.size() ) {
+    // Parallize calculation of forces over grid points if the number of kernels is less than the number of grid points
+    taskmanager.applyForces( outforces );
+  } else {
+    // Clear the output forces
+    std::fill( outforces.begin(), outforces.end(), 0.0);
+    // Parallelize calculation of forces over kernels to avoid a reduction if the kernels outnumber the grid points.
+    // This is probably a conservative choice to use for the fastest strategy
+    std::size_t s = 0;
+    argstarts.resize( getNumberOfArguments() );
+    for(unsigned i=0; i<argstarts.size(); ++i) {
+      argstarts[i] = s;
+      s += getPntrToArgument(i)->getNumberOfStoredValues();
+    }
+    std::size_t nforces = getSizeOfValueInStash( getConstPntrToComponent(0) );
+    if( grid_forces.size()!=nforces ) {
+      grid_forces.resize( nforces );
+    }
+    std::size_t ndim = gridobject.getDimension();
+    std::size_t nparams_per_kernel = K::getNumberOfParameters(ndim);
+    std::size_t ntotal_derivs = nkernels*(ndim+nparams_per_kernel);
+    if( kernel_derivs.size()!=ntotal_derivs ) {
+      kernel_derivs.resize( ntotal_derivs );
+    }
+    // Get the forces
+    transferForcesToStash( grid_tasks, grid_forces );
+    // Get all the grid points
+    getArgumentInputData( all_grid_points );
+    // get the forces -- there need to be separate implementations of this function for the
+    // GPU and CPU
+    computeForcesOnKernels( outforces );
+  }
+}
+
+template <class K, class P, class G, typename myPTM>
+void KDE<K,P,G,myPTM>::computeForcesOnKernels( std::vector<double>& outforces ) {
+  std::size_t ndim = gridobject.getDimension();
+  std::vector<std::size_t>& kernel_id( taskmanager.getActionInput().kernel_id );
+  std::vector<double>& kernelParams( taskmanager.getActionInput().kernelsum.kernelParams_v );
+  std::vector<std::size_t>& kernel_start( taskmanager.getActionInput().kernel_start );
+  std::vector<std::size_t>& kernel_points( taskmanager.getActionInput().kernel_points );
+  unsigned nkernels = kernel_id.size();
+  std::size_t nparams_per_kernel = K::getNumberOfParameters(ndim);
+// Start of openMP
+  std::vector<double> paramderivs( nparams_per_kernel );
+  for(unsigned i=0; i<nkernels; ++i) {
+    unsigned ikernel = kernel_id[i];
+    ForceHolder fh( ndim, nparams_per_kernel, kernel_derivs.data() + i*(ndim+nparams_per_kernel ) );
+    computeForceOnKernel( ikernel, ndim,
+                          taskmanager.getActionInput().kernelsum.params,
+                          K(View<const double>( kernelParams.data()+nparams_per_kernel*ikernel, nparams_per_kernel ),ndim),
+                          View<std::size_t>( kernel_points.data() + kernel_start[i], kernel_start[i+1]-kernel_start[i] ),
+                          all_grid_points, fh, grid_forces, argstarts, outforces );
+  }
+}
+
+template <class K, class P, class G, typename myPTM>
+void KDE<K,P,G,myPTM>::computeForceOnKernel( const std::size_t& ikernel,
+    const std::size_t& ndim,
+    const P& kerneltype,
+    const K& params,
+    View<std::size_t> gpoints,
+    const std::vector<double>& grid_p,
+    ForceHolder& fh,
+    const std::vector<double>& grid_f,
+    const std::vector<std::size_t>& argstarts,
+    std::vector<double>& outforces ) {
+  std::size_t np = gpoints.size();
+  for(unsigned i=0; i<np; ++i) {
+    P::calc( kerneltype, params, View<const double>( grid_p.data() + ndim*gpoints[i], ndim ), fh.gridder, fh.paramder );
+    ForceHolder::applyForce( ikernel, View<const double,1>( grid_f.data()+gpoints[i]), fh.paramder, argstarts, outforces );
+  }
 }
 
 template <class K, class P, class G, typename myPTM>
