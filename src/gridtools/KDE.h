@@ -387,6 +387,8 @@ private:
   std::vector<std::size_t> argstarts;
   std::vector<double> all_grid_points;
   std::vector<double> kernel_derivs;
+/// The threads of the loop over the kernels
+  OpenMP::TimedLoop localForcesLoop;
 public:
   static void registerKeywords( Keywords& keys );
   explicit KDE(const ActionOptions&ao);
@@ -630,16 +632,42 @@ void KDE<K,P,G,myPTM>::computeForcesOnKernels( std::vector<double>& outforces ) 
   std::vector<std::size_t>& kernel_points( taskmanager.getActionInput().kernel_points );
   unsigned nkernels = kernel_id.size();
   std::size_t nparams_per_kernel = K::getNumberOfParameters(ndim);
+  unsigned stride=comm.Get_size();
+  unsigned rank=comm.Get_rank();
+  if( taskmanager.runInSerial() ) {
+    stride=1;
+    rank=0;
+  }
+  const std::size_t nlocal=nkernels/stride;
+  const unsigned nt=localForcesLoop.getNumThreads(nlocal);
+  const auto start=OpenMP::TimedLoop::now();
+  std::exception_ptr exception;
 // Start of openMP
-  std::vector<double> paramderivs( nparams_per_kernel );
-  for(unsigned i=0; i<nkernels; ++i) {
-    unsigned ikernel = kernel_id[i];
-    ForceHolder fh( ndim, nparams_per_kernel, kernel_derivs.data() + i*(ndim+nparams_per_kernel ) );
-    computeForceOnKernel( ikernel, ndim,
-                          taskmanager.getActionInput().kernelsum.params,
-                          K(View<const double>( kernelParams.data()+nparams_per_kernel*ikernel, nparams_per_kernel ),ndim),
-                          View<std::size_t>( kernel_points.data() + kernel_start[i], kernel_start[i+1]-kernel_start[i] ),
-                          all_grid_points, fh, grid_forces, argstarts, outforces );
+  OpenMP::parallel(nt,[&]() {
+    #pragma omp for nowait
+    for(unsigned i=rank; i<nkernels; i+=stride) {
+      try {
+        unsigned ikernel = kernel_id[i];
+        ForceHolder fh( ndim, nparams_per_kernel, kernel_derivs.data() + i*(ndim+nparams_per_kernel ) );
+        computeForceOnKernel( ikernel, ndim,
+                              taskmanager.getActionInput().kernelsum.params,
+                              K(View<const double>( kernelParams.data()+nparams_per_kernel*ikernel, nparams_per_kernel ),ndim),
+                              View<std::size_t>( kernel_points.data() + kernel_start[i], kernel_start[i+1]-kernel_start[i] ),
+                              all_grid_points, fh, grid_forces, argstarts, outforces );
+      } catch(...) {
+        #pragma omp critical(ptm_exception)
+        if( !exception ) {
+          exception = std::current_exception();
+        }
+      }
+    }
+  });
+  localForcesLoop.record(start,nlocal,nt);
+  if( exception ) {
+    std::rethrow_exception( exception );
+  }
+  if( !taskmanager.runInSerial() ) {
+    comm.Sum( outforces );
   }
 }
 
