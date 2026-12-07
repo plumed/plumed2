@@ -42,6 +42,9 @@ public:
 private:
 /// The parallel task manager
   PTM taskmanager;
+/// The single implementation of the two precisions of getArgumentInputData
+  template <typename FP>
+  void fillArgumentInputData( std::vector<FP>& inputdata ) const ;
 /// Set equal to one if we are doing EvaluateGridFunction
   unsigned argstart;
 /// Number of scalars that appear in the input
@@ -330,7 +333,8 @@ std::vector<unsigned>& FunctionOfMatrix<CV,myPTM>::getListOfActiveTasks() {
 }
 
 template <class CV, typename myPTM>
-void FunctionOfMatrix<CV,myPTM>::getArgumentInputData( std::vector<double>& inputdata ) const {
+template <typename FP>
+void FunctionOfMatrix<CV,myPTM>::fillArgumentInputData( std::vector<FP>& inputdata ) const {
   int nmasks = getNumberOfMasks();
   unsigned nargs = getNumberOfFunctionArguments();
 
@@ -379,52 +383,13 @@ void FunctionOfMatrix<CV,myPTM>::getArgumentInputData( std::vector<double>& inpu
 }
 
 template <class CV, typename myPTM>
+void FunctionOfMatrix<CV,myPTM>::getArgumentInputData( std::vector<double>& inputdata ) const {
+  fillArgumentInputData( inputdata );
+}
+
+template <class CV, typename myPTM>
 void FunctionOfMatrix<CV,myPTM>::getArgumentInputData( std::vector<float>& inputdata ) const {
-  int nmasks = getNumberOfMasks();
-  unsigned nargs = getNumberOfFunctionArguments();
-
-  const Value* myval = getConstPntrToComponent(0);
-  std::size_t ntasks = myval->getNumberOfStoredValues();
-  std::size_t ndata = static_cast<std::size_t>(nargs-argstart)*ntasks;
-  if( inputdata.size()!=ndata ) {
-    inputdata.resize( ndata );
-  }
-  const Value* maskarg=NULL;
-  if( getNumberOfMasks()>0 ) {
-    maskarg = getPntrToArgument(getNumberOfArguments()-getNumberOfMasks());
-  }
-  // when the tasks are shared by row between the MPI processes, only the rows of this process are used
-  const bool byRow = getRowDistribution().byRow;
-  const unsigned rowstart = byRow ? comm.Get_rank() : 0;
-  const unsigned rowstride = byRow ? comm.Get_size() : 1;
-
-  for(unsigned j=argstart; j<nargs; ++j) {
-    const Value* jarg =  getPntrToArgument(j);
-    if( jarg->getRank()==0 ) {
-      double val = jarg->get();
-      for(unsigned i=rowstart; i<myval->getShape()[0]; i+=rowstride) {
-        unsigned colbase=i*myval->getNumberOfColumns();
-        for(unsigned k=0; k<myval->getRowLength(i); ++k) {
-          inputdata[(nargs-argstart)*(colbase+k) + j-argstart] = val;
-        }
-      }
-    } else if( nmasks>0 && jarg!=maskarg ) {
-      for(unsigned i=rowstart; i<myval->getShape()[0]; i+=rowstride) {
-        unsigned jcolbase = i*jarg->getShape()[1];
-        unsigned vcolbase = i*myval->getNumberOfColumns();
-        for(unsigned k=0; k<myval->getRowLength(i); ++k) {
-          inputdata[(nargs-argstart)*(vcolbase+k) + j-argstart] = jarg->get(jcolbase+myval->getRowIndex(i,k),true);
-        }
-      }
-    } else {
-      for(unsigned i=rowstart; i<jarg->getShape()[0]; i+=rowstride) {
-        unsigned colbase=i*jarg->getNumberOfColumns();
-        for(unsigned k=0; k<jarg->getRowLength(i); ++k) {
-          inputdata[(nargs-argstart)*(colbase+k) + j-argstart] = jarg->get(colbase+k,false);
-        }
-      }
-    }
-  }
+  fillArgumentInputData( inputdata );
 }
 
 template <class CV, typename myPTM>

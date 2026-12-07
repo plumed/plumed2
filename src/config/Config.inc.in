@@ -41,6 +41,10 @@
 #include <dlfcn.h>
 #endif
 
+// A generated extension reads this data symbol when identifying its kernel.
+// Native loaders must resolve the import before running initializers.
+extern "C" const char PLUMED_MODULE_ABI_SYMBOL = 1;
+
 namespace PLMD {
 namespace config {
 
@@ -183,7 +187,7 @@ std::string getMakefile() {
 #include "Makefile.conf.xxd"
     , 0x00
   };
-  auto conf=(char*)confu;
+  auto conf=reinterpret_cast<const char*>(confu);
   return std::string(conf,conf+std::strlen(conf));
 }
 

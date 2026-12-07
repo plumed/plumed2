@@ -1,0 +1,11 @@
+inputfile input.xyz
+outputfile output.xyz
+temperature 0.722
+tstep 0.005
+friction 1
+epsilon 0
+nstep 50
+nconfig 10 trajectory.xyz
+nstat   10 energies.dat
+# two PLUMED objects, called in this order: the logs are lj.log and bias.log
+plumed lj.dat bias.dat

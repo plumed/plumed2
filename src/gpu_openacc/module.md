@@ -12,7 +12,7 @@ Before PLUMED 2.11 was released these actions were in the `openaccPTM` plugin, l
 The module is compiled by `nvc++`, the C++ compiler of the [NVIDIA HPC SDK](https://developer.nvidia.com/hpc-sdk), and
 only as an extension. Its separate library keeps NVIDIA's OpenMP runtime
 apart from the kernel's runtime. A source build with a usable NVIDIA HPC SDK can build the extension alongside
-the kernel. Building it needs Python 3. To build it against PLUMED installed in `/path/to/plumed`:
+the kernel. Building it needs Python 3.8 or later. To build it against PLUMED installed in `/path/to/plumed`:
 
 ```bash
 ACCTARGET=gpu ./configure --with-extension-base=/path/to/plumed --enable-extension-modules=gpu_openacc
@@ -100,6 +100,11 @@ the calculation on the GPU dominates.
 The forces of the matrices are gathered in one pass, adding with atomics the forces that several rows touch. The low memory
 version (`AVOID_THREAD_GATHER`), which computes the matrix again column by column, was the default on the GPU, but it makes the
 backward pass about two times slower ([CONTACT_MATRIX](CONTACT_MATRIX.md) of 20000 atoms on an A100).
+
+The derivatives of all the elements of a matrix stay on the GPU between the forward and the backward pass. For the matrices
+with a list of third atoms ([HBOND_MATRIX](HBOND_MATRIX.md)) each element has
+15+3*n3 of them, with n3 the length of the longest list of third atoms (the hydrogens within the `D_MAX` of `HSWITCH` of
+the donor). Set `D_MAX` in the switching functions to keep the lists short. The log reports the memory taken by the derivatives and the workspaces of an action when it is above 1 GiB.
 
 ### Coordination numbers and Steinhardt parameters
 
@@ -197,6 +202,7 @@ The next section contains a list of the actions that can take the USEGPU command
    - [INSPHERE](INSPHERE.md)
 - adjmat
    - [CONTACT_MATRIX](CONTACT_MATRIX.md)
+   - [HBOND_MATRIX](HBOND_MATRIX.md)
 - function
    - [LESS_THAN](LESS_THAN.md)
    - [MORE_THAN](MORE_THAN.md)

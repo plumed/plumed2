@@ -82,11 +82,14 @@ nucleobases / monosaccharides with a SASA (computed via LCPO algorithm) greater 
 according to an electron density term. Both the surface cut-off threshold and the electron density term can be
 set by the user with the SASA_CUTOFF and SOLVATION_CORRECTION keywords. Moreover, SASA stride calculation can be
 modified using SOLVATION_STRIDE, which is set to 10 steps by default.
-ONEBEAD requires an additional PDB file to perform mapping conversion, which must be provided via TEMPLATE
-keyword. This PDB file must contain exactly the atoms selected by ATOMS, listed in the same order, with the
-atoms of each chain contiguous and the residues of each chain in ascending order. Any mismatch is reported as
-an error. Note that the ONEBEAD mapping is taken entirely from the TEMPLATE: unlike ATOMISTIC and MARTINI, it
-does not read residue or atom names from MOLINFO.
+The ONEBEAD mapping is built from the atom names, residue names and chains of the structure given to the
+latest [MOLINFO](MOLINFO.md) that precedes this action, as for ATOMISTIC and MARTINI. The structure can contain
+more atoms than those selected by ATOMS: only the atoms in ATOMS are used. The atoms in ATOMS must be listed
+in the order of the structure, with the atoms of each chain contiguous and the residues of each chain in
+ascending order. Any mismatch is reported as an error. If the names needed here differ from those needed by
+the other actions, MOLINFO can be repeated: each action uses the latest MOLINFO defined before it.
+The TEMPLATE keyword of the previous versions was removed: replace TEMPLATE=file.pdb with a
+MOLINFO STRUCTURE=file.pdb placed before this action.
 The AMBER OL3 (RNA) and OL15 (DNA) naming is required for nucleic acids.
 Three additional bead types are available for DNA and RNA besides phosphate group, pentose sugar, and nucleobase:
 - 5'-end pentose sugar capped with an hydroxyl moiety at C5' (the residue name in the PDB must be followed by
@@ -115,7 +118,7 @@ the ATOMISTIC scheme and cannot be used with SCALE_EXPINT.
 in the following example the SAXS intensities are calculated using single-bead per residue approximation, with a
 SASA threshold of 1 square nanometer and a solvation term of 0.04. Each experimental intensity is divided by
 1.4002, which is the corresponding theoretical intensity value at q = 0. The form factors are selected according
-to the PDB file specified by TEMPLATE keyword.
+to the PDB file specified in the MOLINFO.
 
 ```plumed
 MOLINFO STRUCTURE=template_AA.pdb
@@ -124,7 +127,6 @@ SAXS ...
 LABEL=SAXS
 ATOMS=1-355
 ONEBEAD
-TEMPLATE=template_AA.pdb
 SOLVDENS=0.334
 SOLVATION_CORRECTION=0.04
 SOLVATION_STRIDE=1
@@ -200,11 +202,14 @@ SOLVATION_STRIDE, which is set to 10 steps by default. The deuteration of the so
 with a probability equal to the deuterium concentration in the buffer. The deuterated residues are updated with a
 stride equal to SOLVATION_STRIDE. The fraction of deuterated water can be set with DEUTER_CONC, the default value
 is 0.
-ONEBEAD requires an additional PDB file to perform mapping conversion, which must be provided via TEMPLATE
-keyword. This PDB file must contain exactly the atoms selected by ATOMS, listed in the same order, with the
-atoms of each chain contiguous and the residues of each chain in ascending order. Any mismatch is reported as
-an error. Note that the ONEBEAD mapping is taken entirely from the TEMPLATE: unlike ATOMISTIC and MARTINI, it
-does not read residue or atom names from MOLINFO.
+The ONEBEAD mapping is built from the atom names, residue names and chains of the structure given to the
+latest [MOLINFO](MOLINFO.md) that precedes this action, as for ATOMISTIC and MARTINI. The structure can contain
+more atoms than those selected by ATOMS: only the atoms in ATOMS are used. The atoms in ATOMS must be listed
+in the order of the structure, with the atoms of each chain contiguous and the residues of each chain in
+ascending order. Any mismatch is reported as an error. If the names needed here differ from those needed by
+the other actions, MOLINFO can be repeated: each action uses the latest MOLINFO defined before it.
+The TEMPLATE keyword of the previous versions was removed: replace TEMPLATE=file.pdb with a
+MOLINFO STRUCTURE=file.pdb placed before this action.
 The AMBER OL3 (RNA) and OL15 (DNA) naming is required for nucleic acids.
 Three additional bead types are available for DNA and RNA besides phosphate group, pentose sugar, and nucleobase:
 - 5'-end pentose sugar capped with an hydroxyl moiety at C5' (the residue name in the PDB must be followed by "5",
@@ -283,7 +288,7 @@ void SAXS::registerKeywords(Keywords& keys) {
   keys.addFlag("MARTINI",false,"Calculate SAXS for a Martini model");
   keys.add("compulsory","MARTINI_FF","2","Martini form-factor generation to use with MARTINI: 2 (default, Martini 2.2 proteins and nucleic acids) or 3 (Martini 3 proteins)");
   keys.addFlag("ONEBEAD",false,"calculate SAXS for a single bead model");
-  keys.add("compulsory","TEMPLATE","template.pdb","A PDB file is required for ONEBEAD mapping");
+  keys.add("hidden","TEMPLATE","Removed. The ONEBEAD mapping is taken from MOLINFO: replace TEMPLATE=file.pdb with a MOLINFO STRUCTURE=file.pdb placed before this action");
   keys.add("atoms","ATOMS","The atoms to be included in the calculation, e.g. the whole protein");
   keys.add("numbered","QVALUE","Selected scattering lengths in inverse angstroms are given as QVALUE1, QVALUE2, ...");
   keys.add("numbered","PARAMETERS","Used parameter Keywords like PARAMETERS1, PARAMETERS2. These are used to calculate the form factor for the $i$th atom/bead");
@@ -552,13 +557,38 @@ SAXS::SAXS(const ActionOptions&ao):
     log.printf("  Solvent deuterium fraction: %lf/1.000000\n", deuter_conc);
   }
 
-  PDB pdb;
-  if(onebead) {
+  {
     std::string template_name;
     parse("TEMPLATE",template_name);
-    log.printf("  Template for ONEBEAD mapping conversion: %s\n", template_name.c_str());
-    if( !pdb.read(template_name,usingNaturalUnits(),1.) ) {
-      error("missing input file " + template_name);
+    if(template_name.length()>0) {
+      error("the TEMPLATE keyword has been removed: the ONEBEAD mapping is now taken from MOLINFO. "
+            "Remove TEMPLATE=" + template_name + " from this action and put MOLINFO STRUCTURE=" + template_name +
+            " before it. If a MOLINFO with the same atom and residue names is already there, just remove TEMPLATE: "
+            "the structure given to MOLINFO can contain more atoms than those selected by ATOMS");
+    }
+  }
+
+  PDB pdb;
+  if(onebead) {
+    auto* moldat=plumed.getActionSet().selectLatest<GenericMolInfo*>(this);
+    if( !moldat || moldat->getPDBsize()==0 ) {
+      error("ONEBEAD requires a MOLINFO with a STRUCTURE before this action: the mapping is built from its atom and residue names");
+    }
+    for(unsigned i=0; i<size; ++i) {
+      if( !moldat->checkForAtom(atoms[i]) ) {
+        error("atom " + std::to_string(atoms[i].serial()) + " is selected by ATOMS but is not in the structure given to MOLINFO");
+      }
+    }
+    log.printf("  ONEBEAD mapping built from the structure of MOLINFO %s\n", moldat->getLabel().c_str());
+    // only the atoms in ATOMS, with the positions in Angstrom as the mapping expects
+    pdb = moldat->getPDB().selectAtoms(atoms);
+    if( !usingNaturalUnits() ) {
+      std::vector<Vector> pos(pdb.getPositions());
+      const double to_ang = 10.*getUnits().getLength();
+      for(auto & p : pos) {
+        p *= to_ang;
+      }
+      pdb.setPositions(pos);
     }
   }
 

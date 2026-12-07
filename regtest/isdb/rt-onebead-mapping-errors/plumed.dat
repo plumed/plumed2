@@ -1,3 +1,4 @@
 # an alanine and a guanosine: the reference intensities; the broken templates are in config
-sx: SAXS ATOMS=1-28 ONEBEAD TEMPLATE=base.pdb NOPBC QVALUE1=0.05 QVALUE2=0.2
+MOLINFO STRUCTURE=base.pdb
+sx: SAXS ATOMS=1-28 ONEBEAD NOPBC QVALUE1=0.05 QVALUE2=0.2
 PRINT ARG=sx.q-0,sx.q-1 FILE=colvar FMT=%14.8e

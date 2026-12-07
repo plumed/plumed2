@@ -69,6 +69,12 @@ private:
   static constexpr int NoMasksUsed =-1;
 /// Check if there is a mask value
   int nmask=NoMasksUsed;
+/// The single implementation of the two precisions of getInputData
+  template <typename FP>
+  void fillInputData( std::vector<FP>& inputdata, ArgumentsBookkeeping& argumentsMap ) const ;
+/// The single implementation of the two precisions of getArgumentInputData
+  template <typename FP>
+  void fillArgumentInputData( std::vector<FP>& inputdata ) const ;
 /// The list of active tasks
   std::vector<unsigned> active_tasks;
 protected:

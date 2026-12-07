@@ -14,8 +14,8 @@ The tables below summarize which features are available in each case. A feature
 marked as "no" is not compiled in, and the related actions or command line tools
 report an error when they are used. The features of an installed PLUMED are
 listed by `plumed config show`. How to install PLUMED is explained in
-[README.md](README.md#required-software) and in the
-[user documentation](https://www.plumed.org/doc).
+[README.md](README.md#quick-compilation-instructions) and the
+[installation tutorial](https://www.plumed-tutorials.org/lessons/20/001/data/NAVIGATION.html).
 
 Standard builds
 ---------------
@@ -25,7 +25,7 @@ Standard builds
 | Build system | `./configure` and `make` | `./configure` and `make` | CMake and Visual Studio (experimental) |
 | Libraries | shared kernel, static archive, wrapper library | same | static kernel (to be linked into an MD code), or shared kernel with `-DPLUMED_SHARED_KERNEL=ON` |
 | Modules (see [README.md](README.md#modules-and-plugins)) | any (`--enable-modules`) | any, except the GPU ones | C++ modules with supported dependencies and kernel placement (`-DPLUMED_MODULES`) |
-| Separate extensions (built with the kernel or with `--with-extension-base`, activated with `LOAD MODULE`; building them needs Python 3) | yes | yes | no |
+| Separate extensions (built with the kernel or with `--with-extension-base`, activated with `LOAD MODULE`; building them needs Python 3.8 or later) | yes | yes | no |
 | GPU modules `gpu_cuda_hip` and `gpu_voronoi` (CUDA with nvcc, or HIP with hipcc and `--enable-hip`), in the kernel or as extensions | yes | no | no |
 | GPU module `gpu_openacc` (OpenACC, nvc++ of the NVIDIA HPC SDK), as an extension only | yes | no | no |
 | `pycv` (Python collective variables), for one Python version, as an extension or in the kernel | yes | yes | no |
@@ -56,7 +56,7 @@ Python wheels
 -------------
 
 All the wheels are built from the same sources with the same choice of modules
-and libraries (HDF5 and chemfiles are linked statically and their symbols are
+and libraries (HDF5, chemfiles and zlib are linked statically and their symbols are
 not exported, so that they do not interfere with other copies of them loaded in
 the same process, e.g. by h5py or by an MD code), so that a simulation input gives the same results on every
 platform. They are meant to analyze data from Python and to run small
@@ -74,7 +74,8 @@ simulations; for production runs coupled to an MD code, use a standard build
 | Parallelism | embedded thread-MPI (`--tmpi-threads N`); no MPI library, no OpenMP | same | same |
 | BLAS and LAPACK | internal | internal | internal |
 | HDF5 tables (`.hpa`, `.h5`), more trajectory formats with chemfiles (driver `--itraj`, GROMACS `.tpr` files) | yes | yes | yes |
-| Compressed files (zlib), FFTW | no | no | no |
+| Compressed files (zlib) | yes | yes | yes |
+| FFTW | no | no | no |
 | Python interface (`Plumed`, `InputBuilder`, I/O helpers) | yes | yes | yes |
 | `plumed` command line tools written in C++ (`driver`, `sum_hills`, ...) | yes | yes | yes |
 | Tools written as shell scripts (`plumed patch`, `config`, `mklib`, `newcv`, ...) | yes | yes | no |
@@ -122,7 +123,7 @@ does not change the kernel.
 | BLAS and LAPACK | from conda (`libblas`, `liblapack`) | same | |
 | Compressed files (zlib), HDF5 files | yes | yes | |
 | Fourier (FFTW) | `plumed-ext-fourier` | same | |
-| chemfiles (`plumed driver --itraj`) | yes (no GROMACS TPR files on aarch64, where only chemfiles 0.10.3 is available) | yes | |
+| chemfiles (`plumed driver --itraj`), including GROMACS TPR files | yes | yes | |
 | Python interface | `py-plumed`, CPython 3.11 and later | same | |
 | Plugins, i.e. your own actions (`LOAD`, `plumed mklib`; compiling them needs a C++ compiler, e.g. from `plumed-mklib`) | yes | yes | |
 | Patching MD codes (`plumed patch`) and tools written as shell scripts | yes | yes | |

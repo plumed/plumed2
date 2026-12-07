@@ -1,0 +1,11 @@
+type=driver
+plumed_modules="gpu_openacc adjmat"
+# the input of regtest/adjmat/rt-hbond with USEGPU: the references are those of the CPU (regtest/adjmat/rt-hbond).
+# Without D_MAX every row has all the acceptors and all the hydrogens (128 third atoms per row); mata is the
+# deprecated GROUP syntax, passed through the HBOND_MATRIX shortcut
+arg="--plumed plumed.dat --ixyz water-box.xyz --dump-forces forces --dump-forces-fmt %8.4f"
+extra_files="../../adjmat/rt-hbond/water-box.xyz"
+# the row sums of MATRIX_VECTOR_PRODUCT are computed in single precision on the GPU
+plumed_tolerance=(colvar:2e-4 donors.xyz:2e-4 acceptors.xyz:2e-4 forces:2e-4)
+# skipped on the CI where gpu_openacc is not built (it is built only as an extension, with nvc++)
+PLUMED_ALLOW_SKIP_ON_CI=yes

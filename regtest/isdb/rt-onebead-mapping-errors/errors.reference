@@ -1,25 +1,23 @@
 ion residue with two atoms: exit code 1
-ERROR in input to action SAXS : Monoatomic ion residue NA of chain C in the TEMPLATE must contain exactly one atom; found 2.
+ERROR in input to action SAXS : Monoatomic ion residue NA of chain C in the MOLINFO structure must contain exactly one atom; found 2.
 duplicate atom name: exit code 1
-ERROR in input to action SAXS : Atom CA appears more than once in residue ALA of chain A in the TEMPLATE. This usually means the file still contains alternate locations (altLoc) or several models. Keep one of each before running ONEBEAD.
+ERROR in input to action SAXS : Atom CA appears more than once in residue ALA of chain A in the MOLINFO structure. This usually means the file still contains alternate locations (altLoc) or several models. Keep one of each before running ONEBEAD.
 unknown element: exit code 1
 ERROR in input to action SAXS : Unknown element in mass extraction
 nucleotide atom that is in no bead: exit code 1
 ERROR in input to action SAXS : Atom name C9 cannot be indexed to any bead. Check the PDB.
 nucleotide without pentose atoms: exit code 1
-ERROR in input to action SAXS : Nucleotide residue G of chain B in the TEMPLATE has no atoms assigned to the pentose bead.
+ERROR in input to action SAXS : Nucleotide residue G of chain B in the MOLINFO structure has no atoms assigned to the pentose bead.
 nucleotide without base atoms: exit code 1
-ERROR in input to action SAXS : Nucleotide residue G of chain B in the TEMPLATE has no atoms assigned to the nucleobase bead.
+ERROR in input to action SAXS : Nucleotide residue G of chain B in the MOLINFO structure has no atoms assigned to the nucleobase bead.
 atom not in the residue block: exit code 1
 ERROR in input to action SAXS : Atom name N6 is not defined for residue G. Check the PDB.
 unknown residue: exit code 1
 ERROR in input to action SAXS : Residue not known: XG
-ATOMS selects fewer atoms than the TEMPLATE: exit code 1
-ERROR in input to action SAXS : The TEMPLATE describes 28 atoms but ATOMS selects 27. For ONEBEAD the TEMPLATE must contain exactly the atoms selected by ATOMS, in the same order. Remove from the TEMPLATE whatever is not in ATOMS (water, ions, other chains).
-ATOMS selects more atoms than the TEMPLATE: exit code 1
-ERROR in input to action SAXS : The TEMPLATE describes 27 atoms but ATOMS selects 28. For ONEBEAD the TEMPLATE must contain exactly the atoms selected by ATOMS, in the same order. The TEMPLATE is missing atoms that ATOMS selects.
+ATOMS selects an atom that is not in the structure: exit code 1
+ERROR in input to action SAXS : atom 28 is selected by ATOMS but is not in the structure given to MOLINFO
 ATOMS in a different order: exit code 1
-ERROR in input to action SAXS : TEMPLATE and ATOMS disagree at position 1: the TEMPLATE has atom 1 (N of ALA) where ATOMS has atom 2. For ONEBEAD the two must list the same atoms in the same order; note that the TEMPLATE is read chain by chain and, within a chain, by ascending residue number, so the atoms of each chain must be contiguous and its residues in ascending order.
+ERROR in input to action SAXS : The MOLINFO structure and ATOMS disagree at position 1: the structure has atom 1 (N of ALA) where ATOMS has atom 2. For ONEBEAD the atoms in ATOMS must be listed in the order of the structure; note that the structure is read chain by chain and, within a chain, by ascending residue number, so the atoms of each chain must be contiguous and its residues in ascending order.
 G with atom H62: exit code 1
 ERROR in input to action SAXS : Atom name H62 is not defined for residue G. Check the PDB.
 G3 with atom H62: exit code 1

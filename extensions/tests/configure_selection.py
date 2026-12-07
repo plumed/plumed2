@@ -31,6 +31,7 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
         "resolve-modules.awk",
         "module-selection",
         "find_modules.sh",
+        "cuda-flags",
     ):
         shutil.copy2(source / "src/maketools" / name, root / "src/maketools" / name)
     for declaration in (source / "src").glob("*/module.yml"):
@@ -192,10 +193,12 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
             check=False,
         )
         assert result.returncode != 0
-        assert (
-            "requested gpu_cuda_hip needs CUDA-or-HIP-compiler-and-runtime"
-            in result.stderr
-        ), result.stdout + result.stderr
+        expected = (
+            "--enable-hip=yes requires a usable HIP compiler and runtime"
+            if variable == "HIPCC"
+            else "requested gpu_cuda_hip needs CUDA-or-HIP-compiler-and-runtime"
+        )
+        assert expected in result.stderr, result.stdout + result.stderr
     (root / "src/gpu_cuda_hip.off").unlink()
 
     # A missing capability is tolerable for defaults and broad selection.
@@ -430,7 +433,7 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
             "-lplumed_missing_kenref_fixture", f"-L{root} -lplumed_kenref_fixture"
         )
     )
-    result = configure_kenref()
+    result = configure_kenref("--enable-kenref=auto")
     assert result.returncode == 0, result.stdout + result.stderr
     configuration = (root / "Makefile.conf").read_text()
     assert (
@@ -442,16 +445,18 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
         not in re.search(r"^DYNAMIC_LIBS=(.*)$", configuration, re.M)[1]
     )
     assert not (root / "kenref-deps").exists()
-    result = configure_kenref("--enable-modules=-kenref")
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert (
-        "kenref"
-        not in re.search(
-            r"^PLUMED_NATIVE_EXTENSIONS=(.*)$",
-            (root / "Makefile.conf").read_text(),
-            re.M,
-        )[1].split()
-    )
+    for exclude in ("--enable-modules=-kenref", "--disable-kenref"):
+        result = configure_kenref(exclude)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert "links with the exported PLUMED interface" not in result.stdout
+        assert (
+            "kenref"
+            not in re.search(
+                r"^PLUMED_NATIVE_EXTENSIONS=(.*)$",
+                (root / "Makefile.conf").read_text(),
+                re.M,
+            )[1].split()
+        )
 
     for expression, expected in (("reset", 0), ("none:+pycv", 1)):
         result = subprocess.run(
@@ -459,7 +464,7 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
                 "bash",
                 "configure",
                 "--enable-modules=" + expression,
-                "--enable-python",
+                "--enable-python=auto",
                 "--disable-mpi",
                 "--disable-openmp",
                 "--disable-doc",
@@ -490,6 +495,45 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
     assert "kenref -> bias" in result.stderr and "explicitly disabled" in result.stderr
     result = resolve("none:-kenref", "--enable-kenref")
     assert "kenref is explicitly disabled" in result.stderr
+    result = resolve("none:+kenref", "--disable-kenref")
+    assert "requested kenref is explicitly disabled" in result.stderr
+    result = resolve("none", "--enable-external-gemmi", "--disable-system-gemmi")
+    assert "conflicting values for --enable-external-gemmi" in result.stderr
+    result = resolve(
+        "none", "--enable-external-gemmi=auto", "--enable-system-gemmi=auto"
+    )
+    assert "compiler cannot create executables" in result.stderr, result.stderr
+    result = resolve("none", "--enable-mpi", "--enable-thread-mpi")
+    assert "--enable-thread-mpi=yes conflicts with --enable-mpi=yes" in result.stderr
+
+    # A missing dlfcn.h is fatal only when dlopen was required. Disabling
+    # both loader probes must leave the header check entirely unexecuted.
+    for mode, status in (("auto", 0), ("yes", 1), ("no", 0)):
+        result = subprocess.run(
+            [
+                "bash",
+                "configure",
+                "--enable-modules=none",
+                "--disable-mpi",
+                "--disable-openmp",
+                "--disable-doc",
+                "--disable-python",
+                "--disable-dladdr",
+                "--disable-rtld_default",
+                f"--enable-dlopen={mode}",
+            ],
+            env=dict(os.environ, ac_cv_header_dlfcn_h="no"),
+            cwd=root,
+            text=True,
+            capture_output=True,
+            check=False,
+            timeout=120,
+        )
+        assert result.returncode == status, result.stdout + result.stderr
+        assert ("checking for dlfcn.h" in result.stdout) == (mode != "no")
+        assert "checking for dladdr" not in result.stdout
+        if mode == "yes":
+            assert "requires a usable dlopen function" in result.stderr
 
     # Unknown dependencies must not silently disappear as config support does.
     declaration = root / "src/colvar/module.yml"

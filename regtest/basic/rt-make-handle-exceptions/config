@@ -1,0 +1,4 @@
+type=make
+plumed_needs="tools:dlopen"
+# exception messages are compared
+export PLUMED_STACK_TRACE=no

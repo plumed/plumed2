@@ -73,8 +73,11 @@ want to use, or in the PLUMED kernel, for one Python version (see below).
 
 With conda, install the package `plumed-ext-pycv` next to `plumed`: the variant
 that matches the Python of the environment is selected automatically.
+With the PLUMED 2.11 MacPorts recipes, select the interpreter for
+`plumed-ext-pycv` with `+python311`, `+python312`, `+python313` or
+`+python314` (the default).
 
-Otherwise, from the source tree of the same version of the installed PLUMED,
+For a separate source build, from the source tree of the same version of the installed PLUMED,
 with a Python that has `pybind11` (>=3.0) and its shared library, and `numpy` at runtime:
 ```sh
 ./configure --with-extension-base=/path/to/plumed --enable-extension-modules=pycv \

@@ -1,0 +1,6 @@
+standalone run exit code: 0
+process outputs: 2
+standalone rank mismatch: ExceptionError (expected message)
+MPI finalized by the launcher: yes
+callback exception: job aborted
+callback exception: reported on stderr

@@ -23,6 +23,7 @@
 #define __PLUMED_adjmat_AdjacencyMatrixBase_h
 
 #include <vector>
+#include <limits>
 #include "core/ParallelTaskManager.h"
 #include "core/ActionWithMatrix.h"
 #include "core/PlumedMain.h"
@@ -105,6 +106,9 @@ public:
   typedef typename PTM::ParallelActionsOutput ParallelActionsOutput;
 private:
   PTM taskmanager;
+/// The single implementation of the two precisions of getAtomicInputData
+  template <typename FP>
+  void fillAtomicInputData( std::vector<FP>& inputdata ) const ;
   bool nopbc, read_one_group;
   unsigned natoms_per_list;
   std::vector<std::size_t> nlist_v;
@@ -112,6 +116,9 @@ private:
 /// True if the matrix elements are exactly zero beyond the link cell cutoff: the
 /// neighbour lists then hold only the atoms within the cutoff
   bool exact_cutoff{false};
+/// The same for the third atoms (GROUPC, HYDROGENS, ...): only those within the cutoff of the
+/// central atom are in the lists
+  bool exact_three_cutoff{false};
   std::vector<unsigned> ablocks, threeblocks;
   double nl_cut, nl_cut2;
   unsigned nl_stride;
@@ -135,13 +142,22 @@ public:
       //TODO:this will change to  std::is_same_v<ContactMatrix<precision>,CV> when adding the mixed precision to the contact matrix
       return "CONTACT_MATRIX";
     }
-    return getName();
+    // the CPU and GPU versions of the actions with USEGPU (NAME_CPU, NAME_ACC) are shown as NAME
+    const std::string& name=getName();
+    const std::size_t n=name.size();
+    if( n>4 && (name.compare(n-4,4,"_CPU")==0 || name.compare(n-4,4,"_ACC")==0) ) {
+      return name.substr(0,n-4);
+    }
+    return name;
   }
 /// Set the cutoff of the link cells. With exact=true the matrix elements are
 /// known to be zero when the atoms are further apart than lcut, so the rows of
 /// the sparse matrix hold only the atoms within the cutoff instead of all the
-/// atoms in the neighbouring link cells (many more at short cutoffs)
-  void setLinkCellCutoff( const bool& symmetric, const double& lcut, double tcut=-1.0, const bool exact=false );
+/// atoms in the neighbouring link cells (many more at short cutoffs).
+/// tcut is the cutoff for the third atoms (lcut if negative); with exactThree=true
+/// a third atom further than tcut from the central atom contributes exactly zero,
+/// so the lists of the third atoms hold only the atoms within tcut
+  void setLinkCellCutoff( const bool& symmetric, const double& lcut, double tcut=-1.0, const bool exact=false, const bool exactThree=false );
   static void performTask( std::size_t task_index,
                            const AdjacencyMatrixData<CV>& actiondata,
                            ParallelActionsInput& input,
@@ -193,7 +209,9 @@ AdjacencyMatrixBase<CV, myPTM>::AdjacencyMatrixBase(const ActionOptions& ao):
   std::vector<std::size_t> shape(2);
   std::vector<AtomNumber> t;
   parseAtomList("GROUP", t );
-  if( getName()!="HBOND_MATRIX" ) {
+  // HBOND_MATRIX (and its CPU and GPU versions) reads DONORS and ACCEPTORS instead of GROUPA and GROUPB
+  const bool donorsAcceptors=keywords.exists("DONORS");
+  if( !donorsAcceptors ) {
     if( t.size()==0 ) {
       parseAtomList("ATOMS", t);
       if( t.size()>0 ) {
@@ -206,13 +224,13 @@ AdjacencyMatrixBase<CV, myPTM>::AdjacencyMatrixBase(const ActionOptions& ao):
 
   if( t.size()==0 ) {
     std::vector<AtomNumber> ta;
-    if( getName()=="HBOND_MATRIX") {
+    if( donorsAcceptors ) {
       parseAtomList("DONORS",ta);
     } else {
       parseAtomList("GROUPA",ta);
     }
     std::vector<AtomNumber> tb;
-    if( getName()=="HBOND_MATRIX") {
+    if( donorsAcceptors ) {
       parseAtomList("ACCEPTORS",tb);
     } else {
       parseAtomList("GROUPB",tb);
@@ -275,14 +293,6 @@ AdjacencyMatrixBase<CV, myPTM>::AdjacencyMatrixBase(const ActionOptions& ao):
       error("no HYDROGEN atoms specified");
     }
     log.printf("  hydrogen atoms are ");
-    setupThirdAtomBlock( tc, t );
-  } else if( keywords.exists("BACKGROUND_ATOMS") ) {
-    std::vector<AtomNumber> tc;
-    parseAtomList("BACKGROUND_ATOMS",tc);
-    if( tc.size()==0 ) {
-      error("no ATOMS atoms specified");
-    }
-    log.printf("  atoms for background density are ");
     setupThirdAtomBlock( tc, t );
   }
   // Request the atoms from the ActionAtomistic
@@ -359,7 +369,8 @@ template <class CV, typename myPTM>
 void AdjacencyMatrixBase<CV, myPTM>::setLinkCellCutoff( const bool& symmetric,
     const double& lcut,
     double tcut,
-    const bool exact ) {
+    const bool exact,
+    const bool exactThree ) {
   if( read_one_group && symmetric ) {
     getPntrToComponent(0)->setSymmetric( true );
   }
@@ -386,42 +397,42 @@ void AdjacencyMatrixBase<CV, myPTM>::setLinkCellCutoff( const bool& symmetric,
     }
   }
   threecells.setCutoff( tcut );
+  exact_three_cutoff = exactThree;
+  if( threeblocks.size()>0 && tcut<std::numeric_limits<double>::max() ) {
+    log.printf("  set link cell cutoff for the third atoms to %f \n", tcut );
+    if( exact_three_cutoff ) {
+      log.printf("  only the third atoms within this cutoff of the central atom are used \n");
+    }
+  }
+}
+
+template <class CV, typename myPTM>
+template <typename FP>
+void AdjacencyMatrixBase<CV, myPTM>::fillAtomicInputData( std::vector<FP>& inputdata ) const {
+  if( inputdata.size()!=3*getNumberOfAtoms() ) {
+    inputdata.resize( 3*getNumberOfAtoms() );
+  }
+
+  std::size_t k=0;
+  for(unsigned i=0; i<getNumberOfAtoms(); ++i) {
+    Vector mypos( ActionAtomistic::getPosition(i) );
+    inputdata[k] = mypos[0];
+    k++;
+    inputdata[k] = mypos[1];
+    k++;
+    inputdata[k] = mypos[2];
+    k++;
+  }
 }
 
 template <class CV, typename myPTM>
 void AdjacencyMatrixBase<CV, myPTM>::getAtomicInputData( std::vector<double>& inputdata ) const {
-  if( inputdata.size()!=3*getNumberOfAtoms() ) {
-    inputdata.resize( 3*getNumberOfAtoms() );
-  }
-
-  std::size_t k=0;
-  for(unsigned i=0; i<getNumberOfAtoms(); ++i) {
-    Vector mypos( ActionAtomistic::getPosition(i) );
-    inputdata[k] = mypos[0];
-    k++;
-    inputdata[k] = mypos[1];
-    k++;
-    inputdata[k] = mypos[2];
-    k++;
-  }
+  fillAtomicInputData( inputdata );
 }
 
 template <class CV, typename myPTM>
 void AdjacencyMatrixBase<CV, myPTM>::getAtomicInputData( std::vector<float>& inputdata ) const {
-  if( inputdata.size()!=3*getNumberOfAtoms() ) {
-    inputdata.resize( 3*getNumberOfAtoms() );
-  }
-
-  std::size_t k=0;
-  for(unsigned i=0; i<getNumberOfAtoms(); ++i) {
-    Vector mypos( ActionAtomistic::getPosition(i) );
-    inputdata[k] = mypos[0];
-    k++;
-    inputdata[k] = mypos[1];
-    k++;
-    inputdata[k] = mypos[2];
-    k++;
-  }
+  fillAtomicInputData( inputdata );
 }
 
 template <class CV, typename myPTM>
@@ -482,7 +493,8 @@ void AdjacencyMatrixBase<CV, myPTM>::calculate() {
                                      make_const_view(threeblocks),
                                      getPbc(),
                                      matdata.natoms_per_three_list,
-                                     matdata.nlist_three_v);
+                                     matdata.nlist_three_v,
+                                     exact_three_cutoff );
     }
     matdata.update();
   } else {
@@ -668,11 +680,15 @@ void AdjacencyMatrixBase<CV, myPTM>::performTask( std::size_t task_index,
       }
     }
   } else {
+    // The derivatives of the values are stored with the stride set in calculate()
+    // (the longest list of third atoms), and getForceIndices reads them so: this
+    // row can have fewer third atoms, so its nderiv can be shorter than the stride
+    const std::size_t dstride = 6 + 3*actiondata.natoms_per_three_list + virialSize;
     for(unsigned i=0; i<nneigh; ++i ) {
       adjinp.pos = Vector(atoms[i][0],atoms[i][1],atoms[i][2]);
       const std::size_t valpos = static_cast<std::size_t>(i) * ncomponents;
       MatrixOutput adjout{View<double,1>{&output.values[valpos]},
-                          View{output.derivatives.data() + valpos*nderiv,nderiv}};
+                          View{output.derivatives.data() + valpos*dstride,nderiv}};
       CV::calculateWeight( actiondata.matrixdata, adjinp, adjout );
       if( !actiondata.components ) {
         continue ;
@@ -683,9 +699,9 @@ void AdjacencyMatrixBase<CV, myPTM>::performTask( std::size_t task_index,
       if( input.noderiv ) {
         continue ;
       }
-      //sugar for not having to repeat [valpos*nderiv+something]
+      //sugar for not having to repeat [valpos*dstride+something]
       for(int ii=1; ii<4; ++ii) {
-        auto derivs  = output.derivatives.template subview_n<5>(valpos*nderiv+ii*nderiv);
+        auto derivs  = output.derivatives.template subview_n<5>(valpos*dstride+ii*dstride);
         derivs[0] = -1.0;
         derivs[1] =  1.0;
         derivs[2] = -atoms[i][0];

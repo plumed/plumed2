@@ -130,7 +130,28 @@ PLUMED_REGISTER_ACTION(AutoloadShortcut,"AUTOLOAD_SHORTCUT")
     split_dependency = "--with-module-placement=function=extension"
     run(*configure, modules, split_dependency, cwd=tree)
     build = (os.environ.get("MAKE", "make"), "-j" + os.environ.get("CPU_COUNT", "4"))
-    run(*build, cwd=tree)
+    prepared = run(*build, cwd=tree, stdout=subprocess.PIPE, text=True)
+    assert "PLUMED has been installed" not in prepared.stdout
+    install_tools = scratch / "install-tools"
+    install_tools.mkdir()
+    for tool in (
+        "bash",
+        "sh",
+        "make",
+        "cmp",
+        "mkdir",
+        "dirname",
+        "find",
+        "sort",
+        "cp",
+        "mktemp",
+        "mv",
+        "rm",
+        "rmdir",
+        "cksum",
+    ):
+        (install_tools / tool).symlink_to(shutil.which(tool))
+    install_environment = dict(environment, PATH=str(install_tools))
     registers = tree / "_extensions/native/plumed/plugins"
     assert (registers / "refdist.plumed").is_file()
     extra_registrations = scratch / "extra-registrations"
@@ -151,20 +172,50 @@ PLUMED_REGISTER_ACTION(AutoloadShortcut,"AUTOLOAD_SHORTCUT")
     )
     assert not prefix.exists()
 
+    stale = registers / "stale.plumed"
+    stale.write_text("module stale\nbuild old\nlibrary ../../missing.so\n")
+    stale.with_suffix(".json").write_text("{}\n")
+    (tree / "vim/.syntax.stamp").unlink()
+    (tree / "json/syntax.json").unlink()
+    run(build[0], "-n", "install", cwd=tree)
+    assert not prefix.exists()
+    run(*build, cwd=tree)
+    site = tree / "new-manual/site"
+    site.mkdir()
+    (site / "index.html").write_text("manual generated after make\n")
+    (tree / "src/refdist/module.yml").touch()
+
     compiled_objects = {
         obj: obj.stat().st_mtime_ns
         for obj in (tree / "_extensions/native/refdist").glob("*.o")
     }
     assert compiled_objects
 
-    run(
+    result = run(
         *build,
         "install",
         f"DESTDIR={stage}",
+        "CC=false",
+        "CXX=false",
+        "EXTENSION_PYTHON=false",
         cwd=tree,
+        env=install_environment,
+        capture_output=True,
+        text=True,
     )
+    assert "PLUMED has been installed" in result.stdout
+    assert "newer than the prepared installation" in result.stderr
     staged_prefix = stage / prefix.relative_to("/")
     staged_prefix.rename(prefix)
+    installed_manual = prefix / "share/doc/plumed/user-doc/html/index.html"
+    assert installed_manual.read_text() == "manual generated after make\n"
+    (site / "index.html").write_text("manual published separately\n")
+    run(build[0], "-C", "src", "install-html", cwd=tree)
+    site.rename(scratch / "previous-site")
+    run(*build, "install", cwd=tree, env=install_environment)
+    assert installed_manual.read_text() == "manual published separately\n"
+    assert not stale.exists()
+    assert not stale.with_suffix(".json").exists()
     recompiled = [
         obj.name
         for obj, modified in compiled_objects.items()
@@ -177,6 +228,7 @@ PLUMED_REGISTER_ACTION(AutoloadShortcut,"AUTOLOAD_SHORTCUT")
     assert manifest.stat().st_mode & 0o077 == 0
     registration = libdir / "plumed/plugins/refdist.plumed"
     assert registration.is_file()
+    assert (libdir / "plumed/vim/help/AUTOLOAD_PROBE.txt").is_file()
     assert "requires function\n" in registration.read_text()
     missing = run(
         program,
@@ -399,15 +451,39 @@ PLUMED_REGISTER_ACTION(AutoloadShortcut,"AUTOLOAD_SHORTCUT")
         )
         == own_library.resolve()
     )
+    # Force a file update to fail after earlier entries have been replaced.
+    # The previously installed files and manifest must survive that failure.
+    before_install = libdir / "plumed/fortran/plumed.f90"
+    previous_contents = before_install.read_bytes() + b"\n! previous install\n"
+    before_install.write_bytes(previous_contents)
+    blocked = libdir / "plumed/src/lib/Plumed.inc"
+    saved = blocked.with_suffix(".saved")
+    blocked.rename(saved)
+    blocked.mkdir()
+    previous_manifest = manifest.read_bytes()
+    failed = run(
+        *build, "install", cwd=tree, expected=2, stderr=subprocess.PIPE, text=True
+    )
+    assert f"cannot install a file over {blocked}" in failed.stderr, failed.stderr
+    assert before_install.read_bytes() == previous_contents
+    assert manifest.read_bytes() == previous_manifest
+    blocked.rmdir()
+    saved.rename(blocked)
+    run(program, "--load-module=refdist", "modules", "-q", "--has", "refdist")
+
+    alternate_bin = prefix / "tools-bin"
+    alternate_include = prefix / "headers"
     run(
         *configure,
         modules,
         split_dependency,
         "--program-suffix=-alternate",
+        f"--bindir={alternate_bin}",
+        f"--includedir={alternate_include}",
         cwd=tree,
     )
     run(*build, "install", cwd=tree)
-    alternate = prefix / "bin/plumed-alternate"
+    alternate = alternate_bin / "plumed-alternate"
     alternate_library = libdir / own_library.name.replace(
         "libplumed-", "libplumed-alternate-", 1
     )
@@ -420,6 +496,54 @@ PLUMED_REGISTER_ACTION(AutoloadShortcut,"AUTOLOAD_SHORTCUT")
         "--has",
         "refdist",
         env=dict(environment, PLUMED_AUTOLOAD="1", PLUMED_PROGRAM_NAME=str(alternate)),
+    )
+    run(
+        "./configure",
+        f"--with-extension-base={alternate}",
+        "--enable-extension-modules=annfunc",
+        cwd=tree,
+    )
+    extension_record = libdir / "plumed-alternate/plugins/annfunc.plumed"
+    run(*build, cwd=tree)
+    alternate_kernel = kernel.with_name(
+        kernel.name.replace("libplumed", "libplumed-alternate", 1)
+    )
+    saved_kernel = alternate_kernel.with_suffix(".saved")
+    alternate_kernel.rename(saved_kernel)
+    try:
+        alternate_kernel.write_text("changed base\n")
+        failed = run(
+            *build,
+            "install",
+            cwd=tree,
+            env=install_environment,
+            expected=2,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        assert "The installed base changed" in failed.stderr, failed.stderr
+        assert not extension_record.exists()
+    finally:
+        saved_kernel.replace(alternate_kernel)
+    run(
+        *build,
+        "install",
+        f"DESTDIR={stage}",
+        "EXTENSION_PYTHON=false",
+        cwd=tree,
+        env=install_environment,
+    )
+    assert (stage / extension_record.relative_to("/")).is_file()
+    assert not extension_record.exists()
+    run(*build, "install", cwd=tree)
+    run(
+        alternate,
+        "--load-module=annfunc",
+        "modules",
+        "-q",
+        "--has",
+        "annfunc",
+        "function",
     )
     run(program, "--load-module=refdist", "modules", "-q", "--has", "refdist")
     independently_installed = [
@@ -445,7 +569,20 @@ PLUMED_REGISTER_ACTION(AutoloadShortcut,"AUTOLOAD_SHORTCUT")
         registration.with_suffix(".json"),
     ):
         assert not artifact.exists(), artifact
+    remaining_doc = prefix / "share/doc/plumed/README.local"
+    remaining_doc.parent.mkdir(parents=True, exist_ok=True)
+    remaining_doc.write_text("site documentation\n")
     run("make", "uninstall", cwd=tree, input="yes\n", text=True)
+    for artifact in (
+        prefix / "bin/plumed-config",
+        libdir / "libplumedWrapper.a",
+        *(
+            libdir / "pkgconfig" / f"plumed{suffix}.pc"
+            for suffix in ("", "Internals", "Wrapper")
+        ),
+    ):
+        assert not artifact.exists(), artifact
+    assert remaining_doc.is_file()
     for artifact in independently_installed:
         assert artifact.is_file(), artifact
     run(alternate, "--load-module=refdist", "modules", "-q", "--has", "refdist")

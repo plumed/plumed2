@@ -282,6 +282,10 @@ plumed_cmd(plumedmain,"shareData",NULL);                     // Request all the 
 // This will allow to overlap sharing of atoms across multiple processors (sent in shareData) and calculation
 
 // Some extra calls that might come in handy
+plumed_cmd(plumedmain,"getBias",&bias);                      // After the calculation: the total bias (a double), to be added to the potential energy
+// This is valid only if API VERSION > 14
+plumed_cmd(plumedmain,"getWork",&work);                      // After the calculation: the work done by the time dependence of the biases since the start (a double),
+                                                             // to be subtracted from the conserved energy
 plumed_cmd(plumedmain,"createFullList",&n);                  // Create a list containing of all the atoms plumed is using to do calculations (return the number of atoms in n)
 plumed_cmd(plumedmain,"getFullList",&list);                  // Return a list (in list) containing all the indices plumed is using to do calculations. list should be `const int*`
 plumed_cmd(plumedmain,"clearFullList",NULL);                 // Clear the list of all the atoms that plumed is using to do calculations

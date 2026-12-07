@@ -1,4 +1,8 @@
 # with a large box and a whole molecule, PBC (the default) and NOPBC give the same result
-cs:    CS2BACKBONE ATOMS=1-292 DATADIR=./ TEMPLATE=template.pdb NEIGH_FREQ=1 NOPBC CAMSHIFT
-cspbc: CS2BACKBONE ATOMS=1-292 DATADIR=./ TEMPLATE=template.pdb NEIGH_FREQ=1 CAMSHIFT
-PRINT ARG=cs,cspbc FILE=colvar FMT=%10.4f
+MOLINFO STRUCTURE=template.pdb
+cs:    CS2BACKBONE ATOMS=1-292 DATADIR=./ NEIGH_FREQ=1 NOPBC CAMSHIFT
+cspbc: CS2BACKBONE ATOMS=1-292 DATADIR=./ NEIGH_FREQ=1 CAMSHIFT
+# the structure given to MOLINFO can contain more atoms than ATOMS: same result
+MOLINFO STRUCTURE=larger.pdb
+cssub: CS2BACKBONE ATOMS=1-292 DATADIR=./ NEIGH_FREQ=1 NOPBC CAMSHIFT
+PRINT ARG=cs,cspbc,cssub FILE=colvar FMT=%10.4f

@@ -57,3 +57,4 @@ cdef extern from "Plumed.h":
     plumed plumed_create_invalid() nogil
     void plumed_finalize(plumed p) nogil
     int plumed_valid(plumed p) nogil
+    int plumed_check_valid_nothrow(plumed p,plumed_nothrow_handler nothrow) nogil

@@ -37,6 +37,9 @@ class MolDataClass {
 public:
 /// Return true if the residue name is one of the allowed reisude names e.g. one of the 20 amino acids for proteins
   static bool allowedResidue( const std::string& type, const std::string& residuename );
+/// Return true if the residue name is in the table of the residues of this type (protein, dna, rna, water, ion).
+/// Unlike allowedResidue, the four-character variants of the amino acids written by GROMACS are not accepted
+  static bool isStandardResidue( const std::string& type, const std::string& residuename );
 /// The residue name without the fourth character of the variants of the amino acids written by GROMACS
 /// (HISE -> HIS, LYSH -> LYS, CYS2 -> CYS: four characters whose first three are an amino acid); other names unchanged
   static std::string baseResidueName( const std::string& residuename );

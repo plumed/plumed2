@@ -22,6 +22,8 @@
 #include "CLTool.h"
 #include "core/CLToolRegister.h"
 #include "core/PlumedMain.h"
+#include "tools/Exception.h"
+#include "tools/Tools.h"
 #include "tools/Vector.h"
 #include "tools/Random.h"
 #include "tools/OpenMP.h"
@@ -63,6 +65,33 @@ nstat   10 energies.dat
 
 This input instructs  simplemd to do 50 steps of MD at a temperature of 0.722 [Lennard Jones Units](https://en.wikipedia.org/wiki/Lennard-Jones_potential).
 Notice that the atomic configurations are input and output in xyz format.
+
+At every step, starting from step 0, simplemd calls PLUMED with the input file plumed.dat.
+With the directive `plumed` you can give more PLUMED input files, separated by spaces:
+each one is read by a different PLUMED object, and the objects are called one after the other.
+Each object adds its forces to the Lennard-Jones ones, and sees as energy ([ENERGY](ENERGY.md))
+the Lennard-Jones energy plus the biases of the objects before it.
+With more than one object, the log of each object is written in a file named as its input, with the extension `.log`.
+For instance, with `epsilon 0` simplemd does not compute the Lennard-Jones interactions,
+that can be computed instead by the first PLUMED object with [LENNARD_JONES](LENNARD_JONES.md) and [BIASVALUE](BIASVALUE.md):
+
+```plumed
+#TOOL=simplemd
+inputfile input.xyz
+outputfile output.xyz
+temperature 0.722
+tstep 0.005
+friction 1
+epsilon 0
+nstep 50
+nconfig 10 trajectory.xyz
+nstat   10 energies.dat
+plumed lj.dat plumed.dat
+```
+
+The statistics file contains the step, the time, the temperature, the configurational energy (the Lennard-Jones energy plus the biases of all the PLUMED objects),
+the total energy (the kinetic energy plus the configurational energy) and the conserved energy, that is
+the total energy plus the energy taken by the thermostat, minus the work done by the PLUMED objects (as given by the `work` components of the biases).
 
 If you run the following command a description of all the directives that can be used in the input file will be output.
 
@@ -113,6 +142,9 @@ public:
     keys.add("compulsory","idum","0","The random number seed");
     keys.add("compulsory","ndim","3","The dimensionality of the system (some interesting LJ clusters are two dimensional)");
     keys.add("compulsory","wrapatoms","false","If true, atomic coordinates are written wrapped in minimal cell");
+    keys.add("compulsory","plumed","plumed.dat","The PLUMED input files, separated by spaces. Each one is read by a different PLUMED object, "
+             "and the objects are called one after the other at every step: each object adds its forces, and sees as energy the Lennard-Jones energy "
+             "plus the biases of the objects before it. With more than one object, the log of each object is written in a file named as its input, with the extension .log");
   }
 
   explicit SimpleMD( const CLToolOptions& co ) :
@@ -143,7 +175,8 @@ private:
              int&    ndim,
              int&    idum,
              double& epsilon,
-             double& sigma) {
+             double& sigma,
+             std::vector<std::string>& plumedfiles) {
 
     // Read everything from input file
     char buffer1[256];
@@ -182,6 +215,9 @@ private:
     if(sigma<=0.0) {
       error("sigma should be positive");
     }
+    if(epsilon<0.0) {
+      error("epsilon should not be negative");
+    }
     if(listcutoff<forcecutoff) {
       error("listcutoff should not be smaller than forcecutoff");
     }
@@ -212,6 +248,12 @@ private:
     wrapatoms=false;
     if(w.length()>0 && (w[0]=='T' || w[0]=='t')) {
       wrapatoms=true;
+    }
+    std::string plumedstr;
+    parse("plumed",plumedstr);
+    plumedfiles=Tools::getWords(plumedstr);
+    if(plumedfiles.empty()) {
+      error("plumed should be followed by the names of the PLUMED input files");
     }
   }
 
@@ -570,213 +612,285 @@ private:
     std::string outputfile;        // name of file with final configuration (xyz)
     std::string trajfile;          // name of the trajectory file (xyz)
     std::string statfile;          // name of the file with statistics
+    std::vector<std::string> plumedfiles; // names of the PLUMED input files, one per PLUMED object
 
     double      epsilon, sigma;    // LJ parameters
 
     double engkin;                 // kinetic energy
-    double engconf;                // configurational energy
+    double engconf;                // configurational energy (Lennard-Jones)
     double engint;                 // integral for conserved energy in Langevin dynamics
+    double engbias=0.0;            // sum of the biases of the PLUMED objects
+    double engwork=0.0;            // sum of the work done by the PLUMED objects since the start
 
     bool recompute_list;           // control if the neighbour list have to be recomputed
 
     Random random;                 // random numbers stream
 
-    std::unique_ptr<PlumedMain> plumed;
+// one PLUMED object per input file: they are called one after the other
+    std::vector<std::unique_ptr<PlumedMain>> plumeds;
 
-// Commenting the next line it is possible to switch-off plumed
-    plumed=Tools::make_unique<PLMD::PlumedMain>();
+    std::string errorMessage;
+    try {
+      read_input(temperature,tstep,friction,forcecutoff,
+                 listcutoff,nstep,nconfig,nstat,
+                 wrapatoms,inputfile,outputfile,trajfile,statfile,
+                 ndim,idum,epsilon,sigma,plumedfiles);
 
-    if(plumed) {
-      plumed->cmd("setRealPrecision",int(sizeof(double)));
-    }
+      // number of atoms is read from file inputfile
+      read_natoms(inputfile,natoms);
 
-    read_input(temperature,tstep,friction,forcecutoff,
-               listcutoff,nstep,nconfig,nstat,
-               wrapatoms,inputfile,outputfile,trajfile,statfile,
-               ndim,idum,epsilon,sigma);
-
-// number of atoms is read from file inputfile
-    read_natoms(inputfile,natoms);
-
-// write the parameters in output so they can be checked
-    std::fprintf(out,"%s %s\n","Starting configuration           :",inputfile.c_str());
-    std::fprintf(out,"%s %s\n","Final configuration              :",outputfile.c_str());
-    std::fprintf(out,"%s %d\n","Number of atoms                  :",natoms);
-    std::fprintf(out,"%s %f\n","Temperature                      :",temperature);
-    std::fprintf(out,"%s %f\n","Time step                        :",tstep);
-    std::fprintf(out,"%s %f\n","Friction                         :",friction);
-    std::fprintf(out,"%s %f\n","Cutoff for forces                :",forcecutoff);
-    std::fprintf(out,"%s %f\n","Cutoff for neighbour list        :",listcutoff);
-    std::fprintf(out,"%s %d\n","Number of steps                  :",nstep);
-    std::fprintf(out,"%s %d\n","Stride for trajectory            :",nconfig);
-    std::fprintf(out,"%s %s\n","Trajectory file                  :",trajfile.c_str());
-    std::fprintf(out,"%s %d\n","Stride for statistics            :",nstat);
-    std::fprintf(out,"%s %s\n","Statistics file                  :",statfile.c_str());
-    std::fprintf(out,"%s %d\n","Dimensionality                   :",ndim);
-    std::fprintf(out,"%s %d\n","Seed                             :",idum);
-    std::fprintf(out,"%s %s\n","Are atoms wrapped on output?     :",(wrapatoms?"T":"F"));
-    std::fprintf(out,"%s %f\n","Epsilon                          :",epsilon);
-    std::fprintf(out,"%s %f\n","Sigma                            :",sigma);
-
-// Setting the seed
-    random.setSeed(idum);
-
-// allocation of dynamical arrays
-    positions.resize(natoms);
-    positions0.resize(natoms);
-    velocities.resize(natoms);
-    forces.resize(natoms);
-    masses.resize(natoms);
-    list.resize(natoms);
-
-// masses are hard-coded to 1
-    for(int i=0; i<natoms; ++i) {
-      masses[i]=1.0;
-    }
-
-// energy integral initialized to 0
-    engint=0.0;
-
-// positions are read from file inputfile
-    read_positions(inputfile,natoms,positions,cell);
-
-// velocities are randomized according to temperature
-    randomize_velocities(natoms,ndim,temperature,masses,velocities,random);
-
-    if(plumed) {
-      plumed->cmd("setNatoms",natoms);
-      plumed->cmd("setNoVirial");
-      plumed->cmd("setMDEngine","simpleMD");
-      plumed->cmd("setTimestep",tstep);
-      plumed->cmd("setPlumedDat","plumed.dat");
-      int pversion=0;
-      plumed->cmd("getApiVersion",&pversion);
-// setting kbT is only implemented with api>1
-// even if not necessary in principle in SimpleMD (which is part of plumed)
-// we leave the check here as a reference
-      if(pversion>1 && temperature>0.0) {
-        plumed->cmd("setKbT",temperature);
+      // write the parameters in output so they can be checked
+      std::fprintf(out,"%s %s\n","Starting configuration           :",inputfile.c_str());
+      std::fprintf(out,"%s %s\n","Final configuration              :",outputfile.c_str());
+      std::fprintf(out,"%s %d\n","Number of atoms                  :",natoms);
+      std::fprintf(out,"%s %f\n","Temperature                      :",temperature);
+      std::fprintf(out,"%s %f\n","Time step                        :",tstep);
+      std::fprintf(out,"%s %f\n","Friction                         :",friction);
+      std::fprintf(out,"%s %f\n","Cutoff for forces                :",forcecutoff);
+      std::fprintf(out,"%s %f\n","Cutoff for neighbour list        :",listcutoff);
+      std::fprintf(out,"%s %d\n","Number of steps                  :",nstep);
+      std::fprintf(out,"%s %d\n","Stride for trajectory            :",nconfig);
+      std::fprintf(out,"%s %s\n","Trajectory file                  :",trajfile.c_str());
+      std::fprintf(out,"%s %d\n","Stride for statistics            :",nstat);
+      std::fprintf(out,"%s %s\n","Statistics file                  :",statfile.c_str());
+      std::fprintf(out,"%s %d\n","Dimensionality                   :",ndim);
+      std::fprintf(out,"%s %d\n","Seed                             :",idum);
+      std::fprintf(out,"%s %s\n","Are atoms wrapped on output?     :",(wrapatoms?"T":"F"));
+      std::fprintf(out,"%s %f\n","Epsilon                          :",epsilon);
+      std::fprintf(out,"%s %f\n","Sigma                            :",sigma);
+      for(const auto & f : plumedfiles) {
+        std::fprintf(out,"%s %s\n","PLUMED input                     :",f.c_str());
       }
-      plumed->cmd("init");
-    }
 
-// neighbour list are computed, and reference positions are saved
-    compute_list(natoms,positions,cell,listcutoff,list);
-    {
-      int list_size=0;
-      for(const auto &element: list) {
-        list_size+=element.size();
+      // Setting the seed
+      random.setSeed(idum);
+
+      // allocation of dynamical arrays
+      positions.resize(natoms);
+      positions0.resize(natoms);
+      velocities.resize(natoms);
+      forces.resize(natoms);
+      masses.resize(natoms);
+      list.resize(natoms);
+
+      // masses are hard-coded to 1
+      for(int i=0; i<natoms; ++i) {
+        masses[i]=1.0;
       }
-      std::fprintf(out,"List size: %d\n",list_size);
-    }
-    for(int iatom=0; iatom<natoms; ++iatom) {
-      positions0[iatom]=positions[iatom];
-    }
 
-// forces are computed before starting md
-    compute_forces(natoms,epsilon,sigma,positions,cell,forcecutoff,list,forces,engconf);
+      // energy integral initialized to 0
+      engint=0.0;
 
-// remove forces if ndim<3
-    if(ndim<3)
-      for(int iatom=0; iatom<natoms; ++iatom)
-        for(int k=ndim; k<3; ++k) {
-          forces[iatom][k]=0.0;
+      // positions are read from file inputfile
+      read_positions(inputfile,natoms,positions,cell);
+
+      // the box, as passed to PLUMED
+      for(int i=0; i<3; i++)
+        for(int k=0; k<3; k++) {
+          cell9[i][k]=0.0;
         }
-
-// here is the main md loop
-// Langevin thermostat is applied before and after a velocity-Verlet integrator
-// the overall structure is:
-//   thermostat
-//   update velocities
-//   update positions
-//   (eventually recompute neighbour list)
-//   compute forces
-//   update velocities
-//   thermostat
-//   (eventually dump output information)
-    for(int istep=0; istep<nstep; istep++) {
-      thermostat(natoms,ndim,masses,0.5*tstep,friction,temperature,velocities,engint,random);
-
-      for(int iatom=0; iatom<natoms; iatom++) {
-        velocities[iatom]+=forces[iatom]*0.5*tstep/masses[iatom];
+      for(int i=0; i<3; i++) {
+        cell9[i][i]=cell[i];
       }
 
-      for(int iatom=0; iatom<natoms; iatom++) {
-        positions[iatom]+=velocities[iatom]*tstep;
+      // velocities are randomized according to temperature
+      randomize_velocities(natoms,ndim,temperature,masses,velocities,random);
+
+      // with more than one PLUMED object, each one writes its log in its own file
+      std::vector<std::string> logfiles;
+      if(plumedfiles.size()>1) {
+        for(const auto & f : plumedfiles) {
+          const auto dot=f.find_last_of('.');
+          const auto slash=f.find_last_of('/');
+          std::string logfile=(dot!=std::string::npos && (slash==std::string::npos || dot>slash) ? f.substr(0,dot) : f) + ".log";
+          if(logfile==f || std::find(logfiles.begin(),logfiles.end(),logfile)!=logfiles.end()) {
+            error("the PLUMED input files should have different names, other than their extension .log: their logs are written in "+logfile);
+          }
+          logfiles.push_back(logfile);
+        }
       }
 
-// a check is performed to decide whether to recalculate the neighbour list
-      check_list(natoms,positions,positions0,listcutoff,forcecutoff,recompute_list);
-      if(recompute_list) {
+      for(unsigned k=0; k<plumedfiles.size(); k++) {
+        auto plumed=Tools::make_unique<PLMD::PlumedMain>();
+        plumed->cmd("setRealPrecision",int(sizeof(double)));
+        plumed->cmd("setNatoms",natoms);
+        plumed->cmd("setNoVirial");
+        plumed->cmd("setMDEngine","simpleMD");
+        plumed->cmd("setTimestep",tstep);
+        plumed->cmd("setPlumedDat",plumedfiles[k].c_str());
+        if(!logfiles.empty()) {
+          plumed->cmd("setLogFile",logfiles[k].c_str());
+        }
+        int pversion=0;
+        plumed->cmd("getApiVersion",&pversion);
+        // setting kbT is only implemented with api>1
+        // even if not necessary in principle in SimpleMD (which is part of plumed)
+        // we leave the check here as a reference
+        if(pversion>1 && temperature>0.0) {
+          plumed->cmd("setKbT",temperature);
+        }
+        plumed->cmd("init");
+        plumeds.push_back(std::move(plumed));
+      }
+
+      // the PLUMED objects are called one after the other: each one adds its forces,
+      // and sees as energy the Lennard-Jones energy plus the biases of the objects before it
+      auto callPlumed=[&](int step) {
+        plumedWantsToStop=0;
+        engbias=0.0;
+        engwork=0.0;
+        for(auto & plumed : plumeds) {
+          double energy=engconf+engbias;
+          plumed->cmd("setStep",step);
+          plumed->cmd("setMasses",&masses[0]);
+          plumed->cmd("setForces",&forces[0][0]);
+          plumed->cmd("setEnergy",&energy);
+          plumed->cmd("setPositions",&positions[0][0]);
+          plumed->cmd("setBox",&cell9[0][0]);
+          plumed->cmd("setStopFlag",&plumedWantsToStop);
+          plumed->cmd("calc");
+          double bias=0.0;
+          double work=0.0;
+          plumed->cmd("getBias",&bias);
+          plumed->cmd("getWork",&work);
+          engbias+=bias;
+          engwork+=work;
+        }
+        return plumedWantsToStop!=0;
+      };
+
+      // the Lennard-Jones forces: with epsilon=0 they are zero, and they are not computed
+      auto computeLJ=[&]() {
+        if(epsilon>0.0) {
+          compute_forces(natoms,epsilon,sigma,positions,cell,forcecutoff,list,forces,engconf);
+        } else {
+          for(auto & f : forces) {
+            f.zero();
+          }
+          engconf=0.0;
+        }
+      };
+
+      if(epsilon>0.0) {
+        // neighbour list are computed, and reference positions are saved
         compute_list(natoms,positions,cell,listcutoff,list);
-        for(int iatom=0; iatom<natoms; ++iatom) {
-          positions0[iatom]=positions[iatom];
-        }
         int list_size=0;
         for(const auto &element: list) {
           list_size+=element.size();
         }
         std::fprintf(out,"List size: %d\n",list_size);
-      }
-
-      compute_forces(natoms,epsilon,sigma,positions,cell,forcecutoff,list,forces,engconf);
-
-      if(plumed) {
-        plumedWantsToStop=0;
-        for(int i=0; i<3; i++)
-          for(int k=0; k<3; k++) {
-            cell9[i][k]=0.0;
-          }
-        for(int i=0; i<3; i++) {
-          cell9[i][i]=cell[i];
-        }
-        plumed->cmd("setStep",istep+1);
-        plumed->cmd("setMasses",&masses[0]);
-        plumed->cmd("setForces",&forces[0][0]);
-        plumed->cmd("setEnergy",engconf);
-        plumed->cmd("setPositions",&positions[0][0]);
-        plumed->cmd("setBox",&cell9[0][0]);
-        plumed->cmd("setStopFlag",&plumedWantsToStop);
-        plumed->cmd("calc");
-        if(plumedWantsToStop) {
-          nstep=istep;
+        for(int iatom=0; iatom<natoms; ++iatom) {
+          positions0[iatom]=positions[iatom];
         }
       }
-// remove forces if ndim<3
+
+      // forces are computed before starting md, PLUMED included
+      computeLJ();
+      if(callPlumed(0)) {
+        nstep=0;
+      }
+
+      // remove forces if ndim<3
       if(ndim<3)
         for(int iatom=0; iatom<natoms; ++iatom)
           for(int k=ndim; k<3; ++k) {
             forces[iatom][k]=0.0;
           }
 
-      for(int iatom=0; iatom<natoms; iatom++) {
-        velocities[iatom]+=forces[iatom]*0.5*tstep/masses[iatom];
+      // here is the main md loop
+      // Langevin thermostat is applied before and after a velocity-Verlet integrator
+      // the overall structure is:
+      //   thermostat
+      //   update velocities
+      //   update positions
+      //   (eventually recompute neighbour list)
+      //   compute forces
+      //   update velocities
+      //   thermostat
+      //   (eventually dump output information)
+      for(int istep=0; istep<nstep; istep++) {
+        thermostat(natoms,ndim,masses,0.5*tstep,friction,temperature,velocities,engint,random);
+
+        for(int iatom=0; iatom<natoms; iatom++) {
+          velocities[iatom]+=forces[iatom]*0.5*tstep/masses[iatom];
+        }
+
+        for(int iatom=0; iatom<natoms; iatom++) {
+          positions[iatom]+=velocities[iatom]*tstep;
+        }
+
+        if(epsilon>0.0) {
+          // a check is performed to decide whether to recalculate the neighbour list
+          check_list(natoms,positions,positions0,listcutoff,forcecutoff,recompute_list);
+          if(recompute_list) {
+            compute_list(natoms,positions,cell,listcutoff,list);
+            for(int iatom=0; iatom<natoms; ++iatom) {
+              positions0[iatom]=positions[iatom];
+            }
+            int list_size=0;
+            for(const auto &element: list) {
+              list_size+=element.size();
+            }
+            std::fprintf(out,"List size: %d\n",list_size);
+          }
+        }
+
+        computeLJ();
+
+        if(callPlumed(istep+1)) {
+          nstep=istep;
+        }
+        // remove forces if ndim<3
+        if(ndim<3)
+          for(int iatom=0; iatom<natoms; ++iatom)
+            for(int k=ndim; k<3; ++k) {
+              forces[iatom][k]=0.0;
+            }
+
+        for(int iatom=0; iatom<natoms; iatom++) {
+          velocities[iatom]+=forces[iatom]*0.5*tstep/masses[iatom];
+        }
+
+        thermostat(natoms,ndim,masses,0.5*tstep,friction,temperature,velocities,engint,random);
+
+        // kinetic energy is calculated
+        compute_engkin(natoms,masses,velocities,engkin);
+
+        // eventually, write positions and statistics
+        if((istep+1)%nconfig==0) {
+          write_positions(trajfile,natoms,positions,cell,wrapatoms);
+        }
+        if((istep+1)%nstat==0) {
+          // the configurational energy includes the biases, and the conserved energy the work done by PLUMED
+          write_statistics(statfile,istep+1,tstep,natoms,ndim,engkin,engconf+engbias,engint-engwork);
+        }
+
       }
 
-      thermostat(natoms,ndim,masses,0.5*tstep,friction,temperature,velocities,engint,random);
-
-// kinetic energy is calculated
-      compute_engkin(natoms,masses,velocities,engkin);
-
-// eventually, write positions and statistics
-      if((istep+1)%nconfig==0) {
-        write_positions(trajfile,natoms,positions,cell,wrapatoms);
-      }
-      if((istep+1)%nstat==0) {
-        write_statistics(statfile,istep+1,tstep,natoms,ndim,engkin,engconf,engint);
+      // call final plumed jobs
+      for(auto & plumed : plumeds) {
+        plumed->cmd("runFinalJobs");
       }
 
+      // write final positions
+      write_final_positions(outputfile,natoms,positions,cell,wrapatoms);
+
+      return 0;
+    } catch(...) {
+      bool loaded=false;
+      for(const auto & plumed : plumeds) {
+        if(!plumed->getLoadedLibraryHandles().empty()) {
+          loaded=true;
+        }
+      }
+      if(!loaded) {
+        throw;
+      }
+      // Copy the diagnostic before the loaders in the PLUMED objects are destroyed.
+      errorMessage=Tools::concatenateExceptionMessages();
     }
-
-// call final plumed jobs
-    if(plumed) {
-      plumed->cmd("runFinalJobs");
-    }
-
-// write final positions
-    write_final_positions(outputfile,natoms,positions,cell,wrapatoms);
-
-    return 0;
+    // The original exception and any nested exceptions have been destroyed.
+    throw ExceptionError(errorMessage.empty() ? "Unknown exception in simplemd" : errorMessage);
   }
 
 

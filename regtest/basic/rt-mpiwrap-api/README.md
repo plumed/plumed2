@@ -62,6 +62,24 @@ python3 check-isolated.py ./exe
 python3 check-isolated.py mpiexec -n 4 ./exe
 ```
 
+In a serial build the regtest runs the body on the embedded thread-MPI
+provider only, so the functions and predefined values that thread-MPI lacks are
+never dispatched there. `check-mpi-api-provider.sh` runs the same body, compiled
+with the installed kernel's serial frontend, in an MPI program that owns the
+MPI lifecycle, with a real-MPI provider selected through `PLUMED_MPI_WRAPPER`
+(the serial-mpi-injection CI job uses the Open MPI provider built by `mkmpi`):
+
+```
+bash check-mpi-api-provider.sh mpicxx mpiexec SERIAL_KERNEL PROVIDER_LIBRARY
+```
+
+Without the thread-MPI contract, the body also checks the predefined values
+that the other scenarios do not use (`constants()`): reductions with every
+basic datatype, the value-index pair types with `MPI_MAXLOC`/`MPI_MINLOC`, the
+remaining operations, `MPI_PACKED`, `MPI_BOTTOM`, `MPI_SIMILAR`/`MPI_UNEQUAL`,
+`MPI_GROUP_EMPTY`, the error handlers and the error classes. Native builds run
+this part too.
+
 Native builds require MPI-2.2 or later for `MPI_C_BOOL` and `MPI_INT64_T`, as do
 these particular datatype scenarios. They do not change the MPI version
 requirements of the provider itself.

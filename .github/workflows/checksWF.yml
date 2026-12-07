@@ -68,6 +68,8 @@ jobs:
         key: ccache-reset1-${{ steps.image.outputs.os }}-checks-clang-noopenmp-hash-${{ github.sha }}
         restore-keys: ccache-reset1-${{ steps.image.outputs.os }}-checks-clang-noopenmp-hash-
     - name: setup the CI environment
+      # normally 2-3 minutes: fail fast if apt-get or a download stalls
+      timeout-minutes: 20
       uses: ./.github/actions/linux-setup
       with:
         ccache: true

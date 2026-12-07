@@ -1,0 +1,4 @@
+# the Lennard-Jones interactions of simplemd (sigma 1, epsilon 1, forcecutoff 2.5, listcutoff 3.0), computed by PLUMED
+# with a neighbor list updated when an atom moves by more than half the skin, as simplemd does
+lj: LENNARD_JONES GROUPA=1-108 SIGMA=1.0 EPSILON=1.0 CUTOFF=2.5 NLISTCELLS NL_CUTOFF=3.0
+BIASVALUE ARG=lj

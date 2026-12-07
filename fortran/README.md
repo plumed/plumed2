@@ -87,6 +87,10 @@ text, and `nested` may hold a nested error when nested exceptions are enabled.
 Without this argument, a command error follows the throwing/fatal path. Check
 the returned code before using results that depend on a successful command.
 
+Use `call plumed_create(p, error=err)` or `p%valid(error=err)` to retrieve a
+construction error without issuing a command. An invalid handle remains safe
+to finalize. Older kernels report a generic error when construction fails.
+
 ## Reference-count workarounds
 
 Ordinary ownership should use `plumed_create`, defined assignment, and automatic
