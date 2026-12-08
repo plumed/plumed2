@@ -43,6 +43,10 @@ class Log;
 /// see PDBCif.cpp, and by the reader of GROMACS TPR files (files named *.tpr, with chemfiles), see PDBTpr.cpp.
 class PDB {
 public:
+/// Metric type specified in the PLUMED REMARK fields.
+  const std::string& getMtype() const {
+    return mtype;
+  }
 /// How the atoms are numbered
   enum class AtomNumbering {
     serial, ///< with the serial number of the ATOM record (PDB) or the _atom_site.id column (mmCIF), the default
