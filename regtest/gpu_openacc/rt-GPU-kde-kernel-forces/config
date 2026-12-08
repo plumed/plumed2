@@ -2,6 +2,6 @@ type=driver
 plumed_modules="adjmat gridtools gpu_openacc"
 mpiprocs=2
 arg="--plumed plumed.dat --ixyz trajectory.xyz --dump-forces forces --dump-forces-fmt=%16.8f"
-extra_files="../../../gridtools/rt-kde-kernel-forces/trajectory.xyz ../../../gridtools/rt-kde-kernel-forces/forces.0.reference ../../../gridtools/rt-kde-kernel-forces/forces.1.reference"
+extra_files="../../gridtools/rt-kde-kernel-forces/trajectory.xyz ../../gridtools/rt-kde-kernel-forces/forces.0.reference ../../gridtools/rt-kde-kernel-forces/forces.1.reference"
 plumed_tolerance=(forces.0:1e-6 forces.1:1e-6)
 PLUMED_ALLOW_SKIP_ON_CI=yes
