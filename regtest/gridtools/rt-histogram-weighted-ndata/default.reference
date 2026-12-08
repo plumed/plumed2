@@ -1,0 +1,10 @@
+#! FIELDS x hd dhd_x
+#! SET normalisation  4.000000
+#! SET min_x 0
+#! SET max_x 3
+#! SET nbins_x  3
+#! SET periodic_x false
+ 0.000000 0.250000 0.000000
+ 1.000000 1.250000 0.000000
+ 2.000000 1.000000 0.000000
+ 3.000000 0.000000 0.000000
