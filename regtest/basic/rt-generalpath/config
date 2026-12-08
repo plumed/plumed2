@@ -1,2 +1,2 @@
 type=driver
-arg="--plumed path_test.dat --noatoms --timestep 2"
+arg="--plumed path_test.dat --noatoms --timestep 20"
