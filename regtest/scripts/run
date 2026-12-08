@@ -306,6 +306,19 @@ for module in $plumed_load_modules; do
   fi
 done
 
+for archive in *.reference.gz ; do
+  [[ -f "$archive" ]] || continue
+  reference="${archive%.gz}"
+  if [[ -e "$reference" ]]; then
+    echo "FAILURE: both $reference and $archive are present"
+    exit 1
+  fi
+  if ! gzip -dc -- "$archive" > "$reference"; then
+    echo "FAILURE: could not decompress $archive"
+    exit 1
+  fi
+done
+
 if type -t plumed_regtest_before 1>/dev/null ; then
   plumed_regtest_before || exit 1
 fi

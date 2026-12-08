@@ -129,6 +129,13 @@ but for report.txt and tmp directory:
 (this should work since report.txt and tmp are git-ignored)
 In this manner, other people will be able to perform the test
 
+LARGE REFERENCE OUTPUTS
+
+Use `gzip -n -9` to store a large, compressible `name.reference` as
+`name.reference.gz`. The runner decompresses it inside `tmp/` and compares
+the original bytes using the usual rules. Keep only one representation in
+the test directory. `make reset` preserves the stored representation.
+
 HOW TO RESET A TEST
 If you get an error from a test but you think that the new
 result is the correct one, just go to its directory and type
