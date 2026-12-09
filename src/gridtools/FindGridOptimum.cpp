@@ -29,6 +29,8 @@
 /*
 Find the point with the lowest value of the function on the grid
 
+If continuous refinement cannot be evaluated within the grid, the best sampled grid point is returned.
+
 This command takes a function on a grid as input and returns multiple scalars.  One of the returned scalars (the one with component `optval`) is the value of the input
 function at its lowest point. The other scalars returned are the coordinates for which the function takes this particular value.
 
@@ -70,6 +72,8 @@ Notice that the `NOINTERPOL` flag has been used here so the interpolation and co
 /*
 Find the point with the highest value of the function on the grid
 
+If continuous refinement cannot be evaluated within the grid, the best sampled grid point is returned.
+
 This command takes a function on a grid as input and returns multiple scalars.  One of the returned scalars (the one with component `optval`) is the value of the input
 function at its highest point. The other scalars returned are the coordinates for which the function takes this particular value.
 
@@ -110,6 +114,8 @@ class FindGridOptimum :
   public ActionWithValue,
   public ActionWithArguments {
 private:
+  struct InterpolationFailure {};
+  const GridCoordinatesObject* bounds = nullptr;
   bool domin;
   double cgtol;
   std::vector<double> spacing;
@@ -177,7 +183,20 @@ unsigned FindGridOptimum::getNumberOfDerivatives() {
 }
 
 double FindGridOptimum::calculateValueAndDerivatives( const std::vector<double>& pp, std::vector<double>& der ) {
+  // A line search can leave the nonperiodic grid or enter an empty histogram
+  // bin. These are failed refinements, not errors in the input grid.
+  for(double coordinate : pp) {
+    if( !std::isfinite(coordinate) ) {
+      throw InterpolationFailure{};
+    }
+  }
+  if( !bounds->inbounds(pp) ) {
+    throw InterpolationFailure{};
+  }
   double val = function->splineInterpolation( pp, der );
+  if( !std::isfinite(val) ) {
+    throw InterpolationFailure{};
+  }
   // We normalise the derivatives here and set them so that the linesearch is done over the cell that we know
   // in the grid that we know the minimum is inside
   double norm = 0;
@@ -185,8 +204,14 @@ double FindGridOptimum::calculateValueAndDerivatives( const std::vector<double>&
     norm += der[i]*der[i];
   }
   norm = sqrt(norm);
-  for(unsigned i=0; i<der.size(); ++i) {
-    der[i] = spacing[i]*der[i] / norm;
+  if( !std::isfinite(norm) ) {
+    throw InterpolationFailure{};
+  }
+  // A stationary point has a zero gradient; do not turn it into NaNs.
+  if( norm>0 ) {
+    for(unsigned i=0; i<der.size(); ++i) {
+      der[i] = spacing[i]*der[i] / norm;
+    }
   }
   if( domin ) {
     return val;
@@ -203,32 +228,27 @@ void FindGridOptimum::calculate() {
   plumed_assert( ag );
   spacing = ag->getGridCoordinatesObject().getGridSpacing();
   const GridCoordinatesObject& ingrid = ag->getGridCoordinatesObject();
+  bounds = &ingrid;
   Value* gval = getPntrToArgument(0);
   std::vector<double> optargs( gval->getRank() );
   std::vector<unsigned> gridind( gval->getRank() );
-  double optval=gval->get( 0 );
+  const double firstval=gval->get( 0 );
+  double optval=firstval;
   ingrid.getGridPointCoordinates( 0, gridind, optargs );
   unsigned nval = gval->getNumberOfValues();
   bool constant=true;
   for(unsigned i=0; i<nval; ++i) {
     double tval = gval->get( i );
-    if( domin && (tval<optval || std::isnan(optval)) ) {
+    if( tval!=firstval ) {
       constant=false;
+    }
+    if( domin && (tval<optval || std::isnan(optval)) ) {
       optval=tval;
       ingrid.getGridPointCoordinates( i, gridind, optargs );
     }
     if( !domin && (tval>optval || std::isnan(optval)) ) {
-      constant=false;
       optval=tval;
       ingrid.getGridPointCoordinates( i, gridind, optargs );
-    }
-  }
-  // This basically ensures we deal with cases where all points on the grid are infinity as isinf doesn't work on intel compiler
-  if( constant ) {
-    if( domin && gval->get(0)>=gval->get(1) ) {
-      return;
-    } else if( gval->get(0)<=gval->get(1) ) {
-      return;
     }
   }
   if( std::isinf(optval) ) {
@@ -243,25 +263,27 @@ void FindGridOptimum::calculate() {
     getPntrToComponent(j)->set( optargs[j] );
   }
 
-  // And do conjugate gradient optimisation (because we can!!)
-  if( cgtol>0 ) {
+  getPntrToComponent(optargs.size())->set( optval );
+  if( constant || cgtol<=0 ) {
+    return;
+  }
+
+  // Keep the grid optimum if interpolation or its line search is undefined.
+  // Successful refinements still use the same conjugate-gradient algorithm.
+  std::vector<double> optder( gval->getRank() );
+  try {
     ConjugateGradient<FindGridOptimum> myminimiser( this );
     int code = myminimiser.minimise( cgtol, optargs, &FindGridOptimum::calculateValueAndDerivatives );
     if( code>0 ) {
-      warning("could not find optimum for function on input grid. Am thus just returning point in grid where value of function is lowest");
-      getPntrToComponent(optargs.size())->set( optval );
-      return;
+      throw InterpolationFailure{};
     }
-  }
-  // And set the final value
-  for(unsigned j=0; j<optargs.size(); ++j) {
-    getPntrToComponent(j)->set( optargs[j] );
-  }
-  std::vector<double> optder( gval->getRank() );
-  if( function ) {
-    getPntrToComponent(optargs.size())->set( function->splineInterpolation( optargs, optder ) );
-  } else {
-    getPntrToComponent(optargs.size())->set( optval );
+    double refined = calculateValueAndDerivatives( optargs, optder );
+    for(unsigned j=0; j<optargs.size(); ++j) {
+      getPntrToComponent(j)->set( optargs[j] );
+    }
+    getPntrToComponent(optargs.size())->set( domin ? refined : -refined );
+  } catch( const InterpolationFailure& ) {
+    warning("could not refine optimum for function on input grid; returning the best grid point");
   }
 }
 
