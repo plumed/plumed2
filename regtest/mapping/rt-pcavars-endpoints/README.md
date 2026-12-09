@@ -1,0 +1,1 @@
+Explicit TYPE=OPTIMAL endpoint references from MC21.6 must reproduce PLUMED2.9. Untyped and TYPE=DIRECTION files retain the2.10 literal-vector interpretation. Ten frames sample the full546-frame lesson transition. Expected values were also checked using an independent NumPy Kabsch alignment and normalized endpoint displacement.

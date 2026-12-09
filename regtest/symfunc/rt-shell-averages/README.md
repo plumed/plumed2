@@ -1,0 +1,1 @@
+Unequal switching weights check documented public numerators, normalized *_n vectors and normalized reductions. Axis-aligned bonds expose FCC masking; nontrivial neighbor ordering exercises logical matrix indexing.

@@ -417,9 +417,13 @@ void Value::addForce(double f) {
 inline
 void Value::addForce(const std::size_t& iforce, double f, const bool trueind) {
   hasForce=true;
-  if( shape.size()==2 && !hasDeriv && ncols<shape[1] && trueind ) {
-    addForceToSparseMatrix( iforce, f );
-    return;
+  if( shape.size()==2 && !hasDeriv && trueind ) {
+    const std::size_t irow = iforce / shape[1], jcol = iforce%shape[1];
+    // Full-width storage need not follow logical column order.
+    if( ncols!=shape[1] || jcol>=getRowLength(irow) || getRowIndex(irow,jcol)!=jcol ) {
+      addForceToSparseMatrix( iforce, f );
+      return;
+    }
   }
   if( iforce>=inputForce.size() ) {
     addForceOutOfRange( iforce );
