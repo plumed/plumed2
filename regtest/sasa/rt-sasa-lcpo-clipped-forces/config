@@ -1,0 +1,17 @@
+type=driver
+plumed_modules=sasa
+arg="--plumed plumed.dat --ixyz frame4.xyz"
+extra_files="../rt-sasa-LCPO/helix.pdb ../rt-sasa-LCPO/ala12_trajectory.xyz ../rt-sasa-LCPO/DeltaG-approach3.dat"
+
+# Some atoms have negative raw LCPO areas in this frame.
+# DELTAGFILE exercises transfer forces independently of temperature-derived tables.
+function plumed_regtest_before(){
+  sed -n '403,536p' ala12_trajectory.xyz > frame4.xyz
+}
+
+function plumed_regtest_after(){
+  for f in dl dt ; do
+    awk -v f=$f '!/^#/{d=$3-$4; if(d<0)d=-d; if(d>md)md=d; a=$3<0?-$3:$3; if(a>ma)ma=a}
+         END{print f ": " ((ma>0 && md<=1e-3*ma) ? "analytical and numerical derivatives agree" : "analytical and numerical derivatives DO NOT AGREE")}' $f
+  done > check.dat
+}
