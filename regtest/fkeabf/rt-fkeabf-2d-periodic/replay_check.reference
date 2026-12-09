@@ -1,0 +1,6 @@
+replay/COLVAR IDENTICAL
+replay/fk.state.dat IDENTICAL
+replay/fk.kernelinfo.dat IDENTICAL
+replay/fk.czar_kernels_00000299.dat IDENTICAL
+replay/forces IDENTICAL
+analytical and numerical derivatives agree: yes

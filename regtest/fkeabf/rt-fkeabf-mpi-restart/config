@@ -1,0 +1,58 @@
+plumed_modules=fkeabf
+type=driver
+mpiprocs=2
+# Two ranks with two threads each, and the driver's domain decomposition, so that each rank applies the forces on its
+# own atoms (gathered in the force dump).  FK's collectives carry integers only and its threaded loops write separate
+# slots, with no floating-point reduction, so the results are bitwise those of one rank and one thread (checked below).
+export PLUMED_NUM_THREADS=2
+extra_files="../rt-fkeabf-2d-periodic/traj.xyz"
+# the reference: the 2-D input of rt-fkeabf-2d-periodic on the whole trajectory, with the engine's checkpoint signal
+# every 100 steps.  The steps start at 2^32 + 4, so the step that the restart broadcasts needs more than 32 bits.
+arg="--plumed plumed.dat --ixyz traj.xyz --timestep 0.01 --initial-step 4294967300 --checkpoint-stride 100 --debug-dd yes --dump-forces forces --dump-forces-fmt=%.17g"
+
+function plumed_regtest_before(){
+  # 8 atoms, 10 lines per frame: frames 0-249, and frames 200-299
+  { head -n 2500 traj.xyz > part1.xyz && tail -n 1000 traj.xyz > part2.xyz && mkdir restart serial &&
+    cp plumed.dat restart/ && cp plumed.dat serial/ ; } || { echo "FAILURE: setup of the inputs"; return 1; }
+  # the interrupted run on two ranks: its state ends at step s0 + 249, the checkpoint states hold steps s0 + 199 and
+  # s0 + 99; the restart from step s0 + 200 takes the checkpoint state, whose step rank 0 sends to the other rank
+  s0=4294967300
+  cd restart
+  dd="--debug-dd yes --dump-forces forces --dump-forces-fmt=%.17g"
+  $mpi $plumed driver --plumed plumed.dat --ixyz ../part1.xyz --timestep 0.01 --initial-step $s0 --checkpoint-stride 100 \
+    $dd > out1 2> err1 &&
+    $mpi $plumed driver --plumed plumed.dat --ixyz ../part2.xyz --timestep 0.01 --restart --initial-step $((s0 + 200)) \
+    $dd > out2 2> err2 ||
+    echo "the restarted runs failed" > failed
+  cd ../serial
+  PLUMED_NUM_THREADS=1 $plumed_nompi driver --plumed plumed.dat --ixyz ../traj.xyz --timestep 0.01 --initial-step $s0 \
+    --checkpoint-stride 100 --dump-forces forces --dump-forces-fmt=%.17g > out 2> err ||
+    echo "the serial run failed" > failed
+  cd ..
+}
+
+function plumed_regtest_after(){
+  for d in restart serial ; do
+    test -f $d/failed && cat $d/failed
+    for f in COLVAR fk.kernelinfo.dat fk.czar_kernels_4294967599.dat fk.state.dat ; do
+      if cmp -s $f $d/$f ; then
+        echo "$d/$f IDENTICAL"
+      else
+        echo "$d/$f DIFFERENT"
+        echo "rt-fkeabf-mpi-restart: $d/$f differs" >&2
+        diff -u $f $d/$f 2>&1 | head -n 20 >&2
+      fi
+    done
+  done > restart_check
+  # the forces of steps s0 + 200 to s0 + 299 (10 lines per step), dumped by each rank after the gather
+  for f in restart/forces.0 restart/forces.1 serial/forces ; do
+    if test $(wc -l < $f) -ge 1000 && cmp -s <(tail -n 1000 forces.1) <(tail -n 1000 $f) ; then
+      echo "$f IDENTICAL"
+    else
+      echo "$f DIFFERENT"
+      echo "rt-fkeabf-mpi-restart: $f differs" >&2
+      diff -u <(tail -n 1000 forces.1) <(tail -n 1000 $f) 2>&1 | head -n 20 >&2
+    fi
+  done >> restart_check
+  grep -h "matches it and is loaded\|is replayed" restart/out2 restart/err2 | sed 's/ *by PLUMED.*//' | head -n 2 >> restart_check
+}

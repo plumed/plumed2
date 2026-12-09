@@ -1,0 +1,29 @@
+# CZAR z-kernel file -- ForceKernelABF
+# Generated at step 399
+#
+# KEY METADATA
+kernel_form standard_gauss
+dim 1
+kT 2.49433863
+axis_estimator czar
+kappa 1000
+periodic 0
+domMin 0.5
+domMax 1.5
+sigma0 0.0788223118208595
+sigma_min_mode user
+sigma_min 0.05
+nkernels 6
+#
+# COLUMNS: Nk center_0 mu_0 sigma_k_0
+# NOTE: mu stores kappa*(z - lambda) [unclamped, z-side exact mean].
+# Gaussian convention: kernel = (prod sigma0_i/sigma_k_i) * exp(-0.5*sum (d_i/sigma_k_i)^2).
+# CZAR gradient: dA/dz_i = -mu_NW_i(z) - kT * d/dz_i ln ptilde(z)
+# (minus kT: derives from rho_tilde = C*exp(-beta*A)*Q(z), see DRR CZAR::getGradient)
+#
+75.000000 1.187021621814667 -119.50646595902252 0.072948710685753759
+50.000000 1.0839738239959997 -87.010398263443534 0.071812329414755266
+54.000000 0.97729747709629611 -58.714528117981935 0.072368519690764674
+98.000000 0.78637637628061141 10.411410508140206 0.072230413169401569
+38.000000 0.88114298261052604 -46.097310818112852 0.066252157046686605
+35.000000 1.254145765488571 -180.30089683510704 0.063991425652837816

@@ -1,0 +1,6 @@
+name: fkeabf
+type: default-on
+use: [bias, core, tools]
+authors: Christopher Kang, Rahul Verma, Aditya Sonpal, Alyson Shoji, Christophe Chipot and Jim Pfaendtner
+description: Force-kernel extended adaptive biasing force (FK-eABF), extended-system ABF with kernels in place of a grid
+dois: ["10.1021/acs.jctc.6c00879"]
