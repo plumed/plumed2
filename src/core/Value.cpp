@@ -275,7 +275,7 @@ double Value::get(const std::size_t ival, const bool trueind) const {
   if( action ) {
     plumed_dbg_massert( ival<getNumberOfValues(), "could not get value from " + name );
   }
-  if( shape.size()==2 && ncols<shape[1] && trueind ) {
+  if( shape.size()==2 && trueind ) {
     const std::size_t irow = ival / shape[1];
     const std::size_t jcol = ival%shape[1];
     // This is a special treatment for the lower triangular matrices that are used when
@@ -293,6 +293,11 @@ double Value::get(const std::size_t ival, const bool trueind) const {
     if (i!=end){
     	return data[irow*ncols+end-i];
     }*/
+    // A full row can still be stored in neighbour-list order. Keep the
+    // constant-time path for elements already in their logical position.
+    if( ncols==shape[1] && jcol<getRowLength(irow) && getRowIndex(irow,jcol)==jcol ) {
+      return data[ival];
+    }
     for(unsigned i=0; i<getRowLength(irow); ++i) {
       if( getRowIndex(irow,i)==jcol ) {
         return data[irow*ncols+i];
