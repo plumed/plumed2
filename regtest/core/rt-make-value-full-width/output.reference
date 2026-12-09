@@ -1,0 +1,14 @@
+identity values 10 20 30 40 50 60 70 80
+identity forces 1 2 3 4 5 6 7 8
+identity stored 10 20 30 40 50 60 70 80
+identity indices 0 1 2 3 4 5 6 7
+permuted values 10 20 30 40 50 60 70 80
+permuted forces 3 1 4 2 6 8 5 7
+permuted stored 30 10 40 20 60 80 50 70
+permuted indices 1 3 0 2 6 4 7 5
+partial values 10 0 30 0 0 0 0 80
+partial forces 3 1 0 0 8 0 0 0
+partial stored 30 10 -999 -999 80 -999 -999 -999
+compact values 0 20 0 40 50 0 70 0
+compact forces 4 2 5 7
+compact stored 40 20 50 70

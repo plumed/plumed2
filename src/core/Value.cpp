@@ -282,8 +282,11 @@ void Value::push_back( const double& v ) {
 }
 
 std::size_t Value::getIndexInStore( const std::size_t& ival ) const {
-  if( shape.size()==2 && ncols<shape[1] ) {
-    unsigned irow = std::floor( ival / shape[1] ), jcol = ival%shape[1];
+  if( shape.size()==2 && !hasDeriv ) {
+    unsigned irow = ival / shape[1], jcol = ival%shape[1];
+    if( ncols==shape[1] && jcol<getRowLength(irow) && getRowIndex(irow,jcol)==jcol ) {
+      return ival;
+    }
     for(unsigned i=0; i<getRowLength(irow); ++i) {
       if( getRowIndex(irow,i)==jcol ) {
         return irow*ncols+i;
@@ -303,7 +306,7 @@ double Value::get(const std::size_t& ival, const bool trueind) const {
     plumed_dbg_massert( ival<getNumberOfValues(), "could not get value from " + name );
   }
 #endif
-  if( shape.size()==2 && ncols<shape[1] && trueind ) {
+  if( shape.size()==2 && trueind ) {
     unsigned irow = std::floor( ival / shape[1] ), jcol = ival%shape[1];
     // This is a special treatment for the lower triangular matrices that are used when
     // we do ITRE with COLLECT_FRAMES
@@ -312,6 +315,11 @@ double Value::get(const std::size_t& ival, const bool trueind) const {
         return data[0.5*irow*(irow+1) + jcol];
       }
       return 0;
+    }
+    // A full row can still be stored in neighbour-list order. Keep the
+    // constant-time path for elements already in their logical position.
+    if( ncols==shape[1] && jcol<getRowLength(irow) && getRowIndex(irow,jcol)==jcol ) {
+      return data[ival];
     }
     for(unsigned i=0; i<getRowLength(irow); ++i) {
       if( getRowIndex(irow,i)==jcol ) {
@@ -326,8 +334,12 @@ double Value::get(const std::size_t& ival, const bool trueind) const {
 
 void Value::addForce(const std::size_t& iforce, double f, const bool trueind) {
   hasForce=true;
-  if( shape.size()==2 && !hasDeriv && ncols<shape[1] && trueind ) {
-    unsigned irow = std::floor( iforce / shape[0] ), jcol = iforce%shape[0];
+  if( shape.size()==2 && !hasDeriv && trueind ) {
+    unsigned irow = iforce / shape[1], jcol = iforce%shape[1];
+    if( ncols==shape[1] && jcol<getRowLength(irow) && getRowIndex(irow,jcol)==jcol ) {
+      inputForce[iforce]+=f;
+      return;
+    }
     for(unsigned i=0; i<getRowLength(irow); ++i) {
       if( getRowIndex(irow,i)==jcol ) {
         inputForce[irow*ncols+i]+=f;

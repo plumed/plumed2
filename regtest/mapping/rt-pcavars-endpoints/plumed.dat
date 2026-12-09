@@ -1,0 +1,12 @@
+p1: PCAVARS REFERENCE=pca-reference.pdb TYPE=OPTIMAL NOPBC
+PRINT ARG=p1.* FILE=p1.dat FMT=%.5f
+p2: PCAVARS REFERENCE=pca2-reference.pdb TYPE=OPTIMAL NOPBC
+PRINT ARG=p2.* FILE=p2.dat FMT=%.5f
+literal: PCAVARS REFERENCE=literal.pdb TYPE=OPTIMAL NOPBC
+PRINT ARG=literal.* FILE=literal.dat FMT=%.5f
+untyped: PCAVARS REFERENCE=untyped.pdb TYPE=OPTIMAL NOPBC
+PRINT ARG=untyped.* FILE=untyped.dat FMT=%.5f
+a: DISTANCE ATOMS=1,2
+b: DISTANCE ATOMS=3,4
+argp: PCAVARS ARG=a,b REFERENCE=arguments.pdb TYPE=EUCLIDEAN
+PRINT ARG=argp.* FILE=arguments.dat FMT=%.5f
