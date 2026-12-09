@@ -139,6 +139,8 @@ private:
   unsigned nl_update;
   int firstStepFlag;
   double Ti;
+  // getkBT() reads input keywords and is only safe during construction.
+  double kbt;
   // cppcheck-suppress duplInheritedMember
   std::vector<AtomNumber> atoms;
   vector < vector < std::string > > AtomResidueName;
@@ -186,6 +188,7 @@ SASA_HASEL::SASA_HASEL(const ActionOptions&ao):
   rs = 0.14;
   parse("DELTAGFILE",DeltaGValues);
   parse("APPROACH", approach);
+  kbt=getkBT();
   parseAtomList("ATOMS",atoms);
   if(atoms.size()==0) {
     error("no atoms specified");
@@ -619,14 +622,15 @@ void SASA_HASEL::readDeltaG() {
 
 void SASA_HASEL::computeDeltaG() {
 
-  for(unsigned i=0; i<natoms; i++) {
-    DeltaG[i].clear();
-  }
-
   double T;
-  T = getkBT()/getKBoltzmann();
+  T = kbt/getKBoltzmann();
 
   if (T != Ti) {
+    // Keep populated tables between steps at fixed temperature. Reset the
+    // backbone slot too when rebuilding the transfer free-energy parameters.
+    for(unsigned i=0; i<=natoms; i++) {
+      DeltaG[i].clear();
+    }
     for(unsigned i=0; i<natoms; i++) {
       if (approach==2) {
         if (AtomResidueName[1][i].compare("ALA")==0) {
