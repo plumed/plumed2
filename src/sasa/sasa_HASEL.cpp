@@ -618,14 +618,15 @@ void SASA_HASEL::readDeltaG() {
 
 void SASA_HASEL::computeDeltaG() {
 
-  for(unsigned i=0; i<natoms; i++) {
-    DeltaG[i].clear();
-  }
-
   double T;
   T = plumed.getAtoms().getKbT()/plumed.getAtoms().getKBoltzmann();
 
   if (T != Ti) {
+    // Keep populated tables between steps at fixed temperature. Reset the
+    // backbone slot too when rebuilding the transfer free-energy parameters.
+    for(unsigned i=0; i<=natoms; i++) {
+      DeltaG[i].clear();
+    }
     for(unsigned i=0; i<natoms; i++) {
       if (approach==2) {
         if (AtomResidueName[1][i].compare("ALA")==0) {

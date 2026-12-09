@@ -1,0 +1,10 @@
+type=driver
+plumed_modules=sasa
+# Repeated frames exercise both transfer models and preserve populated tables.
+# Runtime getkBT after construction can crash2.10; old empty vectors could
+# retain stale data by accident in release builds. HASEL derivatives are checked.
+arg="--plumed plumed.dat --trajectory-stride 10 --timestep 0.005 --ixyz ala12_trajectory.xyz --kt 2.494339"
+extra_files="../rt-sasa-LCPO/helix.pdb ../rt-sasa-LCPO/ala12_trajectory.xyz"
+function plumed_regtest_after(){
+  awk '!/^#/{d=$3-$4;if(d<0)d=-d;if(d>md)md=d;a=$3<0?-$3:$3;if(a>ma)ma=a} END{print "h3: " ((ma>0 && md<=1e-3*ma) ? "analytical and numerical derivatives agree" : "analytical and numerical derivatives DO NOT AGREE")}' dh > check.dat
+}
