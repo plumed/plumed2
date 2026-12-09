@@ -676,6 +676,7 @@ private:
       if (dim == 0 || n == 0 || scale.size() < dim || periodIn.size() < dim) {
         return;
       }
+      // The tree works in scaled units (one width per axis), and so do the periods.
       for (size_t i = 0; i < dim; ++i)
         if (!std::isfinite(scale[i]) || !(scale[i] > 0.0)) {
           return;
@@ -704,6 +705,8 @@ private:
           pts[k*d + i] = centers[k*d + i] * invScale[i];
         }
       }
+      // Windowed: on every periodic axis the points span less than a period, so a query wraps
+      // once into the window from the lowest point instead of dividing by the period at each node.
       windowed = true;
       for (size_t i = 0; i < d; ++i) {
         if (!(period[i] > 0.0)) {
@@ -744,6 +747,8 @@ private:
       std::vector<std::pair<double, size_t>> kv;
       std::vector<double> rowTmp;
       std::vector<uint64_t> keyTmp;
+      // Each node holds the points [begin, end) of pts and keys and their bounding box; a node
+      // with more than KD_LEAF points is split in two at the median of its widest axis.
       std::vector<int> work(1, newNode(0, n));
       while (!work.empty()) {
         const int nd = work.back();
@@ -771,6 +776,7 @@ private:
         if (e - b <= KD_LEAF) {
           continue;
         }
+        // Pick the widest axis and reorder the node's points (and keys) so its lower half comes first.
         size_t axis = 0;
         for (size_t i = 1; i < d; ++i)
           if (mx[i] - mn[i] > mx[axis] - mn[axis]) {
@@ -1138,7 +1144,7 @@ private:
   double parseFinite(const std::string& key, double def, double lo, bool strict) {
     double v = def;
     parse(key, v);
-    if (!std::isfinite(v) || v < lo || (strict && v == lo)) {
+    if (!std::isfinite(v) || (strict ? v <= lo : v < lo)) {
       error(key + " must be a finite number " + (strict ? "> " : ">= ") + (lo == 0.0 ? "0" : "1") + ".");
     }
     return v;
@@ -1822,7 +1828,7 @@ private:
       work_s_[i] = wrapToDomain(i, s_in[i]);
       const double f_raw = f_in[i];
       work_f_[i] = clampAbs(f_raw, muxClamp_);
-      if (f_raw != work_f_[i]) {
+      if (std::abs(f_raw) > muxClamp_) {
         ++muxClampHitCount_;
       }
       ++muxClampTotalCount_;
@@ -1838,6 +1844,7 @@ private:
 
     int k = findMergeable(work_s_.data(), sig, -1);
     unsigned giver;
+    bool spawned = false;
 
     if (k >= 0) {
       const double Nold = kernels_[k].Nk;
@@ -1876,6 +1883,7 @@ private:
       // cutFactor*NSIGMACUT^2 >= (2*THRESH)^2 keeps all its merge partners in the list.
 
     } else {
+      spawned = true;
       Kernel nk;
       for (unsigned i = 0; i < dim_; ++i) {
         nk.center[i] = work_s_[i];
@@ -1938,7 +1946,7 @@ private:
     };
     // After a pure spawn the cascade would repeat the search that just failed, so it is
     // skipped, once the snapshot fixes sigma (before it, the spawn can change sigma).
-    const bool skipCascade = (k < 0) && (sigma_merge_snapshot_.size() == dim_);
+    const bool skipCascade = spawned && (sigma_merge_snapshot_.size() == dim_);
     if (!skipCascade) {
       const std::vector<double>& sig_now = currentSigma();
       mergeKernelPool(
@@ -1994,6 +2002,7 @@ private:
 
     int k = findMergeableZ(work_z_.data(), sig, -1);
     unsigned giver;
+    bool spawned = false;
 
     if (k >= 0) {
       const double Nold = zKernels_[k].Nk;
@@ -2033,6 +2042,7 @@ private:
       giver = (unsigned)k;
 
     } else {
+      spawned = true;
       ZKernel nk;
       for (unsigned i = 0; i < dim_; ++i) {
         nk.center[i] = work_z_[i];
@@ -2099,7 +2109,7 @@ private:
         self->znlistUpdate_ = true;
       }
     };
-    const bool skipZCascade = (k < 0) && (sigma_z_merge_snapshot_.size() == dim_);
+    const bool skipZCascade = spawned && (sigma_z_merge_snapshot_.size() == dim_);
     if (!skipZCascade) {
       const std::vector<double>& zsig_now = currentZSigma();
       mergeKernelPool(giver, zKernels_, nZKernels_, zSumNk2_, znlistIdx_, zIdMap_,
@@ -2133,8 +2143,8 @@ private:
       double* fc = &fCenter_[k*dim_];
       bool moved = (k >= Mold);
       for (unsigned i = 0; i < dim_; ++i) {
-        if (fc[i] != K.center[i]) {
-          moved = true;
+        if (fc[i] < K.center[i] || fc[i] > K.center[i]) {
+          moved = true;  // the center changed
         }
         fc[i] = K.center[i];
         fInvSig2_[k*dim_ + i] = c.inv_sig2[i];
@@ -2608,6 +2618,9 @@ private:
     }
     const double cutoff2 = sq(nsigmaCut_);
     double Z = 0.0;
+    // The kernels within the cutoff come from the cell list (up to three CVs), else the k-d
+    // tree, else a scan of all; Z sums phi*Nk*alpha over them, with phi the force-shifted
+    // kernel (see valAtCutoff_).
 
     // Cells are one cutoff wide, so the 3^d stencil is exact.
     if (frozenCellListValid_) {
@@ -2659,6 +2672,7 @@ private:
       return Z;
     }
 
+    // The k-d tree returns every kernel within the cutoff, possibly with others; each is tested.
     if (!frozenTree_.empty()) {
       std::vector<unsigned> occ;
       frozenTreeQuery(lambda.data(), nsigmaCut_, occ);
@@ -3555,6 +3569,8 @@ private:
 #else
     const bool plain = false;
 #endif
+    // Rows are built in buf and passed to put at 1 MB and at each section end; doubles are
+    // written with max_digits10 digits, so that they read back exactly.
     std::string buf;
     std::ostringstream os;
     os << std::setprecision(std::numeric_limits<double>::max_digits10);
@@ -3587,6 +3603,7 @@ private:
       buf.clear();
       return ok;
     };
+    // Lambda kernels: K Nk center mu id M2_force (one value per CV for center, mu and M2_force).
     if (!put(head)) {
       return false;
     }
@@ -3617,6 +3634,7 @@ private:
       return false;
     }
     buf.clear();
+    // z kernels (CZAR): Z Nk center mu id sigma.
     if (!put(zHead)) {
       return false;
     }
@@ -3647,6 +3665,7 @@ private:
       return false;
     }
     buf.clear();
+    // Frozen applied field: FROZEN Nk center inv_sigma2 mu alpha id.
     if (!put(fHead)) {
       return false;
     }
@@ -3842,7 +3861,8 @@ private:
         error(std::string("state file: parse '") + e.key + "' failed");
       }
       const double c = e.value[i], diff = std::abs(v - c);
-      if (e.exact ? v == c : (diff <= 1e-12 || diff <= 1e-9 * std::max(std::abs(v), std::abs(c)))) {
+      const double tol = e.exact ? 0.0 : std::max(1e-12, 1e-9 * std::max(std::abs(v), std::abs(c)));
+      if (diff <= tol) {
         continue;
       }
       char b[96];
@@ -3971,7 +3991,8 @@ private:
     std::vector<double> s(dim_), z(dim_), f(dim_);
     for (unsigned w = 0; w < walkers_; ++w) {
       const double* p = &all[(size_t)w * n];
-      if (p[0] != mine[0] || p[1] != mine[1])
+      const unsigned long long pstep = (unsigned long long)p[0] | ((unsigned long long)p[1] << 32);
+      if (pstep != step)
         error("WALKERS_MPI: walker " + std::to_string(w) + " deposits at another step than this walker's " +
               std::to_string((long long)getStep()) + "; the walkers must run the same steps.");
       for (unsigned i = 0; i < dim_; ++i) {
