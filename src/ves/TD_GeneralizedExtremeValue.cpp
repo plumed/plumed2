@@ -172,7 +172,12 @@ double TD_GeneralizedExtremeValue::GEVdiagonal(const std::vector<double>& argume
       if( shape_[k]<0 && argument[k] > (center[k]-scale[k]/shape[k]) ) {
         return 0.0;
       }
-      tx = pow( (1.0+arg*shape[k]), -1.0/shape[k] );
+      // Roundoff near the end of the support can make the base slightly negative.
+      const double base=1.0+arg*shape[k];
+      if(base<=0.0) {
+        return 0.0;
+      }
+      tx = pow( base, -1.0/shape[k] );
     } else {
       tx = exp(-arg);
     }
