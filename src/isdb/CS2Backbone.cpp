@@ -512,6 +512,7 @@ class CS2Backbone : public MetainferenceBase {
   unsigned         max_cs_atoms;
   unsigned         box_nupdate;
   unsigned         box_count;
+  bool             trialGeometry_=false;
   bool             camshift;
   bool             pbc;
   bool             serial;
@@ -1114,12 +1115,11 @@ void CS2Backbone::calculate() {
   if(pbc) {
     makeWhole();
   }
-  if(getExchangeStep()) {
-    box_count=0;
-  }
-  if(box_count==0) {
+  const bool trial=getExchangeStep();
+  if(trial || trialGeometry_ || box_count==0) {
     update_neighb();
   }
+  trialGeometry_=trial;
   compute_ring_parameters();
 
   std::vector<double> camshift_sigma2(6);
@@ -1453,9 +1453,11 @@ void CS2Backbone::calculate() {
     }
   }
 
-  ++box_count;
-  if(box_count == box_nupdate) {
-    box_count = 0;
+  if(!trial) {
+    ++box_count;
+    if(box_count == box_nupdate) {
+      box_count = 0;
+    }
   }
 
   if(!camshift) {
