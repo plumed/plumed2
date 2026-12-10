@@ -33,6 +33,23 @@ for opt; do
   esac
 done
 
+header_files=()
+if [[ $do_plumedcheck == true ]]; then
+  if [[ $do_modified == true ]]; then
+    while IFS= read -r -d '' file; do
+      case $file in
+        src/*/*.c|src/*/*.inc.in) header_files+=("$basedir/$file") ;;
+      esac
+    done < <(git diff --name-only -z --diff-filter=ACMR "$baserev" -- src)
+  elif [[ $do_local == true ]]; then
+    while IFS= read -r -d '' file; do header_files+=("$file"); done \
+      < <(find . -maxdepth 1 -type f \( -name '*.c' -o -name '*.inc.in' \) -print0)
+  else
+    while IFS= read -r -d '' file; do header_files+=("$file"); done \
+      < <(find ./*/ -maxdepth 1 -type f \( -name '*.c' -o -name '*.inc.in' \) -print0)
+  fi
+fi
+
 if [[ $do_modified = true ]]; then
   # getting the modified files
   # and making the list working from anywhere
@@ -62,7 +79,7 @@ fi
     "${basedir}/src/maketools/plumedcheck" \
       --astyle="${basedir}/astyle/astyle" \
       --astyle-options="${basedir}/.astyle.options" \
-      "${extra[@]}" $files
+      "${extra[@]}" $files "${header_files[@]}"
   fi
 
   if [ $do_cppcheck == true ]; then
@@ -117,6 +134,8 @@ echo "  since they are full of false positives"
 # - "[/path/to/blas"/ checks
 
 gawk '{
+  # Header normalization also covers imported modules.
+  if(match($0,":plmd_header:")) { print; next; }
   if(match($0,":plmd_")){
 # with plumed we only exclude specific warnings from lapack and blas
     if(match($0,"[[](.*/|)lapack/")) next;

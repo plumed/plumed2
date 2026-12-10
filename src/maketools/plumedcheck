@@ -18,6 +18,12 @@ TEMP=$(mktemp -t plumed.XXXXXX)
 
 cat > $TEMP << \EOF
 
+# Quote paths passed to the shell by awk's pipe reader.
+function shellquote(text) {
+  gsub(/'/,"'\\''",text);
+  return "'" text "'";
+}
+
 # print usage 
 function usage(){
   print "Usage:"
@@ -152,7 +158,7 @@ BEGIN{
   close("mktemp -dt plumed.XXXXXX")
 
 # checking astyle presence
-  astyle_available=!system(astyle " --version > /dev/null 2> /dev/null") 
+  astyle_available=!system(shellquote(astyle) " --version > /dev/null 2> /dev/null")
   if(!astyle_available) error("astyle_not_available","astyle not available on this system, skipping astyle checks")
 }
 
@@ -209,7 +215,7 @@ BEGINFILE{
         path=filepath
         sub("/[^/]*$","",path);
 # an explicit cd is required since the command might be run from a different directory
-        system("cd " path "; make show_used_modules 2>/dev/null > " tempfile)
+        system("cd " shellquote(path) "; make show_used_modules 2>/dev/null > " tempfile)
         while(getline < tempfile >0) if($1=="used_modules") for(i=2;i<=NF;i++) used_modules[module][$i]=1
         close(tempfile)
         system("rm " tempfile)
@@ -238,8 +244,8 @@ BEGINFILE{
 
   if(astyle_available && (filetype=="source" || filetype=="header")){
     tempfile = tmpdir "/astyle"
-    system(astyle " --options=" astyle_options " < " FILENAME " > " tempfile)
-    s=system("diff -q " FILENAME " " tempfile ">/dev/null 2>/dev/null")
+    system(shellquote(astyle) " --options=" shellquote(astyle_options) " < " shellquote(FILENAME) " > " shellquote(tempfile))
+    s=system("diff -q " shellquote(FILENAME) " " shellquote(tempfile) ">/dev/null 2>/dev/null")
 # check if astyle has been applied correctly
 # DOC: :astyle:
 # DOC: In order to keep the code readable, we use the astyle program to format
@@ -569,12 +575,15 @@ ENDFILE{
 
   if(filetype=="header"){
 # this can be done only if module name is known:
-# DOC: :missing_guard:
-# DOC: Every header file should contain a proper guard to avoid double inclusion.
-# DOC: The format of the guard is fixed and should be `__PLUMED_modulename_filename_h`, where
-# DOC: `modulename` is the name of the module and `filename` is the name of the file, without suffix.
-# DOC: This choice makes guards unique within the whole codebase.
-    if(module && !found_guard_ifdef) error("missing_guard","missing ifndef guard");
+    # Header normalization owns the rule for immediate src module files.
+    # Retain this legacy check for headers outside that scope, including plugins.
+    header_path = FILENAME;
+    if(header_path !~ /^\//) header_path = ENVIRON["PWD"] "/" header_path;
+    gsub(/\/\.\//, "/", header_path);
+    source_root = ENVIRON["PLUMED_HEADER_SRC"] "/";
+    if(index(header_path, source_root)==1) header_path = substr(header_path,length(source_root)+1);
+    if(module && !found_guard_ifdef && header_path !~ /^[^/]+\/[^/]+\.h$/)
+      error("missing_guard","missing ifndef guard");
   }
 
 # check if every header has a corresponding cpp
@@ -696,4 +705,4 @@ END{
 
 EOF
 
-gawk -f $TEMP $@
+gawk -f "$TEMP" "$@"
