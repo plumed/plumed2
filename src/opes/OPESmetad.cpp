@@ -1085,8 +1085,22 @@ void OPESmetad<mode>::update() {
     }
   }
 
-//do update
-  if(getStep()%stride_==0 && (excluded_region_==NULL || excluded_region_->get()==0)) {
+  // Excluded walkers skip deposition and still participate in the collectives.
+  const bool deposition_step=(getStep()%stride_==0);
+  const bool deposit=deposition_step && (excluded_region_==NULL || excluded_region_->get()==0);
+  std::vector<int> all_deposit;
+  unsigned num_deposit=0;
+  if(deposition_step) {
+    all_deposit.assign(NumWalkers_,deposit?1:0);
+    if(NumWalkers_>1) {
+      if(comm.Get_rank()==0) {
+        multi_sim_comm.Allgather(deposit?1:0,all_deposit);
+      }
+      comm.Bcast(all_deposit,0);
+    }
+    num_deposit=std::count(all_deposit.begin(),all_deposit.end(),1);
+  }
+  if(num_deposit>0) {
     old_KDEnorm_=KDEnorm_;
     delta_kernels_.clear();
     unsigned old_nker=kernels_.size();
@@ -1096,7 +1110,7 @@ void OPESmetad<mode>::update() {
     for(unsigned e=0; e<extra_biases_.size(); e++) {
       log_weight+=extra_biases_[e]->get()/kbt_;  //extra biases contribute to the weight
     }
-    double height=std::exp(log_weight);
+    double height=deposit?std::exp(log_weight):0.;
 
     //update sum_weights_ and neff
     double sum_heights=height;
@@ -1109,7 +1123,8 @@ void OPESmetad<mode>::update() {
       comm.Bcast(sum_heights,0);
       comm.Bcast(sum_heights2,0);
     }
-    counter_+=NumWalkers_;
+    const bool first_deposition=(counter_==1);
+    counter_+=num_deposit;
     sum_weights_+=sum_heights;
     sum_weights2_+=sum_heights2;
     const double neff=std::pow(1+sum_weights_,2)/(1+sum_weights2_); //adding 1 makes it more robust at the start
@@ -1126,7 +1141,7 @@ void OPESmetad<mode>::update() {
     std::vector<double> sigma=sigma0_;
     if(adaptive_sigma_) {
       const double factor=mode::explore?1:biasfactor_;
-      if(counter_==1+NumWalkers_) { //first time only
+      if(first_deposition) {
         for(unsigned i=0; i<ncv_; i++) {
           av_M2_[i]*=biasfactor_;  //from unbiased, thus must be adjusted
         }
@@ -1231,9 +1246,11 @@ void OPESmetad<mode>::update() {
         }
       }
       for(unsigned w=0; w<NumWalkers_; w++) {
-        std::vector<double> center_w(all_center.begin()+ncv_*w,all_center.begin()+ncv_*(w+1));
-        std::vector<double> sigma_w(all_sigma.begin()+ncv_*w,all_sigma.begin()+ncv_*(w+1));
-        addKernel(all_height[w],center_w,sigma_w,all_logweight[w]);
+        if(all_deposit[w]) {
+          std::vector<double> center_w(all_center.begin()+ncv_*w,all_center.begin()+ncv_*(w+1));
+          std::vector<double> sigma_w(all_sigma.begin()+ncv_*w,all_sigma.begin()+ncv_*(w+1));
+          addKernel(all_height[w],center_w,sigma_w,all_logweight[w]);
+        }
       }
     }
     getPntrToComponent("nker")->set(kernels_.size());

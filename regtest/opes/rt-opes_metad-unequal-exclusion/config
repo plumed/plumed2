@@ -1,0 +1,18 @@
+type=driver
+plumed_modules=opes
+mpiprocs=2
+arg="--plumed plumed.dat --ixyz traj.xyz --length-units nm --multi 2"
+
+function plumed_regtest_after() {
+  awk 'FNR==1 {file++}
+       !/^#/ && file<=2 {
+         if($3!=2-file || $4!=rows[file]) failed=1;
+         rows[file]++;
+       }
+       !/^#/ && file==3 {kernels++}
+       END {
+         if(!failed && rows[1]==5 && rows[2]==5 && kernels==4) print "Walkers share four kernels";
+         else print "Unexpected walker deposition";
+       }' \
+      COLVAR.0 COLVAR.1 KERNELS > check.dat
+}

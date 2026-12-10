@@ -237,11 +237,8 @@ void GridBase::getIndices(const std::vector<double> & x, std::vector<unsigned>& 
 }
 
 std::vector<double> GridBase::getPoint(const std::vector<unsigned> & indices) const {
-  plumed_dbg_assert(indices.size()==dimension_);
   std::vector<double> x(dimension_);
-  for(unsigned int i=0; i<dimension_; ++i) {
-    x[i]=min_[i]+(double)(indices[i])*dx_[i];
-  }
+  getPoint(indices,x);
   return x;
 }
 
@@ -260,7 +257,14 @@ void GridBase::getPoint(index_t index,std::vector<double> & point) const {
   getPoint(getIndices(index),point);
 }
 
+// A fused multiply-add can round a grid endpoint outside its interval.
+#if defined(__GNUC__) && !defined(__clang__)
+__attribute__((optimize("fp-contract=off")))
+#endif
 void GridBase::getPoint(const std::vector<unsigned> & indices,std::vector<double> & point) const {
+#if defined(__clang__)
+#pragma clang fp contract(off)
+#endif
   plumed_dbg_assert(indices.size()==dimension_);
   plumed_dbg_assert(point.size()==dimension_);
   for(unsigned int i=0; i<dimension_; ++i) {
@@ -718,8 +722,7 @@ double Grid::getMinValue() const {
 }
 
 double Grid::getMaxValue() const {
-  double maxval;
-  maxval=DBL_MIN;
+  double maxval=-DBL_MAX;
   for(index_t i=0; i<grid_.size(); ++i) {
     if(grid_[i]>maxval) {
       maxval=grid_[i];
@@ -995,9 +998,9 @@ void SparseGrid::writeToFile(OFile& ofile) {
   }
 }
 
+// Unstored grid points contribute zero only when at least one exists.
 double SparseGrid::getMinValue() const {
-  double minval;
-  minval=0.0;
+  double minval=map_.size()<maxsize_ ? 0.0 : DBL_MAX;
   for(auto const & i : map_) {
     if(i.second<minval) {
       minval=i.second;
@@ -1007,8 +1010,7 @@ double SparseGrid::getMinValue() const {
 }
 
 double SparseGrid::getMaxValue() const {
-  double maxval;
-  maxval=0.0;
+  double maxval=map_.size()<maxsize_ ? 0.0 : -DBL_MAX;
   for(auto const & i : map_) {
     if(i.second>maxval) {
       maxval=i.second;

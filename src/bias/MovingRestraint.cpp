@@ -260,22 +260,22 @@ void MovingRestraint::calculate() {
     const double cv=difference(i,aa[i],getArgument(i)); // this gives: getArgument(i) - aa[i]
     getPntrToComponent(getPntrToArgument(i)->getName()+"_cntr")->set(aa[i]);
     const double k=kk[i];
-    f[i]=-k*cv;
-    if(verse[i]=="U" && cv<0) {
-      continue;
-    }
-    if(verse[i]=="L" && cv>0) {
-      continue;
-    }
     plumed_assert(verse[i]=="U" || verse[i]=="L" || verse[i]=="B");
-    dpotdk[i]=0.5*cv*cv;
+    const bool acting=!( (verse[i]=="U" && cv<0) || (verse[i]=="L" && cv>0) );
+    if(acting) {
+      f[i]=-k*cv;
+      dpotdk[i]=0.5*cv*cv;
+      ene+=0.5*k*cv*cv;
+    } else {
+      f[i]=0.0;
+      dpotdk[i]=0.0;
+    }
     if(oldaa.size()==aa.size() && oldf.size()==f.size()) {
       work[i]+=0.5*(oldf[i]+f[i])*(aa[i]-oldaa[i]) + 0.5*( dpotdk[i]+olddpotdk[i] )*(kk[i]-oldk[i]);
     }
     getPntrToComponent(getPntrToArgument(i)->getName()+"_work")->set(work[i]);
     getPntrToComponent(getPntrToArgument(i)->getName()+"_kappa")->set(kk[i]);
     tot_work+=work[i];
-    ene+=0.5*k*cv*cv;
     setOutputForce(i,f[i]);
     totf2+=f[i]*f[i];
   };
