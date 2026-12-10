@@ -25,11 +25,13 @@
 # DOC: Use `bash src/header.sh --update-years` for an explicit annual copyright update.
 maketools=$(cd "$(dirname "$0")" && pwd) || exit 2
 header_files=()
+check_args=()
 for arg in "$@"; do
   case $arg in
-    -h|--help) header_files=(); break ;;
-    -*) ;;
-    *) header_files+=("$arg") ;;
+    -h|--help) header_files=(); check_args=("$arg"); break ;;
+    -*) check_args+=("$arg") ;;
+    *.c|*.inc.in) header_files+=("$arg") ;;
+    *) header_files+=("$arg"); check_args+=("$arg") ;;
   esac
 done
 if ((${#header_files[@]})); then
@@ -38,6 +40,9 @@ if ((${#header_files[@]})); then
   # Mismatches follow the ordinary plumedcheck reporting convention. Tool errors abort.
   if ((header_status > 1)); then exit "$header_status"; fi
 fi
+
+# A file list containing only C sources/templates needs only the header check.
+if ((${#check_args[@]} == 0 && ${#header_files[@]} != 0)); then exit 0; fi
 
 TEMP=$(mktemp -t plumed.XXXXXX) || exit 2
 trap 'rm -f -- "$TEMP"' EXIT
@@ -834,4 +839,4 @@ END{
 
 EOF
 
-PLUMED_MODULE_HEADER="$(cd "$(dirname "$0")" && pwd)/module-header" gawk -f "$TEMP" "$@"
+PLUMED_MODULE_HEADER="$(cd "$(dirname "$0")" && pwd)/module-header" gawk -f "$TEMP" "${check_args[@]}"
