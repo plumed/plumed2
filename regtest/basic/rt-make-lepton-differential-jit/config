@@ -1,0 +1,7 @@
+type=make
+plumed_needs="lepton:asmjit"
+export PLUMED_USE_ASMJIT=yes
+
+function plumed_regtest_before(){
+  cp ../../rt-make-lepton-differential/main.cpp .
+}
