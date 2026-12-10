@@ -12,6 +12,10 @@ import hashlib
 import io
 import posixpath
 import json
+import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "maketools"))
+from normalize_headers import NO_GUARD, normalize  # noqa: E402
 
 PROVENANCE = pathlib.Path(__file__).resolve().with_name("UPSTREAM.json")
 DEFAULT_SOURCE = "GROMACS"
@@ -445,6 +449,17 @@ def import_from(root, out, astyle, options, metadata):
             ],
             check=True,
         )
+        copyright_notice = PROVENANCE.with_name("COPYRIGHT").read_bytes()
+        for name in mapping.values():
+            target = out / name
+            data = target.read_bytes()
+            if name == "tmpi_ops.h":
+                # type.cpp includes this template with a different type each time.
+                data = NO_GUARD + b"\n" + data
+            normalized, _ = normalize(
+                PROVENANCE.with_name(name), data, copyright_notice
+            )
+            target.write_bytes(normalized)
 
 
 def import_digest(path):
