@@ -38,6 +38,12 @@ Calculate the GHBFIX interaction energy among GROUPA and GROUPB
 using a potential defined in Kührová et al., Improving the performance of the AMBER RNA force field by
 tuning the hydrogen-bonding interactions, JCTC, 2019. Essentially it is a switching function being -1 for small distances and 0 for large distances with a smooth interpolation in the middle. This can be scaled as desired by specifying interaction scaling parameters and energy units.
 
+The scaling parameter of a pair of atoms is read from the line of the PARAMS file whose first type is the type of the atom in GROUPA
+and whose second type is the type of the atom in GROUPB. Parameters are read in this order, without symmetrisation.
+A pair of types without a matching line has a scaling parameter of zero. If the same two types can appear in both orders,
+include both lines. This can happen when GROUPA and GROUPB contain atoms of the same types, or when only GROUPA is given
+and the order of the atoms in a pair follows their order in the list.
+
 This collective variable can be used to analyze hydrogen bond interactions, or to generate bias potentials.
 Notice that the value of the GHBFIX is returned in plumed units (see \ref UNITS), if not specified differently via ENERGY_UNITS.
 
@@ -151,10 +157,20 @@ GHBFIX::GHBFIX(const ActionOptions&ao):
   etafile.open(params);
   std::string it,jt;
   double eta;
+  unsigned nskipped=0;
   while(etafile.scanField("itype",it).scanField("jtype",jt).scanField("eta",eta).scanField()) {
     plumed_assert(it.empty()==false)<<"itype is empty";
     plumed_assert(jt.empty()==false)<<"jtype is empty";
-    etas[n*MapTypesTable[it]+MapTypesTable[jt]]=eta;
+    const auto iti=MapTypesTable.find(it);
+    const auto itj=MapTypesTable.find(jt);
+    if( iti!=MapTypesTable.end() && itj!=MapTypesTable.end() ) {
+      etas[n*iti->second+itj->second]=eta;
+    } else {
+      ++nskipped;
+    }
+  }
+  if( nskipped>0 ) {
+    log.printf("  skipped %u lines of %s that contain types that are not in %s\n",nskipped,params.c_str(),types.c_str());
   }
 
   if(energy_units!="plumed") {

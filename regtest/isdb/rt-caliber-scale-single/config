@@ -1,0 +1,12 @@
+type=driver
+plumed_modules=isdb
+arg="--plumed plumed.dat --ixyz traj.xyz --length-units nm --debug-forces forces --dump-forces-fmt=%16.9f"
+
+function plumed_regtest_after() {
+  awk '!/^#/ {
+         d=$2-$3; if(d<0) d=-d;
+         if(d>1e-5) failed=1;
+         if($1==0 && $2>5.99 && $2<6.01) checked=1;
+       }
+       END {print (checked && !failed ? "CALIBER forces agree" : "CALIBER forces disagree")}' forces > check.dat
+}

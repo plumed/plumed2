@@ -117,7 +117,17 @@ public:
     return index;
   }
 
+  // The points are computed as min+i*dx with two roundings, also when the compiler
+  // would contract the expression into a fused multiply-add (clang does by default on arm64,
+  // gcc on any architecture with FMA). With a single rounding the last point of a grid
+  // from -4 to 4 with 300 bins is 4.000000000000001, i.e. outside the grid boundary.
+#if defined(__GNUC__) && !defined(__clang__)
+  __attribute__((optimize("fp-contract=off")))
+#endif
   void getPoint(const std::vector<double> & min_,const std::vector<double> & dx_, const unsigned* indices,std::size_t indices_size,double* point,std::size_t point_size) const override {
+#if defined(__clang__)
+#pragma clang fp contract(off)
+#endif
     for(unsigned int i=0; i<dimension_; ++i) {
       point[i]=min_[i]+(double)(indices[i])*dx_[i];
     }
@@ -733,8 +743,7 @@ double Grid::getMinValue() const {
 }
 
 double Grid::getMaxValue() const {
-  double maxval;
-  maxval=DBL_MIN;
+  double maxval=-DBL_MAX;
   for(index_t i=0; i<grid_.size(); ++i) {
     if(grid_[i]>maxval) {
       maxval=grid_[i];
@@ -1012,9 +1021,9 @@ void SparseGrid::writeToFile(OFile& ofile) {
   }
 }
 
+// Unstored grid points contribute zero only when at least one exists.
 double SparseGrid::getMinValue() const {
-  double minval;
-  minval=0.0;
+  double minval=map_.size()<maxsize_ ? 0.0 : DBL_MAX;
   for(auto const & i : map_) {
     if(i.second<minval) {
       minval=i.second;
@@ -1024,8 +1033,7 @@ double SparseGrid::getMinValue() const {
 }
 
 double SparseGrid::getMaxValue() const {
-  double maxval;
-  maxval=0.0;
+  double maxval=map_.size()<maxsize_ ? 0.0 : -DBL_MAX;
   for(auto const & i : map_) {
     if(i.second>maxval) {
       maxval=i.second;

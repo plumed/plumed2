@@ -100,7 +100,9 @@ void PytorchModel::registerKeywords(Keywords& keys) {
 
 // Auxiliary function to transform torch tensors in std vectors
 std::vector<float> PytorchModel::tensor_to_vector(const torch::Tensor& x) {
-  return std::vector<float>(x.data_ptr<float>(), x.data_ptr<float>() + x.numel());
+  const torch::Tensor contiguous=x.contiguous();
+  const float* data=contiguous.data_ptr<float>();
+  return std::vector<float>(data,data+contiguous.numel());
 }
 
 PytorchModel::PytorchModel(const ActionOptions&ao):

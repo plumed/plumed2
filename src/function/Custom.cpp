@@ -27,6 +27,7 @@
 #include "FunctionOfMatrix.h"
 #include "tools/OpenMP.h"
 #include "tools/LeptonCall.h"
+#include <cmath>
 
 namespace PLMD {
 namespace function {
@@ -359,7 +360,7 @@ void Custom::read( ActionWithArguments* action ) {
   action->log.printf("\n");
   function.set( func, var, action );
   std::vector<double> zeros( action->getNumberOfArguments(), 0 );
-  double fval = abs(function.evaluate(zeros));
+  double fval = std::fabs(function.evaluate(zeros));
   zerowhenallzero=(fval<epsilon );
   if( zerowhenallzero ) {
     action->log.printf("  not calculating when all arguments are zero \n");
