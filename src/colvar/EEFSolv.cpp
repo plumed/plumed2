@@ -393,6 +393,10 @@ void EEFSolv::calculate() {
 void EEFSolv::setupConstants(const std::vector<AtomNumber> &atoms,
                              std::vector<std::vector<double> > &parameterlist,
                              bool tcorr) {
+  const double t = tcorr ? getkBT() / getKBoltzmann() : 0.0;
+  if (tcorr && (!(t > 0.0) || !std::isfinite(t))) {
+    error("TEMP_CORRECTION needs a finite, positive temperature from the MD engine (or --kt with driver)");
+  }
   std::vector<std::vector<double> > parameter_temp;
   parameter_temp.resize(atoms.size(), std::vector<double>(7,0));
   std::map<std::string, std::vector<double> > valuemap = setupValueMap();
@@ -469,7 +473,6 @@ void EEFSolv::setupConstants(const std::vector<AtomNumber> &atoms,
         // the table stores dCp in cal/(mol K) (times KCAL_TO_KJ), while dG and dH are in kcal/mol: rescale to the same energy unit
         const double delta_cp = 0.001 * parameter_temp[i][4];
         const double delta_s_ref_t0 = (delta_h_ref_t0 - delta_g_ref_t0) / t0;
-        const double t = getkBT() / getKBoltzmann();
         // Lazaridis & Karplus, Biophys. J. 76, 1999: dG(T) = dG(T0) - dS(T0)(T-T0) - dCp[T ln(T/T0) - T + T0]
         parameter_temp[i][1] -= delta_s_ref_t0 * (t - t0) + delta_cp * (t * std::log(t / t0) - (t - t0));
         parameter_temp[i][2] *= parameter_temp[i][1] / delta_g_ref_t0;
