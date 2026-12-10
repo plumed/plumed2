@@ -108,9 +108,9 @@ class ReportTests(unittest.TestCase):
             notes,
             [
                 "::notice file=a.cpp,line=2,endLine=2,"
-                "title=CodeQL note%3A cpp/note-rule::see x | y",
+                + "title=CodeQL note%3A cpp/note-rule::see x | y",
                 "::error file=b.cpp,line=1,endLine=1,"
-                "title=CodeQL error%3A cpp/error-rule::msg",
+                + "title=CodeQL error%3A cpp/error-rule::msg",
             ],
         )
 
