@@ -51,18 +51,23 @@ LIBRARIES = {
 }
 
 WINDOWS = sys.platform == "win32"
-UNIX_ARCHIVES = ("libchemfiles.a", "libhdf5.a", "libz.a")
+HDF5_CHEMFILES_ARCHIVES = ("libchemfiles.a", "libhdf5.a")
+UNIX_ARCHIVES = (*HDF5_CHEMFILES_ARCHIVES, "libz.a")
 
 
-def private_link_libraries(prefix: Path) -> list[str]:
+def private_link_libraries(
+    prefix: Path, archives: tuple[str, ...] = UNIX_ARCHIVES
+) -> list[str]:
     """Libraries for the configure/make builds of the private kernel."""
-    libraries = [str(prefix / "lib" / name) for name in UNIX_ARCHIVES]
+    libraries = [str(prefix / "lib" / name) for name in archives]
     if sys.platform == "darwin":
         return [f"-Wl,-load_hidden,{library}" for library in libraries]
     return [*libraries, "-ldl", "-lm"]
 
 
-def configure_private_kernel(source: Path) -> None:
+def configure_private_kernel(
+    source: Path, archives: tuple[str, ...] = UNIX_ARCHIVES
+) -> None:
     """Append private-library visibility flags to the configured kernel flags."""
     # Archive visibility alone misses Chemfiles C++ definitions (such as
     # exception RTTI) emitted by PLUMED's own translation units.
@@ -72,13 +77,20 @@ def configure_private_kernel(source: Path) -> None:
         flags = [f"-Wl,-unexported_symbols_list,{symbols}"]
     else:
         symbols.write_text("{ local: _Z*9chemfiles*; };\n")
-        archives = ":".join(UNIX_ARCHIVES)
-        flags = [f"-Wl,--exclude-libs,{archives}", f"-Wl,--version-script,{symbols}"]
+        flags = [
+            f"-Wl,--exclude-libs,{':'.join(archives)}",
+            f"-Wl,--version-script,{symbols}",
+        ]
     with (source / "Makefile.conf").open("a") as configuration:
         configuration.write(f"\nKERNEL_LDFLAGS += {shlex.join(flags)}\n")
 
 
-def audit_private_exports(kernel: Path, source: Path, dependencies: Path) -> None:
+def audit_private_exports(
+    kernel: Path,
+    source: Path,
+    dependencies: Path,
+    archives: tuple[str, ...] = UNIX_ARCHIVES,
+) -> None:
     """Audit the linked kernel before packaging on both build systems."""
     if WINDOWS:
         definition = source / "cmake-msvc" / "plumedKernel.def"
@@ -115,9 +127,7 @@ def audit_private_exports(kernel: Path, source: Path, dependencies: Path) -> Non
         }
 
     exported = symbols(kernel, shared=True)
-    private = set().union(
-        *(symbols(dependencies / "lib" / archive) for archive in UNIX_ARCHIVES)
-    )
+    private = set().union(*(symbols(dependencies / "lib" / name) for name in archives))
     leaks = exported & private
     if leaks:
         # Compilers can emit the same standard library templates in both the
@@ -250,8 +260,16 @@ def cmake_build(
     run([cmake, "--install", str(build), "--config", "Release"], cwd=build.parent)
 
 
-def zlib_library(prefix: Path) -> Path:
-    return prefix / "lib" / ("zlibstatic.lib" if WINDOWS else "libz.a")
+def zlib_cmake_options(prefix: Path, zlib_prefix: Path | None) -> list[str]:
+    if zlib_prefix is None:
+        zlib_prefix = prefix
+        library = "zlibstatic.lib" if WINDOWS else "libz.a"
+    else:
+        library = "libz.dylib" if sys.platform == "darwin" else "libz.so"
+    return [
+        f"-DZLIB_INCLUDE_DIR={zlib_prefix / 'include'}",
+        f"-DZLIB_LIBRARY={zlib_prefix / 'lib' / library}",
+    ]
 
 
 def build_zlib(cmake: str, source: Path, build: Path, prefix: Path) -> None:
@@ -264,7 +282,14 @@ def build_zlib(cmake: str, source: Path, build: Path, prefix: Path) -> None:
                 path.unlink()
 
 
-def build_hdf5(cmake: str, source: Path, build: Path, prefix: Path) -> None:
+def build_hdf5(
+    cmake: str,
+    source: Path,
+    build: Path,
+    prefix: Path,
+    *,
+    zlib_prefix: Path | None = None,
+) -> None:
     # HDF5 can load a VOL plugin during initialization, before its public
     # plugin API can change the mask. Disable dynamic loading before the
     # private library starts and prevent later calls from enabling it.
@@ -311,8 +336,7 @@ def build_hdf5(cmake: str, source: Path, build: Path, prefix: Path) -> None:
             "-DHDF5_ENABLE_PLUGIN_SUPPORT=OFF",
             "-DHDF5_ENABLE_Z_LIB_SUPPORT=ON",
             "-DZLIB_USE_EXTERNAL=OFF",
-            f"-DZLIB_INCLUDE_DIR={prefix / 'include'}",
-            f"-DZLIB_LIBRARY={zlib_library(prefix)}",
+            *zlib_cmake_options(prefix, zlib_prefix),
         ],
     )
 
@@ -352,13 +376,19 @@ def patch_chemfiles(build: Path) -> None:
             raise RuntimeError(f"Unexpected Chemfiles vendored header: {header}")
 
 
-def build_chemfiles(cmake: str, source: Path, build: Path, prefix: Path) -> None:
+def build_chemfiles(
+    cmake: str,
+    source: Path,
+    build: Path,
+    prefix: Path,
+    *,
+    zlib_prefix: Path | None = None,
+) -> None:
     options = [
         "-DCHFL_BUILD_TESTS=OFF",
-        # the zlib built above, the copies of lzma and bzip2 in chemfiles
+        # Use the caller's zlib and the copies of lzma and bzip2 in Chemfiles.
         "-DCHFL_SYSTEM_ZLIB=ON",
-        f"-DZLIB_INCLUDE_DIR={prefix / 'include'}",
-        f"-DZLIB_LIBRARY={zlib_library(prefix)}",
+        *zlib_cmake_options(prefix, zlib_prefix),
     ]
     if sys.platform == "darwin":
         # chemfiles asks zlib.h for the 64-bit functions (_LARGEFILE64_SOURCE),

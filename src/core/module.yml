@@ -6,8 +6,7 @@ description: PLUMED's core functionalities for interfacing with MD codes and bui
 dois: ["10.1016/j.cpc.2013.09.018"]
 
 # Packaging options: see conda/module-options.md.
-# Optional native libraries used by this built-in module.
+# The host zlib package supplies the shared libzlib runtime dependency via run_exports.
 conda:
   requirements:
     host: [zlib]
-    run: [zlib]

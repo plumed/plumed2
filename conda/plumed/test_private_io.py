@@ -1,4 +1,4 @@
-"""Check private I/O linkage and numerical I/O in a Conda test prefix."""
+"""Check shared zlib, private HDF5 and Chemfiles, and numerical I/O in Conda."""
 
 import ctypes
 import gzip
@@ -32,7 +32,9 @@ def check_io(kernel, h5py=None):
         finalize(state)
         assert result.value == 0, (arguments, result.value)
 
-    Path("traj.xyz").write_text("2\nprobe\nAr 0 0 0\nAr 0 0 10\n")
+    frame = "2\nprobe\nAr 0 0 0\nAr 0 0 10\n"
+    with gzip.open("traj.xyz.gz", "wt") as stream:
+        stream.write(frame)
     with gzip.open("input.gz", "wt") as stream:
         stream.write("#! FIELDS time q\n0.0 2.5\n")
     Path("plumed.dat").write_text(
@@ -44,7 +46,7 @@ def check_io(kernel, h5py=None):
     Path("restart.dat").write_text(
         "d: DISTANCE ATOMS=1,2 NOPBC\nPRINT ARG=d FILE=restart.hpa\n"
     )
-    run(b"plumed driver --itraj traj.xyz")
+    run(b"plumed driver --itraj traj.xyz.gz")
     run(b"plumed h5convert --input table.hpa --output table.txt")
     with gzip.open("colvar.gz", "rt") as stream:
         for content in (stream.read(), Path("table.txt").read_text()):
@@ -55,9 +57,7 @@ def check_io(kernel, h5py=None):
             ]
             assert [tuple(map(float, row)) for row in rows] == [(1.0, 2.5)], rows
 
-    Path("restart.xyz").write_text(
-        Path("traj.xyz").read_text() + "2\nold tail\nAr 0 0 0\nAr 0 0 20\n"
-    )
+    Path("restart.xyz").write_text(frame + "2\nold tail\nAr 0 0 0\nAr 0 0 20\n")
     run(b"plumed driver --itraj restart.xyz --plumed restart.dat")
     Path("restart.xyz").write_text("2\nnew tail\nAr 0 0 0\nAr 0 0 40\n")
     run(
@@ -94,14 +94,30 @@ def check_package(prefix):
             record = candidate
             break
     assert record is not None, prefix
-    private = {"chemfiles-lib", "hdf5", "libzlib", "zlib"}
+    runtime = {spec.split()[0] for spec in record["depends"]}
+    assert "libzlib" in runtime, runtime
+    forbidden = {"chemfiles-lib", "hdf5", "zlib"}
     for field in ("depends", "constrains"):
-        leaks = {spec.split()[0] for spec in record.get(field, ())} & private
+        leaks = {spec.split()[0] for spec in record.get(field, ())} & forbidden
         assert not leaks, (field, leaks)
-    for binary in (kernel, prefix / "bin/plumed"):
-        command = ["otool", "-L"] if macos else ["readelf", "-d"]
-        imports = subprocess.check_output([*command, binary], text=True)
-        assert not re.search(r"lib(?:chemfiles|hdf5(?:_hl)?|z)\.", imports), imports
+    command = ["otool", "-L"] if macos else ["readelf", "-d"]
+    kernel_imports = subprocess.check_output([*command, kernel], text=True)
+    zlib_import = (
+        r"(?m)^\s+@(?:rpath|loader_path)/libz\.1\.dylib\s+\("
+        if macos
+        else r"\(NEEDED\)[^\n]*\[libz\.so\.1\]"
+    )
+    assert re.search(zlib_import, kernel_imports), kernel_imports
+    executable_imports = subprocess.check_output(
+        [*command, prefix / "bin/plumed"], text=True
+    )
+    for imports in (kernel_imports, executable_imports):
+        assert not re.search(r"lib(?:chemfiles|hdf5(?:_hl)?)\.", imports), imports
+    for path in (
+        prefix / "lib/plumed/src/config/compile_options.sh",
+        *sorted((prefix / "lib/pkgconfig").glob("plumed*.pc")),
+    ):
+        assert f"/lib/libz.{suffix}" not in path.read_text(), path
     with tempfile.TemporaryDirectory() as work:
         os.chdir(work)
         check_io(kernel)
