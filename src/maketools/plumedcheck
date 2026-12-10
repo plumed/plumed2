@@ -14,9 +14,41 @@
 # DOC: In case you think you have a valid reason for a code not passing the check
 # DOC: to be merged, please contact the developers.
 
-TEMP=$(mktemp -t plumed.XXXXXX)
+# DOC: :header:
+# DOC: Source copyright banners and include guards must agree with `src/header.sh`.
+# DOC: Follow the reported command to normalize an individual file. The check is read-only.
+# DOC: Use a leading `// PLUMED_NO_HEADER_GUARD` comment for headers that are intentionally
+# DOC: included repeatedly. Existing guards around separate declaration sections can remain.
+# DOC: A leading `// PLUMED_FILE_COPYRIGHT` retains a per-file license notice in a module
+# DOC: with a shared COPYRIGHT template. Generated sources marked `// PLUMED_GENERATED`
+# DOC: keep the generator's banner policy and must still use canonical guards.
+# DOC: Use `bash src/header.sh --update-years` for an explicit annual copyright update.
+maketools=$(cd "$(dirname "$0")" && pwd) || exit 2
+header_files=()
+check_args=()
+for arg in "$@"; do
+  case $arg in
+    -h|--help) header_files=(); check_args=("$arg"); break ;;
+    -*) check_args+=("$arg") ;;
+    *.c|*.inc.in) header_files+=("$arg") ;;
+    *) header_files+=("$arg"); check_args+=("$arg") ;;
+  esac
+done
+if ((${#header_files[@]})); then
+  header_status=0
+  python3 "$maketools/normalize_headers.py" --plumedcheck -- "${header_files[@]}" || header_status=$?
+  # Mismatches follow the ordinary plumedcheck reporting convention. Tool errors abort.
+  if ((header_status > 1)); then exit "$header_status"; fi
+fi
 
-cat > $TEMP << \EOF
+# A file list containing only C sources/templates needs only the header check.
+if ((${#check_args[@]} == 0 && ${#header_files[@]} != 0)); then exit 0; fi
+
+TEMP=$(mktemp -t plumed.XXXXXX) || exit 2
+trap 'rm -f -- "$TEMP"' EXIT
+export PLUMED_HEADER_SRC="${maketools%/maketools}"
+
+cat >"$TEMP" <<\EOF
 
 # Quote paths passed to the shell by awk's pipe reader.
 function shellquote(text) {
@@ -195,7 +227,7 @@ BEGINFILE{
     module=ff[nf-1];
     if(!(module in module_type)){
       path=filepath
-      sub("/.*$","/module.type",path);
+      sub("/[^/]*$","/module.type",path);
 # detect module type
       if((getline < path > 0) ){
         module_type[module]=$0
@@ -709,4 +741,4 @@ END{
 
 EOF
 
-gawk -f "$TEMP" "$@"
+gawk -f "$TEMP" "${check_args[@]}"
