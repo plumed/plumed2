@@ -5,4 +5,4 @@ plain: EEFSOLV ATOMS=protein-h NL_STRIDE=1
 # TEMP_CORRECTION used to have no effect at all
 tcorr: EEFSOLV ATOMS=protein-h NL_STRIDE=1 TEMP_CORRECTION
 dsol: COMBINE ARG=tcorr,plain COEFFICIENTS=1,-1 PERIODIC=NO
-PRINT ARG=plain,tcorr,dsol FILE=SOLV FMT=%10.3f
+PRINT ARG=plain,tcorr,dsol FILE=SOLV FMT=%10.4f

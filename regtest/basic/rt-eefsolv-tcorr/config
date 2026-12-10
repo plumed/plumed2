@@ -2,3 +2,29 @@ type=driver
 extra_files="../rt77/peptide.pdb ../rt77/index.ndx ../rt77/trajectory.xtc"
 # kT=3.2 kJ/mol is about 385 K
 arg="--plumed plumed.dat --timestep 0.002 --mf_xtc trajectory.xtc --kt 3.2"
+
+function plumed_regtest_after() {
+  # Older summation code differs from the 2.11 reference by up to 0.0001 kJ/mol.
+  awk '
+    /^#/ { next }
+    FNR==NR {
+      ++expected;
+      for (i=1; i<=4; ++i) ref[expected,i]=$i;
+      next;
+    }
+    {
+      ++actual;
+      if (NF!=4 || $1!=ref[actual,1]) bad=1;
+      for (i=2; i<=4; ++i) {
+        if ($i !~ /^[-+]?[0-9]+\.[0-9]+$/) bad=1;
+        diff=$i-ref[actual,i];
+        if (diff<0) diff=-diff;
+        if (diff>0.0002) bad=1;
+      }
+    }
+    END {
+      if (bad || !expected || actual!=expected) print "Unexpected EEFSOLV energies";
+      else print "EEFSOLV energies agree with the reference";
+    }
+  ' expected.dat SOLV > check
+}
