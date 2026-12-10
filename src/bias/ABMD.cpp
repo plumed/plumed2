@@ -126,7 +126,13 @@ ABMD::ABMD(const ActionOptions&ao):
     error("MIN array should have the same size as ARG array");
   }
   parseVector("NOISE",temp);
+  if(temp.empty()) {
+    temp.assign(getNumberOfArguments(),0.0);
+  }
   parseVector("SEED",seed);
+  if(seed.empty()) {
+    seed.assign(getNumberOfArguments(),std::time(0));
+  }
   parseVector("TO",to);
   checkRead();
 
