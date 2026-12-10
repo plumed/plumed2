@@ -21,7 +21,7 @@
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "CLTool.h"
 #include "core/CLToolRegister.h"
-#include "../mpiwrap/mpiwrap.h"
+#include "mpiwrap/mpiwrap.h"
 #include "tools/Communicator.h"
 #include "tools/Tools.h"
 #include "config/Config.h"
