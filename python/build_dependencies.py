@@ -105,6 +105,7 @@ def audit_private_exports(
                 f"Unexpected kernel DLL exports ({defined_count} entries): "
                 f"extra {sorted(exported - expected)[:12]}, missing {sorted(expected - exported)}"
             )
+        print(f"Windows kernel export audit passed for {defined_count} API symbols.")
         return
 
     macos = sys.platform == "darwin"
@@ -142,6 +143,7 @@ def audit_private_exports(
     leaks |= {symbol for symbol in exported if re.search(r"^_+Z\S*9chemfiles", symbol)}
     if leaks:
         raise RuntimeError("Private I/O exports: " + ", ".join(sorted(leaks)))
+    print(f"Private export audit passed for {', '.join(archives)}.")
 
 
 def _windows_exports(kernel: Path) -> tuple[int, set[str]]:

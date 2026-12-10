@@ -118,6 +118,7 @@ def check_package(prefix):
         *sorted((prefix / "lib/pkgconfig").glob("plumed*.pc")),
     ):
         assert f"/lib/libz.{suffix}" not in path.read_text(), path
+    print("Conda linkage verified for shared zlib and static HDF5 and Chemfiles.")
     with tempfile.TemporaryDirectory() as work:
         os.chdir(work)
         check_io(kernel)
