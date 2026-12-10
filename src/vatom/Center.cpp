@@ -326,8 +326,9 @@ void Center::calculate() {
           // l over scaled coordinates
           dd[l][k]= (center_cos[l]*dcenter_sin[i][l][k] - center_sin[l]*dcenter_cos[i][l][k]);
         }
-      // scaled to real
-      deriv[i]=matmul(dd,box2pi);
+      // dd[l][k] differentiates scaled component l with respect to real coordinate k.
+      // Virtual-atom derivatives use the coordinate index first.
+      deriv[i]=matmul(dd.transpose(),box2pi);
     }
     if(!isMassSet_) {
       setMass(mass);
