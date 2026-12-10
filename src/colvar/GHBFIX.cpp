@@ -154,7 +154,11 @@ GHBFIX::GHBFIX(const ActionOptions&ao):
   while(etafile.scanField("itype",it).scanField("jtype",jt).scanField("eta",eta).scanField()) {
     plumed_assert(it.empty()==false)<<"itype is empty";
     plumed_assert(jt.empty()==false)<<"jtype is empty";
-    etas[n*MapTypesTable[it]+MapTypesTable[jt]]=eta;
+    const auto iti=MapTypesTable.find(it);
+    const auto itj=MapTypesTable.find(jt);
+    if( iti!=MapTypesTable.end() && itj!=MapTypesTable.end() ) {
+      etas[n*iti->second+itj->second]=eta;
+    }
   }
 
   if(energy_units!="plumed") {
