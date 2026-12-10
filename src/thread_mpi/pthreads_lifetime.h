@@ -19,6 +19,7 @@
    You should have received a copy of the GNU Lesser General Public License
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
+// PLUMED_FILE_COPYRIGHT
 // PLUMED_HEADER_ONLY
 #ifndef __PLUMED_thread_mpi_pthreads_lifetime_h
 #define __PLUMED_thread_mpi_pthreads_lifetime_h
