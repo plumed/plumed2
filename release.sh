@@ -168,14 +168,7 @@ else
   echo
   echo "Done!"
   echo "Now creating partial tar files"
-  rm -fr plumed-$version
-  tar xzf plumed-$version.tgz
-  tar czf plumed-doc-$version.tgz plumed-$version/*-doc
-  tar czf plumed-test-$version.tgz plumed-$version/regtest
-  rm -fr plumed-$version/*-doc
-  rm -fr plumed-$version/regtest
-  tar czf plumed-src-$version.tgz plumed-$version
-  rm -fr plumed-$version
+  python3 scripts/release-archives.py "$version"
   cd macports
   plumed_repository=https://github.com/plumed/plumed2.git make
   cd ../
