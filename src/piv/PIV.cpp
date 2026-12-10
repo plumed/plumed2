@@ -624,17 +624,17 @@ PIV::PIV(const ActionOptions&ao):
   // Calculate COM masses once and for all from lists
   if(com) {
     for(unsigned j=0; j<compos.size(); j++) {
+      const auto& group = nlcom[j]->getFullAtomList();
       double commass=0.;
-      for(unsigned i=0; i<nlcom[j]->getFullAtomList().size(); i++) {
-        unsigned andx=nlcom[j]->getFullAtomList()[i].index();
-        commass+=mypdb.getOccupancy()[andx];
+      for(const auto& atom : group) {
+        commass+=mypdb.getOccupancy()[atom.index()];
       }
-      for(unsigned i=0; i<nlcom[j]->getFullAtomList().size(); i++) {
-        unsigned andx=nlcom[j]->getFullAtomList()[i].index();
+      for(const auto& atom : group) {
+        const unsigned andx=atom.index();
         if(commass>0.) {
           fmass[andx]=mypdb.getOccupancy()[andx]/commass;
         } else {
-          fmass[andx]=1.;
+          fmass[andx]=1.0/group.size();
         }
       }
     }

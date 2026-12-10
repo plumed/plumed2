@@ -313,7 +313,13 @@ void Caliber::replica_averaging(const double fact, std::vector<double> &mean) {
 
 double Caliber::getSpline(const unsigned iarg) {
   const double deltat = time[1] - time[0];
-  const int tindex = static_cast<int>(getTime()/deltat);
+  // Index of the last data point at or before the current time.
+  const double tpos = (getTime()-time[0])/deltat;
+  if(!(tpos>=-1.e-9 && tpos<=static_cast<double>(time.size()-1)+1.e-9)) {
+    error("the simulation time is outside the time range of the experimental data");
+  }
+  const unsigned tindex = std::min(static_cast<unsigned>(std::max(tpos,0.)),
+                                   static_cast<unsigned>(time.size()-1));
 
   unsigned start, end;
   start=tindex;
