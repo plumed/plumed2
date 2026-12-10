@@ -237,11 +237,8 @@ void GridBase::getIndices(const std::vector<double> & x, std::vector<unsigned>& 
 }
 
 std::vector<double> GridBase::getPoint(const std::vector<unsigned> & indices) const {
-  plumed_dbg_assert(indices.size()==dimension_);
   std::vector<double> x(dimension_);
-  for(unsigned int i=0; i<dimension_; ++i) {
-    x[i]=min_[i]+(double)(indices[i])*dx_[i];
-  }
+  getPoint(indices,x);
   return x;
 }
 
@@ -260,7 +257,14 @@ void GridBase::getPoint(index_t index,std::vector<double> & point) const {
   getPoint(getIndices(index),point);
 }
 
+// A fused multiply-add can round a grid endpoint outside its interval.
+#if defined(__GNUC__) && !defined(__clang__)
+__attribute__((optimize("fp-contract=off")))
+#endif
 void GridBase::getPoint(const std::vector<unsigned> & indices,std::vector<double> & point) const {
+#if defined(__clang__)
+#pragma clang fp contract(off)
+#endif
   plumed_dbg_assert(indices.size()==dimension_);
   plumed_dbg_assert(point.size()==dimension_);
   for(unsigned int i=0; i<dimension_; ++i) {
