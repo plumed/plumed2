@@ -51,6 +51,11 @@ struct Case {
   bool derivatives = true;
 };
 
+struct KnownDifferences {
+  unsigned minMax = 0;
+  unsigned zeroNegation = 0;
+};
+
 const std::array<std::string,5> names = {"x", "y", "z", "u", "v"};
 
 const char* architecture() {
@@ -151,7 +156,7 @@ std::string randomExpression(std::mt19937_64& random, unsigned depth, unsigned v
 
 std::vector<Case> makeCases(const Options& options) {
   std::vector<Case> cases = {
-    {"3.25", 0}, {"x*0+2",1,true}, {"x"}, {"-x"}, {"x+y",2}, {"x-y",2}, {"x*y",2}, {"x/y",2},
+    {"3.25", 0}, {"x*0+2",1,true}, {"x"}, {"-x",1,true}, {"x+y",2}, {"x-y",2}, {"x*y",2}, {"x/y",2},
     {"x^y",2}, {"x^2+x^3+x^4+x^7"}, {"x^(-2)+x^(-3)+x^(-6)"}, {"x^1.5"},
     {"sqrt(x)"}, {"exp(x)"}, {"log(x)"}, {"sin(x)"}, {"cos(x)"}, {"tan(x)"},
     {"sec(x)"}, {"csc(x)"}, {"cot(x)"}, {"asin(x)"}, {"acos(x)"}, {"atan(x)"},
@@ -280,6 +285,23 @@ double minMaxReference(double x, double y, bool minimum, double reference) {
 #endif
   return reference;
 }
+
+#if defined(__x86_64__) || defined(_M_X64)
+// The existing x86 JIT negates by subtracting from +0. Reevaluate the tree
+// with that one substitution to check whether it explains a zero-sign change.
+double evaluateWithX86Negation(const ExpressionTreeNode& node, const Variables& values) {
+  const auto& children = node.getChildren();
+  std::vector<double> args(std::max(std::size_t{1},children.size()));
+  for(std::size_t i=0; i<children.size(); ++i) {
+    args[i] = evaluateWithX86Negation(children[i],values);
+  }
+  const auto& operation = node.getOperation();
+  if(operation.getId()==Operation::NEGATE && args[0]==0.0) {
+    return 0.0;
+  }
+  return operation.evaluate(args.data(),values);
+}
+#endif
 
 #ifndef LEPTON_DIFFERENTIAL_LEGACY
 static_assert(!std::is_copy_constructible_v<CompiledUnaryExpression>);
@@ -499,7 +521,7 @@ void checkLegacyLifetime(const Options& options, bool jit) {
   }
 }
 
-void runCase(const Case& test, const Options& options, unsigned index, bool jit, unsigned& knownDifferences) {
+void runCase(const Case& test, const Options& options, unsigned index, bool jit, KnownDifferences& knownDifferences) {
   LinearProbe probe(3), wide(48);
   const auto parsed = Parser::parse(test.formula, {{"probe",&probe},{"wide",&wide}});
   std::vector<std::pair<ParsedExpression,std::string>> variants{{parsed,"value"}};
@@ -521,13 +543,22 @@ void runCase(const Case& test, const Options& options, unsigned index, bool jit,
       double reference = optimized.evaluate(point);
       if(jit && test.special && derivative=="value" && (test.formula=="min(x,y)" || test.formula=="max(x,y)")) {
         const double native = minMaxReference(point.at("x"),point.at("y"),test.formula=="min(x,y)",reference);
-        knownDifferences += !same(native,reference);
+        knownDifferences.minMax += !same(native,reference);
         reference = native;
       }
       for(const auto& name : legacy.getVariables()) {
         legacy.getVariableReference(name) = point.at(name);
       }
       const double bound = legacy.evaluate();
+#if defined(__x86_64__) || defined(_M_X64)
+      if(jit && reference==0.0 && bound==0.0 && !same(reference,bound)) {
+        const double native = evaluateWithX86Negation(optimized.getRootNode(),point);
+        if(same(native,bound)) {
+          ++knownDifferences.zeroNegation;
+          reference = native;
+        }
+      }
+#endif
       trial.check("legacy vs optimized parse tree",point,reference,bound);
       expected.push_back(reference);
     }
@@ -586,7 +617,7 @@ int main(int argc,char** argv) {
     if(options.selectedCase>=0 && static_cast<unsigned>(options.selectedCase)>=cases.size()) {
       throw std::runtime_error("Selected case does not exist");
     }
-    unsigned knownDifferences = 0;
+    KnownDifferences knownDifferences;
     const bool trace = std::getenv("LEPTON_DIFFERENTIAL_TRACE") != nullptr;
     for(unsigned i=0; i<cases.size(); ++i) {
       if(options.selectedCase<0 || static_cast<unsigned>(options.selectedCase)==i) {
@@ -611,7 +642,8 @@ int main(int argc,char** argv) {
     std::ofstream("output") << "Lepton differential tests passed\n";
     std::cout << architecture() << ' ' << (expectJit ? "AsmJit" : "interpreter") << " seed="
               << options.seed << " cases=" << (options.selectedCase<0 ? cases.size() : 1)
-              << " legacy min/max edge differences=" << knownDifferences << '\n';
+              << " legacy min/max edge differences=" << knownDifferences.minMax
+              << " legacy x86 zero-negation differences=" << knownDifferences.zeroNegation << '\n';
   } catch(const std::exception& error) {
     std::cerr << error.what() << '\n';
     return 1;

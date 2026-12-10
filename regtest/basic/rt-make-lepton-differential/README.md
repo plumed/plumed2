@@ -4,6 +4,7 @@ Run the deterministic CI cases from a configured and built PLUMED checkout.
 The second target needs a build with AsmJit.
 
 ```sh
+source ./sourceme.sh
 make -C regtest/basic/rt-make-lepton-differential
 make -C regtest/basic/rt-make-lepton-differential-jit
 ```
@@ -31,8 +32,10 @@ The reference is the optimized `ParsedExpression` tree. Lepton applies
 optimization before it compiles any of the evaluation APIs. The test
 compares signed zeros and the classes of non-finite results explicitly. It
 counts the established architecture-specific JIT differences for `min`
-and `max` on NaN and signed zero. It checks the new entry points against
-the corresponding instruction semantics for those inputs.
+and `max` on NaN and signed zero. On x86-64 the JIT also negates by
+subtracting from positive zero. When zero signs differ, the test checks
+whether that substitution explains the difference. It checks the new
+entry points against the resulting signed reference in each case.
 
 To compare a pre-change Lepton build, compile this test source with
 `-DLEPTON_DIFFERENTIAL_LEGACY` and link to that build. This mode exercises
