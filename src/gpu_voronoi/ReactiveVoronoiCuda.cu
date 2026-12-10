@@ -458,6 +458,7 @@ class ReactiveVoronoiCuda final : public colvar::ReactiveVoronoiBackend,
     derivatives_.resize(3*numAtoms+9);
     virialPartials_.resize(9*static_cast<size_t>(numAssigned_));
     invalid_.resize(1);
+    hostGradientAndVirial_.resize(3*numAtoms+9);
     hostOccupancy_.resize(numCenters_);
     hostInvalid_.resize(1);
   }
@@ -615,12 +616,14 @@ public:
   void distanceRows(const std::vector<unsigned>& selection, unsigned firstSize,
                     const std::vector<double>& defects, std::vector<DistanceRow>& rows) override {
     CUDAHELPERS::deviceGuard guard(device_);
-    distanceSelection_.resize(selection.size());
     distanceRows_.resize(selection.size());
     rows.resize(selection.size());
-    if(uploadedSelection_!=selection) {
-      uploadedSelection_=selection;
-      cudaCheck(cudaMemcpyAsync(distanceSelection_.data(),uploadedSelection_.data(),selection.size()*sizeof(unsigned),
+    const bool selectionChanged=uploadedSelection_!=selection;
+    if(selectionChanged) {
+      // Growing the device buffer can discard the previous selection.
+      uploadedSelection_.clear();
+      distanceSelection_.resize(selection.size());
+      cudaCheck(cudaMemcpyAsync(distanceSelection_.data(),selection.data(),selection.size()*sizeof(unsigned),
                                 cudaMemcpyHostToDevice,stream_),"copy distance groups");
     }
     // The backward pass uploads its own sensitivity before it reads this buffer.
@@ -634,6 +637,9 @@ public:
     cudaCheck(cudaMemcpyAsync(hostInvalid_.data(),invalid_.data(),sizeof(unsigned long long),
                               cudaMemcpyDeviceToHost,stream_),"copy distance status");
     cudaCheck(cudaStreamSynchronize(stream_),"cudaStreamSynchronize");
+    if(selectionChanged) {
+      uploadedSelection_=selection;
+    }
     if(hostInvalid_[0]!=noFailure) {
       throw std::runtime_error("a GROUP1-GROUP2 center distance is zero or non-finite");
     }
@@ -655,7 +661,6 @@ public:
     // Both outputs finish on the same stream. Stage one contiguous transfer so
     // that pageable output arrays do not force separate host waits.
     const size_t nderiv=3*numAtoms;
-    hostGradientAndVirial_.resize(nderiv+9);
     CUDAHELPERS::reducePartials<double><<<9,CUDAHELPERS::reducePartialsThreads,0,stream_>>>(
       virialPartials_.data(),numAssigned_,derivatives_.data()+nderiv);
     cudaCheck(cudaGetLastError(),"backward kernels");
