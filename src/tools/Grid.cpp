@@ -718,8 +718,7 @@ double Grid::getMinValue() const {
 }
 
 double Grid::getMaxValue() const {
-  double maxval;
-  maxval=DBL_MIN;
+  double maxval=-DBL_MAX;
   for(index_t i=0; i<grid_.size(); ++i) {
     if(grid_[i]>maxval) {
       maxval=grid_[i];
@@ -995,9 +994,9 @@ void SparseGrid::writeToFile(OFile& ofile) {
   }
 }
 
+// Unstored grid points contribute zero only when at least one exists.
 double SparseGrid::getMinValue() const {
-  double minval;
-  minval=0.0;
+  double minval=map_.size()<maxsize_ ? 0.0 : DBL_MAX;
   for(auto const & i : map_) {
     if(i.second<minval) {
       minval=i.second;
@@ -1007,8 +1006,7 @@ double SparseGrid::getMinValue() const {
 }
 
 double SparseGrid::getMaxValue() const {
-  double maxval;
-  maxval=0.0;
+  double maxval=map_.size()<maxsize_ ? 0.0 : -DBL_MAX;
   for(auto const & i : map_) {
     if(i.second>maxval) {
       maxval=i.second;
