@@ -33,36 +33,33 @@ for opt; do
   esac
 done
 
-header_files=()
-if [[ $do_plumedcheck == true ]]; then
-  if [[ $do_modified == true ]]; then
-    while IFS= read -r -d '' file; do
-      case $file in
-        src/*/*.c|src/*/*.inc.in) header_files+=("$basedir/$file") ;;
-      esac
-    done < <(git diff --name-only -z --diff-filter=ACMR "$baserev" -- src)
-  elif [[ $do_local == true ]]; then
-    while IFS= read -r -d '' file; do header_files+=("$file"); done \
-      < <(find . -maxdepth 1 -type f \( -name '*.c' -o -name '*.inc.in' \) -print0)
-  else
-    while IFS= read -r -d '' file; do header_files+=("$file"); done \
-      < <(find ./*/ -maxdepth 1 -type f \( -name '*.c' -o -name '*.inc.in' \) -print0)
-  fi
+# Use Git's source list so build-generated ignored files do not enter codecheck.
+# Retain untracked source files for a full or local check.
+file_list=$(mktemp -t plumed-codecheck.XXXXXX)
+trap 'rm -f -- "$file_list"' EXIT
+if [[ $do_modified == true ]]; then
+  git -C "$basedir" diff --name-only -z --diff-filter=ACMR "$baserev" -- src plugins > "$file_list"
+else
+  git -C "$basedir" ls-files --cached --others --exclude-standard -z -- src > "$file_list"
 fi
 
-if [[ $do_modified = true ]]; then
-  # getting the modified files
-  # and making the list working from anywhere
-  files=$(
-    git diff-index --diff-filter=ACMR "$baserev" |
-      awk -v basedir="$basedir" '/src.*(\.h|\.cpp|\.inc\.in)/{print basedir "/" $6}
-           /plugins.*(\.h|\.cpp|\.inc\.in)/{print basedir "/" $6}'
-  )
-elif [ $do_local == true ]; then
-  files="$(ls ./*.{h,cpp})"
-else
-  files="$(ls ./*/*.{h,cpp})"
-fi
+header_files=()
+analysis_files=()
+local_dir=$(pwd -P)
+while IFS= read -r -d '' file; do
+  full_path="$basedir/$file"
+  if [[ ! -f $full_path ]]; then continue; fi
+  if [[ $do_modified == false ]]; then
+    module_file=${file#src/}
+    if [[ $module_file != */* || $module_file == */*/* ]]; then continue; fi
+    if [[ $do_local == true && ${full_path%/*} != "$local_dir" ]]; then continue; fi
+  fi
+  case $file in
+    *.c|*.inc.in) header_files+=("$full_path") ;;
+    *.h|*.cpp) analysis_files+=("$full_path") ;;
+  esac
+done < "$file_list"
+files=$(printf '%s\n' "${analysis_files[@]}")
 
 {
 
@@ -75,11 +72,10 @@ fi
     if [[ $do_modified = false ]] && [[ $do_local == false ]]; then
       extra[${#extra[@]}]=--global-check
     fi
-    # shellcheck disable=SC2086
     "${basedir}/src/maketools/plumedcheck" \
       --astyle="${basedir}/astyle/astyle" \
       --astyle-options="${basedir}/.astyle.options" \
-      "${extra[@]}" $files "${header_files[@]}"
+      "${extra[@]}" "${analysis_files[@]}" "${header_files[@]}"
   fi
 
   if [ $do_cppcheck == true ]; then
