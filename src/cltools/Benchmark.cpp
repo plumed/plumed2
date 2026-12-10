@@ -21,6 +21,7 @@
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "CLTool.h"
 #include "core/CLToolRegister.h"
+#include "../mpiwrap/mpiwrap.h"
 #include "tools/Communicator.h"
 #include "tools/Tools.h"
 #include "config/Config.h"
@@ -140,7 +141,24 @@ mpirun -np 4 plumed-runtime benchmark
 ```
 
 If you load separate PLUMED instances as discussed above, they should all be compiled against the same MPI version.
-Notice that when using MPI signals (CTRL-C) might not work.
+With thread MPI, Ctrl-C during the benchmark loop stops all ranks after the
+current step. With native MPI, PLUMED can handle a stop signal delivered to a
+rank, but the launcher may consume Ctrl-C and terminate the job itself.
+On POSIX systems the benchmark also accepts `SIGUSR1`. With Open MPI, send
+`kill -USR1 <mpirun-pid>` during the benchmark loop to forward a stop request
+to the ranks and collect the timings. To use Ctrl-C with Open MPI, launch it
+in a separate session and translate the interrupt to `SIGUSR1`. For example,
+save this as `mpi-interrupt.py` and run `python3 mpi-interrupt.py mpirun -np 4 plumed benchmark --nsteps -1`:
+
+```python
+import signal
+import subprocess
+import sys
+
+with subprocess.Popen(sys.argv[1:], start_new_session=True) as job:
+    signal.signal(signal.SIGINT, lambda *_: job.send_signal(signal.SIGUSR1))
+    sys.exit(job.wait())
+```
 
 Since some of the data transfer could happen asynchronously, you might want to use the `--sleep` option
 to simulate a lag between the `prepareCalc` and `performCalc` actions. This part of the calculation will not contribute
@@ -177,7 +195,9 @@ are calculated using bootstrapping and the warm-up phase is discarded in the ana
 // declared in other parts of the code
 namespace {
 
+static_assert(std::atomic<bool>::is_always_lock_free, "Benchmark signal flag must be lock-free");
 std::atomic<bool> signalReceived(false);
+enum StopReason { keep_running, stop_requested, stop_signal };
 
 class SignalHandlerGuard {
 public:
@@ -203,15 +223,8 @@ private:
   void (*prevHandler_)(int);
 };
 
-extern "C" void signalHandler(int signal) {
-  if (signal == SIGINT) {
-    signalReceived.store(true);
-    fprintf(stderr, "Signal interrupt received\n");
-  }
-  if (signal == SIGTERM) {
-    signalReceived.store(true);
-    fprintf(stderr, "Signal termination received\n");
-  }
+extern "C" void signalHandler(int) {
+  signalReceived.store(true,std::memory_order_relaxed);
 }
 
 /// This base class contains members that are movable with default operations
@@ -412,8 +425,9 @@ int Benchmark::main(FILE* in, FILE*out,Communicator& pc) {
   // "r+": the null device exists, nothing is created
   std::unique_ptr<FILE,FileDeleter> log_dev_null{std::fopen(FileBase::nullDevice,"r+")};
 
+  const int rank=pc.Get_rank();
   Log log;
-  if(pc.Get_rank()==0) {
+  if(rank==0) {
     log.link(out);
   } else {
     log.link(log_dev_null.get());
@@ -738,11 +752,31 @@ same syntax of --atom-distribution
   bool fast_finish=false;
   int part=0;
 
+  // Threads share signal dispositions. Only rank zero installs and restores
+  // the handlers in a thread-MPI process. Native MPI needs one set per rank.
+  const bool threaded_ranks=mpiwrap::provider_ranks_are_threads();
+  std::optional<SignalHandlerGuard> sigIntGuard, sigTermGuard;
+#ifdef SIGUSR1
+  std::optional<SignalHandlerGuard> sigUserGuard;
+#endif
+  if(!threaded_ranks || rank==0) {
+    signalReceived.store(false,std::memory_order_relaxed);
+    sigIntGuard.emplace(SIGINT,signalHandler);
+    sigTermGuard.emplace(SIGTERM,signalHandler);
+#ifdef SIGUSR1
+    sigUserGuard.emplace(SIGUSR1,signalHandler);
+#endif
+  }
+  pc.Barrier();
   log<<"Starting MD loop\n";
-  log<<"Use CTRL+C to stop at any time and collect timers (not working in MPI runs)\n";
-  // trap signals:
-  SignalHandlerGuard sigIntGuard(SIGINT, signalHandler);
-  SignalHandlerGuard sigTermGuard(SIGTERM, signalHandler);
+  if(pc.Get_size()==1 || threaded_ranks) {
+    log<<"Use CTRL+C to stop after the current step and collect timers\n";
+  } else {
+    log<<"A stop signal delivered to an MPI rank stops after the current step and collects timers\n";
+#ifdef SIGUSR1
+    log<<"With Open MPI, send SIGUSR1 to the launcher to request a graceful stop\n";
+#endif
+  }
 
   for(int step=0; nf<0 || step<nf; ++step) {
     rng.Shuffle(kernels_ptr);
@@ -845,7 +879,7 @@ same syntax of --atom-distribution
       if(kernels_ptr.size()>1 && part>1) {
         kernels_ptr[i]->timings.push_back(kernels_ptr[i]->stopwatch.getLastCycle(sw_name));
       }
-      if(plumedStopCondition || signalReceived.load()) {
+      if(plumedStopCondition) {
         fast_finish=true;
       }
     }
@@ -866,16 +900,20 @@ same syntax of --atom-distribution
       }
     }
 
-    if(maxtime>0 && elapsed>(long long int)(1e9*maxtime)) {
+    if(rank==0 && maxtime>0 && elapsed>(long long int)(1e9*maxtime)) {
       fast_finish=true;
     }
 
-    {
-      unsigned tmp=fast_finish;
-      pc.Bcast(tmp,0);
-      fast_finish=tmp;
+    // Finish the whole step on every rank before honoring any stop request.
+    int stop=fast_finish ? stop_requested : keep_running;
+    if(signalReceived.load(std::memory_order_relaxed)) {
+      stop=stop_signal;
     }
-    if(fast_finish) {
+    pc.Max(stop);
+    if(stop!=keep_running) {
+      if(stop==stop_signal) {
+        log<<"Stop signal received, reporting completed steps\n";
+      }
       break;
     }
   }
