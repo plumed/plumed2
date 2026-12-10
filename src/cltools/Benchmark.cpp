@@ -183,6 +183,14 @@ The internal timers are still useful to monitor what happens at the different st
 of the calculattion.  If you want more detailed information you can also use a
 [DEBUG](DEBUG.md) action with the `DETAILED_TIMERS`, to determine how much time is spnt in each action.
 
+Use `--timings-csv timings.csv` to record the two parts of the external timer for
+each kernel invocation. The CSV includes the step number, one-based kernel index
+in input order, one-based execution position within the step, and phase (0 for
+the first step, 1 for warm-up, and 2 or 3 for the calculation). `prepare_ns`
+includes the input API calls through `prepareCalc`, and `perform_ns` measures
+`performCalc`. In MPI runs the timings are from rank zero. The trace is held in
+memory and written after the loop, including after a graceful stop.
+
 When you run multiple version, a comparative analisys of the time spent within PLUMED in the various
 instances will be done.  For each PLUMED instance you run, this analysis shows the ratio between the total time each PLUMED instance ran for and the total time the first
 PLUMED instance ran for. In other words, the first time that the first PLUMED instance ran for is used as the basis for comparisons. Errors on these estimates of the timings
@@ -287,6 +295,76 @@ struct Kernel :
     return *this;
   }
 };
+
+
+void compareKernels(std::vector<Kernel>& kernels, Log& log) {
+  if(kernels.size()<2) {
+    log<<"Single run, skipping comparative analysis\n";
+    return;
+  }
+  const auto size=kernels.back().timings.size();
+  if(size<10) {
+    log<<"Too small sample, skipping comparative analysis\n";
+    return;
+  }
+
+  log<<"Running comparative analysis, "<<size<<" blocks with size 1\n";
+  Random bootstrapRng;
+  constexpr int replicates=200;
+  std::vector<std::size_t> choice(size);
+  std::vector<std::vector<double>> ratios(kernels.size(), std::vector<double>(replicates));
+  for(int replicate=0; replicate<replicates; ++replicate) {
+    // Use the same sampled steps for every kernel to preserve the pairing.
+    for(auto& step : choice) {
+      step=bootstrapRng.RandUInt64(size);
+    }
+    long long int reference=0;
+    for(const auto step : choice) {
+      reference+=kernels.back().timings[step];
+    }
+    for(std::size_t kernel=0; kernel<kernels.size(); ++kernel) {
+      long long int estimate=0;
+      for(const auto step : choice) {
+        estimate+=kernels[kernel].timings[step];
+      }
+      ratios[kernel][replicate]=double(estimate)/double(reference);
+    }
+  }
+
+  for(std::size_t kernel=0; kernel<kernels.size(); ++kernel) {
+    double sum=0.0;
+    double sum2=0.0;
+    for(const auto ratio : ratios[kernel]) {
+      sum+=ratio;
+      sum2+=ratio*ratio;
+    }
+    kernels[kernel].comparative_timing=sum/replicates;
+    kernels[kernel].comparative_timing_error=std::sqrt(sum2/replicates-sum*sum/(replicates*replicates));
+  }
+}
+
+struct StepTiming {
+  int step;
+  std::size_t kernel;
+  unsigned order;
+  int phase;
+  long long int prepare_ns;
+  long long int perform_ns;
+};
+
+bool writeStepTimings(const std::string& path, const std::vector<StepTiming>& timings) {
+  std::ofstream trace(path);
+  if(!trace) {
+    return false;
+  }
+  trace<<"step,kernel,order,phase,prepare_ns,perform_ns\n";
+  for(const auto& row : timings) {
+    trace<<row.step<<','<<row.kernel<<','<<row.order<<','<<row.phase<<','
+         <<row.prepare_ns<<','<<row.perform_ns<<'\n';
+  }
+  trace.close();
+  return bool(trace);
+}
 
 
 class Benchmark:
@@ -396,6 +474,7 @@ void Benchmark::registerKeywords( Keywords& keys ) {
   keys.add("compulsory","--atom-distribution","line|wiggle 0.5","the kind of possible atomic displacement at each step");
   // Maybe "--atom-distribution" can be more clear when calling --help if we use reset_style to "atoms"
   keys.add("optional","--dump-trajectory","dump the trajectory to this file");
+  keys.add("optional","--timings-csv","write per-step external timings from rank zero to this CSV file after the loop");
   keys.addFlag("--ad-help",false,"print a small help text for the atom distributions");
   keys.addFlag("--domain-decomposition",false,"simulate domain decomposition, implies --shuffle");
   keys.addFlag("--shuffled",false,"reshuffle atoms");
@@ -471,104 +550,11 @@ same syntax of --atom-distribution
   log <<"Welcome to PLUMED benchmark\n";
   std::vector<Kernel> kernels;
 
-  // perform comparative analysis
-  // ensure that kernels vector is destroyed from last to first element upon exit
-  auto kernels_deleter=[&log](auto f) {
-    if(!f) {
-      return;
-    }
-    if(f->empty()) {
-      return;
-    }
-    Random bootstrapRng;
-
-    const auto size=f->back().timings.size();
-    //B are the bootstrap iterations
-    constexpr int B=200;
-    const size_t numblocks=size;
-    // for some reasons, blocked bootstrap underestimates error
-    // For now I keep it off. If I remove it, the code below could be simplified
-    // if(numblocks>20) numblocks=20;
-    // size is zero if no timings were recorded (e.g. when only dumping the trajectory):
-    // do not divide by zero (it is a SIGFPE in builds without optimization)
-    const auto blocksize=numblocks>0 ? size/numblocks : 0;
-
-    if(f->size()<2) {
-      log<<"Single run, skipping comparative analysis\n";
-    } else if(size<10) {
-      log<<"Too small sample, skipping comparative analysis\n";
-    } else
-      try {
-
-        log<<"Running comparative analysis, "<<numblocks<<" blocks with size "<<blocksize<<"\n";
-
-        std::vector<std::size_t> choice(size);
-        std::vector<std::vector<long long int>> blocks(f->size());
-
-        {
-          int i=0;
-          for(auto it = f->rbegin(); it != f->rend(); ++it,++i) {
-            size_t l=0;
-            blocks[i].assign(numblocks,0);
-            for(auto j=0ULL; j<numblocks; j++) {
-              for(auto k=0ULL; k<blocksize; k++) {
-                plumed_assert(l<it->timings.size());
-                blocks[i][j]+=it->timings[l];
-                l++;
-              }
-            }
-          }
-        }
-
-        std::vector<std::vector<double>> ratios(f->size());
-        for(auto & r : ratios) {
-          //B are the bootstrap iterations
-          r.resize(B);
-        }
-
-        //B are the bootstrap iterations
-        for(unsigned b=0; b<B; b++) {
-          for(auto & c : choice) {
-            c=bootstrapRng.RandUInt64(numblocks);
-          }
-          long long int reference=0;
-          for(const auto & c : choice) {
-            reference+=blocks[0][c];
-          }
-          for(auto i=0ULL; i<blocks.size(); i++) {
-            long long int estimate=0;
-            // this would lead to separate bootstrap samples for each estimate:
-            // for(auto & c : choice){c=bootstrapRng.RandUInt64(numblocks);}
-            for(const auto & c : choice) {
-              estimate+=blocks[i][c];
-            }
-            ratios[i][b]=double(estimate)/double(reference);
-          }
-        }
-
-        {
-          int i=0;
-          for(auto it = f->rbegin(); it != f->rend(); ++it,++i) {
-            double sum=0.0;
-            double sum2=0.0;
-            for(auto r : ratios[i]) {
-              sum+=r;
-              sum2+=r*r;
-            }
-            //B are the bootstrap iterations
-            it->comparative_timing=sum/B;
-            it->comparative_timing_error=std::sqrt(sum2/B-sum*sum/(B*B));
-          }
-        }
-
-      } catch(std::exception & e) {
-        log<<"Unexpected error during comparative analysis\n";
-        log<<e.what()<<"\n";
-      }
+  // Print summaries and destroy kernels in input order, including on early exits.
+  auto kernels_deleter=[](auto* f) {
     while(!f->empty()) {
       f->pop_back();
     }
-
   };
   std::unique_ptr<decltype(kernels),decltype(kernels_deleter)> kernels_deleter_obj(&kernels,kernels_deleter);
 
@@ -751,6 +737,10 @@ same syntax of --atom-distribution
   int plumedStopCondition=0;
   bool fast_finish=false;
   int part=0;
+  std::string timing_path;
+  parse("--timings-csv",timing_path);
+  const bool record_timings=!timing_path.empty() && pc.Get_rank()==0;
+  std::vector<StepTiming> step_timings;
 
   // Threads share signal dispositions. Only rank zero installs and restores
   // the handlers in a thread-MPI process. Native MPI needs one set per rank.
@@ -797,6 +787,7 @@ same syntax of --atom-distribution
     double* masses_ptr;
     int* indexes_ptr=nullptr;
     int n_local_atoms;
+    int shift=0;
 
     if(domain_decomposition) {
       const auto nproc=pc.Get_size();
@@ -804,7 +795,6 @@ same syntax of --atom-distribution
       //using int to remove warning, MPI don't work with unsigned
       int excess=natoms%nproc;
       const auto myrank=pc.Get_rank();
-      auto shift=0;
       n_local_atoms=nn;
       if(myrank<excess) {
         n_local_atoms+=1;
@@ -842,10 +832,16 @@ same syntax of --atom-distribution
 
 
     for(unsigned i=0; i<kernels_ptr.size(); i++) {
-      auto & p(kernels_ptr[i]->handle);
+      auto& kernel=*kernels_ptr[i];
+      auto& p=kernel.handle;
+
+      // PLUMED adds to the MD force and virial buffers. Start each invocation
+      // from the same values even when another kernel ran on this step.
+      std::fill_n(forces.begin()+shift,n_local_atoms,Vector{});
+      std::fill(virial.begin(),virial.end(),0.0);
 
       {
-        auto sw=kernels_ptr[i]->stopwatch.startPause(sw_name);
+        auto sw=kernel.stopwatch.startPause(sw_name);
         p.cmd("setStep",step);
         p.cmd("setStopFlag",&plumedStopCondition);
         p.cmd("setForces",for_ptr, {n_local_atoms,3});
@@ -860,6 +856,7 @@ same syntax of --atom-distribution
         }
         p.cmd("prepareCalc");
       }
+      const auto prepare_ns=record_timings ? kernel.stopwatch.getPausedCycle(sw_name) : 0;
 
       // mimick MD calculation here
       {
@@ -872,12 +869,21 @@ same syntax of --atom-distribution
       }
 
       {
-        auto sw=kernels_ptr[i]->stopwatch.startStop(sw_name);
+        auto sw=kernel.stopwatch.startStop(sw_name);
         p.cmd("performCalc");
       }
 
-      if(kernels_ptr.size()>1 && part>1) {
-        kernels_ptr[i]->timings.push_back(kernels_ptr[i]->stopwatch.getLastCycle(sw_name));
+      const bool compare=kernels_ptr.size()>1 && part>1;
+      if(compare || record_timings) {
+        const auto elapsed=kernel.stopwatch.getLastCycle(sw_name);
+        if(compare) {
+          kernel.timings.push_back(elapsed);
+        }
+        if(record_timings) {
+          // Kernels are stored in reverse input order for destruction.
+          const auto index=kernels.size()-static_cast<std::size_t>(&kernel-kernels.data());
+          step_timings.push_back({step,index,i+1,part,prepare_ns,elapsed-prepare_ns});
+        }
       }
       if(plumedStopCondition) {
         fast_finish=true;
@@ -918,6 +924,16 @@ same syntax of --atom-distribution
     }
   }
 
+  compareKernels(kernels,log);
+  if(!timing_path.empty()) {
+    int status=0;
+    if(record_timings && !writeStepTimings(timing_path,step_timings)) {
+      log<<"Could not write timing CSV: "<<timing_path<<"\n";
+      status=1;
+    }
+    pc.Bcast(status,0);
+    return status;
+  }
   return 0;
 }
 

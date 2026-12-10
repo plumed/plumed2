@@ -2,13 +2,24 @@ type=plumed
 # two kernels (here the same library with two inputs) on a simple cubic lattice,
 # enough steps to do the comparative analysis of the timings. Timings are not checked,
 # only the values printed by the two inputs
-arg="benchmark --plumed plumed.dat:plumed2.dat --natoms 64 --nsteps 40 --atom-distribution sc --shuffled"
+arg="benchmark --plumed plumed.dat:plumed2.dat --natoms 64 --nsteps 40 --atom-distribution sc --shuffled --timings-csv timings.csv"
 
 function plumed_regtest_after(){
   $plumed_nompi benchmark --ad-help > adhelp.out
   grep -q "sc" adhelp.out && echo "ad-help: ok" > checks
+  awk -F, '
+    { sub(/\r$/, "") }
+    NR==1 { if ($0!="step,kernel,order,phase,prepare_ns,perform_ns") exit 1; next }
+    {
+      step=int((NR-2)/2)
+      phase=(step==0 ? 0 : (step<8 ? 1 : (step<24 ? 2 : 3)))
+      if (NF!=6 || $1!=step || ($2!=1 && $2!=2) || seen[step,$2]++ ||
+          $3!=1+(NR-2)%2 || $4!=phase || $5 !~ /^[0-9]+$/ || $6 !~ /^[0-9]+$/) exit 1
+    }
+    END { if (NR!=81) exit 1 }
+  ' timings.csv && echo "timings-csv: ok" >> checks
 # dump the trajectory, then read it back with a modification
   $plumed_nompi benchmark --natoms 27 --nsteps 2 --atom-distribution "sc" --dump-trajectory traj.xyz > /dev/null
   $plumed_nompi benchmark --plumed plumed3.dat --ixyz traj.xyz --modify-trajectory "box 4 4 4" --nsteps 3 --domain-decomposition > /dev/null
-  rm -f adhelp.out
+  rm -f adhelp.out timings.csv
 }
