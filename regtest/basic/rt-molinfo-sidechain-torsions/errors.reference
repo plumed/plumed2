@@ -1,0 +1,20 @@
+== chi1 of ALA: exit code 1
+chi-1 is not defined for ALA, GLY and SFO
+== chi1 of GLY: exit code 1
+chi-1 is not defined for ALA, GLY and SFO
+== chi2 of SER: exit code 1
+chi-2 is not defined for ALA, GLY, CYS, SER, THR, VAL and SFO
+== chi2 of CYX: exit code 1
+chi-2 is not defined for ALA, GLY, CYS, SER, THR, VAL and SFO
+== chi3 of LEU: exit code 1
+chi-3 is defined only for ARG, GLN, GLU, LYS and MET
+== chi4 of GLN: exit code 1
+chi-4 is defined only for ARG and LYS
+== chi5 of LYS: exit code 1
+chi-5 is defined only for ARG
+== side chain of GLY: exit code 1
+sidechain is not defined for GLY
+== residue that is not in the file: exit code 1
+residue 999 not found in chain *
+== residue that is not a number: exit code 1
+cannot find a residue number in chi1-x

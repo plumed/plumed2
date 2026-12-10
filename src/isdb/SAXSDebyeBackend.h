@@ -37,7 +37,7 @@ namespace isdb {
 
 /// Interface of an accelerated (e.g. GPU) implementation of the Debye sum of SAXS/SANS.
 ///
-/// The backends live in plugins (see plugins/openaccPTM) and are selected
+/// The backends live in other modules (see src/gpu_openacc) and are selected
 /// with the USEGPU keyword of SAXS/SANS. All the rest of the calculation
 /// (form factors, self term, resolution function, metainference) stays in SAXS.
 ///
@@ -52,19 +52,19 @@ namespace isdb {
 class SAXSDebyeBackend {
 public:
   virtual ~SAXSDebyeBackend() = default;
-  /// Computes the contributions of the rows i = first, first+stride, ... < pos.size().
-  /// ff[i*q.size()+k] is the form factor of particle i at q[k].
-  /// The partial intensities are added to sum (q.size() elements).
-  /// If deriv is not null, the derivatives of I_k with respect to r_i are added to
-  /// (*deriv)[k*pos.size()+i] (q.size()*pos.size() elements).
-  /// The derivatives are kept for the next call to contract().
-  virtual void compute(const std::vector<Vector>& pos,
-                       const std::vector<double>& ff,
-                       const std::vector<double>& q,
-                       unsigned first, unsigned stride,
-                       std::vector<double>& sum,
-                       std::vector<Vector>* deriv) = 0;
-  /// Adds to forces[i] (pos.size() elements) the derivatives of the last compute()
+  /// Queues (e.g. on a GPU) the contributions of the rows i = first, first+stride, ... < pos.size(),
+  /// without waiting for them (see Action::launch()). ff[i*q.size()+k] is the form factor of particle i
+  /// at q[k]. pos must not change until finish(). The derivatives are kept for the next call to contract().
+  virtual void start(const std::vector<Vector>& pos,
+                     const std::vector<double>& ff,
+                     const std::vector<double>& q,
+                     unsigned first, unsigned stride,
+                     bool deriv) = 0;
+  /// Waits for the work queued by start() and adds the partial intensities to sum (q.size() elements)
+  /// and, if start() was asked for them and deriv is not null, the derivatives of I_k with respect
+  /// to r_i to (*deriv)[k*pos.size()+i] (q.size()*pos.size() elements).
+  virtual void finish(std::vector<double>& sum, std::vector<Vector>* deriv) = 0;
+  /// Adds to forces[i] (pos.size() elements) the derivatives of the last start()
   /// contracted with the weights w (q.size() elements): sum_k w[k] dI_k/dr_i.
   virtual void contract(const std::vector<double>& w,
                         std::vector<Vector>& forces) = 0;
@@ -83,9 +83,9 @@ class SAXSDebyeBackendRegister :
   public RegisterBase<SAXSDebyeBackendPointers> {
 public:
   /// Names of the available backends
-  std::vector<std::string> getBackendNames() const;
+  std::vector<std::string> getBackendNames(const std::vector<void*>& images) const;
   /// Creates a backend. If name is empty and only one backend is available, that one is used.
-  std::unique_ptr<SAXSDebyeBackend> create(const std::string& name, Action& action) const;
+  std::unique_ptr<SAXSDebyeBackend> create(const std::vector<void*>& images, const std::string& name, Action& action) const;
 };
 
 /// The register of the backends of SAXS/SANS
@@ -103,7 +103,8 @@ class SAXSDebyeBackendRegistration {
   }
 public:
   explicit SAXSDebyeBackendRegistration(const std::string& name):
-    id(saxsDebyeBackendRegister().add(name,SAXSDebyeBackendPointers{create})) {}
+    // this object is in the library that registers the backend (see ActionRegistration)
+    id(saxsDebyeBackendRegister().add(name,SAXSDebyeBackendPointers{create},this)) {}
   ~SAXSDebyeBackendRegistration() {
     saxsDebyeBackendRegister().remove(id);
   }

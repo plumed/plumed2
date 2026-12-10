@@ -1,0 +1,42 @@
+#include <tmpi.h>
+#include <threads.h>
+#include <atomic>
+
+namespace {
+int* destroyed=nullptr;
+struct Destruction {
+  ~Destruction() {
+    if(destroyed) {
+      ++*destroyed;
+    }
+  }
+} destruction;
+std::atomic<int> failures{0};
+void rankWork(const void*) {
+  using namespace PLMD::thread_mpi;
+  int rank=-1,size=0,received=-1;
+  if(tMPI_Comm_rank(TMPI_COMM_WORLD,&rank)!=TMPI_SUCCESS ||
+      tMPI_Comm_size(TMPI_COMM_WORLD,&size)!=TMPI_SUCCESS || size<1) {
+    ++failures;
+    return;
+  }
+  if(tMPI_Sendrecv(&rank,1,TMPI_INT,(rank+1)%size,17,
+                   &received,1,TMPI_INT,(rank+size-1)%size,17,
+                   TMPI_COMM_WORLD,TMPI_STATUS_IGNORE)!=TMPI_SUCCESS ||
+      received!=(rank+size-1)%size) {
+    ++failures;
+  }
+}
+}
+extern "C" int thread_mpi_unload_probe(int* count,int ranks) {
+  using namespace PLMD::thread_mpi;
+  destroyed=count;
+  // Cover host threads that only ask for an identity, as well as real launches.
+  if(!tMPI_Thread_self()) {
+    return 1;
+  }
+  if(ranks && tMPI_Init_fn(0,ranks,TMPI_AFFINITY_NONE,rankWork,nullptr)!=TMPI_SUCCESS) {
+    return 2;
+  }
+  return failures.load();
+}

@@ -38,8 +38,7 @@ if [[ $do_modified = true ]]; then
   # and making the list working from anywhere
   files=$(
     git diff-index --diff-filter=ACMR "$baserev" |
-      awk -v basedir="$basedir" '/src.*(\.h|\.cpp|\.inc\.in)/{print basedir "/" $6}
-           /plugins.*(\.h|\.cpp|\.inc\.in)/{print basedir "/" $6}'
+      awk -v basedir="$basedir" '/src.*(\.h|\.cpp|\.cu|\.cuh|\.inc\.in)/{print basedir "/" $6}'
   )
 elif [ $do_local == true ]; then
   # sadly *.{cpp,h,cu,cuh} brings errors if any combination is not present
@@ -47,7 +46,9 @@ elif [ $do_local == true ]; then
 else
   files="$(
    ls ./*/*.{h,cpp}
-   ls ../plugins/*/src/*.{h,cpp,cu,cuh}
+   # the CUDA sources of the modules with toolchain cuda:
+   # find, since not every module has them (ls would fail, and stop the script with set -e)
+   find ./*/ -maxdepth 1 \( -name '*.cu' -o -name '*.cuh' \) | sort
   )"
 fi
 
@@ -113,14 +114,10 @@ fi
     # A build dir also enables the whole-program checks (unusedFunction and the ctu* ones), which
     # cppcheck otherwise skips with -j: their messages are discarded below, so that the report is
     # the same with or without the build dir.
-    # src and plugins get separate directories since cppcheck names its files after the basename
-    # of the sources.
     builddir_src=()
-    builddir_plugins=()
     if [[ -n "${PLMD_CPPCHECK_BUILD_DIR:-}" ]]; then
-      mkdir -p "${PLMD_CPPCHECK_BUILD_DIR}/src" "${PLMD_CPPCHECK_BUILD_DIR}/plugins"
+      mkdir -p "${PLMD_CPPCHECK_BUILD_DIR}/src"
       builddir_src=(--cppcheck-build-dir="${PLMD_CPPCHECK_BUILD_DIR}/src")
-      builddir_plugins=(--cppcheck-build-dir="${PLMD_CPPCHECK_BUILD_DIR}/plugins")
     fi
     # we discard configurations introduced in small_vector because they are many and
     # get included in many files. Opt-in host/native adapters are built by
@@ -131,7 +128,7 @@ fi
       # shellcheck disable=SC2086
       cppcheck --std=c++17 -j 4 --platform=unix64 --language=c++ \
         -U__GNUG__ -U__PLUMED_HAS_EXTERNAL_LAPACK -U__PLUMED_HAS_EXTERNAL_BLAS \
-        -UGMX_CYGWIN -UF77_NO_UNDERSCORE -U_GLIBCXX_DEBUG -DNDEBUG -U__PLUMED_PBC_WHILE \
+        -UGMX_CYGWIN -UF77_NO_UNDERSCORE -U_GLIBCXX_DEBUG -DNDEBUG \
         -U__PLUMED_HAS_ASMJIT \
         -U__PLUMED_HAS_KENREF \
         -U__PLUMED_WRAPPER_MPI_HOST_ADAPTER -U__PLUMED_WRAPPER_MPI_PROVIDER_ADAPTER \
@@ -146,16 +143,25 @@ fi
     # Exclude their translation units before analysis, keeping the full file
     # list for plumedcheck. Included headers remain visible to cppcheck.
     cppfiles=$(grep -E -v '/(lapack|blas|lepton|asmjit|xdrfile|small_vector|thread_mpi)/' <<< "$files" || true)
-    srcfiles=$(grep -E -v -s '/plugins/' <<< "$cppfiles" || true)
+    srcfiles=$cppfiles
+    # The CUDA sources of the modules with toolchain cuda, and the sources of the modules with
+    # toolchain openacc, are not compiled by the usual builds (e.g. --enable-modules=all), so their
+    # module may have no links to the headers of the other modules: they are checked on their own,
+    # finding those headers in src.
+    openacc=$(for declaration in "${basedir}"/src/*/module.yml; do
+      if [[ $("${basedir}/src/maketools/module-header" toolchain "$declaration") == openacc ]]; then
+        printf '|/%s/' "$(basename "$(dirname "$declaration")")"
+      fi
+    done)
+    otherfiles=$(grep -E "\.cuh?\$${openacc}" <<< "$srcfiles" || true)
+    srcfiles=$(grep -E -v "\.cuh?\$${openacc}" <<< "$srcfiles" || true)
     if [[ -n $srcfiles ]];then
      # shellcheck disable=SC2086
       docheck "${builddir_src[@]}" $srcfiles
     fi
-    pluginfiles=$(grep -E '/plugins/' <<< "$cppfiles" || true)
-    if [[ -n $pluginfiles ]];then
-      # this will work only if plumed is configured
-      # shellcheck disable=SC2086
-      docheck "${builddir_plugins[@]}" -I "${basedir}/src/include/" $pluginfiles
+    if [[ -n $otherfiles ]];then
+     # shellcheck disable=SC2086
+      docheck "${builddir_src[@]}" -I "${basedir}/src" $otherfiles
     fi
     #You coud add -I ${basedir}/src/ but that will not check if the correct
     # requisite modules are set in the module configuration file

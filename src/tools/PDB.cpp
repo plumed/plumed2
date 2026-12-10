@@ -20,6 +20,7 @@
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "PDB.h"
+#include "MolDataClass.h"
 #include "Tools.h"
 #include "FileTools.h"
 #include "Log.h"
@@ -253,6 +254,48 @@ const std::vector<unsigned> & PDB::getAtomBlockEnds()const {
 
 const std::vector<Vector> & PDB::getPositions()const {
   return positions;
+}
+
+PDB PDB::selectAtoms(const std::vector<AtomNumber>& atoms) const {
+  std::vector<bool> keep(size(),false);
+  for(const auto & a : atoms) {
+    const auto p=number2index.find(a);
+    if(p==number2index.end()) {
+      plumed_merror("atom " + std::to_string(a.serial()) + " is not in the structure" );
+    }
+    keep[p->second]=true;
+  }
+  PDB sel(*this);
+  sel.block_ends.clear();
+  sel.atomsymb.clear();
+  sel.chain.clear();
+  sel.residue.clear();
+  sel.insertion.clear();
+  sel.element.clear();
+  sel.positions.clear();
+  sel.occupancy.clear();
+  sel.beta.clear();
+  sel.numbers.clear();
+  sel.number2index.clear();
+  sel.residuenames.clear();
+  unsigned iblock=0;
+  for(unsigned i=0; i<size(); ++i) {
+    // close the blocks that end before this atom, skipping those left empty
+    while(iblock<block_ends.size() && block_ends[iblock]<=i) {
+      if(sel.size()>0 && (sel.block_ends.empty() || sel.block_ends.back()<sel.size())) {
+        sel.block_ends.push_back(sel.size());
+      }
+      iblock++;
+    }
+    if(keep[i]) {
+      sel.addAtom(numbers[i],atomsymb[i],residuenames[i],residue[i],chain[i],insertion[i],element[i],
+                  positions[i],occupancy[i],beta[i]);
+    }
+  }
+  if(sel.size()>0 && (sel.block_ends.empty() || sel.block_ends.back()<sel.size())) {
+    sel.block_ends.push_back(sel.size());
+  }
+  return sel;
 }
 
 void PDB::setPositions(const std::vector<Vector> &v ) {
@@ -700,28 +743,6 @@ std::vector<int> PDB::getResiduesInChain( const std::string& chainname ) const {
   return res;
 }
 
-void PDB::getAtomRange( const std::string& chainname, AtomNumber& a_start, AtomNumber& a_end, std::string& errmsg ) const {
-  bool inres=false, foundchain=false;
-  for(unsigned i=0; i<size(); ++i) {
-    if( chain[i]==chainname ) {
-      if(!inres) {
-        if(foundchain) {
-          errmsg="found second start of chain named " + chainname;
-        }
-        a_start=numbers[i];
-      }
-      inres=true;
-      foundchain=true;
-    } else if( inres && chain[i]!=chainname ) {
-      inres=false;
-      a_end=numbers[i-1];
-    }
-  }
-  if(inres) {
-    a_end=numbers[size()-1];
-  }
-}
-
 std::string PDB::getResidueName(int resnum,const std::string& chainid ) const {
   return getResidueName(resnum,chainid,"*");
 }
@@ -739,10 +760,6 @@ std::string PDB::getResidueName(int resnum,const std::string& chainid,const std:
   plumed_merror("residue " + num + " not found in chain " + chainid );
 }
 
-
-AtomNumber PDB::getNamedAtomFromResidueAndChain( const std::string& aname, int resnum, const std::string& chainid ) const {
-  return getNamedAtomFromResidueAndChain(aname,resnum,chainid,"*");
-}
 
 AtomNumber PDB::getNamedAtomFromResidueAndChain( const std::string& aname, int resnum, const std::string& chainid, const std::string& icode ) const {
   for(unsigned i=0; i<size(); ++i) {
@@ -809,262 +826,7 @@ std::vector<std::string> PDB::getArgumentNames()const {
 }
 
 bool PDB::allowedResidue( const std::string& type, const std::string& residuename ) const {
-  if( type=="protein" ) {
-    if(residuename=="ALA") {
-      return true;
-    } else if(residuename=="ARG") {
-      return true;
-    } else if(residuename=="ASN") {
-      return true;
-    } else if(residuename=="ASP") {
-      return true;
-    } else if(residuename=="CYS") {
-      return true;
-    } else if(residuename=="GLN") {
-      return true;
-    } else if(residuename=="GLU") {
-      return true;
-    } else if(residuename=="GLY") {
-      return true;
-    } else if(residuename=="HIS") {
-      return true;
-    } else if(residuename=="ILE") {
-      return true;
-    } else if(residuename=="LEU") {
-      return true;
-    } else if(residuename=="LYS") {
-      return true;
-    } else if(residuename=="MET") {
-      return true;
-    } else if(residuename=="PHE") {
-      return true;
-    } else if(residuename=="PRO") {
-      return true;
-    } else if(residuename=="SER") {
-      return true;
-    } else if(residuename=="THR") {
-      return true;
-    } else if(residuename=="TRP") {
-      return true;
-    } else if(residuename=="TYR") {
-      return true;
-    } else if(residuename=="VAL") {
-      return true;
-    }
-// Terminal groups
-    else if(residuename=="ACE") {
-      return true;
-    } else if(residuename=="NME") {
-      return true;
-    } else if(residuename=="NH2") {
-      return true;
-    }
-// Alternative residue names in common force fields
-    else if(residuename=="GLH") {
-      return true;  // neutral GLU
-    } else if(residuename=="ASH") {
-      return true;  // neutral ASP
-    } else if(residuename=="HID") {
-      return true;  // HIS-D amber
-    } else if(residuename=="HSD") {
-      return true;  // HIS-D charmm
-    } else if(residuename=="HIE") {
-      return true;  // HIS-E amber
-    } else if(residuename=="HSE") {
-      return true;  // HIS-E charmm
-    } else if(residuename=="HIP") {
-      return true;  // HIS-P amber
-    } else if(residuename=="HSP") {
-      return true;  // HIS-P charmm
-    } else if(residuename=="CYX") {
-      return true;  // disulfide bridge CYS
-    }
-// Weird amino acids
-    else if(residuename=="NLE") {
-      return true;
-    } else if(residuename=="SFO") {
-      return true;
-    } else {
-      return false;
-    }
-  } else if( type=="dna" ) {
-    if(residuename=="A") {
-      return true;
-    } else if(residuename=="A5") {
-      return true;
-    } else if(residuename=="A3") {
-      return true;
-    } else if(residuename=="AN") {
-      return true;
-    } else if(residuename=="G") {
-      return true;
-    } else if(residuename=="G5") {
-      return true;
-    } else if(residuename=="G3") {
-      return true;
-    } else if(residuename=="GN") {
-      return true;
-    } else if(residuename=="T") {
-      return true;
-    } else if(residuename=="T5") {
-      return true;
-    } else if(residuename=="T3") {
-      return true;
-    } else if(residuename=="TN") {
-      return true;
-    } else if(residuename=="C") {
-      return true;
-    } else if(residuename=="C5") {
-      return true;
-    } else if(residuename=="C3") {
-      return true;
-    } else if(residuename=="CN") {
-      return true;
-    } else if(residuename=="DA") {
-      return true;
-    } else if(residuename=="DA5") {
-      return true;
-    } else if(residuename=="DA3") {
-      return true;
-    } else if(residuename=="DAN") {
-      return true;
-    } else if(residuename=="DG") {
-      return true;
-    } else if(residuename=="DG5") {
-      return true;
-    } else if(residuename=="DG3") {
-      return true;
-    } else if(residuename=="DGN") {
-      return true;
-    } else if(residuename=="DT") {
-      return true;
-    } else if(residuename=="DT5") {
-      return true;
-    } else if(residuename=="DT3") {
-      return true;
-    } else if(residuename=="DTN") {
-      return true;
-    } else if(residuename=="DC") {
-      return true;
-    } else if(residuename=="DC5") {
-      return true;
-    } else if(residuename=="DC3") {
-      return true;
-    } else if(residuename=="DCN") {
-      return true;
-    } else {
-      return false;
-    }
-  } else if( type=="rna" ) {
-    if(residuename=="A") {
-      return true;
-    } else if(residuename=="A5") {
-      return true;
-    } else if(residuename=="A3") {
-      return true;
-    } else if(residuename=="AN") {
-      return true;
-    } else if(residuename=="G") {
-      return true;
-    } else if(residuename=="G5") {
-      return true;
-    } else if(residuename=="G3") {
-      return true;
-    } else if(residuename=="GN") {
-      return true;
-    } else if(residuename=="U") {
-      return true;
-    } else if(residuename=="U5") {
-      return true;
-    } else if(residuename=="U3") {
-      return true;
-    } else if(residuename=="UN") {
-      return true;
-    } else if(residuename=="C") {
-      return true;
-    } else if(residuename=="C5") {
-      return true;
-    } else if(residuename=="C3") {
-      return true;
-    } else if(residuename=="CN") {
-      return true;
-    } else if(residuename=="RA") {
-      return true;
-    } else if(residuename=="RA5") {
-      return true;
-    } else if(residuename=="RA3") {
-      return true;
-    } else if(residuename=="RAN") {
-      return true;
-    } else if(residuename=="RG") {
-      return true;
-    } else if(residuename=="RG5") {
-      return true;
-    } else if(residuename=="RG3") {
-      return true;
-    } else if(residuename=="RGN") {
-      return true;
-    } else if(residuename=="RU") {
-      return true;
-    } else if(residuename=="RU5") {
-      return true;
-    } else if(residuename=="RU3") {
-      return true;
-    } else if(residuename=="RUN") {
-      return true;
-    } else if(residuename=="RC") {
-      return true;
-    } else if(residuename=="RC5") {
-      return true;
-    } else if(residuename=="RC3") {
-      return true;
-    } else if(residuename=="RCN") {
-      return true;
-    } else {
-      return false;
-    }
-  } else if( type=="water" ) {
-    if(residuename=="SOL") {
-      return true;
-    }
-    if(residuename=="WAT") {
-      return true;
-    }
-    return false;
-  } else if( type=="ion" ) {
-    if(residuename=="IB+") {
-      return true;
-    }
-    if(residuename=="CA") {
-      return true;
-    }
-    if(residuename=="CL") {
-      return true;
-    }
-    if(residuename=="NA") {
-      return true;
-    }
-    if(residuename=="MG") {
-      return true;
-    }
-    if(residuename=="K") {
-      return true;
-    }
-    if(residuename=="RB") {
-      return true;
-    }
-    if(residuename=="CS") {
-      return true;
-    }
-    if(residuename=="LI") {
-      return true;
-    }
-    if(residuename=="ZN") {
-      return true;
-    }
-    return false;
-  }
-  return false;
+  return MolDataClass::isStandardResidue( type, residuename );
 }
 
 }

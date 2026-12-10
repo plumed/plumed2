@@ -59,6 +59,13 @@ private:
   const Keywords& keywords;
 /// The data read in from the command line stored in a map with the keywords
   std::map<std::string,std::string> inputData;
+/// Map each command-line spelling to its registered keyword (including aliases).
+  std::map<std::string,std::string> optionKeywords;
+/// The first slash-separated spelling is the canonical name stored in inputData.
+  static std::string canonicalKeyword(const std::string& key) {
+    return key.substr(0,key.find('/'));
+  }
+  const std::string& registeredKeyword(const std::string& key) const;
   std::vector<void*> dlHandles;
 /// Read the arguments from the command line
   bool readCommandLineArgs( int argc, char**argv, FILE*out );
@@ -67,6 +74,21 @@ private:
 /// Set arguments from the default options provided to Keywords
   void setRemainingToDefault(FILE* out);
 public:
+  /// Shell-independent completion request result. Candidates are literal values,
+  /// never shell code. The shell adds filesystem matches when files is true.
+  struct Completion {
+    bool files=false;
+    std::vector<std::string> candidates;
+    /// Option identified by the default implementation, empty for positional input.
+    std::string option;
+    /// Prefix of an attached value, e.g. "--input="; candidates omit this prefix.
+    std::string prefix;
+  };
+  /// Complete arguments following the tool name, including the current partial
+  /// word as the last element (possibly empty). This does not parse required
+  /// input or run the tool. The default uses registered keywords and falls back
+  /// to filenames for values/positional input. Override for tool-specific values.
+  virtual Completion complete(const std::vector<std::string>& arguments) const;
   /// Set the loaded libraries visible to this command-line tool.
   /// CLToolMain supplies handles from its local DLLoader for command-line
   /// --load options. These differ from PlumedMain's input-file LOAD handles.
@@ -109,7 +131,8 @@ public:
   static void registerKeywords( Keywords& keys );
   explicit CLTool(const CLToolOptions& co );
 /// Read the arguments from the command line
-  bool readInput( int argc, char**argv, FILE* in, FILE*out );
+/// Override to implement a tool with positional arguments.
+  virtual bool readInput( int argc, char**argv, FILE* in, FILE*out );
 /// virtual function mapping to the specific main for each tool
   virtual int main( FILE* in, FILE*out, Communicator&pc )=0;
 /// virtual function returning a one-line descriptor for the tool
@@ -121,9 +144,10 @@ public:
 };
 
 template<class T>
-bool CLTool::parse(const std::string&key,T&t) {
-  plumed_massert(keywords.exists(key),"keyword " + key + " has not been registered");
-  if(keywords.style(key,"compulsory") ) {
+bool CLTool::parse(const std::string&option,T&t) {
+  const auto& registered=registeredKeyword(option);
+  const auto key=canonicalKeyword(registered);
+  if(keywords.style(registered,"compulsory") ) {
     if(inputData.count(key)==0) {
       error("missing data for keyword " + key);
     }
@@ -141,10 +165,10 @@ bool CLTool::parse(const std::string&key,T&t) {
 }
 // very limited support and check: take more from core/Action.h parseVector
 template<class T>
-bool CLTool::parseVector(const std::string&key,std::vector<T>&t) {
+bool CLTool::parseVector(const std::string&option,std::vector<T>&t) {
 
-  // Check keyword has been registered
-  plumed_massert(keywords.exists(key), "keyword " + key + " has not been registered");
+  const auto& registered=registeredKeyword(option);
+  const auto key=canonicalKeyword(registered);
   // initial size
   unsigned size=t.size();
   bool skipcheck=false;
@@ -172,8 +196,8 @@ bool CLTool::parseVector(const std::string&key,std::vector<T>&t) {
   }
   std::string def;
   T val;
-  if ( keywords.style(key,"compulsory") && t.size()==0 ) {
-    if( keywords.getDefaultValue(key,def) ) {
+  if ( keywords.style(registered,"compulsory") && t.size()==0 ) {
+    if( keywords.getDefaultValue(registered,def) ) {
       if( def.length()==0 || !Tools::convertNoexcept(def,val) ) {
         plumed_merror("ERROR in keyword "+key+ " has weird default value" );
       } else {

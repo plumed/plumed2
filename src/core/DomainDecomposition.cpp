@@ -145,6 +145,26 @@ Option getenvForceUnique() {
 
 PLUMED_REGISTER_ACTION(DomainDecomposition,"DOMAIN_DECOMPOSITION")
 
+DomainDecomposition::DomainComms::~DomainComms() {
+  // MPI may already have been finalized by the host. Otherwise sends must
+  // finish before their index/position buffers are destroyed, also at shutdown.
+  if((!mpi_request_positions.empty() || !mpi_request_index.empty()) &&
+      Communicator::initialized() && !Communicator::finalized()) {
+    waitPending();
+  }
+}
+
+void DomainDecomposition::DomainComms::waitPending() {
+  for(auto& request : mpi_request_positions) {
+    request.wait();
+  }
+  for(auto& request : mpi_request_index) {
+    request.wait();
+  }
+  mpi_request_positions.clear();
+  mpi_request_index.clear();
+}
+
 void DomainDecomposition::DomainComms::enable(Communicator& c) {
   on=true;
   Set_comm(c.Get_comm());
@@ -223,6 +243,13 @@ DomainDecomposition::DomainDecomposition(const ActionOptions&ao):
     ActionToPutData* ap=plumed.getActionSet().selectWithLabel<ActionToPutData*>(valname);
     ap->addDependency( this );
     inputs.push_back( ap );
+    if( ddrole=="x" ) {
+      xyzInputs[0]=ap;
+    } else if( ddrole=="y" ) {
+      xyzInputs[1]=ap;
+    } else if( ddrole=="z" ) {
+      xyzInputs[2]=ap;
+    }
   }
   std::string pbclabel;
   parse("PBCLABEL",pbclabel);
@@ -314,6 +341,10 @@ void DomainDecomposition::setAtomsNlocal(int n) {
       n++;
     }
     std::size_t nvals = inputs.size(), natoms = getNumberOfAtoms();
+    // Domain redistribution can resize buffers still used by the previous send.
+    if(dd.positionsToBeSent.size()!=n*nvals || dd.indexToBeSent.size()!=static_cast<std::size_t>(n)) {
+      dd.waitPending();
+    }
     dd.positionsToBeSent.resize(n*nvals,0.0);
     dd.positionsToBeReceived.resize(natoms*nvals,0.0);
     dd.indexToBeSent.resize(n,0);
@@ -552,6 +583,10 @@ void DomainDecomposition::share() {
       // Copying only the atoms that are needed is worthwhile when they are a small fraction of
       // all the atoms, as copying all the atoms reads contiguous memory and needs no indexes.
       // The choice is based on the union of the atoms needed by all the active actions.
+      // Measured with plumed benchmark (6829 to 10^6 atoms, 1 and 2 threads, positions with and
+      // without forces): below half of the atoms the indexed copies are faster everywhere (about
+      // 10 times at 5%); above it the two are within about 20%, and which one is faster depends
+      // on how the atoms are spread in the arrays and on the number of threads.
       unique_serial = unique.size()*2<getNumberOfAtoms();
     }
   }
@@ -562,12 +597,35 @@ void DomainDecomposition::share() {
   }
 }
 
+bool DomainDecomposition::xyzInterleaved( const bool& forces ) const {
+  if( !xyzInputs[0] || !xyzInputs[1] || !xyzInputs[2] ) {
+    return false;
+  }
+  return (xyzInputs[0]->mydata)->isInterleavedWith( *(xyzInputs[1]->mydata), *(xyzInputs[2]->mydata), forces );
+}
+
 void DomainDecomposition::shareValues( const bool& allAtoms ) {
   // This retrieves what values we need to get. The list is stored, as wait() must receive the same values
   values_to_get.clear();
+  // positions in one array of the MD code are copied in one pass, when x is reached
+  bool xyz=xyzInterleaved( false );
+  for(unsigned k=0; k<3 && xyz; ++k) {
+    xyz=(!xyzInputs[k]->fixed || firststep) && xyzInputs[k]->wasset;
+  }
   for(const auto & ip : inputs) {
     if( (!ip->fixed || firststep) && ip->wasset ) {
-      if( allAtoms ) {
+      if( xyz && (ip==xyzInputs[1] || ip==xyzInputs[2]) ) {
+        // copied with x
+      } else if( xyz && ip==xyzInputs[0] ) {
+        Value* x=xyzInputs[0]->copyOutput(0);
+        Value* y=xyzInputs[1]->copyOutput(0);
+        Value* z=xyzInputs[2]->copyOutput(0);
+        if( allAtoms ) {
+          (ip->mydata)->share_data_xyz( 0, getNumberOfAtoms(), x, y, z );
+        } else {
+          (ip->mydata)->share_data_xyz( unique, uniq_index, gatindex.size(), x, y, z );
+        }
+      } else if( allAtoms ) {
         // faster version, which retrieves all atoms
         (ip->mydata)->share_data( 0, getNumberOfAtoms(), ip->copyOutput(0) );
       } else {
@@ -580,12 +638,7 @@ void DomainDecomposition::shareValues( const bool& allAtoms ) {
 
   if(dd && shuffledAtoms>0) {
     if(dd.async) {
-      for(unsigned i=0; i<dd.mpi_request_positions.size(); i++) {
-        dd.mpi_request_positions[i].wait();
-      }
-      for(unsigned i=0; i<dd.mpi_request_index.size(); i++) {
-        dd.mpi_request_index[i].wait();
-      }
+      dd.waitPending();
     }
 
     int count=0;
@@ -685,8 +738,32 @@ unsigned DomainDecomposition::getNumberOfForcesToRescale() const {
 void DomainDecomposition::apply() {
   // forced_uniq_index was computed together with forced_unique
   const bool allAtoms=!unique_serial && allAtomsAreLocal();
+  // forces on positions in one array of the MD code are added in one pass
+  bool xyz=xyzInterleaved( true );
+  for(unsigned k=0; k<3 && xyz; ++k) {
+    ActionToPutData* ip=xyzInputs[k];
+    xyz=(ip->getPntrToValue())->forcesWereAdded() && !ip->noforce && ip->wasscaled==xyzInputs[0]->wasscaled;
+  }
+  if( xyz ) {
+    Value* x=xyzInputs[0]->getPntrToValue();
+    Value* y=xyzInputs[1]->getPntrToValue();
+    Value* z=xyzInputs[2]->getPntrToValue();
+    if( xyzInputs[0]->wasscaled || allAtoms ) {
+      if( gatindex.size()>0 ) {
+        xyzInputs[0]->checkForcePointer();
+      }
+      (xyzInputs[0]->mydata)->add_force_xyz( gatindex, x, y, z );
+    } else {
+      if( forced_unique.size()>0 ) {
+        xyzInputs[0]->checkForcePointer();
+      }
+      (xyzInputs[0]->mydata)->add_force_xyz( forced_unique, forced_uniq_index, gatindex.size(), x, y, z );
+    }
+  }
   for(const auto & ip : inputs) {
-    if( !(ip->getPntrToValue())->forcesWereAdded() || ip->noforce ) {
+    if( xyz && (ip==xyzInputs[0] || ip==xyzInputs[1] || ip==xyzInputs[2]) ) {
+      continue;
+    } else if( !(ip->getPntrToValue())->forcesWereAdded() || ip->noforce ) {
       continue;
     } else if( ip->wasscaled || allAtoms ) {
       if( gatindex.size()>0 ) {

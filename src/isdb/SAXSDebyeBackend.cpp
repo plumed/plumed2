@@ -43,19 +43,19 @@ std::string stripImage(const std::string& key) {
 }
 }
 
-std::vector<std::string> SAXSDebyeBackendRegister::getBackendNames() const {
+std::vector<std::string> SAXSDebyeBackendRegister::getBackendNames(const std::vector<void*>& images) const {
   std::vector<std::string> names;
   for(const auto & k : getKeys()) {
     const auto name=stripImage(k);
-    if(std::find(names.begin(),names.end(),name)==names.end()) {
+    if(check(images,name) && std::find(names.begin(),names.end(),name)==names.end()) {
       names.push_back(name);
     }
   }
   return names;
 }
 
-std::unique_ptr<SAXSDebyeBackend> SAXSDebyeBackendRegister::create(const std::string& name, Action& action) const {
-  const auto names=getBackendNames();
+std::unique_ptr<SAXSDebyeBackend> SAXSDebyeBackendRegister::create(const std::vector<void*>& images, const std::string& name, Action& action) const {
+  const auto names=getBackendNames(images);
   std::string list;
   for(const auto & n : names) {
     list+=" "+n;
@@ -63,24 +63,17 @@ std::unique_ptr<SAXSDebyeBackend> SAXSDebyeBackendRegister::create(const std::st
   std::string selected=name;
   if(selected.empty()) {
     if(names.empty()) {
-      throw ExceptionRegisterError()<<"no GPU backend for SAXS/SANS is available: LOAD a plugin that provides one (e.g. plugins/openaccPTM)";
+      throw ExceptionRegisterError()<<"no GPU backend for SAXS/SANS is available: it is provided by the gpu_openacc module, which is built separately with the NVIDIA HPC SDK, against an installed PLUMED (see the documentation of the module): load it with LOAD MODULE=gpu_openacc before this action";
     }
     if(names.size()>1) {
       throw ExceptionRegisterError()<<"more than one GPU backend for SAXS/SANS is available, select one with GPU_BACKEND:"<<list;
     }
     selected=names[0];
   }
-  // the last registered key with this name (a plugin loaded twice registers it twice)
-  std::string key;
-  for(const auto & k : getKeys()) {
-    if(stripImage(k)==selected) {
-      key=k;
-    }
-  }
-  if(key.empty()) {
+  if(!check(images,selected)) {
     throw ExceptionRegisterError()<<"GPU backend for SAXS/SANS \""<<selected<<"\" is not available, the available ones are:"<<(list.empty()?std::string(" none"):list);
   }
-  return get(key).create(action);
+  return get(images,selected).create(action);
 }
 
 }

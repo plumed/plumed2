@@ -19,6 +19,14 @@ This module requires two main dependencies: the C++ torch library (i.e.
 `libtorch`); and the C++ metatomic_torch library. There are multiple ways of
 installing both libraries, which are discussed below.
 
+## Lifetime of dynamically loaded modules
+
+LibTorch keeps callbacks into metatomic in a process-wide registry.
+Starting with metatomic-torch 0.1.20, that library stays mapped until the
+process exits. PLUMED uses the same approach on POSIX systems for older
+versions. This retains the native dependency while allowing PLUMED to close
+its extension and kernel normally.
+
 ## Getting the dependencies
 
 ### Using Python's package manager (`pip`)

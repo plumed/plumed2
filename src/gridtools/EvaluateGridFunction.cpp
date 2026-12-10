@@ -100,7 +100,7 @@ void EvaluateGridFunction::calc( const EvaluateGridFunction& func, bool noderiv,
     std::vector<double> xfloor(dimension);
     std::vector<unsigned> indices(dimension), nindices(dimension), ind(dimension);
     gridobject.getIndices( args, indices );
-    unsigned nn=gridobject.getIndex(args);
+    std::size_t nn=gridobject.getIndex(args);
     gridobject.getGridPointCoordinates( nn, nindices, xfloor );
     double y1 = func.function->get(nn);
     funcout.values[0] = y1;
@@ -131,7 +131,7 @@ void EvaluateGridFunction::calc( const EvaluateGridFunction& func, bool noderiv,
   } else if( func.interpolation_type==floor ) {
     std::vector<unsigned> indices(dimension);
     gridobject.getIndices( args, indices );
-    unsigned nn = gridobject.getIndex(indices);
+    std::size_t nn = gridobject.getIndex(indices);
     plumed_dbg_assert( nn<func.function->getNumberOfValues() );
     funcout.values[0] = func.function->get( nn );
     if( noderiv ) {
@@ -150,7 +150,7 @@ void EvaluateGridFunction::calc( const EvaluateGridFunction& func, bool noderiv,
         indices[i] = indices[i] + 1;
       }
     }
-    unsigned nn = gridobject.getIndex(indices);
+    std::size_t nn = gridobject.getIndex(indices);
     funcout.values[0] = func.function->get( nn );
     if( noderiv ) {
       return;

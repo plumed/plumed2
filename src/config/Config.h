@@ -23,6 +23,7 @@
 #define __PLUMED_config_Config_h
 
 #include <string>
+#include <vector>
 
 namespace PLMD {
 namespace config {
@@ -48,6 +49,9 @@ std::string getPlumedIncludedir();
 /// it returns "plumed_mpi"
 std::string getPlumedProgramName();
 
+/// Return the configured installation name, independent of PLUMED_PROGRAM_NAME.
+std::string getPlumedInstallationName();
+
 /**
 Return a string containing a sequence of environment variables.
 
@@ -67,10 +71,8 @@ std::string getEnvCommand();
 
 /// Return the content of `Makefile.conf` in a single string.
 /// Can be used to inspect the variables used to customize PLUMED.
-/// Notice that this reflects the content of the `Makefile.conf` file.
-/// Since some of the there defined variables can be overwritten at install
-/// (e.g., one can use `make install prefix=/new/path` to change the installation path)
-/// their values could be not faithful
+/// This reflects the build-time configuration. Installation paths are chosen
+/// with `./configure`, while `DESTDIR` only redirects files during staging.
 std::string getMakefile();
 
 /// Return the short PLUMED version.
@@ -111,6 +113,9 @@ bool hasExternalMolfile();
 bool hasZlib();
 
 std::string getLibraryPath();
+
+std::string getModuleBuildID();
+std::vector<std::string> getBuiltInModules();
 
 }
 }

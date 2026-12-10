@@ -24,6 +24,8 @@
 #include "core/PlumedMain.h"
 #include "core/ActionWithArguments.h"
 #include "tools/PDB.h"
+#include "tools/RMSD.h"
+#include <memory>
 #include "Path.h"
 
 namespace PLMD {
@@ -148,6 +150,14 @@ Notice, lastly, that you can also use a combination of argument values and atomi
 directions.  If you are doing something this complicated, however, you are perhaps better working with the PLUMED input directly rather than this shortcut
 as you will need to take special measures to ensure that all your CVs are in the same units.
 
+
+When a subsequent PDB frame explicitly specifies `REMARK TYPE=OPTIMAL` (or `SIMPLE`),
+it is interpreted as an endpoint configuration, as in PLUMED 2.9. The normalized
+displacement of the first reference aligned into that endpoint frame defines the
+projection direction. Frames without a TYPE remark and frames with TYPE=DIRECTION
+continue to give literal direction vectors. For argument-only endpoints, use
+TYPE=EUCLIDEAN. Endpoint atom lists must match the first reference frame.
+
 */
 //+ENDPLUMEDOC
 
@@ -194,7 +204,11 @@ PCAVars::PCAVars( const ActionOptions& ao ):
   if(!fp) {
     error("could not open reference file " + reference );
   }
-  bool do_read=pdb.readFromFilepointer(fp,false,0.1);
+  auto close_reference = [](FILE* file) {
+    std::fclose(file);
+  };
+  std::unique_ptr<FILE, decltype(close_reference)> reference_file(fp, close_reference);
+  bool do_read=pdb.readFromFilepointer(fp,plumed.usingNaturalUnits(),0.1/plumed.getUnits().getLength());
   if( !do_read ) {
     plumed_merror("missing file " + reference );
   }
@@ -252,7 +266,7 @@ PCAVars::PCAVars( const ActionOptions& ao ):
     dtot += displace[i];
   }
   for(unsigned i=0; i<displace.size(); ++i) {
-    displace[i] = displace[i] / dtot;
+    displace[i] = dtot>0 ? displace[i] / dtot : 1.0/displace.size();
   }
 
   // Now read in the directions and create matheval objects to compute the pca components
@@ -264,12 +278,63 @@ PCAVars::PCAVars( const ActionOptions& ao ):
     do_read=mypdb.readFromFilepointer(fp,plumed.usingNaturalUnits(),0.1/plumed.getUnits().getLength());
     if( do_read ) {
       nfram++;
+      // Explicit legacy metric tags describe endpoint configurations. Untyped
+      // frames and TYPE=DIRECTION retain the current literal-vector meaning.
+      const std::string frame_type = mypdb.getMtype();
+      const bool endpoint = !frame_type.empty() && frame_type!="DIRECTION";
+      std::vector<Vector> direction( mypdb.getPositions() );
+      if( endpoint ) {
+        if( frame_type!="SIMPLE" && frame_type!="OPTIMAL" && frame_type!="OPTIMAL-FAST" && frame_type!="EUCLIDEAN" ) {
+          error("unsupported endpoint TYPE=" + frame_type + " in PCAVARS reference");
+        }
+        if( mypdb.getAtomNumbers()!=pdb.getAtomNumbers() ) {
+          error("PCAVARS endpoint atoms must match the first reference frame");
+        }
+        if( !direction.empty() ) {
+          if( frame_type=="EUCLIDEAN" ) {
+            error("use SIMPLE or OPTIMAL for an atomic endpoint reference");
+          }
+          RMSD metric;
+          metric.set( mypdb, frame_type );
+          std::vector<double> align_weights = mypdb.getOccupancy();
+          std::vector<double> displacement_weights = mypdb.getBeta();
+          for( auto* weights : {
+                 &align_weights, &displacement_weights
+               } ) {
+            double sum=0;
+            for( const auto weight : *weights ) {
+              sum+=weight;
+            }
+            for( auto& weight : *weights ) {
+              weight = sum>0 ? weight/sum : 1.0/weights->size();
+            }
+          }
+          std::vector<Vector> derivatives( direction.size() );
+          if( frame_type=="SIMPLE" ) {
+            std::vector<Vector> positions( pdb.getPositions() );
+            metric.simpleAlignment( align_weights, displacement_weights, make_view(positions), metric.getReference(), derivatives, direction, true );
+          } else {
+            Tensor rotation;
+            Matrix<std::vector<Vector> > rotation_derivatives(3,3);
+            std::vector<Vector> centered_positions( direction.size() ), centered_reference( direction.size() );
+            metric.calc_PCAelements( pdb.getPositions(), derivatives, rotation, rotation_derivatives, direction, centered_positions, centered_reference, true );
+            for(unsigned i=0; i<direction.size(); ++i) {
+              direction[i] -= metric.getReference()[i];
+            }
+          }
+          // Match the historical endpoint displacement and orientation before
+          // normalizing the combined atomic/argument direction below.
+          for(unsigned i=0; i<direction.size(); ++i) {
+            direction[i] *= displacement_weights[i];
+          }
+        }
+      }
       // Normalize the eigenvector in the input
       double norm=0;
       for(unsigned i=0; i<mypdb.getPositions().size(); ++i) {
-        norm += mypdb.getPositions()[i][0]*mypdb.getPositions()[i][0];
-        norm += mypdb.getPositions()[i][1]*mypdb.getPositions()[i][1];
-        norm += mypdb.getPositions()[i][2]*mypdb.getPositions()[i][2];
+        norm += direction[i][0]*direction[i][0];
+        norm += direction[i][1]*direction[i][1];
+        norm += direction[i][2]*direction[i][2];
       }
       unsigned k=0;
       for(unsigned i=0; i<theargs.size(); ++i) {
@@ -277,23 +342,30 @@ PCAVars::PCAVars( const ActionOptions& ao ):
         if( !mypdb.getArgumentValue(theargs[i]->getName(), argval) ) {
           error("argument " + theargs[i]->getName() + " was not set in pdb input");
         }
+        std::vector<double> first_value( argval.size() );
+        if( endpoint && !pdb.getArgumentValue(theargs[i]->getName(), first_value) ) {
+          error("argument " + theargs[i]->getName() + " was not set in the first endpoint reference");
+        }
         for(unsigned j=0; j<argval.size(); ++j) {
-          argdir[k] = argval[j];
+          argdir[k] = endpoint ? theargs[i]->difference(argval[j],first_value[j]) : argval[j];
           norm += argdir[k]*argdir[k];
           k++;
         }
       }
       norm = sqrt( norm );
+      if( !std::isfinite(norm) || norm==0 ) {
+        error("PCAVARS reference contains a zero-length or non-finite direction");
+      }
       std::vector<double> normed_coeffs( 3*mypdb.getPositions().size() );
       for(unsigned i=0; i<mypdb.getPositions().size(); ++i) {
         if( mtype=="SIMPLE" ) {
-          normed_coeffs[0*mypdb.getPositions().size()+i] = mypdb.getPositions()[i][0] / norm;
-          normed_coeffs[1*mypdb.getPositions().size()+i] = mypdb.getPositions()[i][1] / norm;
-          normed_coeffs[2*mypdb.getPositions().size()+i] = mypdb.getPositions()[i][2] / norm;
+          normed_coeffs[0*mypdb.getPositions().size()+i] = direction[i][0] / norm;
+          normed_coeffs[1*mypdb.getPositions().size()+i] = direction[i][1] / norm;
+          normed_coeffs[2*mypdb.getPositions().size()+i] = direction[i][2] / norm;
         } else {
-          normed_coeffs[0*mypdb.getPositions().size()+i] = sqrt(displace[i])*mypdb.getPositions()[i][0] / norm;
-          normed_coeffs[1*mypdb.getPositions().size()+i] = sqrt(displace[i])*mypdb.getPositions()[i][1] / norm;
-          normed_coeffs[2*mypdb.getPositions().size()+i] = sqrt(displace[i])*mypdb.getPositions()[i][2] / norm;
+          normed_coeffs[0*mypdb.getPositions().size()+i] = sqrt(displace[i])*direction[i][0] / norm;
+          normed_coeffs[1*mypdb.getPositions().size()+i] = sqrt(displace[i])*direction[i][1] / norm;
+          normed_coeffs[2*mypdb.getPositions().size()+i] = sqrt(displace[i])*direction[i][2] / norm;
         }
       }
       std::string coeff1;
@@ -329,7 +401,6 @@ PCAVars::PCAVars( const ActionOptions& ao ):
       break;
     }
   }
-  std::fclose(fp);
   std::string neig, ncols;
   Tools::convert( nfram, neig );
   Tools::convert( ncomp, ncols );

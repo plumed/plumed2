@@ -1,0 +1,24 @@
+plumed_modules=isdb
+type=driver
+arg="--plumed plumed.dat --ipdb template.pdb"
+
+function plumed_regtest_after(){
+  # the residue aliases reported in the log
+  grep -A4 "Residue-name aliases applied" out | sed -e "s/^PLUMED: *//" > mapping
+  # A single bead: its normalized intensity depends only on the bead type, so the names
+  # of the same bead type (aliases, protonation states, ion names) must give the same numbers.
+  for r in HIS HID HIE HSD HSE HIP HSP CYS CYX ASN NLN SER OLS THR OLT NA SOD NA+ K POT K+ CL CLA CL- CA CAL CA2+ MG MG2+ ZN ZN2 ZN2+ FE2 FE3 MN MN2+ ; do
+    awk -v r="$r" '$1=="ATOM" { name=substr($0,18,4); gsub(/ /,"",name); if(name==r){ n++; printf("ATOM  %5d%s\n",n,substr($0,12)) } } END{print "END"}' template.pdb > single.pdb
+    n=$(grep -c "^ATOM" single.pdb)
+    cat > single.dat << EOS
+MOLINFO STRUCTURE=single.pdb
+sx: SAXS ATOMS=1-$n ONEBEAD NOPBC QVALUE1=0.1 QVALUE2=0.25
+sn: SANS ATOMS=1-$n ONEBEAD NOPBC DEUTER_CONC=0.5 QVALUE1=0.1 QVALUE2=0.25
+PRINT ARG=sx.q-0,sx.q-1,sn.q-0,sn.q-1 FILE=single.out FMT=%12.8f
+EOS
+    $plumed_nompi driver --plumed single.dat --ipdb single.pdb > /dev/null 2>&1
+    printf "%-5s %s\n" "$r" "$(tail -1 single.out | cut -c10-)" >> single_beads
+    rm -f single.out
+  done
+  rm -f single.pdb single.dat
+}

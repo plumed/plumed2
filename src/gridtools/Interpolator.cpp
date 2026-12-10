@@ -30,66 +30,15 @@ double Interpolator::splineInterpolation( const std::vector<double>& x, std::vec
 
 double Interpolator::splineInterpolation( const View<const double> x, std::vector<double>& der ) const {
   plumed_dbg_assert( gridobject.getGridType()=="flat" );
-  unsigned dimension = gridobject.getDimension();
-
-  double X,X2,X3,value=0;
-  der.assign(der.size(),0.0);
-  std::vector<double> fd(dimension);
-  std::vector<double> C(dimension);
-  std::vector<double> D(dimension);
-  std::vector<double> dder(dimension);
-
-  std::vector<unsigned> nindices(dimension);
-  std::vector<unsigned> indices(dimension);
-  gridobject.getIndices( x, indices );
-  std::vector<double> xfloor(dimension);
-  gridobject.getGridPointCoordinates( gridobject.getIndex(x), nindices, xfloor );
-
-  // loop over neighbors
-  std::vector<unsigned> neigh;
-  unsigned n_neigh;
-  gridobject.getSplineNeighbors( gridobject.getIndex(indices), n_neigh, neigh );
-  for(unsigned int ipoint=0; ipoint<n_neigh; ++ipoint) {
-    double grid=values->get( neigh[ipoint] );
+  const unsigned dimension = gridobject.getDimension();
+  plumed_dbg_assert( x.size()==dimension && der.size()==dimension );
+  // the same spline as the grids of METAD (GridLattice::splineInterpolation), with the values and derivatives of the Value
+  return gridobject.getLattice().splineInterpolation( x.data(), der.data(), [this,dimension]( std::size_t index, double* d ) {
     for(unsigned j=0; j<dimension; ++j) {
-      dder[j] = values->getGridDerivative( neigh[ipoint], j );
+      d[j] = values->getGridDerivative( index, j );
     }
-
-    gridobject.getIndices( neigh[ipoint], nindices );
-    double ff=1.0;
-    for(unsigned j=0; j<dimension; ++j) {
-      int x0=1;
-      if(nindices[j]==indices[j]) {
-        x0=0;
-      }
-      double ddx=gridobject.getGridSpacing()[j];
-      X=fabs((x[j]-xfloor[j])/ddx-(double)x0);
-      X2=X*X;
-      X3=X2*X;
-      double yy;
-      if(fabs(grid)<0.0000001) {
-        yy=0.0;
-      } else {
-        yy=-dder[j]/grid;
-      }
-      C[j]=(1.0-3.0*X2+2.0*X3) - (x0?-1.0:1.0)*yy*(X-2.0*X2+X3)*ddx;
-      D[j]=( -6.0*X +6.0*X2) - (x0?-1.0:1.0)*yy*(1.0-4.0*X +3.0*X2)*ddx;
-      D[j]*=(x0?-1.0:1.0)/ddx;
-      ff*=C[j];
-    }
-    for(unsigned j=0; j<dimension; ++j) {
-      fd[j]=D[j];
-      for(unsigned i=0; i<dimension; ++i)
-        if(i!=j) {
-          fd[j]*=C[i];
-        }
-    }
-    value+=grid*ff;
-    for(unsigned j=0; j<dimension; ++j) {
-      der[j]+=grid*fd[j];
-    }
-  }
-  return value;
+    return values->get( index );
+  } );
 }
 
 }

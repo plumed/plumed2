@@ -27,21 +27,83 @@
 #include "CLToolRegister.h"
 #include "tools/Tools.h"
 #include "tools/DLLoader.h"
+#include "ModuleLoader.h"
+#include "ModuleMap.h"
 #include "tools/Subprocess.h"
 #include "../mpiwrap/mpiwrap.h"
 #include <string>
 #include <cstring>
+#include "tools/ThreadContext.h"
 #include <cstdlib>
 #include <cstdio>
 #include <climits>
 #include <cerrno>
 #include <iostream>
 #include <algorithm>
+#include <chrono>
+#include <condition_variable>
 #include <memory>
+#include <mutex>
 
 namespace PLMD {
 
 namespace {
+
+// True in the thread of a rank started by --tmpi-threads (runThreadMPICommand)
+struct ThreadMPIRankTag;
+using RankContext=ThreadContext<const bool,ThreadMPIRankTag>;
+bool threadMPIRank() {
+  return RankContext::get()!=nullptr;
+}
+
+// How long a rank whose command line tool failed waits for the other ranks
+constexpr auto threadMPIRankFailureTimeout=std::chrono::seconds(10);
+
+// The ranks of the internal thread-MPI launcher that have finished their
+// command line tool, with or without errors
+class ThreadMPIRanksCompletion {
+  std::mutex mutex;
+  std::condition_variable condition;
+  int finished=0;
+  // changes when all the ranks of a launch have finished
+  unsigned long launch=0;
+public:
+  // Returns false if the other ranks did not finish within the timeout
+  bool finish(int size,bool wait) {
+    std::unique_lock<std::mutex> lk(mutex);
+    if(++finished==size) {
+      finished=0;
+      ++launch;
+      condition.notify_all();
+      return true;
+    }
+    if(!wait) {
+      return true;
+    }
+    const auto current=launch;
+    return condition.wait_for(lk,threadMPIRankFailureTimeout,[&] {return launch!=current;});
+  }
+};
+
+ThreadMPIRanksCompletion threadMPIRanksCompletion;
+
+// A rank of the internal launcher has finished its command line tool. When it
+// failed, the other ranks could wait for it forever in a collective operation
+// (e.g. the replicas of driver --multi when one of them has a wrong input): if
+// they do not finish too (e.g. with the same error, which they then print), all
+// the ranks are stopped, as the launcher does when an exception reaches it and
+// as mpirun does when a process fails
+void finishThreadMPIRank(Communicator& pc,bool failed) {
+  if(!threadMPIRank() || pc.Get_size()<=1) {
+    return;
+  }
+  if(!threadMPIRanksCompletion.finish(pc.Get_size(),failed)) {
+    std::fprintf(stderr,"PLUMED thread-MPI rank %d failed: stopping all the ranks\n",pc.Get_rank());
+    std::fflush(stderr);
+    std::fflush(stdout);
+    std::_Exit(EXIT_FAILURE);
+  }
+}
 
 #if defined(__PLUMED_MPIWRAP) && defined(__PLUMED_HAS_THREAD_MPI) && !defined(__PLUMED_HAS_MPI)
 struct ThreadMPICommand {
@@ -80,6 +142,8 @@ int runThreadMPICommand(int, const void *native_world, std::size_t native_size,
   }
   command.cmd("setArgv",argv.data());
   int result=0;
+  const bool rank=true;
+  RankContext::Scope rankScope(&rank);
   command.cmd("run",&result);
   return result;
 }
@@ -121,7 +185,7 @@ void CLToolMain::cmd(std::string_view word,const TypesafePtr & val) {
   };
 
 // Static object (initialized once) containing the map of commands:
-  const static Tools::FastStringUnorderedMap<int> word_map = {
+  static const Tools::FastStringUnorderedMap<int> word_map = {
 #include "CLToolMainMap.inc"
   };
 
@@ -204,6 +268,48 @@ This is the entry point to the command line tools
 included in the plumed library.
 */
 
+std::vector<std::string> CLToolMain::getGlobalOptions() {
+  return {"--help", "-h", "--has-mpi", "--has-real-mpi", "--has-thread-mpi",
+          "--mpi-ranks-are-threads", "--has-cregex", "--has-dlopen", "--has-molfile",
+          "--has-external-molfile", "--has-zlib", "--has-xdrfile", "--is-installed",
+          "--no-mpi", "--mpi", "--standalone-executable", "--load-module",
+          "--module-build-id", "--list-modules", "--load", "--tmpi-threads"};
+}
+
+std::vector<std::string> CLToolMain::getModuleOptions() {
+  return {"--module","--list","--has","--has-feature","--library","-q","--quiet","-h","--help"};
+}
+
+CLTool::Completion CLToolMain::completeModules(const std::vector<std::string>& arguments) {
+  CLTool::Completion result;
+  DLLoader loader;
+  ModuleLoader::inheritContext(loader);
+  std::string module;
+  bool moduleValue=false,names=false,features=false;
+  for(std::size_t i=0; i+1<arguments.size(); ++i) {
+    const auto& word=arguments[i];
+    if(moduleValue) {
+      module=word;
+      moduleValue=false;
+    } else if(word=="--module") {
+      moduleValue=true;
+    } else if(word=="--has" || word=="--library") {
+      names=true;
+      features=false;
+    } else if(word=="--has-feature") {
+      features=true;
+      names=false;
+    }
+  }
+  const std::string current=arguments.empty()?"":arguments.back();
+  if(moduleValue || ((names || features) && (current.empty() || current[0]!='-'))) {
+    result.candidates=features && !moduleValue?ModuleLoader::features(loader,module):ModuleLoader::modules(loader);
+  } else {
+    result.candidates=getModuleOptions();
+  }
+  return result;
+}
+
 int CLToolMain::run(int argc, char **argv,FILE*in,FILE*out,Communicator& pc) {
   int i;
   bool printhelp=false;
@@ -268,7 +374,15 @@ int CLToolMain::run(int argc, char **argv,FILE*in,FILE*out,Communicator& pc) {
 #endif
   }
 
+  // Direct CLToolMain clients need the same lifetime as PlumedMain clients.
+  ModuleLoader::Lifetime moduleLifetime;
   DLLoader dlloader;
+  try {
+    ModuleLoader::autoload(dlloader);
+  } catch(const std::exception& e) {
+    std::fprintf(stderr,"ERROR: %s\n",e.what());
+    return 1;
+  }
 
   std::string root=config::getPlumedRoot();
 
@@ -327,10 +441,33 @@ int CLToolMain::run(int argc, char **argv,FILE*in,FILE*out,Communicator& pc) {
       continue;
     } else if(a=="--standalone-executable") {
       standalone_executable=true;
+    } else if(Tools::startWith(a,"--load-module=")) {
+      try {
+        ModuleLoader::load(a.substr(a.find('=')+1),dlloader);
+      } catch(const std::exception& e) {
+        std::fprintf(stderr,"ERROR: %s\n",e.what());
+        return 1;
+      }
+      prefix="";
+    } else if(a=="--load-module") {
+      prefix="--load-module=";
+    } else if(a=="--module-build-id") {
+      std::fprintf(out,"%s\n",config::getModuleBuildID().c_str());
+      return 0;
+    } else if(a=="--list-modules") {
+      for(const auto& name:ModuleLoader::modules(dlloader)) {
+        std::fprintf(out,"%s\n",name.c_str());
+      }
+      return 0;
     } else if(Tools::startWith(a,"--load=")) {
       a.erase(0,a.find("=")+1);
       prefix="";
-      dlloader.load(a);
+      try {
+        dlloader.load(a);
+      } catch(const std::exception& e) {
+        std::fprintf(stderr,"ERROR: %s\n",e.what());
+        return 1;
+      }
     } else if(a=="--load") {
       prefix="--load=";
     } else if(a[0]=='-') {
@@ -341,6 +478,13 @@ int CLToolMain::run(int argc, char **argv,FILE*in,FILE*out,Communicator& pc) {
       break;
     }
   }
+
+  if(!prefix.empty()) {
+    std::fprintf(stderr,"ERROR: missing argument for %s\n",prefix.c_str());
+    return 1;
+  }
+
+  ModuleLoader::Context moduleContext(dlloader);
 
 // Check if plumedRoot/patches/ directory exists (as a further check)
   if(!standalone_executable) {
@@ -354,6 +498,12 @@ int CLToolMain::run(int argc, char **argv,FILE*in,FILE*out,Communicator& pc) {
 
 // Build list of available C++ tools:
   std::vector<std::string> availableCxx=cltoolRegister().list();
+  for(auto image:dlloader.getHandles()) {
+    const auto extra=cltoolRegister().getKeysWithDLHandle(image);
+    availableCxx.insert(availableCxx.end(),extra.begin(),extra.end());
+  }
+  std::sort(availableCxx.begin(),availableCxx.end());
+  availableCxx.erase(std::unique(availableCxx.begin(),availableCxx.end()),availableCxx.end());
 // Build list of available shell tools:
   std::vector<std::string> availableShell;
   if(!standalone_executable) {
@@ -385,9 +535,11 @@ int CLToolMain::run(int argc, char **argv,FILE*in,FILE*out,Communicator& pc) {
       "  [--has-thread-mpi]        : fails if no thread MPI capability is available\n"
       "  [--mpi-ranks-are-threads] : succeeds if the selected MPI provider uses threads\n"
       "  [--has-dlopen]            : fails if plumed is compiled without dlopen\n"
+      "  [--load-module MODULE]   : loads an installed module and its hard dependencies\n"
       "  [--load LIB]              : loads a shared object (typically a plugin library)\n"
       "  [--standalone-executable] : tells plumed not to look for commands implemented as scripts\n"
-      "Commands:\n";
+      "Commands:\n"
+      "  plumed modules : list or check runtime module and native feature availability\n";
     std::fprintf(out,"%s",msg.c_str());
     for(unsigned j=0; j<availableCxx.size(); ++j) {
       auto cl=cltoolRegister().create(dlloader.getHandles(),CLToolOptions(availableCxx[j]));
@@ -418,8 +570,105 @@ int CLToolMain::run(int argc, char **argv,FILE*in,FILE*out,Communicator& pc) {
 
 // this is the command to be executed:
   std::string command(argv[i]);
+  // Configuration remains build-time provenance. Runtime availability has its
+  // own command and follows this invocation's automatic/explicit load context.
+  if(command=="mklib" && std::find(availableShell.begin(),availableShell.end(),command)==availableShell.end()) {
+    std::fprintf(stderr,"ERROR: runtime C++ compilation tools are not installed; for conda install plumed-mklib\n");
+    return 1;
+  }
+  if(command=="modules") {
+    if(argc==i+3 && std::string(argv[i+1])=="--library") {
+      const auto path=ModuleLoader::libraryPath(argv[i+2],dlloader);
+      if(path.empty()) {
+        std::fprintf(stderr,"ERROR: %s has no visible extension library; use --load-module if installed separately\n",argv[i+2]);
+        return 1;
+      }
+      std::fprintf(out,"%s\n",path.c_str());
+      return 0;
+    }
+    bool query=false,featureQuery=false,list=false,quiet=false;
+    std::vector<std::string> names;
+    std::string module;
+    int j=i+1;
+    while(j<argc) {
+      const std::string option=argv[j++];
+      if(option=="--help" || option=="-h") {
+        std::fprintf(out,"Usage: plumed modules [--module NAME] [--list | --has NAME... | --has-feature NAME...] [-q]\n"
+                     "       plumed modules --library NAME\n"
+                     "List visible runtime modules (default), or check that all requested modules/features are available.\n"
+                     "--library prints the shared library path of a visible extension.\n"
+                     "Without --module, features include the kernel and visible extensions; --module selects one build.\n"
+                     "Presence checks return 0 when all names are available, otherwise 1. -q suppresses output.\n");
+        return 0;
+      } else if(option=="--module" && module.empty() && j<argc) {
+        module=argv[j++];
+      } else if(option=="-q" || option=="--quiet") {
+        quiet=true;
+      } else if(option=="--list" && !query && !list) {
+        list=true;
+      } else if((option=="--has" || option=="--has-feature") && !query && !list) {
+        query=true;
+        featureQuery=option=="--has-feature";
+      } else if(query && !option.empty() && option[0]!='-') {
+        names.push_back(option);
+      } else {
+        std::fprintf(stderr,"ERROR: invalid modules option %s; use plumed modules --help\n",option.c_str());
+        return 1;
+      }
+    }
+    if(query && names.empty()) {
+      std::fprintf(stderr,"ERROR: modules presence checks require at least one name\n");
+      return 1;
+    }
+    if(!module.empty() && query && !featureQuery) {
+      std::fprintf(stderr,"ERROR: --module selects features, use --has-feature\n");
+      return 1;
+    }
+    if(!module.empty() && !ModuleLoader::available(module,dlloader)) {
+      if(!quiet) {
+        std::fprintf(out,"%s not available\n",module.c_str());
+      }
+      return 1;
+    }
+    const auto available=(featureQuery || !module.empty())?ModuleLoader::features(dlloader,module):ModuleLoader::modules(dlloader);
+    if(!query) {
+      if(quiet) {
+        std::fprintf(stderr,"ERROR: modules -q requires a presence check\n");
+        return 1;
+      }
+      for(const auto& name:available) {
+        std::fprintf(out,"%s\n",name.c_str());
+      }
+      return 0;
+    }
+    int result=0;
+    for(const auto& name:names) {
+      const bool present=std::find(available.begin(),available.end(),name)!=available.end();
+      if(!quiet) {
+        std::fprintf(out,"%s %s\n",name.c_str(),present?"on":"off");
+      }
+      if(!present) {
+        result=1;
+      }
+    }
+    return result;
+  }
 
-  if(find(availableCxx.begin(),availableCxx.end(),command)!=availableCxx.end()) {
+  const bool shellTool=find(availableShell.begin(),availableShell.end(),command)!=availableShell.end();
+  bool cxxTool=find(availableCxx.begin(),availableCxx.end(),command)!=availableCxx.end();
+  std::unique_ptr<ModuleLoader::Context> commandContext;
+  if(!cxxTool && !shellTool && ModuleLoader::onDemand()) {
+    try {
+      cxxTool=ModuleLoader::loadCommand(command,dlloader);
+      if(cxxTool) {
+        commandContext=std::make_unique<ModuleLoader::Context>(dlloader);
+      }
+    } catch(const std::exception& e) {
+      std::fprintf(stderr,"ERROR: %s\n",e.what());
+      return 1;
+    }
+  }
+  if(cxxTool) {
     auto cl=cltoolRegister().create(dlloader.getHandles(),CLToolOptions(command));
     plumed_assert(cl);
     cl->setDLHandles(dlloader.getHandles());
@@ -429,23 +678,23 @@ int CLToolMain::run(int argc, char **argv,FILE*in,FILE*out,Communicator& pc) {
     // instead of an uncaught-exception abort (0xc0000409 on Windows).
     try {
       // Read the command line options (returns false if we are just printing help)
-      if( !cl->readInput( argc-i,&argv[i],in,out ) ) {
-        return 0;
+      if( cl->readInput( argc-i,&argv[i],in,out ) ) {
+        ret=cl->main(in,out,pc);
       }
-      ret=cl->main(in,out,pc);
     } catch(const PLMD::Exception& e) {
       std::fprintf(stderr,"ERROR : in input for command line tool %s : %s\n",command.c_str(),e.what());
       std::fflush(stderr);
-      return 1;
+      ret=1;
     } catch(const std::exception& e) {
       std::fprintf(stderr,"ERROR : in command line tool %s : %s\n",command.c_str(),e.what());
       std::fflush(stderr);
-      return 1;
+      ret=1;
     }
+    finishThreadMPIRank(pc,ret!=0);
     return ret;
   }
 
-  if(find(availableShell.begin(),availableShell.end(),command)!=availableShell.end()) {
+  if(shellTool) {
     plumed_massert(in==stdin,"shell tools can only work on stdin");
     plumed_massert(out==stdout,"shell tools can only work on stdin");
     std::string cmd=config::getEnvCommand()+" \""+root+"/scripts/"+command+".sh\"";
@@ -465,7 +714,16 @@ int CLToolMain::run(int argc, char **argv,FILE*in,FILE*out,Communicator& pc) {
     }
   }
 
-  std::string msg="ERROR: unknown command " + command + ". Use 'plumed help' for help";
+  std::string msg="ERROR: unknown command " + command + ". Use 'plumed help' for help.";
+  const bool onDemand=ModuleLoader::onDemand();
+  const auto candidates=getCommandModuleMap().equal_range(command);
+  for(auto candidate=candidates.first; candidate!=candidates.second; ++candidate) {
+    if(onDemand) {
+      msg+=" Module "+candidate->second+" is not installed.";
+    } else {
+      msg+=" If the "+candidate->second+" extension is installed, use --load-module="+candidate->second+".";
+    }
+  }
   std::fprintf(stderr,"%s\n",msg.c_str());
   return 1;
 

@@ -37,6 +37,7 @@
 #include <numeric>
 #include <cstdlib>
 #include <limits>
+#include <functional>
 
 #pragma GCC diagnostic error "-Wswitch"
 
@@ -105,9 +106,12 @@ NeighborList::NeighborList(const std::vector<AtomNumber>& list0,
 NeighborList::~NeighborList()=default;
 
 void NeighborList::initialize() {
+  // With the link cells the pairs within the cutoff are found from the cells: all the pairs
+  // are never stored nor indexed, so the two limits below on their number do not apply.
+  const bool allPairsIndexed=!(useCellList_ && stride_>0);
   constexpr const char* envKey="PLUMED_IGNORE_NL_MEMORY_ERROR";
   //this checks the upper limit of the memory
-  if(!std::getenv(envKey)) {
+  if(allPairsIndexed && !std::getenv(envKey)) {
     //blocking memory allocation on more than 10 GB of memory
     //A single list of more than 50000 atoms
     //two different lists of more than 35355 atoms each (lista*listb < max, see below)
@@ -121,8 +125,8 @@ void NeighborList::initialize() {
                      "You can skip this error by exporting \""+envKey+"\"";
     }
   }
-  // pairs are indexed with unsigned integers (getClosePair, size): this limit cannot be skipped
-  plumed_assert(nallpairs_ <= std::numeric_limits<unsigned>::max())
+  // all the pairs are indexed with unsigned integers (getClosePair, size): this limit cannot be skipped
+  plumed_assert(!allPairsIndexed || nallpairs_ <= std::numeric_limits<unsigned>::max())
       << "A NeighborList cannot handle " << nallpairs_ << " pairs (the maximum is "
       << std::numeric_limits<unsigned>::max() << ")";
   try {
@@ -180,12 +184,35 @@ NeighborList::pairIDs NeighborList::getIndexPair(const unsigned ipair) const {
   return index;
 }
 
+namespace {
+/// The visitor of NeighborList::update: appends to kept the candidates B within the
+/// cutoff from A (with a single list, only those that come after A)
+struct KeepPairs {
+  unsigned* kept;
+  std::size_t n;
+  unsigned A;
+  double d2;
+  bool twoLists;
+  const unsigned* lists;
+  inline void operator()( const std::size_t j, const Vector& d ) {
+    const unsigned B=lists[j];
+    // no branch: whether a candidate is within the cutoff, and whether it
+    // comes after A in a single list, cannot be predicted
+    kept[n]=B;
+    n+=( (modulo2(d)<=d2) & (twoLists | (B>A)) );
+  }
+};
+}
+
 void NeighborList::update(const std::vector<Vector>& positions) {
+  update(positions,*pbc_);
+}
+
+void NeighborList::update(const std::vector<Vector>& positions, const Pbc& pbc) {
   neighbors_.clear();
   // check if positions array has the correct length
   plumed_assert(positions.size()==fullatomlist_.size());
 
-  const unsigned nt=(serial_)? 1 : OpenMP::getNumThreads();
   const unsigned stride=(serial_)? 1 : comm.Get_size();
   const unsigned rank  =(serial_)? 0 : comm.Get_rank();
   const double d2=distance_*distance_;
@@ -194,15 +221,32 @@ void NeighborList::update(const std::vector<Vector>& positions) {
   // concatenated in thread order, and the lists of the processes in rank order:
   // the order of the pairs does not depend on the number of threads and processes,
   // and the results are reproducible.
-  std::vector<std::vector<unsigned>> thread_flat_nl(nt);
 
-  if(useCellList_) {
+  // with two lists and one of them small, the cells (sorting all the atoms) cost more than
+  // one distance per pair: the plain search is used (about the same cost with 8 atoms)
+  const bool useCells = useCellList_ && !(style_==NNStyle::TwoList && std::min(nlist0_,nlist1_)<=cellsMinimumGroup);
+  // Without the cells the pairs are computed in batches of batchSize
+  constexpr unsigned batchSize=1024;
+  // All the threads or one (see OpenMP.h). They share the atoms of the first list (with the
+  // cells), whose neighbors are searched, or the pairs (without), at least a batch each.
+  // The list is updated every few steps, often for a few atoms.
+  const std::size_t natomsSearched=(style_==NNStyle::TwoList ? nlist0_ : fullatomlist_.size());
+  const unsigned nt=serial_ ? 1 :
+                    useCells ? OpenMP::getGoodNumThreads(natomsSearched/stride,LinkCells::minAtomsPerThreadNeighborList) :
+                    OpenMP::getGoodNumThreads(nallpairs_/stride,batchSize);
+  std::vector<std::vector<unsigned>> thread_flat_nl(nt);
+  if(useCells) {
     std::vector<unsigned> indexesForCells(fullatomlist_.size());
     std::iota(indexesForCells.begin(),indexesForCells.end(),0);
     LinkCells cells(comm);
     cells.setCutoff(distance_);
+    // smaller cells: fewer candidate pairs beyond the cutoff
+    cells.setSubdivision(LinkCells::maxSubdivision);
+    // with few atoms in a large box most cells would be empty, and visiting them
+    // would cost more than the search
+    cells.setLimitCellsByAtoms(true);
     if(do_pbc_) {
-      cells.setupCells(make_const_view(positions),*pbc_);
+      cells.setupCells(make_const_view(positions),pbc);
     } else {
       // without pbc the cells must enclose the atoms: cells built on the periodic
       // box would split close pairs across the planes where scaled coordinates wrap
@@ -211,18 +255,24 @@ void NeighborList::update(const std::vector<Vector>& positions) {
     plumed_assert(style_!=NNStyle::Pair) << "Cell list should not be active with a Pair NL";
     const bool twoLists = style_==NNStyle::TwoList;
     const std::size_t nA=nlist0_;
+    // When the cell of an atom fixes its periodic image, the minimum image distance is not
+    // needed for each candidate pair (they are many more than the pairs within the cutoff):
+    // the candidates are stored with their wrapped positions and searched on a LinkCellsView
+    const bool useShifts=cells.cellsFixImages();
     LinkCells::CellCollection listA;
     LinkCells::CellCollection listB;
     if(twoLists) {
       listA = cells.getCollection(View{positions.data(),nlist0_},
                                   View<const unsigned> {indexesForCells.data(),nlist0_});
       listB = cells.getCollection(View{positions.data()+nlist0_,nlist1_},
-                                  View<const unsigned> {indexesForCells.data()+nlist0_,nlist1_});
+                                  View<const unsigned> {indexesForCells.data()+nlist0_,nlist1_},
+                                  useShifts);
       plumed_assert((listA.lcell_lists.size()+listB.lcell_lists.size()) == positions.size())
           << listA.lcell_lists.size()<<"+"<<listB.lcell_lists.size() <<"==" <<positions.size();
     } else {
       listA = cells.getCollection(View{positions.data(),nA},
-                                  View<const unsigned> {indexesForCells.data(),nA});
+                                  View<const unsigned> {indexesForCells.data(),nA},
+                                  useShifts);
     }
     const LinkCells::CellCollection& candidates = twoLists ? listB : listA;
     // cells are split among processes
@@ -230,14 +280,34 @@ void NeighborList::update(const std::vector<Vector>& positions) {
     const unsigned cellsPerRank=(ncells+stride-1)/stride;
     const unsigned cstart=std::min(rank*cellsPerRank,ncells);
     const unsigned cend=std::min(cstart+cellsPerRank,ncells);
-    #pragma omp parallel num_threads(nt)
-    {
+    const LinkCellsView view = useShifts ? cells.getView(candidates,do_pbc_) : LinkCellsView{};
+    // the largest number of candidates of an atom: the atoms in the most populated cells
+    const std::size_t side=2*view.nsub+1;
+    const std::size_t nsearched=side*side*side;
+    const std::size_t maxcandidates=useShifts ? candidates.getMaximimumCombination(nsearched) : 0;
+    OpenMP::parallel(nt,[&]() {
       auto & private_flat_nl=thread_flat_nl[OpenMP::getThreadNum()];
-      std::vector<unsigned> cells_required(27);
+      std::vector<unsigned> cells_required(cells.getNumberOfCells());
+      // one more element: a candidate is written before it is known if it is kept
+      std::vector<unsigned> kept(maxcandidates+1);
       #pragma omp for schedule(static) nowait
       for(unsigned c=cstart; c<cend; ++c) {
         auto atomsInC= listA.getCellIndexes(c);
         if(atomsInC.size()==0) {
+          continue;
+        }
+        if(useShifts) {
+          for (auto A : atomsInC) {
+            KeepPairs keep{kept.data(),0,A,d2,twoLists,view.lists};
+            forEachCandidate(view,positions[A],keep);
+            const std::size_t nkept=keep.n;
+            const std::size_t first=private_flat_nl.size();
+            private_flat_nl.resize(first+2*nkept);
+            for (std::size_t k=0; k<nkept; ++k) {
+              private_flat_nl[first+2*k]=A;
+              private_flat_nl[first+2*k+1]=kept[k];
+            }
+          }
           continue;
         }
         auto cell = cells.findMyCell(c);
@@ -251,7 +321,7 @@ void NeighborList::update(const std::vector<Vector>& positions) {
               }
               // the cells contain all the pairs within the cutoff, and many more:
               // only the pairs within the cutoff are kept
-              const Vector distance=do_pbc_ ? pbc_->distance(positions[A],positions[B]) :
+              const Vector distance=do_pbc_ ? pbc.distance(positions[A],positions[B]) :
                                     delta(positions[A],positions[B]);
               if(modulo2(distance)<=d2) {
                 private_flat_nl.push_back(A);
@@ -261,19 +331,17 @@ void NeighborList::update(const std::vector<Vector>& positions) {
           }
         }
       }
-    }
+    });
   } else {
     const std::size_t elementsPerRank = (nallpairs_+stride-1)/stride;
     const unsigned start= std::min<std::size_t>(rank*elementsPerRank,nallpairs_);
     const unsigned end = std::min<std::size_t>(start + elementsPerRank, nallpairs_);
-    constexpr unsigned batchSize=1024;
     const unsigned work=end>start ? end-start : 0;
     // Small lists do not amortize initializing the per-thread batch buffers.
     // PAIR lists are linear searches and also perform better without batching.
     const bool batchPbc=do_pbc_ && style_!=NNStyle::Pair && work/nt>=batchSize;
 
-    #pragma omp parallel num_threads(nt)
-    {
+    OpenMP::parallel(nt,[&]() {
       auto & private_flat_nl=thread_flat_nl[OpenMP::getThreadNum()];
       if(batchPbc) {
         // Bound the scratch space and keep enough batches for all threads.
@@ -288,7 +356,7 @@ void NeighborList::update(const std::vector<Vector>& positions) {
             pairs[j]= {index0,index1};
             distances[j]=delta(positions[index0],positions[index1]);
           }
-          pbc_->apply(VectorView(distances[0].data(),count));
+          pbc.apply(VectorView(distances[0].data(),count));
           for(unsigned j=0; j<count; ++j) {
             if(modulo2(distances[j])<=d2) {
               private_flat_nl.push_back(pairs[j].first);
@@ -300,7 +368,7 @@ void NeighborList::update(const std::vector<Vector>& positions) {
         #pragma omp for schedule(static) nowait
         for(unsigned int i=start; i<end; ++i) {
           auto [index0, index1 ] = getIndexPair(i);
-          const Vector distance=do_pbc_ ? pbc_->distance(positions[index0],positions[index1]) :
+          const Vector distance=do_pbc_ ? pbc.distance(positions[index0],positions[index1]) :
                                 delta(positions[index0],positions[index1]);
           double value=modulo2(distance);
           if(value<=d2) {
@@ -309,7 +377,7 @@ void NeighborList::update(const std::vector<Vector>& positions) {
           }
         }
       }
-    }
+    });
   }
 
   // concatenate the lists of the threads, in thread order
@@ -366,10 +434,14 @@ void NeighborList::update(const std::vector<Vector>& positions) {
   listBuilded=true;
   // the reduced list changed, so it must be requested again
   reducedRequested=false;
-  if (stride_ >1) {
+  if (stride_ >1 && !useSkin_) {
     setRequestList();
   } else {
+    // with a skin all the atoms are requested, and the pairs refer to them
     reduced=true;
+  }
+  if(useSkin_) {
+    skin_.save(positions,do_pbc_ ? &pbc : nullptr);
   }
 }
 
@@ -377,32 +449,49 @@ void NeighborList::setRequestList() {
   // at time of adding the `if (stride_>1)` in `update()`
   // this function is called only from `update()` and it is private
   // so as now it is not necessary to add extra logic in this function
-  requestlist_.clear();
+  // The atoms are marked in fullToRequest_ (one entry per element of fullatomlist_) and only
+  // the atoms that are used are sorted, instead of the two atoms of every pair
+  constexpr unsigned unused=std::numeric_limits<unsigned>::max();
+  fullToRequest_.assign(fullatomlist_.size(),unused);
   for(unsigned int i=0; i<size(); ++i) {
-    requestlist_.push_back(fullatomlist_[neighbors_[i].first]);
-    requestlist_.push_back(fullatomlist_[neighbors_[i].second]);
+    fullToRequest_[neighbors_[i].first]=0;
+    fullToRequest_[neighbors_[i].second]=0;
   }
-  Tools::removeDuplicates(requestlist_);
+  requestlist_.clear();
+  if(std::adjacent_find(fullatomlist_.begin(),fullatomlist_.end(),std::greater_equal<AtomNumber>())==fullatomlist_.end()) {
+    // the full list is sorted and without repetitions (e.g. GROUPA=1 GROUPB=2-100):
+    // the used atoms are collected already sorted, and their positions are counted
+    for(unsigned i=0; i<fullatomlist_.size(); ++i) {
+      if(fullToRequest_[i]!=unused) {
+        fullToRequest_[i]=requestlist_.size();
+        requestlist_.push_back(fullatomlist_[i]);
+      }
+    }
+  } else {
+    for(unsigned i=0; i<fullatomlist_.size(); ++i) {
+      if(fullToRequest_[i]!=unused) {
+        requestlist_.push_back(fullatomlist_[i]);
+      }
+    }
+    Tools::removeDuplicates(requestlist_);
+    // position of each used atom in the sorted list, so that the pairs can be renumbered without searches
+    for(unsigned i=0; i<fullatomlist_.size(); ++i) {
+      if(fullToRequest_[i]!=unused) {
+        auto p = std::lower_bound(requestlist_.begin(), requestlist_.end(), fullatomlist_[i]);
+        plumed_dbg_assert(p!=requestlist_.end() && *p==fullatomlist_[i]);
+        fullToRequest_[i]=p-requestlist_.begin();
+      }
+    }
+  }
   reduced=false;
 }
 
 std::vector<AtomNumber>& NeighborList::getReducedAtomList() {
   if(stride_>1) {
     if(!reduced) {
+      // the pairs refer to fullatomlist_: renumber them with the positions in requestlist_
       for(unsigned int i=0; i<size(); ++i) {
-        AtomNumber index0=fullatomlist_[neighbors_[i].first];
-        AtomNumber index1=fullatomlist_[neighbors_[i].second];
-// I exploit the fact that requestlist_ is an ordered vector
-// And I assume that index0 and index1 actually exists in the requestlist_ (see setRequestList())
-// so I can use lower_bond that uses binary seach instead of find
-        plumed_dbg_assert(std::is_sorted(requestlist_.begin(),requestlist_.end()));
-        auto p = std::lower_bound(requestlist_.begin(), requestlist_.end(), index0);
-        plumed_dbg_assert(p!=requestlist_.end());
-        unsigned newindex0=p-requestlist_.begin();
-        p = std::lower_bound(requestlist_.begin(), requestlist_.end(), index1);
-        plumed_dbg_assert(p!=requestlist_.end());
-        unsigned newindex1=p-requestlist_.begin();
-        neighbors_[i]=pairIDs(newindex0,newindex1);
+        neighbors_[i]=pairIDs(fullToRequest_[neighbors_[i].first],fullToRequest_[neighbors_[i].second]);
       }
     }
     reduced=true;
@@ -417,12 +506,22 @@ unsigned NeighborList::getStride() const {
   return stride_;
 }
 
-unsigned NeighborList::getLastUpdate() const {
-  return lastupdate_;
+double NeighborList::distance() const {
+  return distance_;
 }
 
-void NeighborList::setLastUpdate(const unsigned step) {
-  lastupdate_=step;
+void NeighborList::setSkin(const double skin) {
+  plumed_assert(stride_>0) << "a neighbor list with a skin must be active (positive stride)";
+  useSkin_=true;
+  skin_.setSkin(skin);
+}
+
+bool NeighborList::needsUpdate(const std::vector<Vector>& positions, const Pbc& pbc) const {
+  return useSkin_ && skin_.exceeded(positions,do_pbc_ ? &pbc : nullptr);
+}
+
+unsigned NeighborList::getLastUpdate() const {
+  return lastupdate_;
 }
 
 unsigned NeighborList::size() const {
@@ -492,11 +591,26 @@ std::vector<unsigned> NeighborList::getNeighbors(const unsigned index) const {
 NeighborList::preparestatus NeighborList::prepare(Colvar* const aa,
     bool firsttime,
     bool invalidateList) {
-  if(stride_>0) {
+  if(preparedAction_==aa && preparedStep_==aa->getStep() &&
+      preparedEvaluation_==aa->getEvaluationId() &&
+      preparedAuxiliary_==aa->isGeometryTrial()) {
+    return {std::get<0>(preparedStatus_),std::get<1>(preparedStatus_)};
+  }
+  if(aa->isGeometryUnchanged() && !firsttime && preparedAction_==aa &&
+      preparedStep_==aa->getStep() && !preparedAuxiliary_) {
+    // Lambda candidates share the ordinary coordinates, even on a list-refresh step.
+    return {false,false};
+  }
+  if(useSkin_) {
+    // all the atoms are always requested (by the constructor of the action): the list is rebuilt
+    // at the first step, after a trial, or when an atom moved too much (needsUpdate(), with the positions)
+    invalidateList=firsttime || aa->isGeometryTrial();
+    firsttime=aa->isGeometryTrial();
+  } else if(stride_>0) {
     if(stride_==1) {
       invalidateList=true;
       firsttime=false;
-    } else if(firsttime || (aa->getStep()%stride_==0 )) {
+    } else if(firsttime || aa->isGeometryTrial() || (aa->getStep()%stride_==0 )) {
       aa->requestAtoms(getFullAtomList());
       reducedRequested=false;
       invalidateList=true;
@@ -510,14 +624,16 @@ NeighborList::preparestatus NeighborList::prepare(Colvar* const aa,
         reducedRequested=true;
       }
       invalidateList=false;
-      if(aa->getExchangeStep()) {
-        aa->error("Neighbor lists should be updated on exchange steps - choose a NL_STRIDE which divides the exchange stride!");
-      }
     }
-    if(aa->getExchangeStep()) {
+    if(aa->isGeometryTrial()) {
       firsttime=true;
     }
   }
+  preparedAction_=aa;
+  preparedStep_=aa->getStep();
+  preparedEvaluation_=aa->getEvaluationId();
+  preparedAuxiliary_=aa->isGeometryTrial();
+  preparedStatus_= {firsttime,invalidateList};
   return {firsttime,invalidateList};
 }
 } // namespace PLMD

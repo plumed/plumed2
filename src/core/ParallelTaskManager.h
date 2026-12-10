@@ -31,6 +31,9 @@
 #include "tools/ColvarOutput.h"
 #include "tools/OpenACC.h"
 
+#include <exception>
+#include <type_traits>
+
 namespace PLMD {
 
 template<typename precision>
@@ -246,23 +249,23 @@ public:
 //There is no need to pass this as reference:
 template <typename precision>
 struct ForcesOutput {
-  //I would suggest to invert the name or to be clearer
-// like something that recalls that "thread_safe" will be need to be reducted (hence it is NOT thread safe)
-  View<precision> thread_safe;
-  //these are the forces that we promise will not provoke races
-  View<precision> thread_unsafe;
+  // forces gathered by one thread for the elements that are shared among tasks (gatherThreadUnsafeForces):
+  // they are the last part of the forces of the action, and must be summed over the threads
+  View<precision> per_thread;
+  // all the forces of the action
+  View<precision> total;
   //const T* is a ptr to const T
   //T* const is a conts ptr to a modifiable T
-  static ForcesOutput create(std::vector<precision>& reduced, std::vector<precision>& notReduced) {
+  static ForcesOutput create(std::vector<precision>& perThread, std::vector<precision>& total) {
     return ForcesOutput{
-      View{reduced.data(),reduced.size()},      // thread_safe
-      View{notReduced.data(),notReduced.size()} // thread_unsafe
+      View{perThread.data(),perThread.size()},
+      View{total.data(),total.size()}
     };
   }
-  static ForcesOutput create(precision* reduced, size_t rs, precision* notReduce, size_t nrsz) {
+  static ForcesOutput create(precision* perThread, size_t ps, precision* total, size_t ts) {
     return ForcesOutput{
-      View{reduced,rs},    // thread_safe
-      View{notReduce,nrsz} // thread_unsafe
+      View{perThread,ps},
+      View{total,ts}
     };
   }
 };
@@ -320,6 +323,17 @@ struct ForcesOutput {
 //           = T::virialSize;
 // } //namespace PTMUtils
 
+/// True if the action declares `static constexpr bool forceIndicesSharedByComponents = true`:
+/// all the components of a task have the same force indices, and getForceIndices
+/// fills only as many rows as the ForceIndexHolder it gets has
+template <typename CV, typename=void>
+struct sharesForceIndices : std::false_type {};
+
+template <typename CV>
+struct sharesForceIndices<CV,std::void_t<decltype(CV::forceIndicesSharedByComponents)>> {
+  static constexpr bool value = CV::forceIndicesSharedByComponents;
+};
+
 template <typename CV, typename=void>
 struct cvprecision {
   typedef double type;
@@ -361,8 +375,16 @@ protected:
   std::size_t nthreaded_forces;
 /// This holds the values before we pass them to the value
   std::vector<precision> value_stash;
+/// The active tasks done by this MPI process, when the tasks are shared by row
+  std::vector<unsigned> owned_tasks;
+/// The generation of the row distribution of the action when the value stash was last cleared completely
+  unsigned stash_generation=0;
+/// Make the list of the active tasks of the rows of this MPI process
+  const std::vector<unsigned>& getOwnedTasks( const std::vector<unsigned>& partialTaskList );
 /// A temporary set of vectors for holding forces over threads
   std::vector<std::vector<precision> > omp_forces;
+/// The threads of the loops over the tasks, from the time of their serial runs (see OpenMP.h)
+  OpenMP::TimedLoop calculateLoop, forcesLoop;
 /// This structs is used to pass data between the parallel interface and the function caller
   ParallelActionsInput myinput;
   ArgumentsBookkeeping argumentsMap;
@@ -372,6 +394,10 @@ protected:
   std::size_t workspace_size;
 /// This holds data for that the underlying action needs to do the calculation
   input_type actiondata;
+/// Incremented whenever actiondata may have changed, i.e. by setActionInput and by the non-const
+/// getActionInput: the GPU task manager of the gpu_openacc module copies actiondata to the device
+/// again only when this changes
+  unsigned long actiondata_generation=0;
 //// This is used internally to get the number of elements in the value stash
   std::size_t getValueStashSize() const ;
 /// This is used internally to gather the forces on the threads
@@ -392,6 +418,10 @@ public:
 /// Get the action input so we can use it
   input_type& getActionInput();
   const input_type& getActionInput() const ;
+/// A number that changes whenever the action input may have changed (see actiondata_generation)
+  unsigned long getActionInputGeneration() const {
+    return actiondata_generation;
+  }
 /// Is the calculation running in serial
   bool runInSerial() const {
     return serial;
@@ -410,6 +440,13 @@ public:
                                         const ForceIndexHolder& force_indices,
                                         const ForceInput& fdata,
                                         View<precision> forces );
+/// Gather both kinds of forces when all the components share the force indices (one row
+/// in force_indices): the force on each index is summed over the components, then added once
+  static void gatherSharedIndexForces( const ParallelActionsInput& input,
+                                       const ForceIndexHolder& force_indices,
+                                       const ForceInput& fdata,
+                                       View<double> forces,
+                                       View<precision> unsafe_forces );
 };
 
 struct defaultPTM {
@@ -421,7 +458,7 @@ template <class T>
 void ParallelTaskManager<T>::registerKeywords( Keywords& keys ) {
   keys.addFlag("SERIAL",false,"do the calculation in serial.  Do not parallelize");
   keys.addFlag("USEGPU",false,"run this calculation on the GPU");
-  keys.addLinkInDocForFlag("USEGPU","plugin_openaccPTM.md");
+  keys.addLinkInDocForFlag("USEGPU","module_gpu_openacc.md");
   keys.addLinkInDocForFlag("SERIAL", "actions.md");
 }
 
@@ -435,16 +472,12 @@ ParallelTaskManager<T>::ParallelTaskManager(ActionWithVector* av):
   nthreaded_forces(0),
   myinput(ParallelActionsInput::create(av->getPbc())),
   workspace_size(0) {
+  // the GPU versions are other actions, provided by the gpu_openacc module, to which the
+  // shortcuts redirect the input with USEGPU: USEGPU never gets here for them
   action->parseFlag("USEGPU",useacc);
-#ifdef __PLUMED_USE_OPENACC
   if( useacc ) {
-    action->log.printf("  using GPU to calculate this action\n");
+    action->error("USEGPU can not be used here: the GPU versions of the actions are provided by the gpu_openacc module, see its documentation");
   }
-#else
-  if( useacc ) {
-    action->error("cannot use USEGPU flag as PLUMED has not been compiled with openacc");
-  }
-#endif
   action->parseFlag("SERIAL",serial);
   if( serial ) {
     action->log.printf("  not using MPI to parallelise this action\n");
@@ -519,10 +552,13 @@ void ParallelTaskManager<T>::setNForceScalars( const unsigned& n ) {
 template <class T>
 void ParallelTaskManager<T>::setActionInput( const input_type& adata ) {
   actiondata=adata;
+  ++actiondata_generation;
 }
 
 template <class T>
 typename ParallelTaskManager<T>::input_type& ParallelTaskManager<T>::getActionInput() {
+  // the caller may change the input through the reference
+  ++actiondata_generation;
   return actiondata;
 }
 
@@ -556,13 +592,24 @@ void ParallelTaskManager<T>::runAllTasks() {
   myinput.setupArguments( argumentsMap );
   // Reset the values at the start of the task loop
   std::size_t totalvals=getValueStashSize();
-  if( value_stash.size()!=totalvals ) {
-    value_stash.resize(totalvals);
+  const auto & rowdist = action->getRowDistribution();
+  if( rowdist.localOutput && value_stash.size()==totalvals && stash_generation==rowdist.generation ) {
+    // the values are not summed over the MPI processes: only the rows of this process were written
+    const std::size_t rowsize = action->getNumberOfTasksPerRow()*myinput.nscalars;
+    const std::size_t nrows = rowsize>0 ? totalvals/rowsize : 0;
+    for(std::size_t r=comm.Get_rank(); r<nrows; r+=comm.Get_size()) {
+      std::fill_n( value_stash.begin()+r*rowsize, rowsize, precision(0.0) );
+    }
+  } else {
+    if( value_stash.size()!=totalvals ) {
+      value_stash.resize(totalvals);
+    }
+    std::fill (value_stash.begin(),value_stash.end(), precision(0.0));
+    stash_generation=rowdist.generation;
   }
-  std::fill (value_stash.begin(),value_stash.end(), precision(0.0));
   if( useacc ) {
     // there should not be any available path to get here
-    plumed_merror("to use the USEGPU flag you need to LOAD a plugin like \"openaccPTM\"");
+    plumed_merror("to use the USEGPU flag you need the gpu_openacc module");
   } else {
     // Get the MPI details
     unsigned stride=comm.Get_size();
@@ -571,41 +618,69 @@ void ParallelTaskManager<T>::runAllTasks() {
       stride=1;
       rank=0;
     }
+    // the tasks of this process: those of its rows, if the tasks are shared by row (see
+    // ActionWithVector::getRowDistribution), otherwise one every stride
+    const std::vector<unsigned> & mytasks = rowdist.byRow ? getOwnedTasks( partialTaskList ) : partialTaskList;
+    const unsigned first = rowdist.byRow ? 0 : rank;
+    const unsigned step = rowdist.byRow ? 1 : stride;
+    const unsigned nmytasks = mytasks.size();
 
-    // Get number of threads for OpenMP
-    unsigned nt=OpenMP::getNumThreads();
-    if( nt*stride*10>nactive_tasks ) {
-      nt=nactive_tasks/stride/10;
-    }
-    if( nt==0 ) {
-      nt=1;
-    }
+    // Get number of threads for OpenMP: the cost of a task is measured (see OpenMP.h)
+    const std::size_t nlocal=nactive_tasks/stride;
+    const unsigned nt=calculateLoop.getNumThreads(nlocal);
+    const auto start=OpenMP::TimedLoop::now();
 
-    #pragma omp parallel num_threads(nt)
-    {
+    // an exception must not leave an OpenMP parallel region (it calls std::terminate):
+    // the first one thrown by a task is stored and thrown again after the region
+    std::exception_ptr exception;
+    OpenMP::parallel(nt,[&]() {
       std::vector<precision> buffer( workspace_size );
       std::vector<precision> derivatives( nderivatives_per_task );
       #pragma omp for nowait
-      for(unsigned i=rank; i<nactive_tasks; i+=stride) {
-        std::size_t task_index = partialTaskList[i];
-        std::size_t val_pos = task_index*myinput.nscalars;
-        auto myout = ParallelActionsOutput::create ( myinput.nscalars,
-                     value_stash.data()+val_pos,
-                     nderivatives_per_task,
-                     derivatives.data(),
-                     workspace_size,
-                     buffer.data() );
-        // Calculate the stuff in the loop for this action
-        T::performTask( task_index, actiondata, myinput, myout );
+      for(unsigned i=first; i<nmytasks; i+=step) {
+        try {
+          std::size_t task_index = mytasks[i];
+          std::size_t val_pos = task_index*myinput.nscalars;
+          auto myout = ParallelActionsOutput::create ( myinput.nscalars,
+                       value_stash.data()+val_pos,
+                       nderivatives_per_task,
+                       derivatives.data(),
+                       workspace_size,
+                       buffer.data() );
+          // Calculate the stuff in the loop for this action
+          T::performTask( task_index, actiondata, myinput, myout );
+        } catch(...) {
+          #pragma omp critical(ptm_exception)
+          if( !exception ) {
+            exception = std::current_exception();
+          }
+        }
       }
+    });
+    calculateLoop.record(start,nlocal,nt);
+    if( exception ) {
+      std::rethrow_exception( exception );
     }
     // MPI Gather everything
-    if( !serial ) {
+    if( !serial && !rowdist.localOutput ) {
       comm.Sum( value_stash );
     }
   }
-// And transfer the value to the output values
-  action->transferStashToValues( partialTaskList, value_stash );
+// And transfer the value to the output values: if they were not summed, only the rows of this process are known
+  action->transferStashToValues( action->getRowDistribution().localOutput ? owned_tasks : partialTaskList, value_stash );
+}
+
+template <class T>
+const std::vector<unsigned>& ParallelTaskManager<T>::getOwnedTasks( const std::vector<unsigned>& partialTaskList ) {
+  const std::size_t tasksPerRow = action->getNumberOfTasksPerRow();
+  const unsigned stride=comm.Get_size(), rank=comm.Get_rank();
+  owned_tasks.resize(0);
+  for(const auto t : partialTaskList) {
+    if( (t/tasksPerRow)%stride==rank ) {
+      owned_tasks.push_back(t);
+    }
+  }
+  return owned_tasks;
 }
 
 template<typename prec>
@@ -640,16 +715,23 @@ void ParallelTaskManager<T>::applyForces( std::vector<double>& forcesForApply, b
   // having to gather forces across multiple nodes
   if( reset_forces ) {
     // Clear force buffer
-    std::fill (forces.ffa.begin(),forces.ffa.end(), precision(0.0));
+    if constexpr( std::is_same_v<precision,double> ) {
+      action->clearForcesForApply( forcesForApply );
+    } else {
+      std::fill (forces.ffa.begin(),forces.ffa.end(), precision(0.0));
+    }
   }
   // Get all the input data so we can broadcast it to the GPU
   myinput.noderiv = false;
+  // The tasks of this process, if the tasks are shared by row (see ActionWithVector::getRowDistribution)
+  const auto & rowdist = action->getRowDistribution();
+  const std::vector<unsigned> & mytasks = rowdist.byRow ? getOwnedTasks( partialTaskList ) : partialTaskList;
   // Retrieve the forces from the values
-  action->transferForcesToStash( partialTaskList, value_stash );
+  action->transferForcesToStash( mytasks, value_stash );
 
   if( useacc ) {
     // there should not be any available path to get here
-    plumed_merror("to use the USEGPU flag you need to LOAD a plugin like \"openaccPTM\"");
+    plumed_merror("to use the USEGPU flag you need the gpu_openacc module");
   } else {
     // Get the MPI details
     unsigned stride=comm.Get_size();
@@ -658,28 +740,37 @@ void ParallelTaskManager<T>::applyForces( std::vector<double>& forcesForApply, b
       stride=1;
       rank=0;
     }
+    const unsigned first = rowdist.byRow ? 0 : rank;
+    const unsigned step = rowdist.byRow ? 1 : stride;
+    const unsigned nmytasks = mytasks.size();
 
-    // Get number of threads for OpenMP
-    unsigned nt=OpenMP::getNumThreads();
-    if( nt*stride*10>nactive_tasks ) {
-      nt=nactive_tasks/stride/10;
-    }
-    if( nt==0 ) {
-      nt=1;
-    }
-    #pragma omp parallel num_threads(nt)
-    {
+    // Get number of threads for OpenMP: the cost of a task is measured (see OpenMP.h)
+    const std::size_t nlocal=nactive_tasks/stride;
+    const unsigned nt=forcesLoop.getNumThreads(nlocal);
+    const auto start=OpenMP::TimedLoop::now();
+    // the per-thread buffers are sized at setup, and the number of threads cannot grow after init
+    plumed_massert( nt<=omp_forces.size(), "more OpenMP threads than when " + action->getLabel() + " was set up" );
+    OpenMP::parallel(nt,[&]() {
       const unsigned t=OpenMP::getThreadNum();
       omp_forces[t].assign( omp_forces[t].size(), 0.0 );
       std::vector<precision> buffer( workspace_size );
       std::vector<precision> fake_vals( myinput.sizeOfFakeVals() );
       std::vector<precision> derivatives( nderivatives_per_task );
-      std::vector<std::size_t> indices(ForceIndexHolder::indexesPerScalar(myinput));
+      // when the components share the force indices only one row of indices is needed
+      constexpr bool sharedIndices = sharesForceIndices<T>::value;
+      const std::size_t nindexrows = sharedIndices ? 1 : myinput.ncomponents;
+      std::vector<std::size_t> indices(ForceIndexHolder::indexesPerScalar(nindexrows,myinput.nderivatives_per_scalar));
 
-      auto force_indices = ForceIndexHolder::create( myinput,indices.data() );
-      #pragma omp for nowait
-      for(unsigned i=rank; i<nactive_tasks; i+=stride) {
-        std::size_t task_index = partialTaskList[i];
+      auto force_indices = ForceIndexHolder::create( nindexrows, myinput.nderivatives_per_scalar, indices.data() );
+      // Task-owned force entries can lie inside the range reduced by gatherThreads
+      // (e.g. the first atoms of TORSIONS_MATRIX). Finish their direct writes before
+      // any thread adds its private buffer to that range, even where it adds zero.
+      #pragma omp for
+      for(unsigned i=first; i<nmytasks; i+=step) {
+        std::size_t task_index = mytasks[i];
+        // the tasks may add to their values (e.g. the sums of MATRIX_VECTOR_PRODUCT): they start
+        // from zero, as in runAllTasks, otherwise they hold the sum of all the tasks of this thread
+        std::fill( fake_vals.begin(), fake_vals.end(), precision(0.0) );
         auto myout = ParallelActionsOutput::create( myinput.nscalars,
                      fake_vals.data(),
                      derivatives.size(),
@@ -719,30 +810,41 @@ void ParallelTaskManager<T>::applyForces( std::vector<double>& forcesForApply, b
                                             derivatives.data()
                                             + j*myinput.ncomponents*myinput.nderivatives_per_scalar );
 
-            // Gather forces that are thread safe
-            gatherThreadSafeForces( myinput,
-                                    force_indices,
-                                    finput,
-                                    View<double>(forces.ffa.data(),
-                                                 forces.ffa.size()) );
-
-            // Gather forces that are not thread safe
-            gatherThreadUnsafeForces( myinput,
+            if constexpr( sharedIndices ) {
+              gatherSharedIndexForces( myinput,
+                                       force_indices,
+                                       finput,
+                                       View<double>(forces.ffa.data(),
+                                                    forces.ffa.size()),
+                                       View<precision>(omp_forces[t].data(),
+                                           omp_forces[t].size()) );
+            } else {
+              // Gather forces that are thread safe
+              gatherThreadSafeForces( myinput,
                                       force_indices,
                                       finput,
-                                      View<precision>(omp_forces[t].data(),
-                                          omp_forces[t].size()) );
+                                      View<double>(forces.ffa.data(),
+                                                   forces.ffa.size()) );
+
+              // Gather forces that are not thread safe
+              gatherThreadUnsafeForces( myinput,
+                                        force_indices,
+                                        finput,
+                                        View<precision>(omp_forces[t].data(),
+                                            omp_forces[t].size()) );
+            }
           }
         }
       }
 
       #pragma omp critical
       gatherThreads( ForceOutput::create(omp_forces[t], forcesForApply ) );
-    }
+    });
+    forcesLoop.record(start,nlocal,nt);
     forces.update();
     // MPI Gather everything (this must be extended to the gpu thing, after makning it mpi-aware)
     if( !serial ) {
-      comm.Sum( forcesForApply );
+      action->sumForcesOverProcesses( forcesForApply );
     }
   }
 }
@@ -776,11 +878,34 @@ void ParallelTaskManager<T>::gatherThreadUnsafeForces(const ParallelActionsInput
 }
 
 template <class T>
+void ParallelTaskManager<T>::gatherSharedIndexForces( const ParallelActionsInput& input,
+    const ForceIndexHolder& force_indices,
+    const ForceInput& fdata,
+    View<double> forces,
+    View<precision> unsafe_forces ) {
+  const std::size_t nsafe = force_indices.threadsafe_derivatives_end[0];
+  const std::size_t ntot = force_indices.tot_indices[0];
+  for(std::size_t d=0; d<ntot; ++d) {
+    // starting from the first product (not from zero) gives the same result as the
+    // two functions above when there is only one component
+    double ff = fdata.force[0]*fdata.deriv[0][d];
+    for(unsigned i=1; i<input.ncomponents; ++i) {
+      ff += fdata.force[i]*fdata.deriv[i][d];
+    }
+    if( d<nsafe ) {
+      forces[ force_indices.indices[0][d] ] += ff;
+    } else {
+      unsafe_forces[ force_indices.indices[0][d] - input.threadunsafe_forces_start ] += ff;
+    }
+  }
+}
+
+template <class T>
 void ParallelTaskManager<T>::gatherThreads( ForceOutput forces ) {
   //Forceoutput is basically two spans, so it is ok to pass it by value
   unsigned k=0;
-  for(unsigned n=forces.thread_unsafe.size()-forces.thread_safe.size(); n<forces.thread_unsafe.size(); ++n) {
-    forces.thread_unsafe[n] += forces.thread_safe[k];
+  for(unsigned n=forces.total.size()-forces.per_thread.size(); n<forces.total.size(); ++n) {
+    forces.total[n] += forces.per_thread[k];
     ++k;
   }
 }

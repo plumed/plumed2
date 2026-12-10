@@ -18,6 +18,12 @@ TEMP=$(mktemp -t plumed.XXXXXX)
 
 cat >$TEMP <<\EOF
 
+# Quote paths passed to the shell by awk's pipe reader.
+function shellquote(text) {
+  gsub(/'/,"'\\''",text);
+  return "'" text "'";
+}
+
 # print usage 
 function usage(){
   print "Usage:"
@@ -127,11 +133,6 @@ BEGIN{
   deprecated_headers["string.h"]=1
   deprecated_headers["tgmath.h"]=1
 
-# list of allowed module types
-  allowed_module_types["always"]=1
-  allowed_module_types["default-on"]=1
-  allowed_module_types["default-off"]=1
-
 # list of "outer modules", that is those
 # that are not included in the kernel library
   outer_modules["wrapper"]=1
@@ -142,6 +143,9 @@ BEGIN{
   core_modules["core"]=1
   core_modules["tools"]=1
   core_modules["reference"]=1
+# gpu_openacc has the GPU versions of the actions of other modules,
+# defined in the namespaces of those modules (as when it was a plugin)
+  core_modules["gpu_openacc"]=1
 
 # declare these as empty arrays
   used_modules[0]=1
@@ -184,9 +188,6 @@ BEGINFILE{
   if(match(FILENAME,".*\\.ac")) filetype="autoconf"
   if(match(FILENAME,".*\\.pyx")) filetype="cython"
 
-  isplugin=0
-  if(match(FILENAME,"/plugins/")) isplugin=1
-
 # guess module name from directory
 # only works when path is specified
   filename=FILENAME
@@ -197,23 +198,30 @@ BEGINFILE{
   filepath=filename
   module=""
   nf=split(filename,ff,"/");
-  if(nf>1 && !isplugin){
+  if(nf>1){
     module=ff[nf-1];
-    if(!(module in module_type)){
-      path=filepath
-      sub("/.*$","/module.type",path);
-# detect module type
-      if((getline < path > 0) ){
-        module_type[module]=$0
-        information("module_type","module " module " has type '" module_type[module] "'" );
+    module_namespace=module;
+    gsub(/-/,"_",module_namespace);
+    if(!(module in module_type) && module!="config" && !(module in outer_modules) &&
+       (filetype=="source" || filetype=="header")){
+      path=filepath;
+      sub("/[^/]*$","/module.yml",path);
+      command=shellquote(ENVIRON["PLUMED_MODULE_HEADER"]) " type " shellquote(path) " 2>/dev/null";
+      found=(command | getline kind);
+      status=close(command);
+      if(found>0 && status==0){
+        module_type[module]=kind;
+        information("module_type","module " module " has type '" kind "'");
+      } else {
+        module_type[module]="invalid";
 # DOC: :wrong_module_type:
-# DOC: Module type as indicated in the `module.type` file located in the module directory is not valid.
-# DOC: The admitted types are: `default-on`, which means the module is on by default, `default-off`, which means that
-# DOC: they should be explicitly enabled, and `always`, which means they are always required.
-        if(!(module_type[module] in allowed_module_types)) error("wrong_module_type","module " module " has a wrong module type '" module_type[module] "'");
+# DOC: The module's `module.yml` has missing or invalid build fields.
+# DOC: The admitted types are `default-on`, `default-off` and `always`.
+# DOC: The native `module-header` reader validates both `type` and `use` fields.
+        error("wrong_module_type","module " module " has a missing or invalid declaration " path);
       }
-      close(path)
     }
+
 # detect used modules
     if(filetype=="source" || filetype=="header") {
       if(!(module in used_modules)){
@@ -231,7 +239,7 @@ BEGINFILE{
         }
         information("used_modules",module " uses:" used_modules_here)
 # DOC: :used_wrapper_module:
-# DOC: Wrapper module should not be used in other modules (via `USE=wrapper` in `Makefile`).
+# DOC: Wrapper module should not be used in other modules (via `use: [wrapper]` in `module.yml`).
 # DOC: The reason is that this makes `libplumedKernel` dependent on the PLUMED wrappers.
 # DOC: An exception is the `main` module, which needs to use the `wrapper` module.
 # DOC: Notice that within the PLUMED library there is no need to use the external `cmd` interface
@@ -451,7 +459,7 @@ BEGINFILE{
 # DOC: This makes sure that we do not include system files that by chance are named as PLUMED modules.
 # DOC: Indeed, when including `"file"` if the file is not found in the current path it is searched in
 # DOC: system directories.
-        if(!isplugin && (!isarray(used_modules[module]) || (h in used_modules[module])==0))
+        if(!isarray(used_modules[module]) || (h in used_modules[module])==0)
             error("include_non_used_module","including file in form " h "/file where " h " is not a used module");
       }
     }
@@ -460,7 +468,7 @@ BEGINFILE{
     if(match($0,"^ *namespace *PLMD")) found_namespace_plmd=1
 
 # check if namespace for module is present
-    if(match($0,"^ *namespace *" module)) found_namespace_module=1
+    if(match($0,"^ *namespace *" module_namespace)) found_namespace_module=1
 
 # take note of registered actions
     if(match($0,"^ *PLUMED_REGISTER_ACTION")){
@@ -570,7 +578,7 @@ BEGINFILE{
 # check if guard is present
     guard_filebase=filebase;
     gsub("[^[:alnum:]_]","_",guard_filebase);
-    guard="^#ifndef __PLUMED_" module "_" guard_filebase "_h"
+    guard="^#ifndef __PLUMED_" module_namespace "_" guard_filebase "_h"
     if(match($0,guard)) found_guard_ifdef=1
 
 # check that "using namespace" statements are not used in header files
@@ -582,7 +590,7 @@ BEGINFILE{
 # DOC: such as `std::string` in header files.
     if(filetype=="header" && match($0,"using *namespace") && !in_plumed_doc && !in_doxygen) error("using_namespace_in_header","using namespace statement in header file")
 
-    if(module_type[module]=="default-off") {
+    if(module_type[module]!="always") {
 # check that "using namespace" statements are not used in source files
 # DOC: :using_namespace_std_in_source:
 # DOC: `using namespace std` in source file.
@@ -602,7 +610,7 @@ BEGINFILE{
   }
 
 # analyze HAS macros (bouth source and autoconf)
-  if(match($0,"__PLUMED_HAS_[A-Z_]*")){
+  if(match($0,"__PLUMED_HAS_[A-Z][A-Z0-9_]*")){
     string=substr( $0, RSTART, RLENGTH )
     sub("__PLUMED_HAS_","",string);
     if(filetype=="autoconf"){
@@ -653,12 +661,14 @@ ENDFILE{
     if(!found_namespace_plmd) error("missing_namespace_plmd","missing PLMD namespace");
 # DOC: :missing_namespace_module:
 # DOC: Missing module namespace.
-# DOC: Every source file should contain a sub namespace with the same name of the module itself.
+# DOC: Every source file should contain a sub namespace with the module name, replacing hyphens with underscores.
 # DOC: Notice that there are important exceptions to this rule:
 # DOC: - "outer modules" `wrapper` and `main`, that are not included in the kernel library.
 # DOC: - "core modules" that are part of the core of PLUMED. Since the classes implemented here are
 # DOC:   widely used within PLUMED, they are directly defined in the PLMD namespace.
-    if(module && !(module in core_modules) && !found_namespace_module) error("missing_namespace_module","missing " module " namespace")
+# DOC: - `gpu_openacc`, whose GPU versions of the actions of other modules are defined in the
+# DOC:   namespaces of those modules.
+    if(module && !(module in core_modules) && !found_namespace_module) error("missing_namespace_module","missing " module_namespace " namespace")
   }
 
   if(filetype=="header"){
@@ -667,7 +677,7 @@ ENDFILE{
 # DOC: Missing header guard.
 # DOC: Every header file should contain a proper guard to avoid double inclusion.
 # DOC: The format of the guard is fixed and should be `__PLUMED_modulename_filename_h`, where
-# DOC: `modulename` is the name of the module and `filename` is the name of the file, without suffix.
+# DOC: `modulename` is the module name with hyphens replaced by underscores, and `filename` is the file name without suffix.
 # DOC: Characters outside letters, digits and underscores in `filename` are replaced with underscores
 # DOC: so that the resulting guard is a valid C/C++ identifier.
 # DOC: This choice makes guards unique within the whole codebase.
@@ -797,4 +807,4 @@ END{
 
 EOF
 
-gawk -f $TEMP $@
+PLUMED_MODULE_HEADER="$(cd "$(dirname "$0")" && pwd)/module-header" gawk -f "$TEMP" "$@"

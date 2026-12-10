@@ -1,0 +1,8 @@
+mpiprocs=2
+type=driver
+plumed_modules=gpu_openacc
+arg="--plumed plumed.dat --timestep 0.005 --mf_xtc traj.xtc"
+# input files and CPU references are those of regtest/isdb/rt-saxs-resolution
+extra_files="../../isdb/rt-saxs-resolution/colvar.reference ../../isdb/rt-saxs-resolution/deriv.reference ../../isdb/rt-saxs-resolution/score.reference ../../isdb/rt-saxs-resolution/template.pdb ../../isdb/rt-saxs-resolution/traj.xtc"
+# skipped on the CI where gpu_openacc is not built (it is built only as an extension, with nvc++)
+PLUMED_ALLOW_SKIP_ON_CI=yes

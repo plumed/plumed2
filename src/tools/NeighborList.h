@@ -24,9 +24,11 @@
 
 #include "Vector.h"
 #include "AtomNumber.h"
+#include "NeighborListSkin.h"
 
 #include <vector>
 #include <tuple>
+#include <cstdint>
 
 namespace PLMD {
 
@@ -45,15 +47,25 @@ private:
   bool reduced=false;
 /// Has the reduced list been requested to the action since the last update of the list
   bool reducedRequested=false;
+/// Dependency preparation may be repeated before any forward evaluation.
+  Colvar* preparedAction_=nullptr;
+  long long preparedStep_=-1;
+  std::uint64_t preparedEvaluation_=0;
+  bool preparedAuxiliary_=false;
+  std::tuple<bool,bool> preparedStatus_{};
   bool listBuilded=false;
   bool serial_;
   bool do_pbc_;
   bool useCellList_=false;
+/// With two lists, the cells are used only if both have more atoms than this
+  static constexpr std::size_t cellsMinimumGroup=8;
   NNStyle style_;
   const PLMD::Pbc* pbc_;
   Communicator& comm;
   std::vector<PLMD::AtomNumber> fullatomlist_{};
   std::vector<PLMD::AtomNumber> requestlist_{};
+/// Position in requestlist_ of each element of fullatomlist_ (only for the atoms in the list of pairs)
+  std::vector<unsigned> fullToRequest_{};
   //The size of this vectior is nallpairs_ if stride==0 (aka the NL is deactivated) or if the size is relatively small
   //In case neighbors_.size() != nallpairs_,
   std::vector<pairIDs > neighbors_{};
@@ -63,6 +75,9 @@ private:
   size_t nallpairs_;
   unsigned stride_=0;
   unsigned lastupdate_=0;
+/// With a skin, the list is rebuilt when an atom moved more than half the skin (and all the atoms are always requested)
+  bool useSkin_=false;
+  NeighborListSkin skin_;
 /// Initialize the neighbor list with all possible pairs
   void initialize();
 /// Return the pair of indexes in the positions array
@@ -103,12 +118,22 @@ public:
 /// Update the neighbor list and prepare the new
 /// list of atoms that will be requested to the main code
   void update(const std::vector<PLMD::Vector>& positions);
+/// Rebuild with the PBC of the action requesting this update.
+  void update(const std::vector<PLMD::Vector>& positions, const PLMD::Pbc& pbc);
 /// Get the update stride of the neighbor list
   unsigned getStride() const;
+/// Rebuild the list when an atom moved more than half the skin (the difference between the cutoff
+/// of the list and the cutoff of the interactions), instead of every stride steps.
+/// All the atoms are then requested at every step: request them in the constructor of the action.
+  void setSkin(double skin);
+/// True if the list was set with a skin
+  bool usesSkin() const {
+    return useSkin_;
+  }
+/// With a skin, true if an atom moved more than half the skin since the last update (always false without a skin)
+  bool needsUpdate(const std::vector<PLMD::Vector>& positions, const PLMD::Pbc& pbc) const;
 /// Get the last step in which the neighbor list was updated
   unsigned getLastUpdate() const;
-/// Set the step of the last update
-  void setLastUpdate(unsigned step);
 /// Get the size of the neighbor list
   unsigned size() const;
 /// Get the distance used to create the neighbor list

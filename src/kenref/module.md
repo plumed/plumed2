@@ -17,29 +17,24 @@ Because the observables are ensemble averages, `RELAX` requires at least two rep
 `--multi` in the usual way. `SIGMA` and `PLATEAUS` also work with a single replica.
 
 KENREF makes the atoms it reads whole at every step, using the reference structure, which must therefore
-be whole (see [KENREF](KENREF.md)). Builds of the `master` branch made before this was added (October
-2026) do not do it, and stop with an error when a molecule is split across the box. With those, make the
-molecule whole before `KENREF`, using a whole reference:
-
-```plumed
-#SETTINGS MOLFILE=regtest/kenref/rt-kenref-sigma/gb3_frag.pdb
-MOLINFO STRUCTURE=regtest/kenref/rt-kenref-sigma/gb3_frag.pdb WHOLE
-WHOLEMOLECULES ENTITY0=1-98
-```
+be whole (see [KENREF](KENREF.md)).
 
 ## Installation
 
-This module is not compiled by default. It requires the KEnRef core library, which supplies both the
-energy models and the source for this action's constructor. Configure PLUMED with:
+With the default `--enable-kenref=auto`, configure builds the selected module as a separate library when it finds a usable KEnRef core library
+and its exported PLUMED interface via `PKG_CONFIG_PATH`. The library supplies the energy models
+and the source for this action's constructor. In the default autoload mode,
+`KENREF` loads the installed extension. Use `LOAD MODULE=kenref` for explicit loading.
+Use `--disable-kenref` to skip the module, or use the following command to require it and allow fetching a missing library:
 
 ```bash
 ./configure --enable-kenref
 ```
 
-`--enable-kenref` and `--enable-modules=+kenref` are equivalent: either one enables the whole pathway.
-If `kenref_core` is already installed, put its prefix on `PKG_CONFIG_PATH` and configure will find it
-(the install ships an `env.sh` that does this for you). Otherwise configure clones KEnRef and delegates
-the build to KEnRef's own CMake, into `kenref-deps/` inside the PLUMED build tree. Point it at a local
+`--enable-modules=+kenref` requires a usable local installation. The KEnRef install ships an
+`env.sh` that adds its pkg-config directory to `PKG_CONFIG_PATH`. With `--enable-kenref`, configure
+can clone a missing KEnRef core and delegate its build to KEnRef's CMake, into `kenref-deps/`
+inside the PLUMED build tree. Point it at a local
 checkout instead with `--with-kenref-src=DIR`, or override the clone with `KENREF_GIT_URL` /
 `KENREF_GIT_TAG`. The clone follows KEnRef's `stable` branch, its latest verified release;
 `KENREF_GIT_TAG=master` builds its development trunk instead.

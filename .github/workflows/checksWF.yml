@@ -18,6 +18,32 @@ env:
   CXX: g++
 
 jobs:
+
+  rpath:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+    - uses: actions/checkout@v6
+    - name: Check Linux runtime paths and installation over an older release
+      run: python3 .ci/check-rpath.py
+
+  module-declarations:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+    - uses: actions/checkout@v6
+    - name: Check default requirements and configure module selection
+      run: |
+        python3 -m pip install -r extensions/requirements.txt
+        python3 extensions/tests/kernel_requirements.py
+        python3 extensions/tests/configure_selection.py
+        python3 extensions/tests/cmake_selection.py
+        python3 extensions/tests/module_metadata.py
+        python3 extensions/tests/requirements.py
+        python3 conda/tests/module_options.py
+        python3 conda/tests/gpu_handoff.py
+    - name: Verify native extension installation and cleanup
+      run: python3 extensions/tests/native_extension.py
   # Build of all modules with clang without OpenMP, with -Wall -Wextra (but not -Wunused-parameter, which
   # flags hundreds of overrides that ignore some arguments). Any warning in PLUMED code (not in the
   # embedded third-party libraries) fails the job. Build only, to keep the gate short: the regtests of
@@ -25,6 +51,7 @@ jobs:
   # saved here (same cache key) so that it does not compile again.
   build:
     runs-on: ubuntu-24.04
+    timeout-minutes: 180
     env:
       CC: clang
       CXX: clang++
@@ -41,6 +68,8 @@ jobs:
         key: ccache-reset1-${{ steps.image.outputs.os }}-checks-clang-noopenmp-hash-${{ github.sha }}
         restore-keys: ccache-reset1-${{ steps.image.outputs.os }}-checks-clang-noopenmp-hash-
     - name: setup the CI environment
+      # normally 2-3 minutes: fail fast if apt-get or a download stalls
+      timeout-minutes: 20
       uses: ./.github/actions/linux-setup
       with:
         ccache: true
@@ -65,11 +94,12 @@ jobs:
       run: .ci/check-warnings build.log
 
   # Build with all the optional modules disabled, so that only the ones of type "always" are compiled
-  # (see src/*/module.type). It checks that they do not depend on optional modules and that make and
+  # (see type: in src/*/module.yml). It checks that they do not depend on optional modules and that make and
   # make install work without cltools. Build only: the regtests need plumed info and plumed driver,
   # which are in cltools.
   modules-none:
     runs-on: ubuntu-24.04
+    timeout-minutes: 180
     steps:
     - uses: actions/checkout@v6
     - name: Build PLUMED with --enable-modules=none
@@ -83,6 +113,7 @@ jobs:
   # Here we check that it is consistent with the sources.
   check-plumed-c:
     runs-on: ubuntu-24.04
+    timeout-minutes: 180
     steps:
     - uses: actions/checkout@v6
     - name: Set up Python

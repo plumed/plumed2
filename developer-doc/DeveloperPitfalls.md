@@ -63,3 +63,24 @@ Read it before changing an action or a tool that other actions use.
   CHECKPOINT gives an exact restart.
 - The random number generator (`tools/Random.h`) has a period of about 2^31: the noise of `simplemd` or `pesmd`
   repeats after about 5.6e5 steps with 1000 atoms.
+
+
+\section DeveloperPitfallsScratch Scratch buffers and library unloading
+
+Reusable calculation buffers must have an explicit owner, such as an action,
+a worker workspace, or the caller. Pass that workspace to the calculation.
+Concurrent evaluations must use independent workspaces. Bounded small buffers
+can live on the task's stack. Preserve buffer reuse in hot paths; removing TLS
+must not introduce repeated heap allocation.
+
+Do not introduce native `thread_local`, `__thread`, or equivalent storage into
+PLUMED libraries. On macOS it prevents `dlclose` from unmapping the image, even
+for trivial variables. Nontrivial TLS destructors can also delay unloading on
+ELF systems. A pthread-key callback into PLUMED is unsafe if the host thread
+outlives the library.
+
+For a genuinely thread-scoped context, `ThreadContext` borrows a pointer to an
+explicitly owned object and restores/removes it at scope exit. It does not own
+calculation scratch or register thread-exit callbacks. Library unloading still
+requires all PLUMED calls and clients to have finished. Optional third-party
+runtimes may impose additional, separately documented retention requirements.

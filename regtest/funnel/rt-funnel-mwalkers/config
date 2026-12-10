@@ -2,3 +2,6 @@ plumed_modules=funnel
 mpiprocs=2
 type=driver
 arg="--plumed plumed.dat --mf_trr small.trr --pdb start.pdb --multi 2 --dump-forces forces --dump-forces-fmt=%10.4f"
+
+# Refresh the shared grid with make reset in ../rt-funnel.
+extra_files="../rt-funnel/small.trr ../rt-funnel/start.pdb ../rt-funnel/BIAS.reference"

@@ -37,6 +37,7 @@
 #include <iomanip>
 #include <iostream>
 #include <algorithm>
+#include <cstdlib>
 namespace PLMD {
 
 Keywords ActionOptions::emptyKeys;
@@ -158,6 +159,11 @@ void Action::resetStoredTimestep() {
   }
 }
 
+const Keywords& Action::getKeywords() const {
+  plumed_massert(keywordsAvailable,"keywords of action " + getLabel() + " are available only in the constructor");
+  return keywords;
+}
+
 Action::~Action() {
   if(files.size()!=0) {
     std::cerr<<"WARNING: some files open in action "+getLabel()+" where not properly closed. This could lead to data loss!!\n";
@@ -230,6 +236,19 @@ void Action::parseFlag(const std::string&key,bool & t) {
   }
 }
 
+void Action::setLaunchable() {
+  // PLUMED_LAUNCH=no: the actions do all their work in calculate(), with the same results (to compare timings and to debug)
+  const char* e=std::getenv("PLUMED_LAUNCH");
+  if(e && std::string(e)=="no") {
+    log.printf("  the work of this action is not started in advance (PLUMED_LAUNCH=no)\n");
+    return;
+  }
+  log.printf("  the work of this action is started as soon as possible (launch), set PLUMED_LAUNCH=no to disable\n");
+  launchable=true;
+  // the forward loop looks for launchable actions only after this
+  plumed.useLaunch=true;
+}
+
 void Action::addDependency(Action*action) {
   bool found=false;
   for(const auto & d : after ) {
@@ -265,6 +284,7 @@ void Action::activate() {
 // accessing to a virtual atom), this is done just before dependencies are
 // activated
   if(!active) {
+    PlumedMain::ActionScope actionScope(plumed,this);
     this->unlockRequests();
     prepare();
     this->lockRequests();
@@ -399,23 +419,24 @@ void Action::warning( const std::string & msg ) {
   log.printf("WARNING for action %s with label %s : %s \n", actionName.c_str(), actionLabel.c_str(), msg.c_str() );
 }
 
-void Action::calculateFromPDB( const PDB& pdb ) {
-  activate();
-  for(const auto & p : after) {
-    ActionWithValue*av=p->castToActionWithValue();
-    if(av) {
-      av->clearInputForces();
-      av->clearDerivatives();
-    }
-    p->readAtomsFromPDB( pdb );
-    p->calculate();
-  }
-  readAtomsFromPDB( pdb );
-  calculate();
-}
-
 bool Action::getExchangeStep()const {
   return plumed.getExchangeStep();
+}
+
+bool Action::isCalculationOnly()const {
+  return plumed.isCalculationOnly();
+}
+
+bool Action::isGeometryTrial()const {
+  return getExchangeStep() || (isCalculationOnly() && plumed.getEvaluationMode()==0);
+}
+
+bool Action::isGeometryUnchanged()const {
+  return !getExchangeStep() && plumed.getEvaluationMode()==2;
+}
+
+std::uint64_t Action::getEvaluationId()const {
+  return plumed.atomsVersion;
 }
 
 std::string Action::cite(const std::string&s) {

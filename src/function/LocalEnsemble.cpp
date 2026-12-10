@@ -50,10 +50,10 @@ chaind: GROUP ATOMS=4921-6560
 
 WHOLEMOLECULES ENTITY0=chaina ENTITY1=chainb ENTITY2=chainc ENTITY3=chaind
 
-csa: CS2BACKBONE ATOMS=chaina NRES=100 DATA=data/ TEMPLATE=chaina.pdb NOPBC
-csb: CS2BACKBONE ATOMS=chainb NRES=100 DATA=data/ TEMPLATE=chainb.pdb NOPBC
-csc: CS2BACKBONE ATOMS=chainc NRES=100 DATA=data/ TEMPLATE=chainc.pdb NOPBC
-csd: CS2BACKBONE ATOMS=chaind NRES=100 DATA=data/ TEMPLATE=chaind.pdb NOPBC
+csa: CS2BACKBONE ATOMS=chaina NRES=100 DATA=data/ NOPBC
+csb: CS2BACKBONE ATOMS=chainb NRES=100 DATA=data/ NOPBC
+csc: CS2BACKBONE ATOMS=chainc NRES=100 DATA=data/ NOPBC
+csd: CS2BACKBONE ATOMS=chaind NRES=100 DATA=data/ NOPBC
 
 ensca: LOCALENSEMBLE NUM=4 ARG1=(csa\.ca_.*) ARG2=(csb\.ca_.*) ARG3=(csc\.ca_.*) ARG4=(csd\.ca_.*)
 enscb: LOCALENSEMBLE NUM=4 ARG1=(csa\.cb_.*) ARG2=(csb\.cb_.*) ARG3=(csc\.cb_.*) ARG4=(csd\.cb_.*)
@@ -149,9 +149,8 @@ std::string LocalEnsemble::getOutputComponentDescription( const std::string& cna
 void LocalEnsemble::calculate() {
   const double fact = 1.0/static_cast<double>(ens_dim);
   // each iteration costs a few flops: only use threads when there are many arguments
-  [[maybe_unused]] const unsigned nt = narg*ens_dim>10000 ? OpenMP::getNumThreads() : 1;
-  #pragma omp parallel for num_threads(nt) if(nt>1)
-  for(unsigned i=0; i<narg; ++i) {
+  const unsigned nt = narg*ens_dim>10000 ? OpenMP::getNumThreads() : 1;
+  OpenMP::parallelFor(narg,nt,[&](unsigned i) {
     double mean = 0.;
     Value* v=getPntrToComponent(i);
     for(unsigned j=0; j<ens_dim; ++j) {
@@ -160,7 +159,7 @@ void LocalEnsemble::calculate() {
       mean += fact*getArgument(index);
     }
     v->set(mean);
-  }
+  });
 }
 
 }

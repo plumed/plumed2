@@ -223,8 +223,8 @@ void MaxEnt::registerKeywords(Keywords& keys) {
   keys.addFlag("NO_BROADCAST",false,"If active will avoid Lagrangian multipliers to be communicated to other replicas.");
   keys.add("optional","TEMP","the system temperature.  This is required if you are reweighting.");
   keys.addOutputComponent("force2","default","scalar","the instantaneous value of the squared force due to this bias potential");
-  keys.addOutputComponent("work","default","scalar","the instantaneous value of the work done by the biasing force");
-  keys.addOutputComponent("_work","default","scalar","the instantaneous value of the work done by the biasing force for each argument. "
+  keys.addOutputComponent("work","default","scalar","the work done by the updates of the Lagrangian multipliers since the start, in energy units");
+  keys.addOutputComponent("_work","default","scalar","the work done by the updates of the Lagrangian multiplier of each argument since the start, in energy units. "
                           "These quantities will named with the arguments of the bias followed by "
                           "the character string _work.");
   keys.addOutputComponent("_error","default","scalar","Instantaneous values of the discrepancy between the observable and the restraint center");

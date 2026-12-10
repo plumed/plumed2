@@ -6,7 +6,6 @@
 [![MacPorts package](https://repology.org/badge/version-for-repo/macports/plumed.svg)](https://repology.org/project/plumed/versions)
 [![Anaconda-Server Badge](https://anaconda.org/conda-forge/plumed/badges/version.svg)](https://anaconda.org/conda-forge/plumed)
 [![AUR package](https://repology.org/badge/version-for-repo/aur/plumed.svg)](https://repology.org/project/plumed/versions)
-[![DPorts package](https://repology.org/badge/version-for-repo/dports/plumed.svg)](https://repology.org/project/plumed/versions)
 [![FreeBSD port](https://repology.org/badge/version-for-repo/freebsd/plumed.svg)](https://repology.org/project/plumed/versions)
 [![Spack package](https://repology.org/badge/version-for-repo/spack/plumed.svg)](https://repology.org/project/plumed/versions)
 [![Bluesky](https://img.shields.io/bluesky/followers/plumed.org?label=Follow)](https://bsky.app/profile/plumed.org)
@@ -80,12 +79,12 @@ Here's a description of the content of each file and directory in the root PLUME
     configure.ac     : configuration script (autoconf)
     developer-doc    : developer documentation
     docker           : directory where Docker is generated
+    extensions       : tools to build modules separately, against an installed PLUMED
     fortran          : Fortran interfaces
     json             : tools to generate the JSON syntax file
     macports         : directory where Portfiles are generated
     new-manual       : user manual (MkDocs)
     patches          : patch scripts
-    plugins          : optional plugins (e.g. pycv)
     python           : python package (wrappers and pip packaging)
     pythonformatter.sh : formats the python code (as astyle for C++)
     regtest          : regression tests, including reference results
@@ -126,13 +125,17 @@ and enabled if available):
 * An external MPI library for distributed-memory parallel simulations, matching the MPI implementation used by your MD code. Serial builds can instead use embedded thread-MPI for local ranks; see [MPI runtime selection](src/mpiwrap/README.md).
 * Optimized blas and lapack libraries (e.g. OpenBLAS or MKL). They are automatically replaced by an internal version if not available. They only make a difference for actions working on large matrices (e.g. DIAGONALIZE, INVERT_MATRIX or dimensionality reduction): the internal version is as fast as an optimized library for small matrices and faster than the reference netlib implementation.
 * [Zlib library](https://zlib.net/) to use compressed data files.
-* [HDF5 library](https://www.hdfgroup.org/solutions/hdf5/) to read and write tables in HDF5 files (`.h5`).
+* [HDF5 library](https://www.hdfgroup.org/solutions/hdf5/) to read and write tables in HDF5 files (archives `.hpa` or `.h5.tar`, and single `.h5` files).
 * [FFTW library](https://www.fftw.org/) for FOURIER_TRANSFORM (`fourier` module).
 * [Chemfiles library](https://chemfiles.org/) to read more file formats in `plumed driver` and in the MOLINFO action (only used if requested with `--enable-libchemfiles`).
 * [MkDocs](https://www.mkdocs.org) to build the user manual (Python requirements are listed in `new-manual/requirements.txt`).
 * [Doxygen](https://www.doxygen.nl) to build the developer manual. Doxygen might need:
   * [Graphviz](https://www.graphviz.org) to show class hierarchy in
     developer manual.
+* For the modules that run on GPUs (Linux only): the CUDA toolkit (nvcc), or ROCm 6.2 or later (hipcc),
+  for `gpu_cuda_hip` and `gpu_voronoi`; the NVIDIA HPC SDK (nvc++) for `gpu_openacc`.
+* Python 3.8 or later for building separate extensions during a source build or against
+  an installed PLUMED.
 
 MPI runtimes and optional packages
 ---------------------------------
@@ -152,46 +155,50 @@ Modules and plugins
 -------------------
 
 The source code is organized in modules, one for each directory of `src`.
-The `module.type` file of each module says when it is compiled:
+The `type:` field in each module's `module.yml` says when it is compiled:
 
-* `always`: the basic infrastructure (e.g. `core`, `tools`), always compiled;
-* `default-on`: the common actions (e.g. `bias`, `colvar`, `function`,
-  `generic`, `multicolvar`, `opes`, `secondarystructure`), compiled unless they are
-  disabled;
-* `default-off`: specialized methods and modules that need external libraries
-  (e.g. `ves`, `funnel`, `drr`, `sasa`, `pytorch`, `metatomic`), compiled only
-  when they are requested.
+* `always` covers the basic infrastructure, such as `core` and `tools`.
+* `default-on` modules are selected when their declared requirements are usable
+  and they have not been disabled.
+* `default-off` modules are considered under `all`, when explicitly requested,
+  or when required by another selected module. This category is available for
+  future opt-in modules.
 
-Modules are selected when PLUMED is configured, with a `:`-separated list:
+The current source tree has no `default-off` modules, so plain
+`./configure` selects the same modules as `./configure --enable-modules=all`.
 
-    ./configure --enable-modules=+ves:+drr    # add modules to the default ones
-    ./configure --enable-modules=-isdb        # remove a default-on module
-    ./configure --enable-modules=all          # all the modules
-    ./configure --enable-modules=none:+bias   # only the always modules and bias
+The same YAML file declares native module dependencies in `use:`, required
+library features in `requires:`, and separate build placement in `placement:`.
+See the [declaration reference](conda/module-options.md).
 
-A module that needs an external library provides its actions only if PLUMED
-is also configured with that library (see `./configure --help`, e.g.
-`--enable-libtorch` for `pytorch`). The modules of an installed PLUMED are listed by
-`plumed config show`, and `plumed config module ves` tells if a module is
-enabled. The Python wheels (`pip install plumed`) include only the `always`
-and `default-on` modules, and so does the CMake build for Windows unless
-`-DPLUMED_MODULES` says otherwise (see [PLATFORMS.md](PLATFORMS.md)).
+    ./configure --enable-modules=+pycv         # keep defaults and require pycv
+    ./configure --enable-modules=-kenref       # keep other defaults and omit KEnRef
+    ./configure --enable-modules=all           # consider every module
+    ./configure --enable-modules=none:+pycv    # always-enabled modules, pycv and its dependencies
+    ./configure --with-module-placement=fourier=kernel
 
-Plugins are compiled separately, against an installed PLUMED, and loaded at
-run time with the `LOAD` action (`LOAD FILE=plugin.so` in the input, or
-`plumed --load plugin.so` for the command line tools). This also works with the
-Python wheels on Linux and macOS, but not on Windows. Plugins can be:
+A plain source build and the Conda packages use the same default split.
+Modules with additional external libraries use separate extensions, such as
+`plumed-ext-fourier` in Conda. Native toolchain checks select usable CUDA, HIP,
+OpenACC and Python modules. OpenACC always needs a separate library, and the
+Python extension is built for one interpreter version.
 
-* your own actions: a C++ file with an action can be compiled with
-  `plumed mklib MyCV.cpp`, or loaded directly with `LOAD FILE=MyCV.cpp`, which
-  compiles it when PLUMED starts (a C++ compiler is needed in both cases);
-* the plugins in the [plugins](plugins) directory, each with its own README and
-  build instructions: [pycv](plugins/pycv/README.md) (collective variables and
-  functions written in Python, installed with `pip`),
-  [cudaCoord](plugins/cudaCoord/README.md) (coordination number on GPUs with
-  CUDA) and [openaccPTM](plugins/openaccPTM/README.md) (collective variables on
-  GPUs with OpenACC, including SAXS and SANS). cudaCoord and openaccPTM are
-  compiled with `./configure` and `make` in their directory.
+Use `plumed config module fourier` to check if Fourier is built into the
+kernel. Check a separately installed copy with
+`plumed --load-module=fourier modules --has fourier`. By default
+(`PLUMED_AUTOLOAD=AUTO`), requesting an action or command loads its installed extension.
+Use `LOAD MODULE=fourier` in the input or pass `plumed --load-module=fourier`
+before the command-line tool to load it explicitly. Set `PLUMED_AUTOLOAD=0`
+for explicit loading only or `PLUMED_AUTOLOAD=1` to load all installed
+extensions at startup.
+See [extension builds and loading](extensions/README.md).
+
+Plugins are your own actions, compiled separately and loaded at run time with the
+`LOAD` action: a C++ file with an action can be compiled with `plumed mklib MyCV.cpp`
+and loaded with `LOAD FILE=MyCV.so` (or `plumed --load MyCV.so` for the command line
+tools), or loaded directly with `LOAD FILE=MyCV.cpp`, which compiles it when PLUMED
+starts (a C++ compiler is needed in both cases). This also works with the Python
+wheels on Linux and macOS, but not on Windows.
 
 Python package and other packages
 ---------------------------------
@@ -213,25 +220,43 @@ the conda packages are also described in [PLATFORMS.md](PLATFORMS.md).
 Quick compilation instructions
 ------------------------------
 
-Extensive installation instructions are in the [user documentation](https://www.plumed.org/doc).
+See the [installation tutorial](https://www.plumed-tutorials.org/lessons/20/001/data/NAVIGATION.html) for the full guide.
 Quick instructions for Linux and macOS (for Windows, see [below](#windows)):
 
+    umask 022
     ./configure --prefix=$HOME/opt
     make
     make doc # optional
     make test # optional
+
+After `make doc`, the next `make install` copies the generated documentation.
 
 User documentation can be found at `new-manual/site/index.html`.
 Developer documentation can be found at `developer-doc/html/index.html`.
 [Pre-compiled documentation](https://www.plumed.org/doc) is available online, so this is only required
 if you are working with a modified version of the code!
 
+On Linux, `configure` enables `--enable-rpath` by default: the installed library
+directory and the nonempty directories in `LIBRARY_PATH` are recorded in the
+executables and shared libraries, so installations in nonstandard prefixes can
+run without setting `LD_LIBRARY_PATH`. Use `--disable-rpath` to opt out.
+`RUNPATH` is preferred, so `LD_LIBRARY_PATH` can override the installed libraries
+when testing a build with `source sourceme.sh`. Older linkers that only support
+`RPATH` instead give the installed libraries precedence; `configure` warns in
+that case. This option remains disabled on macOS.
+
 In order to run PLUMED without installing it you should type `source sourceme.sh`. However,
 we recommend installing PLUMED.
 To install it in `$HOME/opt` (directory should be set during `./configure`):
 
-    umask 022
     make install
+
+For a system-wide prefix, run `make` as your normal user. Once it succeeds,
+`sudo make install` copies the prepared files using standard system utilities.
+The compiler, Python and any extension toolchains only need to be available for
+the build. Rerun `make` after source or build-option changes to refresh the
+prepared files. For packages, use `make install DESTDIR=/absolute/staging/path`
+with the final prefix already set by `./configure`.
 
 Now you will be able to run plumed using e.g.
 
@@ -240,7 +265,7 @@ Now you will be able to run plumed using e.g.
 If you compiled your own documentation, paths to the installed documentation can be found with command `plumed info --user-doc`.
 
 A sample modulefile with environment variable will be placed in
-`$HOME/opt/lib/plumed/src/lib/modulefile`. This can be useful if you want to
+`$HOME/opt/lib/plumed/modulefile`. This can be useful if you want to
 install multiple PLUMED versions side by side and select them with env modules.
 
 ### Windows
@@ -261,15 +286,15 @@ first command:
   static one to be linked into an MD code;
 * `-DPLUMED_MODULES=...`: the modules to compile, with the syntax of
   `./configure --enable-modules` (e.g. `+ves:+funnel`, or `all`). The modules
-  that need a library not supported by this build (`drr`, `fourier`,
-  `metatomic`, `pytorch`, `ttsketch`) are compiled without it, and their
-  actions are not available; `kenref` is not compiled;
+  that need a library or toolchain unsupported by this build are skipped
+  during automatic selection. An explicit request for one reports the
+  missing capability;
 * `-DPLUMED_MSVC_DEBUG_INFO=ON`: function names in the stack trace of error
   messages.
 
 A subset of the regression tests is run from Git Bash with
 `.ci/windows-regtests serial` (and `mpi`, with the embedded thread-MPI, and
-`modules`, for the `default-off` modules of a build with `-DPLUMED_MODULES=all`). The
+`modules`, for optional modules in a build with `-DPLUMED_MODULES=all`). The
 script expects `build/plumed.exe`, as produced by the Ninja generator (add
 `-G Ninja` to the first command, in the Developer PowerShell). If you only need
 PLUMED from Python or the `plumed` command line tools, `python -m pip install plumed`

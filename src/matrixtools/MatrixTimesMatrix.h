@@ -47,7 +47,7 @@ struct MatrixTimesMatrixInput {
   void update() {
     locations=locations_v.data();
   }
-#ifdef __PLUMED_HAS_OPENACC
+#ifdef _OPENACC
   void toACCDevice() const {
 #pragma acc enter data copyin(this[0:1],no_thread_gather,gatherForceOnColumns,secondMatrixIsSparse,locations[0:locations_v.size()])
     funcinput.toACCDevice();
@@ -58,7 +58,7 @@ struct MatrixTimesMatrixInput {
     outmat.removeFromACCDevice();
 #pragma acc exit data delete(locations[0:locations_v.size()],secondMatrixIsSparse,gatherForceOnColumns,no_thread_gather,this[0:1])
   }
-#endif //__PLUMED_HAS_OPENACC
+#endif //_OPENACC
 };
 
 class InputVectors {
@@ -78,9 +78,12 @@ public:
   using PTM = typename myPTM::template PTM<mytype>;
   typedef typename PTM::ParallelActionsInput ParallelActionsInput;
   typedef typename PTM::ParallelActionsOutput ParallelActionsOutput;
-  constexpr static bool isDissimilarities=helpers::isDissimilarities<CV>;
+  static constexpr bool isDissimilarities=helpers::isDissimilarities<CV>;
 private:
   PTM taskmanager;
+/// The single implementation of the two precisions of getInputData
+  template <typename FP>
+  void fillInputData( std::vector<FP>& inputdata, ArgumentsBookkeeping& argumentsMap ) const ;
   void getBasicMatrixBookeeping( ArgumentsBookkeeping& argumentsMap ) const ;
 public:
   static void registerKeywords( Keywords& keys );
@@ -119,6 +122,7 @@ MatrixTimesMatrix<CV, myPTM>::MatrixTimesMatrix(const ActionOptions&ao):
   Action(ao),
   ActionWithMatrix(ao),
   taskmanager(this) {
+  checkThreadGatherWithMPI( taskmanager.runInSerial() );
   int nm=getNumberOfMasks();
   if( nm<0 ) {
     nm = 0;
@@ -315,7 +319,8 @@ void MatrixTimesMatrix<CV, myPTM>::getBasicMatrixBookeeping( ArgumentsBookkeepin
 }
 
 template <class CV, typename myPTM>
-void MatrixTimesMatrix<CV, myPTM>::getInputData( std::vector<double>& inputdata, ArgumentsBookkeeping& argumentsMap ) const {
+template <typename FP>
+void MatrixTimesMatrix<CV, myPTM>::fillInputData( std::vector<FP>& inputdata, ArgumentsBookkeeping& argumentsMap ) const {
   getBasicMatrixBookeeping( argumentsMap );
   std::size_t total_args = getPntrToArgument(0)->getNumberOfStoredValues() + getPntrToArgument(1)->getShape()[1]*argumentsMap.ncols[1];
   if( inputdata.size()!=total_args ) {
@@ -339,28 +344,13 @@ void MatrixTimesMatrix<CV, myPTM>::getInputData( std::vector<double>& inputdata,
 }
 
 template <class CV, typename myPTM>
+void MatrixTimesMatrix<CV, myPTM>::getInputData( std::vector<double>& inputdata, ArgumentsBookkeeping& argumentsMap ) const {
+  fillInputData( inputdata, argumentsMap );
+}
+
+template <class CV, typename myPTM>
 void MatrixTimesMatrix<CV, myPTM>::getInputData( std::vector<float>& inputdata, ArgumentsBookkeeping& argumentsMap ) const {
-  getBasicMatrixBookeeping( argumentsMap );
-  std::size_t total_args = getPntrToArgument(0)->getNumberOfStoredValues() + getPntrToArgument(1)->getShape()[1]*argumentsMap.ncols[1];
-  if( inputdata.size()!=total_args ) {
-    inputdata.resize( total_args );
-  }
-  Value* arg0 = getPntrToArgument(0);
-  for(unsigned i=0; i<arg0->getNumberOfStoredValues(); ++i) {
-    inputdata[i] = arg0->get(i,false);
-  }
-  Value* arg1 = getPntrToArgument(1);
-  unsigned arg_ncol = arg1->getNumberOfColumns();
-  for(unsigned i=0; i<arg1->getShape()[0]; ++i) {
-    unsigned nr = arg1->getRowLength(i);
-    for(unsigned j=0; j<nr; ++j) {
-      unsigned ind = arg1->getRowIndex( i, j );
-      unsigned startpos = argumentsMap.bookstarts[1] + ind*(1+argumentsMap.ncols[1]);
-      argumentsMap.bookeeping[startpos + 1 + argumentsMap.bookeeping[startpos] ] = i;
-      inputdata[ argumentsMap.argstarts[1] + ind*argumentsMap.ncols[1] + argumentsMap.bookeeping[startpos] ] = arg1->get( i*arg_ncol+j, false );
-      argumentsMap.bookeeping[startpos]++;
-    }
-  }
+  fillInputData( inputdata, argumentsMap );
 }
 
 template <class CV, typename myPTM>

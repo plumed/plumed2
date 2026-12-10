@@ -327,16 +327,9 @@ Optimizer::Optimizer(const ActionOptions& ao)
   stride_ = comm.Get_size();
   rank_ = comm.Get_rank();
 
-  n_threads_ = OpenMP::getNumThreads();
   unsigned int nn = neighbor_list_->size();
-
-  if (n_threads_ * stride_ * 10 > nn) {
-    n_threads_ = nn / stride_ / 10;
-  }
-
-  if (n_threads_ == 0) {
-    n_threads_ = 1;
-  }
+  // at least 10 pairs per thread (see OpenMP.h)
+  n_threads_ = OpenMP::getGoodNumThreads(nn / stride_, 10);
 
   if (keywords.exists("OPTIMIZER_STRIDE")) {
     parse("OPTIMIZER_STRIDE", optimizer_stride_);
@@ -484,7 +477,7 @@ double Optimizer::sampling_radius() {
 void Optimizer::calculate() {
   update_nl();
 
-  if (getStep() % optimizer_stride_ == 0 && !first_step_) {
+  if (getStep() % optimizer_stride_ == 0 && !first_step_ && !isCalculationOnly()) {
     optimize();
 
     value_x_->set(opt_[0]);
@@ -494,7 +487,9 @@ void Optimizer::calculate() {
     value_action_->set(score());
     value_sampling_radius_->set(sampling_radius());
   } else {
-    first_step_=false;
+    if(!isCalculationOnly()) {
+      first_step_=false;
+    }
 
     value_x_->set(opt_[0]);
     value_y_->set(opt_[1]);

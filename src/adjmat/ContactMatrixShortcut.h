@@ -50,7 +50,7 @@ void ContactMatrixShortcut<CM>::registerKeywords(Keywords& keys) {
   keys.addActionNameSuffix("_PROPERACC");
   if(!keys.exists("USEGPU")) {
     keys.addFlag("USEGPU",false,"run this calculation on the GPU");
-    keys.addLinkInDocForFlag("USEGPU","plugin_openaccPTM.md");
+    keys.addLinkInDocForFlag("USEGPU","module_gpu_openacc.md");
   }
   keys.needsAction("TRANSPOSE");
   keys.needsAction("CONCATENATE");
@@ -82,10 +82,21 @@ ContactMatrixShortcut<CM>::ContactMatrixShortcut(const ActionOptions& ao):
       }
     }
   } else {
-    std::string grp_inpt;
     for(unsigned i=1;; ++i) {
-      if( !parseNumbered("GROUP",i,grp_inpt) ) {
+      std::vector<std::string> input;
+      if( !parseNumberedVector("GROUP",i,input) ) {
         break;
+      }
+      std::string num;
+      Tools::convert(i,num);
+      std::vector<std::string> atoms;
+      expandAtomList("GROUP" + num,input,atoms);
+      std::string grp_inpt;
+      for(const auto& atom : atoms) {
+        if(!grp_inpt.empty()) {
+          grp_inpt += ",";
+        }
+        grp_inpt += atom;
       }
       grp_str.push_back( grp_inpt );
     }

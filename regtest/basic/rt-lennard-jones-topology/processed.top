@@ -1,0 +1,51 @@
+; a processed topology (gmx grompp -pp), combination rule 2 (Lorentz-Berthelot, sigma and epsilon)
+[ defaults ]
+; nbfunc comb-rule gen-pairs fudgeLJ fudgeQQ
+1 2 yes 0.5 0.8333
+
+[ atomtypes ]
+; name at.num mass charge ptype sigma epsilon
+LA   6  12.011 0.0 A 1.00 1.00
+; name bond_type at.num mass charge ptype sigma epsilon
+LB   LB  8 15.999 0.0 A 0.90 0.80
+; name mass charge ptype sigma epsilon
+SW   18.0 0.0 A 1.10 1.20
+
+[ nonbond_params ]
+; i j funct sigma epsilon
+LA SW 1 1.05 0.50
+
+[ moleculetype ]
+; name nrexcl
+LIG 3
+
+[ atoms ]
+;  nr type resnr res atom cgnr charge mass
+    1 LA   1 LIG C1   1 0.0 12.0
+    2 LB   1 LIG O2   2 0.0 12.0
+    3 LA   1 LIG C3   3 0.0 12.0
+    4 LB   1 LIG O4   4 0.0 12.0
+    5 LA   1 LIG C5   5 0.0 12.0
+    6 LB   1 LIG O6   6 0.0 12.0
+    7 LA   1 LIG C7   7 0.0 12.0
+    8 LB   1 LIG O8   8 0.0 12.0
+    9 LA   1 LIG C9   9 0.0 12.0
+   10 LB   1 LIG O10  10 0.0 12.0
+
+[ bonds ]
+; ignored
+1 2 1 0.1 1000
+
+[ moleculetype ]
+SOL 1
+
+[ atoms ]
+1 SW 1 SOL OW 1 0.0 18.0
+
+[ system ]
+Lennard-Jones test system
+
+[ molecules ]
+; molecule count
+LIG 1
+SOL 98

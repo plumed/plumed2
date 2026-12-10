@@ -14,6 +14,7 @@
 !/dimred
 !/eds
 !/envsim
+!/fkeabf
 !/drr
 !/liquid_crystal
 !/logmfd
@@ -30,9 +31,15 @@
 !/molfile_plugin
 !/pamm
 !/isdb
+!/isdb-pytorch
 !/kenref
 !/ves
 !/funnel
+!/gpu_cuda_hip
+!/gpu_voronoi
+!/gpu_openacc
+!/gpucheck
+!/pycv
 !/opes
 !/tools
 !/sasa
@@ -57,3 +64,4 @@ tmp
 report.txt
 
 !/pathbias
+!/replex_biasvalue

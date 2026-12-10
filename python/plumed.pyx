@@ -101,16 +101,14 @@ cdef class Plumed:
          if kernel is None and os.environ.get("PLUMED_KERNEL"):
             cplumed.plumed_finalize(self.c_plumed)
             self.c_plumed=cplumed.plumed_create()
-            if not cplumed.plumed_valid(self.c_plumed):
-                 raise RuntimeError("Error loading PLUMED_KERNEL at path " + os.environ["PLUMED_KERNEL"])
+            self._check_valid("Error loading PLUMED_KERNEL at path " + os.environ["PLUMED_KERNEL"])
          else:
             if kernel is None:
                 kernel=_bundled_kernel_path()
             if kernel is None:
                 cplumed.plumed_finalize(self.c_plumed)
                 self.c_plumed=cplumed.plumed_create()
-                if not cplumed.plumed_valid(self.c_plumed):
-                    raise RuntimeError("PLUMED not available, check your PLUMED_KERNEL environment variable")
+                self._check_valid("PLUMED not available, check your PLUMED_KERNEL environment variable")
             else:
                 kernel=os.fspath(kernel)
                 if not isinstance(kernel,str):
@@ -119,13 +117,28 @@ cdef class Plumed:
                 ckernel = py_kernel
                 cplumed.plumed_finalize(self.c_plumed)
                 self.c_plumed=cplumed.plumed_create_dlopen(ckernel)
-                if not cplumed.plumed_valid(self.c_plumed):
-                    raise RuntimeError("Error loading PLUMED kernel at path " + kernel)
+                self._check_valid("Error loading PLUMED kernel at path " + kernel)
          api=array.array('i',[0])
          self.cmd( "getApiVersion", api)
          if(api[0]>=10):
            self.cmd("setNestedExceptions",1)
          self.cmd( "setRealPrecision", 8)
+     def check_valid(self):
+         """Raise the construction error, if available, when the handle is invalid."""
+         self._check_valid()
+     cdef _check_valid(self, str unavailable_message=None):
+         cdef cplumed.plumed_error error
+         cdef cplumed.plumed_nothrow_handler nothrow
+         cplumed.plumed_error_init(&error)
+         nothrow.ptr=&error
+         nothrow.handler=cplumed.plumed_error_set
+         if not cplumed.plumed_check_valid_nothrow(self.c_plumed,nothrow):
+             try:
+                 if error.code == 1 and unavailable_message is not None:
+                     raise RuntimeError(unavailable_message)
+                 self.raise_exception(error)
+             finally:
+                 cplumed.plumed_error_finalize(error)
      def finalize(self):
          """ Explicitly finalize a Plumed object.
 
@@ -205,6 +218,7 @@ cdef class Plumed:
          safe.nelem=nelem
          safe.shape=shape
          safe.flags=flags
+         safe.opt=NULL
          cplumed.plumed_error_init(&error)
          nothrow.ptr=&error
          nothrow.handler=cplumed.plumed_error_set
@@ -217,32 +231,35 @@ cdef class Plumed:
            finally:
              cplumed.plumed_error_finalize(error)
      cdef cmd_ndarray_double(self, ckey, val):
-         cdef double [:] abuffer = val.ravel()
+         cdef const double [::1] abuffer = val.reshape(-1)
          cdef size_t ashape[5]
          shape=val.shape
-         assert len(shape)<5
+         if len(shape)>=5:
+            raise ValueError("ndarrays must have at most four dimensions")
          for i in range(len(shape)):
             ashape[i]=shape[i]
          ashape[len(shape)]=0
-         self.cmd_low_level(ckey,&abuffer[0], 0, & ashape[0], sizeof(abuffer[0]) + type_real +  type_pointer + type_not_mpi_comm)
+         self.cmd_low_level(ckey,&abuffer[0], val.size, & ashape[0], sizeof(abuffer[0]) + type_real + (type_pointer if val.flags.writeable else type_const_pointer) + type_not_mpi_comm)
      cdef cmd_ndarray_int(self, ckey, val):
-         cdef int [:] abuffer = val.ravel()
+         cdef const int [::1] abuffer = val.reshape(-1)
          cdef size_t ashape[5]
          shape=val.shape
-         assert len(shape)<5
+         if len(shape)>=5:
+            raise ValueError("ndarrays must have at most four dimensions")
          for i in range(len(shape)):
             ashape[i]=shape[i]
          ashape[len(shape)]=0
-         self.cmd_low_level(ckey,&abuffer[0], 0, & ashape[0], sizeof(abuffer[0]) + type_integral +  type_pointer + type_not_mpi_comm)
+         self.cmd_low_level(ckey,&abuffer[0], val.size, & ashape[0], sizeof(abuffer[0]) + type_integral + (type_pointer if val.flags.writeable else type_const_pointer) + type_not_mpi_comm)
      cdef cmd_ndarray_longlong(self, ckey, val):
-         cdef long long [:] abuffer = val.ravel()
+         cdef const long long [::1] abuffer = val.reshape(-1)
          cdef size_t ashape[5]
          shape=val.shape
-         assert len(shape)<5
+         if len(shape)>=5:
+            raise ValueError("ndarrays must have at most four dimensions")
          for i in range(len(shape)):
             ashape[i]=shape[i]
          ashape[len(shape)]=0
-         self.cmd_low_level(ckey,&abuffer[0], 0, & ashape[0], sizeof(abuffer[0]) + type_integral +  type_pointer + type_not_mpi_comm)
+         self.cmd_low_level(ckey,&abuffer[0], val.size, & ashape[0], sizeof(abuffer[0]) + type_integral + (type_pointer if val.flags.writeable else type_const_pointer) + type_not_mpi_comm)
      cdef cmd_array_double(self, ckey, val):
          cdef double [:] abuffer = val
          self.cmd_low_level(ckey,&abuffer[0], len(abuffer), NULL, sizeof(abuffer[0]) + type_real +  type_pointer + type_not_mpi_comm)
@@ -264,6 +281,7 @@ cdef class Plumed:
          cdef bytes py_bytes = key.encode() + b'\x00'  # Explicitly add null terminator
          cdef char* ckey = py_bytes
          cdef char* cval
+         cdef bytes py_val
          if val is None :
             self.cmd_low_level(ckey,NULL,0,NULL,type_nullptr)
             return
@@ -274,6 +292,15 @@ cdef class Plumed:
             self.cmd_float(ckey, val)
             return
          if HAS_NUMPY and isinstance(val, np.ndarray) :
+            # No copies: commands can write through or retain this pointer.
+            if not val.flags.c_contiguous:
+               raise ValueError("ndarrays must be C-contiguous")
+            if not val.flags.aligned:
+               raise ValueError("ndarrays must be aligned")
+            if val.size == 0:
+               raise ValueError("empty arrays are not supported by cmd")
+            # Pass constness as metadata. Older kernels accept the same valid inputs,
+            # without the constness checks provided by newer kernels.
             # See https://numpy.org/doc/stable/user/basics.types.html
             if( val.dtype==np.double):
                self.cmd_ndarray_double(ckey, val)
@@ -287,6 +314,8 @@ cdef class Plumed:
                raise ValueError("ndarrays should be type np.double, np.intc, or np.int_")
             return
          if isinstance(val, array.array) :
+            if len(val) == 0:
+               raise ValueError("empty arrays are not supported by cmd")
             if( (val.typecode=="d" or val.typecode=="f") and val.itemsize==8):
                self.cmd_array_double(ckey, val)
             elif( (val.typecode=="i" or val.typecode=="I") ) :
@@ -297,10 +326,11 @@ cdef class Plumed:
                raise ValueError("arrays should be type double (size=8), int, or long")
             return
          if isinstance(val, str ) :
-            py_bytes = val.encode() + b'\x00'  # Explicitly add null terminator
-            cval = py_bytes
+            # not in py_bytes, which keeps ckey alive
+            py_val = val.encode() + b'\x00'  # Explicitly add null terminator
+            cval = py_val
             # assume sizeof(char)=1
-            self.cmd_low_level(ckey,cval,len(py_bytes), NULL,1 + type_integral + type_const_pointer + type_nocopy + type_not_mpi_comm)
+            self.cmd_low_level(ckey,cval,len(py_val), NULL,1 + type_integral + type_const_pointer + type_nocopy + type_not_mpi_comm)
             return
          if 'mpi4py' in sys.modules:
             import mpi4py.MPI as MPI

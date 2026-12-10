@@ -19,13 +19,19 @@
 !/drr
 !/eds
 !/envsim
+!/fkeabf
 !/fourier
 !/gemmi
+!/gpu_cuda_hip
+!/gpu_voronoi
+!/gpu_openacc
+!/pycv
 !/function
 !/generic
 !/gridtools
 !/imd
 !/isdb
+!/isdb-pytorch
 !/kenref
 !/landmarks
 !/lapack
@@ -82,3 +88,4 @@
 /*.off
 
 !/pathbias
+!/replex_biasvalue

@@ -26,7 +26,6 @@
 #include "ActionWithVector.h"
 #include "ActionWithVirtualAtom.h"
 #include "ActionShortcut.h"
-#include "tools/PDB.h"
 #include "PlumedMain.h"
 #include "ActionSet.h"
 #include <iostream>
@@ -299,14 +298,6 @@ void ActionWithArguments::interpretArgumentList(const std::vector<std::string>& 
   }
 }
 
-void ActionWithArguments::expandArgKeywordInPDB( const PDB& pdb ) {
-  std::vector<std::string> arg_names = pdb.getArgumentNames();
-  if( arg_names.size()>0 ) {
-    std::vector<Value*> arg_vals;
-    interpretArgumentList( arg_names, plumed.getActionSet(), this, arg_vals );
-  }
-}
-
 void ActionWithArguments::requestArguments(const std::vector<Value*> &arg) {
   plumed_massert(!lockRequestArguments,"requested argument list can only be changed in the prepare() method");
   arguments=arg;
@@ -352,7 +343,7 @@ void ActionWithArguments::requestExtraDependencies(const std::vector<Value*> &ex
 ActionWithArguments::ActionWithArguments(const ActionOptions&ao):
   Action(ao),
   lockRequestArguments(false) {
-  if( keywords.exists("ARG") ) {
+  if( getKeywords().exists("ARG") ) {
     std::vector<Value*> arg;
     parseArgumentList("ARG",arg);
 

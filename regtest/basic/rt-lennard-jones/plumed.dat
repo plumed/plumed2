@@ -1,0 +1,26 @@
+# all the pairs in a group, potential shifted at the cutoff
+lj1: LENNARD_JONES GROUPA=1-108 SIGMA=1.0 EPSILON=1.0 CUTOFF=2.5
+# the same with C6 and C12
+lj2: LENNARD_JONES GROUPA=1-108 C6=4.0 C12=4.0 CUTOFF=2.5
+# not shifted
+lj3: LENNARD_JONES GROUPA=1-108 SIGMA=1.0 EPSILON=1.0 CUTOFF=2.5 MODIFIER=NONE
+# with the neighbor lists
+lj4: LENNARD_JONES GROUPA=1-108 SIGMA=1.0 EPSILON=1.0 CUTOFF=2.5 NLIST NL_CUTOFF=3.0 NL_STRIDE=1
+lj5: LENNARD_JONES GROUPA=1-108 SIGMA=1.0 EPSILON=1.0 CUTOFF=2.5 NLISTCELLS NL_CUTOFF=3.0 NL_STRIDE=1
+# without NL_STRIDE the lists are updated when an atom moves by more than half the skin (here at every frame)
+lj9: LENNARD_JONES GROUPA=1-108 SIGMA=1.0 EPSILON=1.0 CUTOFF=2.5 NLIST NL_CUTOFF=3.0
+lj10: LENNARD_JONES GROUPA=1-108 SIGMA=1.0 EPSILON=1.0 CUTOFF=2.5 NLISTCELLS NL_CUTOFF=2.6
+# between two groups, and between two groups with common atoms (an atom with itself is discarded)
+lj6: LENNARD_JONES GROUPA=1-50 GROUPB=51-108 SIGMA=1.0 EPSILON=1.0 CUTOFF=2.5
+lj7: LENNARD_JONES GROUPA=1-50 GROUPB=40-108 SIGMA=1.0 EPSILON=1.0 CUTOFF=2.5
+# pairs one by one
+lj8: LENNARD_JONES GROUPA=1-50 GROUPB=51-100 PAIR C6=1.0 C12=2.0 CUTOFF=3.0
+
+# the differences must be zero
+diff: CUSTOM ARG=lj1,lj2,lj4,lj5,lj9,lj10 VAR=a,b,c,d,f,g FUNC=abs(b-a)+abs(c-a)+abs(d-a)+abs(f-a)+abs(g-a) PERIODIC=NO
+
+PRINT ARG=lj1,lj3,lj6,lj7,lj8 FILE=COLVAR FMT=%10.6f
+PRINT ARG=diff FILE=DIFF FMT=%10.6f
+
+# the forces and the virial of lj1
+BIASVALUE ARG=lj1

@@ -1,0 +1,111 @@
+plumed_modules=fkeabf
+type=driver
+extra_files="../rt-fkeabf-1d/traj.xyz"
+# the main run is the positive control: the base input (plumed.dat) is accepted, on steps 0-20
+arg="--plumed plumed.dat --ixyz part1.xyz --timestep 0.01"
+export PLUMED_STACK_TRACE=no
+# the components are printed with five decimals: compare them within an absolute tolerance
+plumed_tolerance=(
+  "COLVAR:1e-4"
+)
+
+# each bad_NAME.dat is the base input with one error: the run must stop with a message that contains the text in
+# plumed_regtest_after; the restart cases read the state that the main run writes at step 20
+function plumed_regtest_before(){
+  {
+    head -n 84 traj.xyz > part1.xyz && sed -n '81,164p' traj.xyz > part2.xyz &&
+    awk 'NR == 4 {$2 += 0.05} {print}' part2.xyz > part2_moved.xyz
+  } || { echo "FAILURE: setup of the inputs"; return 1; }
+  base=$(sed -n '/^fk:/,/^\.\.\./p' plumed.dat | sed '1d;$d' | tr '\n' ' ')
+  bad() { printf "d: DISTANCE ATOMS=1,2 NOPBC\nfk: FKERNELABF %s\n" "$2" > bad_$1.dat ; }
+  bad kappa_zero "${base/KAPPA=2000/KAPPA=0}"
+  bad kappa_count "${base/KAPPA=2000/KAPPA=2000,2000}"
+  bad tau_empty "$base TAU="
+  bad friction_negative "$base FRICTION=-1"
+  bad sigma_zero "${base/SIGMA=0.035/SIGMA=0}"
+  bad sigma_min_above_cap "${base/SIGMA_MIN=0.036/SIGMA_MIN=10}"
+  bad temp_negative "${base/TEMP=300/TEMP=-5}"
+  bad temp_missing "${base/TEMP=300 /}"
+  bad pace_zero "${base/PACE=1/PACE=0}"
+  bad pace_negative "${base/PACE=1/PACE=-1}"
+  bad refresh_zero "${base/REFRESH_STRIDE=20/REFRESH_STRIDE=0}"
+  bad lambda_missing "${base/LAMBDA_MIN=0.5 LAMBDA_MAX=1.5/}"
+  bad lambda_order "${base/LAMBDA_MIN=0.5 LAMBDA_MAX=1.5/LAMBDA_MIN=1.5 LAMBDA_MAX=0.5}"
+  bad zeromean_both "$base ZEROMEAN NOZEROMEAN"
+  bad nlist_one_value "$base NLIST_PARAMETERS=3"
+  bad nlist_cutoff "$base NLIST_PARAMETERS=0.5,0.1"
+  bad biasfactor_below_one "$base BIASFACTOR=0.5"
+  bad thresh_zero "$base THRESH=0"
+  bad nsigmacut_zero "$base NSIGMACUT=0"
+  bad maxforce_zero "$base MAXFORCE=0"
+  bad muxclamp_zero "$base MUXCLAMP=0"
+  bad sigma_max_factor "$base SIGMA_MAX_FACTOR=0.5"
+  bad stride "$base STRIDE=2"
+  bad walkers_sigma "${base/SIGMA=0.035 /} WALKERS_MPI"
+  printf "d: DISTANCE ATOMS=1,2 NOPBC\nd2: DISTANCE ATOMS=2,1 NOPBC\nfk: FKERNELABF %s\n" \
+    "${base/ARG=d/ARG=d,d2,d,d2,d,d2,d,d2,d}" > bad_nine_args.dat
+  printf "d: DISTANCE ATOMS=1,2 NOPBC\nUPDATE_IF ARG=d MORE_THAN=1.0\nfk: FKERNELABF %s\nUPDATE_IF ARG=d END\n" "$base" > bad_update_if.dat
+  for n in nostate step_back z_moved truncated format ; do bad restart_$n "$base" ; done
+  bad restart_temp "${base/TEMP=300/TEMP=310}"
+  bad restart_kappa "${base/KAPPA=2000/KAPPA=1000}"
+  bad restart_accepted "$base"
+  test -s bad_restart_accepted.dat || { echo "FAILURE: setup of the bad inputs"; return 1; }
+}
+
+function plumed_regtest_after(){
+  rm -f errors
+  # name, trajectory, the driver's extra arguments, the state given to it, and the text the message must contain
+  while read -r name traj args state text ; do
+    mkdir bad_$name && cp bad_$name.dat bad_$name/plumed.dat
+    case $state in
+      main) cp fk.state.dat bad_$name/ ;;
+      truncated) head -n 20 fk.state.dat > bad_$name/fk.state.dat ;;
+      format10) sed 's/^format_version .*/format_version 10/' fk.state.dat > bad_$name/fk.state.dat ;;
+    esac
+    test "$args" = - && args="" || args=${args//,/ }
+    (cd bad_$name && $plumed driver --plumed plumed.dat --ixyz ../$traj --timestep 0.01 $args > out 2> err)
+    rc=$?
+    if test "$text" = ACCEPTED ; then
+      if test $rc -eq 0 ; then echo "$name: accepted" ; else echo "$name: NOT ACCEPTED" ; fi
+    elif test $rc -ne 0 && grep -q -F "$text" bad_$name/out bad_$name/err ; then
+      echo "$name: rejected"
+    else
+      echo "$name: NOT REJECTED PROPERLY"
+    fi >> errors
+  done <<'EOT'
+restart_accepted part2.xyz --restart,--initial-step,20 main ACCEPTED
+kappa_zero part1.xyz - none KAPPA must be a finite number > 0
+kappa_count part1.xyz - none KAPPA: one value or one per CV
+tau_empty part1.xyz - none TAU needs one value or one per CV
+friction_negative part1.xyz - none FRICTION must be a finite number
+sigma_zero part1.xyz - none SIGMA must be a finite number > 0
+sigma_min_above_cap part1.xyz - none exceeds sigma_max
+temp_negative part1.xyz - none TEMP must be > 0
+temp_missing part1.xyz - none host MD engine did not provide kbT
+pace_zero part1.xyz - none PACE must be >= 1
+pace_negative part1.xyz - none PACE must be an integer
+refresh_zero part1.xyz - none REFRESH_STRIDE must be >= 1
+lambda_missing part1.xyz - none LAMBDA_MIN and LAMBDA_MAX are required
+lambda_order part1.xyz - none LAMBDA_MAX must be > LAMBDA_MIN
+zeromean_both part1.xyz - none NOZEROMEAN and ZEROMEAN cannot both be given
+nlist_one_value part1.xyz - none NLIST_PARAMETERS requires two values
+nlist_cutoff part1.xyz - none cutoff_factor must be > 1
+biasfactor_below_one part1.xyz - none BIASFACTOR must be
+thresh_zero part1.xyz - none THRESH must be a finite number
+nsigmacut_zero part1.xyz - none NSIGMACUT must be a finite number
+maxforce_zero part1.xyz - none MAXFORCE must be a finite number
+muxclamp_zero part1.xyz - none MUXCLAMP must be a finite number
+sigma_max_factor part1.xyz - none SIGMA_MAX_FACTOR must be a finite number
+stride part1.xyz - none requires STRIDE=1
+nine_args part1.xyz - none FKERNELABF supports 1 to 8
+update_if part1.xyz - none cannot be inside an UPDATE_IF
+walkers_sigma part1.xyz - none WALKERS_MPI requires SIGMA
+restart_nostate part2.xyz --restart,--initial-step,20 none RESTART requested but state file
+restart_step_back part2.xyz --restart,--initial-step,10 main after the step the MD resumes from
+restart_z_moved part2_moved.xyz --restart,--initial-step,20 main its z does not
+restart_truncated part2.xyz --restart,--initial-step,20 truncated state file missing
+restart_format part2.xyz --restart,--initial-step,20 format10 formats 11 to 14 are read
+restart_temp part2.xyz --restart,--initial-step,20 main state file kT=
+restart_kappa part2.xyz --restart,--initial-step,20 main fingerprint mismatch: KAPPA was
+EOT
+}

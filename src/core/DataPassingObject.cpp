@@ -24,25 +24,14 @@
 #include "tools/Tools.h"
 
 #include <algorithm>
+#include <functional>
 
 namespace PLMD {
 
-#ifdef _OPENMP
-/// Number of threads used to copy n elements between the arrays of the MD code and PLUMED.
-/// These loops do very little work per element, so for the system sizes that are typical in MD
-/// starting the threads (and waking them up, as PLUMED is called once per step) costs more than
-/// the copy itself: with 4 threads, copying the positions of 7000 atoms took 5 to 10 times longer
-/// than with one thread. Threads are thus only used when each one has at least this many elements.
-/// It is called outside the pragmas (and only with OpenMP), so that the call is visible also to static analysis.
+/// Number of threads used to copy n elements between the arrays of the MD code and PLUMED (see OpenMP.h)
 static unsigned getCopyNumThreads( const std::size_t& n ) {
-  constexpr std::size_t minElementsPerThread=32768;
-  const std::size_t m=n/minElementsPerThread;
-  if( m<2 ) {
-    return 1;
-  }
-  return std::min<std::size_t>( m, OpenMP::getNumThreads() );
+  return OpenMP::getGoodNumThreads<double>( nullptr, n );
 }
-#endif
 
 template<typename T>
 static void getPointer(const TypesafePtr & p, const std::vector<std::size_t>& shape, const unsigned& start, const unsigned& stride, T*&pp ) {
@@ -91,6 +80,11 @@ public:
   void add_force( Value* vv ) override;
   void add_force( const std::vector<int>& index, Value* value ) override;
   void add_force( const std::vector<AtomNumber>& index, const std::vector<unsigned>& i, const std::size_t& nlocal, Value* value ) override;
+  bool isInterleavedWith( const DataPassingObject& y, const DataPassingObject& z, const bool& forces ) const override;
+  void share_data_xyz( const unsigned& j, const unsigned& k, Value* x, Value* y, Value* z ) override;
+  void share_data_xyz( const std::vector<AtomNumber>&index, const std::vector<unsigned>& i, const std::size_t& nlocal, Value* x, Value* y, Value* z ) override;
+  void add_force_xyz( const std::vector<int>& index, Value* x, Value* y, Value* z ) override;
+  void add_force_xyz( const std::vector<AtomNumber>& index, const std::vector<unsigned>& i, const std::size_t& nlocal, Value* x, Value* y, Value* z ) override;
 /// Rescale the force on the output value
   void rescale_force( const unsigned& n, const double& factor, Value* value ) override;
 /// This transfers everything to the output
@@ -209,13 +203,10 @@ void DataPassingObjectTyped<T>::share_data( const unsigned& j, const unsigned& k
   const T* pp=nullptr;
   getPointer( v, s, start, stride, pp );
   std::vector<double> & d=value->data;
-#ifdef _OPENMP
-  const unsigned nt=getCopyNumThreads(k-j);
-#endif
-  #pragma omp parallel for num_threads(nt)
-  for(unsigned i=j; i<k; ++i) {
+  OpenMP::parallelFor(k-j,getCopyNumThreads(k-j),[&](std::size_t n) {
+    const std::size_t i=j+n;
     d[i]=unit*pp[i*stride];
-  }
+  });
 }
 
 template <class T>
@@ -223,13 +214,9 @@ void DataPassingObjectTyped<T>::share_data( std::vector<double>& values ) const 
   std::vector<std::size_t> maxel(1,values.size());
   const T* pp=nullptr;
   getPointer( v, maxel, start, stride, pp );
-#ifdef _OPENMP
-  const unsigned nt=getCopyNumThreads(values.size());
-#endif
-  #pragma omp parallel for num_threads(nt)
-  for(unsigned i=0; i<values.size(); ++i) {
+  OpenMP::parallelFor(values.size(),getCopyNumThreads(values.size()),[&](std::size_t i) {
     values[i]=unit*pp[i*stride];
-  }
+  });
 }
 
 template <class T>
@@ -237,16 +224,17 @@ void DataPassingObjectTyped<T>::share_data( const std::vector<AtomNumber>&index,
   plumed_dbg_assert( value->getRank()==1 );
   plumed_dbg_assert( index.size()==i.size() );
   plumed_dbg_assert( i.size()==0 || *std::max_element(i.begin(),i.end())<nlocal );
+  // the indexed copies write element index[k] of the values: with no repeated atoms (the lists of
+  // DomainDecomposition are sorted and unique) the writes are distinct, and the loop can be split among threads
+  plumed_dbg_assert( std::adjacent_find( index.begin(), index.end(), std::greater_equal<AtomNumber>() )==index.end() );
   // the size of the array passed by the MD code is checked against the number of local atoms
   std::vector<std::size_t> maxel(1,nlocal);
   const T* pp=nullptr;
   getPointer( v, maxel, start, stride, pp );
-  // cannot be parallelized with omp because access to data is not ordered
-  unsigned k=0;
-  for(const auto & p : index) {
-    value->data[p.index()]=unit*pp[i[k]*stride];
-    k++;
-  }
+  double* d=value->data.data();
+  OpenMP::parallelFor(index.size(),getCopyNumThreads(index.size()),[&](std::size_t k) {
+    d[index[k].index()]=unit*pp[i[k]*stride];
+  });
 }
 
 template <class T>
@@ -258,13 +246,9 @@ void DataPassingObjectTyped<T>::add_force( Value* value ) {
   T* pp=nullptr;
   getPointer( f, value->getShape(), start, stride, pp );
   unsigned nvals=value->getNumberOfValues();
-#ifdef _OPENMP
-  const unsigned nt=getCopyNumThreads(nvals);
-#endif
-  #pragma omp parallel for num_threads(nt)
-  for(unsigned i=0; i<nvals; ++i) {
+  OpenMP::parallelFor(nvals,getCopyNumThreads(nvals),[&](std::size_t i) {
     pp[i*stride] += funit*T(value->getForce(i));
-  }
+  });
 }
 
 template <class T>
@@ -273,13 +257,9 @@ void DataPassingObjectTyped<T>::add_force( const std::vector<int>& index, Value*
   std::vector<std::size_t> s(1,index.size());
   T* pp=nullptr;
   getPointer( f, s, start, stride, pp );
-#ifdef _OPENMP
-  const unsigned nt=getCopyNumThreads(index.size());
-#endif
-  #pragma omp parallel for num_threads(nt)
-  for(unsigned i=0; i<index.size(); ++i) {
+  OpenMP::parallelFor(index.size(),getCopyNumThreads(index.size()),[&](std::size_t i) {
     pp[i*stride] += funit*T(value->getForce(index[i]));
-  }
+  });
 }
 
 template <class T>
@@ -299,6 +279,94 @@ void DataPassingObjectTyped<T>::add_force( const std::vector<AtomNumber>& index,
 }
 
 template <class T>
+bool DataPassingObjectTyped<T>::isInterleavedWith( const DataPassingObject& y, const DataPassingObject& z, const bool& forces ) const {
+  const auto* yt=dynamic_cast<const DataPassingObjectTyped<T>*>(&y);
+  const auto* zt=dynamic_cast<const DataPassingObjectTyped<T>*>(&z);
+  if( !yt || !zt || start!=0 || yt->start!=1 || zt->start!=2 || stride!=3 || yt->stride!=3 || zt->stride!=3 ) {
+    return false;
+  }
+  if( forces ) {
+    return f && f.getRaw()==yt->f.getRaw() && f.getRaw()==zt->f.getRaw() && funit==yt->funit && funit==zt->funit;
+  }
+  return v && v.getRaw()==yt->v.getRaw() && v.getRaw()==zt->v.getRaw() && unit==yt->unit && unit==zt->unit;
+}
+
+template <class T>
+void DataPassingObjectTyped<T>::share_data_xyz( const unsigned& j, const unsigned& k, Value* x, Value* y, Value* z ) {
+  plumed_dbg_assert( x->getRank()==1 && y->getRank()==1 && z->getRank()==1 );
+  // elements j to k-1 are read, so the array passed by the MD code must contain at least k elements
+  std::vector<std::size_t> s(1,k);
+  const T* pp=nullptr;
+  getPointer( v, s, start, stride, pp );
+  double* dx=x->data.data();
+  double* dy=y->data.data();
+  double* dz=z->data.data();
+  OpenMP::parallelFor(k-j,getCopyNumThreads(3*(k-j)),[&](std::size_t n) {
+    const std::size_t i=j+n;
+    dx[i]=unit*pp[3*i];
+    dy[i]=unit*pp[3*i+1];
+    dz[i]=unit*pp[3*i+2];
+  });
+}
+
+template <class T>
+void DataPassingObjectTyped<T>::share_data_xyz( const std::vector<AtomNumber>&index, const std::vector<unsigned>& i, const std::size_t& nlocal, Value* x, Value* y, Value* z ) {
+  plumed_dbg_assert( index.size()==i.size() );
+  plumed_dbg_assert( i.size()==0 || *std::max_element(i.begin(),i.end())<nlocal );
+  // sorted and unique atoms, see share_data
+  plumed_dbg_assert( std::adjacent_find( index.begin(), index.end(), std::greater_equal<AtomNumber>() )==index.end() );
+  std::vector<std::size_t> maxel(1,nlocal);
+  const T* pp=nullptr;
+  getPointer( v, maxel, start, stride, pp );
+  double* dx=x->data.data();
+  double* dy=y->data.data();
+  double* dz=z->data.data();
+  OpenMP::parallelFor(index.size(),getCopyNumThreads(3*index.size()),[&](std::size_t k) {
+    const std::size_t a=index[k].index();
+    const T* p=pp+3*i[k];
+    dx[a]=unit*p[0];
+    dy[a]=unit*p[1];
+    dz[a]=unit*p[2];
+  });
+}
+
+template <class T>
+void DataPassingObjectTyped<T>::add_force_xyz( const std::vector<int>& index, Value* x, Value* y, Value* z ) {
+  std::vector<std::size_t> s(1,index.size());
+  T* pp=nullptr;
+  getPointer( f, s, start, stride, pp );
+  const double* fx=x->inputForce.data();
+  const double* fy=y->inputForce.data();
+  const double* fz=z->inputForce.data();
+  OpenMP::parallelFor(index.size(),getCopyNumThreads(3*index.size()),[&](std::size_t i) {
+    const int a=index[i];
+    pp[3*i] += funit*T(fx[a]);
+    pp[3*i+1] += funit*T(fy[a]);
+    pp[3*i+2] += funit*T(fz[a]);
+  });
+}
+
+template <class T>
+void DataPassingObjectTyped<T>::add_force_xyz( const std::vector<AtomNumber>& index, const std::vector<unsigned>& i, const std::size_t& nlocal, Value* x, Value* y, Value* z ) {
+  plumed_dbg_assert( index.size()==i.size() );
+  plumed_dbg_assert( i.size()==0 || *std::max_element(i.begin(),i.end())<nlocal );
+  // the size of the array passed by the MD code is checked against the number of local atoms
+  std::vector<std::size_t> maxel(1,nlocal);
+  T* pp=nullptr;
+  getPointer( f, maxel, start, stride, pp );
+  const double* fx=x->inputForce.data();
+  const double* fy=y->inputForce.data();
+  const double* fz=z->inputForce.data();
+  for(std::size_t k=0; k<index.size(); ++k) {
+    const std::size_t a=index[k].index();
+    T* p=pp+3*i[k];
+    p[0] += funit*T(fx[a]);
+    p[1] += funit*T(fy[a]);
+    p[2] += funit*T(fz[a]);
+  }
+}
+
+template <class T>
 void DataPassingObjectTyped<T>::rescale_force( const unsigned& n, const double& factor, Value* value ) {
   plumed_assert( value->getRank()>0 );
   std::vector<std::size_t> s( value->getShape() );
@@ -311,13 +379,9 @@ void DataPassingObjectTyped<T>::rescale_force( const unsigned& n, const double& 
   if( !pp ) {
     return;
   }
-#ifdef _OPENMP
-  const unsigned nt=getCopyNumThreads(n);
-#endif
-  #pragma omp parallel for num_threads(nt)
-  for(unsigned i=0; i<n; ++i) {
+  OpenMP::parallelFor(n,getCopyNumThreads(n),[&](std::size_t i) {
     pp[i*stride] *= T(factor);
-  }
+  });
 }
 
 }

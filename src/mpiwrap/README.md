@@ -309,6 +309,24 @@ shared-library suffixes are never executed as compiler commands. The kernel
 retains the loaded provider library; temporary build files are removed after
 loading. This selection does not initialize the host MPI runtime.
 
+`initialEnvironmentSelection()` reads `PLUMED_MPI_WRAPPER` and
+`PLUMED_MPI_WRAPPER_FORCE` once, on first use, and stores an immutable snapshot,
+including when they are unset. All selection paths use this snapshot:
+`mpiwrap::ensure_provider_selected()`,
+`mpiwrap::ensure_provider_for_communicator()`, and
+`forceEnvironmentProvider()` (used by host injection). Set these variables
+before the first selection check; subsequent changes are ignored.
+
+If the snapshot requests no provider, `mpiwrap::ensure_provider_selected()`
+returns without searching for or building a default provider, preserving
+serial operation. `mpiwrap::ensure_provider_for_communicator()` additionally
+allows default discovery while no provider is installed: it looks for an
+adapter beside the loaded kernel and, if absent, builds one through `mkmpi`'s
+default compiler discovery. (PLUMED's `setMPIComm` and `setMPIFComm` commands
+call this function when receiving a native communicator.) Caching the
+environment does not prevent later host injection or default discovery.
+An installed provider is never replaced.
+
 Packages can install a prebuilt adapter beside `libplumedKernel` as
 `libplumed-mpi-provider.so` (`libplumed-mpi-provider.dylib` on macOS).
 For a custom program name, replace `plumed` with that configured name; for
@@ -323,12 +341,12 @@ silently fall back to a compiler. This discovery neither initializes MPI nor
 selects a provider during ordinary construction or capability inquiries.
 
 For troubleshooting, set `PLUMED_MPI_WRAPPER_FORCE=1` together with
-`PLUMED_MPI_WRAPPER` before any provider is installed. This makes that
+`PLUMED_MPI_WRAPPER` before the first selection check. This makes that
 environment-selected provider take precedence over an incoming injection.
-Without the force flag, injection retains priority. An absent provider path,
-an invalid force value, or a late attempt to replace an installed provider
-raises an error. Injected callback code remains host-owned, including when injection is bypassed
-by the force setting. Already published callbacks are never replaced.
+Without the force flag, injection retains priority. An absent provider path
+or an invalid force value raises an error. Injected callback code remains
+host-owned, including when injection is bypassed by the force setting.
+Already published callbacks are never replaced.
 
 ## Build an MPI executable
 
@@ -810,7 +828,7 @@ host header in C99 and C++98 modes with this macro both present and absent.
 
 ### GROMACS 2026 runtime injection
 
-The `gromacs-2026.0` patch uses the usual top-level `Plumed.h` link (or forwarding
+The `gromacs-2026.4` patch uses the usual top-level `Plumed.h` link (or forwarding
 header with `--include`). The integration and its test helper include that header;
 GROMACS's bundled copy stays unchanged. Reverting removes the top-level patch
 files through the standard patch machinery. Use a PLUMED 2.11 kernel with API
@@ -822,7 +840,7 @@ multi-rank GROMACS thread-MPI runs are rejected with those older kernels.
 
 For a runtime-linked PLUMED build, apply the patch before configuring GROMACS:
 
-    plumed patch -p --runtime -e gromacs-2026.0
+    plumed patch -p --runtime -e gromacs-2026.4
     export PLUMED_KERNEL=/path/to/libplumedKernel.so
     gmx mdrun -ntmpi 4 -ntomp 2 -plumed plumed.dat
 
@@ -841,9 +859,10 @@ checked an analytic distance restraint, PLUMED generalized forces, atom force
 increments against a no-PLUMED baseline, and rank-count consistency. This is a
 focused integration check, not the full GROMACS upstream test suite.
 
-Patch/revert checks also passed for tags `v2026.0` through `v2026.4`, both with
-the default links and with `--include`, restoring every original source file
-byte for byte. Fresh patched and unpatched `v2026.4` thread-MPI builds passed:
+The distributed patch targets `v2026.4` directly, both with
+links and with `--include`. Patch/revert checks restore every original source
+file byte for byte and remove the extra bridge header. Fresh patched and
+unpatched `v2026.4` thread-MPI builds passed:
 after reverting, single-rank PLUMED use still worked and the original
 multi-rank thread-MPI rejection returned, confirming that injection was removed.
 
@@ -935,7 +954,6 @@ symbol-table entry or public object type.
 | `src/wrapper/Plumed.h` | Add the opt-in generated host/native adapter and its one implementation accessor. Extend C11/C++ pointer metadata with provider type code 6 and the communicator exclusion bit; preserve C99, object lifecycle, symbol-table layout and exception translation. |
 | `scripts/mkmpi.sh` | Build a standalone provider from the public header or recompile the installed standard main into a shared/runtime MPI executable, with atomic output publication. |
 | `src/main/main.cpp`, `src/lib/Makefile` | Request injection on MPI-enabled entry before CLTool setup, retaining older-kernel behavior. Install this exact source for `mkmpi --executable`; no second CLI host implementation. |
-| `plugins/pycv/FindPlumed.cmake` | Link external MPI only for a native-MPI build; embedded tMPI does not require external MPI headers or libraries. |
 | `regtest/scripts/run`, `mpi-test.h` | Select direct MPI, an injecting CLI host or internal ranks while keeping old `mpiprocs` values and old-kernel behavior. External MPI lifecycle remains owned by the executable. |
 | Converted existing MPI regtests | Mechanical lifecycle/communicator changes only; original calculations, rank counts and reference files are retained. Four cases with process-global environment or independent serial processes remain native-only. |
 | New API/launcher/provider regtests | Check the mapped API, unavailable calls, transport, lifecycle, nested kernels without compiling GROMACS. |

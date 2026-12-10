@@ -3,7 +3,15 @@
 VERSION = $(shell if test -f ../../VERSION.txt ; then grep -v \\\# ../../VERSION.txt ; else echo "Unknown" ; fi )
 
 # here we build the list of modules to be linked in plumedKernel
-KERNEL_MODULES := $(addprefix ../,$(shell ../maketools/find_modules.sh))
+ifeq ($(MAKECMDGOALS),clean)
+selected_modules := $(notdir $(patsubst %/module.yml,%,$(wildcard ../*/module.yml)))
+else
+selected_modules := $(shell ../maketools/find_modules.sh || echo __INVALID_MODULE_HEADER__)
+ifneq ($(filter __INVALID_MODULE_HEADER__,$(selected_modules)),)
+$(error Invalid module selection; rerun ./configure and see the diagnostic above)
+endif
+endif
+KERNEL_MODULES := $(addprefix ../,$(selected_modules))
 
 # This adds modules which are built anyway and linked with some ad hoc procedure
 DIRS := $(sort ../config ../wrapper ../main  $(KERNEL_MODULES))
@@ -48,14 +56,16 @@ SRC_MAIN=../main/main.cpp
 
 # source for plumed kernel
 # everything else
-SRC_KERNEL := $(shell for dir in $(KERNEL_MODULES) ; do ls $$dir/*.cpp 2>/dev/null ; ls $$dir/*.c 2>/dev/null ; done) ../config/Config$(PLUMED_INSTALL).o
+# (and the .cu files of the modules with toolchain cuda)
+SRC_KERNEL := $(shell for dir in $(KERNEL_MODULES) ; do ls $$dir/*.cpp 2>/dev/null ; ls $$dir/*.c 2>/dev/null ; ls $$dir/*.cu 2>/dev/null ; done) ../config/Config$(PLUMED_INSTALL).o
 
 # corresponding objects:
 OBJ_WRAPPER := ../wrapper/PlumedStatic.o
 OBJ_DYNAMIC_WRAPPER := ../wrapper/Plumed.o
 OBJ_MAIN := $(SRC_MAIN:.cpp=.o)
 XXX := $(SRC_KERNEL:.cpp=.o)
-OBJ_KERNEL := $(XXX:.c=.o)
+YYY := $(XXX:.cu=.o)
+OBJ_KERNEL := $(YYY:.c=.o)
 ALL_OBJ := $(OBJ_KERNEL) $(OBJ_WRAPPER) $(OBJ_DYNAMIC_WRAPPER) $(OBJ_MAIN)
 
 # when calling install-build, libraries in install should be built.
@@ -231,12 +241,11 @@ endif
 # The user manual is built with MkDocs into new-manual/site and installed as user-doc/html,
 # which is where "plumed info --user-doc" looks for it and the same layout used online
 # (see .ci/push); the manual's link to the developer docs also relies on it.
-# Any previously installed user-doc (possibly an old Doxygen manual) is removed first,
-# so that a stale manual is never left behind. The legacy user-doc/html and
+# When a new user manual is available, remove the previously installed one
+# (possibly an old Doxygen manual) before copying it. The legacy user-doc/html and
 # user-doc/manual.pdf are no longer built by "make doc" and are not installed.
 install-html:
-	rm -fr "$(DESTDIR)$(htmldir)/user-doc"
-	if test -d ../../new-manual/site ; then mkdir -p "$(DESTDIR)$(htmldir)/user-doc/html" && cd ../../new-manual/site && tar cf - . | tar xf - -C "$(DESTDIR)$(htmldir)/user-doc/html/" ; fi
+	if test -d ../../new-manual/site ; then rm -fr "$(DESTDIR)$(htmldir)/user-doc" && mkdir -p "$(DESTDIR)$(htmldir)/user-doc/html" && cd ../../new-manual/site && tar cf - . | tar xf - -C "$(DESTDIR)$(htmldir)/user-doc/html/" ; fi
 	if test -d ../../developer-doc/html ; then mkdir -p "$(DESTDIR)$(htmldir)" && cd ../../ && tar cf - developer-doc/html | tar xf - -C "$(DESTDIR)$(htmldir)/" ; fi
 	if test -d ../../developer-doc/coverage ; then mkdir -p "$(DESTDIR)$(htmldir)" && cd ../../ && tar cf - developer-doc/coverage | tar xf - -C "$(DESTDIR)$(htmldir)/" ; fi
 
@@ -285,7 +294,6 @@ endif
 	mkdir -p "$(DESTDIR)$(libdir)"
 	mkdir -p "$(DESTDIR)$(libdir)/pkgconfig"
 	mkdir -p "$(DESTDIR)$(includedir)/$(program_name)"
-	mkdir -p "$(DESTDIR)$(libdir)/$(program_name)/obj"
 	mkdir -p "$(DESTDIR)$(libdir)/$(program_name)/src/lib"
 	mkdir -p "$(DESTDIR)$(libdir)/$(program_name)/src/config"
 	mkdir -p "$(DESTDIR)$(libdir)/$(program_name)/src/main"
@@ -293,7 +301,9 @@ endif
 # rebuild libraries and main using new target dir
 	$(MAKE) install-build
 # copy documentation:
+ifndef PLUMED_PREPARE_INSTALL
 	$(MAKE) install-html
+endif
 # copy patches and scripts
 	cd ../../ ; tar cf - patches scripts | tar xf - -C "$(DESTDIR)$(libdir)/$(program_name)/"
 # copy Template.cpp file (we leave it in src/colvar/ for backward compatibility)
@@ -303,6 +313,7 @@ endif
 # copy compile_options.sh file (we leave it in src/colvar/ for backward compatibility)
 # we remove the link_uninstalled= and link_libs_uninstalled= options (see https://github.com/plumed/plumed2/issues/408)
 	grep -v -e "^link_uninstalled=" -e "^link_libs_uninstalled=" ../config/compile_options.sh > "$(DESTDIR)$(libdir)/$(program_name)/src/config/compile_options.sh"
+	cp ../config/module-build-id "$(DESTDIR)$(libdir)/$(program_name)/src/config/module-build-id"
 # copy config.txt file (we leave it in src/colvar/ for backward compatibility)
 	cp ../config/config.txt "$(DESTDIR)$(libdir)/$(program_name)/src/config/config.txt"
 ifeq ($(make_static_archive),yes)
@@ -342,6 +353,7 @@ endif
 	if test -d ../../vim/syntax ; then mkdir -p "$(DESTDIR)$(libdir)/$(program_name)" && cd ../../ && tar cf - vim/syntax | tar xf - -C "$(DESTDIR)$(libdir)/$(program_name)/" ; fi
 	if test -d ../../vim/help ; then mkdir -p "$(DESTDIR)$(libdir)/$(program_name)" && cd ../../ && tar cf - vim/help | tar xf - -C "$(DESTDIR)$(libdir)/$(program_name)/" ; fi
 	if test -d ../../vim/templates ; then mkdir -p "$(DESTDIR)$(libdir)/$(program_name)" && cd ../../ && tar cf - vim/templates | tar xf - -C "$(DESTDIR)$(libdir)/$(program_name)/" ; fi
+	if test -d ../../vim/autoload ; then mkdir -p "$(DESTDIR)$(libdir)/$(program_name)" && cd ../../ && tar cf - vim/autoload | tar xf - -C "$(DESTDIR)$(libdir)/$(program_name)/" ; fi
 	if test -f ../../vim/scripts.vim ; then mkdir -p "$(DESTDIR)$(libdir)/$(program_name)/vim" && cp ../../vim/scripts.vim  "$(DESTDIR)$(libdir)/$(program_name)/vim/" ; fi
 # json syntax file
 	if test -f ../../json/syntax.json ; then mkdir -p "$(DESTDIR)$(libdir)/$(program_name)/json" && cp ../../json/syntax.json  "$(DESTDIR)$(libdir)/$(program_name)/json/" ; fi
@@ -351,10 +363,7 @@ ifdef python_bin
 	mkdir -p "$(DESTDIR)$(libdir)/$(program_name)/python"
 	cp -R install/python/plumed "$(DESTDIR)$(libdir)/$(program_name)/python/"
 endif
-ifdef BASH_COMPLETION_DIR
-	mkdir -p "$(DESTDIR)$(BASH_COMPLETION_DIR)"
-	cp bash.completion "$(DESTDIR)$(BASH_COMPLETION_DIR)/$(program_name)"
-endif
+	$(MAKE) install-bash-completion
 	mkdir -p "$(DESTDIR)$(libdir)/$(program_name)/fortran"
 	cp ../../fortran/plumed.f90 "$(DESTDIR)$(libdir)/$(program_name)/fortran/"
 	cp ../../fortran/plumed_f08.f90 "$(DESTDIR)$(libdir)/$(program_name)/fortran/"
@@ -363,6 +372,7 @@ endif
 	chmod -R go+rX,go-w "$(DESTDIR)$(includedir)/$(program_name)"
 	chmod -R go+rX,go-w "$(DESTDIR)$(bindir)/$(program_name)"
 	chmod -R go+rX,go-w "$(DESTDIR)$(bindir)/$(program_name)-patch"
+ifndef PLUMED_PREPARE_INSTALL
 	@echo
 	@echo "*** PLUMED has been installed ***"
 	@echo
@@ -385,32 +395,16 @@ endif
 	@echo "To create a tcl module that sets all the variables above, use this one as a starting point:"
 	@echo "$(libdir)/$(program_name)/modulefile"
 	@echo
-	@echo "To uninstall, remove the following files and directories:"
-	@echo $(libdir)/$(program_name)
-	@echo $(htmldir)
-	@echo $(includedir)/$(program_name)
-	@echo $(bindir)/$(program_name)
-	@echo $(bindir)/$(program_name)-patch
-	@echo $(bindir)/$(program_name)-config
-	@echo $(libdir)/pkgconfig/$(program_name).pc
-ifdef SOEXT
-	@echo $(libdir)/lib$(program_name).$(SOEXT)
-	@echo $(libdir)/lib$(program_name)Kernel.$(SOEXT)
-endif
-ifdef BASH_COMPLETION_DIR
-	@echo $(BASH_COMPLETION_DIR)/$(program_name)
-endif
+	@echo 'Use "make uninstall" from this configured source tree to remove this installation.'
 	@if test -d ../../vim/help ; then echo "A vim plugin can be found here: $(libdir)/$(program_name)/vim/" ; fi
 	@if test -d ../../vim/help ; then echo "Copy it to $(HOME)/.vim/ directory" ; fi
 	@if test -d ../../vim/help ; then echo "Alternatively:" ; fi
 	@if test -d ../../vim/help ; then echo "- Set this environment variable         : PLUMED_VIMPATH=$(libdir)/$(program_name)/vim" ; fi
 	@if test -d ../../vim/help ; then echo "- Add the command 'let &runtimepath.=','.\$$PLUMED_VIMPATH' to your .vimrc file" ; fi
 	@if test -d ../../vim/help ; then echo "From vim, you can use :set syntax=$(program_name) to enable it" ; fi
-	@if test -d ../../python/build ; then echo "A python plugin can be found here: $(libdir)/$(program_name)/python/" ; fi
-	@if test -d ../../python/build ; then echo "To use PLUMED through python either : " ; fi
-	@if test -d ../../python/build ; then echo "- Add $(libdir)/$(program_name)/python/ to your PYTHONPATH" ; fi
-	@if test -d ../../python/build ; then echo "- Execute the command python buildPythonInterface.py install in the plumed2/python directory"; fi
-	@if test -d ../../python/build ; then echo "Plumed can be loaded in a python script using the command import plumed" ; fi
+ifdef python_bin
+	@echo "Add $(libdir)/$(program_name)/python to PYTHONPATH to import plumed."
+endif
 ifeq ($(program_can_run),no)
 	@echo "WARNING: $(program_name) executable will not run on this machine"
 	@echo "WARNING: This is normal if you are cross compiling."
@@ -426,6 +420,8 @@ else ifeq ($(program_can_run_mpi),no)
 	@echo "WARNING: - all command line tools are available as '$(program_name) --no-mpi name-of-the-tool'"
 	@echo "WARNING:   e.g. '$(program_name) --no-mpi driver'"
 	@echo "WARNING:   (MPI will be disabled in this case)"
+endif
+
 endif
 
 # python interface for the installed version of plumed.
@@ -464,28 +460,67 @@ install/python.stamp: ../../python/plumed.c ../../python/plumed.pyx ../../python
 	touch $@
 endif
 
+# Render the command binding at install time, including configured suffixes.
+.PHONY: install-bash-completion uninstall-bash-completion
+install-bash-completion:
+ifdef BASH_COMPLETION_DIR
+	mkdir -p "$(DESTDIR)$(BASH_COMPLETION_DIR)"
+	bash -c 'cat "$$1"; printf "\ncomplete -F _plumed -o default -o filenames %q\n" "$$2"' bash-completion bash.completion "$(program_name)" > "$(DESTDIR)$(BASH_COMPLETION_DIR)/$(program_name)"
+endif
+
+uninstall-bash-completion:
+ifdef BASH_COMPLETION_DIR
+	rm -f "$(DESTDIR)$(BASH_COMPLETION_DIR)/$(program_name)"
+endif
+
+# Use the same list for the confirmation prompt and the removal commands.
+uninstall-files = "$(DESTDIR)$(bindir)/$(program_name)" \
+                  "$(DESTDIR)$(bindir)/$(program_name)-patch" \
+                  "$(DESTDIR)$(bindir)/$(program_name)-config" \
+                  "$(DESTDIR)$(libdir)/pkgconfig/$(program_name).pc" \
+                  "$(DESTDIR)$(libdir)/pkgconfig/$(program_name)Internals.pc"
+ifdef SOEXT
+uninstall-files += "$(DESTDIR)$(libdir)/lib$(program_name).$(SOEXT)" \
+                   "$(DESTDIR)$(libdir)/lib$(program_name)Kernel.$(SOEXT)"
+ifdef AR_CR
+uninstall-files += "$(DESTDIR)$(libdir)/lib$(program_name)Wrapper.a"
+endif
+endif
+ifdef AR_CR
+uninstall-files += "$(DESTDIR)$(libdir)/pkgconfig/$(program_name)Wrapper.pc"
+endif
+ifeq ($(make_static_archive),yes)
+uninstall-files += "$(DESTDIR)$(libdir)/lib$(program_name).a"
+endif
+uninstall-docs = "$(DESTDIR)$(htmldir)/user-doc" \
+                 "$(DESTDIR)$(htmldir)/developer-doc/html" \
+                 "$(DESTDIR)$(htmldir)/developer-doc/coverage"
+
 uninstall:
 	@echo WARNING
 	@echo I will remove the following files now
 	@echo "$(DESTDIR)$(libdir)/$(program_name)"
-	@echo "$(DESTDIR)$(htmldir)"
 	@echo "$(DESTDIR)$(includedir)/$(program_name)"
-	@echo "$(DESTDIR)$(bindir)/$(program_name)"
-	@echo "$(DESTDIR)$(bindir)/$(program_name)-patch"
-	@echo "$(DESTDIR)$(bindir)/$(program_name)-config"
-	@echo "$(DESTDIR)$(libdir)/lib$(program_name).$(SOEXT)"
-	@echo "$(DESTDIR)$(libdir)/lib$(program_name)Kernel.$(SOEXT)"
+	@printf '%s\n' $(uninstall-docs) $(uninstall-files)
+ifdef BASH_COMPLETION_DIR
+	@echo "$(DESTDIR)$(BASH_COMPLETION_DIR)/$(program_name)"
+endif
 	../maketools/confirm_uninstall
 	@echo Removing previously installed files
-	rm -fr "$(DESTDIR)$(libdir)/$(program_name)"
-	rm -fr "$(DESTDIR)$(htmldir)"
-	rm -fr "$(DESTDIR)$(includedir)/$(program_name)"
-	rm -f "$(DESTDIR)$(bindir)/$(program_name)"
-	rm -f "$(DESTDIR)$(bindir)/$(program_name)-patch"
-	rm -f "$(DESTDIR)$(bindir)/bin/$(program_name)-config"
-	rm -f "$(DESTDIR)$(libdir)/lib$(program_name).$(SOEXT)"
-	rm -f "$(DESTDIR)$(libdir)/lib$(program_name)Kernel.$(SOEXT)"
-	rm -f "$(DESTDIR)$(libdir)/lib/pkgconfig/$(program_name).pc"
+	$(MAKE) uninstall-bash-completion
+	sh ../maketools/remove-native-extensions "$(DESTDIR)$(libdir)" "$(DESTDIR)$(includedir)/$(program_name)" "$(program_name)"
+# Keep independently installed extensions, including their headers and records.
+	for entry in "$(DESTDIR)$(libdir)/$(program_name)"/*; do \
+	  case "$${entry##*/}" in plugins) ;; *) rm -rf "$$entry" || exit ;; esac; \
+	done
+	rmdir "$(DESTDIR)$(libdir)/$(program_name)/plugins" "$(DESTDIR)$(libdir)/$(program_name)" 2>/dev/null || :
+	rm -rf $(uninstall-docs)
+	rmdir "$(DESTDIR)$(htmldir)/developer-doc" "$(DESTDIR)$(htmldir)" 2>/dev/null || :
+	for entry in "$(DESTDIR)$(includedir)/$(program_name)"/*; do \
+	  test -f "$(DESTDIR)$(libdir)/$(program_name)/plugins/$${entry##*/}.plumed" || rm -rf "$$entry" || exit; \
+	done
+	rmdir "$(DESTDIR)$(includedir)/$(program_name)" 2>/dev/null || :
+	rm -f $(uninstall-files)
 
 $(DIRS):
 	$(MAKE) -C $@ obj
@@ -530,7 +565,7 @@ ifeq ($(PLUMED_INSTALL),Install)
 	mkdir -p install
 endif
 # $(notdir $@) is required to obtain the plain name (without `install/`)
-	$(LDSHARED) -o $@ $^ $(SONAME_OPTION),"$(SONAME_INSTALL_PATH)$(notdir $@)" $(DYNAMIC_LIBS)
+	$(LDSHARED) -o $@ $^ $(SONAME_OPTION),"$(SONAME_INSTALL_PATH)$(notdir $@)" $(KERNEL_LDFLAGS) $(DYNAMIC_LIBS)
 
 $(PLUMED_SHARED_OBJ): $(OBJ_WRAPPER) $(PLUMED_KERNEL)
 ifeq ($(PLUMED_INSTALL),Install)

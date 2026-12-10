@@ -21,23 +21,33 @@ file(MAKE_DIRECTORY ${PLUMED_GEN})
 
 # ---------------------------------------------------------------- modules
 # PLUMED_MODULES has the syntax of ./configure --enable-modules: "reset" (the
-# default: the "always" and "default-on" modules of the src/*/module.type
+# default: the "always" and eligible "default-on" modules
+# of the src/*/module.yml
 # files), "all", "none" (the "always" modules only), or a ":" separated list
-# such as "+ves:+funnel:-isdb". Modules that need a library this build does
-# not support (drr, fourier, metatomic, pytorch, ttsketch) compile without it,
-# as with ./configure when the library is missing; kenref, which ./configure
-# drops in that case, is never compiled.
+# such as "+ves:+funnel:-isdb". Module-specific library probes are provided by
+# Autoconf. This build skips modules that declare those requirements.
 set(PLUMED_MODULES "reset" CACHE STRING
     "Modules to compile, with the syntax of ./configure --enable-modules")
+include(${PLUMED_SRC}/cmake-msvc/PlumedModules.cmake)
+plumed_check_obsolete_modules("${PLUMED_SRC}")
 set(_all_modules)
 set(_always_modules)
 set(_default_modules)
-file(GLOB _module_type_files ${PLUMED_SRC}/src/*/module.type)
+# This build supports C++ modules with kernel placement and no module-specific
+# required features. Explicit requests for other modules report the limitation.
+set(_unsupported_modules)
+file(GLOB _module_type_files ${PLUMED_SRC}/src/*/module.yml)
 list(SORT _module_type_files)
 foreach(_mt ${_module_type_files})
-    file(STRINGS ${_mt} _type LIMIT_COUNT 1)
+    plumed_read_module("${_mt}" _type _use _toolchain _placement _include _requires)
     get_filename_component(_dir ${_mt} DIRECTORY)
     get_filename_component(_mod ${_dir} NAME)
+    set(_uses_${_mod} "${_use}")
+    if(NOT _toolchain STREQUAL "cxx" OR NOT _placement STREQUAL "any" OR _requires)
+        list(APPEND _unsupported_modules ${_mod})
+        set(_unavailable_requires_${_mod} "${_requires}")
+        continue()
+    endif()
     list(APPEND _all_modules ${_mod})
     if(_type STREQUAL "always")
         list(APPEND _always_modules ${_mod})
@@ -47,47 +57,75 @@ foreach(_mt ${_module_type_files})
     endif()
 endforeach()
 set(MODULES ${_default_modules})
-string(REGEX REPLACE "([+-])" ";\\1" _tokens "${PLUMED_MODULES}")
-string(REPLACE ":" ";" _tokens "${_tokens}")
+set(_excluded_modules)
+set(_requested_modules)
+# Preserve known hyphenated names, as the configure parser does. Colon-separated
+# names can still be combined with legacy compact expressions such as all-ves.
+string(REPLACE ":" ";" _module_words "${PLUMED_MODULES}")
+set(_tokens)
+foreach(_word IN LISTS _module_words)
+    string(REGEX REPLACE "^[+-]" "" _candidate "${_word}")
+    if(_candidate IN_LIST _all_modules OR _candidate IN_LIST _unsupported_modules)
+        list(APPEND _tokens "${_word}")
+    else()
+        string(REGEX REPLACE "([+-])" ";\\1" _split "${_word}")
+        list(APPEND _tokens ${_split})
+    endif()
+endforeach()
 foreach(_tok ${_tokens})
     if(_tok STREQUAL "reset")
+        set(_excluded_modules)
+        set(_requested_modules)
         set(MODULES ${_default_modules})
     elseif(_tok STREQUAL "all")
+        set(_excluded_modules)
+        set(_requested_modules)
         set(MODULES ${_all_modules})
     elseif(_tok STREQUAL "none")
+        set(_excluded_modules)
+        set(_requested_modules)
         set(MODULES ${_always_modules})
     else()
         string(REGEX REPLACE "^[+-]" "" _mod "${_tok}")
-        if(NOT _mod IN_LIST _all_modules)
+        if(NOT _mod IN_LIST _all_modules AND NOT _mod IN_LIST _unsupported_modules)
             message(FATAL_ERROR "PLUMED_MODULES: module ${_mod} does not exist")
         endif()
         if(NOT _tok MATCHES "^-")
             list(APPEND MODULES ${_mod})
+            list(APPEND _requested_modules ${_mod})
+            list(REMOVE_ITEM _excluded_modules ${_mod})
         elseif(_mod IN_LIST _always_modules)
             message(FATAL_ERROR "PLUMED_MODULES: module ${_mod} is always enabled")
         else()
             list(REMOVE_ITEM MODULES ${_mod})
+            list(REMOVE_ITEM _requested_modules ${_mod})
+            list(APPEND _excluded_modules ${_mod})
         endif()
     endif()
 endforeach()
-list(REMOVE_DUPLICATES MODULES)
-list(SORT MODULES)
-if(kenref IN_LIST MODULES)
-    message(STATUS "PLUMED_MODULES: kenref needs the KEnRef library, not supported by this build: skipped")
-    list(REMOVE_ITEM MODULES kenref)
-endif()
-# As src/maketools/check_module.sh: the modules listed in the USE line of the
-# Makefile of an enabled module must be enabled
-foreach(_mod ${MODULES})
-    file(STRINGS ${PLUMED_SRC}/src/${_mod}/Makefile _use REGEX "^USE[ \t]*=")
-    string(REGEX REPLACE "^USE[ \t]*=" "" _use "${_use}")
-    separate_arguments(_use)
-    foreach(_dep ${_use})
-        if(_dep IN_LIST _all_modules AND NOT _dep IN_LIST MODULES)
-            message(FATAL_ERROR "PLUMED_MODULES: module ${_mod} depends on ${_dep}, which is disabled")
+foreach(_mod IN LISTS MODULES)
+    if(_mod IN_LIST _unsupported_modules)
+        if(_unavailable_requires_${_mod})
+            message(FATAL_ERROR "PLUMED_MODULES: module ${_mod} requires ${_unavailable_requires_${_mod}}, not supported by the CMake build")
         endif()
-    endforeach()
+        message(FATAL_ERROR "PLUMED_MODULES: module ${_mod} uses another toolchain or extension-only placement, not supported by the CMake build")
+    endif()
 endforeach()
+# Drop automatic candidates with unavailable hard dependencies. Keep named
+# requests for the resolver so it can report the full dependency chain.
+plumed_blocked_modules("${_all_modules}" "${_excluded_modules};${_unsupported_modules}" _blocked_modules)
+foreach(_mod IN LISTS _blocked_modules)
+    if(NOT _mod IN_LIST _requested_modules AND NOT _mod IN_LIST _always_modules)
+        list(REMOVE_ITEM MODULES ${_mod})
+    endif()
+endforeach()
+plumed_resolve_modules("${PLUMED_SRC}" "${MODULES}" "${_excluded_modules}" FALSE MODULES)
+foreach(_mod IN LISTS MODULES)
+    if(_mod IN_LIST _unsupported_modules)
+        message(FATAL_ERROR "PLUMED_MODULES: required module ${_mod} is not supported by the CMake build (see its module.yml)")
+    endif()
+endforeach()
+plumed_resolve_modules("${PLUMED_SRC}" "${MODULES}" "${_excluded_modules}" TRUE MODULES)
 # The Windows CMake build uses the imported Win32 thread backend by default.
 # Keep the wrapper frontend enabled when this option is off so the fully
 # serial build still provides the communicator compatibility layer.
@@ -120,16 +158,21 @@ set(PPM_INC ${PLUMED_GEN}/PlumedMainEnum.inc ${PLUMED_GEN}/PlumedMainMap.inc
             ${PLUMED_GEN}/ModuleMap.inc
             ${PLUMED_GEN}/ActionDescriptions.inc)
 set(CONFIG_OUT ${PLUMED_GEN}/Config.inc ${PLUMED_GEN}/version.h
-               ${PLUMED_GEN}/Makefile.conf.xxd)
-set(COMPLETION_XXD ${PLUMED_GEN}/completion.xxd)
+               ${PLUMED_GEN}/Makefile.conf.xxd ${PLUMED_GEN}/ModuleBuild.inc)
+set(COMPLETION_XXD ${PLUMED_GEN}/completion.h ${PLUMED_GEN}/completion-scripts.h)
 # The module map is built from every module source; make the generation
 # command depend on them so that it is rerun when actions are added/removed.
-file(GLOB _generator_inputs CONFIGURE_DEPENDS ${PLUMED_SRC}/src/*/*.cpp)
+file(GLOB _generator_inputs CONFIGURE_DEPENDS
+    ${PLUMED_SRC}/src/*/*.cpp ${PLUMED_SRC}/src/*/*.h ${PLUMED_SRC}/src/*/*.c
+    ${PLUMED_SRC}/scripts/*.sh ${PLUMED_SRC}/patches/*.sh)
 add_custom_command(
     OUTPUT ${PPM_INC} ${CONFIG_OUT} ${COMPLETION_XXD}
     COMMAND ${CMAKE_COMMAND}
             "-DSRC=${PLUMED_SRC}" "-DOUT=${PLUMED_GEN}"
             "-DINSTALLED=${PLUMED_PIP_BUNDLE}" "-DPREFIX=${CMAKE_INSTALL_PREFIX}"
+            "-DMODULES=${MODULES}"
+            "-DMODULE_DEFINITIONS=$<TARGET_PROPERTY:plumedKernel,COMPILE_DEFINITIONS>"
+            "-DMODULE_TOOLCHAIN=${CMAKE_CXX_COMPILER_ID}-${CMAKE_CXX_COMPILER_VERSION}-${CMAKE_CXX_FLAGS}-${CMAKE_BUILD_TYPE}"
             -P ${GEN_SCRIPT}
     DEPENDS ${GEN_SCRIPT} ${GEN_MODULE}
             ${PLUMED_SRC}/src/config/Config.inc.in
@@ -187,7 +230,7 @@ target_compile_definitions(plumedKernel PRIVATE
     LEPTON_BUILDING_STATIC_LIBRARY
     # optional features off for this build:
     # (no __PLUMED_HAS_DLOPEN, __PLUMED_HAS_DLADDR, __PLUMED_HAS_MPI,
-    #  __PLUMED_HAS_ZLIB, __PLUMED_HAS_MATHEVAL)
+    #  __PLUMED_HAS_MATHEVAL)
 )
 if(PLUMED_PIP_BUNDLE)
     target_compile_definitions(plumedKernel PRIVATE __PLUMED_PIP_BUNDLE)
@@ -272,12 +315,18 @@ if(MSVC AND PLUMED_MSVC_DEBUG_INFO)
 endif()
 
 # --------------------------------------------------- optional libraries
-# HDF5 tables (.h5 files) and more trajectory formats in the driver (chemfiles).
+# HDF5 tables (.hpa and .h5 files) and more trajectory formats in the driver (chemfiles).
 # The python package links static copies of them, built by
 # python/build_dependencies.py and found with CMAKE_PREFIX_PATH.
-option(PLUMED_ENABLE_HDF5 "HDF5 tables (.h5 files), with the HDF5 library" OFF)
+option(PLUMED_ENABLE_HDF5 "HDF5 tables (.hpa and .h5 files), with the HDF5 library" OFF)
 option(PLUMED_ENABLE_CHEMFILES "More trajectory formats in the driver, with chemfiles" OFF)
-if(PLUMED_ENABLE_HDF5 OR PLUMED_ENABLE_CHEMFILES)
+option(PLUMED_ENABLE_ZLIB "Read and write gzip files directly with zlib" OFF)
+if(PLUMED_ENABLE_ZLIB)
+    set(ZLIB_USE_STATIC_LIBS ON)
+    find_package(ZLIB REQUIRED)
+    target_link_libraries(plumedKernel PRIVATE ZLIB::ZLIB)
+    target_compile_definitions(plumedKernel PRIVATE __PLUMED_HAS_ZLIB)
+elseif(PLUMED_ENABLE_HDF5 OR PLUMED_ENABLE_CHEMFILES)
     # a static HDF5 or chemfiles may need the zlib they were built with
     set(ZLIB_USE_STATIC_LIBS ON)
     find_package(ZLIB)
@@ -297,7 +346,7 @@ if(PLUMED_ENABLE_CHEMFILES)
     target_link_libraries(plumedKernel PRIVATE chemfiles)
     target_compile_definitions(plumedKernel PRIVATE __PLUMED_HAS_LIBCHEMFILES)
 endif()
-if((PLUMED_ENABLE_HDF5 OR PLUMED_ENABLE_CHEMFILES) AND PLUMED_SHARED_KERNEL
+if((PLUMED_ENABLE_HDF5 OR PLUMED_ENABLE_CHEMFILES OR PLUMED_ENABLE_ZLIB) AND PLUMED_SHARED_KERNEL
    AND UNIX AND NOT APPLE)
     # the shared kernel does not export the symbols of static libraries (e.g.
     # HDF5), so that it can be loaded with other copies of them
@@ -322,25 +371,32 @@ endif()
 if(PLUMED_ENABLE_CHEMFILES)
     list(APPEND _has libchemfiles)
 endif()
+if(PLUMED_ENABLE_ZLIB)
+    list(APPEND _has zlib)
+endif()
 set(_config_txt "# generated by the CMake build (CMakeLists.txt)\n\n")
 string(APPEND _config_txt "python_bin \n\nmpiexec \n\n")
 foreach(_h ${_has})
     string(APPEND _config_txt "has ${_h} on\n")
 endforeach()
 string(APPEND _config_txt "\n")
-file(GLOB _module_types ${PLUMED_SRC}/src/*/module.type)
+file(GLOB _module_types ${PLUMED_SRC}/src/*/module.yml)
 list(SORT _module_types)
 foreach(_mt ${_module_types})
     get_filename_component(_dir ${_mt} DIRECTORY)
     get_filename_component(_mod ${_dir} NAME)
-    file(STRINGS ${_mt} _type LIMIT_COUNT 1)
+    plumed_read_module("${_mt}" _type _use)
     if(_mod IN_LIST MODULES)
         string(APPEND _config_txt "module ${_mod} on (${_type})\n")
     else()
         string(APPEND _config_txt "module ${_mod} off (${_type})\n")
     endif()
 endforeach()
-file(CONFIGURE OUTPUT ${PLUMED_SRC}/src/config/config.txt CONTENT "${_config_txt}" @ONLY)
+file(CONFIGURE OUTPUT "${PLUMED_GEN}/config.txt" CONTENT "${_config_txt}" @ONLY)
+if(WIN32)
+    # Keep the source-tree copy used by the Windows CI report.
+    configure_file("${PLUMED_GEN}/config.txt" "${PLUMED_SRC}/src/config/config.txt" COPYONLY)
+endif()
 
 # ---------------------------------------------------------------- main tool
 if(PLUMED_SHARED_KERNEL)
@@ -423,35 +479,36 @@ endif()
 
 # headers, with the same include rewrite as maketools/install.headers
 install(CODE "
-  include(${CMAKE_CURRENT_SOURCE_DIR}/cmake-msvc/PlumedInstall.cmake)
+  include(\"${CMAKE_CURRENT_SOURCE_DIR}/cmake-msvc/PlumedInstall.cmake\")
   message(STATUS \"Installing headers\")
-  plumed_install_headers(\"${PLUMED_SRC}\" \"\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_INCLUDEDIR}/plumed\")
+  plumed_install_headers(\"${PLUMED_SRC}\" \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_INCLUDEDIR}/plumed\")
 ")
 
 # link files for MD engines (make and cmake), pkg-config file, patches/scripts
 set(_libplumeddir "\${CMAKE_INSTALL_PREFIX}/${PLUMED_INSTALL_PROGRAM_DIR}")
-set(_srcroot "${CMAKE_CURRENT_SOURCE_DIR}")
 set(_libdir "\${CMAKE_INSTALL_PREFIX}/${PLUMED_INSTALL_LIBDIR}")
 install(CODE "
-  include(${CMAKE_CURRENT_SOURCE_DIR}/cmake-msvc/PlumedInstall.cmake)
-  file(MAKE_DIRECTORY \"${_libplumeddir}/src/lib\" \"\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}/pkgconfig\")
+  include(\"${CMAKE_CURRENT_SOURCE_DIR}/cmake-msvc/PlumedInstall.cmake\")
+  file(MAKE_DIRECTORY \"\$ENV{DESTDIR}${_libplumeddir}/src/lib\" \"\$ENV{DESTDIR}${_libdir}/pkgconfig\")
   message(STATUS \"Writing Plumed.inc / Plumed.cmake\")
-  plumed_write_link_files(\"${_libdir}/plumedKernel.lib\" \"${_libdir}\" plumed \"${_libplumeddir}/src/lib\" \"${_srcroot}\")
+  plumed_write_link_files(\"${_libdir}/$<TARGET_LINKER_FILE_NAME:plumedKernel>\" \"${_libdir}\" plumed \"\$ENV{DESTDIR}${_libplumeddir}/src/lib\")
   message(STATUS \"Writing pkg-config file\")
-  plumed_write_pkgconfig(plumed \"\${CMAKE_INSTALL_PREFIX}\" \"\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_INCLUDEDIR}\" \"${_libdir}\" \"${PLUMED_VERSION_LONG}\" \"\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}/pkgconfig/plumed.pc\")
+  plumed_write_pkgconfig(plumed \"\${CMAKE_INSTALL_PREFIX}\" \"\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_INCLUDEDIR}\" \"${_libdir}\" \"${PLUMED_VERSION_LONG}\" \"\$ENV{DESTDIR}${_libdir}/pkgconfig/plumed.pc\")
 ")
 install(DIRECTORY ${PLUMED_SRC}/patches ${PLUMED_SRC}/scripts DESTINATION ${PLUMED_INSTALL_PROGRAM_DIR})
 install(FILES ${PLUMED_SRC}/fortran/plumed.f90 ${PLUMED_SRC}/fortran/plumed_f08.f90 DESTINATION ${PLUMED_INSTALL_PROGRAM_DIR}/fortran)
 # features and modules, read by "plumed config" (as make install does)
-install(FILES ${PLUMED_SRC}/src/config/config.txt DESTINATION ${PLUMED_INSTALL_PROGRAM_DIR}/src/config)
+install(FILES "${PLUMED_GEN}/config.txt" DESTINATION ${PLUMED_INSTALL_PROGRAM_DIR}/src/config)
 # Vim syntax and help files and the JSON syntax file, generated by the
 # installed plumed as the vim/ and json/ Makefiles do (used by editors and by
 # the InputBuilder of the python package with kernels without metadata)
 install(DIRECTORY ${PLUMED_SRC}/vim/templates DESTINATION ${PLUMED_INSTALL_PROGRAM_DIR}/vim)
+install(DIRECTORY ${PLUMED_SRC}/vim/autoload DESTINATION ${PLUMED_INSTALL_PROGRAM_DIR}/vim)
 install(FILES ${PLUMED_SRC}/vim/scripts.vim DESTINATION ${PLUMED_INSTALL_PROGRAM_DIR}/vim)
-install(CODE "
-  set(_plumed \"\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}/plumed${CMAKE_EXECUTABLE_SUFFIX}\")
-  set(_root \"\${CMAKE_INSTALL_PREFIX}/${PLUMED_INSTALL_PROGRAM_DIR}\")
+if(cltools IN_LIST MODULES)
+  install(CODE "
+  set(_plumed \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}/plumed${CMAKE_EXECUTABLE_SUFFIX}\")
+  set(_root \"\$ENV{DESTDIR}${_libplumeddir}\")
   message(STATUS \"Generating the vim and json syntax files\")
   execute_process(COMMAND \"\${_plumed}\" --no-mpi gen_vim --outdir \"\${_root}/vim\" --template-dir \"${PLUMED_SRC}/vim/templates\"
                   RESULT_VARIABLE _rc_vim)
@@ -462,3 +519,4 @@ install(CODE "
     message(FATAL_ERROR \"cannot generate the vim and json syntax files with \${_plumed}\")
   endif()
 ")
+endif()

@@ -32,6 +32,7 @@
 #include <cstddef>
 
 #include "Exception.h"
+#include "GridLattice.h"
 
 namespace PLMD {
 
@@ -97,135 +98,13 @@ class CheckpointWriter;
 class CheckpointReader;
 
 /// \ingroup TOOLBOX
-class GridBase {
-public:
-// we use a size_t here
-// should be 8 bytes on all 64-bit machines
-// and more portable than "unsigned long long"
-  typedef std::size_t index_t;
-// to restore old implementation (unsigned) use the following instead:
-// typedef unsigned index_t;
-/// Maximum dimension (exaggerated value).
-/// Can be used to replace local std::vectors with std::arrays (allocated on stack).
-  static constexpr std::size_t maxdim=16;
-
-
-  /**
-  Auxiliary class for accelerating grid calculations.
-
-  Many functions in the Grid class have loops running over the dimensions.
-  These loops are always with a little number of iterations, so would likely
-  benefit unrolling. Even better, if the compiler knew the dimension a priori
-  it could remove the loops in most common cases (e.g. dimension=1 or 2).
-
-  To obtain this, I added this AcceleratorBase class. Specifically:
-  - Any method in the Grid class that is a bottleneck in performance and
-    has a loop can be moved to this auxiliary class.
-  - The method should be declared here as a pure virtual function
-    of class AcceleratorBase. The implementation instead goes in
-    class Accelerator
-  - Class Accelerator is derived from AcceleratorBase but depends on
-    dimension as a template variable.
-  - The function AcceleratorBase::create takes case of constructing
-    accelerators for each possible value of dimension.
-
-  The trick works because we don't expect dimension to ever be very
-  high. By restricting it to <=16, we can have a limited number of
-  compiled instances. The compiler will choose at runtime which one should
-  be used.
-
-  This class, as well as the derived classes, are expected to be
-  empty. In other words, they only contain the pointer to a virtual
-  table that the compiler will use to call the proper implementation
-  variant, with the correct dimension.
-
-  \warning
-  Interface might change at any time.
-  Do not use this outside of class GridBase and children.
-  */
-  class AcceleratorBase {
-  public:
-    /// Creates an accelerator with proper dimension
-    static std::unique_ptr<AcceleratorBase> create(unsigned dim);
-    virtual ~AcceleratorBase() = default;
-    /// Can be used to check which value of dimension was used
-    virtual unsigned getDimension() const=0;
-    virtual std::vector<GridBase::index_t> getNeighbors(const GridBase& grid, const std::vector<unsigned> & nbin_,const std::vector<bool> & pbc_,const unsigned* indices,std::size_t indices_size, const std::vector<unsigned> &nneigh) const=0;
-    virtual GridBase::index_t getIndex(const GridBase& grid, const std::vector<unsigned> & nbin_, const unsigned* indices,std::size_t indices_size) const=0;
-    virtual void getPoint(const std::vector<double> & min_,const std::vector<double> & dx_, const unsigned* indices,std::size_t indices_size,double* point,std::size_t point_size) const=0;
-    virtual void getIndices(const std::vector<unsigned> & nbin_, GridBase::index_t index, unsigned* indices, std::size_t indices_size) const=0;
-    virtual void getIndices(const std::vector<double> & min_,const std::vector<double> & dx_, const std::vector<double> & x, unsigned* rindex_data,std::size_t rindex_size) const=0;
-  };
-
-  /**
-  Auxiliary class for managing AcceleratorBase.
-
-  class GridBase should contain a std::unique_ptr<AcceleratorBase>, which
-  can be used to access the specialized versions. However, this would
-  make a GridBase object not copyable. Instead of redefining
-  copy constructor and copy assignment for GridBase, which has a lot of
-  members, we use this wrapper class that just manages the lifetime
-  of the underlying Accelerator object.
-
-  The underlying object is made accessible through the -> operator,
-  so that one can simply call functions as accelerator->function.
-
-  \warning
-  Interface might change at any time.
-  Do not use this outside of class GridBase and children.
-  */
-  class AcceleratorHandler {
-    /// This is the underlying pointer.
-    std::unique_ptr<AcceleratorBase> ptr;
-  public:
-    /// Enable access to methods of AcceleratorBase
-    const AcceleratorBase* operator->() const {
-      return ptr.get();
-    }
-    /// Enable access to methods of AcceleratorBase
-    AcceleratorBase* operator->() {
-      return ptr.get();
-    }
-    /// Conversion to bool allows to check if the ptr has been set
-    explicit operator bool() const noexcept {
-      return bool(ptr);
-    }
-    /// Move constructor
-    AcceleratorHandler(const AcceleratorHandler& other):
-      ptr((other.ptr?AcceleratorBase::create(other->getDimension()):nullptr))
-    {}
-    /// Move assignment
-    AcceleratorHandler & operator=(const AcceleratorHandler & other) {
-      if(this!=&other) {
-        ptr.reset();
-        if(other.ptr) {
-          ptr=AcceleratorBase::create(other->getDimension());
-        }
-      }
-      return *this;
-    }
-    /// Constructor without arguments result in a non-usable accelerator (dimension is unspecified)
-    AcceleratorHandler() = default;
-    /// Constructor with an argument creates an accelerator with a fixed dimensionality
-    AcceleratorHandler(unsigned dimension):
-      ptr(AcceleratorBase::create(dimension))
-    {}
-  };
-
+/// A grid with data (values and possibly derivatives): Grid (dense) or SparseGrid. The geometry (range, spacing,
+/// indices, points, neighbours) is that of GridLattice.
+class GridBase : public GridLattice {
 protected:
-  AcceleratorHandler accelerator;
   std::string funcname;
-  std::vector<std::string> argnames;
-  std::vector<std::string> str_min_, str_max_;
-  std::vector<double> min_,max_,dx_;
-  std::vector<unsigned> nbin_;
-  std::vector<bool> pbc_;
-  index_t maxsize_;
-  unsigned dimension_;
   bool dospline_, usederiv_;
   std::string fmt_; // format for output
-/// get "neighbors" for spline
-  unsigned getSplineNeighbors(const unsigned* indices, std::size_t indices_size, index_t* neighbors, std::size_t neighbors_size)const;
 /// move the values after resize(): oldnbin are the numbers of points before resizing; the point with index k
 /// along direction i before resizing has index k+shift[i] after (it was removed if this is out of range)
   virtual void resizeData(const std::vector<unsigned> & oldnbin, const std::vector<long long> & shift);
@@ -248,29 +127,6 @@ public:
   void Init(const std::string & funcl, const std::vector<std::string> &names, const std::vector<std::string> & gmin,
             const std::vector<std::string> & gmax, const std::vector<unsigned> & nbin, bool dospline, bool usederiv,
             const std::vector<bool> &isperiodic, const std::vector<std::string> &pmin, const std::vector<std::string> &pmax);
-/// get lower boundary
-  std::vector<std::string> getMin() const;
-/// get upper boundary
-  std::vector<std::string> getMax() const;
-/// get bin size
-  std::vector<double> getDx() const;
-  double getDx(index_t j) const ;
-/// get bin volume
-  double getBinVolume() const;
-/// get number of bins
-  std::vector<unsigned> getNbin() const;
-/// get if periodic
-  std::vector<bool> getIsPeriodic() const;
-/// get grid dimension
-  unsigned getDimension() const;
-/// true if x is within the range of the grid along all the non-periodic directions,
-/// i.e. if getIndices(x) gives a point of the grid
-  bool isInside(const std::vector<double> & x) const;
-/// position of x along direction i, in units of the grid spacing, from the first point of the grid:
-/// its floor is the index of the point below x (also outside the grid, where it can be negative or too large)
-  double getLatticeCoordinate(unsigned i, double x) const {
-    return (x-min_[i])/dx_[i];
-  }
 /// Change the range of the grid along non-periodic directions: lower[i] (upper[i]) points are added at the lower (upper)
 /// end of direction i if positive, removed if negative. The spacing does not change, and the values (and derivatives)
 /// at the points that are kept do not change; new points are set to zero, the values at removed points are lost.
@@ -281,43 +137,11 @@ public:
 /// Restore a grid stored by writeCheckpoint: the range, spacing and data are replaced (bitwise), the dimension,
 /// periodicity and the presence of derivatives must be the same
   void readCheckpoint(CheckpointReader& r);
-/// get argument names  of this grid
-  std::vector<std::string> getArgNames() const;
 /// get if the grid has derivatives
   bool hasDerivatives() const {
     return usederiv_;
   }
 
-/// methods to handle grid indices
-  void getIndices(index_t index, std::vector<unsigned>& rindex) const;
-  void getIndices(index_t index, unsigned* rindex_data, std::size_t rindex_size) const;
-  void getIndices(const std::vector<double> & x, std::vector<unsigned>& rindex) const;
-  void getIndices(const std::vector<double> & x, unsigned* rindex_data,std::size_t rindex_size) const;
-  std::vector<unsigned> getIndices(index_t index) const;
-  std::vector<unsigned> getIndices(const std::vector<double> & x) const;
-  index_t getIndex(const unsigned* indices,std::size_t indices_size) const;
-  index_t getIndex(const std::vector<unsigned> & indices) const;
-  index_t getIndex(const std::vector<double> & x) const;
-  std::vector<double> getPoint(index_t index) const;
-  std::vector<double> getPoint(const std::vector<unsigned> & indices) const;
-  std::vector<double> getPoint(const std::vector<double> & x) const;
-/// faster versions relying on preallocated vectors
-  void getPoint(index_t index,std::vector<double> & point) const;
-  void getPoint(const std::vector<unsigned> & indices,std::vector<double> & point) const;
-  void getPoint(const std::vector<double> & x,std::vector<double> & point) const;
-  void getPoint(const unsigned* indices_data,std::size_t indices_size,std::vector<double> & point) const;
-  void getPoint(const unsigned* indices_data,std::size_t indices_size,double* point,std::size_t point_size) const;
-
-/// get neighbors
-  std::vector<index_t> getNeighbors(index_t index,const std::vector<unsigned> & neigh) const;
-  std::vector<index_t> getNeighbors(const std::vector<unsigned> & indices,const std::vector<unsigned> & neigh) const;
-  std::vector<index_t> getNeighbors(const std::vector<double> & x,const std::vector<unsigned> & neigh) const;
-/// get nearest neighbors (those separated by exactly one lattice unit)
-  std::vector<index_t> getNearestNeighbors(const index_t index) const;
-  std::vector<index_t> getNearestNeighbors(const std::vector<unsigned> &indices) const;
-
-/// write header for grid file
-  void writeHeader(OFile& file);
 
 /// read grid from file
   static std::unique_ptr<GridBase> create(const std::string&,const std::vector<Value*>&,IFile&,bool,bool,bool);
@@ -382,7 +206,6 @@ public:
 class Grid : public GridBase {
   std::vector<double> grid_;
   std::vector<double> der_;
-  double contour_location=0.0;
 protected:
   void writeCheckpointData(CheckpointWriter& w) const override;
   void readCheckpointData(CheckpointReader& r) override;
@@ -445,8 +268,6 @@ public:
   void setMinToZero();
 /// apply function: takes  pointer to  function that accepts a double and apply
   void applyFunctionAllValuesAndDerivatives( double (*func)(double val), double (*funcder)(double valder) );
-/// Get the difference from the contour
-  double getDifferenceFromContour(const std::vector<double> & x, std::vector<double>& der) const ;
 /// Since this method returns a concrete Grid, it should be here and not in GridBase - GB
 /// project a high dimensional grid onto a low dimensional one: this should be changed at some time
 /// to enable many types of weighting
@@ -508,159 +329,6 @@ public:
 
   virtual ~SparseGrid() = default;
 };
-
-
-inline
-GridBase::index_t GridBase::getIndex(const unsigned* indices,std::size_t indices_size) const {
-  plumed_dbg_assert(accelerator);
-  return accelerator->getIndex(*this,nbin_,indices,indices_size);
-}
-
-inline
-GridBase::index_t GridBase::getIndex(const std::vector<unsigned> & indices) const {
-  plumed_dbg_assert(indices.size()==dimension_);
-  return getIndex(indices.data(),indices.size());
-}
-
-inline
-GridBase::index_t GridBase::getIndex(const std::vector<double> & x) const {
-  plumed_dbg_assert(x.size()==dimension_);
-  std::array<unsigned,maxdim> indices;
-  getIndices(x,indices.data(),dimension_);
-  return getIndex(indices.data(),dimension_);
-}
-
-inline
-std::vector<unsigned> GridBase::getIndices(index_t index) const {
-  std::vector<unsigned> indices(dimension_);
-  getIndices(index,indices.data(),indices.size());
-  return indices;
-}
-
-inline
-void GridBase::getIndices(index_t index, unsigned* indices, std::size_t indices_size) const {
-  plumed_assert(indices_size==dimension_);
-  plumed_assert(accelerator);
-  accelerator->getIndices(nbin_,index,indices,dimension_);
-}
-
-inline
-void GridBase::getIndices(index_t index, std::vector<unsigned>& indices) const {
-  if (indices.size()!=dimension_) {
-    indices.resize(dimension_);
-  }
-  getIndices(index,indices.data(),indices.size());
-}
-
-inline
-std::vector<unsigned> GridBase::getIndices(const std::vector<double> & x) const {
-  plumed_dbg_assert(x.size()==dimension_);
-  std::vector<unsigned> indices(dimension_);
-  getIndices(x,indices);
-  return indices;
-}
-
-inline
-void GridBase::getIndices(const std::vector<double> & x, std::vector<unsigned>& indices) const {
-  indices.resize(dimension_);
-  getIndices(x,indices.data(),indices.size());
-}
-
-inline
-void GridBase::getIndices(const std::vector<double> & x, unsigned* rindex_data,std::size_t rindex_size) const {
-  plumed_dbg_assert(x.size()==dimension_);
-  plumed_dbg_assert(rindex_size==dimension_);
-  accelerator->getIndices(min_,dx_,x,rindex_data,rindex_size);
-}
-
-inline
-void GridBase::getPoint(const unsigned* indices,std::size_t indices_size,double* point,std::size_t point_size) const {
-  plumed_dbg_assert(indices_size==dimension_);
-  plumed_dbg_assert(point_size==dimension_);
-  plumed_dbg_assert(accelerator);
-  accelerator->getPoint(min_,dx_,indices,indices_size,point,point_size);
-}
-
-inline
-std::vector<double> GridBase::getPoint(const std::vector<unsigned> & indices) const {
-  plumed_dbg_assert(indices.size()==dimension_);
-  std::vector<double> x(dimension_);
-  getPoint(indices,x);
-  return x;
-}
-
-inline
-std::vector<double> GridBase::getPoint(index_t index) const {
-  plumed_dbg_assert(index<maxsize_);
-  std::vector<double> x(dimension_);
-  getPoint(index,x);
-  return x;
-}
-
-inline
-std::vector<double> GridBase::getPoint(const std::vector<double> & x) const {
-  plumed_dbg_assert(x.size()==dimension_);
-  std::vector<double> r(dimension_);
-  getPoint(x,r);
-  return r;
-}
-
-inline
-void GridBase::getPoint(index_t index,std::vector<double> & point) const {
-  plumed_dbg_assert(index<maxsize_);
-  std::array<unsigned,maxdim> indices;
-  getIndices(index,indices.data(),dimension_);
-  getPoint(indices.data(),dimension_,point);
-}
-
-inline
-void GridBase::getPoint(const std::vector<unsigned> & indices,std::vector<double> & point) const {
-  plumed_dbg_assert(indices.size()==dimension_);
-  plumed_dbg_assert(point.size()==dimension_);
-  getPoint(indices.data(),indices.size(),point.data(),point.size());
-}
-
-inline
-void GridBase::getPoint(const unsigned* indices_data,std::size_t indices_size,std::vector<double> & point) const {
-  plumed_dbg_assert(indices_size==dimension_);
-  plumed_dbg_assert(point.size()==dimension_);
-  getPoint(indices_data,indices_size,point.data(),point.size());
-}
-
-inline
-void GridBase::getPoint(const std::vector<double> & x,std::vector<double> & point) const {
-  plumed_dbg_assert(x.size()==dimension_);
-  std::array<unsigned,maxdim> indices;
-  getIndices(x,indices.data(),dimension_);
-  getPoint(indices.data(),dimension_,point.data(),point.size());
-}
-
-inline
-std::vector<GridBase::index_t> GridBase::getNeighbors(const std::vector<unsigned> &indices,const std::vector<unsigned> &nneigh)const {
-  plumed_dbg_assert(accelerator);
-  return accelerator->getNeighbors(*this,nbin_,pbc_,indices.data(),indices.size(),nneigh);
-}
-
-inline
-std::vector<GridBase::index_t> GridBase::getNeighbors(const std::vector<double> & x,const std::vector<unsigned> & nneigh)const {
-  plumed_dbg_assert(x.size()==dimension_ && nneigh.size()==dimension_);
-  std::array<unsigned,maxdim> indices;
-  plumed_dbg_assert(accelerator);
-  accelerator->getIndices(min_,dx_,x,indices.data(),dimension_);
-  return accelerator->getNeighbors(*this,nbin_,pbc_,indices.data(),dimension_,nneigh);
-}
-
-inline
-std::vector<GridBase::index_t> GridBase::getNeighbors(index_t index,const std::vector<unsigned> & nneigh)const {
-  plumed_dbg_assert(index<maxsize_ && nneigh.size()==dimension_);
-  std::array<unsigned,maxdim> indices;
-  plumed_dbg_assert(accelerator);
-  accelerator->getIndices(nbin_,index,indices.data(),dimension_);
-  return accelerator->getNeighbors(*this,nbin_,pbc_,indices.data(),dimension_,nneigh);
-}
-
-
-
 
 
 }

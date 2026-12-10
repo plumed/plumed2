@@ -120,7 +120,7 @@ int OFile::printf(const char*fmt,...) {
     va_end(arg);
     for(const char* c=text.data(); *c; c++) {
       if(!std::isspace(static_cast<unsigned char>(*c))) {
-        plumed_merror("file "+getPath()+": HDF5 tables (.h5) can only be written field by field (as PRINT does): this file is written as free text, use another extension");
+        plumed_merror("file "+getPath()+": HDF5 tables (.hpa) can only be written field by field (as PRINT does): this file is written as free text, use another extension");
       }
     }
     return text.size()-1;
@@ -433,29 +433,6 @@ void OFile::setBackupString( const std::string& str ) {
   backstring=str;
 }
 
-void OFile::backupAllFiles( const std::string& str ) {
-  if(str=="/dev/null") {
-    return;
-  }
-  plumed_assert( backstring!="bck" && !checkRestart());
-  size_t found=str.find_last_of("/\\");
-  std::string filename = appendSuffix(str,getSuffix());
-  std::string directory=filename.substr(0,found+1);
-  std::string file=filename.substr(found+1);
-  if( FileExist(filename) ) {
-    backupFile("bck", filename);
-  }
-  for(int i=0;; i++) {
-    std::string num;
-    Tools::convert(i,num);
-    std::string filestr = directory + backstring + "." + num + "." + file;
-    if( !FileExist(filestr) ) {
-      break;
-    }
-    backupFile( "bck", filestr);
-  }
-}
-
 void OFile::backupFile( const std::string& bstring, const std::string& fname ) {
   if(fname=="/dev/null") {
     return;
@@ -510,6 +487,9 @@ OFile& OFile::open(const std::string&setpath) {
   // with many processes on a parallel file system, opening (and truncating)
   // the same file from all of them is slow.
   if(h5table::isH5(path)) {
+    if(!h5table::isArchiveName(path)) {
+      plumed_merror("file "+path+": PLUMED writes HDF5 tables as archives (.hpa), which survive an interrupted run and can be read while they are written: use the extension .hpa (a single .h5 file can be read, and written with plumed h5convert)");
+    }
     // HDF5 table: fp is the null device on all the processes, the table is written by h5writer
     // (opened with "r+": the null device exists, nothing is created)
     h5mode=true;
@@ -652,18 +632,6 @@ void OFile::h5open() {
   }
   h5writer=std::make_unique<h5table::Writer>(path,h5append);
   h5append=true;
-}
-
-std::vector<unsigned long long> OFile::getH5Rows() {
-  if(h5writer) {
-    return h5writer->rows();
-  }
-  // nothing written yet by this run: the table as it is
-  std::error_code ec;
-  if(isWriter() && h5append && std::filesystem::exists(pathFromUTF8(path),ec)) {
-    return h5table::rows(path);
-  }
-  return {};
 }
 
 bool OFile::isWriter()const {

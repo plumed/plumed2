@@ -23,7 +23,6 @@
 #include "core/CLToolRegister.h"
 #include "tools/Tools.h"
 #include "config/Config.h"
-#include "core/ActionRegister.h"
 #include "core/ActionWithValue.h"
 #include "core/ActionWithVirtualAtom.h"
 #include "core/ActionShortcut.h"
@@ -31,6 +30,7 @@
 #include "core/PlumedMain.h"
 #include "tools/Communicator.h"
 #include "tools/IFile.h"
+#include "tools/Keywords.h"
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -84,8 +84,8 @@ PLUMED_REGISTER_CLTOOL(GenExample,"gen_example")
 
 void GenExample::registerKeywords( Keywords& keys ) {
   CLTool::registerKeywords( keys );
-  keys.add("compulsory","--plumed","plumed.dat","convert the input in this file to the html manual");
-  keys.add("compulsory","--out","example.html","the file on which to output the example in html");
+  keys.add("compulsory","--plumed/-p","plumed.dat","convert the input in this file to the html manual");
+  keys.add("compulsory","--out/-o","example.html","the file on which to output the example in html");
   keys.add("compulsory","--name","ppp","the name to use for this particular input");
   keys.add("compulsory","--status","nobadge","whether or not the input file works");
   keys.add("compulsory","--multi","0","set number of replicas for multi environment (needs MPI)");
@@ -140,6 +140,7 @@ int GenExample::main(FILE* in, FILE*out,Communicator& pc) {
   ofile.open(outfile);
   std::vector<bool> shortcuts;
   bool hasshortcuts=false, endplumed=false;
+  PlumedMain keywordsContext;
   std::vector<std::vector<std::string> > input;
   std::vector<std::string> words;
   while( Tools::getParsedLine(ifile, words, false) ) {
@@ -155,7 +156,8 @@ int GenExample::main(FILE* in, FILE*out,Communicator& pc) {
       continue;
     }
     Keywords keys;
-    actionRegister().getKeywords( interpreted[0], keys );
+    keywordsContext.resolveAction( interpreted[0] );
+    keywordsContext.getKeywordsForAction( interpreted[0], keys );
     if( status=="working" && keys.exists("IS_SHORTCUT") ) {
       hasshortcuts=shortcuts[shortcuts.size()-1]=true;
     }
@@ -251,8 +253,8 @@ std::vector<std::vector<std::string> > GenExample::createLongInput( const std::v
       continue;
     }
     Keywords keys;
-    plumed_assert( actionRegister().check( interpreted[0] ) );
-    actionRegister().getKeywords( interpreted[0], keys );
+    myplumed.resolveAction( interpreted[0] );
+    myplumed.getKeywordsForAction( interpreted[0], keys );
     std::string lab, myinputline;
     if( Tools::parse(interpreted, "LABEL", lab ) ) {
       myinputline = lab + ": ";
@@ -353,7 +355,8 @@ void GenExample::printExampleInput( const std::vector<std::vector<std::string> >
         endplumed=true;
       }
       Keywords keys;
-      actionRegister().getKeywords( interpreted[0], keys );
+      myplumed.resolveAction( interpreted[0] );
+      myplumed.getKeywordsForAction( interpreted[0], keys );
       // Handle conversion of action names to links
       std::transform(action.begin(), action.end(), action.begin(), [](unsigned char c) {
         return std::tolower(c);

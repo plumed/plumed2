@@ -22,7 +22,7 @@
 #ifndef __PLUMED_gridtools_KDE_h
 #define __PLUMED_gridtools_KDE_h
 
-#include "ActionWithGrid.h"
+#include "core/ActionWithGrid.h"
 #include "SumOfKernels.h"
 #include "core/PlumedMain.h"
 #include "core/ActionSet.h"
@@ -31,6 +31,7 @@
 #include "core/ParallelTaskManager.h"
 #include "tools/SwitchingFunction.h"
 #include "tools/Matrix.h"
+#include "tools/Checkpoint.h"
 
 namespace PLMD {
 namespace gridtools {
@@ -44,10 +45,20 @@ public:
   std::size_t ndim{0};
   SumOfKernels<K, P> kernelsum;
   std::vector<unsigned> nneigh;
+/// the kernels that are not zero at each grid point, in compressed form: the kernels of point p are
+/// kernels_for_gridpoint[gridpoint_start[p]] ... (nkernels_per_point[p] of them), in increasing order
   std::vector<std::size_t> nkernels_per_point_v;
   std::size_t *nkernels_per_point{nullptr};
+  std::vector<std::size_t> gridpoint_start_v;
+  std::size_t *gridpoint_start{nullptr};
   std::vector<std::size_t> kernels_for_gridpoint_v;
   std::size_t *kernels_for_gridpoint{nullptr};
+/// work space of transferKernels: the grid points of the k-th kernel that is visited (kernel_points[kernel_start[k]] ...)
+/// and its index among the stored values of the kernels (kernel_id[k])
+  std::vector<std::size_t> kernel_points;
+  std::vector<std::size_t> kernel_start;
+  std::vector<std::size_t> kernel_id;
+  std::vector<std::size_t> neighbors;
   static void registerKeywords( Keywords& keys );
   static void read( KDEHelper<K,P,G>& func,
                     ActionWithArguments* action,
@@ -57,24 +68,32 @@ public:
                     function::FunctionOptions& options );
   static void readKernelParameters( std::string& value, ActionWithArguments* action, const std::string& outlab, bool rerequestargs );
   static void addArgument( const std::string& value, ActionWithArguments* action );
-  static void setupGridBounds( KDEHelper<K,P,G>& func, const Tensor& box, GridCoordinatesObject& gridobject, const std::vector<Value*>& args, Value* myval );
-  static void transferParamsToKernel( const std::vector<double>& argval, KDEHelper<K,P,G>& func, GridCoordinatesObject& gridobject, bool updateNeighborsOnEachKernel, std::size_t nkernels, unsigned kval, View<double>& params );
+/// the grid at the first step (placed around the kernels if no range was given)
+  static void setupGridBounds( KDEHelper<K,P,G>& func, const Tensor& box, GridCoordinatesObject& gridobject, const std::vector<Value*>& args, Value* myval, Action& action );
+/// extend the grid if the kernels do not fit in it
+  static void extendGridBounds( KDEHelper<K,P,G>& func, GridCoordinatesObject& gridobject, const std::vector<Value*>& args, Value* myval, Action& action );
+/// the domain of the arguments and the support of the kernels on the current grid
+  static void setupKernelSupport( KDEHelper<K,P,G>& func, GridCoordinatesObject& gridobject, const std::vector<Value*>& args );
+  static void transferParamsToKernel( const std::vector<double>& argval, KDEHelper<K,P,G>& func, GridCoordinatesObject& gridobject, bool updateNeighborsOnEachKernel, std::size_t kval, View<double>& params );
   static void transferKernels( KDEHelper<K,P,G>& func, const std::vector<Value*>& args, GridCoordinatesObject& gridobject );
   void update() {
     ndim = nneigh.size();
     nkernels_per_point = nkernels_per_point_v.data();
+    gridpoint_start = gridpoint_start_v.data();
     kernels_for_gridpoint = kernels_for_gridpoint_v.data();
     kernelsum.update();
   }
   void toACCDevice() const {
 #pragma acc enter data copyin(this[0:1],fixed_width,maxkernels,ndim, \
                               nkernels_per_point[0:nkernels_per_point_v.size()], \
+                              gridpoint_start[0:gridpoint_start_v.size()], \
                               kernels_for_gridpoint[0:kernels_for_gridpoint_v.size()])
     kernelsum.toACCDevice();
   }
   void removeFromACCDevice() const  {
     kernelsum.removeFromACCDevice();
 #pragma acc exit data delete(kernels_for_gridpoint[0:kernels_for_gridpoint_v.size()], \
+                             gridpoint_start[0:gridpoint_start_v.size()], \
                              nkernels_per_point[0:nkernels_per_point_v.size()], \
                              ndim,maxkernels,fixed_width,this[0:1])
   }
@@ -116,9 +135,22 @@ void KDEHelper<K,P,G>::read( KDEHelper<K,P,G>& func,
 }
 
 template <class K, class P, class G>
-void KDEHelper<K,P,G>::setupGridBounds( KDEHelper<K,P,G>& func, const Tensor& box, GridCoordinatesObject& gridobject, const std::vector<Value*>& args, Value* myval ) {
+void KDEHelper<K,P,G>::setupGridBounds( KDEHelper<K,P,G>& func, const Tensor& box, GridCoordinatesObject& gridobject, const std::vector<Value*>& args, Value* myval, Action& action ) {
   // Setup the grid boundaries on first step
-  G::setupGridBounds( func.g, box, gridobject, args, myval );
+  G::setupGridBounds( func.g, func.kernelsum.params, box, gridobject, args, myval, action );
+  setupKernelSupport( func, gridobject, args );
+  extendGridBounds( func, gridobject, args, myval, action );
+}
+
+template <class K, class P, class G>
+void KDEHelper<K,P,G>::extendGridBounds( KDEHelper<K,P,G>& func, GridCoordinatesObject& gridobject, const std::vector<Value*>& args, Value* myval, Action& action ) {
+  if( G::extendGridBounds( func.g, func.kernelsum.params, gridobject, args, myval, action ) ) {
+    setupKernelSupport( func, gridobject, args );
+  }
+}
+
+template <class K, class P, class G>
+void KDEHelper<K,P,G>::setupKernelSupport( KDEHelper<K,P,G>& func, GridCoordinatesObject& gridobject, const std::vector<Value*>& args ) {
   if( gridobject.getGridType()!="fibonacci" ) {
     // Set the periodicity of the parameters
     for(unsigned i=0; i<gridobject.getDimension(); ++i) {
@@ -204,29 +236,24 @@ void KDEHelper<K,P,G>::addArgument( const std::string& value, ActionWithArgument
 }
 
 template <class K, class P, class G>
-void KDEHelper<K,P,G>::transferParamsToKernel( const std::vector<double>& argval, KDEHelper<K,P,G>& func, GridCoordinatesObject& gridobject, bool updateNeighborsOnEachKernel, std::size_t nkernels, unsigned kval, View<double>& params ) {
-  // This sets the kernel parameters for the Kth kernel and checks that we want
-  // to consider it
+void KDEHelper<K,P,G>::transferParamsToKernel( const std::vector<double>& argval, KDEHelper<K,P,G>& func, GridCoordinatesObject& gridobject, bool updateNeighborsOnEachKernel, std::size_t kval, View<double>& params ) {
+  // This sets the kernel parameters for this kernel and checks that we want to consider it
   std::size_t ndim = gridobject.getDimension();
-  if( !K::setKernelAndCheckHeight( params, ndim, argval ) ) {
-    return;
+  if( K::setKernelAndCheckHeight( params, ndim, argval ) ) {
+    // If the widths of each kernel are not all the same then get the discrete support
+    if( updateNeighborsOnEachKernel ) {
+      G::getDiscreteSupport( func.g, func.kernelsum.params, View<const double>(params.data()+ndim,K::getNumberOfShapeParameters(ndim)), func.nneigh, gridobject );
+    }
+    // Now get the grid points for this particular kernel
+    std::size_t num_neigh;
+    G::getNeighbors( func.kernelsum.params, View<double>(params.data(),ndim), gridobject, func.nneigh, num_neigh, func.neighbors );
+    for(unsigned j=0; j<num_neigh; ++j) {
+      func.kernel_points.push_back( func.neighbors[j] );
+      func.nkernels_per_point_v[ func.neighbors[j] ]++;
+    }
   }
-  // If the widths of each kernel are not all the same then get the discrete support
-  if( updateNeighborsOnEachKernel ) {
-    G::getDiscreteSupport( func.g, func.kernelsum.params, View<const double>(params.data()+ndim,K::getNumberOfShapeParameters(ndim)), func.nneigh, gridobject );
-  }
-
-  // Now get the grid points for this particular kernel
-  unsigned num_neigh;
-  std::vector<unsigned> neighbors;
-  G::getNeighbors( func.kernelsum.params, View<double>(params.data(),ndim), gridobject, func.nneigh, num_neigh, neighbors );
-
-  // And transfer the neighbor information to the holders
-  for(unsigned j=0; j<num_neigh; ++j) {
-    plumed_assert( neighbors[j]*nkernels + func.nkernels_per_point_v[neighbors[j]] < func.kernels_for_gridpoint_v.size() );
-    func.kernels_for_gridpoint_v[ neighbors[j]*nkernels + func.nkernels_per_point_v[neighbors[j]] ] = kval;
-    func.nkernels_per_point_v[ neighbors[j] ]++;
-  }
+  func.kernel_start.push_back( func.kernel_points.size() );
+  func.kernel_id.push_back( kval );
 }
 
 template <class K, class P, class G>
@@ -244,8 +271,11 @@ void KDEHelper<K,P,G>::transferKernels( KDEHelper<K,P,G>& func, const std::vecto
   std::fill( func.nkernels_per_point_v.begin(), func.nkernels_per_point_v.end(), 0 );
   if( func.kernelsum.kernelParams_v.size()!=nkernels*nparams_per_kernel ) {
     func.kernelsum.kernelParams_v.resize( nkernels*nparams_per_kernel );
-    func.kernels_for_gridpoint_v.resize( ngp*nkernels );
   }
+  // the grid points of each kernel, in the order of the kernels
+  func.kernel_points.clear();
+  func.kernel_start.assign( 1, 0 );
+  func.kernel_id.clear();
 
   std::vector<double> argval( args.size() );
   bool bandwidthsAllSame = false, updateNeighborsOnEachKernel = !func.fixed_width;
@@ -271,7 +301,7 @@ void KDEHelper<K,P,G>::transferKernels( KDEHelper<K,P,G>& func, const std::vecto
           }
         }
         View<double> myparams( func.kernelsum.kernelParams_v.data() + nparams_per_kernel*(i*ncs+j), nparams_per_kernel );
-        KDEHelper<K,P,G>::transferParamsToKernel( argval, func, gridobject, updateNeighborsOnEachKernel, nkernels, i*ncs+j, myparams );
+        KDEHelper<K,P,G>::transferParamsToKernel( argval, func, gridobject, updateNeighborsOnEachKernel, i*ncs+j, myparams );
         if( bandwidthsAllSame ) {
           updateNeighborsOnEachKernel = false;
         }
@@ -284,17 +314,31 @@ void KDEHelper<K,P,G>::transferKernels( KDEHelper<K,P,G>& func, const std::vecto
         argval[j] = args[j]->get(i,false);
       }
       View<double> myparams( func.kernelsum.kernelParams_v.data() + nparams_per_kernel*i, nparams_per_kernel );
-      KDEHelper<K,P,G>::transferParamsToKernel( argval, func, gridobject, updateNeighborsOnEachKernel, nkernels, i, myparams );
+      KDEHelper<K,P,G>::transferParamsToKernel( argval, func, gridobject, updateNeighborsOnEachKernel, i, myparams );
       if( bandwidthsAllSame ) {
         updateNeighborsOnEachKernel = false;
       }
     }
   }
-  // Get the maximum number of kernels for any given grid point (used for resizing derivatives)
+  // the kernels of each grid point, in increasing order (as the kernels are visited in order):
+  // only the pairs of a kernel and a point where it is not zero are stored
+  func.gridpoint_start_v.resize( ngp+1 );
+  func.gridpoint_start_v[0]=0;
   func.maxkernels = 0;
-  for(unsigned i=0; i<ngp; ++i) {
+  for(std::size_t i=0; i<ngp; ++i) {
+    func.gridpoint_start_v[i+1]=func.gridpoint_start_v[i]+func.nkernels_per_point_v[i];
+    // the maximum number of kernels for any given grid point (used for resizing derivatives)
     if( func.nkernels_per_point_v[i]>func.maxkernels ) {
       func.maxkernels = func.nkernels_per_point_v[i];
+    }
+  }
+  func.kernels_for_gridpoint_v.resize( func.kernel_points.size() );
+  std::fill( func.nkernels_per_point_v.begin(), func.nkernels_per_point_v.end(), 0 );
+  for(std::size_t k=0; k+1<func.kernel_start.size(); ++k) {
+    for(std::size_t j=func.kernel_start[k]; j<func.kernel_start[k+1]; ++j) {
+      const std::size_t p=func.kernel_points[j];
+      func.kernels_for_gridpoint_v[ func.gridpoint_start_v[p] + func.nkernels_per_point_v[p] ] = func.kernel_id[k];
+      func.nkernels_per_point_v[p]++;
     }
   }
   func.update();
@@ -310,12 +354,27 @@ public:
   typedef typename PTM::ParallelActionsOutput ParallelActionsOutput;
 private:
   bool firststep;
+/// The box (for the grids that cover it)
+  PbcAction* pbcaction;
 /// The parallel task manager
   PTM taskmanager;
+/// The single implementation of the two precisions of getArgumentInputData
+  template <typename FP>
+  void fillArgumentInputData( std::vector<FP>& inputdata ) const ;
   GridCoordinatesObject gridobject;
 public:
   static void registerKeywords( Keywords& keys );
   explicit KDE(const ActionOptions&ao);
+/// the grid depends on the kernels (it is extended) or on the box of the first step
+  bool hasCheckpointState() const override {
+    return G::hasCheckpointState( taskmanager.getActionInput().g );
+  }
+  void writeCheckpoint( CheckpointWriter& w ) override {
+    G::writeCheckpoint( taskmanager.getActionInput().g, gridobject, w );
+  }
+  void readCheckpoint( CheckpointReader& r ) override {
+    G::readCheckpoint( taskmanager.getActionInput().g, gridobject, getPntrToComponent(0), r );
+  }
   std::vector<std::string> getGridCoordinateNames() const override ;
   const GridCoordinatesObject& getGridCoordinatesObject() const override ;
   unsigned getNumberOfDerivatives() override;
@@ -359,6 +418,7 @@ KDE<K,P,G,myPTM>::KDE(const ActionOptions&ao):
   Action(ao),
   ActionWithGrid(ao),
   firststep(true),
+  pbcaction(plumed.getActionSet().template selectWithLabel<PbcAction*>("Box")),
   taskmanager(this) {
 
   std::vector<std::size_t> shape( getNumberOfArguments() );
@@ -431,12 +491,13 @@ template <class K, class P, class G, typename myPTM>
 void KDE<K,P,G,myPTM>::calculate() {
   if( firststep ) {
     Tensor box;
-    PbcAction* bv = plumed.getActionSet().template selectWithLabel<PbcAction*>("Box");
-    if( bv ) {
-      box = bv->getPbc().getBox();
+    if( pbcaction ) {
+      box = pbcaction->getPbc().getBox();
     }
-    KDEHelper<K,P,G>::setupGridBounds( taskmanager.getActionInput(), box, gridobject, getArguments(), getPntrToComponent(0) );
+    KDEHelper<K,P,G>::setupGridBounds( taskmanager.getActionInput(), box, gridobject, getArguments(), getPntrToComponent(0), *this );
     firststep=false;
+  } else {
+    KDEHelper<K,P,G>::extendGridBounds( taskmanager.getActionInput(), gridobject, getArguments(), getPntrToComponent(0), *this );
   }
   KDEHelper<K,P,G>::transferKernels( taskmanager.getActionInput(), getArguments(), gridobject );
   taskmanager.setupParallelTaskManager( getNumberOfArguments()*taskmanager.getActionInput().maxkernels, getNumberOfForceDerivatives() );
@@ -444,7 +505,8 @@ void KDE<K,P,G,myPTM>::calculate() {
 }
 
 template <class K, class P, class G, typename myPTM>
-void KDE<K,P,G,myPTM>::getArgumentInputData( std::vector<double>& inputdata ) const {
+template <typename FP>
+void KDE<K,P,G,myPTM>::fillArgumentInputData( std::vector<FP>& inputdata ) const {
   std::size_t ndim = gridobject.getDimension();
   std::size_t nstored = getConstPntrToComponent(0)->getNumberOfStoredValues();
   std::vector<double> pos( ndim );
@@ -461,20 +523,13 @@ void KDE<K,P,G,myPTM>::getArgumentInputData( std::vector<double>& inputdata ) co
 }
 
 template <class K, class P, class G, typename myPTM>
-void KDE<K,P,G,myPTM>::getArgumentInputData( std::vector<float>& inputdata ) const {
-  std::size_t ndim = gridobject.getDimension();
-  std::size_t nstored = getConstPntrToComponent(0)->getNumberOfStoredValues();
-  std::vector<double> pos( ndim );
-  if( inputdata.size()!=nstored*ndim ) {
-    inputdata.resize( ndim*nstored );
-  }
+void KDE<K,P,G,myPTM>::getArgumentInputData( std::vector<double>& inputdata ) const {
+  fillArgumentInputData( inputdata );
+}
 
-  for(unsigned i=0; i<nstored; ++i) {
-    gridobject.getGridPointCoordinates( i, pos );
-    for(unsigned j=0; j<ndim; ++j) {
-      inputdata[ i*ndim + j ] = pos[j];
-    }
-  }
+template <class K, class P, class G, typename myPTM>
+void KDE<K,P,G,myPTM>::getArgumentInputData( std::vector<float>& inputdata ) const {
+  fillArgumentInputData( inputdata );
 }
 
 template <class K, class P, class G, typename myPTM>
@@ -483,7 +538,7 @@ void KDE<K,P,G,myPTM>::performTask( std::size_t task_index,
                                     ParallelActionsInput& input,
                                     ParallelActionsOutput& output ) {
   std::size_t ndim = actiondata.ndim;
-  SumOfKernels<K,P>::calc( View<const std::size_t>( actiondata.kernels_for_gridpoint + task_index*input.argstarts[1], actiondata.nkernels_per_point[task_index] ),
+  SumOfKernels<K,P>::calc( View<const std::size_t>( actiondata.kernels_for_gridpoint + actiondata.gridpoint_start[task_index], actiondata.nkernels_per_point[task_index] ),
                            actiondata.kernelsum,
                            View<const double>(input.inputdata + task_index*ndim,ndim),
                            View<double>(output.values.data(), 1),
@@ -512,7 +567,7 @@ void KDE<K,P,G,myPTM>::getForceIndices( std::size_t task_index,
                                         ForceIndexHolder force_indices ) {
   force_indices.threadsafe_derivatives_end[0] = 0;
   std::size_t nparams = K::getNumberOfParameters( actiondata.ndim );
-  View<const std::size_t> kernellist( actiondata.kernels_for_gridpoint + task_index*input.argstarts[1], actiondata.nkernels_per_point[task_index] );
+  View<const std::size_t> kernellist( actiondata.kernels_for_gridpoint + actiondata.gridpoint_start[task_index], actiondata.nkernels_per_point[task_index] );
   for(unsigned i=0; i<kernellist.size(); ++i) {
     for(unsigned j=0; j<nparams; ++j) {
       force_indices.indices[0][i*nparams+j] = input.argstarts[j] + kernellist[i];

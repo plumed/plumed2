@@ -6,7 +6,10 @@
 !/*.h
 !/Makefile
 !/README
-!/module.type
 !/*.sh
 !/module.md
 !/module.yml
+
+# Generated completion function and option records.
+/completion.h
+/completion-scripts.h

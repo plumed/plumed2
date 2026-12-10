@@ -34,7 +34,7 @@ struct VolumeData {
   bool not_in;
   std::size_t numberOfNonReferenceAtoms;
   CV voldata;
-#ifdef __PLUMED_HAS_OPENACC
+#ifdef _OPENACC
   void toACCDevice() const {
 #pragma acc enter data copyin(this[0:1],not_in,numberOfNonReferenceAtoms)
     voldata.toACCDevice();
@@ -43,7 +43,7 @@ struct VolumeData {
     voldata.removeFromACCDevice();
 #pragma acc exit data delete(numberOfNonReferenceAtoms,not_in,this[0:1])
   }
-#endif //__PLUMED_HAS_OPENACC
+#endif //_OPENACC
 };
 
 template <typename precision>
@@ -102,6 +102,9 @@ public:
 private:
 /// The parallel task manager
   PTM taskmanager;
+/// The single implementation of the two precisions of getAtomicInputData
+  template <typename FP>
+  void fillAtomicInputData( std::vector<FP>& inputdata ) const ;
 public:
   static void registerKeywords( Keywords& keys );
   explicit ActionVolume(const ActionOptions&);
@@ -182,7 +185,8 @@ ActionVolume<CV, myPTM>::ActionVolume(const ActionOptions&ao):
 }
 
 template <class CV, typename myPTM>
-void ActionVolume<CV, myPTM>::getAtomicInputData( std::vector<double>& inputdata ) const {
+template <typename FP>
+void ActionVolume<CV, myPTM>::fillAtomicInputData( std::vector<FP>& inputdata ) const {
   if( inputdata.size()!=3*getNumberOfAtoms() ) {
     inputdata.resize( 3*getNumberOfAtoms() );
   }
@@ -196,17 +200,13 @@ void ActionVolume<CV, myPTM>::getAtomicInputData( std::vector<double>& inputdata
 }
 
 template <class CV, typename myPTM>
-void ActionVolume<CV, myPTM>::getAtomicInputData( std::vector<float>& inputdata ) const {
-  if( inputdata.size()!=3*getNumberOfAtoms() ) {
-    inputdata.resize( 3*getNumberOfAtoms() );
-  }
+void ActionVolume<CV, myPTM>::getAtomicInputData( std::vector<double>& inputdata ) const {
+  fillAtomicInputData( inputdata );
+}
 
-  for(unsigned i=0; i<getNumberOfAtoms(); ++i) {
-    Vector ipos = getPosition(i);
-    for(unsigned j=0; j<3; ++j) {
-      inputdata[3*i+j] = ipos[j];
-    }
-  }
+template <class CV, typename myPTM>
+void ActionVolume<CV, myPTM>::getAtomicInputData( std::vector<float>& inputdata ) const {
+  fillAtomicInputData( inputdata );
 }
 
 template <class CV, typename myPTM>

@@ -43,6 +43,10 @@ class Log;
 /// see PDBCif.cpp, and by the reader of GROMACS TPR files (files named *.tpr, with chemfiles), see PDBTpr.cpp.
 class PDB {
 public:
+/// Metric type specified in the PLUMED REMARK fields.
+  const std::string& getMtype() const {
+    return mtype;
+  }
 /// How the atoms are numbered
   enum class AtomNumbering {
     serial, ///< with the serial number of the ATOM record (PDB) or the _atom_site.id column (mmCIF), the default
@@ -121,8 +125,6 @@ public:
 /// Get the residue numbers found in a chain, in the order in which they appear in the file (each listed once).
 /// Contrary to looping from res_start to res_end, this works also when the numbering has gaps.
   std::vector<int> getResiduesInChain( const std::string& chainname ) const;
-/// Get the atoms in each of the chains
-  void getAtomRange( const std::string& chainname, AtomNumber& a_start, AtomNumber& a_end, std::string& errmsg ) const;
 /// Get the chain ID from atom number
   std::string getChainID(AtomNumber a) const;
 /// return the name of a specific atom
@@ -155,9 +157,6 @@ public:
   std::string getResidueName(int resnum,const std::string& chain ) const;
 /// Check if specific atom exists
   bool checkForAtom( AtomNumber a ) const ;
-/// Return the atom named aname from residue number resnum and chain.
-/// Chain=="*" matches any chain and makes it equivalent to getNamedAtomFromResidue.
-  AtomNumber getNamedAtomFromResidueAndChain( const std::string& aname, int resnum, const std::string& chain ) const;
 /// Check if the properties that are required are in this pdb this is used in PLMD::mapping::Mapping
 //  bool hasRequiredProperties( const std::vector<std::string>& inproperties );
 /// Get the value of one of the arguments in the PDB file
@@ -168,6 +167,10 @@ public:
   const std::vector<unsigned> & getAtomBlockEnds() const ;
 /// Get the number of blocks of atoms in the pdb
   unsigned getNumberOfAtomBlocks() const ;
+/// Return a copy of this structure with only the atoms listed, kept in the order of the file.
+/// The blocks of atoms (TER) and all the other data are preserved.
+/// It is an error to list an atom that is not in the structure.
+  PDB selectAtoms(const std::vector<AtomNumber>& atoms) const;
 /// Set the position array
   void setPositions(const std::vector<Vector> &v);
 /// Access to the position array
@@ -180,7 +183,7 @@ public:
   const Tensor & getBoxVec()const;
 /// Returns the space group of the CRYST1 record (empty if there is none)
   const std::string & getSpaceGroup()const;
-/// Return true if the residue name is one of the allowed reisude names e.g. one of the 20 amino acids for proteins
+/// Return true if the residue name is in the table of MolDataClass::isStandardResidue e.g. one of the 20 amino acids for proteins
   bool allowedResidue( const std::string& type, const std::string& residuename ) const;
 };
 

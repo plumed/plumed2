@@ -9,18 +9,18 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import os
-from pathlib import Path
 import platform
 import re
+import runpy
 import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
 import time
+from pathlib import Path
 
 from setuptools import build_meta as _setuptools_backend
-
 
 PYTHON_ROOT = Path(__file__).resolve().parent
 RUNTIME_PACKAGE = PYTHON_ROOT / "plumed" / "runtime"
@@ -42,6 +42,7 @@ BUILD_INPUT_FILES = (
 )
 BUILD_INPUT_DIRS = (
     "src",
+    "extensions",
     "json",
     "scripts",
     "patches",
@@ -50,7 +51,7 @@ BUILD_INPUT_DIRS = (
     "cmake-msvc",
 )
 # build products that might be present in a developer tree
-BUILD_PRODUCTS = ("*.o", "*.d", "*.on", "*.off")
+BUILD_PRODUCTS = ("*.o", "*.d", "*.on", "*.off", "*.mod", "*.smod")
 
 
 def _verbose() -> bool:
@@ -176,6 +177,8 @@ def _runtime_cache_key(source: Path, modules: list[str]) -> str:
     dependencies = _dependencies()
     if dependencies:
         settings.append((dependencies / "plumed-dependencies.txt").read_text())
+        digest.update((PYTHON_ROOT / "build_dependencies.py").read_bytes())
+        digest.update((PYTHON_ROOT / "private-io-notices.txt").read_bytes())
     for item in settings:
         digest.update(item.encode() + b"\0")
     digest.update(Path(__file__).read_bytes())
@@ -218,12 +221,23 @@ def _store_runtime(cached: Path) -> None:
 
 
 def _default_modules(source: Path) -> list[str]:
-    modules = []
-    for module_type in sorted((source / "src").glob("*/module.type")):
-        kind = module_type.read_text().strip()
-        if kind in {"always", "default-on"}:
-            modules.append(module_type.parent.name)
-    return modules
+    modules = {}
+    unavailable = set()
+    # This build helper remains usable without PyYAML (including Windows wheels).
+    import runpy
+
+    header_reader = runpy.run_path(str(source / "src/maketools/module_header.py"))
+    header_reader["check_obsolete"](source / "src")
+    read_header = header_reader["read_header"]
+    field = header_reader["header_field"]
+    for module_type in sorted((source / "src").glob("*/module.yml")):
+        header = read_header(module_type)
+        name = module_type.parent.name
+        modules[name] = {**header, "source_use": header["use"]}
+        if field(header, "toolchain") != "cxx" or field(header, "requires"):
+            unavailable.add(name)
+    builtin = header_reader["kernel_modules"](modules, unavailable)
+    return [name for name in builtin if modules[name]["type"] != "default-off"]
 
 
 def _run(command: list[str], *, cwd: Path, env: dict[str, str] | None = None) -> None:
@@ -294,6 +308,7 @@ def _finish_runtime(source: Path, modules: list[str], build_system: str) -> None
     if dependencies:
         # the licenses of the libraries linked statically in the kernel
         shutil.copytree(dependencies / "licenses", license_dir, dirs_exist_ok=True)
+        shutil.copy2(PYTHON_ROOT / "private-io-notices.txt", license_dir)
         libraries = ", ".join(
             (dependencies / "plumed-dependencies.txt").read_text().splitlines()
         )
@@ -368,7 +383,7 @@ def _relocate_compile_options(path: Path) -> None:
         if line.startswith(("link_uninstalled=", "link_libs_uninstalled=")):
             continue
         # Rewrite installed linking commands (link_shared has no kernel).
-        if line.startswith("link_") and "libplumedKernel." in line:
+        if line.startswith(("link_", "mklib_link_")) and "libplumedKernel." in line:
             line, count = re.subn(
                 r"\S*/(libplumedKernel\.(?:so|dylib))",
                 lambda match: f"{link_flags} {kernel_dir}/{match.group(1)}",
@@ -388,6 +403,7 @@ def _uses_old_cxx_abi(compile_line: str) -> bool:
     compiler = shlex.split(compile_line[len("compile='") :].split(" -c ")[0])
     probe = subprocess.run(
         [*compiler, "-x", "c++", "-E", "-"],
+        check=False,
         input="#include <string>\n_GLIBCXX_USE_CXX11_ABI\n",
         capture_output=True,
         text=True,
@@ -465,7 +481,7 @@ def _build_runtime() -> None:
     source_root = _source_root()
     modules = _default_modules(source_root)
     if not modules:
-        raise RuntimeError("No always or default-on PLUMED modules were found")
+        raise RuntimeError("No default PLUMED modules were found")
 
     cache_root = os.environ.get("PLUMED_RUNTIME_CACHE")
     cached = None
@@ -516,7 +532,21 @@ def _compile_runtime(source_root: Path, modules: list[str]) -> None:
         ]
         if sys.platform == "darwin":
             configure.append("--disable-absolute-install-name")
-        configure += _configure_dependencies()
+        dependencies = _dependencies()
+        if dependencies is not None:
+            # The backend can also be loaded by filename without its directory
+            # on sys.path. Resolve the shared helper alongside this file.
+            private_io = runpy.run_path(str(PYTHON_ROOT / "build_dependencies.py"))
+            configure += [
+                "--enable-zlib",
+                "--enable-libhdf5",
+                "--enable-libchemfiles",
+                "CPPFLAGS="
+                + (
+                    os.environ.get("CPPFLAGS", "") + f" -I{dependencies / 'include'}"
+                ).strip(),
+                "LIBS=" + " ".join(private_io["private_link_libraries"](dependencies)),
+            ]
         try:
             _run(configure, cwd=source)
         except subprocess.CalledProcessError:
@@ -533,36 +563,19 @@ def _compile_runtime(source_root: Path, modules: list[str]) -> None:
         # the wheel, and remains valid after installation at any prefix.
         link_env = os.environ.copy()
         link_env["LD_RUN_PATH"] = "$ORIGIN/../lib"
+        if dependencies is not None:
+            private_io["configure_private_kernel"](source)
         _run(["make", "-C", "src/config"], cwd=source, env=link_env)
         _run(["make", "-C", "src/lib", "-j" + jobs], cwd=source, env=link_env)
 
         _install_runtime(source, modules, link_env)
-
-
-def _configure_dependencies() -> list[str]:
-    """configure options for the libraries of build_dependencies.py."""
-    dependencies = _dependencies()
-    if dependencies is None:
-        return []
-    lib = dependencies / "lib"
-    # full paths: the static libraries, not shared ones elsewhere in the paths
-    libs = [str(lib / name) for name in ("libchemfiles.a", "libhdf5.a", "libz.a")]
-    ldflags = os.environ.get("LDFLAGS", "")
-    # the kernel does not export their symbols, so that it can be loaded with
-    # other copies of these libraries (e.g. the HDF5 of h5py or of an MD code)
-    if sys.platform.startswith("linux"):
-        libs += ["-ldl", "-lm"]
-        ldflags += " -Wl,--exclude-libs,ALL"
-    elif sys.platform == "darwin":
-        libs = [f"-Wl,-load_hidden,{library}" for library in libs]
-    return [
-        "--enable-libhdf5",
-        "--enable-libchemfiles",
-        "CPPFLAGS="
-        + (os.environ.get("CPPFLAGS", "") + f" -I{dependencies / 'include'}").strip(),
-        "LDFLAGS=" + ldflags.strip(),
-        "LIBS=" + " ".join(libs),
-    ]
+        if dependencies is not None:
+            suffix = "dylib" if sys.platform == "darwin" else "so"
+            private_io["audit_private_exports"](
+                RUNTIME_PACKAGE / "lib" / f"libplumedKernel.{suffix}",
+                source,
+                dependencies,
+            )
 
 
 def _compile_runtime_cmake(source_root: Path, modules: list[str]) -> None:
@@ -622,6 +635,12 @@ def _compile_runtime_cmake(source_root: Path, modules: list[str]) -> None:
             cwd=Path(temporary),
         )
         _stage_runtime(installed)
+        dependencies = _dependencies()
+        if dependencies is not None:
+            private_io = runpy.run_path(str(PYTHON_ROOT / "build_dependencies.py"))
+            private_io["audit_private_exports"](
+                RUNTIME_PACKAGE / "bin" / "plumedKernel.dll", source, dependencies
+            )
         _finish_runtime(source, modules, "CMake")
 
 
@@ -631,6 +650,7 @@ def _cmake_dependencies() -> list[str]:
     if dependencies is None:
         return []
     return [
+        "-DPLUMED_ENABLE_ZLIB=ON",
         "-DPLUMED_ENABLE_HDF5=ON",
         "-DPLUMED_ENABLE_CHEMFILES=ON",
         f"-DCMAKE_PREFIX_PATH={dependencies.as_posix()}",

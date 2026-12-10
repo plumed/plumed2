@@ -61,9 +61,9 @@ private:
   Communicator& mycomm;
   //
   void setupMatrix();
-  //
-  CoeffsMatrix& operator=(const CoeffsMatrix&);
 public:
+  CoeffsMatrix(const CoeffsMatrix&) = default;
+  CoeffsMatrix& operator=(const CoeffsMatrix&) = delete;
   explicit CoeffsMatrix(
     const std::string&,
     const std::vector<std::string>&,

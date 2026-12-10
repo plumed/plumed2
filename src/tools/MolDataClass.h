@@ -37,6 +37,9 @@ class MolDataClass {
 public:
 /// Return true if the residue name is one of the allowed reisude names e.g. one of the 20 amino acids for proteins
   static bool allowedResidue( const std::string& type, const std::string& residuename );
+/// Return true if the residue name is in the table of the residues of this type (protein, dna, rna, water, ion).
+/// Unlike allowedResidue, the four-character variants of the amino acids written by GROMACS are not accepted
+  static bool isStandardResidue( const std::string& type, const std::string& residuename );
 /// The residue name without the fourth character of the variants of the amino acids written by GROMACS
 /// (HISE -> HIS, LYSH -> LYS, CYS2 -> CYS: four characters whose first three are an amino acid); other names unchanged
   static std::string baseResidueName( const std::string& residuename );
@@ -51,6 +54,13 @@ public:
   static bool isTerminalGroup( const std::string& type, const std::string& residuename );
 /// Used to interpret special symbols - currently phi and psi and omega
   static void specialSymbol( const std::string& type, const std::string& symbol, const PDB& mypdb, std::vector<AtomNumber>& numbers );
+/// Return true if symbol is one of the hydrogen-bond symbols (hbdonors, hbacceptors, polarhydrogens)
+  static bool isHbondSymbol( const std::string& symbol );
+/// The atoms of the hydrogen-bond symbols: the N and O atoms (hbacceptors), the hydrogens whose closest C, N or O atom is an N or O atom
+/// closer than bondCutoff (polarhydrogens) and those N and O atoms (hbdonors).
+/// The elements are taken from the element column, or from the first letter of the atom name if it is empty; ions are excluded.
+/// bondCutoff is in the units of the positions of mypdb; distances are computed without periodic boundary conditions
+  static void hbondSymbol( const std::string& symbol, const PDB& mypdb, double bondCutoff, std::vector<AtomNumber>& numbers );
 };
 
 }

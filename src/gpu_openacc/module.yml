@@ -1,0 +1,43 @@
+name: gpu_openacc
+type: default-on
+use: [core, tools, colvar, function, gridtools, isdb, matrixtools, secondarystructure, symfunc]
+# headers only (the matrix and volume actions of the GPU versions are templates): adjmat and volumes are not linked
+include: [adjmat, volumes]
+# compiled and linked by nvc++ (NVIDIA HPC SDK), only as an extension: see conda/module-options.md
+toolchain: openacc
+placement: extension
+# core sources compiled again by nvc++ into the module, that needs the device code of their functions
+recompile: [colvar/ColvarInput.cpp, tools/Pbc.cpp, tools/SwitchingFunction.cpp, tools/HistogramBead.cpp, gridtools/SumOfKernels.cpp]
+authors: Daniele Rapetti, Gareth Tribello and Carlo Camilloni
+description: versions of CVs in PLUMED that can run on the GPU using OpenACC parallelism, including the Debye sum of SAXS and SANS
+dois: []
+nlessons: 0
+searchterm: ""
+
+# Packaging options: see conda/module-options.md.
+# Always an extension in conda: one multi-target library (gpu,host) on the GPU-independent base.
+# NVHPC is an external build tool, never a dependency of the main kernel.
+# The recipe statically links its runtime and includes the vendor notices.
+# OpenBLAS supplies the directly imported LAPACK routines and its own SONAME.
+conda:
+  requirements:
+    host: [libopenblas]
+    run: [libopenblas]
+    test: [python]
+  unavailable_libraries: [NVHPC]
+  platforms: [linux-64]
+  zip_keys: ['nvhpc_version,openacc_cuda_version']
+  variants:
+    nvhpc_version: ['25.11']
+    openacc_cuda_version: ['13.0']
+    c_compiler_version: ['14']
+    cxx_compiler_version: ['14']
+    c_stdlib: [sysroot]
+    c_stdlib_version: ['2.28']
+  tests:
+    commands: [python extensions/tests/gpu_openacc.py --prefix "$PREFIX" --device host]
+    source_files: [extensions/tests/gpu_openacc.py, regtest/gpu_openacc/rt-GPU-DISTANCE,
+      regtest/gpu_openacc/rt-GPU-saxs-chi2-deriv, regtest/gpu_openacc/rt-multicolvar-filters,
+      regtest/gpu_openacc/rt-symfunc-q6, regtest/trajectories/trajectory.xyz,
+      regtest/isdb/rt-saxs-chi2-deriv, regtest/trajectories/isomers.xyz,
+      regtest/trajectories/64.xyz, regtest/scripts]

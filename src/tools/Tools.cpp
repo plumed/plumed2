@@ -272,6 +272,12 @@ bool Tools::convertNoexcept(const std::string & str,long double & t) {
   return convertToReal(str,t);
 }
 
+std::string Tools::boundString(double x) {
+  char buffer[64];
+  std::snprintf(buffer,sizeof(buffer),"%.12g",x);
+  return buffer;
+}
+
 std::string Tools::quoteForShell(const std::string& value) {
   std::string result="'";
   for(const char c : value) {
@@ -740,16 +746,6 @@ std::string Tools::extension(const std::string&s) {
   return ext;
 }
 
-double Tools::bessel0( const double& val ) {
-  if (std::abs(val)<3.75) {
-    double y = Tools::fastpow( val/3.75, 2 );
-    return 1 + y*(3.5156229 +y*(3.0899424 + y*(1.2067492+y*(0.2659732+y*(0.0360768+y*0.0045813)))));
-  }
-  double ax=std::abs(val), y=3.75/ax, bx=std::exp(ax)/std::sqrt(ax);
-  ax=0.39894228+y*(0.01328592+y*(0.00225319+y*(-0.00157565+y*(0.00916281+y*(-0.02057706+y*(0.02635537+y*(-0.01647633+y*0.00392377)))))));
-  return ax*bx;
-}
-
 bool Tools::startWith(std::string_view full, std::string_view start) {
   return 0==full.compare(0,start.size(),start);
 }
@@ -830,10 +826,12 @@ static void process_all_exceptions(T&& f) {
   } catch(const std::nested_exception & e) {
     // If nested, we go recursive
     // notice that we apply function f only if exception is also a std::exception
-    try {
-      e.rethrow_nested();
-    } catch(...) {
-      process_all_exceptions(f);
+    if(e.nested_ptr()) {
+      try {
+        e.rethrow_nested();
+      } catch(...) {
+        process_all_exceptions(f);
+      }
     }
     auto d=dynamic_cast<const std::exception*>(&e);
     if(d) {

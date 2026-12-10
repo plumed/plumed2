@@ -33,6 +33,19 @@ View<T> make_view(const std::vector<T>& d) {
   return View<T> {const_cast<T*>(d.data()),d.size()};
 }
 
+namespace {
+/// Square root of a mean square deviation: when the structure is equal to the reference the msd
+/// computed from the eigenvalue can be slightly negative because of rounding
+inline double rmsdFromMsd(const double msd) {
+  return msd>0.0 ? std::sqrt(msd) : 0.0;
+}
+/// Derivative of the square root, 0.5/rmsd. The RMSD has a cusp where it is zero: there the derivative
+/// is taken as zero, instead of inf (or nan, when multiplied by the zero derivatives of the msd)
+inline double sqrtDerivativeFactor(const double rmsd) {
+  return rmsd>0.0 ? 0.5/rmsd : 0.0;
+}
+}
+
 RMSD::RMSD() =default;
 
 ///
@@ -212,16 +225,24 @@ void RMSD::setDisplace(const std::vector<double>& displaceFrom,
 /// This is the main workhorse for rmsd that decides to use specific optimal alignment versions
 ///
 double RMSD::calculate(const View<Vector> positions,
-                       std::vector<Vector>&derivatives,
+                       std::vector<Vector>& derivatives,
+                       const bool squared)const {
+  derivatives.resize(reference.size());
+  return calculate(positions,make_view(derivatives),squared);
+}
+
+double RMSD::calculate(const View<Vector> positions,
+                       View<Vector> derivatives,
                        const bool squared)const {
 
+  plumed_assert(derivatives.size()==reference.size());
   double ret=0.;
 
   switch(alignmentMethod) {
   case SIMPLE : {
-    //	do a simple alignment without rotation
-    std::vector<Vector> displacement( derivatives.size() );
-    ret=simpleAlignment(align,displace,positions,reference,derivatives,displacement,squared);
+    // Each displacement is consumed before the corresponding derivative is
+    // written, so the derivative buffer can also hold the temporary displacement.
+    ret=simpleAlignment(align,displace,positions,reference,derivatives,derivatives,squared);
     break;
   }
   case OPTIMAL_FAST : {
@@ -498,6 +519,17 @@ double RMSD::simpleAlignment(const std::vector<double>& alignTo,
                              std::vector<Vector>& derivatives,
                              std::vector<Vector>& displacement,
                              const bool squared)const {
+  return simpleAlignment(alignTo,displaceFrom,positions,ref,
+                         make_view(derivatives),make_view(displacement),squared);
+}
+
+double RMSD::simpleAlignment(const std::vector<double>& alignTo,
+                             const std::vector<double>& displaceFrom,
+                             const View<Vector> positions,
+                             const std::vector<Vector>& ref,
+                             View<Vector> derivatives,
+                             View<Vector> displacement,
+                             const bool squared)const {
 
   double dist(0);
   unsigned n=ref.size();
@@ -525,10 +557,11 @@ double RMSD::simpleAlignment(const std::vector<double>& alignTo,
 
   if(!squared) {
     // sqrt
-    dist=std::sqrt(dist);
+    dist=rmsdFromMsd(dist);
     ///// sqrt on derivatives
+    const double xx=sqrtDerivativeFactor(dist);
     for(unsigned i=0; i<n; i++) {
-      derivatives[i]*=(0.5/dist);
+      derivatives[i]*=xx;
     }
   }
   return dist;
@@ -545,7 +578,7 @@ double RMSD::optimalAlignment(const std::vector<double>& alignTo,
                               const std::vector<double>& displaceFrom,
                               const View<Vector> positions,
                               const std::vector<Vector>& ref,
-                              std::vector<Vector>& derivatives, const bool squared)const {
+                              View<Vector> derivatives, const bool squared)const {
   const unsigned n=ref.size();
 // This is the trace of positions*positions + ref*reference
   double rr00(0);
@@ -553,7 +586,7 @@ double RMSD::optimalAlignment(const std::vector<double>& alignTo,
 // This is positions*ref
   Tensor rr01;
 
-  derivatives.resize(n);
+  plumed_assert(derivatives.size()==n);
 
   Vector cpositions;
 
@@ -641,7 +674,7 @@ double RMSD::optimalAlignment(const std::vector<double>& alignTo,
       dq_drr01[i]=tmp;
     }
   } else {
-    dist = lowestEigenpairSym(m, q) + rr00 + rr11;
+    dist = lowestEigenpairSym4(m, q) + rr00 + rr11;
   }
 
 
@@ -676,7 +709,7 @@ double RMSD::optimalAlignment(const std::vector<double>& alignTo,
   double prefactor=2.0;
 
   if(!squared && alEqDis) {
-    prefactor*=0.5/std::sqrt(dist);
+    prefactor*=sqrtDerivativeFactor(rmsdFromMsd(dist));
   }
 
 // if "safe", recompute dist here to a better accuracy
@@ -727,9 +760,9 @@ double RMSD::optimalAlignment(const std::vector<double>& alignTo,
     }
   }
   if(!squared) {
-    dist=std::sqrt(dist);
+    dist=rmsdFromMsd(dist);
     if(!alEqDis) {
-      double xx=0.5/dist;
+      const double xx=sqrtDerivativeFactor(dist);
       for(unsigned iat=0; iat<n; iat++) {
         derivatives[iat]*=xx;
       }
@@ -747,7 +780,7 @@ double RMSD::optimalAlignment(const std::vector<double>& align,
                               const std::vector<double>& displace,
                               const View<Vector> positions,
                               const std::vector<Vector>& reference,
-                              std::vector<Vector>& derivatives,
+                              View<Vector> derivatives,
                               const bool squared) const {
   RMSDCoreData cd(align,displace,make_view(positions),reference);
 
@@ -771,7 +804,8 @@ double RMSD::optimalAlignment(const std::vector<double>& align,
   // make the core calc distance
   double dist=cd.getDistance(squared);
 //  make the derivatives by using pieces calculated in coreCalc (probably the best is just to copy the vector...)
-  derivatives=cd.getDDistanceDPositions();
+  const auto& computed=cd.getDDistanceDPositions();
+  std::copy(computed.begin(),computed.end(),derivatives.begin());
   return dist;
 }
 #endif
@@ -1293,7 +1327,7 @@ double RMSDCoreData::getDistance( const bool squared) {
     }
   }
   if(!squared) {
-    dist=std::sqrt(localDist);
+    dist=rmsdFromMsd(localDist);
     distanceIsMSD=false;
   } else {
     dist=localDist;
@@ -1358,7 +1392,7 @@ std::vector<Vector> RMSDCoreData::getDDistanceDPositions() {
   derivatives.resize(n);
   double prefactor=1.0;
   if(!distanceIsMSD) {
-    prefactor*=0.5/dist;
+    prefactor*=sqrtDerivativeFactor(dist);
   }
   if(!hasDistance) {
     plumed_merror("getDPositionsDerivatives needs to calculate the distance via getDistance first !");
@@ -1406,7 +1440,7 @@ std::vector<Vector> RMSDCoreData::getDDistanceDReference() {
   derivatives.resize(n);
   double prefactor=1.0;
   if(!distanceIsMSD) {
-    prefactor*=0.5/dist;
+    prefactor*=sqrtDerivativeFactor(dist);
   }
   Vector csum;
 
@@ -1648,6 +1682,34 @@ const std::array<std::array<Tensor,3>,3>&  RMSDCoreData::getDRotationDRr01() con
   return drotation_drr01;
 }
 
+template double RMSD::optimalAlignment<true,true>(
+  const std::vector<double>& align,
+  const std::vector<double>& displaceFrom,
+  const View<Vector> positions,
+  const std::vector<Vector>& reference,
+  View<Vector> derivatives, bool squared)const;
+
+template double RMSD::optimalAlignment<true,false>(
+  const std::vector<double>& align,
+  const std::vector<double>& displaceFrom,
+  const View<Vector> positions,
+  const std::vector<Vector>& reference,
+  View<Vector> derivatives, bool squared)const;
+
+template double RMSD::optimalAlignment<false,true>(
+  const std::vector<double>& align,
+  const std::vector<double>& displaceFrom,
+  const View<Vector> positions,
+  const std::vector<Vector>& reference,
+  View<Vector> derivatives, bool squared)const;
+
+template double RMSD::optimalAlignment<false,false>(
+  const std::vector<double>& align,
+  const std::vector<double>& displaceFrom,
+  const View<Vector> positions,
+  const std::vector<Vector>& reference,
+  View<Vector> derivatives, bool squared)const;
+// Preserve the vector workhorse entry points as forwarding wrappers.
 template double RMSD::optimalAlignment<true,true>(
   const std::vector<double>& align,
   const std::vector<double>& displaceFrom,

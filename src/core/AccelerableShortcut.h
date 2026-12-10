@@ -41,7 +41,7 @@ struct AccelerableShortcut : public ActionShortcut {
     //GPU related settings
     if (!keys.exists("USEGPU")) {
       keys.addFlag("USEGPU",false,"run this calculation on the GPU or the accelerated version, if available");
-      keys.addLinkInDocForFlag("USEGPU","plugin_openaccPTM.md");
+      keys.addLinkInDocForFlag("USEGPU","module_gpu_openacc.md");
     }
   }
 

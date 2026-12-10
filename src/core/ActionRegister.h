@@ -55,7 +55,11 @@ class ActionRegister:
   typedef ActionRegisterPointers Pointers;
 
 public:
-  ID add(std::string key,creator_pointer cp,keywords_pointer kp);
+/// Register a new action.
+/// \param anchor an address in the library that registers the action (by default cp), used to attribute
+/// the action to that library: ActionRegistration passes its own address, since cp can be a copy of
+/// the same function in another library (e.g. the kernel, for a template instantiated there too)
+  ID add(std::string key,creator_pointer cp,keywords_pointer kp,const void* anchor=nullptr);
 /// Create an Action of the type indicated in the options
 /// \param ao object containing information for initialization, such as the full input line, a pointer to PlumedMain, etc
   std::unique_ptr<Action> create(const ActionOptions&ao);
@@ -97,7 +101,10 @@ class ActionRegistration {
 public:
   ///On construction register the ActionClass with the wanted directive
   ActionRegistration(std::string_view directive):
-    id(actionRegister().add(directive.data(),create,ActionClass::registerKeywords)) {
+    // this object (internal linkage, see PLUMED_REGISTER_ACTION) is in the library that registers the action;
+    // create is not necessarily: a weak definition (a template) resolves to the first library that has it,
+    // on macOS and on Linux without -Bsymbolic
+    id(actionRegister().add(directive.data(),create,ActionClass::registerKeywords,this)) {
     static_assert(isActionType<ActionClass>,
                   "ActionRegistration accepts only class that inherit from Action");
   }

@@ -95,6 +95,13 @@ class TypesafePtr {
     SizeLike(long long int dim): size(std::size_t(dim)) {}
   };
 
+  // Saturate instead of wrapping: SIZE_MAX (also from negative dimensions)
+  // intentionally denotes an unknown/effectively unlimited number of elements.
+  static std::size_t shape_product(std::size_t a, std::size_t b) {
+    const auto limit=std::numeric_limits<std::size_t>::max();
+    return b && a>limit/b ? limit : a*b;
+  }
+
   inline void init_shape(const std::size_t* shape) {
     myshape[0]=0;
     if(shape && *shape>0) {
@@ -105,7 +112,7 @@ class TypesafePtr {
         if(*shape==0) {
           break;
         }
-        nelem_*=*shape;
+        nelem_=shape_product(nelem_,*shape);
         shape++;
       }
       plumed_assert(i<myshape.size()); // check that last element is actually zero
@@ -139,7 +146,7 @@ public:
     myptr(ptr),
     mynelem(nelem),
     myflags(flags) {
-    buffer[0]='\0';
+    buffer.bytes[0]='\0';
     init_shape(shape);
   }
 
@@ -157,23 +164,23 @@ public:
 
   TypesafePtr() {
     myshape[0]=0;
-    buffer[0]='\0';
+    buffer.bytes[0]='\0';
   }
 
   TypesafePtr(std::nullptr_t) {
     myshape[0]=0;
-    buffer[0]='\0';
+    buffer.bytes[0]='\0';
   }
 
 /// Macro that generate a constructor with given type and flags
 #define __PLUMED_WRAPPER_TYPESAFEPTR_INNER(type,type_,flags_) \
   TypesafePtr(type_*ptr, std::size_t nelem=0, const std::size_t* shape=nullptr) : \
-    myptr((void*)const_cast<type*>(ptr)), \
+    myptr(const_cast<type*>(ptr)), \
     mynelem(nelem), \
     myflags((flags_) | mpiCommExclusionFlag(ptr)) \
   { \
     init_shape(shape); \
-    buffer[0]='\0'; \
+    buffer.bytes[0]='\0'; \
   }
 
 /// Macro that uses __PLUMED_WRAPPER_TYPESAFEPTR_INNER to generate constructors with
@@ -192,16 +199,16 @@ public:
 /// Macro that generates the constructors from sized types (those of which sizeof can be computed).
 /// In addition to generating constructors with all pointer types, it generates a constructor to
 /// allow pass-by-value
-#define __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(type,code) \
+#define __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(type,code,member_) \
   __PLUMED_WRAPPER_TYPESAFEPTR(type,code,sizeof(type)) \
-  TypesafePtr(type val, std::size_t nelem=0, const std::size_t* shape=nullptr): \
+  TypesafePtr(type val, std::size_t /*nelem*/=0, const std::size_t* shape=nullptr): \
       mynelem(1), \
       myflags(sizeof(type) | (0x10000*(code)) | (0x2000000*1) | mpiCommExclusionFlag(val)) \
     { \
     plumed_assert(sizeof(type)<=32); \
-    myptr=&buffer[0]; \
+    buffer.member_=val; \
+    myptr=&buffer.member_; \
     myflags=sizeof(type) | (0x10000*(code)) | (0x2000000*1) | mpiCommExclusionFlag(val); \
-    std::memcpy(&buffer[0],&val,sizeof(type)); \
     init_shape(shape); \
   }
 
@@ -212,20 +219,20 @@ public:
 /// 5: FILE
 /// 0x100: unsigned
   __PLUMED_WRAPPER_TYPESAFEPTR_EMPTY(void,1)
-  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(char,(CHAR_MIN==0)*0x100+3)
-  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(signed char,3)
-  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(unsigned char,0x100+3)
-  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(short,3)
-  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(unsigned short,0x100+3)
-  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(int,3)
-  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(unsigned int,0x100+3)
-  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(long,3)
-  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(unsigned long,0x100+3)
-  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(long long,3)
-  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(unsigned long long,0x100+3)
-  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(float,4)
-  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(double,4)
-  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(long double,4)
+  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(char,(CHAR_MIN==0)*0x100+3,c)
+  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(signed char,3,sc)
+  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(unsigned char,0x100+3,uc)
+  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(short,3,s)
+  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(unsigned short,0x100+3,us)
+  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(int,3,i)
+  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(unsigned int,0x100+3,ui)
+  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(long,3,l)
+  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(unsigned long,0x100+3,ul)
+  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(long long,3,ll)
+  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(unsigned long long,0x100+3,ull)
+  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(float,4,f)
+  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(double,4,d)
+  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(long double,4,ld)
   __PLUMED_WRAPPER_TYPESAFEPTR_EMPTY(FILE,5)
   __PLUMED_WRAPPER_TYPESAFEPTR_EMPTY(mpiwrap::plumed_mpi_provider,6)
 
@@ -245,7 +252,7 @@ public:
 
   TypesafePtr(TypesafePtr&&other):
     buffer(other.buffer),
-    myptr(other.myptr==&other.buffer[0] ? &buffer[0] : other.myptr),
+    myptr(other.myptr==&other.buffer ? &buffer : other.myptr),
     mynelem(other.mynelem),
     myshape(other.myshape),
     myflags(other.myflags) {
@@ -255,7 +262,7 @@ public:
   TypesafePtr copy() const;
 
   TypesafePtr & operator=(TypesafePtr && other) {
-    myptr=(other.myptr==&other.buffer[0] ? &buffer[0] : other.myptr);
+    myptr=(other.myptr==&other.buffer ? &buffer : other.myptr);
     myflags=other.myflags;
     mynelem=other.mynelem;
     myshape=other.myshape;
@@ -296,7 +303,7 @@ private:
   T* get_priv(std::size_t nelem, const std::size_t* shape, bool byvalue) const {
 
     if(typesafePtrSkipCheck()) {
-      return (T*) myptr;
+      return static_cast<T*>(myptr);
     }
     typedef typename std::remove_pointer<T>::type T_noptr;
 #if defined(__PLUMED_HAS_MPI) || defined(__PLUMED_MPIWRAP)
@@ -309,7 +316,7 @@ private:
     typedef T_noptr T_size;
 #endif
     if(myflags==0) {
-      return (T*) myptr;  // no check
+      return static_cast<T*>(myptr);  // no check
     }
     auto size=myflags&0xffff;
     auto type=(myflags>>16)&0xff;
@@ -397,6 +404,9 @@ private:
             }
           }
         } else {
+          if(cons<4) {
+            throw ExceptionTypeError() << "This command expects a pointer-to-pointer. It received a value or pointer instead"<<extra_msg();
+          }
           if(!std::is_const<T_noptr>::value) {
             if(cons!=4 && cons!=5) {
               throw ExceptionTypeError() << "This command expects T*const* pointer, and can only receive T**  or T*const* pointers"<<extra_msg();
@@ -431,7 +441,7 @@ private:
         if(shape[i]==0) {
           break;
         }
-        nelem*=shape[i];
+        nelem=shape_product(nelem,shape[i]);
       }
     }
     // check number of elements
@@ -439,7 +449,7 @@ private:
       if(!(nelem<=mynelem)) {
         throw ExceptionTypeError() << "This command wants to access " << nelem << " from this pointer, but only " << mynelem << " have been passed"<<extra_msg();
       }
-    return (T*) myptr;
+    return static_cast<T*>(myptr);
   }
 
 public:
@@ -470,7 +480,17 @@ public:
 
   template<typename T>
   typename std::enable_if<!std::is_pointer<T>::value,T>::type get() const {
-    return *get_priv<const T>(1,nullptr,true);
+    const auto ptr=get_priv<const T>(1,nullptr,true);
+    if constexpr(std::is_arithmetic<T>::value || std::is_enum<T>::value) {
+      // Scalars may live in byte storage, including in older wrappers.
+      // Copy into a live, aligned object instead of dereferencing that storage.
+      typename std::remove_cv<T>::type value;
+      std::memcpy(&value,static_cast<const void*>(ptr),sizeof(T));
+      return value;
+    } else {
+      // Preserve normal copy semantics for opaque, potentially nontrivial types.
+      return *ptr;
+    }
   }
 
   // this will make sure that a null character is present
@@ -532,7 +552,33 @@ public:
   }
 
 private:
-  std::array<char,32> buffer;
+  // A live typed member is needed when getRaw() is forwarded to an older kernel.
+  // Trivial union copies also start the corresponding scalar lifetime on moves.
+  union ScalarStorage {
+    char bytes[32];
+    char c;
+    signed char sc;
+    unsigned char uc;
+    short s;
+    unsigned short us;
+    int i;
+    unsigned int ui;
+    long l;
+    unsigned long ul;
+    long long ll;
+    unsigned long long ull;
+    float f;
+    double d;
+    long double ld;
+    ScalarStorage() {
+      bytes[0]='\0';
+    }
+  };
+  static_assert(std::is_trivially_copy_constructible<ScalarStorage>::value,
+                "scalar storage must preserve union copy semantics");
+  static_assert(std::is_trivially_copy_assignable<ScalarStorage>::value,
+                "scalar storage must preserve union assignment semantics");
+  ScalarStorage buffer;
   void* myptr=nullptr;
   std::size_t mynelem=0;
   std::array<std::size_t,maxrank+1> myshape; // make sure to initialize this!

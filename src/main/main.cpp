@@ -72,6 +72,15 @@ int main(int argc,char**argv) {
   }
 #endif
   p=plumed_create();
+  if(!plumed_valid(p)) {
+    plumed_finalize(p);
+#ifdef __PLUMED_HAS_MPI
+    if(!nompi) {
+      MPI_Abort(MPI_COMM_WORLD,1);
+    }
+#endif
+    return 1;
+  }
   plumed_error_init(&error);
 #if defined(__PLUMED_HAS_MPI) && __PLUMED_WRAPPER_MPI_HOST_ADAPTER
   {

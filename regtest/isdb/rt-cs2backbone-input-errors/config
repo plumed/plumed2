@@ -1,0 +1,42 @@
+plumed_modules=isdb
+type=driver
+export PLUMED_STACK_TRACE=no
+extra_files="../rt-cs2backbone-chains/data_same/template.pdb ../rt-cs2backbone-chains/data_same/*shifts.dat ../rt-cs2backbone-chains/data_same/camshift.db"
+arg="--plumed plumed.dat --ipdb template.pdb --box 20,20,20"
+
+# a structure with more atoms than those used by CS2BACKBONE
+function plumed_regtest_before(){
+  { grep -v "^END" template.pdb
+    printf "ATOM    293  OW  HOH C   1      10.000  10.000  10.000  1.00  0.00           O\n"
+    printf "ATOM    294  HW1 HOH C   1      10.960  10.000  10.000  1.00  0.00           H\n"
+    printf "ATOM    295  HW2 HOH C   1       9.760  10.930  10.000  1.00  0.00           H\n"
+    echo TER ; echo END ; } > larger.pdb
+}
+
+# expect_error "description" "keywords" ["first line"]: the input should fail; the message is recorded
+function expect_error(){
+  { echo "${3-MOLINFO STRUCTURE=template.pdb}" ; echo "CS2BACKBONE $2" ; } > bad.dat
+  $plumed_nompi driver --ipdb template.pdb --plumed bad.dat > bad.out 2>&1
+  echo "$1: exit code $?" >> errors
+  grep -m1 -A2 "^ERROR : in input" bad.out | tail -1 | sed -e "s/with label [^ ]* //" -e "s/ *$//" >> errors
+}
+
+function plumed_regtest_after(){
+  rm -f errors
+  local B="NOPBC CAMSHIFT"
+  expect_error "CAMSHIFT with DOSCORE" "ATOMS=1-292 DATADIR=./ $B DOSCORE SIGMA_MEAN0=1 TEMP=300"
+  mkdir -p nodb
+  expect_error "missing camshift.db" "ATOMS=1-292 DATADIR=nodb $B"
+  expect_error "TEMPLATE, which was removed" "ATOMS=1-292 DATADIR=./ $B TEMPLATE=template.pdb"
+  expect_error "no MOLINFO" "ATOMS=1-292 DATADIR=./ $B" "# no MOLINFO"
+  expect_error "an atom twice in ATOMS" "ATOMS=1,1-291 DATADIR=./ $B"
+  expect_error "an atom of ATOMS not in the MOLINFO structure" "ATOMS=1-291,293 DATADIR=./ $B"
+  mkdir -p noshifts
+  cp camshift.db noshifts/
+  expect_error "no chemical shifts" "ATOMS=1-292 DATADIR=noshifts $B"
+  mkdir -p firstres
+  cp camshift.db firstres/
+  sed -e "s/^#1 /1 /" CAshifts.dat > firstres/CAshifts.dat
+  expect_error "shift of the first residue" "ATOMS=1-292 DATADIR=firstres $B"
+  rm -rf bad.dat bad.out nodb noshifts firstres
+}

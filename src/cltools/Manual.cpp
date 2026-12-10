@@ -24,6 +24,8 @@
 #include "tools/Tools.h"
 #include "config/Config.h"
 #include "core/ActionRegister.h"
+#include "core/ModuleLoader.h"
+#include "tools/DLLoader.h"
 #include <cstdio>
 #include <string>
 #include <iostream>
@@ -66,7 +68,7 @@ PLUMED_REGISTER_CLTOOL(Manual,"manual")
 
 void Manual::registerKeywords( Keywords& keys ) {
   CLTool::registerKeywords( keys );
-  keys.add("compulsory","--action","print the manual for this particular action");
+  keys.add("compulsory","--action/-a","print the manual for this particular action");
   keys.addFlag("--vim",false,"print the keywords in vim syntax");
   keys.addFlag("--spelling",false,"print a list of the keywords and component names for the spell checker");
 }
@@ -83,9 +85,15 @@ int Manual::main(FILE* in, FILE*out,Communicator& pc) {
     return 1;
   }
   std::cerr<<"LIST OF DOCUMENTED ACTIONS:\n";
-  std::cerr<<actionRegister()<<"\n";
+  for(const auto& actionName:actionRegister().getActionNames()) {
+    std::cerr<<"  "<<actionName<<"\n";
+  }
+  std::cerr<<"\n";
   std::cerr<<"LIST OF DOCUMENTED COMMAND LINE TOOLS:\n";
-  std::cerr<<cltoolRegister()<<"\n\n";
+  for(const auto& toolName:cltoolRegister().list()) {
+    std::cerr<<"  "<<toolName<<"\n";
+  }
+  std::cerr<<"\n\n";
   bool vimout;
   parseFlag("--vim",vimout);
   bool spellout;
@@ -93,12 +101,22 @@ int Manual::main(FILE* in, FILE*out,Communicator& pc) {
   if( vimout && spellout ) {
     error("can only use one of --vim and --spelling at a time");
   }
-  if( !actionRegister().printManual(action,vimout,spellout) && !cltoolRegister().printManual(action,spellout) ) {
-    std::fprintf(stderr,"specified action is not registered\n");
-    return 1;
+  if(actionRegister().printManual(action,vimout,spellout) || cltoolRegister().printManual(action,spellout)) {
+    return 0;
   }
-
-  return 0;
+  if(ModuleLoader::onDemand()) {
+    DLLoader loader;
+    if(ModuleLoader::loadAction(action,loader)) {
+      const ModuleLoader::Context context(loader);
+      return actionRegister().printManual(action,vimout,spellout)?0:1;
+    }
+    if(ModuleLoader::loadCommand(action,loader)) {
+      const ModuleLoader::Context context(loader);
+      return cltoolRegister().printManual(action,spellout)?0:1;
+    }
+  }
+  std::fprintf(stderr,"specified action is not registered\n");
+  return 1;
 }
 
 } // End of namespace

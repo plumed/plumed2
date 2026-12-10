@@ -1076,6 +1076,9 @@ void MetaD::parseHillsAndTempering(SetupInput& in) {
   }
 
   parseFlag("CALC_WORK",calc_work_);
+  if(!calc_work_ && biasf_!=1.0) {
+    plumed.workNotComputedBy(*this,"use CALC_WORK");
+  }
 
   // Set transition tempering parameters.
   // Transition wells are read later via calc_transition_bias_.
@@ -1882,22 +1885,21 @@ double MetaD::getBias(const std::vector<double>& cv) {
   if(grid_) {
     bias=BiasGrid_->getBias(cv);
   } else {
-#ifdef _OPENMP
-    //nt is unused if openmp is not declared
     const unsigned nt=OpenMP::getNumThreads();
-#endif //_OPENMP
     unsigned stride=comm.Get_size();
     unsigned rank=comm.Get_rank();
     // with the neighbor list only the listed hills are summed
     const unsigned nhills=(nlist_.enabled ? nlist_.index.size() : hills_.size());
 
-    #pragma omp parallel num_threads(nt)
-    {
-      #pragma omp for reduction(+:bias) nowait
+    OpenMP::parallel(nt,[&]() {
+      double omp_bias=0.0;
+      #pragma omp for nowait
       for(unsigned i=rank; i<nhills; i+=stride) {
-        bias+=evaluateHill(cv,nlist_.enabled ? nlist_.index[i] : i);
+        omp_bias+=evaluateHill(cv,nlist_.enabled ? nlist_.index[i] : i);
       }
-    }
+      #pragma omp atomic
+      bias+=omp_bias;
+    });
     comm.Sum(bias);
   }
 
@@ -2054,12 +2056,12 @@ void MetaD::calculate() {
   }
   // calculate the acceleration factor
   // (only once per STRIDE steps: the action can be calculated more often when other actions need it)
-  if(acceleration_&&!schedule_.isRunFirstStep(getStep())&&!getExchangeStep()&&getStep()%getStride()==0) {
+  if(acceleration_&&!schedule_.isRunFirstStep(getStep())&&!isCalculationOnly()&&getStep()%getStride()==0) {
     acc_ += static_cast<double>(getStride()) * std::exp(ene/(kbt_));
     const double mean_acc = acc_/static_cast<double>(getStep());
     getPntrToComponent("acc")->set(mean_acc);
-  } else if (acceleration_ && schedule_.isRunFirstStep(getStep()) && acc_restart_mean_ > 0.0) {
-    if(getStep()>acc_restart_step_ && !getExchangeStep() && getStep()%getStride()==0) {
+  } else if (acceleration_ && !isCalculationOnly() && schedule_.isRunFirstStep(getStep()) && acc_restart_mean_ > 0.0) {
+    if(getStep()>acc_restart_step_ && !isCalculationOnly() && getStep()%getStride()==0) {
       // the previous run did not compute this step (the steps in between, if any, are assumed to have the mean value)
       acc_ = acc_restart_mean_ * static_cast<double>(getStep()-getStride()) + static_cast<double>(getStride()) * std::exp(ene/(kbt_));
       getPntrToComponent("acc")->set(acc_/static_cast<double>(getStep()));
@@ -2571,10 +2573,9 @@ void MetaD::updateNlist() {
   if(hills_.size()<2*nt) {
     nt=1;
   }
-  #pragma omp parallel for num_threads(nt)
-  for(unsigned k=0; k<hills_.size(); k++) {
+  OpenMP::parallelFor(hills_.size(),nt,[&](unsigned k) {
     inlist[k]=(kernel_.getDistance2(cv,hills_[k])<=nlist_.param[0]*dp2cutoff);
-  }
+  });
   nlist_.index.clear();
   for(unsigned k=0; k<hills_.size(); k++) {
     if(inlist[k]) {

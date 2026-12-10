@@ -46,6 +46,7 @@ class SelectMassCharge;
 class ActionAtomistic :
   virtual public Action {
   friend class Group;
+  friend class PlumedMain;
   friend class DomainDecomposition;
   friend class colvar::SelectMassCharge;
   friend class ActionWithVirtualAtom;
@@ -56,6 +57,8 @@ class ActionAtomistic :
   std::vector<std::pair<std::size_t,std::vector<std::size_t>>> atom_value_ind_grouped;
 /// unique should be an ordered set since we later create a vector containing the corresponding indexes
   std::vector<AtomNumber>  unique;
+/// No atom is requested twice: the forces of the atoms can be added by several threads
+  bool atomsAreUnique=false;
 /// unique_local should be an ordered set since we later create a vector containing the corresponding indexes
   bool unique_local_needs_update;
   std::vector<AtomNumber>  unique_local;
@@ -76,6 +79,9 @@ class ActionAtomistic :
 
   bool                  donotretrieve;
   bool                  donotforce;
+/// This action has changed the shared positions of the atoms (e.g. FIT_TO_TEMPLATE).
+/// An action that changes the box must also set it (see PlumedMain::justCalculate())
+  bool                  modifiesGlobalAtoms=false;
 
   // EMST
   GenericMolInfo* actionMoldat{nullptr};
@@ -87,6 +93,8 @@ class ActionAtomistic :
 protected:
   bool                  massesWereSet;
   bool                  chargesWereSet;
+/// masses and charges are constant and were copied for the current list of atoms: they are not copied again
+  bool                  massesAndChargesRetrieved=false;
   void setExtraCV(const std::string &name);
 /// Used to interpret whether this index is a virtual atom or a real atom
   std::pair<std::size_t, std::size_t> getValueIndices( const AtomNumber& i ) const ;
@@ -168,6 +176,8 @@ public:
   void interpretAtomList( std::vector<std::string>& strings, std::vector<AtomNumber> &t);
 /// Convert a set of read in strings into an atom list (this is used in parseAtomList)
   static void interpretAtomList( std::vector<std::string>& strings, const std::vector<Value*>& xpos, Action* action, std::vector<AtomNumber> &t);
+/// Convert atom numbers to input identifiers, retaining labels for virtual atom sources.
+  static std::vector<std::string> getAtomIdentifiers(const std::vector<AtomNumber>& atoms, const std::vector<Value*>& xpos);
 /// This gets std::vector that contain the PLMD::Value objects that contain xpositions, ypositions, zpositions, masses and charges
   static void getAtomValuesFromPlumedObject( const PlumedMain& plumed, std::vector<Value*>& xpos, std::vector<Value*>& ypos, std::vector<Value*>& zpos, std::vector<Value*>& masv, std::vector<Value*>& chargev );
 /// Change the box shape
@@ -216,9 +226,6 @@ public:
   void unlockRequests() override;
   const std::vector<AtomNumber> & getUnique()const;
   const std::vector<AtomNumber> & getUniqueLocal()const;
-/// Read in an input file containing atom positions and calculate the action for the atomic
-/// configuration therin
-  void readAtomsFromPDB( const PDB& pdb ) override;
 /// Transfer the gradients
   void getGradient( const unsigned& ind, Vector& deriv, std::map<AtomNumber,Vector>& gradients ) const ;
   ActionAtomistic* castToActionAtomistic() noexcept final {
@@ -327,6 +334,7 @@ Vector ActionAtomistic::getGlobalPosition(const std::pair<std::size_t,std::size_
 
 inline
 void ActionAtomistic::setGlobalPosition(const std::pair<std::size_t, std::size_t>& a, const Vector& pos ) {
+  modifiesGlobalAtoms=true;
   xpos[a.first]->data[a.second]=pos[0];
   ypos[a.first]->data[a.second]=pos[1];
   zpos[a.first]->data[a.second]=pos[2];

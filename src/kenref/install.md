@@ -6,8 +6,11 @@ bridge implementations); the numerical **core library lives in a separate repo**
 `kenref_core` — **delegated to the KEnRef repo, because kenref knows how to build kenref** — then (2) builds
 PLUMED here with its own autotools.
 
-> The `kenref` module is `default-off`: a plain `./configure && make` builds PLUMED **without** it and with
-> no dependency on KEnRef. You opt in with `--enable-kenref`.
+> The `kenref` module is `default-on`. A plain `./configure && make` builds it as a separate
+> library when pkg-config finds a usable KEnRef core and PLUMED interface.
+> In the default autoload mode, the `KENREF` action activates it on demand.
+> Use `LOAD MODULE=kenref` for explicit loading. To permit configure to fetch a missing core, use
+> `--enable-kenref`.
 
 To start from the **KEnRef** side instead, see `INSTALL.md` in the KEnRef repo.
 
@@ -29,7 +32,7 @@ src/kenref/build-and-patch.sh --gromacs-src ~/gromacs-2026.4 -y   # use a provid
 
 What they do: **kenref_core** — reused if found via `pkg-config`, else the KEnRef repo is located
 (`--kenref-src`) or **auto-cloned** and **its** `build.sh` builds+installs it (with the plumedinterface
-exported). Starting from PLUMED never assumes KEnRef is already present — an empty machine just clones it. **PLUMED** — built by its own autotools (`--enable-kenref
+exported). The scripts can fetch KEnRef on an empty machine. **PLUMED** — built by its own autotools (`--enable-kenref
 --enable-modules=+kenref`). **GROMACS** (patch script) — a provided source, else fetched to a
 plumed-related dir; `plumed patch`ed (native `GMX_USE_PLUMED` alone is *not* full integration) then built.
 Toolchain from the environment (`CXX=mpicxx CXXFLAGS="-stdlib=libc++" …`); `--accel` auto-detects.
@@ -62,8 +65,8 @@ and buries your change in thousands of unrelated lines.
 Controls (only if you don't want the default clone, of KEnRef's `stable` branch): `--with-kenref-src=DIR`, `KENREF_GIT_URL`/`KENREF_GIT_TAG` (e.g. `KENREF_GIT_TAG=master` for KEnRef's development trunk),
 `KENREF_ACCEL` (the SIMD tier to build a fetched core with; default: KEnRef's own per-machine
 auto-detection, *not* a fixed tier). Already have `kenref_core` installed? Put it on `PKG_CONFIG_PATH` and `configure` reuses it.
-`--enable-kenref` and `--enable-modules=+kenref` converge (either enables the whole pathway); a
-`kenref_core >= <min>` floor rejects a stale core at configure time.
+`--enable-modules=+kenref` requires an existing usable installation. Configure checks the minimum
+version and the exported PLUMED interface before enabling the module.
 
 ## Where it installs
 
@@ -91,19 +94,12 @@ src/kenref/build-and-patch.sh --kenref-src ~/KEnRef --gromacs-src ~/gromacs-2026
 
 ## Self-contained binaries (rpath)
 
-With the `kenref` module enabled, `configure` turns **rpath ON by default** (PLUMED's global default is off).
-This bakes the runtime library directories into the RUNPATH of **both** the `plumed` executable and
-`libplumedKernel.so`, so the **installed** binaries run with no `LD_LIBRARY_PATH` or module setup — including
-`sudo make install` itself, whose doc-generation step runs the freshly built `plumed` (with the environment
-stripped by `sudo`).
+Configure records KEnRef's library and header flags so `make` and `make install` can reuse them.
+By default the extension links `libkenref_core` and records the library directories reported
+by pkg-config in its runtime search path. With `--with-module-placement=kenref=kernel`,
+the kernel links KEnRef and records those directories on Linux.
 
-Why it matters even for a stock toolchain: the kernel links **`libkenref_core`**, which is installed in its
-own prefix (e.g. `/usr/local/kenref/lib`) that is **not** on the system loader path — so without rpath the
-binaries can't find it at run time. If you *also* choose a **non-system C++ runtime** (e.g. build with
-`-stdlib=libc++`), the same applies to `libc++.so.1`.
-
-rpath records **`LIBRARY_PATH`**, plus the `libkenref_core` lib dir that `pkg-config` reports, so a KEnRef
-that `configure` fetched and built, or one found through `PKG_CONFIG_PATH`, needs nothing more. Put any other
+Put any other
 non-system runtime library dir on `LIBRARY_PATH` at configure time — for a libc++ build, the dir holding
 `libc++.so.1` (with LLVM that is the `…/lib/x86_64-unknown-linux-gnu` **subdir**, not the parent `…/lib`):
 
@@ -116,24 +112,25 @@ plumed --version        # runs with no module / no LD_LIBRARY_PATH
 
 - If every linked library (including `libkenref_core`) is already on the system loader path — e.g. installed
   under a prefix covered by `ldconfig` — rpath is harmless and simply records nothing new.
-- **Opt out** with `--disable-rpath` (e.g. if you deploy runtime paths via environment modules instead); then
-  the installed binaries — and `sudo make install` — need those non-system libs on `LD_LIBRARY_PATH`.
+- **Opt out** with `--disable-rpath` if you supply runtime paths via environment
+  modules. The installed binaries then need those libraries on `LD_LIBRARY_PATH`.
+  After a successful `make`, `sudo make install` copies the prepared files.
 - At **build time**, `libc++` must also be on `LD_LIBRARY_PATH` (configure runs test programs that have no
   rpath yet) — normally provided by loading your compiler/toolchain module.
 
-## Patching GROMACS (2026.x)
+## Patching GROMACS (2026.4)
 
-Running KEnRef-on-PLUMED-**on-GROMACS** needs GROMACS **2026.x (pref. 2026.4)**, patched with `plumed patch`
+Running KEnRef-on-PLUMED-**on-GROMACS** needs GROMACS **2026.4**, patched with `plumed patch`
 (native `-DGMX_USE_PLUMED=ON` compiles but isn't full integration on its own). `build-and-patch.sh` does this;
 manually:
 
 ```bash
 cd /path/to/gromacs-2026.x           # a source DEDICATED to the PLUMED path (not the kenref-gmx one)
-plumed patch -p -e gromacs-2026.0 --mode runtime
+plumed patch -p -e gromacs-2026.4 --mode runtime
 cmake -S . -B build -DGMX_USE_PLUMED=ON -DGMX_MPI=ON && cmake --build build && cmake --install build
 ```
 
 ## Notes
-- The `Smith-Group/KEnRef` fork/URL and this in-tree module are **temporary**, until `KEnRefBias` is merged
-  upstream — after which the module ships with PLUMED and `kenref_core` is a plain `pkg-config` dependency.
+- The module ships with PLUMED. The KEnRef core library is developed separately at
+  [Smith-Group/KEnRef](https://github.com/Smith-Group/KEnRef), and configure finds it with `pkg-config`.
 - KEnRef installs its own env helpers (`env.sh`, TCL modulefiles); see the KEnRef `INSTALL.md`.

@@ -46,6 +46,7 @@ jobs:
 
   policy:
     runs-on: ubuntu-24.04
+    timeout-minutes: 180
     outputs:
       run_ci: ${{ steps.branch.outputs.run_ci }}
     steps:
@@ -87,6 +88,12 @@ jobs:
     uses: ./.github/workflows/linuxWF.yml
     secrets: inherit
 
+  gpu-plugins:
+    needs: [policy, codecheck, checks]
+    if: ${{ needs.policy.outputs.run_ci == 'true' && !cancelled() && ((github.event_name != 'pull_request' && github.event_name != 'workflow_dispatch') || (needs.codecheck.result == 'success' && needs.checks.result == 'success')) }}
+    uses: ./.github/workflows/gpuPluginsWF.yml
+    secrets: inherit
+
   windows:
     needs: [policy, codecheck, checks]
     if: ${{ needs.policy.outputs.run_ci == 'true' && !cancelled() && ((github.event_name != 'pull_request' && github.event_name != 'workflow_dispatch') || (needs.codecheck.result == 'success' && needs.checks.result == 'success')) }}
@@ -115,4 +122,6 @@ jobs:
     needs: [policy, codecheck, checks]
     if: ${{ needs.policy.outputs.run_ci == 'true' && !cancelled() && ((github.event_name != 'pull_request' && github.event_name != 'workflow_dispatch') || (needs.codecheck.result == 'success' && needs.checks.result == 'success')) }}
     uses: ./.github/workflows/condaWF.yml
+    with:
+      full_matrix: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') }}
     secrets: inherit

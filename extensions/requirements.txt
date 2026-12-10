@@ -1,0 +1,2 @@
+# Full YAML metadata for packaging and documentation tools.
+PyYAML>=6

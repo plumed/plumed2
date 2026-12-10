@@ -1,3 +1,5 @@
+include("${CMAKE_CURRENT_LIST_DIR}/PlumedModules.cmake")
+
 # CMake-native reimplementation of the PLUMED build-time generators.
 #
 # Mirrors maketools/makecmd, makeModuleMap, xxd, update-version.sh and the
@@ -31,28 +33,32 @@ function(plumed_makecmd cpp out_dir base)
 endfunction()
 
 # --- makeModuleMap -------------------------------------------------------
-# Map every PLUMED_REGISTER_ACTION(name) to the module directory that
-# contains it (same content as maketools/makeModuleMap).
+# Map action and command registrations to their module directories.
 function(plumed_make_module_map src_root out_file)
   set(_rows "")
-  file(GLOB _mt_files "${src_root}/src/*/module.type")
+  file(GLOB _mt_files "${src_root}/src/*/module.yml")
   foreach(_mt IN LISTS _mt_files)
     get_filename_component(_moddir "${_mt}" DIRECTORY)
     get_filename_component(_mod "${_moddir}" NAME)
-    file(GLOB _cpps "${_moddir}/*.cpp")
+    file(GLOB _cpps "${_moddir}/*.cpp" "${_moddir}/*.cu")
     foreach(_cpp IN LISTS _cpps)
       file(READ "${_cpp}" _text)
       string(REGEX MATCHALL "PLUMED_REGISTER_ACTION[ \t\r\n]*[(][ \t\r\n]*[0-9A-Za-z_:]+[ \t\r\n]*,[ \t\r\n]*\"([0-9A-Za-z_]+)\"" _ms "${_text}")
       foreach(_m IN LISTS _ms)
         string(REGEX REPLACE "^.*\"([0-9A-Za-z_]+)\"$" "\\1" _action "${_m}")
-        list(APPEND _rows "  {\"${_action}\", \"${_mod}\"}")
+        list(APPEND _rows "MODULE_ACTION(\"${_action}\", \"${_mod}\")")
+      endforeach()
+      string(REGEX MATCHALL "PLUMED_REGISTER_CLTOOL[ \t\r\n]*[(][ \t\r\n]*[0-9A-Za-z_:]+[ \t\r\n]*,[ \t\r\n]*\"([0-9A-Za-z_-]+)\"" _ms "${_text}")
+      foreach(_m IN LISTS _ms)
+        string(REGEX REPLACE "^.*\"([0-9A-Za-z_-]+)\"$" "\\1" _command "${_m}")
+        list(APPEND _rows "MODULE_COMMAND(\"${_command}\", \"${_mod}\")")
       endforeach()
     endforeach()
   endforeach()
-  string(REPLACE ";" ",\n" _txt "${_rows}")
+  string(REPLACE ";" "\n" _txt "${_rows}")
   file(WRITE "${out_file}" "${_txt}\n")
   list(LENGTH _rows _n)
-  message(STATUS "  ModuleMap: ${_n} actions")
+  message(STATUS "  ModuleMap: ${_n} actions and commands")
 endfunction()
 
 # --- xxd -----------------------------------------------------------------
@@ -134,6 +140,7 @@ endfunction()
 
 # --- Config.inc / version.h / Makefile.conf.xxd --------------------------
 function(plumed_generate_config src_root out_dir)
+  plumed_check_obsolete_modules("${src_root}")
   plumed_read_version("${src_root}")
 
   # Config.inc: the substitutions that src/config/Makefile does with sed for
@@ -158,9 +165,82 @@ function(plumed_generate_config src_root out_dir)
   endif()
   configure_file("${src_root}/src/config/Config.inc.in" "${out_dir}/Config.inc" @ONLY)
 
+  # The static Windows build still implements runtime module queries. Generate
+  # the same configuration interface as the Unix make path, using the actual
+  # selected CMake modules and a build-system-specific source/toolchain hash.
+  if(NOT DEFINED MODULES)
+    set(MODULES "")
+    set(_all_modules "")
+    set(_always_modules "")
+    set(_unsupported_modules "")
+    file(GLOB _types "${src_root}/src/*/module.yml")
+    foreach(_type IN LISTS _types)
+      plumed_read_module("${_type}" _kind _use _toolchain _placement _include _requires)
+      get_filename_component(_directory "${_type}" DIRECTORY)
+      get_filename_component(_module "${_directory}" NAME)
+      list(APPEND _all_modules "${_module}")
+      set(_uses_${_module} "${_use}")
+      if(_kind STREQUAL "always")
+        list(APPEND _always_modules "${_module}")
+      endif()
+      if(NOT _toolchain STREQUAL "cxx" OR _placement STREQUAL "extension" OR _requires)
+        list(APPEND _unsupported_modules "${_module}")
+      endif()
+      if(_kind STREQUAL "always" OR _kind STREQUAL "default-on")
+        list(APPEND MODULES "${_module}")
+      endif()
+    endforeach()
+    plumed_blocked_modules("${_all_modules}" "${_unsupported_modules}" _blocked_modules)
+    foreach(_module IN LISTS _always_modules)
+      if(_module IN_LIST _blocked_modules)
+        message(FATAL_ERROR "Mandatory module ${_module} has an unavailable CMake build requirement")
+      endif()
+    endforeach()
+    if(_blocked_modules)
+      list(REMOVE_ITEM MODULES ${_blocked_modules})
+    endif()
+    plumed_resolve_modules("${src_root}" "${MODULES}" "${_blocked_modules}" FALSE MODULES)
+  endif()
+  string(JOIN " " _builtin_modules ${MODULES})
+  set(_identity "cmake-static;${PLUMED_VERSION_LONG};${MODULE_TOOLCHAIN};${MODULES};${MODULE_DEFINITIONS}")
+  file(GLOB _identity_sources "${src_root}/src/*/*.cpp"
+       "${src_root}/src/*/*.h" "${src_root}/src/*/*.c")
+  list(SORT _identity_sources)
+  foreach(_source IN LISTS _identity_sources)
+    if(NOT _source STREQUAL "${src_root}/src/config/version.h")
+      file(SHA256 "${_source}" _digest)
+      file(RELATIVE_PATH _relative "${src_root}" "${_source}")
+      string(APPEND _identity ";${_relative}:${_digest}")
+    endif()
+  endforeach()
+  plumed_module_headers("${src_root}" _headers)
+  string(APPEND _identity "${_headers}")
+  file(SHA256 "${src_root}/CMakeLists.txt" _cmake_digest)
+  string(SHA256 _build_id "${_identity};${_cmake_digest}")
+  file(WRITE "${out_dir}/ModuleBuild.inc"
+       "#define PLUMED_MODULE_BUILD_ID \"${_build_id}\"\n"
+       "#define PLUMED_MODULE_ABI_SYMBOL plumed_extension_abi_${_build_id}\n"
+       "#define PLUMED_BUILTIN_MODULES \"${_builtin_modules}\"\n")
+
   # version.h (update-version.sh)
   configure_file("${CMAKE_CURRENT_LIST_DIR}/version.h.in" "${out_dir}/version.h" @ONLY)
 
+  # Preserve actual target feature definitions for runtime feature inquiries.
+  set(PLUMED_CONFIG_CPPFLAGS "")
+  foreach(_definition IN LISTS MODULE_DEFINITIONS)
+    string(APPEND PLUMED_CONFIG_CPPFLAGS " -D${_definition}")
+  endforeach()
+  string(STRIP "${PLUMED_CONFIG_CPPFLAGS}" PLUMED_CONFIG_CPPFLAGS)
+  set(_disabled_list)
+  file(GLOB _declarations "${src_root}/src/*/module.yml")
+  foreach(_declaration IN LISTS _declarations)
+    get_filename_component(_directory "${_declaration}" DIRECTORY)
+    get_filename_component(_module "${_directory}" NAME)
+    if(NOT _module IN_LIST MODULES)
+      list(APPEND _disabled_list "${_module}")
+    endif()
+  endforeach()
+  string(JOIN " " _disabled_modules ${_disabled_list})
   # Makefile.conf, embedded through Makefile.conf.xxd (src/config/Makefile)
   configure_file("${CMAKE_CURRENT_LIST_DIR}/Makefile.conf.in" "${out_dir}/Makefile.conf" @ONLY)
   plumed_xxd_file("${out_dir}/Makefile.conf" "${out_dir}/Makefile.conf.xxd")
@@ -168,34 +248,34 @@ function(plumed_generate_config src_root out_dir)
   message(STATUS "  Config.inc / version.h / Makefile.conf.xxd (version ${PLUMED_VERSION_LONG}, git ${PLUMED_VERSION_GIT})")
 endfunction()
 
-# --- completion.xxd ------------------------------------------------------
-# Same content as { make-scripts-options.sh ; cat completion.sh ; } | xxd.
-# The scripts are run only if bash is available; otherwise a minimal set of
-# global options is embedded (the completion cltool only prints this text).
+# --- completion.h / completion-scripts.h --------------------------------
+# Match src/cltools/Makefile: keep the function body separate from the
+# shell-neutral script-option records. Bash is optional on Windows; without
+# it, embed an empty catalogue (a newline keeps the C++ byte array nonempty).
 function(plumed_generate_completion src_root out_dir)
+  plumed_xxd_file("${src_root}/src/cltools/completion.sh" "${out_dir}/completion.h")
   find_program(_bash bash)
   set(_content "")
   if(_bash)
     file(GLOB _scripts "${src_root}/scripts/*.sh")
     foreach(_s IN LISTS _scripts)
-      get_filename_component(_name "${_s}" NAME_WE)
-      string(REPLACE "-" "_" _name "${_name}")
-      execute_process(COMMAND "${_bash}" -c "PLUMED_ROOT='${src_root}' bash '${_s}' --options"
+      get_filename_component(_name "${_s}" NAME)
+      string(REGEX REPLACE "[.]sh$" "" _name "${_name}")
+      execute_process(COMMAND "${CMAKE_COMMAND}" -E env "PLUMED_ROOT=${src_root}"
+                              "${_bash}" "${_s}" --options
                       WORKING_DIRECTORY "${src_root}"
                       OUTPUT_VARIABLE _opts ERROR_QUIET OUTPUT_STRIP_TRAILING_WHITESPACE)
-      if(NOT _opts STREQUAL "")
-        string(APPEND _content "local cmd_keys_${_name}=\"${_opts}\"\n")
-      endif()
+      string(REPLACE "\n" " " _opts "${_opts}")
+      string(REPLACE "\r" "" _opts "${_opts}")
+      string(APPEND _content "${_name}\t${_opts}\n")
     endforeach()
   endif()
   if(_content STREQUAL "")
-    set(_content "local cmd_keys_plumed=\"--help --options --version\"\n")
+    set(_content "\n")
   endif()
-  file(READ "${src_root}/src/cltools/completion.sh" _comp)
-  string(APPEND _content "${_comp}")
-  set(_tmp "${out_dir}/completion.txt")
+  set(_tmp "${out_dir}/completion-scripts.txt")
   file(WRITE "${_tmp}" "${_content}")
-  plumed_xxd_file("${_tmp}" "${out_dir}/completion.xxd")
+  plumed_xxd_file("${_tmp}" "${out_dir}/completion-scripts.h")
   file(REMOVE "${_tmp}")
-  message(STATUS "  completion.xxd (bash: ${_bash})")
+  message(STATUS "  completion.h / completion-scripts.h (bash: ${_bash})")
 endfunction()

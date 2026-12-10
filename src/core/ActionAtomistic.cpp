@@ -32,10 +32,17 @@
 #include "ActionWithVirtualAtom.h"
 #include "tools/Exception.h"
 #include "tools/Pbc.h"
-#include "tools/PDB.h"
 #include "tools/Tree.h"
+#include "tools/OpenMP.h"
 
 namespace PLMD {
+
+namespace {
+/// Threads to copy n atoms (see OpenMP.h)
+unsigned atomCopyThreads(const std::size_t n) {
+  return OpenMP::getGoodNumThreads<Vector>(nullptr,n);
+}
+}
 
 ActionAtomistic::~ActionAtomistic() {
 // empty destructor to delete unique_ptr
@@ -89,17 +96,21 @@ void ActionAtomistic::requestAtoms(const std::vector<AtomNumber> & a, const bool
     clearDependencies();
   }
   unique.clear();
+  unique.reserve(nat);
   std::vector<bool> requirements( xpos.size(), false );
   if( boxValue ) {
     addDependency( boxValue->getPntrToAction() );
   }
+  // the atoms of the first position value (the atoms of the MD code) are found without a search
+  const std::size_t nfirst=xpos.empty() ? 0 : xpos[0]->getNumberOfValues();
   for(unsigned i=0; i<indexes.size(); i++) {
     if(indexes[i].index()>=n) {
       std::string num;
       Tools::convert( indexes[i].serial(),num );
       error("atom " + num + " out of range");
     }
-    atom_value_ind[i] = getValueIndices( indexes[i] );
+    atom_value_ind[i] = indexes[i].index()<nfirst ? std::pair<std::size_t,std::size_t>(0,indexes[i].index())
+                        : getValueIndices( indexes[i] );
     requirements[atom_value_ind[i].first] = true;
     if( atom_value_ind[i].first==0 ) {
       unique.push_back(indexes[i]);
@@ -109,25 +120,28 @@ void ActionAtomistic::requestAtoms(const std::vector<AtomNumber> & a, const bool
   }
 
   atom_value_ind_grouped.clear();
+  massesAndChargesRetrieved=false;
 
-  if(atom_value_ind.size()>0) {
-    auto prev_nn=atom_value_ind[0].first;
-    atom_value_ind_grouped.push_back(
-      std::pair<std::size_t,std::vector<std::size_t>>(
-        prev_nn, {}));
-    atom_value_ind_grouped.back().second.push_back(atom_value_ind[0].second);
-    for(unsigned i=1; i<atom_value_ind.size(); i++) {
-      auto nn = atom_value_ind[i].first;
-      auto kk = atom_value_ind[i].second;
-      if(nn!=prev_nn)
-        atom_value_ind_grouped.push_back(std::pair<std::size_t,std::vector<std::size_t>>(nn, {}));
-      atom_value_ind_grouped.back().second.push_back(kk);
-      prev_nn=nn;
+  // consecutive atoms from the same value form a group
+  for(std::size_t i=0; i<atom_value_ind.size();) {
+    const auto nn=atom_value_ind[i].first;
+    std::size_t j=i+1;
+    while(j<atom_value_ind.size() && atom_value_ind[j].first==nn) {
+      ++j;
     }
+    std::vector<std::size_t> kk(j-i);
+    for(std::size_t l=i; l<j; ++l) {
+      kk[l-i]=atom_value_ind[l].second;
+    }
+    atom_value_ind_grouped.emplace_back(nn,std::move(kk));
+    i=j;
   }
 
   // Add the dependencies to the actions that we require
+  const auto nunique=unique.size();
   Tools::removeDuplicates(unique);
+  // (the atoms that are not in unique are virtual atoms, one per value)
+  atomsAreUnique=(unique.size()==nunique);
   value_depends.resize(0);
   for(unsigned i=0; i<requirements.size(); ++i ) {
     if( !requirements[i] ) {
@@ -261,6 +275,26 @@ void ActionAtomistic::parseAtomList(const std::string&key,const int num, std::ve
 
 void ActionAtomistic::interpretAtomList(std::vector<std::string>& strings, std::vector<AtomNumber> &t) {
   interpretAtomList( strings, xpos, this, t );
+}
+
+std::vector<std::string> ActionAtomistic::getAtomIdentifiers(const std::vector<AtomNumber>& atoms, const std::vector<Value*>& xpos) {
+  std::vector<std::string> identifiers;
+  identifiers.reserve(atoms.size());
+  for(const auto& atom : atoms) {
+    std::size_t index=atom.index(), source=0;
+    while(source<xpos.size() && index>=xpos[source]->getNumberOfValues()) {
+      index -= xpos[source]->getNumberOfValues();
+      ++source;
+    }
+    if(source<xpos.size() && xpos[source]->getNumberOfValues()==1) {
+      identifiers.push_back(xpos[source]->getPntrToAction()->getLabel());
+    } else {
+      std::string identifier;
+      Tools::convert(atom.serial(),identifier);
+      identifiers.push_back(identifier);
+    }
+  }
+  return identifiers;
 }
 
 void ActionAtomistic::interpretAtomList(std::vector<std::string>& strings, const std::vector<Value*>& xpos, Action* action, std::vector<AtomNumber> &t) {
@@ -406,7 +440,10 @@ void ActionAtomistic::retrieveAtoms( const bool& force ) {
     plumed_assert(ptr); // needed for following calls, see #1046
     PbcAction* pbca = ptr->castToPbcAction();
     plumed_assert( pbca );
-    actionPbc=pbca->pbc;
+    // the copy is needed only when the box changed (or when this action changed its copy, e.g. with changeBox)
+    if( actionPbc.getVersion()!=pbca->pbc.getVersion() ) {
+      actionPbc=pbca->pbc;
+    }
   }
   if( donotretrieve || indexes.size()==0 ) {
     return;
@@ -427,26 +464,40 @@ void ActionAtomistic::retrieveAtoms( const bool& force ) {
   } else if( (chargev[0]->getPntrToAction())->getName()=="CONSTANT" ) {
     chargesWereSet=true;  // Read masses from PDB file
   }
-  unsigned j = 0;
-
-
+  // masses and charges are usually constant: copy them only when they can have changed
+  bool constantMassesAndCharges=true;
   for(const auto & a : atom_value_ind_grouped) {
-    const auto nn=a.first;
-    auto & xp=xpos[nn]->data;
-    auto & yp=ypos[nn]->data;
-    auto & zp=zpos[nn]->data;
-    auto & ch=chargev[nn]->data;
-    auto & ma=masv[nn]->data;
-    for(const auto & kk : a.second) {
-      actionPositions[j][0] = xp[kk];
-      actionPositions[j][1] = yp[kk];
-      actionPositions[j][2] = zp[kk];
-      charges[j] = ch[kk];
-      masses[j] = ma[kk];
-      j++;
+    if( !masv[a.first]->isConstant() || !chargev[a.first]->isConstant() ) {
+      constantMassesAndCharges=false;
+      break;
     }
   }
-
+  const bool copyMassesAndCharges=!(massesAndChargesRetrieved && constantMassesAndCharges);
+  std::size_t j = 0;
+  for(const auto & a : atom_value_ind_grouped) {
+    const auto nn=a.first;
+    const double* const xp=xpos[nn]->data.data();
+    const double* const yp=ypos[nn]->data.data();
+    const double* const zp=zpos[nn]->data.data();
+    const std::size_t* const kk=a.second.data();
+    const std::size_t n=a.second.size();
+    Vector* const pos=actionPositions.data()+j;
+    OpenMP::parallelFor(n,atomCopyThreads(n),[&](std::size_t i) {
+      pos[i][0] = xp[kk[i]];
+      pos[i][1] = yp[kk[i]];
+      pos[i][2] = zp[kk[i]];
+    });
+    if( copyMassesAndCharges ) {
+      const auto & ch=chargev[nn]->data;
+      const auto & ma=masv[nn]->data;
+      for(std::size_t i=0; i<n; ++i) {
+        charges[j+i] = ch[kk[i]];
+        masses[j+i] = ma[kk[i]];
+      }
+    }
+    j+=n;
+  }
+  massesAndChargesRetrieved=constantMassesAndCharges;
 }
 
 void ActionAtomistic::setForcesOnAtoms(const std::vector<double>& forcesToApply, unsigned& ind) {
@@ -463,17 +514,19 @@ void ActionAtomistic::setForcesOnAtoms(const std::vector<double>& forcesToApply,
   for(const auto & a : atom_value_ind_grouped) {
     const auto nn=a.first;
     plumed_dbg_assert(ind<forcesToApply.size()) << "problem setting forces in " << getLabel();
-    auto & xp=xpos[nn]->inputForce;
-    auto & yp=ypos[nn]->inputForce;
-    auto & zp=zpos[nn]->inputForce;
-    for(const auto & kk : a.second) {
-      xp[kk] += forcesToApply[ind];
-      ind++;
-      yp[kk] += forcesToApply[ind];
-      ind++;
-      zp[kk] += forcesToApply[ind];
-      ind++;
-    }
+    double* const xp=xpos[nn]->inputForce.data();
+    double* const yp=ypos[nn]->inputForce.data();
+    double* const zp=zpos[nn]->inputForce.data();
+    const std::size_t* const kk=a.second.data();
+    const std::size_t n=a.second.size();
+    const double* const f=forcesToApply.data()+ind;
+    // an atom requested twice would be written by two threads
+    OpenMP::parallelFor(n,atomsAreUnique ? atomCopyThreads(n) : 1,[&](std::size_t i) {
+      xp[kk[i]] += f[3*i];
+      yp[kk[i]] += f[3*i+1];
+      zp[kk[i]] += f[3*i+2];
+    });
+    ind+=3*n;
   }
 
   setForcesOnCell( forcesToApply, ind );
@@ -500,25 +553,6 @@ Tensor ActionAtomistic::getVirial() const {
   return vir;
 }
 
-void ActionAtomistic::readAtomsFromPDB(const PDB& pdb) {
-
-  for(unsigned j=0; j<indexes.size(); j++) {
-    if( indexes[j].index()>pdb.size() ) {
-      error("there are not enough atoms in the input pdb file");
-    }
-    if( pdb.getAtomNumbers()[j].index()!=indexes[j].index() ) {
-      error("there are atoms missing in the pdb file");
-    }
-    actionPositions[j]=pdb.getPositions()[indexes[j].index()];
-  }
-  for(unsigned j=0; j<indexes.size(); j++) {
-    charges[j]=pdb.getBeta()[indexes[j].index()];
-  }
-  for(unsigned j=0; j<indexes.size(); j++) {
-    masses[j]=pdb.getOccupancy()[indexes[j].index()];
-  }
-}
-
 unsigned ActionAtomistic::getTotAtoms()const {
   unsigned natoms = 0;
   for(unsigned i=0; i<xpos.size(); ++i ) {
@@ -528,59 +562,109 @@ unsigned ActionAtomistic::getTotAtoms()const {
 }
 
 namespace {
-/// matmul(rotation,Vector(x,y,z)) written out for the loops on all the atoms below, where it is several times faster.
-/// The sums start from zero and are done in the same order as in matmul, so that the result is identical.
+/// The loops on all the atoms below copy the coefficients into local variables before the loop:
+/// the compiler then knows that the stores into the arrays do not change them, keeps them in
+/// registers and vectorizes. The rotation is matmul(rotation,Vector(x,y,z)) written out, with the
+/// sums starting from zero and in the same order as in matmul, so that the result is identical.
+
+/// p -> matmul(r,p-before)+after (or matmul(r,p) when shifted is false) for the atoms [b,e)
+template<bool shifted>
+void rotateRange(double* xp,double* yp,double* zp,const std::size_t b,const std::size_t e,
+                 const Tensor& r,const Vector& before,const Vector& after) {
+  const double r00=r(0,0), r01=r(0,1), r02=r(0,2);
+  const double r10=r(1,0), r11=r(1,1), r12=r(1,2);
+  const double r20=r(2,0), r21=r(2,1), r22=r(2,2);
+  const double bx=before[0], by=before[1], bz=before[2];
+  const double ax=after[0], ay=after[1], az=after[2];
+  for(std::size_t i=b; i<e; ++i) {
+    double x=xp[i], y=yp[i], z=zp[i];
+    if(shifted) {
+      x-=bx;
+      y-=by;
+      z-=bz;
+    }
+    double rx=((0.0+r00*x)+r01*y)+r02*z;
+    double ry=((0.0+r10*x)+r11*y)+r12*z;
+    double rz=((0.0+r20*x)+r21*y)+r22*z;
+    if(shifted) {
+      rx+=ax;
+      ry+=ay;
+      rz+=az;
+    }
+    xp[i]=rx;
+    yp[i]=ry;
+    zp[i]=rz;
+  }
+}
+
+/// p -> p+shift for the atoms [b,e)
+void translateRange(double* xp,double* yp,double* zp,const std::size_t b,const std::size_t e,const Vector shift) {
+  const double sx=shift[0], sy=shift[1], sz=shift[2];
+  for(std::size_t i=b; i<e; ++i) {
+    xp[i]+=sx;
+    yp[i]+=sy;
+    zp[i]+=sz;
+  }
+}
+
+/// matmul(rotation,Vector(x,y,z)) written out for the loop on the forces of all the atoms below
 inline void rotateVector( const Tensor& r, const double x, const double y, const double z,
                           double& rx, double& ry, double& rz ) {
   rx=((0.0+r(0,0)*x)+r(0,1)*y)+r(0,2)*z;
   ry=((0.0+r(1,0)*x)+r(1,1)*y)+r(1,2)*z;
   rz=((0.0+r(2,0)*x)+r(2,1)*y)+r(2,2)*z;
 }
+
+/// The threads for a loop on n atoms (three arrays of n doubles), as for the copies in DataPassingObject
+unsigned getAllAtomsNumThreads(const std::size_t n) {
+  return OpenMP::getGoodNumThreads<double>(nullptr,3*n);
+}
+
+/// body(b,e) on nt contiguous blocks of [0,n), one per thread (or once on the whole range)
+template<class F>
+void forBlocks(const std::size_t n,const unsigned nt,F&& body) {
+  OpenMP::parallelFor(nt,nt,[&](std::size_t c) {
+    body(n*c/nt,n*(c+1)/nt);
+  });
+}
 }
 
 void ActionAtomistic::translateAllGlobalPositions(const Vector& shift) {
+  modifiesGlobalAtoms=true;
   for(unsigned j=0; j<xpos.size(); ++j) {
-    auto & xp=xpos[j]->data;
-    auto & yp=ypos[j]->data;
-    auto & zp=zpos[j]->data;
+    double* xp=xpos[j]->data.data();
+    double* yp=ypos[j]->data.data();
+    double* zp=zpos[j]->data.data();
     const std::size_t n=xpos[j]->getNumberOfValues();
-    for(std::size_t i=0; i<n; ++i) {
-      xp[i]+=shift[0];
-      yp[i]+=shift[1];
-      zp[i]+=shift[2];
-    }
+    forBlocks(n,getAllAtomsNumThreads(n),[&](std::size_t b,std::size_t e) {
+      translateRange(xp,yp,zp,b,e,shift);
+    });
   }
 }
 
 void ActionAtomistic::rotateAllGlobalPositions(const Tensor& rotation) {
+  modifiesGlobalAtoms=true;
   for(unsigned j=0; j<xpos.size(); ++j) {
-    auto & xp=xpos[j]->data;
-    auto & yp=ypos[j]->data;
-    auto & zp=zpos[j]->data;
+    double* xp=xpos[j]->data.data();
+    double* yp=ypos[j]->data.data();
+    double* zp=zpos[j]->data.data();
     const std::size_t n=xpos[j]->getNumberOfValues();
-    for(std::size_t i=0; i<n; ++i) {
-      double rx, ry, rz;
-      rotateVector( rotation, xp[i], yp[i], zp[i], rx, ry, rz );
-      xp[i]=rx;
-      yp[i]=ry;
-      zp[i]=rz;
-    }
+    forBlocks(n,getAllAtomsNumThreads(n),[&](std::size_t b,std::size_t e) {
+      rotateRange<false>(xp,yp,zp,b,e,rotation,Vector(),Vector());
+    });
   }
 }
 
 void ActionAtomistic::rotateAllGlobalPositions(const Tensor& rotation, const Vector& shiftBefore, const Vector& shiftAfter) {
+  modifiesGlobalAtoms=true;
   for(unsigned j=0; j<xpos.size(); ++j) {
-    auto & xp=xpos[j]->data;
-    auto & yp=ypos[j]->data;
-    auto & zp=zpos[j]->data;
+    double* xp=xpos[j]->data.data();
+    double* yp=ypos[j]->data.data();
+    double* zp=zpos[j]->data.data();
     const std::size_t n=xpos[j]->getNumberOfValues();
-    for(std::size_t i=0; i<n; ++i) {
-      double rx, ry, rz;
-      rotateVector( rotation, xp[i]-shiftBefore[0], yp[i]-shiftBefore[1], zp[i]-shiftBefore[2], rx, ry, rz );
-      xp[i]=rx+shiftAfter[0];
-      yp[i]=ry+shiftAfter[1];
-      zp[i]=rz+shiftAfter[2];
-    }
+    forBlocks(n,getAllAtomsNumThreads(n),[&](std::size_t b,std::size_t e) {
+      rotateRange<true>(xp,yp,zp,b,e,rotation,shiftBefore,shiftAfter);
+    });
   }
 }
 

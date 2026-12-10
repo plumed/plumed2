@@ -1,0 +1,11 @@
+name: tools
+type: always
+use: [core, lapack, lepton, small_vector, xdrfile, mpiwrap, gemmi]
+
+# Packaging options: see conda/module-options.md.
+# Build against serial HDF5, but allow ABI-compatible MPI variants at runtime.
+# Retain the base package's actual OpenBLAS provider.
+conda:
+  requirements:
+    host: [hdf5 * nompi_*, zlib, libopenblas]
+    run: [hdf5, zlib, libopenblas]

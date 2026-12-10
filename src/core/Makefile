@@ -1,5 +1,3 @@
-USE=config tools lepton small_vector mpiwrap
-
 # generic makefile
 include ../maketools/make.module
 
@@ -35,7 +33,7 @@ CLToolMainEnum.inc: CLToolMain.cpp
 
 ModuleMap.o: ModuleMap.inc
 
-ModuleMap.inc: ../*/*.cpp
+ModuleMap.inc: ../maketools/makeModuleMap ../*/*.cpp $(wildcard ../*/*.cu)
 	../maketools/makeModuleMap $@
 
 ActionDescriptions.o: ActionDescriptions.inc

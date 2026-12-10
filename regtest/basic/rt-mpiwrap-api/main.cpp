@@ -2,6 +2,7 @@
 #include "plumed/mpiwrap/mpi.h"
 
 #include <algorithm>
+#include <iterator>
 #include <cstdio>
 #include <cstdlib>
 #include <cstdint>
@@ -699,14 +700,151 @@ void inquiries(MPI_Comm world) {
 #endif
 }
 
-int body(int rank, const void *native_world, std::size_t native_size, void *context) {
+template<typename T>
+void sum_as(MPI_Datatype datatype, MPI_Comm world, int rank) {
+  T input=static_cast<T>(rank+1), output=0;
+  CALL(Allreduce,&input,&output,1,datatype,MPI_SUM,world);
+  CHECK(output==static_cast<T>(10));
+}
+
+template<typename T>
+void locations_as(MPI_Datatype datatype, MPI_Comm world, int rank) {
+  // the value pair types of MAXLOC/MINLOC: ranks 1 and 3 hold the maximum
+  // (the lowest index wins), rank 0 the minimum
+  struct {
+    T value;
+    int index;
+  } input{static_cast<T>(rank%2 ? 10 : rank), rank}, output{};
+  CALL(Allreduce,&input,&output,1,datatype,MPI_MAXLOC,world);
+  CHECK(output.value==static_cast<T>(10) && output.index==1);
+  CALL(Allreduce,&input,&output,1,datatype,MPI_MINLOC,world);
+  CHECK(output.value==static_cast<T>(0) && output.index==0);
+}
+
+// Predefined values that the other checks do not use. Their translation is
+// checked through their meaning (datatype sizes and reductions, operations,
+// comparison results, error classes). Not run on the embedded thread-MPI
+// provider, which lacks some of them (thread-mpi-contract.json).
+void constants(MPI_Comm world, int rank) {
+  int result=-1;
+  CALL(Comm_compare,MPI_COMM_WORLD,world,&result);
+  CHECK(result==MPI_IDENT);
+  sum_as<float>(MPI_FLOAT,world,rank);
+  sum_as<double>(MPI_DOUBLE,world,rank);
+  sum_as<long double>(MPI_LONG_DOUBLE,world,rank);
+  sum_as<short>(MPI_SHORT,world,rank);
+  sum_as<long>(MPI_LONG,world,rank);
+  sum_as<long long>(MPI_LONG_LONG_INT,world,rank);
+  sum_as<long long>(MPI_LONG_LONG,world,rank);
+  sum_as<unsigned char>(MPI_UNSIGNED_CHAR,world,rank);
+  sum_as<unsigned short>(MPI_UNSIGNED_SHORT,world,rank);
+  sum_as<unsigned>(MPI_UNSIGNED,world,rank);
+  sum_as<unsigned long>(MPI_UNSIGNED_LONG,world,rank);
+  sum_as<unsigned long long>(MPI_UNSIGNED_LONG_LONG,world,rank);
+  char characters[2]= {rank==2 ? 'x' : ' ', rank==2 ? 'y' : ' '};
+  CALL(Bcast,characters,2,MPI_CHAR,2,world);
+  CHECK(characters[0]=='x' && characters[1]=='y');
+  unsigned char bytes[2]= {static_cast<unsigned char>(rank==1 ? 200 : 0), static_cast<unsigned char>(rank==1 ? 7 : 0)};
+  CALL(Bcast,bytes,2,MPI_BYTE,1,world);
+  CHECK(bytes[0]==200 && bytes[1]==7);
+  CALL(Bcast,MPI_BOTTOM,0,MPI_INT,0,world);
+  int input=rank+1, value=-1;
+  CALL(Allreduce,&input,&value,1,MPI_INT,MPI_PROD,world);
+  CHECK(value==24);
+  CALL(Allreduce,&input,&value,1,MPI_INT,MPI_MAX,world);
+  CHECK(value==4);
+  CALL(Allreduce,&input,&value,1,MPI_INT,MPI_MIN,world);
+  CHECK(value==1);
+  int logical=rank!=0;
+  CALL(Allreduce,&logical,&value,1,MPI_INT,MPI_LAND,world);
+  CHECK(value==0);
+  CALL(Allreduce,&logical,&value,1,MPI_INT,MPI_LOR,world);
+  CHECK(value==1);
+  CALL(Allreduce,&logical,&value,1,MPI_INT,MPI_LXOR,world);
+  CHECK(value==1);
+  unsigned bits=(1u<<rank)|1u, combined=0;
+  CALL(Allreduce,&bits,&combined,1,MPI_UNSIGNED,MPI_BAND,world);
+  CHECK(combined==1u);
+  CALL(Allreduce,&bits,&combined,1,MPI_UNSIGNED,MPI_BOR,world);
+  CHECK(combined==15u);
+  bits=1u<<rank;
+  CALL(Allreduce,&bits,&combined,1,MPI_UNSIGNED,MPI_BXOR,world);
+  CHECK(combined==15u);
+  locations_as<int>(MPI_2INT,world,rank);
+  locations_as<float>(MPI_FLOAT_INT,world,rank);
+  locations_as<double>(MPI_DOUBLE_INT,world,rank);
+  locations_as<long>(MPI_LONG_INT,world,rank);
+  locations_as<short>(MPI_SHORT_INT,world,rank);
+  locations_as<long double>(MPI_LONG_DOUBLE_INT,world,rank);
+  if(HAS(Pack)) {
+    // MPI_PACKED: rank r sends a packed message to rank r+1
+    int fields[2]= {rank,10*rank}, unpacked[2]= {-1,-1};
+    int size=0, position=0;
+    CALL(Pack_size,2,MPI_INT,world,&size);
+    std::vector<char> packed(size), received(size);
+    CALL(Pack,fields,2,MPI_INT,packed.data(),size,&position,world);
+    MPI_Status status{};
+    CALL(Sendrecv,packed.data(),position,MPI_PACKED,(rank+1)%4,5,
+         received.data(),size,MPI_PACKED,(rank+3)%4,5,world,&status);
+    position=0;
+    CALL(Unpack,received.data(),size,&position,unpacked,2,MPI_INT,world);
+    CHECK(unpacked[0]==(rank+3)%4 && unpacked[1]==10*((rank+3)%4));
+  }
+  // same group: congruent if same order, similar if reversed, unequal if smaller
+  MPI_Comm reversed=MPI_COMM_NULL, half=MPI_COMM_NULL;
+  CALL(Comm_split,world,0,-rank,&reversed);
+  CALL(Comm_compare,world,reversed,&result);
+  CHECK(result==MPI_SIMILAR);
+  CALL(Comm_split,world,rank/2,rank,&half);
+  CALL(Comm_compare,world,half,&result);
+  CHECK(result==MPI_UNEQUAL);
+  CALL(Comm_set_errhandler,reversed,MPI_ERRORS_RETURN);
+  CALL(Comm_set_errhandler,reversed,MPI_ERRORS_ARE_FATAL);
+  CALL(Comm_free,&reversed);
+  CALL(Comm_free,&half);
+  int empty=-1;
+  CALL(Group_size,MPI_GROUP_EMPTY,&empty);
+  CHECK(empty==0);
+  if(HAS(Errhandler_free)) {
+    MPI_Errhandler handler{};
+    CALL(Comm_get_errhandler,world,&handler);
+    CALL(Errhandler_free,&handler);
+    CHECK(handler==MPI_ERRHANDLER_NULL);
+  }
+  const int codes[]= {MPI_ERR_BUFFER,MPI_ERR_COUNT,MPI_ERR_TYPE,MPI_ERR_TAG,MPI_ERR_COMM,
+                      MPI_ERR_RANK,MPI_ERR_REQUEST,MPI_ERR_ROOT,MPI_ERR_GROUP,MPI_ERR_OP,
+                      MPI_ERR_TOPOLOGY,MPI_ERR_DIMS,MPI_ERR_ARG,MPI_ERR_UNKNOWN,MPI_ERR_TRUNCATE,
+                      MPI_ERR_OTHER,MPI_ERR_INTERN,MPI_ERR_PENDING,MPI_ERR_IN_STATUS
+                     };
+  for(const int code : codes) {
+    CHECK(code!=MPI_SUCCESS);
+    CHECK(std::count(std::begin(codes),std::end(codes),code)==1);
+    if(HAS(Error_class)) {
+      int error_class=-1;
+      CALL(Error_class,code,&error_class);
+      CHECK(error_class==code);
+    }
+  }
+}
+
+struct Context {
+  // run only the isolated MPI_Abort probe
+  bool abort_mode;
+  // the ranks run on the embedded thread-MPI provider (the regtest in serial
+  // builds), whose capabilities are fixed by thread-mpi-contract.json; false
+  // for native MPI and for a real-MPI provider (check-mpi-api-provider.sh)
+  bool thread_provider;
+};
+
+int body(int rank, const void *native_world, std::size_t native_size, void *opaque_context) {
+  const Context &context=*static_cast<const Context *>(opaque_context);
   CHECK(native_world!=nullptr && native_size>0);
   MPI_Comm world=mpiwrap::Comm_from_native(native_world);
   int actual=-1, size=0;
   CALL(Comm_rank,world,&actual);
   CALL(Comm_size,world,&size);
   CHECK(actual==rank && size==4);
-  if(*static_cast<bool *>(context)) {
+  if(context.abort_mode) {
     if(rank==0) {
       // This mode is exercised only by check-isolated.py in a separate process.
       CHECK(HAS(Abort));
@@ -728,7 +866,12 @@ int body(int rank, const void *native_world, std::size_t native_size, void *cont
     CALL(Barrier,world);
     throw std::runtime_error("MPI_Abort failed to terminate peers");
   }
-  check_thread_mpi_contract();
+#if !defined(__PLUMED_HAS_MPI)
+  CHECK(mpiwrap::provider_ranks_are_threads()==context.thread_provider);
+  if(context.thread_provider) {
+    check_thread_mpi_contract();
+  }
+#endif
   check_unavailable();
   int self_size=0;
   CALL(Comm_size,MPI_COMM_SELF,&self_size);
@@ -743,6 +886,9 @@ int body(int rank, const void *native_world, std::size_t native_size, void *cont
   CALL(Bcast,&boolean,1,MPI_C_BOOL,3,world);
   CHECK(boolean);
   inquiries(world);
+  if(!context.thread_provider) {
+    constants(world,rank);
+  }
   collectives(world,rank);
   communicators(world,rank);
   topology(world,rank);
@@ -762,8 +908,13 @@ int run(int argc, char **argv) {
   if((argc!=3 && argc!=4) || std::strcmp(argv[1],"-n")!=0 || std::strcmp(argv[2],"4")!=0) {
     return 2;
   }
-  bool abort_mode=argc==4 && std::strcmp(argv[3],"--abort")==0;
-  if(argc==4 && !abort_mode) {
+#if defined(__PLUMED_HAS_MPI)
+  const bool thread_provider=false;
+#else
+  const bool thread_provider=true;
+#endif
+  Context context {argc==4 && std::strcmp(argv[3],"--abort")==0,thread_provider};
+  if(argc==4 && !context.abort_mode) {
     return 2;
   }
   int result=-1;
@@ -772,7 +923,7 @@ int run(int argc, char **argv) {
 #else
   const auto lifecycle=mpiwrap::MPILifecyclePolicy::internal_thread_mpi;
 #endif
-  const int status=mpiwrap::launchRanks(4,body,&abort_mode,&result,lifecycle);
+  const int status=mpiwrap::launchRanks(4,body,&context,&result,lifecycle);
   int finalized=0;
   CALL(Finalized,&finalized);
   CHECK(finalized==1);
@@ -782,6 +933,23 @@ int run(int argc, char **argv) {
 }
 }
 
+#if defined(PLUMED_MPIW_API_REGTEST_LIBRARY)
+// Entry point for check-mpi-api-provider.sh: an MPI program that owns the MPI
+// lifecycle calls the same body on a serial kernel using a real-MPI provider.
+extern "C" int plumed_mpiw_api_regtest_body(int rank, const void *native_world, std::size_t native_size) {
+  PLMD::mpiwrap::api_regtest::Context context{false,false};
+  try {
+    // select the provider given with PLUMED_MPI_WRAPPER before importing the
+    // native communicator, as the CLTools do
+    PLMD::mpiwrap::ensure_provider_selected();
+    return PLMD::mpiwrap::api_regtest::body(rank,native_world,native_size,&context);
+  } catch(const std::exception &error) {
+    std::fprintf(stderr,"rank %d: %s\n",rank,error.what());
+    return 1;
+  }
+}
+#else
 int main(int argc, char **argv) {
   return PLMD::mpiwrap::api_regtest::run(argc,argv);
 }
+#endif

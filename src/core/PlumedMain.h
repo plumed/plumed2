@@ -23,6 +23,7 @@
 #define __PLUMED_core_PlumedMain_h
 
 #include "WithCmd.h"
+#include "ModuleLoader.h"
 #include "tools/ForwardDecl.h"
 #include <cstdio>
 #include <string>
@@ -32,6 +33,8 @@
 #include <memory>
 #include <map>
 #include <atomic>
+#include <cstdint>
+#include <optional>
 
 // !!!!!!!!!!!!!!!!!!!!!!    DANGER   !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!11
 // THE FOLLOWING ARE DEFINITIONS WHICH ARE NECESSARY FOR DYNAMIC LOADING OF THE PLUMED KERNEL:
@@ -50,6 +53,7 @@ typedef struct {
 ////////////////////////////////////////////////////////////
 
 namespace PLMD {
+class Action;
 
 
 
@@ -81,13 +85,17 @@ It does not contain any static data.
 */
 class PlumedMain:
   public WithCmd {
+/// Destroyed after all members, including actions and their per-object handles.
+/// In particular this also covers exceptions thrown during construction.
+  ModuleLoader::Lifetime moduleLifetime;
 /// Pointers to files opened in actions associated to this object.
-/// Notice that with the current implementation this should be at the top of this
-/// structure. Indeed, this should be destroyed *after* all the actions allocated
+/// Notice that with the current implementation this should precede actions in
+/// this structure. Indeed, this should be destroyed *after* all the actions allocated
 /// in this PlumedMain object have been destroyed.
   std::set<FileBase*> files;
 /// Forward declaration.
   ForwardDecl<Communicator> comm_fwd;
+  friend class Action;
 public:
 /// Communicator for plumed.
 /// Includes all the processors used by plumed in this replica.
@@ -145,6 +153,7 @@ private:
 /// Forward declaration.
   ForwardDecl<DLLoader> dlloader_fwd;
   DLLoader& dlloader=*dlloader_fwd;
+  const bool autoloadActions=ModuleLoader::onDemand();
 
   std::unique_ptr<WithCmd> cltool;
 
@@ -157,6 +166,10 @@ private:
   std::string inputBuilderMetadataJSON;
 /// Flag to avoid double initialization
   bool  initialized=false;
+/// True if OpenMP::lockNumThreads() was called at init (it is undone in the destructor)
+  bool numThreadsLocked=false;
+/// Number of OpenMP threads set by the MD code with setNumOMPthreads (0 if it did not set it)
+  unsigned numThreadsFromEngine=0;
 /// Name of MD engine
   std::string MDEngine{"mdcode"};
 
@@ -184,6 +197,13 @@ private:
 
 /// Present step number.
   long long int step=0;
+
+/// Step at which update() was last called.
+/// Repeated updates warn on the first update step for MD startup compatibility,
+/// and raise an error on subsequent steps (see issues #512 and #1690).
+  std::optional<long long int> lastUpdateStep;
+/// Cleared permanently once an update is performed at a different step.
+  bool firstUpdateStep=true;
 
 /// Condition for plumed to be active.
 /// At every step, PlumedMain is checking if there are Action's requiring some work.
@@ -221,6 +241,10 @@ private:
 /// The total work.
 /// This computed by accumulating the change in external potentials.
   double work=0.0;
+/// The time-dependent biases whose work is not computed: they are listed in a warning
+/// the first time the MD code asks for the work (getWork)
+  std::vector<std::string> workNotComputed;
+  bool workNotComputedWarned=false;
 
 /// Forward declaration.
   ForwardDecl<ExchangePatterns> exchangePatterns_fwd;
@@ -282,6 +306,47 @@ public:
 
 /// GpuDevice Identifier
   int gpuDeviceId=-1;
+
+private:
+/// Some action asked for Action::launch(), see Action::setLaunchable().
+/// Until then the forward loop does nothing more than before
+  bool useLaunch=false;
+/// Counts the forward loops, see Action::forwardLoop
+  std::uint64_t forwardLoop=0;
+/// Internal evaluation context; no additional MD command or API version is needed.
+  bool calculationOnly_=false;
+/// Explicit early context: 0 normal, 1 auxiliary forces, 2 full auxiliary potential.
+  int evaluationMode_=0;
+/// Action executing prepare/calculate/apply, including recursive preparation.
+  Action* currentAction_=nullptr;
+  class ActionScope {
+    Action*& slot_;
+    Action* previous_;
+  public:
+    ActionScope(PlumedMain& main,Action* action): slot_(main.currentAction_),previous_(slot_) {
+      slot_=action;
+    }
+    ~ActionScope() {
+      slot_=previous_;
+    }
+    ActionScope(const ActionScope&)=delete;
+    ActionScope& operator=(const ActionScope&)=delete;
+  };
+
+/// State freezing and force propagation are independent for shell iterations.
+  bool forcesRequested_=true;
+/// Incremented at each forward loop, and when an action that changes the shared positions of the atoms has been calculated
+  std::uint64_t atomsVersion=0;
+/// Positions in actionSet of the active launchable actions not launched yet in this forward loop,
+/// and of the active actions that move the atoms (both increasing)
+  std::vector<std::size_t> launchQueue;
+  std::vector<std::size_t> launchBarriers;
+/// Fills launchQueue and launchBarriers at the start of the forward loop
+  void prepareLaunch();
+/// Called when the action at position done has been calculated: calls Action::launch() for the actions
+/// of launchQueue whose dependencies have all been calculated, up to the next action that moves the atoms
+  void launchReady(std::size_t done);
+public:
 /// Number of replicas, and the index of this one, as seen from every rank.
 /// Set by updateReplicaIdentity(); see getNumberOfReplicas().
   int nReplicas=1;
@@ -420,7 +485,18 @@ public:
   /**
     Perform the forward loop on active actions.
   */
-  void justCalculate();
+  void justCalculate(bool calculationOnly=false, bool forcesRequested=true);
+/// Whether this forward evaluation must leave persistent action state unchanged.
+  bool isCalculationOnly() const {
+    return calculationOnly_ || exchangeStep || evaluationMode_!=0;
+  }
+  bool areForcesRequested() const {
+    return forcesRequested_;
+  }
+  void setEvaluationMode(int mode);
+  int getEvaluationMode() const {
+    return evaluationMode_;
+  }
   /**
     Backward propagate and update.
     Shortcut for backwardPropagate() + update()
@@ -458,6 +534,7 @@ public:
   void exit(int c=0);
 /// Load a shared library
   void load(const std::string&, const std::vector<std::string>& includeDirs = {});
+  void loadModule(const std::string&);
 /// Get the suffix string
   const std::string & getSuffix()const;
 /// Set the suffix string
@@ -466,6 +543,10 @@ public:
   double getBias()const;
 /// get the value of the work
   double getWork()const;
+/// Called by a time-dependent bias that does not compute its work (e.g. METAD without CALC_WORK):
+/// if the MD code asks for the work, a warning says that it is not complete.
+/// The hint is added to the warning (e.g. "use CALC_WORK").
+  void workNotComputedBy(const Action& action,const std::string& hint="");
 /// Opens a file.
 /// Similar to plain fopen, but, if it finds an error in opening the file, it also tries with
 /// path+suffix.  This trick is useful for multiple replica simulations.
@@ -573,6 +654,13 @@ public:
   bool hasBeenInitialized() const ;
 /// Check if an action with the given name has been registered by default or LOADed
   bool checkAction(const std::string& action) const;
+/// Look up an action requested by input or a shortcut, loading its extension when enabled.
+  bool resolveAction(const std::string& action);
+  bool isOnDemandLoadingEnabled() const {
+    return autoloadActions;
+  }
+/// Handles of libraries visible to this PLUMED instance, for plugin registers.
+  const std::vector<void*>& getLoadedLibraryHandles() const;
 };
 
 /////

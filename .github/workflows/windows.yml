@@ -12,6 +12,7 @@ env:
 jobs:
   windows-build:
     runs-on: windows-latest
+    timeout-minutes: 180
     steps:
       # keep LF line endings in the checkout, so that regtest references
       # match the (binary-mode) files written by PLUMED
@@ -155,6 +156,7 @@ jobs:
   # compile without it, and their tests are not applicable (kenref is skipped).
   windows-all-modules:
     runs-on: windows-latest
+    timeout-minutes: 180
     steps:
       - name: Disable autocrlf
         run: git config --global core.autocrlf false
@@ -177,7 +179,7 @@ jobs:
           ./build/plumed.exe info --version
           grep "^module" src/config/config.txt
 
-      - name: Regtests (default-off modules)
+      - name: Regtests (optional modules)
         id: regtest
         timeout-minutes: 60
         shell: bash
@@ -199,6 +201,7 @@ jobs:
   # python interface (pip install python/) with its tests
   windows-shared-kernel:
     runs-on: windows-latest
+    timeout-minutes: 180
     steps:
       - name: Disable autocrlf
         run: git config --global core.autocrlf false

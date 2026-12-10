@@ -6,9 +6,10 @@
 !/*.h
 !/Makefile
 !/README
-!/module.type
+!/module.yml
 # Imported license, provenance and maintenance tools
 !/LICENSE
 !/README.md
 !/UPSTREAM.json
 !/reimport.py
+!/pthreads-lifetime.patch

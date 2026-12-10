@@ -5,9 +5,9 @@
 !/*.cpp
 !/*.h
 !/*.sh
+!/*.patch
 !/Makefile
 !/README.md
-!/module.type
 !/COPYRIGHT
 !/PEOPLE-METATOMIC
 !/flags-from-python.py

@@ -22,9 +22,12 @@
 #include "core/ActionWithArguments.h"
 #include "core/ActionPilot.h"
 #include "core/ActionRegister.h"
+#include "core/ActionSet.h"
 #include "core/PlumedMain.h"
-#include "ActionWithGrid.h"
+#include "core/ActionWithGrid.h"
+#include "Histogram.h"
 #include "tools/OFile.h"
+#include "tools/GridFile.h"
 
 namespace PLMD {
 namespace gridtools {
@@ -124,6 +127,13 @@ information about the function plotted and that looks something like this:
 The header shown here tells us that we have grid showing the values that a function with two arguments x and y
 takes at various points in our cell.  The lines beneath the first line then tell us a little bit about these two
 input arguments.
+
+For a HISTOGRAM, the normalisation field records the accumulated statistical
+weight in the current block, including when NORMALIZATION=false. For an
+unweighted histogram this is the number of accumulated sampling steps. This
+metadata is also retained by CONVERT_TO_FES and pointwise CUSTOM or MATHEVAL
+expressions with a single grid input. The field is emitted when an unambiguous
+scalar histogram weight can be identified.
 
 The remaining lines of the file give us information on the positions of our grid points and the value the function and
 its partial derivatives with respect to x and y.  If the header is as above a list of values of the function that have
@@ -275,6 +285,8 @@ class DumpGrid :
 private:
   std::string fmt, filename;
   bool onefile, xyzfile;
+  Value* normalization;
+  Value* getHistogramWeight(Value* grid) const;
 public:
   static void registerKeywords( Keywords& keys );
   explicit DumpGrid(const ActionOptions&ao);
@@ -307,7 +319,8 @@ DumpGrid::DumpGrid(const ActionOptions&ao):
   Action(ao),
   ActionWithArguments(ao),
   ActionPilot(ao),
-  fmt("%f") {
+  fmt("%f"),
+  normalization(nullptr) {
   if( getNumberOfArguments()!=1 ) {
     error("should only be one argument");
   }
@@ -321,7 +334,7 @@ DumpGrid::DumpGrid(const ActionOptions&ao):
   if(filename.length()==0) {
     error("name out output file was not specified");
   }
-  ActionWithGrid* ag = ActionWithGrid::getInputActionWithGrid( getPntrToArgument(0)->getPntrToAction() );
+  const GridOutput* ag=ActionWithGrid::getInputActionWithGrid( getPntrToArgument(0)->getPntrToAction() );
   if( !ag ) {
     error( getPntrToArgument(0)->getName() + " is not grid");
   }
@@ -353,6 +366,49 @@ DumpGrid::DumpGrid(const ActionOptions&ao):
   } else {
     log.printf("  printing all grids on separate files \n");
   }
+  if(getName()=="DUMPGRID" && !xyzfile) {
+    normalization=getHistogramWeight(getPntrToArgument(0));
+    if(normalization) {
+      addDependency(normalization->getPntrToAction());
+    }
+  }
+}
+
+Value* DumpGrid::getHistogramWeight(Value* grid) const {
+  while(true) {
+    auto* source=grid->getPntrToAction();
+    if(!source) {
+      return nullptr;
+    }
+    auto* histogram=dynamic_cast<Histogram*>(plumed.getActionSet().getShortcutActionWithLabel(source->getLabel()));
+    if(histogram) {
+      auto* weight=histogram->getWeightSum();
+      return weight->getNumberOfValues()==1 ? weight : nullptr;
+    }
+    // Carry the provenance through a pointwise grid expression, including
+    // CONVERT_TO_FES. Multiple grid inputs have no unambiguous block weight.
+    // Do not attribute an ensemble weight to raw KDE or temporal accumulations.
+    if(source->getName()!="CUSTOM_GRID" && source->getName()!="MATHEVAL_GRID") {
+      return nullptr;
+    }
+    auto* gridArguments=dynamic_cast<ActionWithArguments*>(source);
+    plumed_assert(gridArguments);
+    Value* input=nullptr;
+    for(unsigned i=0; i<gridArguments->getNumberOfArguments(); ++i) {
+      auto* argument=gridArguments->getPntrToArgument(i);
+      if(argument->getRank()==0 || !argument->hasDerivatives()) {
+        continue;
+      }
+      if(input) {
+        return nullptr;
+      }
+      input=argument;
+    }
+    if(!input) {
+      return nullptr;
+    }
+    grid=input;
+  }
 }
 
 void DumpGrid::update() {
@@ -366,7 +422,7 @@ void DumpGrid::update() {
     ofile.open( filename );
   }
 
-  ActionWithGrid* ag = ActionWithGrid::getInputActionWithGrid( getPntrToArgument(0)->getPntrToAction() );
+  const GridOutput* ag=ActionWithGrid::getInputActionWithGrid( getPntrToArgument(0)->getPntrToAction() );
   plumed_assert( ag );
   const GridCoordinatesObject & mygrid = ag->getGridCoordinatesObject();
   // A grid that was never calculated has no points, and the loops below read an empty grid (segmentation fault).
@@ -455,43 +511,38 @@ void DumpGrid::update() {
     }
   } else {
     Value* gval=getPntrToArgument(0);
+    std::vector<std::string> argn( ag->getGridCoordinateNames() );
+    if(normalization) {
+      ofile.addConstantField("normalisation");
+    }
+    if( mygrid.getGridType()=="flat" ) {
+      // the same writer as the grids of METAD (GridFile.h), in the style of DUMPGRID
+      GridFileWriter writer( ofile, mygrid.getLattice(), argn, gval->getName(), GridFileWriter::Style::bins, true, fmt );
+      std::vector<double> der( gval->getRank() );
+      for(std::size_t i=0; i<gval->getNumberOfValues(); ++i) {
+        for(unsigned j=0; j<gval->getRank(); ++j) {
+          der[j]=gval->getGridDerivative(i,j);
+        }
+        if(normalization) {
+          ofile.fmtField(fmt);
+          ofile.printField("normalisation",normalization->get());
+        }
+        writer.write( i, gval->get(i), der.data() );
+      }
+      return;
+    }
+    plumed_assert( mygrid.getGridType()=="fibonacci" );
     std::vector<double> xx( gval->getRank() );
     std::vector<unsigned> ind( gval->getRank() );
-    std::vector<std::string> argn( ag->getGridCoordinateNames() );
-    if( mygrid.getGridType()=="fibonacci" ) {
-      ofile.addConstantField("nbins");
-    } else {
-      plumed_assert( mygrid.getGridType()=="flat" );
-      for(unsigned i=0; i<gval->getRank(); ++i) {
-        ofile.addConstantField("min_" + argn[i] );
-        ofile.addConstantField("max_" + argn[i] );
-        ofile.addConstantField("nbins_" + argn[i] );
-        ofile.addConstantField("periodic_" + argn[i] );
-      }
-    }
-
-    for(unsigned i=0; i<gval->getNumberOfValues(); ++i) {
+    ofile.addConstantField("nbins");
+    for(std::size_t i=0; i<gval->getNumberOfValues(); ++i) {
       // Retrieve and print the grid coordinates
       mygrid.getGridPointCoordinates( i, ind, xx );
-      if(i>0 && gval->getRank()==2 && ind[gval->getRank()-2]==0) {
-        ofile.printf("\n");
-      }
       ofile.fmtField(fmt);
-      if( mygrid.getGridType()=="fibonacci" ) {
-        ofile.printField("nbins", static_cast<int>(gval->getNumberOfValues()) );
-      } else {
-        for(unsigned j=0; j<gval->getRank(); ++j) {
-          ofile.printField("min_" + argn[j], mygrid.getMin()[j] );
-          ofile.printField("max_" + argn[j], mygrid.getMax()[j] );
-          ofile.printField("nbins_" + argn[j], static_cast<int>(mygrid.getNbin(false)[j]) );
-          if( mygrid.isPeriodic(j) ) {
-            ofile.printField("periodic_" + argn[j], "true" );
-          } else {
-            ofile.printField("periodic_" + argn[j], "false" );
-          }
-        }
+      if(normalization) {
+        ofile.printField("normalisation",normalization->get());
       }
-      // Print the grid coordinates
+      ofile.printField("nbins", static_cast<int>(gval->getNumberOfValues()) );
       for(unsigned j=0; j<gval->getRank(); ++j) {
         ofile.fmtField(fmt);
         ofile.printField(argn[j],xx[j]);

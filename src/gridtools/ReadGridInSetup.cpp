@@ -19,10 +19,11 @@
    You should have received a copy of the GNU Lesser General Public License
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
-#include "ActionWithGrid.h"
+#include "core/ActionWithGrid.h"
 #include "core/ActionRegister.h"
 #include "lepton/Lepton.h"
 #include "tools/IFile.h"
+#include "tools/GridFile.h"
 
 //+PLUMEDOC GRIDCALC REFERENCE_GRID
 /*
@@ -131,6 +132,11 @@ ReadGridInSetup::ReadGridInSetup(const ActionOptions&ao):
     parseVector("GRID_MIN",gmin);
     std::vector<std::string> gmax(gmin.size());
     parseVector("GRID_MAX",gmax);
+    for(unsigned i=0; i<gmin.size(); ++i) {
+      if( gmin[i]=="auto" || gmax[i]=="auto" ) {
+        error("GRID_MIN and GRID_MAX must be set to evaluate FUNC on a grid");
+      }
+    }
     std::vector<std::size_t> gbin(gmin.size());
     parseVector("GRID_BIN",gbin);
     std::vector<double> spacing(gmin.size());
@@ -254,88 +260,77 @@ ReadGridInSetup::ReadGridInSetup(const ActionOptions&ao):
     }
     std::vector<std::string> fieldnames;
     ifile.scanFieldList( fieldnames );
-
-    // Retrieve the names of the variables the grid is computed over
     bool flatgrid=false;
     for(unsigned i=0; i<fieldnames.size(); ++i) {
       if( fieldnames[i].find("min_")!=std::string::npos ) {
         flatgrid=true;
       }
-      std::size_t dot = fieldnames[i].find_first_of("d" + valuestr + "_" );
-      if( fieldnames[i].find("d" + valuestr + "_")!=std::string::npos ) {
-        dernames.push_back( fieldnames[i].substr(dot+2+valuestr.length()) );
+    }
+    if( flatgrid ) {
+      // the same reader as the grids of METAD: both styles of grid files (GridFile.h), e.g. a grid written by METAD or sum_hills
+      GridFileReader reader( ifile, valuestr );
+      if( !reader.hasDerivatives() ) {
+        error("could not find the derivatives of " + valuestr + " in input file: the header should contain the columns d" + valuestr + "_x (or der_x) for all the variables x");
       }
-    }
-    if( flatgrid && dernames.size()==0 ) {
-      error("could not find any derivatives for value " + valuestr + " in input file.  Header should contain at least columns with a name starting d" + valuestr + "_");
-    }
-    // Now get all the header data for the grid
-    std::vector<std::string> gmin( dernames.size() ), gmax( dernames.size() );
-    std::string pstring;
-    int gbin1;
-    std::vector<std::size_t> gbin( dernames.size() );
-    std::vector<bool> ipbc( dernames.size() );
-    if( !flatgrid ) {
+      dernames=reader.getNames();
+      std::vector<std::size_t> gbin( reader.getBins().begin(), reader.getBins().end() );
+      for(unsigned i=0; i<dernames.size(); ++i) {
+        if( reader.getIsPeriodic()[i] ) {
+          log.printf("   for periodic coordinate %s minimum is %s maximum is %s and number of bins is %zu \n",dernames[i].c_str(),reader.getMin()[i].c_str(),reader.getMax()[i].c_str(),gbin[i]);
+        } else {
+          log.printf("   for coordinate %s minimum is %s maximum is %s and number of bins is %zu \n",dernames[i].c_str(),reader.getMin()[i].c_str(),reader.getMax()[i].c_str(),gbin[i]);
+        }
+      }
+      std::vector<double> spacing;
+      createGridAndValue( "flat", reader.getIsPeriodic(), 0, reader.getMin(), reader.getMax(), gbin, spacing );
+      Value* valout=getPntrToComponent(0);
+      // And finally read all the grid points
+      std::vector<double> dder( dernames.size() ), xx( dernames.size() );
+      double val;
+      while( reader.next( xx, val, dder ) ) {
+        for(unsigned j=0; j<dernames.size(); ++j) {
+          xx[j]+=gridobject.getGridSpacing()[j]/2.0;
+        }
+        std::size_t index=gridobject.getIndex(xx);
+        valout->set( index, val );
+        for(unsigned j=0; j<dernames.size(); ++j) {
+          valout->addGridDerivatives( index, j, dder[j] );
+        }
+      }
+    } else {
+      // fibonacci grid: the variables are those of the derivatives
+      for(unsigned i=0; i<fieldnames.size(); ++i) {
+        std::size_t dot = fieldnames[i].find_first_of("d" + valuestr + "_" );
+        if( fieldnames[i].find("d" + valuestr + "_")!=std::string::npos ) {
+          dernames.push_back( fieldnames[i].substr(dot+2+valuestr.length()) );
+        }
+      }
+      int gbin1;
+      std::vector<std::string> gmin( dernames.size() ), gmax( dernames.size() );
+      std::vector<std::size_t> gbin( dernames.size() );
+      std::vector<bool> ipbc( dernames.size() );
       ifile.scanField( "nbins", gbin1);
       gbin[0]=gbin1;
       std::vector<double> spacing;
       createGridAndValue( "fibonacci", ipbc, gbin[0], gmin, gmax, gbin, spacing );
-    } else {
-      for(unsigned i=0; i<dernames.size(); ++i) {
-        ifile.scanField( "min_" + dernames[i], gmin[i]);
-        ifile.scanField( "max_" + dernames[i], gmax[i]);
-        ifile.scanField( "periodic_" + dernames[i], pstring );
-        ifile.scanField( "nbins_" + dernames[i], gbin1);
-        gbin[i]=gbin1;
-        if( pstring=="true" ) {
-          log.printf("   for periodic coordinate %s minimum is %s maximum is %s and number of bins is %zu \n",dernames[i].c_str(),gmin[i].c_str(),gmax[i].c_str(),gbin[i]);
-          ipbc[i]=true;
-        } else if( pstring=="false" ) {
-          log.printf("   for coordinate %s minimum is %s maximum is %s and number of bins is %zu \n",dernames[i].c_str(),gmin[i].c_str(),gmax[i].c_str(),gbin[i]);
-          ipbc[i]=false;
-        } else {
-          error("do not understand periodidicy of " + dernames[i] );
-        }
-
-        bool hasder=ifile.FieldExist( "d" + valuestr + "_" + dernames[i] );
-        if( !hasder ) {
-          plumed_merror("missing derivatives from grid file");
-        }
-      }
-      std::vector<double> spacing;
-      createGridAndValue( "flat", ipbc, 0, gmin, gmax, gbin, spacing );
-    }
-    // And finally read all the grid points
-    Value* valout=getPntrToComponent(0);
-    std::vector<double> dder( dernames.size() ), xx( dernames.size() );
-    for(unsigned i=0; i<valout->getNumberOfValues(); ++i) {
-      double x, val;
-      ifile.scanField( valuestr, val );
-      for(unsigned j=0; j<dernames.size(); ++j) {
-        ifile.scanField(dernames[j],x);
-        if( !flatgrid ) {
+      Value* valout=getPntrToComponent(0);
+      std::vector<double> dder( dernames.size() );
+      for(unsigned i=0; i<valout->getNumberOfValues(); ++i) {
+        double x, val;
+        ifile.scanField( valuestr, val );
+        for(unsigned j=0; j<dernames.size(); ++j) {
+          ifile.scanField(dernames[j],x);
           ifile.scanField("nbins", gbin1);
-        } else {
-          xx[j]=x+gridobject.getGridSpacing()[j]/2.0;
-          ifile.scanField( "min_" + dernames[j], gmin[j]);
-          ifile.scanField( "max_" + dernames[j], gmax[j]);
-          ifile.scanField( "nbins_" + dernames[j], gbin1);
-          ifile.scanField( "periodic_" + dernames[j], pstring );
         }
+        for(unsigned j=0; j<dernames.size(); ++j) {
+          ifile.scanField( "d" + valuestr + "_" + dernames[j], dder[j] );
+        }
+        valout->set( i, val );
+        for(unsigned j=0; j<dernames.size(); ++j) {
+          valout->addGridDerivatives( i, j, dder[j] );
+        }
+        ifile.scanField();
       }
-      for(unsigned j=0; j<dernames.size(); ++j) {
-        ifile.scanField( "d" + valuestr + "_" + dernames[j], dder[j] );
-      }
-
-      unsigned index=gridobject.getIndex(xx);
-      if( !flatgrid ) {
-        index=i;
-      }
-      valout->set( index, val );
-      for(unsigned j=0; j<dernames.size(); ++j) {
-        valout->addGridDerivatives( index, j, dder[j] );
-      }
-      ifile.scanField();
     }
     ifile.close();
   }

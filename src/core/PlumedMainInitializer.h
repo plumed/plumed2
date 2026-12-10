@@ -66,6 +66,7 @@ typedef struct {
   unsigned (*create_reference)(void*plumed);
   unsigned (*delete_reference)(void*plumed);
   unsigned (*use_count)(void*plumed);
+  void* (*create_nothrow)(plumed_nothrow_handler_x nothrow);
 } plumed_symbol_table_type_x;
 
 
@@ -95,17 +96,13 @@ extern "C" void plumed_plumedmain_finalize(void*plumed);
 
 /**
   Static symbol table that is accessed by the plumed loader.
-  Notice that this table is initialized with a static object construction.
-  In principle, it should be accessed by other programs dlopening the plumed kernel.
-  In that case, it is guaranteed to be already initialized.
-  However, when accessed directly it might be safer to first call \ref plumed_symbol_table_init.
+  The table is constant-initialized and can be accessed by linked and runtime wrappers.
 */
 
 extern "C" plumed_symbol_table_type_x plumed_symbol_table;
 
 /**
-  Function that makes sure that \ref plumed_symbol_table is initialized.
-  Can be called multiple times.
+  Retained for linked wrappers that used to initialize \ref plumed_symbol_table.
 */
 extern "C" void plumed_symbol_table_init();
 

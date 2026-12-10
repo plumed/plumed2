@@ -120,3 +120,21 @@ if(UNIX)
   set_tests_properties(injected_thread_mpi PROPERTIES TIMEOUT 20
     ENVIRONMENT "PLUMED_MPI_WRAPPER=;PLUMED_MPI_WRAPPER_FORCE=")
 endif()
+
+# The host must not link the runtime whose lifetime it is checking.
+if(UNIX)
+  set_property(TARGET plumed_thread_mpi PROPERTY POSITION_INDEPENDENT_CODE ON)
+  if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    target_compile_options(plumed_thread_mpi PRIVATE -fno-gnu-unique)
+  endif()
+  configure_file(unload-library.cpp.in unload-library.cpp COPYONLY)
+  configure_file(unload-host.cpp.in unload-host.cpp COPYONLY)
+  add_library(thread_mpi_unload_library SHARED ${CMAKE_CURRENT_BINARY_DIR}/unload-library.cpp)
+  target_link_libraries(thread_mpi_unload_library PRIVATE plumed_thread_mpi)
+  add_executable(thread_mpi_unload_host ${CMAKE_CURRENT_BINARY_DIR}/unload-host.cpp)
+  target_compile_features(thread_mpi_unload_host PRIVATE cxx_std_17)
+  target_link_libraries(thread_mpi_unload_host PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
+  add_test(NAME thread_mpi_unload COMMAND thread_mpi_unload_host
+    $<TARGET_FILE:thread_mpi_unload_library>)
+  set_tests_properties(thread_mpi_unload PROPERTIES TIMEOUT 90)
+endif()

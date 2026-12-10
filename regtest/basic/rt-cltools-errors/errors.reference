@@ -11,6 +11,9 @@ pdbrenumber, short ATOM line: exit code 1
 simplemd, nconfig without file name: exit code 1
 simplemd, temperature without friction: exit code 1
 simplemd, listcutoff smaller than forcecutoff: exit code 1
+simplemd, negative epsilon: exit code 1
+simplemd, two PLUMED inputs with the same log: exit code 1
+simplemd, PLUMED input named as a log: exit code 1
 pesmd, negative friction: exit code 1
 pesmd, zero dimension: exit code 1
 pesmd, flag with a wrong value: exit code 1

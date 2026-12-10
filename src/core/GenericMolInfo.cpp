@@ -25,6 +25,7 @@
 #include "PlumedMain.h"
 #include "tools/MolDataClass.h"
 #include "tools/PDB.h"
+#include "tools/GromacsTopology.h"
 #include "tools/Communicator.h"
 #include "tools/Pbc.h"
 #include "tools/Tools.h"
@@ -32,6 +33,7 @@
 #include <cmath>
 #include <algorithm>
 #include <map>
+#include <limits>
 
 namespace PLMD {
 
@@ -53,6 +55,8 @@ void GenericMolInfo::registerKeywords( Keywords& keys ) {
   keys.add("atoms","CHAIN","(for masochists ( mostly Davide Branduardi ) ) The atoms involved in each of the chains of interest in the structure.");
   keys.add("hidden","STRIDE","frequency for resetting the python interpreter. Should be 1.");
   keys.add("compulsory","ATOM_ID","serial","how the atoms of the STRUCTURE file are numbered: serial (the serial number of the PDB file, the _atom_site.id column of the mmCIF file) or order (1,2,3... in the order of the file)");
+  keys.add("optional","TOPOLOGY","a GROMACS topology written by gmx grompp -pp (with the #include files expanded): "
+           "it gives the atom types and the Lennard-Jones parameters of all the atoms of the system, e.g. for LENNARD_JONES");
   keys.addFlag("WHOLE", false, "The reference structure is whole, i.e. not broken by PBC. If the pdb file has a CRYST1 record with space group P 1, this is checked along each chain, and a warning is written to the log if consecutive atoms of a residue, or of two consecutive protein or nucleic-acid residues, are on opposite sides of the periodic boundary");
 }
 
@@ -227,6 +231,39 @@ GenericMolInfo::GenericMolInfo( const ActionOptions&ao ):
       }
     }
   }
+
+  std::string topologyFile;
+  parse("TOPOLOGY",topologyFile);
+  if(!topologyFile.empty()) {
+    topology=Tools::make_unique<GromacsTopology>();
+    try {
+      topology->read(topologyFile);
+    } catch(const GromacsTopology::Error& e) {
+      error(e.what());
+    }
+    const auto & atoms=topology->getAtoms();
+    log<<"  topology file "<<topologyFile<<" with "<<atoms.size()<<" atoms and "<<topology->getNumberOfAtomTypes()
+       <<" atom types, combination rule "<<topology->getCombinationRule()<<"\n";
+    // the atoms of the structure should have the names of the topology
+    if( read_backbone.size()==0 ) {
+      unsigned different=0;
+      std::string firstDifferent;
+      for(const auto & a : pdb.getAtomNumbers()) {
+        if( a.index()>=atoms.size() ) {
+          error("the structure has atom "+std::to_string(a.serial())+", but the topology has only "+std::to_string(atoms.size())+" atoms");
+        }
+        if( pdb.getAtomName(a)!=atoms[a.index()].name ) {
+          if( different==0 ) {
+            firstDifferent="atom "+std::to_string(a.serial())+" is "+pdb.getAtomName(a)+" in the structure and "+atoms[a.index()].name+" in the topology";
+          }
+          different++;
+        }
+      }
+      if( different>0 ) {
+        warning(std::to_string(different)+" atoms have different names in the structure and in the topology (e.g. "+firstDifferent+"): check that they are the same system");
+      }
+    }
+  }
 }
 
 std::map<std::string,std::string> GenericMolInfo::getSpecialKeywords() {
@@ -242,6 +279,9 @@ std::map<std::string,std::string> GenericMolInfo::getSpecialKeywords() {
   mapkeys.insert( std::pair<std::string,std::string>("@ions","all the ions") );
   mapkeys.insert( std::pair<std::string,std::string>("@hydrogens","all hydrogen atoms") );
   mapkeys.insert( std::pair<std::string,std::string>("@nonhydrogens","all non hydrogen atoms") );
+  mapkeys.insert( std::pair<std::string,std::string>("@hbacceptors","all N and O atoms (the hydrogen-bond acceptors of HBONDS)") );
+  mapkeys.insert( std::pair<std::string,std::string>("@hbdonors","the N and O atoms bonded to a hydrogen (the hydrogen-bond donors of HBONDS)") );
+  mapkeys.insert( std::pair<std::string,std::string>("@polarhydrogens","the hydrogens bonded to an N or O atom, i.e. whose closest C, N or O atom is an N or O atom within 0.13 nm (the hydrogens of HBONDS)") );
   mapkeys.insert( std::pair<std::string,std::string>("@phi-","the four atoms that are required to calculate the phi dihedral for") );
   mapkeys.insert( std::pair<std::string,std::string>("@psi-","the four atoms that are required to calculate the psi dihedral for") );
   mapkeys.insert( std::pair<std::string,std::string>("@omega-","the four atoms that are required to calculate the omega dihedral for") );
@@ -477,18 +517,25 @@ void GenericMolInfo::interpretSymbol( const std::string& symbol, std::vector<Ato
           Tools::convert(w,n);
           atoms.push_back(AtomNumber::serial(n));
         }
+        plumed_massert(atoms.size()<=static_cast<std::size_t>(std::numeric_limits<int>::max()),
+                       "MOLINFO selection contains too many atoms for an MPI broadcast");
         ok=1;
       } catch (const Exception & e) {
         error_msg=e.what();
       }
       comm.Bcast(ok,0);
       if(!ok) {
-        size_t s=error_msg.length();
+        // size_t can be unsigned long long on LLP64 hosts. The following
+        // broadcast already requires an int-sized payload.
+        if(error_msg.size()>static_cast<std::size_t>(std::numeric_limits<int>::max())) {
+          error_msg="MOLINFO selection error message is too large for an MPI broadcast";
+        }
+        unsigned long s=error_msg.length();
         comm.Bcast(s,0);
         comm.Bcast(error_msg,0);
         throw Exception()<<error_msg;
       }
-      size_t nat=atoms.size();
+      unsigned long nat=atoms.size();
       comm.Bcast(nat,0);
       comm.Bcast(atoms,0);
     } else {
@@ -496,13 +543,13 @@ void GenericMolInfo::interpretSymbol( const std::string& symbol, std::vector<Ato
       std::string error_msg;
       comm.Bcast(ok,0);
       if(!ok) {
-        size_t s;
+        unsigned long s;
         comm.Bcast(s,0);
         error_msg.resize(s);
         comm.Bcast(error_msg,0);
         throw Exception()<<error_msg;
       }
-      size_t nat=0;
+      unsigned long nat=0;
       comm.Bcast(nat,0);
       atoms.resize(nat);
       comm.Bcast(atoms,0);
@@ -522,7 +569,12 @@ void GenericMolInfo::interpretSymbol( const std::string& symbol, std::vector<Ato
     }
     return;
   }
-  MolDataClass::specialSymbol( mytype, symbol, pdb, atoms );
+  if(MolDataClass::isHbondSymbol(symbol)) {
+    // 0.13 nm in the units of the structure (Angstrom with natural units, as in checkWhole)
+    MolDataClass::hbondSymbol( symbol, pdb, usingNaturalUnits() ? 1.3 : 0.13/getUnits().getLength(), atoms );
+  } else {
+    MolDataClass::specialSymbol( mytype, symbol, pdb, atoms );
+  }
   if(atoms.empty()) {
     error(symbol + " not found in your MOLINFO structure");
   }

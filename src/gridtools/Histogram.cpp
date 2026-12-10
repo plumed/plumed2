@@ -19,8 +19,8 @@
    You should have received a copy of the GNU Lesser General Public License
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
+#include "Histogram.h"
 #include "core/ActionRegister.h"
-#include "core/ActionShortcut.h"
 #include "core/ActionWithValue.h"
 #include "core/ActionWithArguments.h"
 #include "core/PlumedMain.h"
@@ -222,12 +222,6 @@ DUMPGRID ARG=hB FILE=histoB STRIDE=1
 namespace PLMD {
 namespace gridtools {
 
-class Histogram : public ActionShortcut {
-public:
-  static void registerKeywords( Keywords& keys );
-  explicit Histogram( const ActionOptions& );
-};
-
 PLUMED_REGISTER_ACTION(Histogram,"HISTOGRAM")
 
 void Histogram::registerKeywords( Keywords& keys ) {
@@ -246,6 +240,8 @@ void Histogram::registerKeywords( Keywords& keys ) {
   keys.linkActionInDocs("KERNEL","LESS_THAN");
   keys.add("optional","GRID_BIN","the number of bins for the grid");
   keys.add("optional","GRID_SPACING","the approximate grid spacing (to be used as an alternative or together with GRID_BIN)");
+  keys.add("compulsory","GRID_SIZE_LIMIT","100000000","the maximum number of points of the grid, which is extended when the kernels do not fit in it");
+  keys.addFlag("NO_EXTEND",false,"do not extend the grid: the density of the kernels outside GRID_MIN and GRID_MAX is not computed (as in PLUMED 2.10)");
   keys.add("optional","LOGWEIGHTS","the logarithm of the quantity to use as the weights when calculating averages");
   keys.add("compulsory","STRIDE","1","the frequency with which to store data for averaging");
   keys.add("compulsory","CLEAR","0","the frequency with which to clear the data that is being averaged");
@@ -259,7 +255,8 @@ void Histogram::registerKeywords( Keywords& keys ) {
 
 Histogram::Histogram( const ActionOptions& ao ):
   Action(ao),
-  ActionShortcut(ao) {
+  ActionShortcut(ao),
+  weightSum(nullptr) {
   std::string normflag;
   parse("NORMALIZATION",normflag);
   std::string lw;
@@ -267,14 +264,19 @@ Histogram::Histogram( const ActionOptions& ao ):
   std::string stride, clearstride;
   parse("STRIDE",stride);
   parse("CLEAR",clearstride);
-  if( lw.length()>0 && normflag!="ndata" ) {
+  if( lw.length()>0 ) {
     readInputLine( getShortcutLabel() + "_wsum: COMBINE ARG=" + lw + " PERIODIC=NO");
     readInputLine( getShortcutLabel() + "_weight: CUSTOM ARG=" + getShortcutLabel() + "_wsum FUNC=exp(x) PERIODIC=NO");
   } else {
-    if( lw.length()>0 ) {
-      error("set NORMALIZATION=true/false when using LOGWEIGHTS as otherwise the weights are ignored. Alternatively, learn to use the new syntax for histograms with KDE/ACCUMULATE to have more control over what PLUMED is calculating");
-    }
     readInputLine( getShortcutLabel() + "_weight: ONES SIZE=1" );
+  }
+
+  // NORMALIZATION=ndata divides the weighted sum by the sample count.
+  // Other modes retain the statistical weight as their normalization counter.
+  std::string normalizationWeight=getShortcutLabel() + "_weight";
+  if( normflag=="ndata" && lw.length()>0 ) {
+    readInputLine( getShortcutLabel() + "_count: ONES SIZE=1" );
+    normalizationWeight=getShortcutLabel() + "_count";
   }
 
   std::vector<std::string> arglist;
@@ -304,13 +306,18 @@ Histogram::Histogram( const ActionOptions& ao ):
   readInputLine( getShortcutLabel() + "_kdep: CUSTOM ARG=" + getShortcutLabel() + "_kde," + getShortcutLabel() + "_weight FUNC=x*y PERIODIC=NO");
   // And accumulate the average
   if( normflag=="false" ) {
+    // The legacy grid format records the weight even for an unnormalized grid.
+    readInputLine( getShortcutLabel() + "_nsum: ACCUMULATE ARG=" + normalizationWeight + " STRIDE=" + stride + " CLEAR=" + clearstride + " " + getUpdateLimits() );
     readInputLine( getShortcutLabel() + ": ACCUMULATE ARG=" + getShortcutLabel() + "_kdep STRIDE=" + stride + " CLEAR=" + clearstride + " " + getUpdateLimits() );
   } else {
     readInputLine( getShortcutLabel() + "_u: ACCUMULATE ARG=" + getShortcutLabel() + "_kdep STRIDE=" + stride + " CLEAR=" + clearstride + " " + getUpdateLimits() );
-    readInputLine( getShortcutLabel() + "_nsum: ACCUMULATE ARG=" + getShortcutLabel() + "_weight STRIDE=" + stride + " CLEAR=" + clearstride + " " + getUpdateLimits() );
-    // And divide by the total weight
+    readInputLine( getShortcutLabel() + "_nsum: ACCUMULATE ARG=" + normalizationWeight + " STRIDE=" + stride + " CLEAR=" + clearstride + " " + getUpdateLimits() );
+    // Divide by the total weight or by the sample count for ndata.
     readInputLine( getShortcutLabel() + ": CUSTOM ARG=" + getShortcutLabel() + "_u," + getShortcutLabel() + "_nsum FUNC=x/y PERIODIC=NO");
   }
+  auto* counter=plumed.getActionSet().selectWithLabel<ActionWithValue*>(getShortcutLabel() + "_nsum");
+  plumed_assert(counter);
+  weightSum=counter->copyOutput(0);
 }
 
 }

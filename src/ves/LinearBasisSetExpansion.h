@@ -189,7 +189,6 @@ public:
   void writeBiasWithoutCutoffGridToFile(OFile&, const bool append=false) const;
   //
   void setBiasMinimumToZero();
-  void setBiasMaximumToZero();
   //
   void setupFesGrid();
   void updateFesGrid();

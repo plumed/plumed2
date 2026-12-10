@@ -144,6 +144,12 @@ public:
   typedef typename PTM::ParallelActionsOutput ParallelActionsOutput;
 private:
   PTM taskmanager;
+/// The single implementation of the two precisions of getAtomicInputData
+  template <typename FP>
+  void fillAtomicInputData( std::vector<FP>& inputdata ) const ;
+/// The single implementation of the two precisions of getArgumentInputData
+  template <typename FP>
+  void fillArgumentInputData( std::vector<FP>& inputdata ) const ;
 public:
   static void registerKeywords( Keywords& keys );
   explicit TorsionsMatrix(const ActionOptions&);
@@ -184,6 +190,7 @@ TorsionsMatrix::TorsionsMatrix(const ActionOptions&ao):
   Action(ao),
   ActionWithMatrix(ao),
   taskmanager(this) {
+  checkThreadGatherWithMPI( taskmanager.runInSerial() );
   int nm=getNumberOfMasks();
   if( nm<0 ) {
     nm = 0;
@@ -286,7 +293,8 @@ void TorsionsMatrix::calculate() {
   taskmanager.runAllTasks();
 }
 
-void TorsionsMatrix::getAtomicInputData( std::vector<double>& inputdata ) const {
+template <typename FP>
+void TorsionsMatrix::fillAtomicInputData( std::vector<FP>& inputdata ) const {
   std::size_t total_data = getPntrToArgument(0)->getNumberOfStoredValues()
                            + getPntrToArgument(1)->getNumberOfStoredValues()
                            + 3*getNumberOfAtoms();
@@ -305,51 +313,35 @@ void TorsionsMatrix::getAtomicInputData( std::vector<double>& inputdata ) const 
   }
 }
 
+void TorsionsMatrix::getAtomicInputData( std::vector<double>& inputdata ) const {
+  fillAtomicInputData( inputdata );
+}
+
 void TorsionsMatrix::getAtomicInputData( std::vector<float>& inputdata ) const {
-  std::size_t total_data = getPntrToArgument(0)->getNumberOfStoredValues()
-                           + getPntrToArgument(1)->getNumberOfStoredValues()
-                           + 3*getNumberOfAtoms();
+  fillAtomicInputData( inputdata );
+}
 
-  if( inputdata.size()!=total_data ) {
-    inputdata.resize( total_data );
+template <typename FP>
+void TorsionsMatrix::fillArgumentInputData( std::vector<FP>& inputdata ) const {
+  unsigned total_data = 0;
+  Value* myarg = getPntrToArgument(0);
+  for(unsigned j=0; j<myarg->getNumberOfStoredValues(); ++j) {
+    inputdata[total_data] = myarg->get(j,false);
+    total_data++;
   }
-
-  total_data = total_data - 3*getNumberOfAtoms();
-  for(unsigned j=0; j<getNumberOfAtoms(); ++j) {
-    Vector pos( getPosition(j) );
-    inputdata[total_data+0] = pos[0];
-    inputdata[total_data+1] = pos[1];
-    inputdata[total_data+2] = pos[2];
-    total_data += 3;
+  myarg = getPntrToArgument(1);
+  for(unsigned j=0; j<myarg->getNumberOfStoredValues(); ++j) {
+    inputdata[total_data] = myarg->get(j,false);
+    total_data++;
   }
 }
 
 void TorsionsMatrix::getArgumentInputData( std::vector<double>& inputdata ) const {
-  unsigned total_data = 0;
-  Value* myarg = getPntrToArgument(0);
-  for(unsigned j=0; j<myarg->getNumberOfStoredValues(); ++j) {
-    inputdata[total_data] = myarg->get(j,false);
-    total_data++;
-  }
-  myarg = getPntrToArgument(1);
-  for(unsigned j=0; j<myarg->getNumberOfStoredValues(); ++j) {
-    inputdata[total_data] = myarg->get(j,false);
-    total_data++;
-  }
+  fillArgumentInputData( inputdata );
 }
 
 void TorsionsMatrix::getArgumentInputData( std::vector<float>& inputdata ) const {
-  unsigned total_data = 0;
-  Value* myarg = getPntrToArgument(0);
-  for(unsigned j=0; j<myarg->getNumberOfStoredValues(); ++j) {
-    inputdata[total_data] = myarg->get(j,false);
-    total_data++;
-  }
-  myarg = getPntrToArgument(1);
-  for(unsigned j=0; j<myarg->getNumberOfStoredValues(); ++j) {
-    inputdata[total_data] = myarg->get(j,false);
-    total_data++;
-  }
+  fillArgumentInputData( inputdata );
 }
 
 // Perform one parallel task for TORSIONS_MATRIX.

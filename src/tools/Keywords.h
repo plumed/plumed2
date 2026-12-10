@@ -32,7 +32,6 @@
 
 namespace PLMD {
 
-class Log;
 
 /// This class holds the keywords and their documentation
 class Keywords {
@@ -200,8 +199,6 @@ public:
   std::string getKeyword( const unsigned i ) const;
 /// Get the documentation for a particular keyword
   std::string getKeywordDocs( const std::string& key ) const;
-/// Print the documentation to the log file (used by PLMD::Action::error)
-  void print( Log& log ) const ;
 /// Print the documentation to a file (use by PLUMED::CLTool::readCommandLineArgs)
   void print( FILE* out ) const ;
 /// Get the help string
@@ -214,8 +211,6 @@ public:
   void reserveFlag( const std::string & key, bool defaultValue, const std::string & docstring );
 /// Use one of the reserved keywords
   void use( std::string_view k );
-  /// append the data from another Keywords object (**only** keywords, reserved keywords and components)
-  void add( const Keywords& keys );
 /// Add a new keyword of type t with name k and description d
   void add( std::string_view keytype, std::string_view key, std::string_view docstring );
 /// Add a keyword that was used in older versions of the code and that has now been replaced
@@ -265,9 +260,6 @@ public:
 /// - An eventual keyInfo::atomtag will not be changed unless the style is set to
 ///   an atomlist
   void reset_style( const std::string & k, const std::string & style );
-/// Clear everything from the keywords object.
-/// Not actually needed if your Keywords object is going out of scope.
-  void destroyData();
 /// Set the text that introduces how the components for this action are introduced
   void setComponentsIntroduction( const std::string& instr );
 /// Add the description of the value

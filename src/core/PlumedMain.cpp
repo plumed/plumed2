@@ -43,6 +43,7 @@
 #endif
 #include "tools/DLLoader.h"
 #include "tools/FileTools.h"
+#include "ModuleLoader.h"
 #include "tools/Exception.h"
 #include "tools/IFile.h"
 #include "tools/Log.h"
@@ -380,6 +381,11 @@ void traceActionNonFinite(const ActionSet& actions, const Action& trigger,
     throw value;
   }
 
+  if(words[0]=="test_nested_empty") {
+    // No active exception: the generated nested_exception has a null pointer.
+    std::throw_with_nested(std::runtime_error(what));
+  }
+
   if(words[0]=="test_nested1") {
     try {
       throw Exception(std::string("inner ")+what);
@@ -468,11 +474,29 @@ PlumedMain::PlumedMain():
   checkpointing_fwd(*this),
   actionSet_fwd(*this),
   passtools(DataPassingTools::create(sizeof(double))) {
+  ModuleLoader::autoload(dlloader);
+  ModuleLoader::inheritContext(dlloader);
   OpenMP::retainRuntime();
   passtools->usingNaturalUnits=false;
   increaseReferenceCounter();
   log.link(comm);
   log.setLinePrefix("PLUMED: ");
+  multi_sim_comm.setCommunicationCheck([this]() {
+    // GREX uses synchronized mode-0 passes and remains supported. Only the
+    // independently scheduled local shell/lambda protocol needs this guard.
+    if(evaluationMode_!=0 && nReplicas>1 && currentAction_) {
+      std::fprintf(stderr,
+                   "\nPLUMED: ERROR: action %s (%s) communicates between replicas and cannot "
+                   "be evaluated in local auxiliary mode %d (shell forces/lambda trials).\n",
+                   currentAction_->getLabel().c_str(),currentAction_->getName().c_str(),evaluationMode_);
+      std::fflush(stderr);
+      // Throwing on replica leaders alone can strand their other ranks in an
+      // intra-replica collective before the exception reaches the host. Abort
+      // without attempting any further communication or collective logging.
+      comm.Abort(1);
+    }
+  });
+
   // this is at last so as to avoid inconsistencies if an exception is thrown
   CountInstances::increase(); // noexcept
 }
@@ -489,6 +513,9 @@ PlumedMain::~PlumedMain() {
     } catch(...) {
       log<<"Final checkpoint not written: unknown error\n";
     }
+  }
+  if(numThreadsLocked) {
+    OpenMP::unlockNumThreads();
   }
   CountInstances::decrease();
 }
@@ -509,7 +536,7 @@ void PlumedMain::cmd(std::string_view word,const TypesafePtr & val) {
   };
 
 // Static object (initialized once) containing the map of commands:
-  const static Tools::FastStringUnorderedMap<int> word_map = {
+  static const Tools::FastStringUnorderedMap<int> word_map = {
 #include "PlumedMainMap.inc"
   };
 
@@ -595,6 +622,17 @@ void PlumedMain::cmd(std::string_view word,const TypesafePtr & val) {
       case cmd_calc:
         CHECK_INIT(initialized,word);
         calc();
+        break;
+      case cmd_setExchangeStep:
+        CHECK_INIT(initialized,word);
+        CHECK_NOTNULL(val,word);
+        setExchangeStep(val.get<int>()!=0);
+        break;
+      /* ADDED WITH API=14 */
+      case cmd_setEvaluationMode:
+        CHECK_INIT(initialized,word);
+        CHECK_NOTNULL(val,word);
+        setEvaluationMode(val.get<int>());
         break;
       case cmd_prepareDependencies:
         CHECK_INIT(initialized,word);
@@ -794,6 +832,7 @@ void PlumedMain::cmd(std::string_view word,const TypesafePtr & val) {
         break;
       case cmd_clear: {
         CHECK_INIT(initialized,word);
+        evaluationMode_=0;
         std::vector<int> natoms;
         for(const auto & pp : inputs ) {
           plumed_assert(pp);
@@ -820,7 +859,7 @@ void PlumedMain::cmd(std::string_view word,const TypesafePtr & val) {
       break;
       case cmd_getApiVersion:
         CHECK_NOTNULL(val,word);
-        val.set(int(13));
+        val.set(int(15));
         break;
       case cmd_getInputBuilderJSONLength: {
         CHECK_NOTNULL(val,word);
@@ -1024,7 +1063,17 @@ void PlumedMain::cmd(std::string_view word,const TypesafePtr & val) {
           if(nt==0) {
             nt=1;
           }
-          OpenMP::setNumThreads(nt);
+          numThreadsFromEngine=nt;
+          // while an initialized PLUMED instance exists the number of threads can only decrease
+          if(!OpenMP::setNumThreads(nt)) {
+            std::string msg="WARNING: setNumOMPthreads("+std::to_string(nt)+") ignored: the number of OpenMP threads cannot be increased "
+                            "after PLUMED has been initialized, "+std::to_string(OpenMP::getNumThreads())+" threads are used\n";
+            if(log.isOpen()) {
+              log<<msg;
+            } else {
+              std::fprintf(stderr,"PLUMED: %s",msg.c_str());
+            }
+          }
         }
         break;
       /* ADDED WITH API==10 */
@@ -1118,6 +1167,24 @@ void PlumedMain::cmd(std::string_view word,const TypesafePtr & val) {
         CHECK_INIT(initialized,word);
         CHECK_NOTNULL(val,word);
         plumedQuantityToMD( "energy", getBias(), val );
+        break;
+      case cmd_getWork:
+        CHECK_INIT(initialized,word);
+        CHECK_NOTNULL(val,word);
+        if(!workNotComputedWarned && !workNotComputed.empty()) {
+          log<<"WARNING: the MD code asks for the work done by the biases, but these time-dependent biases do not compute their work:";
+          for(const auto & a : workNotComputed) {
+            log<<" "<<a;
+          }
+          log<<". The work is not complete, and the energy that the MD code computes with it is not conserved\n";
+          workNotComputedWarned=true;
+        }
+        plumedQuantityToMD( "energy", getWork(), val );
+        break;
+      case cmd_checkModule:
+        CHECK_NOTNULL(val,word);
+        plumed_assert(nw==2);
+        val.set(int(ModuleLoader::available(std::string(words[1]),dlloader) ? 1:0));
         break;
       case cmd_checkAction:
         CHECK_NOTNULL(val,word);
@@ -1251,7 +1318,22 @@ void PlumedMain::init() {
   log.printf("Molecular dynamics engine: %s\n",MDEngine.c_str());
   log.printf("Precision of reals: %d\n",passtools->getRealPrecision());
   log.printf("Running over %d %s\n",comm.Get_size(),(comm.Get_size()>1?"nodes":"node"));
+  // the actions size their per-thread storage when they are created: from now on the
+  // number of threads can only decrease (see setNumOMPthreads)
+  OpenMP::lockNumThreads();
+  numThreadsLocked=true;
   log<<"Number of threads: "<<OpenMP::getNumThreads()<<"\n";
+#ifdef _OPENMP
+  // PLUMED shares the OpenMP threads of the MD code: with the GNU OpenMP runtime, a region with a different
+  // number of threads (other than 1) replaces some of them at every step (see OpenMP.h).
+  // PLUMED_NUM_THREADS takes precedence over setNumOMPthreads.
+  if(numThreadsFromEngine>0 && OpenMP::getNumThreads()>1 && OpenMP::getNumThreads()!=numThreadsFromEngine) {
+    log<<"WARNING: PLUMED uses "<<OpenMP::getNumThreads()<<" OpenMP threads, but the MD code set "<<numThreadsFromEngine<<" (PLUMED_NUM_THREADS takes precedence).\n"
+       <<"  PLUMED uses the OpenMP threads of the MD code: with the GNU OpenMP runtime a different number of threads (other than 1)\n"
+       <<"  makes the runtime destroy and create threads at every step, and the new ones run on the core of the main thread\n"
+       <<"  (this can make the MD code much slower). Unset PLUMED_NUM_THREADS, or set it to 1 or "<<numThreadsFromEngine<<".\n";
+  }
+#endif
   log<<"Cache line size: "<<OpenMP::getCachelineSize()<<"\n";
   for(const auto & pp : inputs ) {
     plumed_assert(pp);
@@ -1385,6 +1467,9 @@ void PlumedMain::readInputWords(const std::vector<std::string> & words, const bo
   } else {
     std::vector<std::string> interpreted(words);
     Tools::interpretLabel(interpreted);
+    if(autoloadActions && !interpreted.empty()) {
+      resolveAction(interpreted[0]);
+    }
     auto action=actionRegister().create(dlloader.getHandles(),ActionOptions(*this,interpreted));
     if(!action) {
       std::string msg;
@@ -1426,6 +1511,11 @@ void PlumedMain::calc() {
   performCalc();
 }
 
+void PlumedMain::setEvaluationMode(int mode) {
+  plumed_massert(mode>=0 && mode<=2,"setEvaluationMode accepts 0 (normal), 1 (auxiliary forces), or 2 (full auxiliary potential)");
+  evaluationMode_=mode;
+}
+
 void PlumedMain::prepareCalc() {
   prepareDependencies();
   shareData();
@@ -1440,6 +1530,15 @@ void PlumedMain::prepareDependencies() {
 // Stopwatch is stopped when sw goes out of scope
   auto sw=stopwatch.startStop("1 Prepare dependencies");
 
+// When the MD engine writes its checkpoint at this step, the files are flushed before anything
+// of this step is written, so that at a restart from this step they are trimmed exactly at the
+// end of what was flushed (e.g. an archive of HDF5 tables at the end of a member, which is not rewritten).
+  if(doCheckPoint) {
+    fflush();
+    for(const auto & p : actionSet) {
+      p->fflush();
+    }
+  }
 // Restore the checkpoint at the first step after a restart and write one when
 // requested: before anything of this step is computed, see Checkpointing.
   checkpointing.atStepStart(doCheckPoint);
@@ -1458,7 +1557,12 @@ void PlumedMain::prepareDependencies() {
 // for optimization, an "active" flag remains false if no action at all is active
   active=false;
   for(unsigned i=0; i<pilots.size(); ++i) {
-    if(pilots[i]->onStep()) {
+    const bool fullPotential=exchangeStep || evaluationMode_==2;
+    auto* value=fullPotential ? dynamic_cast<ActionWithValue*>(pilots[i]) : nullptr;
+    // Calculation-only exchange trials need the full potential even when an
+    // MTS bias does not apply forces on this MD step.
+    const bool exchangeBias=fullPotential && value && value->exists(value->getLabel()+".bias");
+    if(pilots[i]->onStep() || exchangeBias) {
       pilots[i]->activate();
       active=true;
     }
@@ -1508,6 +1612,7 @@ void PlumedMain::shareData() {
 }
 
 void PlumedMain::performCalcNoUpdate() {
+  plumed_massert(evaluationMode_!=2,"full auxiliary potential mode requires performCalcNoForces");
   waitData();
   justCalculate();
   backwardPropagate();
@@ -1515,13 +1620,21 @@ void PlumedMain::performCalcNoUpdate() {
 }
 
 void PlumedMain::performCalcNoForces() {
+  plumed_massert(evaluationMode_!=1,"auxiliary force mode requires performCalcNoUpdate");
   waitData();
-  justCalculate();
+  justCalculate(true,false);
 }
 
 void PlumedMain::performCalc() {
+  plumed_massert(evaluationMode_==0,"auxiliary evaluation mode does not permit update; restore normal mode before performCalc");
 // In case the checkpointing signal arrived after prepareCalc() (2024 GROMACS patch);
 // does nothing if the checkpoint of this step was already written
+  if(doCheckPoint) {
+    fflush();
+    for(const auto & p : actionSet) {
+      p->fflush();
+    }
+  }
   checkpointing.atStepStart(doCheckPoint);
   waitData();
   justCalculate();
@@ -1548,10 +1661,76 @@ void PlumedMain::waitData() {
   }
 }
 
-void PlumedMain::justCalculate() {
+void PlumedMain::prepareLaunch() {
+  launchQueue.clear();
+  launchBarriers.clear();
+  for(std::size_t k=0; k<actionSet.size(); ++k) {
+    Action* a=actionSet[k].get();
+    if(!a->isActive()) {
+      continue;
+    }
+    const ActionAtomistic* aa=a->castToActionAtomistic();
+    if(aa && aa->modifiesGlobalAtoms) {
+      launchBarriers.push_back(k);
+    }
+    ActionWithValue* av=a->castToActionWithValue();
+    if(a->launchable && !a->checkNumericalDerivatives() && !(av && av->calculateOnUpdate())) {
+      launchQueue.push_back(k);
+    }
+  }
+}
+
+void PlumedMain::launchReady(const std::size_t done) {
+  // what comes after an action that moves the atoms is launched when that action has been calculated
+  const auto barrier=std::upper_bound(launchBarriers.begin(),launchBarriers.end(),done);
+  const std::size_t limit = barrier==launchBarriers.end() ? actionSet.size() : *barrier;
+  std::size_t kept=0;
+  for(std::size_t i=0; i<launchQueue.size(); ++i) {
+    const std::size_t k=launchQueue[i];
+    if(k<=done) {
+      // reached before being launched: calculated as usual
+      continue;
+    }
+    Action* a=actionSet[k].get();
+    bool ready=k<limit && !a->launched;
+    for(const Action* d : a->getDependencies()) {
+      // the inactive dependencies are constant (see Action::setupConstantValues())
+      if(!ready || (d->isActive() && d->forwardLoop!=forwardLoop)) {
+        ready=false;
+        break;
+      }
+    }
+    if(!ready) {
+      launchQueue[kept++]=k;
+      continue;
+    }
+    if(ActionAtomistic* aa=a->castToActionAtomistic()) {
+      aa->retrieveAtoms();
+    }
+    a->launch();
+    a->launched=true;
+    a->launchAtomsVersion=atomsVersion;
+  }
+  launchQueue.resize(kept);
+}
+
+void PlumedMain::justCalculate(bool calculationOnly, bool forcesRequested) {
   if(!active) {
     return;
   }
+  // Restore the context even if an action throws, or an evaluation is nested.
+  struct RestoreContext {
+    bool& flag;
+    bool previous;
+    bool& forceFlag;
+    bool previousForceFlag;
+    ~RestoreContext() {
+      flag=previous;
+      forceFlag=previousForceFlag;
+    }
+  } restore {calculationOnly_,calculationOnly_,forcesRequested_,forcesRequested_};
+  calculationOnly_=calculationOnly || exchangeStep;
+  forcesRequested_=forcesRequested;
 // Stopwatch is stopped when sw goes out of scope
   auto sw=stopwatch.startStop("4 Calculating (forward loop)");
   bias=0.0;
@@ -1571,6 +1750,12 @@ void PlumedMain::justCalculate() {
     }
   }
 
+  forwardLoop++;
+  // the atoms are new: a launch that was not used (after an error) is not valid any more
+  atomsVersion++;
+  if(useLaunch) {
+    prepareLaunch();
+  }
   // the counter is incremented at the top of the loop so that the labels of the
   // detailed timers stay aligned also after the actions skipped with continue
   int iaction=-1;
@@ -1579,6 +1764,7 @@ void PlumedMain::justCalculate() {
     iaction++;
     Action* p(pp.get());
     plumed_assert(p);
+    ActionScope actionScope(*this,p);
     try {
       if(p->isActive()) {
 // Stopwatch is stopped when sw goes out of scope.
@@ -1609,16 +1795,32 @@ void PlumedMain::justCalculate() {
             continue ;
           }
         }
-        {
-          if(aa)
-            if(aa->isActive()) {
-              aa->retrieveAtoms();
-            }
+        // the atoms of a launched action were retrieved before launch()
+        bool launched=false;
+        if(useLaunch) {
+          if(p->launched && p->launchAtomsVersion!=atomsVersion) {
+            // an action in between changed the atoms (or the box, which is changed only with them): the work is done again
+            p->cancelLaunch();
+            p->launched=false;
+          }
+          launched=p->launched;
+        }
+        if(aa && !launched) {
+          aa->retrieveAtoms();
         }
         if(p->checkNumericalDerivatives()) {
           p->calculateNumericalDerivatives();
         } else {
           p->calculate();
+        }
+        if(useLaunch) {
+          p->launched=false;
+          p->forwardLoop=forwardLoop;
+          if(aa && aa->modifiesGlobalAtoms) {
+            atomsVersion++;
+          }
+          // the actions that were waiting for this one are started
+          launchReady(iaction);
         }
         traceActionNonFinite(actionSet,*p,step,"forward",true,false,comm);
 
@@ -1660,6 +1862,7 @@ void PlumedMain::backwardPropagate() {
   for(auto pp=actionSet.rbegin(); pp!=actionSet.rend(); ++pp) {
     const auto & p(pp->get());
     if(p->isActive()) {
+      ActionScope actionScope(*this,p);
 
 // Stopwatch is stopped when sw goes out of scope.
 // We explicitly declare a Stopwatch::Handler here to allow for conditional initialization.
@@ -1682,20 +1885,28 @@ void PlumedMain::backwardPropagate() {
     }
     iaction++;
   }
-
-// Stopwatch is stopped when sw goes out of scope.
-// We explicitly declare a Stopwatch::Handler here to allow for conditional initialization.
-  Stopwatch::Handler sw1;
-  if(detailedTimers) {
-    sw1=stopwatch.startStop("5B Update forces");
-  }
 }
 
 void PlumedMain::update() {
+  plumed_massert(evaluationMode_==0,"auxiliary evaluation mode does not permit update");
   if(!active) {
     checkpointing.atStepEnd();
     return;
   }
+
+// Some MD engines repeat the first force evaluation during startup (see #1690).
+// Warn on that step, retaining the error for repeated updates after advancing.
+  if(lastUpdateStep && *lastUpdateStep==step) {
+    std::string message="update() called more than once at step "+std::to_string(step)+", this most likely leads to incorrect results";
+    if(firstUpdateStep) {
+      log<<"WARNING: "<<message<<"\n";
+    } else {
+      plumed_merror(message);
+    }
+  } else if(lastUpdateStep) {
+    firstUpdateStep=false;
+  }
+  lastUpdateStep=step;
 
 // Stopwatch is stopped when sw goes out of scope
   auto sw=stopwatch.startStop("6 Update");
@@ -1705,7 +1916,7 @@ void PlumedMain::update() {
   for(const auto & p : actionSet) {
     p->beforeUpdate();
     if(p->isActive() && p->checkUpdate() && updateFlagsTop()) {
-      ActionWithValue* av=dynamic_cast<ActionWithValue*>(p.get());
+      ActionWithValue* av=p->castToActionWithValue();
       if( av && av->calculateOnUpdate() ) {
         p->prepare();
         if(!hasArgumentWithNoValues(p.get())) {
@@ -1749,6 +1960,10 @@ void PlumedMain::update() {
   checkpointing.atStepEnd();
 }
 
+void PlumedMain::loadModule(const std::string& name) {
+  ModuleLoader::load(name,dlloader);
+}
+
 void PlumedMain::load(const std::string& fileName, const std::vector<std::string>& includeDirs) {
   struct BuildDirectory {
     std::filesystem::path path;
@@ -1772,7 +1987,10 @@ void PlumedMain::load(const std::string& fileName, const std::vector<std::string
     }
 
     if(extension=="cpp") {
-      libName="./"+base+"."+config::getVersionLong()+"."+config::getSoExt();
+      const auto script=config::getPlumedRoot()+"/scripts/mklib.sh";
+      plumed_massert(std::filesystem::is_regular_file(pathFromUTF8(script)),
+                     "LOAD of C++ source requires mklib; for conda install plumed-mklib");
+      libName="./"+base+"."+config::getVersionLong()+"."+config::getModuleBuildID()+"."+config::getSoExt();
 // full path command, including environment setup
 // this will work even if plumed is not in the execution path or if it has been
 // installed with a name different from "plumed"
@@ -1901,6 +2119,10 @@ double PlumedMain::getBias() const {
 
 double PlumedMain::getWork() const {
   return work;
+}
+
+void PlumedMain::workNotComputedBy(const Action& action,const std::string& hint) {
+  workNotComputed.push_back(action.getName()+" "+action.getLabel()+(hint.empty() ? "" : " ("+hint+")"));
 }
 
 FILE* PlumedMain::fopen(const char *path, const char *mode) {
@@ -2126,6 +2348,14 @@ void PlumedMain::getKeywordsForAction( const std::string& action, Keywords& keys
 
 bool PlumedMain::checkAction(const std::string& action) const {
   return actionRegister().check(dlloader.getHandles(),action);
+}
+
+bool PlumedMain::resolveAction(const std::string& action) {
+  return checkAction(action) || (autoloadActions && ModuleLoader::loadAction(action,dlloader));
+}
+
+const std::vector<void*>& PlumedMain::getLoadedLibraryHandles() const {
+  return dlloader.getHandles();
 }
 #ifdef __PLUMED_HAS_PYTHON
 // This is here to stop cppcheck throwing an error

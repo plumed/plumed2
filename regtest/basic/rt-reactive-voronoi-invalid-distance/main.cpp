@@ -90,6 +90,10 @@ int main() {
   const std::array<double,9> box=diagonalBox(3.0,3.0,3.0);
   std::vector<TestCase> tests;
   tests.push_back({"normal",normalInput,{0,0,0,1,0,0},box,{},false});
+  tests.push_back({"coincident-selected-centers",
+                   "v: VORONOI_DISTANCE CENTERS=1,2 ASSIGNED=3 GROUP1=1 GROUP2=2 "
+                   "KAPPA=5 REFERENCE=1 BACKEND=CPU NOPBC",{0,0,0,0,0,0,1,0,0},box,
+                   {"a GROUP1-GROUP2 center distance is zero or non-finite"},true});
   tests.push_back({"exact-overlap",normalInput,{0,0,0,0,0,0},box,
     {
       "a CENTER-ASSIGNED distance is zero or non-finite",

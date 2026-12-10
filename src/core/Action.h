@@ -23,6 +23,7 @@
 #define __PLUMED_core_Action_h
 #include <iomanip>
 #include <vector>
+#include <cstdint>
 #include <string>
 #include <set>
 #include "tools/Keywords.h"
@@ -77,6 +78,7 @@ public:
 /// in the plumed.dat file and are applied in order at each time-step.
 class Action {
   friend class ActionShortcut;
+  friend class PlumedMain;
   using KeyMap = TokenizedLine;
 /// Name of the directive in the plumed.dat file.
   const std::string actionName;
@@ -132,6 +134,15 @@ private:
 
 /// The set of default arguments that we are using
   std::string defaults;
+
+/// See setLaunchable(): whether launch() should be called
+  bool launchable=false;
+/// launch() was called and calculate() has not used it yet
+  bool launched=false;
+/// The forward loop in which this action was calculated last
+  std::uint64_t forwardLoop=0;
+/// The version of the atoms when launch() was called (see PlumedMain::atomsVersion)
+  std::uint64_t launchAtomsVersion=0;
 public:
 
 /// Reference to main plumed object
@@ -266,6 +277,12 @@ public:
   int getReplicaIndex() const;
 
   const Keywords& keywords;
+/// Same object as keywords, read through a call defined in Action.cpp.
+/// Constructors of classes that derive virtually from Action should use it when
+/// their first statement reads the keywords: GCC>=14 emits the never-called
+/// complete-object constructor of an abstract class without constructing the
+/// virtual base Action, and warns (-Wuninitialized) on a direct read of keywords there.
+  const Keywords& getKeywords() const;
 /// false after the constructor: keywords refers to an object that exists only while the action is constructed
   bool keywordsAvailable=true;
 /// Called by ActionRegister when the constructor has returned
@@ -294,6 +311,31 @@ public:
 /// This method is called one time per step.
 /// The set of all Actions is applied in backward order.
   virtual void apply()=0;
+
+/// Start the calculation without waiting for its result (e.g. queue the work on a GPU), see setLaunchable().
+/// Called as soon as the actions this one depends on have been calculated, possibly before the calculate()
+/// of actions that come first in the input, with the atoms already retrieved. It must not change what other
+/// actions can see (values, derivatives, forces). calculate() collects the result if takeLaunch() is true,
+/// and otherwise does all the work: launch() is not always called (e.g. with numerical derivatives).
+  virtual void launch() {}
+
+/// Discard the work started by launch().
+/// Called instead of using it when another action changed the atoms (e.g. FIT_TO_TEMPLATE) after launch():
+/// the atoms are then retrieved again and calculate() is called as if launch() had not been.
+/// It should wait for the queued work if that reads or writes data of this action.
+  virtual void cancelLaunch() {}
+
+protected:
+/// Ask that launch() is called before calculate()
+/// (unless the environment variable PLUMED_LAUNCH is set to "no"). It writes in the log.
+  void setLaunchable();
+/// To be used once in calculate(): true if the work was queued by launch() (and it is still valid)
+  bool takeLaunch() {
+    const bool l=launched;
+    launched=false;
+    return l;
+  }
+public:
 
 /// Before Update.
 /// This is a special method that is called just
@@ -382,15 +424,18 @@ public:
 /// Closes a file opened with Action::fclose().
   int   fclose(FILE*fp);
 
-/// Calculate the action given a pdb file as input.  This is used to initialize
-/// things like distance from a point in CV map space given a pdb as an input file
-  void calculateFromPDB( const PDB&  );
-/// This is overwritten in ActionAtomistic so that we can read
-/// the atoms from the pdb input file rather than taking them from the
-/// MD code
-  virtual void readAtomsFromPDB( const PDB&  ) {}
 /// Check if we are on an exchange step
   bool getExchangeStep()const;
+/// True for auxiliary forward evaluations, including GREX and no-force trials.
+/// This is an internal action contract, not a new MD command.
+  bool isCalculationOnly()const;
+/// Whether this evaluation may use foreign coordinates, requiring trial/return lists.
+/// Explicit local shell/lambda modes retain normal geometry-list semantics.
+  bool isGeometryTrial()const;
+/// Explicit lambda-potential mode promises the current ordinary coordinates.
+  bool isGeometryUnchanged()const;
+/// Identity of the current geometry evaluation, including same-step transforms.
+  std::uint64_t getEvaluationId()const;
 
 /// Cite a paper see PlumedMain::cite
   std::string cite(const std::string&s);

@@ -22,8 +22,9 @@
 #include "ActionShortcut.h"
 #include "PlumedMain.h"
 #include "ActionWithValue.h"
-#include "ActionRegister.h"
 #include "ActionSet.h"
+#include "ActionAtomistic.h"
+#include "tools/AtomNumber.h"
 #include <cctype>
 #include <unordered_map>
 
@@ -33,6 +34,30 @@ void ActionShortcut::registerKeywords( Keywords& keys ) {
   Action::registerKeywords( keys );
   keys.add("hidden","IS_SHORTCUT","hidden keyword to tell if actions are shortcuts so that example generator can provide expansions of shortcuts");
   keys.add("hidden","HAS_VALUES","this is used in json output to determine those actions that have values");
+}
+
+void ActionShortcut::parseAtomList(const std::string& key, std::vector<std::string>& atoms) {
+  std::vector<std::string> input;
+  parseVector(key,input);
+  expandAtomList(key,input,atoms);
+}
+
+void ActionShortcut::expandAtomList(const std::string& key, const std::vector<std::string>& input,
+                                    std::vector<std::string>& atoms) {
+  if(input.empty()) {
+    return;
+  }
+  // Use the same resolver as atomistic actions, without creating an auxiliary action.
+  std::vector<Value*> xpos, ypos, zpos, masses, charges;
+  ActionAtomistic::getAtomValuesFromPlumedObject(plumed,xpos,ypos,zpos,masses,charges);
+  std::vector<std::string> selection(input);
+  std::vector<AtomNumber> numbers;
+  ActionAtomistic::interpretAtomList(selection,xpos,this,numbers);
+  const auto expanded = ActionAtomistic::getAtomIdentifiers(numbers,xpos);
+  if(expanded.empty()) {
+    error("the selection in " + key + " contains no atoms");
+  }
+  atoms.insert(atoms.end(),expanded.begin(),expanded.end());
 }
 
 void ActionShortcut::readShortcutKeywords( const Keywords& keys, std::map<std::string,std::string>& keymap ) {
@@ -149,13 +174,9 @@ void ActionShortcut::readInputLine( const std::string& input, bool saveline ) {
         error("shortcut is using suffix but action created is not ActionWithValue");
       }
       Keywords thiskeys;
-      actionRegister().getKeywords( av->getName(), thiskeys );
+      // the keywords of an action registered by a library loaded with LOAD are found through plumed
+      plumed.getKeywordsForAction( av->getName(), thiskeys );
       if( thiskeys.getDisplayName()!=getName() ) {
-        //NOTE: this was an error
-        // I deactivated it because it clashes with the gpu-openacc-by-LOAD does not load
-        // at moment of writing this I do not know if there is a way to the check by passing the
-        // dlloader object to this function.
-        // bypassing this check makes my contraption work
         warning("mismatch between display name of hidden action " + thiskeys.getDisplayName() + " and shortcut that creates it " + getName() );
       }
     }
@@ -191,11 +212,11 @@ void ActionShortcut::addToSavedInputLines( const std::string& line ) {
   } else {
     actname = words[0];
   }
-  if( !actionRegister().check(actname) ) {
+  if( !plumed.resolveAction(actname) ) {
     error("found no action with name " + actname + " to create shortcut");
   }
   Keywords thiskeys;
-  actionRegister().getKeywords( actname, thiskeys );
+  plumed.getKeywordsForAction( actname, thiskeys );
   std::vector<std::string> numberedkeys;
   for (auto& keyname: thiskeys.getKeys()) {
     if( thiskeys.numbered( keyname ) ) {
@@ -305,7 +326,7 @@ void ActionShortcut::interpretDataLabel( const std::string& mystr, Action* myuse
   std::string dataName=mystr.substr(dot+1);
   // Retrieve the keywords for the shortcut
   Keywords skeys;
-  actionRegister().getKeywords( getName(), skeys );
+  plumed.getKeywordsForAction( getName(), skeys );
   std::vector<std::string> out_comps( skeys.getOutputComponents() );
   // Now get the output components
   if( dataName=="*" ) {

@@ -291,8 +291,7 @@ void PRE::calculate() {
   std::vector<double> fact(nga.size(), 0.);
 
   // cycle over the number of PRE
-  #pragma omp parallel for num_threads(OpenMP::getNumThreads())
-  for(unsigned i=0; i<nga.size(); i++) {
+  OpenMP::parallelFor(nga.size(),OpenMP::getNumThreads(),[&](unsigned i) {
     Tensor dervir;
     double pre=0;
     const unsigned index=nga_offset_[i];
@@ -344,7 +343,7 @@ void PRE::calculate() {
     } else {
       setCalcData(i, ratio);
     }
-  }
+  });
 
   if(getDoScore()) {
     /* Metainference */

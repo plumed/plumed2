@@ -35,6 +35,7 @@
 namespace PLMD {
 
 class PDB;
+class GromacsTopology;
 
 class GenericMolInfo :
   public ActionAnyorder,
@@ -61,6 +62,8 @@ private:
   bool selector_running=false;
 /// Structure in pdb file is whole
   bool iswhole_;
+/// The force-field topology (TOPOLOGY), if any
+  std::unique_ptr<GromacsTopology> topology;
 public:
   ~GenericMolInfo();
   void calculate() override {}
@@ -75,7 +78,15 @@ public:
   std::string getChainID(AtomNumber a)const;
   Vector getPosition(AtomNumber a)const;
   bool isWhole() const;
+/// Read-only structure metadata, including insertion codes and TER boundaries.
+  const PDB& getPDB() const {
+    return pdb;
+  }
   unsigned getPDBsize()const ;
+/// The force-field topology given with TOPOLOGY, or nullptr
+  const GromacsTopology* getTopology() const {
+    return topology.get();
+  }
   std::string getResidueName(AtomNumber a)const;
   void interpretSymbol( const std::string& symbol, std::vector<AtomNumber>& atoms );
 /// Calculate is used to kill the python interpreter.
