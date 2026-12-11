@@ -1,0 +1,82 @@
+plumed_modules=fkeabf
+type=driver
+extra_files="../rt-fkeabf-1d/traj.xyz"
+# the reference: the whole trajectory, with the checkpoint signal of the MD engine every 100 steps
+arg="--plumed plumed.dat --ixyz traj.xyz --timestep 0.01 --checkpoint-stride 100"
+
+plumed_regtest_before() {
+  # the interrupted run: the first 250 frames
+  head -n 1000 traj.xyz > part.xyz
+  # A) checkpoints at the engine's signal (steps 0, 100 and 200): restart from step 200
+  mkdir restart
+  cd restart
+  cp ../plumed.dat .
+  $plumed driver --plumed plumed.dat --ixyz ../part.xyz --timestep 0.01 --checkpoint-stride 100 > out1 2> err1
+  $plumed driver --plumed plumed.dat --ixyz ../traj.xyz --timestep 0.01 --checkpoint-stride 100 --restart-from-checkpoint plumed.cpt > out2 2> err2
+  cd ..
+  # B) checkpoints every 70 steps (STRIDE): restart from step 210, where no FK state file was written
+  mkdir restart-stride
+  cd restart-stride
+  sed 's/^CHECKPOINT.*/CHECKPOINT FILE=plumed.cpt STRIDE=70/' ../plumed.dat > plumed.dat
+  $plumed driver --plumed plumed.dat --ixyz ../part.xyz --timestep 0.01 > out1 2> err1
+  $plumed driver --plumed plumed.dat --ixyz ../traj.xyz --timestep 0.01 --restart-from-checkpoint plumed.cpt > out2 2> err2
+  cd ..
+  # C) a restart from step 200 with the action's own files (state of step 249, checkpoint state of step 199) writes a
+  #    PLUMED checkpoint at its first step; it is interrupted again and restarted from that checkpoint
+  mkdir restart-first
+  cd restart-first
+  cp ../plumed.dat .
+  $plumed driver --plumed plumed.dat --ixyz ../part.xyz --timestep 0.01 --checkpoint-stride 100 > out0 2> err0
+  tail -n 200 ../part.xyz > part2.xyz
+  sed 's/^CHECKPOINT.*/CHECKPOINT FILE=first.cpt STRIDE=100 RESTART_FROM=NO/' ../plumed.dat > plumed.dat
+  $plumed driver --plumed plumed.dat --ixyz part2.xyz --timestep 0.01 --restart --initial-step 200 > out1 2> err1
+  sed 's/^CHECKPOINT.*/CHECKPOINT FILE=first.cpt STRIDE=100/' ../plumed.dat > plumed.dat
+  $plumed driver --plumed plumed.dat --ixyz ../traj.xyz --timestep 0.01 --restart-from-checkpoint first.cpt > out2 2> err2
+  cd ..
+  # Force a rotation error and recover from the last usable engine checkpoint.
+  mkdir rotation
+  cd rotation
+  sed '/^CHECKPOINT /d' ../plumed.dat > plumed.dat
+  head -n 1200 ../traj.xyz > first.xyz
+  tail -n 400 ../traj.xyz > last.xyz
+  $plumed driver --plumed plumed.dat --ixyz first.xyz --timestep 0.01 --checkpoint-stride 100 > out1 2>&1
+  cp fk.state.cpt.dat saved
+  mv fk.state.cpt_prev.dat previous
+  mkdir fk.state.cpt_prev.dat
+  $plumed driver --plumed plumed.dat --ixyz last.xyz --timestep 0.01 --restart --initial-step 300 > out2 2>&1
+  cmp -s saved fk.state.cpt.dat && grep -q 'Cannot preserve the previous checkpoint' out2 && touch retained
+  rmdir fk.state.cpt_prev.dat
+  $plumed driver --plumed plumed.dat --ixyz last.xyz --timestep 0.01 --restart --initial-step 300 > out3 2>&1 && touch resumed
+  cd ..
+  # The engine's signal at every step: each checkpoint keeps its state.
+  mkdir consecutive
+  cd consecutive
+  sed '/^CHECKPOINT /d' ../plumed.dat > plumed.dat
+  $plumed driver --plumed plumed.dat --ixyz ../part.xyz --timestep 0.01 --checkpoint-stride 1 > out1 2>&1
+  cd ..
+}
+
+plumed_regtest_after() {
+  # the restarted runs reproduce the reference bitwise: the components, the kernels and the state
+  for d in restart restart-stride restart-first ; do
+    for f in COLVAR fk.kernelinfo.dat fk.czar_kernels_00000399.dat fk.state.dat ; do
+      if cmp -s $f $d/$f ; then
+        echo "$d/$f IDENTICAL"
+      else
+        echo "$d/$f DIFFERENT"
+        echo "rt-fkeabf-checkpoint: $d/$f differs" >&2
+        diff -u $f $d/$f 2>&1 | head -n 20 >&2
+      fi
+    done
+    grep -h "Restarting from checkpoint\|Checkpoint state restored\|WARNING: the following" $d/out2 | sed 's/ *by PLUMED.*//'
+  done > restart_check
+  if test -f rotation/retained && test -f rotation/resumed && grep -q 'matches it and is loaded' rotation/out3 &&
+     cmp -s fk.state.dat rotation/fk.state.dat; then
+    echo "Checkpoint retained and restart identical" >> restart_check
+  fi
+  # the checkpoint of the last step, 249, holds the state after step 248, and the one before it the state after 247
+  if grep -q '^# Written at step 248$' consecutive/fk.state.cpt.dat &&
+     grep -q '^# Written at step 247$' consecutive/fk.state.cpt_prev.dat; then
+    echo "Consecutive checkpoints kept" >> restart_check
+  fi
+}

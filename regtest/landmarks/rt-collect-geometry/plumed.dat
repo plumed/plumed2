@@ -1,0 +1,5 @@
+# Rigid alignment must preserve the geometry of a deforming configuration.
+optimal: COLLECT_FRAMES ATOMS=1-3 ALIGN=OPTIMAL
+simple: COLLECT_FRAMES ATOMS=1-3 ALIGN=SIMPLE
+DUMPPDB ATOMS=optimal_data ATOM_INDICES=1-3 FILE=optimal.pdb
+DUMPPDB ATOMS=simple_data ATOM_INDICES=1-3 FILE=simple.pdb

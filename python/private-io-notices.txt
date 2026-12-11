@@ -1,13 +1,16 @@
-The kernel privately links the following source releases.
-
-zlib 1.3.1
-https://github.com/madler/zlib/releases/tag/v1.3.1
+The bundled Python wheel and PLUMED Conda kernels privately link the
+following source releases.
 
 HDF5 1.14.6
 https://github.com/HDFGroup/hdf5/releases/tag/hdf5_1.14.6
 
 Chemfiles 0.10.4
 https://github.com/chemfiles/chemfiles/releases/download/0.10.4/chemfiles-0.10.4.tar.gz
+
+The bundled Python wheels also privately link zlib 1.3.1.
+https://github.com/madler/zlib/releases/tag/v1.3.1
+
+The Conda kernel uses the environment's shared libzlib.
 
 Chemfiles' release archive includes its exact MPL-2.0-covered Gemmi
 headers in external/gemmi.tar.gz. The bundled builds use them unmodified.

@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2017-2023 The plumed team
+   Copyright (c) 2017-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -116,18 +116,19 @@ struct OnebeadTypes {
 /// base and, when present, phosphate), every monosaccharide is one bead and every
 /// monoatomic ion is one bead. A bead is the centre of mass of its atoms.
 ///
-/// The mapping is built from an all-atom PDB (the template), read chain by chain
-/// and, within a chain, residue by residue. The template must contain exactly the
-/// atoms of the list passed to the constructor, in the same order. Atom indices in
-/// this class are positions in that list.
+/// The mapping is built from an all-atom structure (e.g. that of MOLINFO, restricted
+/// to the atoms of interest with PDB::selectAtoms), read chain by chain and, within
+/// a chain, residue by residue. The structure must contain exactly the atoms of the
+/// list passed to the constructor, in the same order. Atom indices in this class are
+/// positions in that list.
 class OnebeadMapping :
   public OnebeadTypes {
 public:
   /// Called with a message when the input is not valid. It must not return
   /// (e.g. Action::error); if it does, the constructor throws.
   typedef std::function<void(const std::string &)> ErrorHandler;
-  /// Build the mapping of atoms. The template must be read with scale 1
-  /// (Angstrom). A summary of the residue-name aliases and of the glycans is
+  /// Build the mapping of atoms. The positions of the structure must be in
+  /// Angstrom. A summary of the residue-name aliases and of the glycans is
   /// written to log.
   OnebeadMapping(const PDB &tmpl, const std::vector<AtomNumber> &atoms, Log &log, const ErrorHandler &error);
   unsigned getNumberOfAtoms() const {
@@ -161,7 +162,7 @@ public:
   double getAtomWeight(unsigned a) const {
     return atom_weight_[a];
   }
-  /// The atom name of atom a, as in the template.
+  /// The atom name of atom a, as in the structure.
   const std::string & getAtomName(unsigned a) const {
     return atom_name_[a];
   }

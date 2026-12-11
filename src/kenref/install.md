@@ -131,6 +131,6 @@ cmake -S . -B build -DGMX_USE_PLUMED=ON -DGMX_MPI=ON && cmake --build build && c
 ```
 
 ## Notes
-- The `Smith-Group/KEnRef` fork/URL and this in-tree module are **temporary**, until `KEnRefBias` is merged
-  upstream — after which the module ships with PLUMED and `kenref_core` is a plain `pkg-config` dependency.
+- The module ships with PLUMED. The KEnRef core library is developed separately at
+  [Smith-Group/KEnRef](https://github.com/Smith-Group/KEnRef), and configure finds it with `pkg-config`.
 - KEnRef installs its own env helpers (`env.sh`, TCL modulefiles); see the KEnRef `INSTALL.md`.

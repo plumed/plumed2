@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2011-2023 The plumed team
+   Copyright (c) 2011-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -43,6 +43,10 @@ class Log;
 /// see PDBCif.cpp, and by the reader of GROMACS TPR files (files named *.tpr, with chemfiles), see PDBTpr.cpp.
 class PDB {
 public:
+/// Metric type specified in the PLUMED REMARK fields.
+  const std::string& getMtype() const {
+    return mtype;
+  }
 /// How the atoms are numbered
   enum class AtomNumbering {
     serial, ///< with the serial number of the ATOM record (PDB) or the _atom_site.id column (mmCIF), the default
@@ -163,6 +167,10 @@ public:
   const std::vector<unsigned> & getAtomBlockEnds() const ;
 /// Get the number of blocks of atoms in the pdb
   unsigned getNumberOfAtomBlocks() const ;
+/// Return a copy of this structure with only the atoms listed, kept in the order of the file.
+/// The blocks of atoms (TER) and all the other data are preserved.
+/// It is an error to list an atom that is not in the structure.
+  PDB selectAtoms(const std::vector<AtomNumber>& atoms) const;
 /// Set the position array
   void setPositions(const std::vector<Vector> &v);
 /// Access to the position array

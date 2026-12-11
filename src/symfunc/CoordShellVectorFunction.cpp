@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2014-2020 The plumed team
+   Copyright (c) 2014-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -594,7 +594,7 @@ CoordShellVectorFunction::CoordShellVectorFunction(const ActionOptions& ao):
     std::string alpha;
     parse("ALPHA",alpha);
     readInputLine( vfuncLab + ": FCCUBIC_FUNC "
-                   "ARG=" + xvec + "," + yvec + "," + zvec+ " ALPHA=" + alpha + " MASK=" + xvec);
+                   "ARG=" + xvec + "," + yvec + "," + zvec+ " ALPHA=" + alpha + " MASK=" + matLab + ".w");
   } else if( getName()=="TETRAHEDRAL" ) {
     readInputLine( rLab + ": CUSTOM ARG=" + xvec + "," + yvec + "," + zvec + " "
                    "PERIODIC=NO FUNC=sqrt(x*x+y*y+z*z)");

@@ -1,0 +1,29 @@
+# -*- coding: utf-8; mode: tcl; tab-width: 4; indent-tabs-mode: nil; c-basic-offset: 4 -*-
+PortSystem          1.0
+PortGroup           cmake 1.1
+PortGroup           github 1.0
+
+github.setup        chemfiles chemfiles 0.10.4
+github.tarball_from releases
+revision            0
+categories          science
+license             BSD
+maintainers         {gmail.com:giovanni.bussi @GiovanniBussi} openmaintainer
+description         Library for reading and writing chemistry trajectory files
+long_description    Chemfiles reads and writes trajectory and topology files for                     molecular simulations.
+homepage            https://chemfiles.org/
+
+checksums           rmd160  01ee4ce381e1accc49c0344a64517cc2b7817845 \
+                    sha256  b8232ddaae2953538274982838aa6c2df87d300f7e2f80e92c171581e06325ba \
+                    size    3926297
+
+compiler.cxx_standard 2011
+depends_lib-append  port:zlib port:xz port:bzip2
+configure.args-append -DBUILD_SHARED_LIBS=ON \
+                    -DCHFL_SYSTEM_ZLIB=ON \
+                    -DCHFL_SYSTEM_LZMA=ON \
+                    -DCHFL_SYSTEM_BZIP2=ON
+
+# Darwin's zlib uses 64-bit off_t through its plain gzopen/gzseek API.
+patch.pre_args      -p1
+patchfiles          patch-darwin-system-zlib.diff

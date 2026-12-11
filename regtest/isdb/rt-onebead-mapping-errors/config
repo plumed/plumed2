@@ -9,15 +9,15 @@ function renumber(){
   awk '/^ATOM/{n++; printf("ATOM  %5d%s\n",n,substr($0,12)); next}{print}'
 }
 
-# expect_error "description" "atoms" "ipdb" : SAXS ONEBEAD with TEMPLATE=case.pdb must fail
+# expect_error "description" "atoms" "ipdb" : SAXS ONEBEAD with MOLINFO STRUCTURE=case.pdb must fail
 function expect_error(){
-  echo "SAXS ATOMS=$2 ONEBEAD TEMPLATE=case.pdb NOPBC QVALUE1=0.1" > bad.dat
+  { echo "MOLINFO STRUCTURE=case.pdb" ; echo "SAXS ATOMS=$2 ONEBEAD NOPBC QVALUE1=0.1" ; } > bad.dat
   $plumed_nompi driver --plumed bad.dat --ipdb "$3" > bad.out 2>&1
   echo "$1: exit code $?" >> errors
   grep -m1 "^PLUMED: ERROR in input" bad.out | sed -e "s/^PLUMED: //" -e "s/with label [^ ]* //" -e "s/ *$//" >> errors
 }
 
-# a template obtained from base.pdb with a sed script
+# a structure obtained from base.pdb with a sed script
 function broken(){
   sed -e "$2" base.pdb | renumber > case.pdb
   expect_error "$1" "1-$(grep -c '^ATOM' case.pdb)" case.pdb
@@ -34,10 +34,8 @@ function plumed_regtest_after(){
   broken "nucleotide without base atoms" "/ [CNO][2-9]  G  /d;/ N1  G  /d"
   broken "atom not in the residue block" "s/^\(.\{12\}\) O6  G  /\1 N6  G  /"
   broken "unknown residue" "s/ G   B/ XG  B/"
-  cp base.pdb case.pdb
-  expect_error "ATOMS selects fewer atoms than the TEMPLATE" "1-27" base.pdb
   sed -e "/ C8  G  /d" base.pdb | renumber > case.pdb
-  expect_error "ATOMS selects more atoms than the TEMPLATE" "1-28" base.pdb
+  expect_error "ATOMS selects an atom that is not in the structure" "1-28" base.pdb
   cp base.pdb case.pdb
   expect_error "ATOMS in a different order" "2,1,3-28" base.pdb
   # every nucleotide block: an atom name that belongs to a bead, but not to that nucleotide

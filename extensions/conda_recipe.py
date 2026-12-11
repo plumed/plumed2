@@ -146,7 +146,7 @@ if kernel_skip:
     kernel = kernel.replace("# [win]", "# [win or (" + kernel_skip + ")]", 1)
 # The base recipe builds these archives from its own sources. Keep the module
 # metadata usable for shared builds and the requirements of separate modules.
-private_kernel_dependencies = {"chemfiles-lib", "hdf5", "libzlib", "zlib"}
+private_kernel_dependencies = {"chemfiles-lib", "hdf5"}
 for kind, entries in kernel_requirements(catalog["modules"]).items():
     if kind in {"host", "run"}:
         entries = [

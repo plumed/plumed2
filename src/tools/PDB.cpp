@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2011-2023 The plumed team
+   Copyright (c) 2011-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -254,6 +254,48 @@ const std::vector<unsigned> & PDB::getAtomBlockEnds()const {
 
 const std::vector<Vector> & PDB::getPositions()const {
   return positions;
+}
+
+PDB PDB::selectAtoms(const std::vector<AtomNumber>& atoms) const {
+  std::vector<bool> keep(size(),false);
+  for(const auto & a : atoms) {
+    const auto p=number2index.find(a);
+    if(p==number2index.end()) {
+      plumed_merror("atom " + std::to_string(a.serial()) + " is not in the structure" );
+    }
+    keep[p->second]=true;
+  }
+  PDB sel(*this);
+  sel.block_ends.clear();
+  sel.atomsymb.clear();
+  sel.chain.clear();
+  sel.residue.clear();
+  sel.insertion.clear();
+  sel.element.clear();
+  sel.positions.clear();
+  sel.occupancy.clear();
+  sel.beta.clear();
+  sel.numbers.clear();
+  sel.number2index.clear();
+  sel.residuenames.clear();
+  unsigned iblock=0;
+  for(unsigned i=0; i<size(); ++i) {
+    // close the blocks that end before this atom, skipping those left empty
+    while(iblock<block_ends.size() && block_ends[iblock]<=i) {
+      if(sel.size()>0 && (sel.block_ends.empty() || sel.block_ends.back()<sel.size())) {
+        sel.block_ends.push_back(sel.size());
+      }
+      iblock++;
+    }
+    if(keep[i]) {
+      sel.addAtom(numbers[i],atomsymb[i],residuenames[i],residue[i],chain[i],insertion[i],element[i],
+                  positions[i],occupancy[i],beta[i]);
+    }
+  }
+  if(sel.size()>0 && (sel.block_ends.empty() || sel.block_ends.back()<sel.size())) {
+    sel.block_ends.push_back(sel.size());
+  }
+  return sel;
 }
 
 void PDB::setPositions(const std::vector<Vector> &v ) {

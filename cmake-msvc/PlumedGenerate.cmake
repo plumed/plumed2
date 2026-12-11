@@ -219,6 +219,7 @@ function(plumed_generate_config src_root out_dir)
   string(SHA256 _build_id "${_identity};${_cmake_digest}")
   file(WRITE "${out_dir}/ModuleBuild.inc"
        "#define PLUMED_MODULE_BUILD_ID \"${_build_id}\"\n"
+       "#define PLUMED_MODULE_ABI_SYMBOL plumed_extension_abi_${_build_id}\n"
        "#define PLUMED_BUILTIN_MODULES \"${_builtin_modules}\"\n")
 
   # version.h (update-version.sh)

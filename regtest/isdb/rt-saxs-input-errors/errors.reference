@@ -50,8 +50,14 @@ DEUTER_CONC with PARAMETERSFILE: exit code 1
 ERROR in input to action SANS : DEUTER_CONC cannot be used with PARAMETERSFILE 
 DEUTER_CONC above one: exit code 1
 ERROR in input to action SANS : DEUTER_CONC must be in 0-1 range 
-missing TEMPLATE file: exit code 1
-ERROR in input to action SAXS : missing input file missing.pdb 
+TEMPLATE, which was removed: exit code 1
+ERROR in input to action SAXS : the TEMPLATE keyword has been removed: the ONEBEAD mapping is now taken from MOLINFO. Remove TEMPLATE=old.pdb from this action and put MOLINFO STRUCTURE=old.pdb before it. If a MOLINFO with the same atom and residue names is already there, just remove TEMPLATE: the structure given to MOLINFO can contain more atoms than those selected by ATOMS 
+TEMPLATE without ONEBEAD: exit code 1
+ERROR in input to action SAXS : the TEMPLATE keyword has been removed: the ONEBEAD mapping is now taken from MOLINFO. Remove TEMPLATE=old.pdb from this action and put MOLINFO STRUCTURE=old.pdb before it. If a MOLINFO with the same atom and residue names is already there, just remove TEMPLATE: the structure given to MOLINFO can contain more atoms than those selected by ATOMS 
+ONEBEAD without MOLINFO: exit code 1
+ERROR in input to action SAXS : ONEBEAD requires a MOLINFO with a STRUCTURE before this action: the mapping is built from its atom and residue names 
+ONEBEAD with an atom that is not in MOLINFO: exit code 1
+ERROR in input to action SAXS : atom 3 is selected by ATOMS but is not in the structure given to MOLINFO 
 missing form factors (SAXS): exit code 1
 ERROR in input to action SAXS : found wrong number of parameter std::vectors 
 missing scattering lengths (SANS): exit code 1

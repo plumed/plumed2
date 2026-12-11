@@ -1,0 +1,13 @@
+COLVAR.0 IDENTICAL
+COLVAR.1 IDENTICAL
+forces.0 IDENTICAL
+forces.1 IDENTICAL
+fk.state.0.dat IDENTICAL
+fk.state.1.dat IDENTICAL
+fk.kernelinfo.0.dat IDENTICAL
+fk.kernelinfo.1.dat IDENTICAL
+fk.czar_kernels_00000099.0.dat IDENTICAL
+fk.czar_kernels_00000099.1.dat IDENTICAL
+the replicas differ
+grex.0: self-pairs zero, other pairs nonzero
+grex.1: self-pairs zero, other pairs nonzero

@@ -14,9 +14,41 @@
 # DOC: In case you think you have a valid reason for a code not passing the check
 # DOC: to be merged, please contact the developers.
 
-TEMP=$(mktemp -t plumed.XXXXXX)
+# DOC: :header:
+# DOC: Source copyright banners and include guards must agree with `src/header.sh`.
+# DOC: Follow the reported command to normalize an individual file. The check is read-only.
+# DOC: Use a leading `// PLUMED_NO_HEADER_GUARD` comment for headers that are intentionally
+# DOC: included repeatedly. Existing guards around separate declaration sections can remain.
+# DOC: A leading `// PLUMED_FILE_COPYRIGHT` retains a per-file license notice in a module
+# DOC: with a shared COPYRIGHT template. Generated sources marked `// PLUMED_GENERATED`
+# DOC: keep the generator's banner policy and must still use canonical guards.
+# DOC: Use `bash src/header.sh --update-years` for an explicit annual copyright update.
+maketools=$(cd "$(dirname "$0")" && pwd) || exit 2
+header_files=()
+check_args=()
+for arg in "$@"; do
+  case $arg in
+    -h|--help) header_files=(); check_args=("$arg"); break ;;
+    -*) check_args+=("$arg") ;;
+    *.c|*.inc.in) header_files+=("$arg") ;;
+    *) header_files+=("$arg"); check_args+=("$arg") ;;
+  esac
+done
+if ((${#header_files[@]})); then
+  header_status=0
+  python3 "$maketools/normalize_headers.py" --plumedcheck -- "${header_files[@]}" || header_status=$?
+  # Mismatches follow the ordinary plumedcheck reporting convention. Tool errors abort.
+  if ((header_status > 1)); then exit "$header_status"; fi
+fi
 
-cat >$TEMP <<\EOF
+# A file list containing only C sources/templates needs only the header check.
+if ((${#check_args[@]} == 0 && ${#header_files[@]} != 0)); then exit 0; fi
+
+TEMP=$(mktemp -t plumed.XXXXXX) || exit 2
+trap 'rm -f -- "$TEMP"' EXIT
+export PLUMED_HEADER_SRC="${maketools%/maketools}"
+
+cat >"$TEMP" <<\EOF
 
 # Quote paths passed to the shell by awk's pipe reader.
 function shellquote(text) {
@@ -156,7 +188,7 @@ BEGIN{
   close("mktemp -dt plumed.XXXXXX")
 
 # checking astyle presence
-  astyle_available=!system(astyle " --version > /dev/null 2> /dev/null") 
+  astyle_available=!system(shellquote(astyle) " --version > /dev/null 2> /dev/null")
   if(!astyle_available) error("astyle_not_available","astyle not available on this system, skipping astyle checks")
 }
 
@@ -229,7 +261,7 @@ BEGINFILE{
         path=filepath
         sub("/[^/]*$","",path);
 # an explicit cd is required since the command might be run from a different directory
-        system("cd " path "; make show_used_modules 2>/dev/null > " tempfile)
+        system("cd " shellquote(path) "; make show_used_modules 2>/dev/null > " tempfile)
         while(getline < tempfile >0) if($1=="used_modules") for(i=2;i<=NF;i++) used_modules[module][$i]=1
         close(tempfile)
         system("rm " tempfile)
@@ -258,8 +290,8 @@ BEGINFILE{
 
   if(astyle_available && (filetype=="source" || filetype=="header")){
     tempfile = tmpdir "/astyle"
-    system(astyle " --options=" astyle_options " < " FILENAME " > " tempfile)
-    s=system("diff -q " FILENAME " " tempfile ">/dev/null 2>/dev/null")
+    system(shellquote(astyle) " --options=" shellquote(astyle_options) " < " shellquote(FILENAME) " > " shellquote(tempfile))
+    s=system("diff -q " shellquote(FILENAME) " " shellquote(tempfile) ">/dev/null 2>/dev/null")
 # check if astyle has been applied correctly
 # DOC: :astyle:
 # DOC: The file has not been formatted correctly.
@@ -673,15 +705,15 @@ ENDFILE{
 
   if(filetype=="header"){
 # this can be done only if module name is known:
-# DOC: :missing_guard:
-# DOC: Missing header guard.
-# DOC: Every header file should contain a proper guard to avoid double inclusion.
-# DOC: The format of the guard is fixed and should be `__PLUMED_modulename_filename_h`, where
-# DOC: `modulename` is the module name with hyphens replaced by underscores, and `filename` is the file name without suffix.
-# DOC: Characters outside letters, digits and underscores in `filename` are replaced with underscores
-# DOC: so that the resulting guard is a valid C/C++ identifier.
-# DOC: This choice makes guards unique within the whole codebase.
-    if(module && !found_guard_ifdef) error("missing_guard","missing ifndef guard");
+    # Header normalization owns the rule for immediate src module files.
+    # Retain this legacy check for headers outside that scope, including plugins.
+    header_path = FILENAME;
+    if(header_path !~ /^\//) header_path = ENVIRON["PWD"] "/" header_path;
+    gsub(/\/\.\//, "/", header_path);
+    source_root = ENVIRON["PLUMED_HEADER_SRC"] "/";
+    if(index(header_path, source_root)==1) header_path = substr(header_path,length(source_root)+1);
+    if(module && !found_guard_ifdef && header_path !~ /^[^/]+\/[^/]+\.h$/)
+      error("missing_guard","missing ifndef guard");
   }
 
 # check if every header has a corresponding cpp
@@ -807,4 +839,4 @@ END{
 
 EOF
 
-PLUMED_MODULE_HEADER="$(cd "$(dirname "$0")" && pwd)/module-header" gawk -f "$TEMP" "$@"
+PLUMED_MODULE_HEADER="$(cd "$(dirname "$0")" && pwd)/module-header" gawk -f "$TEMP" "${check_args[@]}"

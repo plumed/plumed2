@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2013-2023 The plumed team
+   Copyright (c) 2013-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -39,6 +39,9 @@
 
 #include "MetainferenceBase.h"
 #include "core/ActionRegister.h"
+#include "core/ActionSet.h"
+#include "core/GenericMolInfo.h"
+#include "core/PlumedMain.h"
 #include "tools/Pbc.h"
 #include "tools/PDB.h"
 #include "tools/FileTools.h"
@@ -66,22 +69,22 @@ increase the accuracy of the constraint algorithm due to the increased strain on
 In the case of GROMACS it is safer to use lincs-iter=2 and lincs-order=6.
 
 In general the system for which chemical shifts are calculated must be completely included in
-ATOMS and a TEMPLATE pdb file for the same atoms should be provided as well in the folder DATADIR.
+ATOMS. A simple topology of the protein is generated from the atom names, residue names and chains of the
+structure given to the latest [MOLINFO](MOLINFO.md) that precedes this action. The structure can contain more
+atoms than those selected by ATOMS: only the atoms in ATOMS are used. If the names needed here differ from
+those needed by the other actions, MOLINFO can be repeated: each action uses the latest MOLINFO defined before it.
+The TEMPLATE keyword of the previous versions was removed: replace TEMPLATE=file.pdb with a
+MOLINFO STRUCTURE=DATADIR/file.pdb placed before this action.
 The system is made automatically whole unless NOPBC is used, in particular if the system is made
 by multiple chains it is usually better to use NOPBC and make the molecule whole [WHOLEMOLECULES](WHOLEMOLECULES.md)
-selecting an appropriate order of the atoms. The pdb file is needed to the generate a simple topology of the protein.
+selecting an appropriate order of the atoms.
 For histidine residues in protonation states different from D the HIE/HSE HIP/HSP name should be used.
 GLH and ASH can be used for the alternative protonation of GLU and ASP. Non-standard amino acids and other
 molecules are not yet supported, but in principle they can be named UNK. If multiple chains are present
 the chain identifier must be in the standard PDB format, together with the TER keyword at the end of each chain.
-Termini groups like ACE or NME should be removed from the TEMPLATE pdb because they are not recognized by
-CS2BACKBONE.
+Termini groups like ACE or NME are not recognized by CS2BACKBONE: leave their atoms out of ATOMS.
 
-Atoms indices in the TEMPLATE file should be numbered from 1 to N where N is the number of atoms used in ATOMS.
-This is not a problem for simple cases where atoms goes from 1 to N but is instead something to be carefull in case
-that a terminal group is removed from the PDB file.
-
-In addition to a pdb file one needs to provide a list of chemical shifts to be calculated using one
+In addition to the structure one needs to provide a list of chemical shifts to be calculated using one
 file per nucleus type (CAshifts.dat, CBshifts.dat, Cshifts.dat, Hshifts.dat, HAshifts.dat, Nshifts.dat),
 add only the files for the nuclei you need, but each file should include all protein residues.
 A chemical shift for a nucleus is calculated if a value greater than 0 is provided.
@@ -121,10 +124,11 @@ in NMR driven Metadynamics that is similar to what was done in the second paper 
 #SETTINGS
 whole: GROUP ATOMS=2612-2514:-1,961-1:-1,2466-962:-1,2513-2467:-1
 WHOLEMOLECULES ENTITY0=whole
+MOLINFO STRUCTURE=regtest/isdb/rt-cs2backbone/data/template.pdb
 cs: CS2BACKBONE ...
    ATOMS=1-2612
    DATADIR=regtest/isdb/rt-cs2backbone/data/
-   TEMPLATE=template.pdb CAMSHIFT NOPBC
+   CAMSHIFT NOPBC
 ...
 
 metad: METAD ARG=cs HEIGHT=0.5 SIGMA=0.1 PACE=200 BIASFACTOR=10
@@ -135,6 +139,7 @@ In this second example the chemical shifts are used as replica-averaged restrain
 
 ```plumed
 #SETTINGS NREPLICAS=2
+MOLINFO STRUCTURE=regtest/isdb/rt-cs2backbone/data/template.pdb
 cs: CS2BACKBONE ATOMS=1-174 DATADIR=regtest/isdb/rt-cs2backbone/data/
 encs: ENSEMBLE ARG=(cs\.hn-.*),(cs\.nh-.*)
 stcs: STATS ARG=encs.* SQDEVSUM PARARG=(cs\.exphn-.*),(cs\.expnh-.*)
@@ -146,6 +151,7 @@ PRINT ARG=(cs\.hn-.*),(cs\.nh-.*) FILE=RESTRAINT STRIDE=100
 This third example show how to use chemical shifts to calculate a [METAINFERENCE](METAINFERENCE.md) score .
 
 ```plumed
+MOLINFO STRUCTURE=regtest/isdb/rt-cs2backbone/data/template.pdb
 cs: CS2BACKBONE ...
    ATOMS=1-174
    DATADIR=regtest/isdb/rt-cs2backbone/data/
@@ -566,7 +572,7 @@ void CS2Backbone::registerKeywords( Keywords& keys ) {
   keys.addFlag("SERIAL",false,"Perform the calculation in serial - for debug purpose");
   keys.add("atoms","ATOMS","The atoms to be included in the calculation, e.g. the whole protein.");
   keys.add("compulsory","DATADIR","data/","The folder with the experimental chemical shifts.");
-  keys.add("compulsory","TEMPLATE","template.pdb","A PDB file of the protein system.");
+  keys.add("hidden","TEMPLATE","Removed. The topology of the protein is taken from MOLINFO: replace TEMPLATE=file.pdb with a MOLINFO STRUCTURE=DATADIR/file.pdb placed before this action");
   keys.add("compulsory","NEIGH_FREQ","20","Period in step for neighbor list update.");
   keys.addFlag("CAMSHIFT",false,"Set to TRUE if you to calculate a single CamShift score.");
   keys.addFlag("NOEXP",false,"Set to TRUE if you don't want to have fixed components with the experimental values.");
@@ -624,8 +630,15 @@ CS2Backbone::CS2Backbone(const ActionOptions&ao):
   box_nupdate=20;
   parse("NEIGH_FREQ", box_nupdate);
 
+  if(stringa_template.length()>0) {
+    const std::string oldpdb = stringa_data + ((stringa_data.empty() || stringa_data.back()=='/') ? "" : "/") + stringa_template;
+    plumed_merror("the TEMPLATE keyword has been removed: the topology of the protein is now taken from MOLINFO. "
+                  "Remove TEMPLATE=" + stringa_template + " from this action and put MOLINFO STRUCTURE=" + oldpdb +
+                  " before it. If a MOLINFO with the same atom and residue names is already there, just remove TEMPLATE: "
+                  "the structure given to MOLINFO can contain more atoms than those selected by ATOMS");
+  }
+
   std::string stringadb  = stringa_data + std::string("/camshift.db");
-  std::string stringapdb = stringa_data + std::string("/") + stringa_template;
 
   /* Length conversion (parameters are tuned for angstrom) */
   double scale=1.;
@@ -636,24 +649,15 @@ CS2Backbone::CS2Backbone(const ActionOptions&ao):
   log.printf("  Initialization of the predictor ...\n");
   db.parse(stringadb,scale);
 
-  PDB pdb;
-  if( !pdb.read(stringapdb,usingNaturalUnits(),1./scale) ) {
-    plumed_merror("missing input file " + stringapdb);
+  // the topology comes from MOLINFO, restricted to the atoms in ATOMS:
+  // the atoms are then addressed by their position in ATOMS
+  auto* moldat=plumed.getActionSet().selectLatest<GenericMolInfo*>(this);
+  if( !moldat || moldat->getPDBsize()==0 ) {
+    plumed_merror("CS2BACKBONE requires a MOLINFO with a STRUCTURE before this action: the topology of the protein is built from its atom and residue names");
   }
-
-  // the template and ATOMS must contain the same atoms (in any order):
-  // the template atoms are then addressed by their position in ATOMS
   {
-    const std::vector<AtomNumber> & tatoms = pdb.getAtomNumbers();
-    if(tatoms.size()!=used_atoms.size()) {
-      plumed_merror("ATOMS and the TEMPLATE " + stringapdb + " must contain the same atoms (ATOMS has " + std::to_string(used_atoms.size())
-                    + " atoms, the TEMPLATE " + std::to_string(tatoms.size()) + "): write a TEMPLATE with only the atoms in ATOMS");
-    }
     unsigned maxindex=0;
     for(const auto & a : used_atoms) {
-      maxindex=std::max(maxindex,a.index());
-    }
-    for(const auto & a : tatoms) {
       maxindex=std::max(maxindex,a.index());
     }
     atom_pos_.assign(maxindex+1,-1);
@@ -661,16 +665,14 @@ CS2Backbone::CS2Backbone(const ActionOptions&ao):
       if(atom_pos_[used_atoms[i].index()]!=-1) {
         plumed_merror("an atom is listed twice in ATOMS");
       }
+      if( !moldat->checkForAtom(used_atoms[i]) ) {
+        plumed_merror("atom " + std::to_string(used_atoms[i].serial()) + " is selected by ATOMS but is not in the structure given to MOLINFO");
+      }
       atom_pos_[used_atoms[i].index()]=i;
     }
-    for(const auto & a : tatoms) {
-      if(atom_pos_[a.index()]==-1) {
-        std::string num;
-        Tools::convert(a.serial(),num);
-        plumed_merror("atom " + num + " of the TEMPLATE " + stringapdb + " is not in ATOMS");
-      }
-    }
   }
+  log.printf("  Topology built from the structure of MOLINFO %s\n", moldat->getLabel().c_str());
+  const PDB pdb = moldat->getPDB().selectAtoms(used_atoms);
 
   // first of all we build the list of chemical shifts we want to predict
   log.printf("  Reading experimental data ...\n");
