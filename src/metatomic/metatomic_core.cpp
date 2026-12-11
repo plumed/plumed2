@@ -606,7 +606,7 @@ metatensor::TensorMap CoreBackend::execute(
 
     auto& output = results.at(0);
     plumed_massert(output.keys().count() == 1, "output should have a single block");
-    plumed_massert(output.block_by_id(0).components().empty(), "components are not yet supported in the output");
+    plumed_massert(output.block_by_id(0).components().empty(), "components are not supported in the output");
     return std::move(output);
 }
 
