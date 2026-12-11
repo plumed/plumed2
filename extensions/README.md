@@ -271,10 +271,9 @@ The base recipe is generated from `conda/plumed/meta.yaml.in` and the
 requirements of modules placed in the kernel. The package layout follows the
 shared placement declarations and their hard dependencies. Separate outputs
 preserve their own platform selectors and version/build constraints. DRR
-declares Boost, Fourier declares non-MPI FFTW, and `isdb-pytorch` (EMMIVOX),
-PyTorch and metatomic declare CPU LibTorch and their other native libraries.
-The recipes omit TT-Sketch and KEnRef while their dependencies are unavailable
-as Conda packages.
+declares Boost, Fourier declares non-MPI FFTW, and `isdb-pytorch` (EMMIVOX)
+and PyTorch declare CPU LibTorch. The recipes omit TT-Sketch, KEnRef and
+metatomic while their dependencies are unavailable as Conda packages.
 Each package gets the license and notices from its own module directory, with
 the root license used only when a module has no notice.
 
@@ -526,6 +525,7 @@ action. C++ LOAD cache filenames include the kernel build ID; direct mklib -n
 also records kernel identity, compiler/link flags and the compiler helper content. Existing atomic publication
 and simultaneous-builder handling are retained.
 
-LibTorch's static registry can outlive the last PLUMED object. The
-[metatomic module](../src/metatomic/module.md) keeps the native library
-that owns those callbacks mapped while PLUMED closes its extension and kernel.
+LibTorch's static registry can outlive the last PLUMED object. metatomic-core
+never unloads the plugin of metatomic-torch that owns those callbacks (see the
+[metatomic module](../src/metatomic/module.md)), so PLUMED still closes its
+extension and kernel.

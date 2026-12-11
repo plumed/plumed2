@@ -24,7 +24,7 @@ conda install -y -p "$prefix" --override-channels -c local -c conda-forge \
   "plumed-ext-fourier=$VERSION"
 if "$prefix/bin/plumed" modules -q --has fourier; then exit 1; fi
 "$prefix/bin/plumed" --load-module=fourier modules -q --has-feature fftw
-for record in "$prefix"/conda-meta/{libtorch,libboost,libmetatomic-torch}-*.json; do
+for record in "$prefix"/conda-meta/{libtorch,libboost}-*.json; do
   test ! -e "$record"
 done
 # Available conda libraries must actually enable their module features; merely
@@ -35,7 +35,7 @@ for index in "${!regression_packages[@]}"; do
 done
 conda install -y -p "$prefix" --override-channels -c local -c conda-forge \
   "plumed-ext-drr=$VERSION" "plumed-ext-fourier=$VERSION" \
-  "plumed-ext-pytorch=$VERSION" "plumed-ext-metatomic=$VERSION" \
+  "plumed-ext-pytorch=$VERSION" \
   "${regression_packages[@]}"
 python - "$prefix" <<'PYTHON'
 import json
@@ -44,14 +44,13 @@ from pathlib import Path
 reports = Path(sys.argv[1]) / "lib/plumed/plugins"
 for module, feature in [
     ("drr", "BOOST_SERIALIZATION"), ("fourier", "FFTW"),
-    ("isdb-pytorch", "LIBTORCH"), ("pytorch", "LIBTORCH"), ("metatomic", "LIBMETATOMIC"),
-    ("metatomic", "LIBTORCH"),
+    ("isdb-pytorch", "LIBTORCH"), ("pytorch", "LIBTORCH"),
 ]:
     report = json.loads((reports / (module + ".json")).read_text())
     assert report["optional_features"][feature], report
 
 PYTHON
-for module in drr fourier pytorch metatomic isdb-pytorch; do
+for module in drr fourier pytorch isdb-pytorch; do
   if "$prefix/bin/plumed" modules -q --has "$module"; then exit 1; fi
   "$prefix/bin/plumed" --load-module="$module" modules -q --has "$module"
 done
