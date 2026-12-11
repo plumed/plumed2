@@ -121,9 +121,10 @@ does not change the kernel.
 | OpenMP | yes | yes (llvm-openmp) | |
 | Expressions compiled with asmjit | yes | yes | |
 | BLAS and LAPACK | from conda (`libblas`, `liblapack`) | same | |
-| Compressed files (zlib), HDF5 files | yes | yes | |
+| Compressed files (zlib) | shared Conda `libzlib` | same | |
+| HDF5 files | private, statically linked HDF5 | same | |
 | Fourier (FFTW) | `plumed-ext-fourier` | same | |
-| chemfiles (`plumed driver --itraj`), including GROMACS TPR files | yes | yes | |
+| Chemfiles (`plumed driver --itraj`), including GROMACS TPR files | private, statically linked Chemfiles | same | |
 | Python interface | `py-plumed`, CPython 3.11 and later | same | |
 | Plugins, i.e. your own actions (`LOAD`, `plumed mklib`; compiling them needs a C++ compiler, e.g. from `plumed-mklib`) | yes | yes | |
 | Patching MD codes (`plumed patch`) and tools written as shell scripts | yes | yes | |
