@@ -1,3 +1,4 @@
+// PLUMED_GENERATED
 // PLUMED_HEADER_ONLY
 // PLUMED_C_COMPATIBLE
 // Generated from mpiwrap.h.in by generate.py; do not edit the output.

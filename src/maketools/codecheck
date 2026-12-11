@@ -33,24 +33,33 @@ for opt; do
   esac
 done
 
-if [[ $do_modified = true ]]; then
-  # getting the modified files
-  # and making the list working from anywhere
-  files=$(
-    git diff-index --diff-filter=ACMR "$baserev" |
-      awk -v basedir="$basedir" '/src.*(\.h|\.cpp|\.cu|\.cuh|\.inc\.in)/{print basedir "/" $6}'
-  )
-elif [ $do_local == true ]; then
-  # sadly *.{cpp,h,cu,cuh} brings errors if any combination is not present
-  files="$(find . -maxdepth 1 \( -name '*.h' -o -name '*.cpp' -o -name '*.cu' -o -name '*.cuh' \))"
+# Use Git's source list so build-generated ignored files do not enter codecheck.
+# Retain untracked source files for a full or local check.
+file_list=$(mktemp -t plumed-codecheck.XXXXXX)
+trap 'rm -f -- "$file_list"' EXIT
+if [[ $do_modified == true ]]; then
+  git -C "$basedir" diff --name-only -z --diff-filter=ACMR "$baserev" -- src > "$file_list"
 else
-  files="$(
-   ls ./*/*.{h,cpp}
-   # the CUDA sources of the modules with toolchain cuda:
-   # find, since not every module has them (ls would fail, and stop the script with set -e)
-   find ./*/ -maxdepth 1 \( -name '*.cu' -o -name '*.cuh' \) | sort
-  )"
+  git -C "$basedir" ls-files --cached --others --exclude-standard -z -- src > "$file_list"
 fi
+
+header_files=()
+analysis_files=()
+local_dir=$(pwd -P)
+while IFS= read -r -d '' file; do
+  full_path="$basedir/$file"
+  if [[ ! -f $full_path ]]; then continue; fi
+  if [[ $do_modified == false ]]; then
+    module_file=${file#src/}
+    if [[ $module_file != */* || $module_file == */*/* ]]; then continue; fi
+    if [[ $do_local == true && ${full_path%/*} != "$local_dir" ]]; then continue; fi
+  fi
+  case $file in
+    *.c|*.inc.in) header_files+=("$full_path") ;;
+    *.h|*.cpp|*.cu|*.cuh) analysis_files+=("$full_path") ;;
+  esac
+done < "$file_list"
+files=$(printf '%s\n' "${analysis_files[@]}")
 
 {
 
@@ -67,11 +76,10 @@ fi
       fi
       extra[${#extra[@]}]=--global-check
     fi
-    # shellcheck disable=SC2086
     "${basedir}/src/maketools/plumedcheck" \
       --astyle="${basedir}/astyle/astyle" \
       --astyle-options="${basedir}/.astyle.options" \
-      "${extra[@]}" $files
+      "${extra[@]}" "${analysis_files[@]}" "${header_files[@]}"
     if [[ $do_modified = false ]] && [[ $do_local == false ]]; then
     (
     # Addig an extra format check for python files.
@@ -198,6 +206,8 @@ echo "  since they are full of false positives"
 # - "[/path/to/blas"/ checks
 
 gawk '{
+  # Header normalization also covers imported modules.
+  if(match($0,":plmd_header:")) { print; next; }
   # Imported upstream C runtime: use its own checks, like the other vendored modules.
   if(match($0,"[[](.*/|)thread_mpi/")) next;
   if(match($0,":plmd_")){

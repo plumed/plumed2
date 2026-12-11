@@ -18,7 +18,7 @@
 
    You should have received a copy of the GNU Lesser General Public License
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
-++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #ifndef __PLUMED_colvar_ReactiveVoronoiBackend_h
 #define __PLUMED_colvar_ReactiveVoronoiBackend_h
 
