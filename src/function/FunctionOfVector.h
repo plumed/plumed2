@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2011-2020 The plumed team
+   Copyright (c) 2011-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -42,6 +42,9 @@ public:
 private:
 /// The parallel task manager
   PTM taskmanager;
+/// The single implementation of the two precisions of getArgumentInputData
+  template <typename FP>
+  void fillArgumentInputData( std::vector<FP>& inputdata ) const ;
 /// Set equal to one if we are doing EvaluateGridFunction
   unsigned argstart;
 /// Can an element be skipped when all its arguments are zero (i.e. is the function zero there)?
@@ -239,7 +242,8 @@ void FunctionOfVector<CV, myPTM>::prepare() {
 }
 
 template <class CV, typename myPTM>
-void FunctionOfVector<CV, myPTM>::getArgumentInputData( std::vector<double>& inputdata ) const {
+template <typename FP>
+void FunctionOfVector<CV, myPTM>::fillArgumentInputData( std::vector<FP>& inputdata ) const {
   unsigned nargs = getNumberOfArguments();
   int nmasks = getNumberOfMasks();
   if( nargs>=static_cast<unsigned>(nmasks) && nmasks>0 ) {
@@ -275,39 +279,13 @@ void FunctionOfVector<CV, myPTM>::getArgumentInputData( std::vector<double>& inp
 }
 
 template <class CV, typename myPTM>
+void FunctionOfVector<CV, myPTM>::getArgumentInputData( std::vector<double>& inputdata ) const {
+  fillArgumentInputData( inputdata );
+}
+
+template <class CV, typename myPTM>
 void FunctionOfVector<CV, myPTM>::getArgumentInputData( std::vector<float>& inputdata ) const {
-  unsigned nargs = getNumberOfArguments();
-  int nmasks = getNumberOfMasks();
-  if( nargs>=static_cast<unsigned>(nmasks) && nmasks>0 ) {
-    nargs = nargs - nmasks;
-  }
-
-  std::size_t ntasks = 0;
-  for(unsigned i=argstart; i<nargs; ++i) {
-    if( getPntrToArgument(i)->getRank()==1 ) {
-      ntasks = getPntrToArgument(i)->getShape()[0];
-      break;
-    }
-  }
-
-  std::size_t ndata = static_cast<std::size_t>(nargs-argstart)*ntasks;
-  if( inputdata.size()!=ndata ) {
-    inputdata.resize( ndata );
-  }
-
-  for(unsigned j=argstart; j<nargs; ++j) {
-    const Value* myarg =  getPntrToArgument(j);
-    if( myarg->getRank()==0 ) {
-      double val = myarg->get();
-      for(unsigned i=0; i<ntasks; ++i) {
-        inputdata[(nargs-argstart)*i + j-argstart] = val;
-      }
-    } else {
-      for(unsigned i=0; i<ntasks; ++i) {
-        inputdata[(nargs-argstart)*i + j-argstart] = myarg->get(i);
-      }
-    }
-  }
+  fillArgumentInputData( inputdata );
 }
 
 template <class CV, typename myPTM>

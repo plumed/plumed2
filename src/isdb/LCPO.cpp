@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2017-2023 The plumed team
+   Copyright (c) 2017-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -1256,7 +1256,7 @@ std::map<std::string, std::vector<double> > LCPO::getParameterTable() {
   // The one genuinely context-dependent case is a hydroxyl oxygen, which becomes a
   // bridging ether when it carries a glycosidic bond. Both variants are tabulated
   // and the constructor picks the "_L" entry for the oxygens that
-  // OnebeadMapping found to be two-coordinate in the TEMPLATE.
+  // OnebeadMapping found to be two-coordinate in the structure.
   {
     const std::vector<double> gC1 = { 1.7,  0.77887,  -0.28063,   -1.2968e-03, 3.9328e-04}; // C sp3, 1 heavy neighbour
     const std::vector<double> gC2 = { 1.7,  0.56482,  -0.19608,   -1.0219e-03, 2.658e-04 }; // C sp3, 2

@@ -1,6 +1,7 @@
 """Build and audit the base Conda kernel's private I/O dependencies."""
 
 import argparse
+import os
 import runpy
 import shutil
 import sys
@@ -10,6 +11,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 PRIVATE_IO = ROOT / "_private_io_bundle"
+PRIVATE_LIBRARIES = ("hdf5", "chemfiles")
 
 
 def check_pins(wheel_pins):
@@ -26,16 +28,18 @@ def check_pins(wheel_pins):
         raise SystemExit("Conda and wheel private I/O source pins differ")
 
 
-def build(recipe):
+def build(recipe, prefix):
     # Use the same portable CMake settings as the wheel, with Conda's
     # activated toolchain and the sources already provided by conda-build.
-    check_pins({name: pin[1:] for name, pin in recipe["LIBRARIES"].items()})
+    check_pins({name: recipe["LIBRARIES"][name][1:] for name in PRIVATE_LIBRARIES})
     licenses = recipe["LICENSE_FILES"]
     build_dir = PRIVATE_IO / "build"
     build_dir.mkdir(parents=True, exist_ok=True)
-    for name, builder in recipe["BUILDERS"].items():
+    for name in PRIVATE_LIBRARIES:
         source = ROOT / "_private_io_sources" / name
-        builder("cmake", source, build_dir / name, PRIVATE_IO)
+        recipe["BUILDERS"][name](
+            "cmake", source, build_dir / name, PRIVATE_IO, zlib_prefix=prefix
+        )
         destination = PRIVATE_IO / "licenses" / name
         destination.mkdir(parents=True, exist_ok=True)
         for filename in licenses[name]:
@@ -45,11 +49,16 @@ def build(recipe):
 def finish(prefix, recipe):
     suffix = "dylib" if sys.platform == "darwin" else "so"
     recipe["audit_private_exports"](
-        prefix / f"lib/libplumedKernel.{suffix}", ROOT, PRIVATE_IO
+        prefix / f"lib/libplumedKernel.{suffix}",
+        ROOT,
+        PRIVATE_IO,
+        recipe["HDF5_CHEMFILES_ARCHIVES"],
     )
 
     # Installed extensions and mklib use these flags to link to the kernel.
     # Strip the transient private archive and include paths from that interface.
+    # The unversioned zlib linker file is also only present in the build prefix.
+    zlib_linker_file = str(prefix / f"lib/libz.{suffix}")
     config = prefix / "lib/plumed/src/config"
     paths = [
         config / "compile_options.sh",
@@ -68,6 +77,8 @@ def finish(prefix, recipe):
                 line = value[1:-1]
             words = []
             for word in line.split(" "):
+                if word == zlib_linker_file:
+                    continue
                 if str(PRIVATE_IO) in word:
                     key, equal, _ = word.partition("=")
                     if not equal or str(PRIVATE_IO) in key:
@@ -89,11 +100,12 @@ if __name__ == "__main__":
     action.add_argument("--finish", type=Path, metavar="PREFIX")
     args = parser.parse_args()
     recipe = runpy.run_path(str(ROOT / "python/build_dependencies.py"))
+    archives = recipe["HDF5_CHEMFILES_ARCHIVES"]
     if args.finish:
         finish(args.finish, recipe)
     elif args.link_libraries:
-        print(" ".join(recipe["private_link_libraries"](PRIVATE_IO)))
+        print(" ".join(recipe["private_link_libraries"](PRIVATE_IO, archives)))
     elif args.configure_kernel:
-        recipe["configure_private_kernel"](ROOT)
+        recipe["configure_private_kernel"](ROOT, archives)
     else:
-        build(recipe)
+        build(recipe, Path(os.environ["PREFIX"]))

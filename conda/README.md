@@ -20,6 +20,11 @@ embedded thread-MPI backend. Modules that need an additional library use
 `plumed-ext-<module>` packages, with no MPI variant dimension. For example,
 DRR owns Boost.Serialization, Fourier owns FFTW, and `plumed-ext-isdb-pytorch`
 supplies EMMIVOX and owns its LibTorch requirement. ISDB remains in the kernel.
+The base links to Conda's shared zlib runtime (`libzlib`) for gzip I/O and
+compression in HDF5 and Chemfiles. Conda can install compatible zlib updates
+without rebuilding PLUMED. HDF5 and Chemfiles are linked statically into the
+kernel with private symbols. The recipes use the same Chemfiles version
+across platforms, including Linux aarch64.
 
 By default, requesting an action or command loads its installed extension. Use
 `LOAD MODULE=<module>` in an input or `plumed --load-module=<module> ...`
@@ -165,8 +170,7 @@ requires the matching local archive and `CONDA_BLD_PATH`/`VERSION` settings.
 
 ## Dated test-channel publication
 
-After this workflow is merged onto the default branch, open the repository's
-**Actions** tab, select **Publish Conda test packages** in the left sidebar,
+Open the repository's **Actions** tab and select **Publish Conda test packages** in the left sidebar,
 click **Run workflow**, select **Branch: master**, then click the green
 **Run workflow** button. You need permission to run Actions, available Linux
 and macOS hosted runners, and the existing repository secret

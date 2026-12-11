@@ -36,7 +36,7 @@ endfunction()
 # --- Plumed.inc / Plumed.cmake ---------------------------------------------
 # Same content as the Plumed.inc.static / Plumed.cmake.static targets in
 # src/lib/Makefile, but pointing at the installed kernel archive.
-function(plumed_write_link_files kernel_file libdir program_name out_dir src_root)
+function(plumed_write_link_files kernel_file libdir program_name out_dir)
   file(TO_CMAKE_PATH "${kernel_file}" _kernel)
   file(TO_CMAKE_PATH "${libdir}/${program_name}/fortran" _fortran)
   set(_inc "# PLUMED: static installation\n")

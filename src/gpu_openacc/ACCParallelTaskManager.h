@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2017-2023 The plumed team
+   Copyright (c) 2017-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -169,6 +169,24 @@ private:
   std::unique_ptr<typename T::input_type> resident_actiondata;
 /// The generation of actiondata (see ParallelTaskManager::getActionInputGeneration) of resident_actiondata
   unsigned long resident_generation=0;
+/// True once the device memory of the derivatives and the workspaces has been logged (see logDeviceMemory)
+  bool device_memory_logged=false;
+/// Logs, once, the device memory taken by the derivatives and the workspaces of the tasks, if it
+/// is above 1 GiB: the derivatives of all the tasks are kept on the device for the backward pass,
+/// and they can be large (e.g. the matrices with third atoms: (15+3*n3) numbers per element,
+/// with n3 the length of the longest list of third atoms)
+  void logDeviceMemory( const unsigned ntasks ) {
+    if( device_memory_logged ) {
+      return;
+    }
+    const double bytes=static_cast<double>(nderivatives_per_task+workspace_size)*ntasks*sizeof(precision);
+    if( bytes<1024.0*1024.0*1024.0 ) {
+      return;
+    }
+    device_memory_logged=true;
+    action->log.printf("  GPU memory for the derivatives and the workspaces of the %u tasks: %.1f GiB (%zu and %zu numbers per task)\n",
+                       ntasks, bytes/(1024.0*1024.0*1024.0), nderivatives_per_task, workspace_size );
+  }
 /// Returns a copy of actiondata that is present on the device (of the current device scope).
 /// It is copied and uploaded only when actiondata may have changed since the last upload:
 /// before, actiondata was copied on the host (it was passed by value) and moved with enter/exit
@@ -430,6 +448,7 @@ void AccParallelTaskManager<T>::runAllTasks() {
     // (argumentsMap was filled by getInputData)
     myinput.setupArguments( argumentsMap );
     if( count>0 ) {
+      logDeviceMemory( count );
       ACC::DeviceScope scope(getDevice());
       runAllTasksACC<T>(
         residentActionData(),

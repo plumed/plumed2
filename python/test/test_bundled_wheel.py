@@ -1076,6 +1076,11 @@ def main():
             if hidden_source and hidden_source.exists():
                 hidden_source.rename(source_tree)
 
+    check_runtime_linkage(bundled, executable)
+    print((resource_root() / "build-info.txt").read_text())
+
+
+def check_runtime_linkage(bundled, executable):
     # (zlib, HDF5 and chemfiles are linked statically)
     forbidden = (
         "mpi",
@@ -1091,21 +1096,34 @@ def main():
     )
     if sys.platform.startswith("linux"):
         dependencies = subprocess.check_output(["ldd", str(bundled)], text=True)
+        imports = [
+            Path(line.split()[0]).name
+            for line in dependencies.splitlines()
+            if line.strip()
+        ]
     elif sys.platform == "darwin":
         dependencies = subprocess.check_output(["otool", "-L", str(bundled)], text=True)
+        imports = [
+            Path(line.split(" (compatibility version", 1)[0].strip()).name
+            for line in dependencies.splitlines()
+            if " (compatibility version" in line
+        ]
     else:
         # the C++ runtime is linked statically (see build_backend.py): no
         # Visual C++ redistributable DLL is needed, nor added to the wheel
         forbidden += ("msvcp", "vcruntime", "concrt", "api-ms-win-crt")
-        dependencies = "\n".join(
-            f"{binary.name}: {name}"
-            for binary in (bundled, EXECUTABLE)
+        dlls = [
+            (binary.name, name)
+            for binary in (bundled, executable)
             for name in windows_imports(binary)
-        )
+        ]
+        imports = [name for _, name in dlls]
+        dependencies = "\n".join(f"{binary}: {name}" for binary, name in dlls)
         print(dependencies)
-    lowered = dependencies.lower()
-    assert not any(name in lowered for name in forbidden), dependencies
-    print((resource_root() / "build-info.txt").read_text())
+    assert imports and not any(
+        name in library.lower() for library in imports for name in forbidden
+    ), dependencies
+    print("Wheel linkage verified for static zlib, HDF5 and Chemfiles.")
 
 
 if __name__ == "__main__":

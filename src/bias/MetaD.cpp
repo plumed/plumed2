@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2011-2023 The plumed team
+   Copyright (c) 2011-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -1076,6 +1076,9 @@ void MetaD::parseHillsAndTempering(SetupInput& in) {
   }
 
   parseFlag("CALC_WORK",calc_work_);
+  if(!calc_work_ && biasf_!=1.0) {
+    plumed.workNotComputedBy(*this,"use CALC_WORK");
+  }
 
   // Set transition tempering parameters.
   // Transition wells are read later via calc_transition_bias_.

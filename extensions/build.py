@@ -17,7 +17,7 @@ import python_embed
 from conda_config import build_environment, supported
 from features import FeatureProbes, dependency_identity, feature_identity
 from inventory import build_modules, generate_catalog
-from symbols import module_symbol
+from symbols import module_identity
 from toolchains import cuda_flags
 
 root = Path(__file__).resolve().parent.parent
@@ -59,29 +59,34 @@ if native:
         if not (args.libdir and args.includedir):
             parser.error("native install needs --libdir and --includedir")
         install_libdir = Path(args.destdir + str(args.libdir))
-        install_headers = Path(args.destdir + str(args.includedir)) / program_name
+        header_prefix = args.includedir / program_name
     else:
         install_libdir = work
 else:
     base = Path(config["EXTENSION_BASE"])
     prefix = Path(config["EXTENSION_PREFIX"])
-    base_libdir = base / "lib"
-    base_headers = base / "include/plumed"
-    base_kernel = base_libdir / f"libplumedKernel.{soext}"
-    install_libdir = prefix / "lib"
-    install_headers = prefix / "include/plumed"
+    base_libdir = Path(config.get("EXTENSION_BASE_LIBDIR", base / "lib"))
+    base_headers = Path(
+        config.get("EXTENSION_BASE_HEADERS", base / "include" / program_name)
+    )
+    base_kernel = base_libdir / f"lib{program_name}Kernel.{soext}"
+    libdir = base_libdir if prefix == base else prefix / "lib"
+    install_libdir = Path(args.destdir + str(libdir))
+    header_prefix = (
+        base_headers if prefix == base else prefix / "include" / program_name
+    )
     selected = config["EXTENSION_MODULES"].split()
     build_id = config["EXTENSION_BUILD_ID"]
     work = root / "_extensions"
     object_work = work
-    program = str(base / "bin/plumed")
+    program = config.get("EXTENSION_BASE_PROGRAM", str(base / "bin/plumed"))
     builtin = set(
         subprocess.check_output(
-            [program, "--list-modules"], env=environment, text=True
+            [program, "--no-mpi", "--list-modules"], env=environment, text=True
         ).split()
     )
     current_id = subprocess.check_output(
-        [program, "--module-build-id"], env=environment, text=True
+        [program, "--no-mpi", "--module-build-id"], env=environment, text=True
     ).strip()
     if current_id != build_id:
         raise SystemExit("The installed base changed: configure the extensions again")
@@ -247,10 +252,13 @@ for module in selected:
         continue
     visit(module)
 
+records = install_libdir / registrations_dir
 if native and args.action == "build":
-    for registration in (work / registrations_dir).glob("*.plumed"):
-        if registration.stem not in order:
-            registration.unlink()
+    # Eager consumers such as the Vim and JSON generators need just this build.
+    for pattern in ("*.plumed", "*.json"):
+        for record in records.glob(pattern):
+            if record.stem not in order:
+                record.unlink()
 
 
 def run(command, env=None):
@@ -769,9 +777,7 @@ for name in order:
     except ValueError as error:
         raise SystemExit(f"{name}: {error}") from error
     identity.write_text(
-        '#include "config/Config.h"\n'
-        + f'extern "C" const char* {module_symbol(name)}() {{ return "{build_id}"; }}\n'
-        + f'extern "C" const void* {module_symbol(name)}_kernel() {{ return reinterpret_cast<const void*>(&PLMD::config::getModuleBuildID); }}\n'
+        module_identity(name, build_id)
         + dependency_identity(name, dependencies(name))
         + feature_identity(
             name,
@@ -985,7 +991,7 @@ for name in order:
     )
     metadata.write_text(json.dumps(installed_report, indent=2) + "\n")
     if args.action == "install":
-        include_root = install_headers
+        include_root = Path(args.destdir + str(header_prefix))
         for header in (root / "src" / name).rglob("*"):
             if not header.is_file() or header.suffix not in (
                 ".h",
@@ -1002,18 +1008,18 @@ for name in order:
 
             # Keep includes relative to the installed header. With a chosen
             # base, kernel and already-installed extension headers live there.
-            def installed_include(
-                match, include_root=include_root, destination=destination
-            ):
+            def installed_include(match, relative=relative):
                 module, rest = match.groups()
                 if module not in modules and module != "config":
                     return match[0]
-                location = include_root
+                location = header_prefix
                 if not native and (
                     module == "config" or module in builtin or module in installed
                 ):
                     location = base_headers
-                target = os.path.relpath(location / module, destination.parent)
+                target = os.path.relpath(
+                    location / module, (header_prefix / relative).parent
+                )
                 return '#include "' + target + "/" + rest
 
             text = re.sub(
@@ -1027,7 +1033,6 @@ for name in order:
                 ("include", destination.relative_to(include_root), destination)
             )
     if native or args.action == "install":
-        records = install_libdir / registrations_dir
         records.mkdir(parents=True, exist_ok=True)
         shutil.copy2(metadata, records / metadata.name)
         if args.action == "install":

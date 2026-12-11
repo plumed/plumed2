@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2011-2023 The plumed team
+   Copyright (c) 2011-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -434,10 +434,14 @@ void NeighborList::update(const std::vector<Vector>& positions, const Pbc& pbc) 
   listBuilded=true;
   // the reduced list changed, so it must be requested again
   reducedRequested=false;
-  if (stride_ >1) {
+  if (stride_ >1 && !useSkin_) {
     setRequestList();
   } else {
+    // with a skin all the atoms are requested, and the pairs refer to them
     reduced=true;
+  }
+  if(useSkin_) {
+    skin_.save(positions,do_pbc_ ? &pbc : nullptr);
   }
 }
 
@@ -500,6 +504,20 @@ std::vector<AtomNumber>& NeighborList::getReducedAtomList() {
 
 unsigned NeighborList::getStride() const {
   return stride_;
+}
+
+double NeighborList::distance() const {
+  return distance_;
+}
+
+void NeighborList::setSkin(const double skin) {
+  plumed_assert(stride_>0) << "a neighbor list with a skin must be active (positive stride)";
+  useSkin_=true;
+  skin_.setSkin(skin);
+}
+
+bool NeighborList::needsUpdate(const std::vector<Vector>& positions, const Pbc& pbc) const {
+  return useSkin_ && skin_.exceeded(positions,do_pbc_ ? &pbc : nullptr);
 }
 
 unsigned NeighborList::getLastUpdate() const {
@@ -583,7 +601,12 @@ NeighborList::preparestatus NeighborList::prepare(Colvar* const aa,
     // Lambda candidates share the ordinary coordinates, even on a list-refresh step.
     return {false,false};
   }
-  if(stride_>0) {
+  if(useSkin_) {
+    // all the atoms are always requested (by the constructor of the action): the list is rebuilt
+    // at the first step, after a trial, or when an atom moved too much (needsUpdate(), with the positions)
+    invalidateList=firsttime || aa->isGeometryTrial();
+    firsttime=aa->isGeometryTrial();
+  } else if(stride_>0) {
     if(stride_==1) {
       invalidateList=true;
       firsttime=false;

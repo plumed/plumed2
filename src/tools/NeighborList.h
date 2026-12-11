@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2011-2023 The plumed team
+   Copyright (c) 2011-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -24,6 +24,7 @@
 
 #include "Vector.h"
 #include "AtomNumber.h"
+#include "NeighborListSkin.h"
 
 #include <vector>
 #include <tuple>
@@ -74,6 +75,9 @@ private:
   size_t nallpairs_;
   unsigned stride_=0;
   unsigned lastupdate_=0;
+/// With a skin, the list is rebuilt when an atom moved more than half the skin (and all the atoms are always requested)
+  bool useSkin_=false;
+  NeighborListSkin skin_;
 /// Initialize the neighbor list with all possible pairs
   void initialize();
 /// Return the pair of indexes in the positions array
@@ -118,6 +122,16 @@ public:
   void update(const std::vector<PLMD::Vector>& positions, const PLMD::Pbc& pbc);
 /// Get the update stride of the neighbor list
   unsigned getStride() const;
+/// Rebuild the list when an atom moved more than half the skin (the difference between the cutoff
+/// of the list and the cutoff of the interactions), instead of every stride steps.
+/// All the atoms are then requested at every step: request them in the constructor of the action.
+  void setSkin(double skin);
+/// True if the list was set with a skin
+  bool usesSkin() const {
+    return useSkin_;
+  }
+/// With a skin, true if an atom moved more than half the skin since the last update (always false without a skin)
+  bool needsUpdate(const std::vector<PLMD::Vector>& positions, const PLMD::Pbc& pbc) const;
 /// Get the last step in which the neighbor list was updated
   unsigned getLastUpdate() const;
 /// Get the size of the neighbor list

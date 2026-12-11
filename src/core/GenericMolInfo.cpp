@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2012-2023 The plumed team
+   Copyright (c) 2012-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -25,6 +25,7 @@
 #include "PlumedMain.h"
 #include "tools/MolDataClass.h"
 #include "tools/PDB.h"
+#include "tools/GromacsTopology.h"
 #include "tools/Communicator.h"
 #include "tools/Pbc.h"
 #include "tools/Tools.h"
@@ -54,6 +55,8 @@ void GenericMolInfo::registerKeywords( Keywords& keys ) {
   keys.add("atoms","CHAIN","(for masochists ( mostly Davide Branduardi ) ) The atoms involved in each of the chains of interest in the structure.");
   keys.add("hidden","STRIDE","frequency for resetting the python interpreter. Should be 1.");
   keys.add("compulsory","ATOM_ID","serial","how the atoms of the STRUCTURE file are numbered: serial (the serial number of the PDB file, the _atom_site.id column of the mmCIF file) or order (1,2,3... in the order of the file)");
+  keys.add("optional","TOPOLOGY","a GROMACS topology written by gmx grompp -pp (with the #include files expanded): "
+           "it gives the atom types and the Lennard-Jones parameters of all the atoms of the system, e.g. for LENNARD_JONES");
   keys.addFlag("WHOLE", false, "The reference structure is whole, i.e. not broken by PBC. If the pdb file has a CRYST1 record with space group P 1, this is checked along each chain, and a warning is written to the log if consecutive atoms of a residue, or of two consecutive protein or nucleic-acid residues, are on opposite sides of the periodic boundary");
 }
 
@@ -225,6 +228,39 @@ GenericMolInfo::GenericMolInfo( const ActionOptions&ao ):
         log<<"  subprocess is not available, python interpreter will be disabled\n";
       } else {
         enablePythonInterpreter=true;
+      }
+    }
+  }
+
+  std::string topologyFile;
+  parse("TOPOLOGY",topologyFile);
+  if(!topologyFile.empty()) {
+    topology=Tools::make_unique<GromacsTopology>();
+    try {
+      topology->read(topologyFile);
+    } catch(const GromacsTopology::Error& e) {
+      error(e.what());
+    }
+    const auto & atoms=topology->getAtoms();
+    log<<"  topology file "<<topologyFile<<" with "<<atoms.size()<<" atoms and "<<topology->getNumberOfAtomTypes()
+       <<" atom types, combination rule "<<topology->getCombinationRule()<<"\n";
+    // the atoms of the structure should have the names of the topology
+    if( read_backbone.size()==0 ) {
+      unsigned different=0;
+      std::string firstDifferent;
+      for(const auto & a : pdb.getAtomNumbers()) {
+        if( a.index()>=atoms.size() ) {
+          error("the structure has atom "+std::to_string(a.serial())+", but the topology has only "+std::to_string(atoms.size())+" atoms");
+        }
+        if( pdb.getAtomName(a)!=atoms[a.index()].name ) {
+          if( different==0 ) {
+            firstDifferent="atom "+std::to_string(a.serial())+" is "+pdb.getAtomName(a)+" in the structure and "+atoms[a.index()].name+" in the topology";
+          }
+          different++;
+        }
+      }
+      if( different>0 ) {
+        warning(std::to_string(different)+" atoms have different names in the structure and in the topology (e.g. "+firstDifferent+"): check that they are the same system");
       }
     }
   }

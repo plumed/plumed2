@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2016-2023 The plumed team
+   Copyright (c) 2016-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -365,7 +365,7 @@ void Collect::update() {
         clearnextstep=true;
       }
     } else {
-      unsigned step = getStep() - clearstride*std::floor( getStep() / clearstride );
+      unsigned step = getStep()%clearstride;
       if( getStep()%clearstride==0 ) {
         step = step + clearstride;
       }

@@ -1,0 +1,12 @@
+restart/COLVAR IDENTICAL
+restart/fk.kernelinfo.dat IDENTICAL
+restart/fk.czar_kernels_4294967599.dat IDENTICAL
+restart/fk.state.dat IDENTICAL
+serial/COLVAR IDENTICAL
+serial/fk.kernelinfo.dat IDENTICAL
+serial/fk.czar_kernels_4294967599.dat IDENTICAL
+serial/fk.state.dat IDENTICAL
+restart/forces.0 IDENTICAL
+restart/forces.1 IDENTICAL
+serial/forces IDENTICAL
+PLUMED:   [FKERNELABF]  RESTART: the state file is from step 4294967549, after the MD's resume step 4294967500; the state saved at the checkpoint of step 4294967499 matches it and is loaded instead.

@@ -1,0 +1,8 @@
+plumed_modules=fkeabf
+type=driver
+arg="--plumed plumed.dat --ixyz traj.xyz --timestep 0.01 --initial-step 200"
+# absolute tolerances: the CZAR snapshots are written at full precision, and fk.force2 reaches 4e4 in COLVAR
+plumed_tolerance=(
+  "fk.czar_kernels_00000399.dat:1e-6"
+  "COLVAR:1e-4"
+)

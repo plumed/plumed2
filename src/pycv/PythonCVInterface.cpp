@@ -14,6 +14,7 @@ GNU Lesser General Public License for more details.
 You should have received a copy of the GNU Lesser General Public License
 along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
+// PLUMED_FILE_COPYRIGHT
 #include "PythonCVInterface.h"
 
 #include "core/ActionRegister.h"
@@ -358,8 +359,10 @@ def cv(action: PLMD.PythonCVInterface):
 \par Installation
 
 Build pycv alongside the kernel or against an installed PLUMED, once for each
-Python version. Conda provides the plumed-ext-pycv package. In the default
-autoload mode, a pycv action loads its installed extension. Use
+Python version. Conda provides the plumed-ext-pycv package for the environment's
+Python. The PLUMED 2.11 MacPorts recipes provide plumed-ext-pycv with Python
+3.11–3.14 variants. In the default autoload mode, a pycv action loads its
+installed extension. Use
 `LOAD MODULE=pycv` for explicit loading. See the page of the module pycv.
 
 */

@@ -112,8 +112,9 @@ plumed --version        # runs with no module / no LD_LIBRARY_PATH
 
 - If every linked library (including `libkenref_core`) is already on the system loader path — e.g. installed
   under a prefix covered by `ldconfig` — rpath is harmless and simply records nothing new.
-- **Opt out** with `--disable-rpath` (e.g. if you deploy runtime paths via environment modules instead); then
-  the installed binaries — and `sudo make install` — need those non-system libs on `LD_LIBRARY_PATH`.
+- **Opt out** with `--disable-rpath` if you supply runtime paths via environment
+  modules. The installed binaries then need those libraries on `LD_LIBRARY_PATH`.
+  After a successful `make`, `sudo make install` copies the prepared files.
 - At **build time**, `libc++` must also be on `LD_LIBRARY_PATH` (configure runs test programs that have no
   rpath yet) — normally provided by loading your compiler/toolchain module.
 
@@ -130,6 +131,6 @@ cmake -S . -B build -DGMX_USE_PLUMED=ON -DGMX_MPI=ON && cmake --build build && c
 ```
 
 ## Notes
-- The `Smith-Group/KEnRef` fork/URL and this in-tree module are **temporary**, until `KEnRefBias` is merged
-  upstream — after which the module ships with PLUMED and `kenref_core` is a plain `pkg-config` dependency.
+- The module ships with PLUMED. The KEnRef core library is developed separately at
+  [Smith-Group/KEnRef](https://github.com/Smith-Group/KEnRef), and configure finds it with `pkg-config`.
 - KEnRef installs its own env helpers (`env.sh`, TCL modulefiles); see the KEnRef `INSTALL.md`.

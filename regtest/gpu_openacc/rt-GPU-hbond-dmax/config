@@ -1,0 +1,11 @@
+type=driver
+plumed_modules="gpu_openacc adjmat"
+# the input of regtest/adjmat/rt-hbond-dmax with USEGPU: the references are those of the CPU (regtest/adjmat/rt-hbond-dmax).
+# The lists of the hydrogens have different lengths: the derivatives of each row are stored with the stride of
+# the longest list
+arg="--plumed plumed.dat --ixyz water-box-512.xyz --length-units A --dump-forces forces --dump-forces-fmt %10.4f"
+extra_files="../../adjmat/rt-hbond-dmax/water-box-512.xyz"
+# the row sums of MATRIX_VECTOR_PRODUCT are computed in single precision on the GPU (forces up to 1700)
+plumed_tolerance=(colvar:1e-3 forces:1e-3)
+# skipped on the CI where gpu_openacc is not built (it is built only as an extension, with nvc++)
+PLUMED_ALLOW_SKIP_ON_CI=yes

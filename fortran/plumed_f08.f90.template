@@ -150,6 +150,15 @@ module plumed_f08_module
   end interface
 
   interface
+    function cplumed_check_valid_nothrow(p,nothrow) bind(C,name="plumed_check_valid_nothrow")
+      import
+      type(cplumed), value :: p
+      type(cplumed_nothrow_handler), value :: nothrow
+      integer(c_int) :: cplumed_check_valid_nothrow
+    end function cplumed_check_valid_nothrow
+  end interface
+
+  interface
     function cplumed_use_count(p) bind(C,name="plumed_use_count")
       import
       type(cplumed), value :: p
@@ -249,6 +258,18 @@ module plumed_f08_module
          enddo
        endif
      end subroutine plumed_f_f08_eh
+
+     subroutine plumed_check_valid(p,error,valid)
+       type(cplumed), intent(in) :: p
+       type(plumed_error), target, intent(out) :: error
+       logical, optional, intent(out) :: valid
+       type(cplumed_nothrow_handler) :: nothrow
+       integer(c_int) :: result
+       nothrow%ptr=c_loc(error)
+       nothrow%handler=c_funloc(plumed_f_f08_eh)
+       result=cplumed_check_valid_nothrow(p,nothrow)
+       if(present(valid)) valid=result>0
+     end subroutine plumed_check_valid
 
      ! we then define all the functions needed for overloading
 
@@ -360,15 +381,17 @@ module plumed_f08_module
      end function plumed_installed
 
      ! this is the constructor
-     impure elemental subroutine plumed_create(this,kernel)
+     impure elemental subroutine plumed_create(this,kernel,error)
        type(plumed),    intent(out)          :: this
        character(len=*), intent(in), optional :: kernel
+       type(plumed_error), optional, intent(out) :: error
        if(present(kernel)) then
          this%handle=cplumed_create_dlopen(kernel // c_null_char)
        else
          this%handle=cplumed_create()
        endif
        this%initialized=.true.
+       if(present(error)) call plumed_check_valid(this%handle,error)
      end subroutine plumed_create
 
      ! then we define all member functions
@@ -411,14 +434,18 @@ module plumed_f08_module
        call this%finalize()
      end subroutine pl_destructor
 
-     impure elemental function pl_valid(this) result(valid)
+     impure elemental function pl_valid(this,error) result(valid)
        class(plumed), intent(inout) :: this
+       type(plumed_error), optional, intent(out) :: error
        logical :: valid
-       integer(c_int) :: i
        if(.not.this%initialized) then
          call plumed_create(this)
        endif
-       valid=cplumed_valid(this%handle)>0
+       if(present(error)) then
+         call plumed_check_valid(this%handle,error,valid)
+       else
+         valid=cplumed_valid(this%handle)>0
+       endif
      end function pl_valid
 
      impure elemental function pl_use_count(this) result(use_count)

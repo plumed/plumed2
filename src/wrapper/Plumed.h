@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2011-2023 The plumed team
+   Copyright (c) 2011-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -19,6 +19,8 @@
    You should have received a copy of the GNU Lesser General Public License
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
+// PLUMED_NO_HEADER_GUARD
+// The separately gated implementation can be included after the declarations.
 #ifndef __PLUMED_wrapper_Plumed_h
 #define __PLUMED_wrapper_Plumed_h
 
@@ -227,12 +229,12 @@
   FORTRAN interface
     SUBROUTINE PLUMED_F_CREATE(p)
       CHARACTER(LEN=32), INTENT(OUT)   :: p
-    SUBROUTINE PLUMED_F_CREATE_DLOPEN(p,path)
-      CHARACTER(LEN=32), INTENT(OUT)   :: p
+    SUBROUTINE PLUMED_F_CREATE_DLOPEN(path,p)
       CHARACTER(LEN=*),  INTENT(IN)    :: path
-    SUBROUTINE PLUMED_F_CREATE_REFERENCE(p,r)
       CHARACTER(LEN=32), INTENT(OUT)   :: p
+    SUBROUTINE PLUMED_F_CREATE_REFERENCE(r,p)
       CHARACTER(LEN=32), INTENT(IN)    :: r
+      CHARACTER(LEN=32), INTENT(OUT)   :: p
     SUBROUTINE PLUMED_F_CREATE_INVALID(p)
       CHARACTER(LEN=32), INTENT(OUT)   :: p
     SUBROUTINE PLUMED_F_CMD(p,key,val)
@@ -297,6 +299,9 @@
   - An equivalent exception will be thrown within the inline PLUMED interface compiled with your MD code.
 
   As a consequence, you will be able to combine different compilers and avoid stack unwinding in the C layer.
+  The host and the kernel still need C++ runtimes that can coexist in the same process.
+  On macOS, use the same C++ standard library for both when using exception handling.
+  macOS hosts using libstdc++ receive nested exception messages in a single exception by default.
 
   If you use C++ but you are calling the C interface (e.g. \ref plumed_cmd), then you might be
   able to catch the exceptions thrown by PLUMED. Notice that all the exceptions thrown by PLUMED inherit from std::exception,
@@ -361,6 +366,12 @@
   Mode 1 uses `performCalcNoUpdate`; mode 2 uses `performCalcNoForces`.
   Ordinary commands in mode 0 retain their existing semantics. This optional
   capability is not a marker for action fixes backported to older releases.
+
+  Command API version 15 adds `getWork`, used after `calc` like `getBias`: it
+  returns the work done on the system by the time dependence of the biases,
+  accumulated since the start of the simulation (the sum of the `work` components
+  of the actions). A conserved energy is then the energy of the MD code, plus the
+  kinetic energy, plus `getBias`, minus `getWork` (plus the thermostat terms).
 
 \verbatim
   #define __PLUMED_WRAPPER_MPI_HOST_ADAPTER 1
@@ -732,20 +743,6 @@
 #endif
 
 /*
-  1: enable nested exceptions (only with C++11) (default)
-  0: disable nested exceptions
-
-  For internal testing, used to mimic pre C++11 behavior on
-  nested exception.
-
-  Only used in declarations.
-*/
-
-#ifndef __PLUMED_WRAPPER_CXX_ENABLE_NESTED_EXCEPTIONS
-#define __PLUMED_WRAPPER_CXX_ENABLE_NESTED_EXCEPTIONS 1
-#endif
-
-/*
  By default, assume C++11 compliant library is not available.
 */
 
@@ -912,6 +909,7 @@ __PLUMED_WRAPPER_C_END
   before the termination, it should be deallocated with plumed_finalize().
   Its interface is very simple and general, and is expected
   not to change across plumed versions. See \ref ReferencePlumedH.
+  Use the handle with the wrapper implementation that created it.
 */
 typedef struct {
   /**
@@ -928,6 +926,7 @@ typedef struct {
 
 typedef struct {
   void* ptr;
+  /** Receives borrowed error data for the duration of the call and must not throw. */
   void (*handler)(void*,int,const char*,const void*);
 } plumed_nothrow_handler;
 
@@ -937,13 +936,13 @@ typedef struct {
 
 typedef struct {
   /** Pointer to data */
-  // C API aggregate initialized by callers; preserve C compatibility.
-  // cppcheck-suppress uninitMemberVarNoCtor
+  /* C API aggregate initialized by callers. Preserve C compatibility. */
+  /* cppcheck-suppress uninitMemberVarNoCtor */
   const void* ptr;
   /** Number of elements (in case pointing to an array) */
   __PLUMED_WRAPPER_STD size_t nelem;
   /** Shape (scanned up to a zero value is found) */
-  // cppcheck-suppress uninitMemberVarNoCtor
+  /* cppcheck-suppress uninitMemberVarNoCtor */
   const __PLUMED_WRAPPER_STD size_t* shape;
   /**
     sum of:
@@ -973,15 +972,15 @@ typedef struct {
   */
   __PLUMED_WRAPPER_STD size_t flags;
   /** Optional information, not used yet  */
-  // cppcheck-suppress uninitMemberVarNoCtor
+  /* cppcheck-suppress uninitMemberVarNoCtor */
   const void* opt;
 } plumed_safeptr;
 
 /* local structure */
 typedef struct plumed_error_filesystem_path {
   __PLUMED_WRAPPER_STD size_t numbytes;
-  // C API aggregate initialized by callers; preserve C compatibility.
-  // cppcheck-suppress uninitMemberVarNoCtor
+  /* C API aggregate initialized by callers. Preserve C compatibility. */
+  /* cppcheck-suppress uninitMemberVarNoCtor */
   void* ptr;
 } plumed_error_filesystem_path;
 
@@ -1057,21 +1056,22 @@ __PLUMED_WRAPPER_STATIC_INLINE void plumed_error_init(plumed_error* error) __PLU
 /** Finalize error - should be called when an error is raised to avoid leaks */
 /* cppcheck-suppress passedByValue */
 __PLUMED_WRAPPER_STATIC_INLINE void plumed_error_finalize(plumed_error error) __PLUMED_WRAPPER_CXX_NOEXCEPT {
-  if(!error.code) {
-    return;
-  }
-  if(error.nested) {
-    plumed_error_finalize(*error.nested);
-    plumed_free(error.nested);
-  }
-  if(error.path1.ptr) {
-    plumed_free(error.path1.ptr);
-  }
-  if(error.path2.ptr) {
-    plumed_free(error.path2.ptr);
-  }
-  if(error.what_buffer) {
-    plumed_free(error.what_buffer);
+  while(error.code) {
+    plumed_error* nested=error.nested;
+    if(error.path1.ptr) {
+      plumed_free(error.path1.ptr);
+    }
+    if(error.path2.ptr) {
+      plumed_free(error.path2.ptr);
+    }
+    if(error.what_buffer) {
+      plumed_free(error.what_buffer);
+    }
+    if(!nested) {
+      break;
+    }
+    error=*nested;
+    plumed_free(nested);
   }
 }
 
@@ -1093,75 +1093,56 @@ __PLUMED_WRAPPER_STATIC_INLINE void plumed_error_set_bad_alloc(plumed_error*erro
   error->code=11400;
 }
 
-/** Recursive merge (for internal usage) */
-__PLUMED_WRAPPER_STATIC_INLINE void plumed_error_recursive_merge(plumed_error* error,char*buffer,const char*join,__PLUMED_WRAPPER_STD size_t*len) __PLUMED_WRAPPER_CXX_NOEXCEPT {
-  if(error->nested) {
-    plumed_error_recursive_merge(error->nested,buffer,join,len);
-  }
-  __PLUMED_WRAPPER_STD strncat(buffer,plumed_error_what(*error),*len);
-  *len -= __PLUMED_WRAPPER_STD strlen(plumed_error_what(*error));
-  __PLUMED_WRAPPER_STD strncat(buffer,join,*len);
-  *len -= __PLUMED_WRAPPER_STD strlen(join);
-}
-
 /** Merge with nested exceptions */
 __PLUMED_WRAPPER_STATIC_INLINE void plumed_error_merge_with_nested(plumed_error* error) __PLUMED_WRAPPER_CXX_NOEXCEPT {
-  __PLUMED_WRAPPER_STD size_t len;
-  __PLUMED_WRAPPER_STD size_t len_join;
-  /* The is temporarily holding the new message */
+  __PLUMED_WRAPPER_STD size_t len=1; /* include the terminator */
   char* new_buffer;
-  /* This is the string used to concatenate messages */
   const char* join="\n\nThe above exception was the direct cause of the following exception:\n";
-  /* This is used to iterate over the linked list of nested exceptions */
-  plumed_error*e;
+  const __PLUMED_WRAPPER_STD size_t len_join=__PLUMED_WRAPPER_STD strlen(join);
+  const __PLUMED_WRAPPER_STD size_t max_size=__PLUMED_WRAPPER_STATIC_CAST(__PLUMED_WRAPPER_STD size_t,-1);
+  const plumed_error*e;
 
-  /* If exception is not nested, nothing to do */
   if(!error->nested) {
     return;
   }
 
-  /* Accumulate the total length of the concatenated message */
-  len_join=__PLUMED_WRAPPER_STD strlen(join);
-  e=error;
-  len=__PLUMED_WRAPPER_STD strlen(plumed_error_what(*e));
-  while(e->nested) {
-    e=e->nested;
-    len+=len_join+__PLUMED_WRAPPER_STD strlen(plumed_error_what(*e));
+  for(e=error; e && e->code; e=e->nested) {
+    const __PLUMED_WRAPPER_STD size_t bytes=__PLUMED_WRAPPER_STD strlen(plumed_error_what(*e));
+    const __PLUMED_WRAPPER_STD size_t separator=e==error ? 0 : len_join;
+    if(bytes>max_size-len || separator>max_size-len-bytes) {
+      plumed_error_set_bad_alloc(error);
+      return;
+    }
+    len+=bytes+separator;
   }
 
-  /* Allocate the new message */
-  new_buffer=__PLUMED_WRAPPER_STATIC_CAST(char*, plumed_malloc(len+1));
-  if(new_buffer) {
-    /* If allocation was successful, merge the messages */
-    new_buffer[0]='\0';
-    /* Notice that we have a forward linked list but we need to go through that in backward order
-       (inner to outer). To do that without allocating an additional array, we use a recursive
-       function.
-    */
-    assert(error->nested);
-    plumed_error_recursive_merge(error->nested,new_buffer,join,&len);
-    __PLUMED_WRAPPER_STD strncat(new_buffer,plumed_error_what(*error),len);
-    len -= __PLUMED_WRAPPER_STD strlen(plumed_error_what(*error));
-    /* we keep track of length of buffer for safety */
-    assert(len==0);
+  new_buffer=__PLUMED_WRAPPER_STATIC_CAST(char*, plumed_malloc(len));
+  if(!new_buffer) {
+    plumed_error_set_bad_alloc(error);
+    return;
   }
-  error->what=new_buffer;
 
-  /* Deallocate the previous message */
+  /* The chain runs outer to inner, so fill the buffer from its end. */
+  new_buffer[--len]='\0';
+  for(e=error; e && e->code; e=e->nested) {
+    const char* message=plumed_error_what(*e);
+    const __PLUMED_WRAPPER_STD size_t bytes=__PLUMED_WRAPPER_STD strlen(message);
+    if(e!=error) {
+      len-=len_join;
+      __PLUMED_WRAPPER_STD memcpy(new_buffer+len,join,len_join);
+    }
+    len-=bytes;
+    __PLUMED_WRAPPER_STD memcpy(new_buffer+len,message,bytes);
+  }
+  assert(len==0);
   if(error->what_buffer) {
     plumed_free(error->what_buffer);
   }
+  error->what=new_buffer;
   error->what_buffer=new_buffer;
-
-  /* Finalize the chain of nested exceptions */
   plumed_error_finalize(*error->nested);
   plumed_free(error->nested);
   error->nested=__PLUMED_WRAPPER_CXX_NULLPTR;
-
-  if(!error->what) {
-    /* If allocation was not successful, reset to bad_alloc */
-    plumed_error_set_bad_alloc(error);
-  }
 }
 
 /** Rethrow error (calling abort) */
@@ -1177,13 +1158,19 @@ __PLUMED_WRAPPER_CXX_NORETURN __PLUMED_WRAPPER_STATIC_INLINE void plumed_error_r
 __PLUMED_WRAPPER_STATIC_INLINE void plumed_error_set(void*ptr,int code,const char*what,const void* opt) __PLUMED_WRAPPER_CXX_NOEXCEPT {
   plumed_error* error;
   __PLUMED_WRAPPER_STD size_t len;
-  void*const* options;
+  const void*const* options;
   plumed_error_filesystem_path path;
 
   error=__PLUMED_WRAPPER_STATIC_CAST(plumed_error*, ptr);
 
+  if(!code) {
+    return;
+  }
   error->code=code;
   error->error_code=0;
+  if(!what) {
+    what="";
+  }
   len=__PLUMED_WRAPPER_STD strlen(what);
   error->what_buffer=__PLUMED_WRAPPER_STATIC_CAST(char*, plumed_malloc(len+1));
   if(!error->what_buffer) {
@@ -1191,12 +1178,12 @@ __PLUMED_WRAPPER_STATIC_INLINE void plumed_error_set(void*ptr,int code,const cha
     return;
   }
 
-  __PLUMED_WRAPPER_STD strncpy(error->what_buffer,what,len+1);
+  __PLUMED_WRAPPER_STD memcpy(error->what_buffer,what,len+1);
   error->what=error->what_buffer;
 
   /* interpret optional arguments */
   if(opt) {
-    options=__PLUMED_WRAPPER_STATIC_CAST(void*const*, opt);
+    options=__PLUMED_WRAPPER_STATIC_CAST(const void*const*, opt);
     while(*options) {
       /* c: error code */
       if(*(__PLUMED_WRAPPER_STATIC_CAST(const char*,*options))=='c' && *(options+1)) {
@@ -1206,21 +1193,24 @@ __PLUMED_WRAPPER_STATIC_INLINE void plumed_error_set(void*ptr,int code,const cha
       options+=2;
     }
 
-    options=__PLUMED_WRAPPER_STATIC_CAST(void*const*,opt);
+    options=__PLUMED_WRAPPER_STATIC_CAST(const void*const*,opt);
     while(*options) {
       /* C: error_category */
-      if(*(__PLUMED_WRAPPER_STATIC_CAST(char*, *options))=='C' && *(options+1)) {
+      if(*(__PLUMED_WRAPPER_STATIC_CAST(const char*, *options))=='C' && *(options+1)) {
         error->error_category=*(__PLUMED_WRAPPER_STATIC_CAST(const int*,*(options+1)));
         break;
       }
       options+=2;
     }
 
-    options=__PLUMED_WRAPPER_STATIC_CAST(void*const*, opt);
+    options=__PLUMED_WRAPPER_STATIC_CAST(const void*const*, opt);
     while(*options) {
       /* path 1 */
-      if(*(__PLUMED_WRAPPER_STATIC_CAST(char*, *options))=='p' && *(options+1)) {
-        path=*__PLUMED_WRAPPER_STATIC_CAST(plumed_error_filesystem_path*,*(options+1));
+      if(*(__PLUMED_WRAPPER_STATIC_CAST(const char*, *options))=='p' && *(options+1)) {
+        __PLUMED_WRAPPER_STD memcpy(&path,*(options+1),sizeof(path));
+        if(!path.ptr || !path.numbytes) {
+          break;
+        }
         error->path1.ptr=plumed_malloc(path.numbytes);
         if(!error->path1.ptr) {
           plumed_error_set_bad_alloc(error);
@@ -1233,11 +1223,14 @@ __PLUMED_WRAPPER_STATIC_INLINE void plumed_error_set(void*ptr,int code,const cha
       options+=2;
     }
 
-    options=__PLUMED_WRAPPER_STATIC_CAST(void*const*, opt);
+    options=__PLUMED_WRAPPER_STATIC_CAST(const void*const*, opt);
     while(*options) {
       /* path 2 */
-      if(*(__PLUMED_WRAPPER_STATIC_CAST(char*, *options))=='q' && *(options+1)) {
-        path=*__PLUMED_WRAPPER_STATIC_CAST(plumed_error_filesystem_path*,*(options+1));
+      if(*(__PLUMED_WRAPPER_STATIC_CAST(const char*, *options))=='q' && *(options+1)) {
+        __PLUMED_WRAPPER_STD memcpy(&path,*(options+1),sizeof(path));
+        if(!path.ptr || !path.numbytes) {
+          break;
+        }
         error->path2.ptr=plumed_malloc(path.numbytes);
         if(!error->path2.ptr) {
           plumed_error_set_bad_alloc(error);
@@ -1250,10 +1243,11 @@ __PLUMED_WRAPPER_STATIC_INLINE void plumed_error_set(void*ptr,int code,const cha
       options+=2;
     }
 
-    options=__PLUMED_WRAPPER_STATIC_CAST(void*const*, opt);
+    options=__PLUMED_WRAPPER_STATIC_CAST(const void*const*, opt);
     while(*options) {
       /* n: nested exception */
-      if(*(__PLUMED_WRAPPER_STATIC_CAST(char*, *options))=='n' && *(options+1)) {
+      if(*(__PLUMED_WRAPPER_STATIC_CAST(const char*, *options))=='n' && *(options+1)) {
+        void* nested_slot;
         /* notice that once this is allocated it is guaranteed to be deallocated by the recursive destructor */
         error->nested=__PLUMED_WRAPPER_STATIC_CAST(plumed_error*, plumed_malloc(sizeof(plumed_error)));
         /* this is if malloc fails */
@@ -1263,7 +1257,9 @@ __PLUMED_WRAPPER_STATIC_INLINE void plumed_error_set(void*ptr,int code,const cha
         }
         plumed_error_init(__PLUMED_WRAPPER_STATIC_CAST(plumed_error*,error->nested));
         /* plumed will make sure to only use this if it is not null */
-        *__PLUMED_WRAPPER_STATIC_CAST(void**,*(options+1))=error->nested;
+        /* The kernel supplies a writable pointer slot for this option. */
+        __PLUMED_WRAPPER_STD memcpy(&nested_slot, options+1, sizeof(nested_slot));
+        *__PLUMED_WRAPPER_STATIC_CAST(void**,nested_slot)=error->nested;
         break;
       }
       options+=2;
@@ -1473,7 +1469,7 @@ __PLUMED_WRAPPER_C_END
 */
 
 __PLUMED_WRAPPER_C_BEGIN
-plumed plumed_create_invalid();
+plumed plumed_create_invalid(void);
 __PLUMED_WRAPPER_C_END
 
 /** \relates plumed
@@ -1536,26 +1532,14 @@ void plumed_finalize(plumed p);
 __PLUMED_WRAPPER_C_END
 
 /** \relates plumed
-    \brief Check if plumed is installed (for runtime binding).
+    \brief Check whether the PLUMED kernel is available.
 
-    Notice that this is equivalent to creating a dummy object and checking if it is valid.
+    With runtime binding, this opens the kernel library and checks for the required
+    entry points. The library handle is closed unless PLUMED_LOAD_DLCLOSE=no.
+    No PLUMED object is created. To check whether an object can be created
+    successfully, use \ref plumed_create() followed by \ref plumed_valid().
 
-\verbatim
-  // this:
-  //int a=plumed_installed();
-  // is equivalent to this:
-
-  plumed p=plumed_create();
-  int a=plumed_valid(p);
-  plumed_finalize(p);
-
-\endverbatim
-
-    This function is mostly provided for compatibility with PLUMED 2.4, where \ref plumed_valid()
-    was not available. Using \ref plumed_valid() is now preferred since it creates a single object
-    instead of creating a dummy object that is then discarded.
-
-    \return 1 if plumed is installed, 0 otherwise
+    \return 1 if the kernel entry points are available, 0 otherwise
 */
 
 __PLUMED_WRAPPER_C_BEGIN
@@ -1565,13 +1549,24 @@ __PLUMED_WRAPPER_C_END
 /** \relates plumed
     \brief Check if plumed object is valid. Available as of PLUMED 2.5
 
-    It might return false if plumed is not available at runtime.
+    Returns false for an empty handle, an unavailable kernel, or failed construction.
 
     \return 1 if plumed is valid, 0 otherwise
 */
 
 __PLUMED_WRAPPER_C_BEGIN
 int plumed_valid(plumed p);
+__PLUMED_WRAPPER_C_END
+
+/** \relates plumed
+    \brief Check validity and report the construction error through a callback.
+
+    On an invalid object, calls the handler with the original error when
+    available, or a generic error otherwise. The handler may be NULL.
+    \return 1 if the object is valid, 0 otherwise
+*/
+__PLUMED_WRAPPER_C_BEGIN
+int plumed_check_valid_nothrow(plumed p,plumed_nothrow_handler nothrow);
 __PLUMED_WRAPPER_C_END
 
 /** \relates plumed
@@ -1644,8 +1639,9 @@ __PLUMED_WRAPPER_C_END
     \brief Converts a plumed object to a void pointer. Available as of PLUMED 2.5.
 
     It returns a void pointer that can be converted back to a plumed object using \ref plumed_v2c.
-    When compiling without NDEBUG, it checks if the plumed object was properly created.
-    Notice that an invalid object (see \ref plumed_valid) can be converted to void* and back.
+    When compiling without NDEBUG, it checks the implementation of nonempty handles.
+    An empty handle converts to NULL. An invalid object (see \ref plumed_valid)
+    can also be converted to void* and back.
 
     Can be used to store a reference to a plumed object without including the Plumed.h header.
 */
@@ -1659,7 +1655,8 @@ __PLUMED_WRAPPER_C_END
     \brief Converts a void pointer to a plumed object. Available as of PLUMED 2.5.
 
     It returns a plumed object from a void pointer obtained with \ref plumed_c2v.
-    When compiling without NDEBUG, it checks if the plumed object was properly created.
+    A NULL pointer produces an empty handle. When compiling without NDEBUG, it
+    checks the implementation of nonempty handles.
 
     Can be used to store a reference to a plumed object without including the Plumed.h header.
 */
@@ -1943,7 +1940,7 @@ void plumed_gfinalize(void);
     \return 1 if plumed is valid, 0 otherwise.
 */
 extern
-int plumed_gvalid();
+int plumed_gvalid(void);
 
 __PLUMED_WRAPPER_EXTERN_C_END /*}*/
 
@@ -1995,6 +1992,19 @@ __PLUMED_WRAPPER_EXTERN_C_END /*}*/
 #include <variant> /* bad_variant_access */
 #include <optional> /* bad_optional_access */
 #include <filesystem> /* filesystem_error */
+#endif
+
+/*
+  Use native nested exceptions with C++11 by default. On macOS, libstdc++
+  callers can bind std::nested_exception methods to libc++ and fail to
+  rethrow the child. Keep the full diagnostic as a single exception there.
+*/
+#ifndef __PLUMED_WRAPPER_CXX_ENABLE_NESTED_EXCEPTIONS
+#if defined(__APPLE__) && defined(__GLIBCXX__)
+#define __PLUMED_WRAPPER_CXX_ENABLE_NESTED_EXCEPTIONS 0
+#else
+#define __PLUMED_WRAPPER_CXX_ENABLE_NESTED_EXCEPTIONS 1
+#endif
 #endif
 
 /* C++ interface is hidden in PLMD namespace (same as plumed library) */
@@ -2165,13 +2175,10 @@ private:
 
     New exceptions added here should be kept in sync with core/PlumedMainInitializer.cpp
 
-    Notice that this function also finalizes in place plumed_error h, so as to avoid
-    memory leaks.
+    The caller owns the error while this function dispatches it.
   */
   template<typename F>
-  __PLUMED_WRAPPER_CXX_NORETURN static void exception_dispatch(plumed_error&h,F f) {
-    /* this is required to make sure h is finalized when leaving this function */
-    finalize_plumed_error finalize(h);
+  __PLUMED_WRAPPER_CXX_NORETURN static void exception_dispatch(const plumed_error&h,F f) {
     /* grab the message */
     const char* msg=plumed_error_what(h);
     if(h.code==1) {
@@ -2435,7 +2442,6 @@ private:
     {}
     ~finalize_plumed_error() {
       plumed_error_finalize(error);
-      error.code=0; // make sure it's not finalized again
     }
   };
 
@@ -2445,19 +2451,25 @@ private:
     In order to do so, we start throwing from the first exception that was originally thrown
     and recursively throw the others using throw_with_nested.
 
-    plumed_error h is finalized at exit by the exception_dispatch function, to avoid memory leaks
+    The caller keeps the error chain alive until dispatch is complete.
   */
   __PLUMED_WRAPPER_CXX_NORETURN static void rethrow(plumed_error&h) {
 #if __cplusplus > 199711L && __PLUMED_WRAPPER_CXX_ENABLE_NESTED_EXCEPTIONS
     /*
       When using C++11 nested exceptions, we need to rethrow recursively
     */
-    try {
-      if(h.nested) {
+    if(h.nested && h.nested->code) {
+      try {
         rethrow(*h.nested);  /* recursive throw */
+      } catch(...) {
+        /* Some runtime combinations cannot capture the active exception in
+           std::nested_exception. Preserve the messages in that case, since
+           rethrowing an empty nested exception would terminate the process. */
+        if(std::nested_exception().nested_ptr()) {
+          exception_dispatch(h,rethrow_nested());
+        }
+        plumed_error_merge_with_nested(&h);
       }
-    } catch(...) {
-      exception_dispatch(h,rethrow_nested());
     }
     exception_dispatch(h,rethrow_not_nested());
 #else
@@ -2490,6 +2502,7 @@ public:
     ```
   */
   __PLUMED_WRAPPER_CXX_NORETURN static void plumed_error_rethrow_cxx(plumed_error h) {
+    finalize_plumed_error finalize(h);
     rethrow(h);
   }
 
@@ -2780,8 +2793,8 @@ private:
     /// The byte array supplies capacity; long double supplies the alignment
     /// required by the supported arithmetic types on our target ABIs.
     /// A union keeps this compatible with C++98, where alignas is unavailable.
-    /// The alignment member is never read: scalar constructors start the stored
-    /// object's lifetime with placement new in buffer.
+    /// Scalar constructors use placement new in buffer to create the object.
+    /// They never read the alignment member.
     union {
       char buffer[32];
       long double buffer_alignment;
@@ -2946,6 +2959,21 @@ public:
   bool valid() const __PLUMED_WRAPPER_CXX_NOEXCEPT {
     return plumed_valid(main);
   }
+
+  /**
+     Throw if the object is invalid. Reports the construction exception when
+     available, or throws \ref Invalid otherwise.
+  */
+  void checkValid() const {
+    plumed_error error;
+    plumed_error_init(&error);
+    plumed_nothrow_handler nothrow= {&error,plumed_error_set};
+    plumed_check_valid_nothrow(main,nothrow);
+    if(error.code) {
+      plumed_error_rethrow_cxx(error);
+    }
+  }
+
 #if __cplusplus > 199711L
   /**
      Same as \ref valid(). Available as of PLUMED 2.5.
@@ -3534,7 +3562,7 @@ private:
   }
 
 /// cmd_helper with raw pointer val
-/// temporaries are not detected. We can indeed save the pointer, even if it's a temporary as it is in the case cmd("a",&a)
+/// temporaries are not detected. The pointer can be saved even for a temporary pointer value such as cmd("a",&a)
 /// here we use std::remove_reference to detect properly pointers to arrays
   template<typename Key,typename T, typename std::enable_if<!wrapper::is_custom_array<typename std::remove_reference<T>::type>::value && !wrapper::has_size_and_data<T>::value && std::is_pointer<typename std::remove_reference<T>::type>::value, int>::type = 0>
   void cmd_helper(Key && key,T&& val) {
@@ -4252,6 +4280,13 @@ typedef struct {
     Available with version>=4.
   */
   unsigned (*use_count)(void*);
+
+  /**
+    Pointer to a constructor that reports exceptions through a callback.
+
+    Available with version>=5.
+  */
+  void* (*create_nothrow)(plumed_nothrow_handler);
 } plumed_symbol_table_type;
 
 /* Utility to convert function pointers to pointers, just for the sake of printing them */
@@ -4311,20 +4346,32 @@ void* plumed_dlopen(const char*path,int mode) {
   int i;
   int separator;
   DWORD length;
+  DWORD written;
   DWORD flags;
   DWORD error;
+  __PLUMED_WRAPPER_STD size_t bytes;
   (void) mode;
   SetLastError(0);
   n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,path,-1,__PLUMED_WRAPPER_CXX_NULLPTR,0);
   if(n<=0) {
     return __PLUMED_WRAPPER_STATIC_CAST(void*, LoadLibraryA(path));
   }
-  wpath=__PLUMED_WRAPPER_STATIC_CAST(wchar_t*, plumed_malloc(n*sizeof(wchar_t)));
-  if(!wpath) {
-    __PLUMED_FPRINTF(stderr,"+++ Allocation error +++\n");
-    __PLUMED_WRAPPER_STD abort();
+  bytes=n*sizeof(wchar_t);
+  if(bytes/sizeof(wchar_t)!=__PLUMED_WRAPPER_STATIC_CAST(__PLUMED_WRAPPER_STD size_t,n)) {
+    SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+    return __PLUMED_WRAPPER_CXX_NULLPTR;
   }
-  MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,path,-1,wpath,n);
+  wpath=__PLUMED_WRAPPER_STATIC_CAST(wchar_t*, plumed_malloc(bytes));
+  if(!wpath) {
+    SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+    return __PLUMED_WRAPPER_CXX_NULLPTR;
+  }
+  if(!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,path,-1,wpath,n)) {
+    error=GetLastError();
+    plumed_free(wpath);
+    SetLastError(error);
+    return __PLUMED_WRAPPER_CXX_NULLPTR;
+  }
   /* LoadLibraryEx requires backslashes */
   separator=0;
   for(i=0; i<n; i++) {
@@ -4346,12 +4393,18 @@ void* plumed_dlopen(const char*path,int mode) {
   if(separator) {
     length=GetFullPathNameW(wpath,0,__PLUMED_WRAPPER_CXX_NULLPTR,__PLUMED_WRAPPER_CXX_NULLPTR);
     if(length>0) {
-      fullpath=__PLUMED_WRAPPER_STATIC_CAST(wchar_t*, plumed_malloc(length*sizeof(wchar_t)));
-      if(!fullpath) {
-        __PLUMED_FPRINTF(stderr,"+++ Allocation error +++\n");
-        __PLUMED_WRAPPER_STD abort();
+      bytes=length*sizeof(wchar_t);
+      fullpath=__PLUMED_WRAPPER_CXX_NULLPTR;
+      if(bytes/sizeof(wchar_t)==length) {
+        fullpath=__PLUMED_WRAPPER_STATIC_CAST(wchar_t*, plumed_malloc(bytes));
       }
-      if(GetFullPathNameW(wpath,length,fullpath,__PLUMED_WRAPPER_CXX_NULLPTR)>0) {
+      if(!fullpath) {
+        plumed_free(wpath);
+        SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+        return __PLUMED_WRAPPER_CXX_NULLPTR;
+      }
+      written=GetFullPathNameW(wpath,length,fullpath,__PLUMED_WRAPPER_CXX_NULLPTR);
+      if(written>0 && written<length) {
         plumed_free(wpath);
         wpath=fullpath;
         flags=LOAD_WITH_ALTERED_SEARCH_PATH;
@@ -4465,7 +4518,6 @@ void* plumed_attempt_dlopen(const char*path,int mode) {
   __PLUMED_WRAPPER_STD size_t strlenpath;
   __PLUMED_WRAPPER_STD size_t pos;
   int found;
-  pathcopy=__PLUMED_WRAPPER_CXX_NULLPTR;
   p=__PLUMED_WRAPPER_CXX_NULLPTR;
   pc=__PLUMED_WRAPPER_CXX_NULLPTR;
   strlenpath=0;
@@ -4483,24 +4535,24 @@ void* plumed_attempt_dlopen(const char*path,int mode) {
     */
     __PLUMED_FPRINTF(stderr,"+++ An error occurred. Message from dlopen(): %s +++\n",plumed_dlerror(error_message,sizeof(error_message)));
     strlenpath=__PLUMED_WRAPPER_STD strlen(path);
-    pathcopy=__PLUMED_WRAPPER_STATIC_CAST(char*, plumed_malloc(strlenpath+1));
-    if(!pathcopy) {
-      __PLUMED_FPRINTF(stderr,"+++ Allocation error +++\n");
-      __PLUMED_WRAPPER_STD abort();
-    }
-    __PLUMED_WRAPPER_STD memcpy(pathcopy,path,strlenpath+1);
     /* search the last occurrence of "Kernel" using indexes, so that no pointer outside the buffer is ever formed */
     if(strlenpath>=6) {
       pos=strlenpath-5;
       while(pos>0) {
         pos--;
-        if(!__PLUMED_WRAPPER_STD memcmp(pathcopy+pos,"Kernel",6)) {
+        if(!__PLUMED_WRAPPER_STD memcmp(path+pos,"Kernel",6)) {
           found=1;
           break;
         }
       }
     }
     if(found) {
+      pathcopy=__PLUMED_WRAPPER_STATIC_CAST(char*, plumed_malloc(strlenpath+1));
+      if(!pathcopy) {
+        __PLUMED_FPRINTF(stderr,"+++ Allocation error while preparing the legacy kernel path +++\n");
+        return __PLUMED_WRAPPER_CXX_NULLPTR;
+      }
+      __PLUMED_WRAPPER_STD memcpy(pathcopy,path,strlenpath+1);
       pc=pathcopy+pos;
       __PLUMED_WRAPPER_STD memmove(pc, pc+6, __PLUMED_WRAPPER_STD strlen(pc)-5);
       __PLUMED_FPRINTF(stderr,"+++ This error is expected if you are trying to load a kernel <=2.4\n");
@@ -4510,8 +4562,8 @@ void* plumed_attempt_dlopen(const char*path,int mode) {
       if(!p) {
         __PLUMED_FPRINTF(stderr,"+++ An error occurred. Message from dlopen(): %s +++\n",plumed_dlerror(error_message,sizeof(error_message)));
       }
+      plumed_free(pathcopy);
     }
-    plumed_free(pathcopy);
   }
   return p;
 }
@@ -4641,8 +4693,8 @@ __PLUMED_WRAPPER_EXTERN_C_END
   of the symbol table.
 */
 __PLUMED_WRAPPER_C_BEGIN
-plumed_symbol_table_type* plumed_symbol_table_reexport() {
-  /* make sure the table is initialized */
+plumed_symbol_table_type* plumed_symbol_table_reexport(void) {
+  /* Older kernels may still require an explicit initialization call. */
   plumed_symbol_table_init();
   return &plumed_symbol_table;
 }
@@ -4657,7 +4709,7 @@ __PLUMED_WRAPPER_C_END
 */
 
 __PLUMED_WRAPPER_EXTERN_C_BEGIN
-extern plumed_symbol_table_type* plumed_symbol_table_reexport();
+extern plumed_symbol_table_type* plumed_symbol_table_reexport(void);
 __PLUMED_WRAPPER_EXTERN_C_END
 #endif
 
@@ -4692,8 +4744,8 @@ void plumed_retrieve_functions(plumed_plumedmain_function_holder* functions, plu
   /*
     When dlopen is not available, we hard code them to NULL
   */
-  __PLUMED_FPRINTF(stderr,"+++ PLUMED has been compiled without dlopen and without a static kernel +++\n");
   plumed_plumedmain_function_holder g= {__PLUMED_WRAPPER_CXX_NULLPTR,__PLUMED_WRAPPER_CXX_NULLPTR,__PLUMED_WRAPPER_CXX_NULLPTR};
+  __PLUMED_FPRINTF(stderr,"+++ PLUMED has been compiled without dlopen and without a static kernel +++\n");
   if(plumed_symbol_table_ptr) {
     *plumed_symbol_table_ptr=__PLUMED_WRAPPER_CXX_NULLPTR;
   }
@@ -4802,8 +4854,9 @@ __PLUMED_WRAPPER_INTERNALS_END
   at the cost of an extra indirection.
 */
 typedef struct {
-  /* allows errors with pointers to be found when debugging */
-  char magic[6];
+  /* Debug checks can detect handles from a different private layout. */
+  char magic[5];
+  unsigned char layout_version;
   /* Local counter: long is required by MSVC interlocked intrinsics and preserves
      the existing layout on supported LP64, LLP64 and ILP32 ABIs. */
   long refcount;
@@ -4819,7 +4872,11 @@ typedef struct {
   plumed_symbol_table_type* table;
   /* pointer to plumed object */
   void* p;
+  /* stored construction error, immutable after creation */
+  plumed_error creation_error;
 } plumed_implementation;
+
+#define __PLUMED_WRAPPER_PIMPL_VERSION 2
 
 /* Keep invalid objects safe to copy across threads too. This path is not used
    for successful calls to modern kernels, which own their atomic counter.
@@ -4850,7 +4907,7 @@ typedef struct {
 #endif
 
 __PLUMED_WRAPPER_INTERNALS_BEGIN
-plumed_implementation* plumed_malloc_pimpl() {
+plumed_implementation* plumed_malloc_pimpl(void) {
   plumed_implementation* pimpl;
   /* allocate space for implementation object. this is free-ed in plumed_finalize(). */
   pimpl=__PLUMED_WRAPPER_STATIC_CAST(plumed_implementation*, plumed_malloc(sizeof(plumed_implementation)));
@@ -4859,7 +4916,9 @@ plumed_implementation* plumed_malloc_pimpl() {
     __PLUMED_WRAPPER_STD abort();
   }
   /* cppcheck-suppress nullPointerRedundantCheck */
-  __PLUMED_WRAPPER_STD memcpy(pimpl->magic,"pLuMEd",6);
+  __PLUMED_WRAPPER_STD memcpy(pimpl->magic,"pLuME",sizeof(pimpl->magic));
+  /* cppcheck-suppress nullPointerRedundantCheck */
+  pimpl->layout_version=__PLUMED_WRAPPER_PIMPL_VERSION;
   /* cppcheck-suppress nullPointerRedundantCheck */
   pimpl->refcount=1;
 #if __PLUMED_WRAPPER_DEBUG_REFCOUNT
@@ -4882,7 +4941,25 @@ plumed_implementation* plumed_malloc_pimpl() {
   pimpl->table=__PLUMED_WRAPPER_CXX_NULLPTR;
   /* cppcheck-suppress nullPointerRedundantCheck */
   pimpl->p=__PLUMED_WRAPPER_CXX_NULLPTR;
+  plumed_error_init(&pimpl->creation_error);
   return pimpl;
+}
+__PLUMED_WRAPPER_INTERNALS_END
+
+__PLUMED_WRAPPER_INTERNALS_BEGIN
+void plumed_create_object(plumed_implementation* pimpl) {
+  if(pimpl->functions.create) {
+    assert(pimpl->functions.cmd);
+    assert(pimpl->functions.finalize);
+    if(pimpl->table && pimpl->table->version>=5 && pimpl->table->create_nothrow) {
+      plumed_nothrow_handler nothrow;
+      nothrow.ptr=&pimpl->creation_error;
+      nothrow.handler=plumed_error_set;
+      pimpl->p=pimpl->table->create_nothrow(nothrow);
+    } else {
+      pimpl->p=pimpl->functions.create();
+    }
+  }
 }
 __PLUMED_WRAPPER_INTERNALS_END
 
@@ -4893,13 +4970,15 @@ int plumed_check_pimpl(plumed_implementation*pimpl) {
   if(!pimpl) {
     return 0;
   }
-  if(__PLUMED_WRAPPER_STD memcmp(pimpl->magic,"pLuMEd",6)) {
+  if(__PLUMED_WRAPPER_STD memcmp(pimpl->magic,"pLuME",sizeof(pimpl->magic)) ||
+      pimpl->layout_version!=__PLUMED_WRAPPER_PIMPL_VERSION) {
     return 0;
   }
   return 1;
 }
 __PLUMED_WRAPPER_INTERNALS_END
 #endif
+#undef __PLUMED_WRAPPER_PIMPL_VERSION
 
 /* C wrappers: */
 
@@ -4925,19 +5004,7 @@ plumed plumed_create(void) {
   if(load_dlclose && !__PLUMED_WRAPPER_STD strcmp(load_dlclose,"no")) {
     pimpl->dlclose=0;
   }
-  /* in case of failure, return */
-  /* the resulting object should be plumed_finalized, though you cannot use plumed_cmd */
-  if(!pimpl->functions.create) {
-    /* store pimpl in returned object */
-    p.p=pimpl;
-    return p;
-  }
-  assert(pimpl->functions.cmd);
-  assert(pimpl->functions.finalize);
-  /* obtain object */
-  pimpl->p=(*(pimpl->functions.create))();
-  /* notice: we do not assert pimpl->p since in principle it might be nullptr */
-  /* user might identify this using plumed_valid() */
+  plumed_create_object(pimpl);
   /* store pimpl in returned object */
   p.p=pimpl;
   return p;
@@ -4975,17 +5042,10 @@ plumed plumed_create_dlsym(void* dlhandle) {
 #ifdef __PLUMED_HAS_DLOPEN
   pimpl->dlhandle=dlhandle;
   plumed_search_symbols(pimpl->dlhandle,&pimpl->functions,&pimpl->table);
+#else
+  (void) dlhandle;
 #endif
-  if(!pimpl->functions.create) {
-    p.p=pimpl;
-    return p;
-  }
-  assert(pimpl->functions.cmd);
-  assert(pimpl->functions.finalize);
-  /* obtain object */
-  pimpl->p=(*(pimpl->functions.create))();
-  /* notice: we do not assert pimpl->p since in principle it might be nullptr */
-  /* user might identify this using plumed_valid() */
+  plumed_create_object(pimpl);
   /* store pimpl in returned object */
   p.p=pimpl;
   return p;
@@ -5032,6 +5092,9 @@ plumed plumed_create_reference(plumed p) {
   plumed_implementation* pimpl;
   /* obtain pimpl */
   pimpl=__PLUMED_WRAPPER_STATIC_CAST(plumed_implementation*, p.p);
+  if(!pimpl) {
+    return p;
+  }
   assert(plumed_check_pimpl(pimpl));
   /* increase reference count */
   /* with PLUMED > 2.8, we can use an internal reference counter which is thread safe */
@@ -5060,7 +5123,7 @@ plumed plumed_create_reference_f(const char*f) {
 __PLUMED_WRAPPER_C_END
 
 __PLUMED_WRAPPER_C_BEGIN
-plumed plumed_create_invalid() {
+plumed plumed_create_invalid(void) {
   plumed p;
   plumed_implementation* pimpl;
   pimpl=plumed_malloc_pimpl();
@@ -5074,10 +5137,10 @@ void plumed_cmd(plumed p,const char*key,const void*val) {
   plumed_implementation* pimpl;
   /* obtain pimpl */
   pimpl=__PLUMED_WRAPPER_STATIC_CAST(plumed_implementation*, p.p);
-  assert(plumed_check_pimpl(pimpl));
-  if(!pimpl->p) {
+  assert(!pimpl || plumed_check_pimpl(pimpl));
+  if(!pimpl || !pimpl->p) {
     __PLUMED_FPRINTF(stderr,"+++ ERROR: You are trying to use an invalid plumed object. +++\n");
-    if(pimpl->used_plumed_kernel) {
+    if(pimpl && pimpl->used_plumed_kernel) {
       __PLUMED_FPRINTF(stderr,"+++ Check your PLUMED_KERNEL environment variable. +++\n");
     }
     __PLUMED_WRAPPER_STD abort();
@@ -5087,6 +5150,61 @@ void plumed_cmd(plumed p,const char*key,const void*val) {
   assert(pimpl->functions.finalize);
   /* execute */
   (*(pimpl->functions.cmd))(pimpl->p,key,val);
+}
+__PLUMED_WRAPPER_C_END
+
+/* Replay the error through the same callback protocol as a kernel exception.
+   The callback can take its own copy while the handle retains the original. */
+__PLUMED_WRAPPER_INTERNALS_BEGIN
+void plumed_forward_error(const plumed_error* error,plumed_nothrow_handler nothrow) {
+  while(error && error->code) {
+    void* nested=__PLUMED_WRAPPER_CXX_NULLPTR;
+    const void* options[]= {
+      "c",__PLUMED_WRAPPER_CXX_NULLPTR,
+      "C",__PLUMED_WRAPPER_CXX_NULLPTR,
+      "p",__PLUMED_WRAPPER_CXX_NULLPTR,
+      "q",__PLUMED_WRAPPER_CXX_NULLPTR,
+      "n",__PLUMED_WRAPPER_CXX_NULLPTR,
+      __PLUMED_WRAPPER_CXX_NULLPTR
+    };
+    options[1]=&error->error_code;
+    options[3]=&error->error_category;
+    options[5]=error->path1.ptr ? &error->path1 : __PLUMED_WRAPPER_CXX_NULLPTR;
+    options[7]=error->path2.ptr ? &error->path2 : __PLUMED_WRAPPER_CXX_NULLPTR;
+    options[9]=error->nested && error->nested->code ? &nested : __PLUMED_WRAPPER_CXX_NULLPTR;
+    nothrow.handler(nothrow.ptr,error->code,plumed_error_what(*error),options);
+    if(!nested) {
+      break;
+    }
+    nothrow.ptr=nested;
+    error=error->nested;
+  }
+}
+__PLUMED_WRAPPER_INTERNALS_END
+
+__PLUMED_WRAPPER_INTERNALS_BEGIN
+void plumed_report_invalid(const plumed_implementation* pimpl,plumed_nothrow_handler nothrow) {
+  if(pimpl && pimpl->creation_error.code) {
+    plumed_forward_error(&pimpl->creation_error,nothrow);
+  } else if(pimpl && pimpl->used_plumed_kernel) {
+    nothrow.handler(nothrow.ptr,1,"You are trying to use plumed, but it is not available.\nCheck your PLUMED_KERNEL environment variable.",__PLUMED_WRAPPER_CXX_NULLPTR);
+  } else {
+    nothrow.handler(nothrow.ptr,1,"You are trying to use plumed, but it is not available.",__PLUMED_WRAPPER_CXX_NULLPTR);
+  }
+}
+__PLUMED_WRAPPER_INTERNALS_END
+
+__PLUMED_WRAPPER_C_BEGIN
+int plumed_check_valid_nothrow(plumed p,plumed_nothrow_handler nothrow) {
+  plumed_implementation* pimpl=__PLUMED_WRAPPER_STATIC_CAST(plumed_implementation*, p.p);
+  assert(!pimpl || plumed_check_pimpl(pimpl));
+  if(pimpl && pimpl->p) {
+    return 1;
+  }
+  if(nothrow.handler) {
+    plumed_report_invalid(pimpl,nothrow);
+  }
+  return 0;
 }
 __PLUMED_WRAPPER_C_END
 
@@ -5100,13 +5218,9 @@ void plumed_cmd_safe_nothrow(plumed p,const char*key,plumed_safeptr safe,plumed_
   }
   /* obtain pimpl */
   pimpl=__PLUMED_WRAPPER_STATIC_CAST(plumed_implementation*, p.p);
-  assert(plumed_check_pimpl(pimpl));
-  if(!pimpl->p) {
-    if(pimpl->used_plumed_kernel) {
-      nothrow.handler(nothrow.ptr,1,"You are trying to use plumed, but it is not available.\nCheck your PLUMED_KERNEL environment variable.",__PLUMED_WRAPPER_CXX_NULLPTR);
-    } else {
-      nothrow.handler(nothrow.ptr,1,"You are trying to use plumed, but it is not available.",__PLUMED_WRAPPER_CXX_NULLPTR);
-    }
+  assert(!pimpl || plumed_check_pimpl(pimpl));
+  if(!pimpl || !pimpl->p) {
+    plumed_report_invalid(pimpl,nothrow);
     return;
   }
   assert(pimpl->functions.create);
@@ -5140,10 +5254,10 @@ void plumed_cmd_safe(plumed p,const char*key,plumed_safeptr safe) {
   plumed_implementation* pimpl;
   /* obtain pimpl */
   pimpl=__PLUMED_WRAPPER_STATIC_CAST(plumed_implementation*, p.p);
-  assert(plumed_check_pimpl(pimpl));
-  if(!pimpl->p) {
+  assert(!pimpl || plumed_check_pimpl(pimpl));
+  if(!pimpl || !pimpl->p) {
     __PLUMED_FPRINTF(stderr,"+++ ERROR: You are trying to use an invalid plumed object. +++\n");
-    if(pimpl->used_plumed_kernel) {
+    if(pimpl && pimpl->used_plumed_kernel) {
       __PLUMED_FPRINTF(stderr,"+++ Check your PLUMED_KERNEL environment variable. +++\n");
     }
     __PLUMED_WRAPPER_STD abort();
@@ -5166,6 +5280,9 @@ void plumed_finalize(plumed p) {
   plumed_implementation* pimpl;
   /* obtain pimpl */
   pimpl=__PLUMED_WRAPPER_STATIC_CAST(plumed_implementation*, p.p);
+  if(!pimpl) {
+    return;
+  }
   assert(plumed_check_pimpl(pimpl));
 #if __PLUMED_WRAPPER_DEBUG_REFCOUNT
   __PLUMED_FPRINTF(stderr,"refcount: decrease at %p\n",__PLUMED_WRAPPER_STATIC_CAST(void*,pimpl));
@@ -5202,6 +5319,7 @@ void plumed_finalize(plumed p) {
   __PLUMED_FPRINTF(stderr,"refcount: delete at %p\n",__PLUMED_WRAPPER_STATIC_CAST(void*,pimpl));
 #endif
   /* free pimpl space */
+  plumed_error_finalize(pimpl->creation_error);
   plumed_free(pimpl);
 }
 __PLUMED_WRAPPER_C_END
@@ -5211,8 +5329,8 @@ int plumed_valid(plumed p) {
   plumed_implementation* pimpl;
   /* obtain pimpl */
   pimpl=__PLUMED_WRAPPER_STATIC_CAST(plumed_implementation*, p.p);
-  assert(plumed_check_pimpl(pimpl));
-  if(pimpl->p) {
+  assert(!pimpl || plumed_check_pimpl(pimpl));
+  if(pimpl && pimpl->p) {
     return 1;
   } else {
     return 0;
@@ -5225,6 +5343,9 @@ int plumed_use_count(plumed p) {
   plumed_implementation* pimpl;
   /* obtain pimpl */
   pimpl=__PLUMED_WRAPPER_STATIC_CAST(plumed_implementation*, p.p);
+  if(!pimpl) {
+    return 0;
+  }
   assert(plumed_check_pimpl(pimpl));
   /* with PLUMED > 2.8, we can use an internal reference counter which is thread safe */
   if(pimpl->p && pimpl->table && pimpl->table->version>3) {
@@ -5237,11 +5358,22 @@ __PLUMED_WRAPPER_C_END
 
 __PLUMED_WRAPPER_C_BEGIN
 int plumed_installed(void) {
-  plumed p;
+  plumed_plumedmain_function_holder functions;
+  void* handle;
   int result;
-  p=plumed_create();
-  result=plumed_valid(p);
-  plumed_finalize(p);
+  plumed_retrieve_functions(&functions,__PLUMED_WRAPPER_CXX_NULLPTR,&handle);
+  result=functions.create && functions.cmd && functions.finalize;
+#ifdef __PLUMED_HAS_DLOPEN
+  if(handle) {
+    const char* load_dlclose=__PLUMED_GETENV("PLUMED_LOAD_DLCLOSE");
+    if(!load_dlclose || __PLUMED_WRAPPER_STD strcmp(load_dlclose,"no")) {
+      if(__PLUMED_GETENV("PLUMED_LOAD_DEBUG")) {
+        __PLUMED_FPRINTF(stderr,"+++ Unloading library\n");
+      }
+      plumed_dlclose(handle);
+    }
+  }
+#endif
   return result;
 }
 __PLUMED_WRAPPER_C_END
@@ -5308,7 +5440,7 @@ int plumed_ginitialized(void) {
   }
 }
 
-int plumed_gvalid() {
+int plumed_gvalid(void) {
   assert(plumed_gmain.p);
   return plumed_valid(plumed_gmain);
 }
@@ -5379,15 +5511,15 @@ __PLUMED_WRAPPER_C_END
 
 __PLUMED_WRAPPER_C_BEGIN
 void* plumed_c2v(plumed p) {
-  assert(plumed_check_pimpl(__PLUMED_WRAPPER_REINTERPRET_CAST(plumed_implementation*,p.p)));
+  assert(!p.p || plumed_check_pimpl(__PLUMED_WRAPPER_STATIC_CAST(plumed_implementation*,p.p)));
   return p.p;
 }
 __PLUMED_WRAPPER_C_END
 
 __PLUMED_WRAPPER_C_BEGIN
 plumed plumed_v2c(void* v) {
-  assert(plumed_check_pimpl(__PLUMED_WRAPPER_REINTERPRET_CAST(plumed_implementation*,v)));
   plumed p;
+  assert(!v || plumed_check_pimpl(__PLUMED_WRAPPER_STATIC_CAST(plumed_implementation*,v)));
   p.p=v;
   return p;
 }
@@ -5468,8 +5600,8 @@ __PLUMED_IMPLEMENT_FORTRAN(plumed_f_use_count,PLUMED_F_USE_COUNT,(char*c,int*i),
 
 /* note: flags & (~0x1ffffff) removes bits that are set here (code and size) */
 
-#define __PLUMED_IMPLEMENT_F_SAFEPTR_INNER(type,type_,size,code,suffix) \
-plumed_safeptr plumed_f_safeptr_ ## type_ ## suffix(void*val,__PLUMED_WRAPPER_STD size_t nelem,__PLUMED_WRAPPER_STD size_t*shape,__PLUMED_WRAPPER_STD size_t flags,void*opt) {\
+#define __PLUMED_IMPLEMENT_F_SAFEPTR_INNER(name,size,code) \
+plumed_safeptr name(void*val,__PLUMED_WRAPPER_STD size_t nelem,__PLUMED_WRAPPER_STD size_t*shape,__PLUMED_WRAPPER_STD size_t flags,void*opt) {\
   plumed_safeptr safe; \
   safe.ptr=val; \
   safe.nelem=nelem; \
@@ -5479,17 +5611,17 @@ plumed_safeptr plumed_f_safeptr_ ## type_ ## suffix(void*val,__PLUMED_WRAPPER_ST
   return safe; \
 }
 
-#define __PLUMED_IMPLEMENT_F_SAFEPTR(type,type_,size,code) \
-  __PLUMED_IMPLEMENT_F_SAFEPTR_INNER(type,type_,size,code,) \
-  __PLUMED_IMPLEMENT_F_SAFEPTR_INNER(type,type_,size,code,_scalar)
+#define __PLUMED_IMPLEMENT_F_SAFEPTR(type_,size,code) \
+  __PLUMED_IMPLEMENT_F_SAFEPTR_INNER(plumed_f_safeptr_ ## type_,size,code) \
+  __PLUMED_IMPLEMENT_F_SAFEPTR_INNER(plumed_f_safeptr_ ## type_ ## _scalar,size,code)
 
-#define __PLUMED_IMPLEMENT_F_SAFEPTR_EMPTY(type,type_,code) \
-        __PLUMED_IMPLEMENT_F_SAFEPTR(type,type_,0,code)
+#define __PLUMED_IMPLEMENT_F_SAFEPTR_EMPTY(type_,code) \
+        __PLUMED_IMPLEMENT_F_SAFEPTR(type_,0,code)
 
 #define __PLUMED_IMPLEMENT_F_SAFEPTR_SIZED(type,type_,code) \
-        __PLUMED_IMPLEMENT_F_SAFEPTR(type,type_,sizeof(type),code)
+        __PLUMED_IMPLEMENT_F_SAFEPTR(type_,sizeof(type),code)
 
-__PLUMED_IMPLEMENT_F_SAFEPTR_EMPTY(void,ptr,0)
+__PLUMED_IMPLEMENT_F_SAFEPTR_EMPTY(ptr,0)
 __PLUMED_IMPLEMENT_F_SAFEPTR_SIZED(float,float,4)
 __PLUMED_IMPLEMENT_F_SAFEPTR_SIZED(double,double,4)
 __PLUMED_IMPLEMENT_F_SAFEPTR_SIZED(long double,long_double,4)

@@ -24,6 +24,9 @@ These keywords are still read, as the keyword that replaces them, with a warning
 
 - `CUTOFF` of RDF and PAIRENTROPY: the kernels are now truncated with the `D_MAX` of `KERNEL`, in units of `BANDWIDTH`.
   `CUTOFF=x` becomes `KERNEL={GAUSSIAN D_MAX=y}` with y=sqrt(2x); the error message gives the number.
+- `TEMPLATE` of SAXS and SANS (with `ONEBEAD`) and of CS2BACKBONE: the structure is taken from MOLINFO. `TEMPLATE=file.pdb` becomes
+  a `MOLINFO STRUCTURE=file.pdb` placed before the action (`MOLINFO STRUCTURE=DATADIR/file.pdb` for CS2BACKBONE). If a MOLINFO with the
+  same names is already there, just remove `TEMPLATE`: the structure can contain more atoms than those in `ATOMS`.
 - `NLIST_PACE_RESET` of OPES_METAD and OPES_METAD_EXPLORE has no effect: the neighbor list is now exact and on by default,
   and with WALKERS_MPI it is reset after each deposition.
 

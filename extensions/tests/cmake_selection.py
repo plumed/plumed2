@@ -23,8 +23,8 @@ _, default_modules = default_selection(
     },
 )
 nondefault_modules = set(headers) - default_modules
-# CMake configures the runtime config.txt in the source tree. Preserve an
-# existing Autotools snapshot when testing module selection in a shared checkout.
+# Windows CMake also writes the source-tree snapshot used by CI. Preserve an
+# existing file when testing module selection in a shared checkout.
 config_snapshot = source / "src/config/config.txt"
 original_config = config_snapshot.read_bytes() if config_snapshot.exists() else None
 try:
@@ -83,6 +83,13 @@ try:
                 expression,
                 selected,
             )
+            config = Path(directory) / "gen/config.txt"
+            enabled = {
+                line.split()[1]
+                for line in config.read_text().splitlines()
+                if line.startswith("module ") and line.split()[2] == "on"
+            }
+            assert enabled == set(selected), expression
         for expression, chain in (
             ("none:ves:-bias", "ves -> bias"),
             ("none:-bias:ves", "ves -> bias"),

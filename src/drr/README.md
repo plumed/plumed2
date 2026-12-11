@@ -2,7 +2,7 @@
 
 Source builds select the DRR module automatically when Boost.Serialization
 is available. To require it, configure with `--enable-modules=+drr`, then
-run `make` and `make install`. Conda provides `plumed-ext-drr`.
+run `make` and `make install`. Conda and the PLUMED 2.11 MacPorts recipes provide `plumed-ext-drr`.
 
 In the default autoload mode, the `DRR` action loads the installed extension.
 Use `LOAD MODULE=drr` for explicit loading. The `plumed drr_tool` command

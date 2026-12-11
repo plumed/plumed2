@@ -1,5 +1,4 @@
-# Start from latest ubuntu
-FROM ubuntu:17.04
+FROM ubuntu:24.04
 ARG DEBIAN_FRONTEND=noninteractive
 
 # this is home for root user
@@ -10,11 +9,10 @@ WORKDIR /root
 COPY plumed2.tgz /root/
 
 # install libraries and plumed
-RUN buildDeps="git" \
- && runtimeDeps="gawk libopenblas-base libgomp1 make openssh-client openmpi-bin vim zlib1g git g++ libopenblas-dev libopenmpi-dev xxd zlib1g-dev" \
- && apt-get -yq update \
- && apt-get -yq upgrade \
- && apt -yq install $buildDeps $runtimeDeps --no-install-recommends \
+RUN apt-get -yq update \
+ && apt-get -yq install --no-install-recommends \
+    g++ gawk git libfftw3-dev libgomp1 libopenblas-dev libopenmpi-dev \
+    make openmpi-bin openssh-client python3 vim xxd zlib1g-dev \
  && tar xzf plumed2.tgz \
  && cd plumed2 \
  && ./configure --enable-modules=all CXXFLAGS=-O3 \
@@ -23,8 +21,6 @@ RUN buildDeps="git" \
  && cd ../ \
  && rm -fr plumed2 \
  && rm -f plumed2.tgz \
- && apt-get purge -y --auto-remove $buildDeps \
- && apt -yq install $runtimeDeps --no-install-recommends \
  && rm -rf /var/lib/apt/lists/*
 
 # switch to plumed user

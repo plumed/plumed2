@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2011-2023 The plumed team
+   Copyright (c) 2011-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -275,14 +275,14 @@ double Value::get(const std::size_t ival, const bool trueind) const {
   if( action ) {
     plumed_dbg_massert( ival<getNumberOfValues(), "could not get value from " + name );
   }
-  if( shape.size()==2 && ncols<shape[1] && trueind ) {
-    const unsigned irow = std::floor( ival / shape[1] );
-    const unsigned jcol = ival%shape[1];
+  if( shape.size()==2 && trueind ) {
+    const std::size_t irow = ival / shape[1];
+    const std::size_t jcol = ival%shape[1];
     // This is a special treatment for the lower triangular matrices that are used when
     // we do ITRE with COLLECT_FRAMES
     if( ncols==0 ) {
       if( jcol<=irow ) {
-        return data[0.5*irow*(irow+1) + jcol];
+        return data[irow*(irow+1)/2 + jcol];
       }
       return 0.0;
     }
@@ -293,6 +293,11 @@ double Value::get(const std::size_t ival, const bool trueind) const {
     if (i!=end){
     	return data[irow*ncols+end-i];
     }*/
+    // A full row can still be stored in neighbour-list order. Keep the
+    // constant-time path for elements already in their logical position.
+    if( ncols==shape[1] && jcol<getRowLength(irow) && getRowIndex(irow,jcol)==jcol ) {
+      return data[ival];
+    }
     for(unsigned i=0; i<getRowLength(irow); ++i) {
       if( getRowIndex(irow,i)==jcol ) {
         return data[irow*ncols+i];
@@ -477,7 +482,7 @@ void Value::convertIndexToindices(const std::size_t& index, std::vector<unsigned
       indices[shape.size()-1]=(kk-indices[shape.size()-2])/shape[shape.size()-2];
     }
   } else if( getRank()==2 ) {
-    indices[0]=std::floor( index/shape[1] );
+    indices[0]=index/shape[1];
     indices[1] = index%shape[1];
   }
 }

@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2011-2023 The plumed team
+   Copyright (c) 2011-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -69,6 +69,12 @@ private:
   static constexpr int NoMasksUsed =-1;
 /// Check if there is a mask value
   int nmask=NoMasksUsed;
+/// The single implementation of the two precisions of getInputData
+  template <typename FP>
+  void fillInputData( std::vector<FP>& inputdata, ArgumentsBookkeeping& argumentsMap ) const ;
+/// The single implementation of the two precisions of getArgumentInputData
+  template <typename FP>
+  void fillArgumentInputData( std::vector<FP>& inputdata ) const ;
 /// The list of active tasks
   std::vector<unsigned> active_tasks;
 protected:

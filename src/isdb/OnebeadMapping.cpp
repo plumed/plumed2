@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2017-2023 The plumed team
+   Copyright (c) 2017-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -107,7 +107,7 @@ double OnebeadTypes::ionMass(unsigned ion) {
 // Maps a monosaccharide residue name onto one of the eight ONEBEAD glycan bead
 // types. Both the PDB chemical-component codes and the usual force-field spellings
 // are accepted. hasN tells whether the residue carries an amide nitrogen in the
-// TEMPLATE: it resolves the N-acetylhexosamines when the input file names them
+// structure: it resolves the N-acetylhexosamines when the input file names them
 // after their parent hexose, which is the convention used by several builders.
 // Some builders rename the amino acid that carries a glycan (GLYCAM writes NLN for
 // an N-linked Asn, OLS/OLT for an O-linked Ser/Thr). Only a hydrogen is lost to the
@@ -128,9 +128,8 @@ std::string OnebeadTypes::onebeadResidueAlias(const std::string &resname) {
 }
 
 // Residues that the ONEBEAD model represents with a single bead per residue.
-// PDB::allowedResidue already covers all of them, CYX included; the explicit test is
-// kept only so that this stays correct if the module is ever pointed at
-// MolDataClass::allowedResidue, whose protein list does not contain CYX.
+// PDB::allowedResidue (the table of MolDataClass::isStandardResidue) already covers
+// all of them, CYX included; the explicit test is kept so that this does not depend on it.
 bool OnebeadTypes::isOnebeadProteinResidue(const PDB &pdb, const std::string &resname) {
   return pdb.allowedResidue("protein",resname) || resname=="CYX";
 }
@@ -189,7 +188,7 @@ bool OnebeadTypes::isUnsupportedGlycan(const std::string &r) {
 }
 
 OnebeadMapping::OnebeadMapping(const PDB &pdb, const std::vector<AtomNumber> &atoms, Log &log, const ErrorHandler &error) {
-  // bead of each atom (in the order of the TEMPLATE, checked below to be that of atoms)
+  // bead of each atom (in the order of the structure, checked below to be that of atoms)
   // and number of atoms of each bead
   std::vector<unsigned> atoms_per_bead;
   std::vector<std::string> chains;
@@ -198,7 +197,7 @@ OnebeadMapping::OnebeadMapping(const PDB &pdb, const std::vector<AtomNumber> &at
   const unsigned n_map = std::max(atoms.size(), pdb.getPositions().size());
   glyc_type_.assign(n_map, -1);
   glyc_bridge_.assign(n_map, false);
-  // Atom numbers in TEMPLATE traversal order, one entry per atom, ions included.
+  // Atom numbers in structure traversal order, one entry per atom, ions included.
   std::vector<AtomNumber> atom_numbers;
   atom_numbers.reserve(atoms.size());
   // Audit trail. Accepting several spellings for the same residue is only safe if the
@@ -210,10 +209,10 @@ OnebeadMapping::OnebeadMapping(const PDB &pdb, const std::vector<AtomNumber> &at
   std::vector<unsigned> glyc_count(NONEBEAD, 0);
   unsigned glyc_nbridge = 0;
 
-  // Heavy-atom positions of the TEMPLATE. They are used below to tell a glycosidic
+  // Heavy-atom positions of the structure. They are used below to tell a glycosidic
   // (bridging) oxygen from a free hydroxyl, which selects the LCPO atom class of
-  // every glycan oxygen. Note that the TEMPLATE is read with scale=1, so these
-  // coordinates are in Angstrom, like the LCPO radii.
+  // every glycan oxygen. Note that the caller passes the structure with the
+  // coordinates in Angstrom, like the LCPO radii.
   const std::vector<Vector>     &tmpl_pos = pdb.getPositions();
   const std::vector<AtomNumber> &tmpl_num = pdb.getAtomNumbers();
   std::vector<bool> tmpl_heavy(tmpl_pos.size(), false);
@@ -300,7 +299,7 @@ OnebeadMapping::OnebeadMapping(const PDB &pdb, const std::vector<AtomNumber> &at
       int ion = ionTypeFromResname(Rname);
       if(ion >= 0) {
         if(res_atoms.size()!=1) {
-          fail(error, "Monoatomic ion residue "+Rname+" of chain "+chains[i]+" in the TEMPLATE must contain exactly one atom; found "+std::to_string(res_atoms.size())+".");
+          fail(error, "Monoatomic ion residue "+Rname+" of chain "+chains[i]+" in the MOLINFO structure must contain exactly one atom; found "+std::to_string(res_atoms.size())+".");
         }
         const double m = ionMass(ion);
         for(unsigned a_i=0; a_i<res_atoms.size(); a_i++) {
@@ -326,7 +325,7 @@ OnebeadMapping::OnebeadMapping(const PDB &pdb, const std::vector<AtomNumber> &at
         for(unsigned b=a+1; b<res_atoms.size(); b++) {
           if(pdb.getAtomName(res_atoms[a])==pdb.getAtomName(res_atoms[b])) {
             fail(error, "Atom "+pdb.getAtomName(res_atoms[a])+" appears more than once in residue "+
-                 Rname+" of chain "+chains[i]+" in the TEMPLATE. This usually means the file still "
+                 Rname+" of chain "+chains[i]+" in the MOLINFO structure. This usually means the file still "
                  "contains alternate locations (altLoc) or several models. Keep one of each before "
                  "running ONEBEAD.");
           }
@@ -424,10 +423,10 @@ OnebeadMapping::OnebeadMapping(const PDB &pdb, const std::vector<AtomNumber> &at
         atoms_per_bead.push_back(res_atoms.size());
       } else {
         if(tmp_residue_atom[0]==0) {
-          fail(error, "Nucleotide residue "+Rname+" of chain "+chains[i]+" in the TEMPLATE has no atoms assigned to the pentose bead.");
+          fail(error, "Nucleotide residue "+Rname+" of chain "+chains[i]+" in the MOLINFO structure has no atoms assigned to the pentose bead.");
         }
         if(tmp_residue_atom[1]==0) {
-          fail(error, "Nucleotide residue "+Rname+" of chain "+chains[i]+" in the TEMPLATE has no atoms assigned to the nucleobase bead.");
+          fail(error, "Nucleotide residue "+Rname+" of chain "+chains[i]+" in the MOLINFO structure has no atoms assigned to the nucleobase bead.");
         }
         atoms_per_bead.push_back(tmp_residue_atom[0]);
         atoms_per_bead.push_back(tmp_residue_atom[1]);
@@ -511,23 +510,18 @@ OnebeadMapping::OnebeadMapping(const PDB &pdb, const std::vector<AtomNumber> &at
   plumed_massert(atom_numbers.size()==bead_of_.size(),
                  "OnebeadMapping: residue_atom out of step");
 
+  // the structure holds the atoms of the list and only those, so the sizes can differ
+  // only if an atom is listed twice
   if(atom_numbers.size()!=atoms.size()) {
-    std::string msg = "The TEMPLATE describes " + std::to_string(atom_numbers.size()) +
-                      " atoms but ATOMS selects " + std::to_string(atoms.size()) + ". For ONEBEAD the "
-                      "TEMPLATE must contain exactly the atoms selected by ATOMS, in the same order. ";
-    if(atom_numbers.size()>atoms.size()) {
-      msg += "Remove from the TEMPLATE whatever is not in ATOMS (water, ions, other chains).";
-    } else {
-      msg += "The TEMPLATE is missing atoms that ATOMS selects.";
-    }
-    fail(error, msg);
+    fail(error, "The structure describes " + std::to_string(atom_numbers.size()) +
+         " atoms but ATOMS selects " + std::to_string(atoms.size()) + ": an atom is listed more than once in ATOMS.");
   }
   for(unsigned i=0; i<atoms.size(); ++i) {
     if(atom_numbers[i].index()!=atoms[i].index()) {
-      fail(error, "TEMPLATE and ATOMS disagree at position " + std::to_string(i+1) + ": the TEMPLATE has atom " +
+      fail(error, "The MOLINFO structure and ATOMS disagree at position " + std::to_string(i+1) + ": the structure has atom " +
            std::to_string(atom_numbers[i].serial()) + " (" + atom_name_[i] + " of " +
            residue_name_[i] + ") where ATOMS has atom " + std::to_string(atoms[i].serial()) +
-           ". For ONEBEAD the two must list the same atoms in the same order; note that the TEMPLATE is "
+           ". For ONEBEAD the atoms in ATOMS must be listed in the order of the structure; note that the structure is "
            "read chain by chain and, within a chain, by ascending residue number, so the atoms of each "
            "chain must be contiguous and its residues in ascending order.");
     }

@@ -18,7 +18,7 @@
 
    You should have received a copy of the GNU Lesser General Public License
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
-++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "Colvar.h"
 #include "ReactiveVoronoiBackend.h"
 #include "core/ActionRegister.h"
@@ -206,9 +206,6 @@ protected:
     std::map<double,Assignment> assignments;
     std::map<double,std::shared_ptr<ReactiveVoronoiBackend>> cuda;
     CudaNeighbors cudaNeighbors;
-    bool haveNeighborReference=false;
-    std::vector<Vector> neighborReferencePositions;
-    Tensor neighborReferenceBox;
   };
   std::shared_ptr<SharedEvaluation> shared_;
   bool noShare_=false;
@@ -250,7 +247,6 @@ protected:
   bool firstTime_;
   bool filterCandidatePairs_;
   bool useCellList_;
-  bool haveNeighborReference_;
   double kappa_;
   double neighborCutoff_;
   double neighborSkin_;
@@ -258,8 +254,6 @@ protected:
   std::vector<AtomNumber> centers_;
   std::vector<AtomNumber> assigned_;
   std::vector<double> reference_;
-  std::vector<Vector> neighborReferencePositions_;
-  Tensor neighborReferenceBox_;
 
   static void registerCommonKeywords(Keywords&);
   static void setScalarDescription(Keywords&, const std::string&);
@@ -272,7 +266,6 @@ protected:
   std::vector<unsigned> mapSelection(const std::vector<AtomNumber>&,
                                      const std::string&, bool) const;
   bool neighborListNeedsUpdate();
-  void saveNeighborListReference();
   const Assignment& calculateAssignment();
   std::vector<double> defects(const Assignment&) const;
   void addAssignmentDerivatives(const Assignment&, const std::vector<double>&,
@@ -457,7 +450,6 @@ SoftVoronoiBase::SoftVoronoiBase(const ActionOptions& ao):
   firstTime_(true),
   filterCandidatePairs_(false),
   useCellList_(false),
-  haveNeighborReference_(false),
   kappa_(0.0),
   neighborCutoff_(0.0),
   neighborSkin_(0.0) {
@@ -561,6 +553,10 @@ SoftVoronoiBase::SoftVoronoiBase(const ActionOptions& ao):
                     centers_,assigned_,serial_,pbc_,getPbc(),comm,
                     candidateCutoff,neighborStride,requestCellList,
                     useCellList_);
+    if(neighborSkin_>0.0) {
+      // the list is also updated when an atom moves by more than half the skin
+      neighborList_->setSkin(neighborSkin_);
+    }
     filterCandidatePairs_=filterCandidatePairs_ || useCellList_;
   } else {
     neighborList_=Tools::make_unique<NeighborList>(
@@ -657,57 +653,8 @@ void SoftVoronoiBase::prepare() {
 }
 
 bool SoftVoronoiBase::neighborListNeedsUpdate() {
-  const bool haveReference=shared_ ? shared_->haveNeighborReference : haveNeighborReference_;
-  const auto& referencePositions=shared_ ? shared_->neighborReferencePositions : neighborReferencePositions_;
-  const Tensor& referenceBox=shared_ ? shared_->neighborReferenceBox : neighborReferenceBox_;
-  if(neighborSkin_<=0.0 || !haveReference) {
-    return false;
-  }
-  const std::vector<Vector>& positions=getPositions();
-  if(positions.size()!=referencePositions.size()) {
-    return true;
-  }
-  if(pbc_) {
-    const Tensor box=getPbc().getBox();
-    for(unsigned i=0; i<3; ++i) {
-      for(unsigned j=0; j<3; ++j) {
-        if(box(i,j)!=referenceBox(i,j)) {
-          return true;
-        }
-      }
-    }
-  }
-  const double thresholdSquared=0.25*neighborSkin_*neighborSkin_;
-  for(unsigned i=0; i<positions.size(); ++i) {
-    const Vector displacement=pbc_ ?
-                              pbcDistance(referencePositions[i],
-                                          positions[i]) :
-                              delta(referencePositions[i],
-                                    positions[i]);
-    if(displacement.modulo2()>thresholdSquared) {
-      return true;
-    }
-  }
-  return false;
-}
-
-void SoftVoronoiBase::saveNeighborListReference() {
-  if(neighborSkin_<=0.0) {
-    return;
-  }
-  if(shared_) {
-    shared_->neighborReferencePositions=getPositions();
-    if(pbc_) {
-      shared_->neighborReferenceBox=getPbc().getBox();
-    }
-    shared_->haveNeighborReference=true;
-  } else {
-    neighborReferencePositions_=getPositions();
-    if(pbc_) {
-      neighborReferenceBox_=getPbc().getBox();
-    }
-    haveNeighborReference_=true;
-  }
+  // the positions of the last update are stored in the (possibly shared) neighbor list, see NeighborListSkin
+  return neighborSkin_>0.0 && neighborList_->needsUpdate(getPositions(),getPbc());
 }
 
 SoftVoronoiBase::~SoftVoronoiBase() {
@@ -927,7 +874,6 @@ SoftVoronoiBase::Assignment SoftVoronoiBase::computeAssignment(const bool wait) 
       (invalidateList_ || isGeometryTrial() || neighborListNeedsUpdate())) {
     // The action that first created the list may be inactive on this step.
     neighborList_->update(getPositions(),getPbc());
-    saveNeighborListReference();
     ++neighbors.version;
     neighbors.offsets.clear();
   }

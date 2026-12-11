@@ -1,0 +1,39 @@
+plumed_modules=fkeabf
+type=driver
+arg="--plumed plumed.dat --ixyz traj.xyz --timestep 0.01"
+
+# The k-d trees and the merge index start at 4096 kernels, so the trajectory is generated, not committed: four
+# torsions on quasi-periodic paths (no rand(), which differs between awk implementations), 6000 frames.  Every
+# check compares runs of this build with each other, so the trajectory need not be the same on every platform.
+function plumed_regtest_before(){
+  awk 'BEGIN{pi=atan2(0,-1); a[0]=0.01731; a[1]=0.02903; a[2]=0.04127; a[3]=0.05519;
+    for(t=0;t<6000;t++){ print 16; print "20 20 20";
+      for(k=0;k<4;k++){ x=t*a[k]+0.37*k; th=2*pi*(x-int(x))-pi+0.6*sin(0.0071*t*(k+1)); x0=3*k;
+        printf "X %.6f 0.000000 0.000000\nX %.6f 0.000000 0.000000\nX %.6f 0.000000 1.000000\nX %.6f %.6f 1.000000\n",
+          x0+1, x0, x0, x0+cos(th), sin(th) } } }' > traj.xyz &&
+  # the three-CV action alone, interrupted at step 2999 and restarted from its state
+  mkdir split && sed '/^fk4/,/^\.\.\./d;/fk4/d' plumed.dat > split/plumed.dat &&
+  head -n 54000 traj.xyz > split/part1.xyz && tail -n 54000 traj.xyz > split/part2.xyz ||
+    { echo "FAILURE: setup of the inputs"; return 1; }
+  cd split
+  { $plumed driver --plumed plumed.dat --ixyz part1.xyz --timestep 0.01 > out1 2> err1 &&
+    $plumed driver --plumed plumed.dat --ixyz part2.xyz --timestep 0.01 --restart --initial-step 3000 > out2 2> err2 ; } ||
+    echo "the split runs failed" > failed
+  cd ..
+}
+
+function plumed_regtest_after(){
+  # IDENTICAL only if the first file has data lines and the second has the same ones
+  same() { if grep -q -v '^#' "$1" 2> /dev/null && cmp -s <(grep -v '^#' "$1") <(grep -v '^#' "$2") ; then
+    echo "$3 IDENTICAL" ; else echo "$3 DIFFERENT" ; fi ; }
+  {
+    # the neighbor lists and k-d trees select the same kernels and sum them in the same order as the full scan
+    same COLVAR4 COLVAR4N "4 CVs, components with and without neighbor lists"
+    same fk4.state.dat fk4n.state.dat "4 CVs, final states"
+    same fk4.czar_kernels_00005999.dat fk4n.czar_kernels_00005999.dat "4 CVs, final CZAR kernels"
+    awk '!/^#/ {m = $3; f = $11} END {print "4 CVs, kernel pool past 4096: " (m > 4096 && f > 4096 ? "yes" : "NO")}' fk4.kernelinfo.dat
+    test -f split/failed && cat split/failed
+    same COLVAR3 split/COLVAR3 "3 CVs, split run, components"
+    same fk3.state.dat split/fk3.state.dat "3 CVs, split run, final states"
+  } > kdtree_check
+}

@@ -1,4 +1,4 @@
-#! FIELDS time phi psi ves.bias ves.rct ves.work
+#! FIELDS time phi psi ves.bias ves.rct ves.avwork
 #! SET min_phi -pi
 #! SET max_phi pi
 #! SET min_psi -pi

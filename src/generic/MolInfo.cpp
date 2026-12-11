@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2012-2023 The plumed team
+   Copyright (c) 2012-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -112,6 +112,12 @@ For instance, with the TPR file of a system with two protein chains:
 MOLINFO STRUCTURE=topol.tpr
 t1: TORSION ATOMS=@phi-B_3
 ````
+
+With TOPOLOGY you can also give the GROMACS topology of the whole system, as written by `gmx grompp -pp processed.top`
+(with the `#include` files expanded): the atom types and the Lennard-Jones parameters of the force field are then available to the actions
+that follow, e.g. to [LENNARD_JONES](LENNARD_JONES.md). PLUMED reads its sections `[ defaults ]`, `[ atomtypes ]`, `[ nonbond_params ]`,
+`[ moleculetype ]`, `[ atoms ]` and `[ molecules ]`, and ignores the others. The atoms of the STRUCTURE file should have the same names
+as those of the topology (a warning is written in the log if not).
 
 If the flag `WHOLE` is used, the reference structure is assumed to be whole, i.e. not broken by PBC.
 **This will impact PBC calculations in all the actions following the MOLINFO action!**.

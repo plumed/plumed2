@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2013-2023 The plumed team
+   Copyright (c) 2013-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <iterator>
 #include <limits>
+#include <cmath>
 #include "tools/NeighborList.h"
 #include "tools/Communicator.h"
 #include "tools/OpenMP.h"
@@ -38,7 +39,9 @@ void CoordinationBase::registerKeywords( Keywords& keys ) {
   keys.addFlag("NLIST",false,"Use a neighbor list to speed up the calculation");
   keys.addFlag("NLISTCELLS",false,"Use a neighbor list to speed up the calculation - use the cell list implementation instead of the classical one");
   keys.add("optional","NL_CUTOFF","The cutoff for the neighbor list");
-  keys.add("optional","NL_STRIDE","The frequency with which we are updating the atoms in the neighbor list");
+  keys.add("optional","NL_STRIDE","The frequency with which we are updating the atoms in the neighbor list. "
+           "If it is not given, the list is updated when an atom has moved by more than half the skin (NL_CUTOFF minus the cutoff of the interactions), "
+           "and the positions of all the atoms are requested at every step");
   keys.add("atoms","GROUPA","First list of atoms");
   keys.add("atoms","GROUPB","Second list of atoms (if empty, N*(N-1)/2 pairs in GROUPA are counted)");
 }
@@ -81,8 +84,12 @@ CoordinationBase::CoordinationBase(const ActionOptions&ao):
       error("NL_CUTOFF should be explicitly specified and positive");
     }
     parse("NL_STRIDE",nl_st);
-    if(nl_st<=0) {
-      error("NL_STRIDE should be explicitly specified and positive");
+    if(nl_st==0) {
+      // without NL_STRIDE the list is updated when an atom moved more than half the skin
+      useSkin=true;
+      nl_st=std::numeric_limits<int>::max();
+    } else if(nl_st<0) {
+      error("NL_STRIDE should be positive");
     }
   }
 
@@ -171,7 +178,11 @@ CoordinationBase::CoordinationBase(const ActionOptions&ao):
   }
   if(doneigh) {
     log.printf("  using neighbor lists with\n");
-    log.printf("  update every %d steps and cutoff %f\n",nl_st,nl_cut);
+    if(useSkin) {
+      log.printf("  cutoff %f, updated when an atom moves by more than half the skin (NL_CUTOFF minus the cutoff of the interactions)\n",nl_cut);
+    } else {
+      log.printf("  update every %d steps and cutoff %f\n",nl_st,nl_cut);
+    }
   }
 }
 
@@ -180,6 +191,21 @@ CoordinationBase::~CoordinationBase() {
 }
 
 void CoordinationBase::prepare() {
+  if(useSkin && !skinSet) {
+    // the cutoff of the interactions is known only now, after the constructor of the derived class
+    const double cut2=pairCutoff2();
+    if(!std::isfinite(cut2)) {
+      error("without NL_STRIDE the neighbor list is updated when an atom moves by more than half the skin, "
+            "NL_CUTOFF minus the cutoff of the interactions: this needs a cutoff (e.g. D_MAX in the switching function)");
+    }
+    const double skin=nl->distance()-std::sqrt(cut2);
+    if(!(skin>0.0)) {
+      error("without NL_STRIDE, NL_CUTOFF should be larger than the cutoff of the interactions ("+std::to_string(std::sqrt(cut2))+")");
+    }
+    nl->setSkin(skin);
+    log.printf("  the skin of the neighbor list is %f\n",skin);
+    skinSet=true;
+  }
   if(nl) {
     std::tie(firsttime,invalidateList) =nl->prepare(this,firsttime, invalidateList).get();
   }
@@ -375,7 +401,7 @@ void CoordinationBase::calculateBlocks() {
 /// and the buffers are summed in the order of the threads.
 template<bool usePbc>
 void CoordinationBase::calculateList() {
-  if(nl->getStride()>0 && invalidateList) {
+  if(nl->getStride()>0 && (invalidateList || nl->needsUpdate(getPositions(),getPbc()))) {
     nl->update(getPositions());
   }
 

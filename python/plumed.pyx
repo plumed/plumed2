@@ -101,16 +101,14 @@ cdef class Plumed:
          if kernel is None and os.environ.get("PLUMED_KERNEL"):
             cplumed.plumed_finalize(self.c_plumed)
             self.c_plumed=cplumed.plumed_create()
-            if not cplumed.plumed_valid(self.c_plumed):
-                 raise RuntimeError("Error loading PLUMED_KERNEL at path " + os.environ["PLUMED_KERNEL"])
+            self._check_valid("Error loading PLUMED_KERNEL at path " + os.environ["PLUMED_KERNEL"])
          else:
             if kernel is None:
                 kernel=_bundled_kernel_path()
             if kernel is None:
                 cplumed.plumed_finalize(self.c_plumed)
                 self.c_plumed=cplumed.plumed_create()
-                if not cplumed.plumed_valid(self.c_plumed):
-                    raise RuntimeError("PLUMED not available, check your PLUMED_KERNEL environment variable")
+                self._check_valid("PLUMED not available, check your PLUMED_KERNEL environment variable")
             else:
                 kernel=os.fspath(kernel)
                 if not isinstance(kernel,str):
@@ -119,13 +117,28 @@ cdef class Plumed:
                 ckernel = py_kernel
                 cplumed.plumed_finalize(self.c_plumed)
                 self.c_plumed=cplumed.plumed_create_dlopen(ckernel)
-                if not cplumed.plumed_valid(self.c_plumed):
-                    raise RuntimeError("Error loading PLUMED kernel at path " + kernel)
+                self._check_valid("Error loading PLUMED kernel at path " + kernel)
          api=array.array('i',[0])
          self.cmd( "getApiVersion", api)
          if(api[0]>=10):
            self.cmd("setNestedExceptions",1)
          self.cmd( "setRealPrecision", 8)
+     def check_valid(self):
+         """Raise the construction error, if available, when the handle is invalid."""
+         self._check_valid()
+     cdef _check_valid(self, str unavailable_message=None):
+         cdef cplumed.plumed_error error
+         cdef cplumed.plumed_nothrow_handler nothrow
+         cplumed.plumed_error_init(&error)
+         nothrow.ptr=&error
+         nothrow.handler=cplumed.plumed_error_set
+         if not cplumed.plumed_check_valid_nothrow(self.c_plumed,nothrow):
+             try:
+                 if error.code == 1 and unavailable_message is not None:
+                     raise RuntimeError(unavailable_message)
+                 self.raise_exception(error)
+             finally:
+                 cplumed.plumed_error_finalize(error)
      def finalize(self):
          """ Explicitly finalize a Plumed object.
 

@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2013-2020 The plumed team
+   Copyright (c) 2013-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -80,6 +80,9 @@ public:
 
 private:
   PTM taskmanager;
+/// The single implementation of the two precisions of getAtomicInputData
+  template <typename FP>
+  void fillAtomicInputData( std::vector<FP>& inputdata ) const ;
   static constexpr bool needsType = helpers::needsType<T>;
   static constexpr bool needsBondLength = helpers::needsBondLength<T>;
 public:
@@ -524,7 +527,8 @@ void SecondaryStructureBase<T,myPTM>::calculate() {
 }
 
 template <class T,typename myPTM>
-void SecondaryStructureBase<T,myPTM>::getAtomicInputData( std::vector<double>& inputdata ) const {
+template <typename FP>
+void SecondaryStructureBase<T,myPTM>::fillAtomicInputData( std::vector<FP>& inputdata ) const {
   if( inputdata.size()!=3*getNumberOfAtoms() ) {
     inputdata.resize( 3*getNumberOfAtoms() );
   }
@@ -542,21 +546,13 @@ void SecondaryStructureBase<T,myPTM>::getAtomicInputData( std::vector<double>& i
 }
 
 template <class T,typename myPTM>
-void SecondaryStructureBase<T,myPTM>::getAtomicInputData( std::vector<float>& inputdata ) const {
-  if( inputdata.size()!=3*getNumberOfAtoms() ) {
-    inputdata.resize( 3*getNumberOfAtoms() );
-  }
+void SecondaryStructureBase<T,myPTM>::getAtomicInputData( std::vector<double>& inputdata ) const {
+  fillAtomicInputData( inputdata );
+}
 
-  std::size_t k=0;
-  for(unsigned i=0; i<getNumberOfAtoms(); ++i) {
-    Vector mypos( getPosition(i) );
-    inputdata[k] = mypos[0];
-    k++;
-    inputdata[k] = mypos[1];
-    k++;
-    inputdata[k] = mypos[2];
-    k++;
-  }
+template <class T,typename myPTM>
+void SecondaryStructureBase<T,myPTM>::getAtomicInputData( std::vector<float>& inputdata ) const {
+  fillAtomicInputData( inputdata );
 }
 
 template <class T,typename myPTM>

@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2011-2023 The plumed team
+   Copyright (c) 2011-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -241,6 +241,10 @@ private:
 /// The total work.
 /// This computed by accumulating the change in external potentials.
   double work=0.0;
+/// The time-dependent biases whose work is not computed: they are listed in a warning
+/// the first time the MD code asks for the work (getWork)
+  std::vector<std::string> workNotComputed;
+  bool workNotComputedWarned=false;
 
 /// Forward declaration.
   ForwardDecl<ExchangePatterns> exchangePatterns_fwd;
@@ -539,6 +543,10 @@ public:
   double getBias()const;
 /// get the value of the work
   double getWork()const;
+/// Called by a time-dependent bias that does not compute its work (e.g. METAD without CALC_WORK):
+/// if the MD code asks for the work, a warning says that it is not complete.
+/// The hint is added to the warning (e.g. "use CALC_WORK").
+  void workNotComputedBy(const Action& action,const std::string& hint="");
 /// Opens a file.
 /// Similar to plain fopen, but, if it finds an error in opening the file, it also tries with
 /// path+suffix.  This trick is useful for multiple replica simulations.

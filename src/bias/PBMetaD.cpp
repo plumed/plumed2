@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2015-2023 The plumed team
+   Copyright (c) 2015-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -716,6 +716,7 @@ PBMetaD::PBMetaD(const ActionOptions& ao):
     parse("SELECTOR_ID", select_value_);
   }
 
+  plumed.workNotComputedBy(*this);
   checkRead();
 
   log.printf("  Gaussian width ");

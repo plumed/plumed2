@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2013-2023 The plumed team
+   Copyright (c) 2013-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -39,6 +39,10 @@ class CoordinationBase : public Colvar {
   std::unique_ptr<NeighborList> nl;
   bool invalidateList;
   bool firsttime;
+/// Without NL_STRIDE the list is rebuilt when an atom moved more than half the skin, NL_CUTOFF minus the cutoff of the interactions:
+/// the skin is set at the first step, when the cutoff of the derived class (pairCutoff2) is known
+  bool useSkin=false;
+  bool skinSet=false;
 /// Without a neighbor list: the pairs are the rows times the columns
 /// (all the pairs i<j in GROUPA when GROUPB is empty).
 /// The rows are the larger group, split in blocks of rowsPerBlock rows.

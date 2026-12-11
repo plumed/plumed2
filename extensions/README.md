@@ -36,7 +36,12 @@ A compatible kernel placement keeps the dependency in its native link.
 
 ## Build against an installed base
 
-Use the same source version and a compatible compiler/toolchain as the base:
+Use the same source version and a compatible compiler/toolchain as the base.
+Pass an installed prefix containing `bin/plumed`, or pass the absolute path to
+the installed executable if its name or binary directory is customized. The
+builder queries that executable for the location of the shared kernel and
+headers. The prefix form also supports a standard-layout base without the
+`info` command.
 
 ```sh
 ./configure --with-extension-base=/path/to/base \
@@ -45,9 +50,31 @@ make
 make install
 ```
 
-This builds VES, PAMM and its hard adjmat dependency; it does not rebuild or
-install a kernel. A hard dependency already installed as an extension of the base,
-for the same build (e.g. by an earlier `make install`), is linked instead of being built again, unless it is selected. This build interface requires Python 3.8 or later.
+For example, to add an extension to a base configured with a program suffix
+and custom library directory, run:
+
+```sh
+./configure --with-extension-base=/site/plumed/bin/plumed-2.11 \
+  --enable-extension-modules=ves
+make
+make install
+```
+
+By default, the extension installs alongside the selected kernel, using that
+installation's header and library directories. With a distinct `--prefix`, it
+installs under that prefix's `lib` and `include` directories, and uses the selected
+base's program name for libraries, headers and registration paths.
+For package staging, use `make install DESTDIR=/path/to/staging`. The stage
+contains the configured extension prefix, and the extension's links and headers
+refer to their final installation paths.
+
+The first example builds VES, PAMM and its hard adjmat dependency without
+rebuilding the kernel. A hard dependency already installed as an extension of
+the same base build is reused unless explicitly selected. Configure and build
+require Python 3.8 or later. Once `make` succeeds, `make install` publishes the
+prepared files using Bash and system file utilities. Run `make` again to refresh
+the prepared files after source or build-option changes. If the installed base
+changes between build and install, reconfigure and build the extensions again.
 
 A source build can also build a selected C++ module declared with
 `placement: extension` alongside the kernel. OpenACC uses this route when the
@@ -56,7 +83,9 @@ build uses Python 3.8 or later. Set `EXTENSION_PYTHON` to choose that interprete
 packaging, exclude the modules you plan to ship separately with
 `--enable-modules=-NAME`, install the base, and use the installed-base
 build above with separate prefixes. The source build keeps extension files in
-`_extensions/native` until installation. Source the generated `sourceme.sh`
+`_extensions/native` for use from the build tree. The top-level `make` also
+prepares the kernel and extensions for installation. If publication fails,
+`make install` restores the previous files. Source the generated `sourceme.sh`
 to expose these registrations through `PLUMED_MODULE_PATH` when running PLUMED
 from the build tree. The regression targets set the search path automatically.
 When shared libraries or dynamic loading are unavailable, modules that support
@@ -65,8 +94,8 @@ explicit extension placement was requested. OpenACC requires shared extension su
 The installed base supplies its compiler flags and public headers. An explicitly
 set CXX/CXXFLAGS/CPPFLAGS can adapt paths/toolchain activation for a package build;
 it remains the builder's responsibility to preserve C++ ABI compatibility.
-When using Make, pass overrides as command-line assignments, for example
-`make CXX=/path/to/compatible-c++ install`. Assignments in `Makefile.conf` take
+Pass overrides to the build as Make command-line assignments, for example
+`make CXX=/path/to/compatible-c++`. Assignments in `Makefile.conf` take
 precedence over ordinary shell environment variables.
 Modules with `toolchain: python` (pycv) embed a Python interpreter: they are
 built for one Python version, the one given by `PYTHON_BIN` (by default, the
@@ -90,14 +119,28 @@ Each extension checks its declared native requirements with compile and link
 probes. A missing required library prevents the build. Optional features
 declared by the module may still be disabled when unavailable.
 
-Each package owns its library in `PREFIX/lib` and a small `.plumed` registration
-file in `PREFIX/lib/plumed/plugins`. The file declares `module`, exact `build`,
+Each package owns its library in the selected library directory and a small
+`.plumed` registration under `PROGRAM/plugins` in that directory. The file
+declares `module`, exact `build`,
 `library` (relative to the registration directory), optional `variant`, and
 `requires` (direct hard module dependencies). Compatibility of the complete
-selected dependency closure is checked before loading it. Its native shared
-library links must independently resolve every dependency.
+selected dependency closure is checked before loading it. Each generated
+extension also imports a data symbol specific to that build identity. A native
+loader must resolve that import before it runs extension constructors. The
+extension's resolved kernel identity is checked again on the selected handle.
+The public runtime wrapper and Python bindings retain their separate ABI.
 With a native `--program-suffix` build, the installed program name replaces
 `plumed` in the extension library name and registration directory.
+
+### Removing a separately installed extension
+
+Use the package manager to remove packaged extensions. For an extension
+installed from source, remove its `libPROGRAM-ext-NAME.so` (or `.dylib` on
+macOS), its `NAME.plumed` and `NAME.json` files in `PROGRAM/plugins` under the
+library directory, and its `PROGRAM/NAME` header directory under the include
+directory, if present. For `pycv`, also remove `libPROGRAM-ext-pycv-python.dylib`
+if present. Keep any hard dependencies still used by other extensions. The base
+`make uninstall` preserves separately installed extensions.
 
 ## Loading
 
@@ -369,7 +412,7 @@ private to the library), `-z nodelete` and `-Bsymbolic`. The registration declar
 the variant `nvhpc<version>_cuda<version>` (the CUDA version when it is chosen
 with `-gpu=...,cudaX.Y`, otherwise `nvhpc<version>`; `nvhpc<version>_host`
 without the gpu target), and the library exports the feature `openacc`.
-Building these modules needs Python 3, as every extension.
+Building these modules needs Python 3.8 or later, as every extension.
 
 ```sh
 ACCTARGET=gpu ./configure --with-extension-base=/path/to/base \

@@ -46,7 +46,8 @@ else
   blas_library="$PREFIX/lib/libopenblas.so.0"
 fi
 io_libraries=$(python conda/plumed/private_io.py --link-libraries)
-export LIBS="$io_libraries $blas_library $LIBS"
+# Resolve zlib references from PLUMED and both static archives via Conda's dylib/DSO.
+export LIBS="$io_libraries $PREFIX/lib/libz$SHLIB_EXT $blas_library $LIBS"
 
 # python is disabled since it should be provided as a separate package
 # --disable-libsearch forces to link only explicitely requested libraries

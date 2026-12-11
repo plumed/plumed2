@@ -17,7 +17,7 @@ AC_PREREQ([2.69])
 AC_INIT([PLUMED], [2])
 
 AC_ARG_WITH([extension-base],
-  AS_HELP_STRING([--with-extension-base=PREFIX], [build extensions only, against an installed exact-compatible base]))
+  AS_HELP_STRING([--with-extension-base=PREFIX_OR_EXECUTABLE], [build extensions only, against an installed exact-compatible base]))
 AC_ARG_ENABLE([extension-modules],
   AS_HELP_STRING([--enable-extension-modules=LIST], [colon-separated extension modules (requires --with-extension-base)]))
 
@@ -330,7 +330,6 @@ if test "${with_extension_base-no}" != no; then
   if ! plumed_usable_extension_python python3; then
     AC_MSG_ERROR([building separate extensions requires Python 3.8 or newer])
   fi
-  test "$prefix" != NONE || prefix=$with_extension_base
   plumed_default_openacc
   export NVCXX ACCTARGET
   rm -f confdefs.h

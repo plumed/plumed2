@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2011-2023 The plumed team
+   Copyright (c) 2011-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -40,6 +40,10 @@
 #elif defined(__PLUMED_HAS_DLOPEN) || defined(__PLUMED_HAS_DLADDR)
 #include <dlfcn.h>
 #endif
+
+// A generated extension reads this data symbol when identifying its kernel.
+// Native loaders must resolve the import before running initializers.
+extern "C" const char PLUMED_MODULE_ABI_SYMBOL = 1;
 
 namespace PLMD {
 namespace config {
