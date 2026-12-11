@@ -1626,7 +1626,7 @@ AC_SUBST([ITENSOR_LIBS])
 PLUMED_REQUIRE_LIBRARY([boost_serialization],[BOOST_SERIALIZATION],[Boost Serialization])
 PLUMED_REQUIRE_LIBRARY([fftw],[FFTW],[FFTW])
 PLUMED_REQUIRE_LIBRARY([libtorch],[LIBTORCH],[LibTorch])
-PLUMED_REQUIRE_LIBRARY([libmetatomic],[LIBMETATOMIC],[libmetatomic (metatomic-core)])
+PLUMED_REQUIRE_LIBRARY([libmetatomic],[LIBMETATOMIC],[libmetatomic])
 PLUMED_REQUIRE_LIBRARY([libitensor],[LIBITENSOR],[ITensor and HDF5])
 
 # in non-debug mode, add -DNDEBUG
