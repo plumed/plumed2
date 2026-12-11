@@ -1,6 +1,8 @@
 #include "plumed/core/PlumedMain.h"
+#include "plumed/core/PlumedMainInitializer.h"
 #include "plumed/tools/PlumedHandle.h"
 #include "plumed/tools/Exception.h"
+#include "plumed/tools/Tools.h"
 #include <cstdlib>
 #include <exception>
 #include <filesystem>
@@ -112,6 +114,24 @@ static void reportException(std::ostream& out,PLMD::WithCmd& p,const char* test)
   out<<"\n";
 }
 
+static void checkConcatenation(std::ostream& out) {
+  try {
+    try {
+      throw PLMD::ExceptionError("inner message\n\nwith a blank line");
+    } catch(...) {
+      std::throw_with_nested(PLMD::Exception("outer message"));
+    }
+  } catch(...) {
+    const auto original=PLMD::Tools::concatenateExceptionMessages();
+    try {
+      PLMD::rethrowTranslatedException();
+    } catch(...) {
+      const auto translated=PLMD::Tools::concatenateExceptionMessages();
+      out<<"concatenate before and after translation: "<<(original==translated ? "identical" : "different")<<"\n";
+    }
+  }
+}
+
 int main() {
   std::ofstream out("output");
   auto p=PLMD::PlumedHandle::dlopen(std::getenv("PLUMED_KERNEL"));
@@ -193,5 +213,6 @@ int main() {
   reportException(out,native,"int");
   out<<"direct test_nested2:";
   reportException(out,native,"test_nested2");
+  checkConcatenation(out);
   return 0;
 }
