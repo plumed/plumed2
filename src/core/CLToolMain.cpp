@@ -680,12 +680,9 @@ int CLToolMain::run(int argc, char **argv,FILE*in,FILE*out,Communicator& pc) {
       if( cl->readInput( argc-i,&argv[i],in,out ) ) {
         ret=cl->main(in,out,pc);
       }
-    } catch(const PLMD::Exception& e) {
-      std::fprintf(stderr,"ERROR : in input for command line tool %s : %s\n",command.c_str(),e.what());
-      std::fflush(stderr);
-      ret=1;
-    } catch(const std::exception& e) {
-      std::fprintf(stderr,"ERROR : in command line tool %s : %s\n",command.c_str(),e.what());
+    } catch(const PLMD::Exception&) {
+      const auto message=Tools::concatenateExceptionMessages();
+      std::fprintf(stderr,"ERROR : in input for command line tool %s : %s\n",command.c_str(),message.c_str());
       std::fflush(stderr);
       ret=1;
     } catch(...) {
