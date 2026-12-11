@@ -23,6 +23,7 @@
 #include "core/PlumedMain.h"
 #include "Tools.h"
 #include "lepton/Exception.h"
+#include "core/RegisterBase.h"
 #include <cstring>
 #if defined(__PLUMED_MPIWRAP) && !defined(__PLUMED_HAS_MPI)
 #include "../mpiwrap/internal.h"

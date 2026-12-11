@@ -24,7 +24,10 @@
 
 
 class PlumedError(RuntimeError):
-    """An error reported by the selected PLUMED kernel."""
+    """An error reported by the selected PLUMED kernel.
+
+    A registry lookup error may carry the missing name in ``missing_key``.
+    """
 
     pass
 

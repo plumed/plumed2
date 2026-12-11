@@ -1,5 +1,6 @@
 #include "plumed/core/PlumedMain.h"
 #include "plumed/core/PlumedMainInitializer.h"
+#include "plumed/core/RegisterBase.h"
 #include "plumed/tools/PlumedHandle.h"
 #include "plumed/tools/Exception.h"
 #include "plumed/tools/Tools.h"
@@ -39,6 +40,9 @@ static std::string category(const std::error_code& c) {
 
 #define KIND(type) if(dynamic_cast<const type*>(&e)) return #type
 static std::string kind(const std::exception& e) {
+  if(auto s=dynamic_cast<const PLMD::ExceptionRegisterError*>(&e)) {
+    return "PLMD::ExceptionRegisterError "+s->getMissingKey();
+  }
   KIND(PLMD::ExceptionTypeError);
   KIND(PLMD::ExceptionError);
   KIND(PLMD::ExceptionDebug);
@@ -193,7 +197,8 @@ int main() {
     "test_nested3",
     "nested:test_nested1",
     "nested:test_nested2",
-    "nested:test_nested3"
+    "nested:test_nested3",
+    "nested:test_nested_register"
   };
   for(std::string t : tests) {
     // with the prefix nested: the exceptions are passed with the nested ones
@@ -214,5 +219,16 @@ int main() {
   out<<"direct test_nested2:";
   reportException(out,native,"test_nested2");
   checkConcatenation(out);
+  out<<"direct test_nested_register:";
+  reportException(out,native,"test_nested_register");
+  native.cmd("setNatoms",1);
+  native.cmd("init");
+  try {
+    native.cmd("readInputLine","MISSING_TEST_ACTION");
+  } catch(const std::exception& e) {
+    out<<"direct missing action:";
+    chain(out,e);
+    out<<"\n";
+  }
   return 0;
 }

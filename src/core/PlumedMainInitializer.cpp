@@ -21,6 +21,7 @@
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "PlumedMainInitializer.h"
 #include "PlumedMain.h"
+#include "RegisterBase.h"
 #include "tools/Exception.h"
 #include "lepton/Exception.h"
 #include <cstdio>
@@ -113,6 +114,10 @@ static void translate_current(plumed_nothrow_handler_x nothrow,void**nested=null
     // this function needs to be called while catching an exception
     // cppcheck-suppress rethrowNoCurrentException
     throw;
+  } catch(const PLMD::ExceptionRegisterError & e) {
+    opt[2]="k";
+    opt[3]=e.getMissingKey().c_str();
+    nothrow.handler(nothrow.ptr,20400,msg ? msg : e.what(),opt);
   } catch(const PLMD::ExceptionTypeError & e) {
     if(!msg) {
       msg=e.what();

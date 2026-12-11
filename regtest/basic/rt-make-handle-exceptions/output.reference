@@ -56,6 +56,9 @@ test_nested3: PLMD::Exception
 nested test_nested1: PLMD::Exception PLMD::Exception PLMD::Exception
 nested test_nested2: PLMD::Exception PLMD::Exception std::bad_alloc
 nested test_nested3: PLMD::Exception PLMD::Exception std::exception
+nested test_nested_register: PLMD::Exception PLMD::ExceptionRegisterError MISSING_TEST_ACTION
 direct int: std::bad_exception
 direct test_nested2: PLMD::Exception PLMD::Exception std::bad_alloc
 concatenate before and after translation: identical
+direct test_nested_register: PLMD::Exception PLMD::ExceptionRegisterError MISSING_TEST_ACTION
+direct missing action: PLMD::ExceptionRegisterError MISSING_TEST_ACTION

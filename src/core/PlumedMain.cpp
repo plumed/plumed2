@@ -423,6 +423,14 @@ void traceActionNonFinite(const ActionSet& actions, const Action& trigger,
     }
   }
 
+  if(words[0]=="test_nested_register") {
+    try {
+      throw ExceptionRegisterError("missing action").setMissingKey("MISSING_TEST_ACTION");
+    } catch(...) {
+      std::throw_with_nested(Exception("outer exception"));
+    }
+  }
+
   plumed_error() << "unknown exception " << what;
 }
 
