@@ -8,4 +8,4 @@ use: [core, lapack, lepton, small_vector, xdrfile, mpiwrap, gemmi]
 conda:
   requirements:
     host: [hdf5 * nompi_*, zlib, libopenblas]
-    run: [hdf5, zlib, libopenblas]
+    run: [hdf5, libopenblas]

@@ -119,8 +119,9 @@ rewritten: the new member is first saved in a file `filename.plumed-trim`, which
 interrupted (the readers use it too).
 
 HDF5 tables require PLUMED to be compiled with libhdf5 (`./configure` uses it when it finds it, see
-`--enable-libhdf5`; the conda package of PLUMED uses the hdf5 package of conda). Only the files written field by
-field can be HDF5 tables: the files written as free text (e.g. those of [DUMPATOMS](DUMPATOMS.md) and
+`--enable-libhdf5`). The PLUMED channel's Conda packages and the bundled Python wheels include a private,
+statically linked HDF5. In Conda, HDF5 uses the environment's shared zlib for deflate compression.
+Only the files written field by field can be HDF5 tables: the files written as free text (e.g. those of [DUMPATOMS](DUMPATOMS.md) and
 [PRINT_NDX](PRINT_NDX.md)) keep their text formats. The hills files of multiple walkers that share files
 (WALKERS_N of [METAD](METAD.md)) are text files too (with WALKERS_MPI the hills can be an HDF5 table).
 
