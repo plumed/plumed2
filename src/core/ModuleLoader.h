@@ -58,6 +58,8 @@ public:
   /// The caller must hold a Lifetime until its loader and dependent objects die.
   static void autoload(DLLoader& loader);
   static bool onDemand();
+  /// Whether this caller can invoke code in a dynamically loaded library.
+  static bool hasLoadedLibraries(const DLLoader& loader);
   /// Resolve an action through installed extensions at the point of use.
   static bool loadAction(const std::string& action, DLLoader& loader);
   static bool loadCommand(const std::string& command, DLLoader& loader);

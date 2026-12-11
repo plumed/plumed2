@@ -47,7 +47,6 @@
 #include "tools/Log.h"
 #include "tools/Tools.h"
 
-
 static bool getenvTypesafeDebug() noexcept {
   static const auto* res=std::getenv("PLUMED_TYPESAFE_DEBUG");
   return res;
@@ -461,6 +460,15 @@ extern "C" void* plumed_plumedmain_create() {
   return plumed_plumedmain_create_nothrow({nullptr,nullptr});
 }
 
+namespace PLMD {
+class PlumedMainCommand {
+public:
+  static void dispatch(PlumedMain& plumed,const char* key,const TypesafePtr& val) {
+    plumed.cmdInternal(key,val);
+  }
+};
+}
+
 extern "C" {
   static void plumed_plumedmain_cmd_safe_nothrow(void*plumed,const char*key,plumed_safeptr_x safe,plumed_nothrow_handler_x nothrow) {
 // This is a workaround for a suboptimal choice in PLUMED <2.8
@@ -479,7 +487,7 @@ extern "C" {
       if(getenvTypesafeDebug()) {
         typesafeDebug(key,safe);
       }
-      p->cmd(key,PLMD::TypesafePtr::fromSafePtr(&safe));
+      PLMD::PlumedMainCommand::dispatch(*p,key,PLMD::TypesafePtr::fromSafePtr(&safe));
     } catch(...) {
       if(p->getNestedExceptions()) {
         translate_nested(nothrow);
@@ -613,4 +621,18 @@ public:
 
 }
 
+// Include the private wrapper after the C entry points, whose parameters
+// use the same name as its plumed typedef.
+#define __PLUMED_WRAPPER_IMPLEMENTATION 1
+#define __PLUMED_WRAPPER_EXTERN 0
+#define __PLUMED_WRAPPER_CXX_ANONYMOUS_NAMESPACE 1
+#define __PLUMED_WRAPPER_CXX_ANONYMOUS_NAMESPACE_PLMD_EXCEPTIONS 1
+#define __PLUMED_WRAPPER_LIBCXX17 1
+#include "../wrapper/Plumed.h"
 
+[[noreturn]] void PLMD::rethrowTranslatedException() {
+  plumed_error error;
+  plumed_error_init(&error);
+  translate_nested({&error,plumed_error_set});
+  Plumed::plumed_error_rethrow_cxx(error);
+}

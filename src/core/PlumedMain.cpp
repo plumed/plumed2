@@ -20,6 +20,7 @@
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "PlumedMain.h"
+#include "PlumedMainInitializer.h"
 #include "ActionAtomistic.h"
 #include "ActionPilot.h"
 #include "ActionForInterface.h"
@@ -528,7 +529,17 @@ PlumedMain::~PlumedMain() {
 #define CHECK_NOTNULL(val,word) plumed_assert(val)<<"NULL pointer received in cmd(\"" << word << "\")"
 
 
-void PlumedMain::cmd(std::string_view word,const TypesafePtr & val) {
+void PlumedMain::cmd(std::string_view word,const TypesafePtr& val) try {
+  cmdInternal(word,val);
+} catch(...) {
+  if(!ModuleLoader::hasLoadedLibraries(dlloader)) {
+    throw;
+  }
+  // Copy the entire chain while its dynamic types and what() methods are live.
+  rethrowTranslatedException();
+}
+
+void PlumedMain::cmdInternal(std::string_view word,const TypesafePtr & val) {
 
 // Enumerate all possible commands:
   enum {

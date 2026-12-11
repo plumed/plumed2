@@ -813,8 +813,10 @@ public:
     msg+=e;
   }
   void operator()(const char* e) {
-    update();
-    msg+=e;
+    if(e) {
+      update();
+      msg+=e;
+    }
   }
 };
 

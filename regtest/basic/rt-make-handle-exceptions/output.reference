@@ -56,3 +56,5 @@ test_nested3: PLMD::Exception
 nested test_nested1: PLMD::Exception PLMD::Exception PLMD::Exception
 nested test_nested2: PLMD::Exception PLMD::Exception std::bad_alloc
 nested test_nested3: PLMD::Exception PLMD::Exception std::exception
+direct int: std::bad_exception
+direct test_nested2: PLMD::Exception PLMD::Exception std::bad_alloc

@@ -669,14 +669,13 @@ int CLToolMain::run(int argc, char **argv,FILE*in,FILE*out,Communicator& pc) {
     }
   }
   if(cxxTool) {
-    auto cl=cltoolRegister().create(dlloader.getHandles(),CLToolOptions(command));
-    plumed_assert(cl);
-    cl->setDLHandles(dlloader.getHandles());
+    std::unique_ptr<CLTool> cl;
     int ret=0;
-    // NOTE: catch PLUMED exceptions from CLTool readInput() and main() so that user-input
-    // errors terminate cleanly with a message and nonzero exit status
-    // instead of an uncaught-exception abort (0xc0000409 on Windows).
+    // Handle command errors while the loader still owns the tool's library.
     try {
+      cl=cltoolRegister().create(dlloader.getHandles(),CLToolOptions(command));
+      plumed_assert(cl);
+      cl->setDLHandles(dlloader.getHandles());
       // Read the command line options (returns false if we are just printing help)
       if( cl->readInput( argc-i,&argv[i],in,out ) ) {
         ret=cl->main(in,out,pc);
@@ -687,6 +686,12 @@ int CLToolMain::run(int argc, char **argv,FILE*in,FILE*out,Communicator& pc) {
       ret=1;
     } catch(const std::exception& e) {
       std::fprintf(stderr,"ERROR : in command line tool %s : %s\n",command.c_str(),e.what());
+      std::fflush(stderr);
+      ret=1;
+    } catch(...) {
+      const auto message=Tools::concatenateExceptionMessages();
+      std::fprintf(stderr,"ERROR : in command line tool %s : %s\n",command.c_str(),
+                   message.empty() ? "Unknown exception" : message.c_str());
       std::fflush(stderr);
       ret=1;
     }

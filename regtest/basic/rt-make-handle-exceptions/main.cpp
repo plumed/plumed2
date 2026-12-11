@@ -1,3 +1,4 @@
+#include "plumed/core/PlumedMain.h"
 #include "plumed/tools/PlumedHandle.h"
 #include "plumed/tools/Exception.h"
 #include <cstdlib>
@@ -99,6 +100,18 @@ static void chain(std::ostream& out,const std::exception& e) {
   }
 }
 
+static void reportException(std::ostream& out,PLMD::WithCmd& p,const char* test) {
+  try {
+    p.cmd("throw",test);
+    out<<" no exception";
+  } catch(const std::exception& e) {
+    chain(out,e);
+  } catch(...) {
+    out<<" not a std::exception";
+  }
+  out<<"\n";
+}
+
 int main() {
   std::ofstream out("output");
   auto p=PLMD::PlumedHandle::dlopen(std::getenv("PLUMED_KERNEL"));
@@ -170,15 +183,17 @@ int main() {
     }
     p.cmd("setNestedExceptions",int(nested));
     out<<(nested?"nested ":"")<<t<<":";
-    try {
-      p.cmd("throw",t.c_str());
-      out<<" no exception";
-    } catch(const std::exception& e) {
-      chain(out,e);
-    } catch(...) {
-      out<<" not a std::exception";
-    }
-    out<<"\n";
+    reportException(out,p,t.c_str());
   }
+
+  // Loading the test kernel gives the direct caller a library handle even
+  // in configurations where the optional modules are built into the kernel.
+  PLMD::PlumedMain native;
+  native.cmd("setLogFile","native.log");
+  native.load(std::getenv("PLUMED_KERNEL"));
+  out<<"direct int:";
+  reportException(out,native,"int");
+  out<<"direct test_nested2:";
+  reportException(out,native,"test_nested2");
   return 0;
 }
