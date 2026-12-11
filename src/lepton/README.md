@@ -15,9 +15,10 @@ Check out upstream tag `8.6.1` before importing. From this directory:
 ```
 
 Python 3 and `patch` are required. `import.py` flattens the upstream scalar
-sources, wraps their namespace in `PLMD`, replaces the JIT feature macro, and
-applies `plumed.patch` with no fuzz. It stages the complete import before
-replacing any vendored sources. Neither importer stages changes in Git.
+sources, wraps their namespace in `PLMD`, replaces the JIT feature macro,
+normalizes PLUMED's source headers, and applies `plumed.patch` with no fuzz.
+It stages the complete import before replacing any vendored sources. Neither
+importer stages changes in Git.
 Upstream copyright notices are retained. Vector expressions are intentionally
 excluded: PLUMED uses the scalar API and does not expose the separate upstream
 `CompiledVectorExpression` API.
