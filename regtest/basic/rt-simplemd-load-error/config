@@ -1,6 +1,7 @@
 type=plumed
 plumed_needs="tools:dlopen"
 plumed_modules="cltools setup"
+plumed_load_modules="cltools setup"
 arg="--has-dlopen"
 extra_files="../rt-load-error-in-calc/StopInCalculation.cpp"
 
@@ -9,10 +10,19 @@ function plumed_regtest_after() (
   printf '1\n10 10 10\nAr 0 0 0\n' > one.xyz
   printf 'inputfile one.xyz\noutputfile final.xyz\nnstep 1\n' > in
 
+  printf 'LOAD FILE=StopInCalculation.cpp\nstop: STOP_IN_CALCULATION\n' > plumed.dat
+  status=0
+  $plumed_nompi simplemd < in > plain.out 2> plain.err || status=$?
+  echo "plain LOAD exit code: $status" > result
+  if grep -Fq "PLUMED error from loaded action" plain.err &&
+     grep -Fq "An error happened while calculating stop" plain.err; then
+    echo "plain LOAD diagnostic preserved" >> result
+  fi
+
   printf 'LOAD FILE=StopInCalculation.cpp\nstop: STOP_IN_CALCULATION CUSTOM\n' > plumed.dat
   status=0
   $plumed_nompi simplemd < in > nested.out 2> nested.err || status=$?
-  echo "nested LOAD exit code: $status" > result
+  echo "nested LOAD exit code: $status" >> result
   if grep -Fq "custom error from loaded action" nested.err &&
      grep -Fq "nested error thrown inside loaded action" nested.err &&
      grep -Fq "An error happened while calculating stop" nested.err; then

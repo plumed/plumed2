@@ -20,6 +20,7 @@
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "PlumedMain.h"
+#include "PlumedMainInitializer.h"
 #include "ActionAtomistic.h"
 #include "ActionPilot.h"
 #include "ActionForInterface.h"
@@ -422,6 +423,14 @@ void traceActionNonFinite(const ActionSet& actions, const Action& trigger,
     }
   }
 
+  if(words[0]=="test_nested_register") {
+    try {
+      throw ExceptionRegisterError("missing action").setMissingKey("MISSING_TEST_ACTION");
+    } catch(...) {
+      std::throw_with_nested(Exception("outer exception"));
+    }
+  }
+
   plumed_error() << "unknown exception " << what;
 }
 
@@ -528,7 +537,14 @@ PlumedMain::~PlumedMain() {
 #define CHECK_NOTNULL(val,word) plumed_assert(val)<<"NULL pointer received in cmd(\"" << word << "\")"
 
 
-void PlumedMain::cmd(std::string_view word,const TypesafePtr & val) {
+void PlumedMain::cmd(std::string_view word,const TypesafePtr& val) try {
+  cmdInternal(word,val);
+} catch(...) {
+  // Copy the entire chain while its dynamic types and what() methods are live.
+  rethrowTranslatedException();
+}
+
+void PlumedMain::cmdInternal(std::string_view word,const TypesafePtr & val) {
 
 // Enumerate all possible commands:
   enum {
