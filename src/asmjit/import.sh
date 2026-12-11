@@ -53,6 +53,17 @@ print "#endif // __PLUMED_HAS_ASMJIT"
 }' > $move
 done
 
+# These pairs push and pop macro definitions at each inclusion.
+for repeat in asmjit_apibegin.h asmjit_apiend.h asmjit-scope-begin.h asmjit-scope-end.h; do
+  if [[ -f $repeat ]]; then
+    {
+      printf '%s\n' '// PLUMED_NO_HEADER_GUARD'
+      cat "$repeat"
+    } > "$repeat.tmp"
+    mv "$repeat.tmp" "$repeat"
+  fi
+done
+
 cd ../
 ./header.sh asmjit
 
