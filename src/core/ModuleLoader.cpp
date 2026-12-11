@@ -438,16 +438,6 @@ bool ModuleLoader::onDemand() {
 #endif
 }
 
-bool ModuleLoader::hasLoadedLibraries(const DLLoader& loader) {
-  const auto* context=currentContext();
-  if(!loader.getHandles().empty() || (context && !context->images.empty())) {
-    return true;
-  }
-  auto& shared=state();
-  std::lock_guard<std::recursive_mutex> lock(shared.mutex);
-  return shared.retained && !shared.retained->getHandles().empty();
-}
-
 namespace {
 bool loadMapped(const std::string& requested,DLLoader& loader,bool command) {
 #ifdef __PLUMED_HAS_DLOPEN

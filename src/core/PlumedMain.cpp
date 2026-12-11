@@ -532,9 +532,6 @@ PlumedMain::~PlumedMain() {
 void PlumedMain::cmd(std::string_view word,const TypesafePtr& val) try {
   cmdInternal(word,val);
 } catch(...) {
-  if(!ModuleLoader::hasLoadedLibraries(dlloader)) {
-    throw;
-  }
   // Copy the entire chain while its dynamic types and what() methods are live.
   rethrowTranslatedException();
 }

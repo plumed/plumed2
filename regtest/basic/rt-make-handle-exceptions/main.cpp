@@ -186,11 +186,9 @@ int main() {
     reportException(out,p,t.c_str());
   }
 
-  // Loading the test kernel gives the direct caller a library handle even
-  // in configurations where the optional modules are built into the kernel.
+  // The static test harness disables autoloading before running this executable.
   PLMD::PlumedMain native;
   native.cmd("setLogFile","native.log");
-  native.load(std::getenv("PLUMED_KERNEL"));
   out<<"direct int:";
   reportException(out,native,"int");
   out<<"direct test_nested2:";
