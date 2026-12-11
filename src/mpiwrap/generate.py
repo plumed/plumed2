@@ -2441,6 +2441,8 @@ def generate(output, write=True):
     if not astyle.exists() or not options.is_file():
         raise RuntimeError(f"generated code formatting requires {astyle} and {options}")
     for name, text in list(files.items()):
+        if pathlib.Path(name).suffix in {".h", ".cpp"}:
+            text = "// PLUMED_GENERATED\n" + text
         if pathlib.Path(name).suffix in {".h", ".cpp", ".inc"} or name.endswith(
             ".cpp.in"
         ):
