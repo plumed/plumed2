@@ -660,6 +660,8 @@ KENREF_LIBS
 HAVE_KENREF
 KENREF_PLUMED_INCLUDE
 PYTHON_BUILD_FOUND
+PTHREAD_STARTUP_LIBS
+SHARED_WRAPPER_DLOPEN
 OPENMP_CXXFLAGS
 EGREP
 GREP
@@ -8431,6 +8433,10 @@ if test "$enable_dlopen" = yes && ! { test "$__PLUMED_HAS_DLOPEN" = yes; }; then
   as_fn_error $? "--enable-dlopen=yes requires a usable dlopen function. See config.log for probe details." "$LINENO" 5
 fi
 
+SHARED_WRAPPER_DLOPEN="$__PLUMED_HAS_DLOPEN"
+
+
+PTHREAD_STARTUP_LIBS=
 
 if test "$libsearch" = true && test "$shared" = true && test "$__PLUMED_HAS_DLOPEN" = yes; then
   # On older glibc, libstdc++ can resolve weak pthread references before the
@@ -8459,7 +8465,9 @@ main ()
 }
 _ACEOF
 if ac_fn_cxx_try_link "$LINENO"; then :
-  STATIC_LIBS="$plumed_pthread_flag $STATIC_LIBS"; { $as_echo "$as_me:${as_lineno-$LINENO}: result: yes" >&5
+  PTHREAD_STARTUP_LIBS="$plumed_pthread_flag"
+        STATIC_LIBS="$PTHREAD_STARTUP_LIBS $STATIC_LIBS"
+        { $as_echo "$as_me:${as_lineno-$LINENO}: result: yes" >&5
 $as_echo "yes" >&6; }
 else
   { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
@@ -11337,6 +11345,28 @@ EXTENSION_RPATH="$rpath"
 
 LD_MAIN_RUNPATH=
 LDSHARED_WRAPPER=$LDSHARED
+if test "$SOEXT" = so && test "$__PLUMED_HAS_DLOPEN" = yes; then
+    # Keep calls between wrapper entry points within that wrapper on ELF.
+    plumed_save_LDFLAGS="$LDFLAGS"
+    LDFLAGS="$LDFLAGS -Wl,-Bsymbolic-functions"
+    cat confdefs.h - <<_ACEOF >conftest.$ac_ext
+/* end confdefs.h.  */
+
+int
+main ()
+{
+
+  ;
+  return 0;
+}
+_ACEOF
+if ac_fn_cxx_try_link "$LINENO"; then :
+  LDSHARED_WRAPPER="$LDSHARED_WRAPPER -Wl,-Bsymbolic-functions"
+fi
+rm -f core conftest.err conftest.$ac_objext \
+    conftest$ac_exeext conftest.$ac_ext
+    LDFLAGS="$plumed_save_LDFLAGS"
+fi
 wrapper_dtags=
 if test -n "$SOEXT" && test "$rpath" = true && test "$(uname)" = Linux; then
     rm -f conftest.*

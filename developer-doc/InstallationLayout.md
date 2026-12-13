@@ -92,10 +92,21 @@ directly to `libplumedKernel.so`. Commands implemented as Bash scripts, such as
 `plumed patch`, run the corresponding script under `$PLUMED_ROOT/scripts/`.
 
 - `libplumedKernel.so` contains the kernel and the configured modules placed in it.
-- `libplumed.so` links `PlumedStatic.o` with `libplumedKernel.so` for external
-  applications, including MD codes.
+- `libplumed.so` supplies the general wrapper ABI for applications including
+  MD codes. With `dlopen` enabled, it opens its configured kernel when the
+  wrapper loads and releases it when the wrapper unloads. On Linux with
+  `dladdr` enabled, it resolves the sibling kernel by its concrete filename so
+  that two installations can load their own kernels. With `--disable-rpath`,
+  the loader can search for the kernel by name if the sibling is absent.
+  The kernel defaults to local visibility. Setting `PLUMED_LOAD_NAMESPACE=GLOBAL` before the
+  wrapper loads makes the kernel symbols globally visible. When configured
+  with `--disable-dlopen`, the wrapper links the kernel directly. Applications
+  that use PLUMED internals link to `libplumedKernel.so` explicitly.
 - `libplumedWrapper.a` contains the standalone C wrapper from `Plumed.c`, which
-  can load a selected kernel at runtime. This is the basis of runtime patching.
+  loads a selected kernel when a client is created. This is the basis of runtime
+  patching. The kernel defaults to local visibility, as with `libplumed.so`.
+  Set `PLUMED_LOAD_NAMESPACE=GLOBAL` before creating a runtime wrapper client
+  to make the kernel symbols globally visible.
 - When static archive support is enabled, `libplumed.a` contains the combined
   kernel object and its wrapper. Installed static link files reference this
   archive. Calling a wrapper function pulls in the kernel and its registration

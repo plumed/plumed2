@@ -4533,6 +4533,16 @@ __PLUMED_WRAPPER_INTERNALS_END
 
 #endif /*}*/
 
+#if __PLUMED_WRAPPER_LINK_RUNTIME || defined(__PLUMED_WRAPPER_SHARED_DLOPEN)
+/* Both wrappers default to local visibility. */
+__PLUMED_WRAPPER_INTERNALS_BEGIN
+int plumed_load_global(void) {
+  const char* load_namespace=__PLUMED_GETENV("PLUMED_LOAD_NAMESPACE");
+  return load_namespace && !__PLUMED_WRAPPER_STD strcmp(load_namespace,"GLOBAL");
+}
+__PLUMED_WRAPPER_INTERNALS_END
+#endif
+
 /**
 Try to dlopen a path with a given mode.
 If the dlopen command fails, it tries to strip the `Kernel` part of the name.
@@ -4745,6 +4755,10 @@ extern plumed_symbol_table_type* plumed_symbol_table_reexport(void);
 __PLUMED_WRAPPER_EXTERN_C_END
 #endif
 
+#ifdef __PLUMED_WRAPPER_SHARED_DLOPEN
+static plumed_symbol_table_type* plumed_shared_symbol_table(void);
+static const char* plumed_shared_load_error(void);
+#endif
 
 /*
   Returns the global pointers, either those available at link time or those
@@ -4759,10 +4773,14 @@ __PLUMED_WRAPPER_INTERNALS_BEGIN
 void plumed_retrieve_functions(plumed_plumedmain_function_holder* functions, plumed_symbol_table_type** plumed_symbol_table_ptr,void** handle) {
 #if ! __PLUMED_WRAPPER_LINK_RUNTIME
   /*
-    Real interface, constructed using the symbol table obtained with plumed_symbol_table_reexport.
-    This makes the symbols hardcoded and independent of a mis-set PLUMED_KERNEL variable.
+    The linked interface uses the symbol table supplied by its wrapper,
+    independent of the PLUMED_KERNEL environment variable.
   */
+#ifdef __PLUMED_WRAPPER_SHARED_DLOPEN
+  plumed_symbol_table_type* ptr=plumed_shared_symbol_table();
+#else
   plumed_symbol_table_type* ptr=plumed_symbol_table_reexport();
+#endif
   if(plumed_symbol_table_ptr) {
     *plumed_symbol_table_ptr=ptr;
   }
@@ -4770,7 +4788,8 @@ void plumed_retrieve_functions(plumed_plumedmain_function_holder* functions, plu
     *handle=__PLUMED_WRAPPER_CXX_NULLPTR;
   }
   if(functions) {
-    *functions=ptr->functions;
+    plumed_plumedmain_function_holder empty= {__PLUMED_WRAPPER_CXX_NULLPTR,__PLUMED_WRAPPER_CXX_NULLPTR,__PLUMED_WRAPPER_CXX_NULLPTR};
+    *functions=ptr ? ptr->functions : empty;
   }
 #elif ! defined(__PLUMED_HAS_DLOPEN)
   /*
@@ -4797,8 +4816,6 @@ void plumed_retrieve_functions(plumed_plumedmain_function_holder* functions, plu
   void* p;
   char* debug;
   int dlopenmode;
-  /* possible value of PLUMED_LOAD_NAMESPACE environment variable */
-  char *load_namespace;
   g.create=__PLUMED_WRAPPER_CXX_NULLPTR;
   g.cmd=__PLUMED_WRAPPER_CXX_NULLPTR;
   g.finalize=__PLUMED_WRAPPER_CXX_NULLPTR;
@@ -4839,9 +4856,7 @@ void plumed_retrieve_functions(plumed_plumedmain_function_holder* functions, plu
       __PLUMED_FPRINTF(stderr,"+++ Loading with mode RTLD_NOW");
     }
     dlopenmode=__PLUMED_WRAPPER_RTLD_NOW;
-    /* Global visibility is opt-in. */
-    load_namespace = __PLUMED_GETENV("PLUMED_LOAD_NAMESPACE");
-    if(load_namespace && !__PLUMED_WRAPPER_STD strcmp(load_namespace,"GLOBAL")) {
+    if(plumed_load_global()) {
       dlopenmode=dlopenmode|__PLUMED_WRAPPER_RTLD_GLOBAL;
       if(debug) {
         __PLUMED_FPRINTF(stderr,"|RTLD_GLOBAL");
@@ -5027,6 +5042,11 @@ plumed plumed_create(void) {
   pimpl=plumed_malloc_pimpl();
   /* store pointers in pimpl */
   plumed_retrieve_functions(&pimpl->functions,&pimpl->table,&pimpl->dlhandle);
+#ifdef __PLUMED_WRAPPER_SHARED_DLOPEN
+  if(!pimpl->table) {
+    plumed_error_set(&pimpl->creation_error,1,plumed_shared_load_error(),__PLUMED_WRAPPER_CXX_NULLPTR);
+  }
+#endif
 #if __PLUMED_WRAPPER_LINK_RUNTIME
   /* note if PLUMED_KERNEL variable was used */
   pimpl->used_plumed_kernel=1;

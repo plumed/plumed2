@@ -225,18 +225,122 @@ with tempfile.TemporaryDirectory(prefix="plumed-rpath-") as temporary:
     ):
         check_tags(prefix / relative, f"{prefix}/lib")
     check_tags(prefix / "lib/libplumed.so", "$ORIGIN")
+    assert "libplumedKernel" not in run(
+        "readelf", "-d", str(prefix / "lib/libplumed.so")
+    )
     relocated = scratch / "relocated"
     relocated.mkdir()
     for library in ("libplumed.so", "libplumedKernel.so"):
         shutil.copy2(prefix / "lib" / library, relocated)
+    probe_wrapper = """
+import ctypes
+import sys
+
+wrapper = ctypes.CDLL(sys.argv[1], mode=ctypes.RTLD_GLOBAL)
+assert wrapper.plumed_installed() == int(sys.argv[2])
+assert hasattr(ctypes.CDLL(None), "plumed_symbol_table") == bool(int(sys.argv[3]))
+"""
+    wrapper = relocated / "libplumed.so"
+    local_env = dict(env, PLUMED_AUTOLOAD="0")
+    global_env = dict(local_env, PLUMED_LOAD_NAMESPACE="GLOBAL")
+    for probe_env, visible in ((local_env, "0"), (global_env, "1")):
+        run(
+            sys.executable,
+            "-c",
+            probe_wrapper,
+            wrapper,
+            "1",
+            visible,
+            cwd=scratch,
+            env=probe_env,
+        )
+    (relocated / "libplumedKernel.so").unlink()
     run(
         sys.executable,
         "-c",
-        "import ctypes, sys; assert ctypes.CDLL(sys.argv[1]).plumed_installed() == 1",
-        str(relocated / "libplumed.so"),
+        probe_wrapper,
+        wrapper,
+        "0",
+        "0",
         cwd=scratch,
-        env=dict(env, PLUMED_AUTOLOAD="0"),
+        env=dict(env, PLUMED_AUTOLOAD="0", PLUMED_LOAD_NAMESPACE="LOCAL"),
     )
+
+    # Give two installations distinct answers while retaining the same kernel SONAME.
+    marker = scratch / "marker.c"
+    marker.write_text("""
+static int marker = MARKER;
+static void *create(void) { return &marker; }
+static void command(void *object, const char *key, const void *value) {
+    (void)key;
+    *(int *)value = *(int *)object;
+}
+static void finalize(void *object) { (void)object; }
+struct {
+    int version;
+    struct {
+        void *(*create)(void);
+        void (*cmd)(void *, const char *, const void *);
+        void (*finalize)(void *);
+    } functions;
+} plumed_symbol_table = {1, {create, command, finalize}};
+""")
+    for directory, value in ((a, 101), (b, 202)):
+        shutil.copy2(wrapper, directory)
+        run(
+            *shlex.split(env.get("CC", "cc")),
+            "-shared",
+            "-fPIC",
+            "-Wl,-soname,libplumedKernel.so",
+            f"-DMARKER={value}",
+            marker,
+            "-o",
+            directory / "libplumedKernel.so",
+            env=env,
+        )
+    pair_probe = """
+import ctypes as c
+from pathlib import Path
+import sys
+
+class Plumed(c.Structure):
+    _fields_ = [("p", c.c_void_p)]
+
+def open_wrapper(directory):
+    scope = getattr(c, "RTLD_" + sys.argv[3])
+    wrapper = c.CDLL(str(Path(directory) / "libplumed.so"), mode=scope)
+    wrapper.plumed_create.restype = Plumed
+    wrapper.plumed_valid.argtypes = [Plumed]
+    wrapper.plumed_cmd.argtypes = [Plumed, c.c_char_p, c.c_void_p]
+    wrapper.plumed_finalize.argtypes = [Plumed]
+    wrapper.plumed_f2c.restype = Plumed
+    return wrapper
+
+def check(wrapper, client, expected):
+    assert wrapper.plumed_valid(client) == bool(expected)
+    if expected:
+        marker = c.c_int()
+        wrapper.plumed_cmd(client, b"getApiVersion", c.byref(marker))
+        assert marker.value == expected, (marker.value, expected)
+
+first = open_wrapper(sys.argv[1])
+second = open_wrapper(sys.argv[2])
+for wrapper, expected in ((first, 101), (second, int(sys.argv[4]))):
+    assert wrapper.plumed_installed() == bool(expected)
+    client = wrapper.plumed_create()
+    check(wrapper, client, expected)
+    wrapper.plumed_finalize(client)
+    fortran_client = c.create_string_buffer(32)
+    wrapper.plumed_f_create(fortran_client)
+    check(wrapper, wrapper.plumed_f2c(fortran_client), expected)
+    wrapper.plumed_f_finalize(fortran_client)
+"""
+    pair_env = dict(env, LD_LIBRARY_PATH=str(a), PLUMED_LOAD_NAMESPACE="LOCAL")
+    for scope in ("LOCAL", "GLOBAL"):
+        run(sys.executable, "-c", pair_probe, a, b, scope, "202", env=pair_env)
+    (b / "libplumedKernel.so").unlink()
+    run(sys.executable, "-c", pair_probe, a, b, "GLOBAL", "0", env=pair_env)
+
     for executable in ("bin/plumed", "lib/plumed/plumed-runtime"):
         version = run(str(prefix / executable), "info", "--version", env=env)
         assert version == current_version, version

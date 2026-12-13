@@ -82,8 +82,25 @@ endif
 # plumed kernel
 PLUMED_KERNEL := $(PLUMED_LIBDIR)lib$(PLUMED_NAME)Kernel.$(SOEXT)
 
-# plumed library (kernel + wrapper)
+# shared wrapper for external callers
 PLUMED_SHARED_OBJ := $(PLUMED_LIBDIR)lib$(PLUMED_NAME).$(SOEXT)
+ifeq ($(SHARED_WRAPPER_DLOPEN),yes)
+  PLUMED_SHARED_WRAPPER := $(PLUMED_LIBDIR)PlumedShared.o
+  # On older glibc the C++ runtime needs pthread before the kernel is opened.
+  PLUMED_SHARED_LINK_LIBS := $(PTHREAD_STARTUP_LIBS) $(sort $(filter -ldl %/libdl.so %/libdl.a,$(LIBS) $(DYNAMIC_LIBS)))
+  ifeq ($(strip $(LD_MAIN_RUNPATH)),)
+    PLUMED_SHARED_CPPFLAGS := -D__PLUMED_SHARED_KERNEL_SEARCH
+  endif
+else
+  PLUMED_SHARED_WRAPPER := $(OBJ_WRAPPER)
+  PLUMED_SHARED_LINK_LIBS := $(PLUMED_KERNEL)
+endif
+
+ifeq ($(use_loader_path),yes)
+  PLUMED_SHARED_KERNEL_PATH := @loader_path/$(notdir $(PLUMED_KERNEL))
+else
+  PLUMED_SHARED_KERNEL_PATH := $(SONAME_INSTALL_PATH)$(notdir $(PLUMED_KERNEL))
+endif
 
 # plumed wrapper library
 ifdef AR_CR
@@ -142,8 +159,8 @@ else
 link-all: link-libs
 endif
 
-# on Mac, for pkgconfigInternals should also link -lplumedKernel
-ifeq ($(SOEXT),dylib)
+# The internals interface uses kernel symbols directly.
+ifdef SOEXT
   LIBS_PLUMED_KERNEL=-l$(program_name)Kernel
 endif
 
@@ -567,14 +584,22 @@ endif
 # $(notdir $@) is required to obtain the plain name (without `install/`)
 	$(LDSHARED) -o $@ $^ $(SONAME_OPTION),"$(SONAME_INSTALL_PATH)$(notdir $@)" $(KERNEL_LDFLAGS) $(DYNAMIC_LIBS)
 
-$(PLUMED_SHARED_OBJ): $(OBJ_WRAPPER) $(PLUMED_KERNEL)
+ifeq ($(SHARED_WRAPPER_DLOPEN),yes)
+$(PLUMED_SHARED_WRAPPER): ../wrapper/PlumedShared.cpp ../wrapper/Plumed.h ../../Makefile.conf Makefile
+	mkdir -p "$(@D)"
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS_NOOPENMP) $(PLUMED_SHARED_CPPFLAGS) -D__PLUMED_SHARED_KERNEL_PATH='"$(PLUMED_SHARED_KERNEL_PATH)"' -c $< -o $@
+endif
+
+$(PLUMED_SHARED_OBJ): $(PLUMED_SHARED_WRAPPER) $(PLUMED_KERNEL)
 ifeq ($(PLUMED_INSTALL),Install)
 	mkdir -p install
 endif
 # $(notdir $@) is required to obtain the plain name (without `install/`)
-	$(LDSHARED_WRAPPER) -o $@ $^ $(SONAME_OPTION),"$(SONAME_INSTALL_PATH)$(notdir $@)"
+	$(LDSHARED_WRAPPER) -o $@ $(PLUMED_SHARED_WRAPPER) $(PLUMED_SHARED_LINK_LIBS) $(SONAME_OPTION),"$(SONAME_INSTALL_PATH)$(notdir $@)"
+ifneq ($(SHARED_WRAPPER_DLOPEN),yes)
 ifeq ($(use_loader_path),yes)
-	install_name_tool -change "$(SONAME_INSTALL_PATH)$(notdir $(PLUMED_KERNEL))" "@loader_path/$(notdir $(PLUMED_KERNEL))" $@
+	install_name_tool -change "$(SONAME_INSTALL_PATH)$(notdir $(PLUMED_KERNEL))" "$(PLUMED_SHARED_KERNEL_PATH)" $@
+endif
 endif
 
 ifdef AR_CR

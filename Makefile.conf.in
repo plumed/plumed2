@@ -34,6 +34,8 @@ SOEXT=@SOEXT@
 LD=@CXX@ @CXXFLAGS@
 LDSHARED=@LDSHARED@
 LDSHARED_WRAPPER=@LDSHARED_WRAPPER@
+SHARED_WRAPPER_DLOPEN=@SHARED_WRAPPER_DLOPEN@
+PTHREAD_STARTUP_LIBS=@PTHREAD_STARTUP_LIBS@
 # extra flags for linking the kernel (-z nodelete when it contains modules with toolchain cuda)
 KERNEL_LDFLAGS=@KERNEL_LDFLAGS@
 # compiler and flags for the .cu files of the modules with toolchain cuda (nvcc or hipcc),
