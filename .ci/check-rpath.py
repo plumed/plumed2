@@ -4,7 +4,9 @@
 import os
 import re
 import shlex
+import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -219,10 +221,22 @@ with tempfile.TemporaryDirectory(prefix="plumed-rpath-") as temporary:
     for relative in (
         "bin/plumed",
         "lib/plumed/plumed-runtime",
-        "lib/libplumed.so",
         "lib/libplumedKernel.so",
     ):
         check_tags(prefix / relative, f"{prefix}/lib")
+    check_tags(prefix / "lib/libplumed.so", "$ORIGIN")
+    relocated = scratch / "relocated"
+    relocated.mkdir()
+    for library in ("libplumed.so", "libplumedKernel.so"):
+        shutil.copy2(prefix / "lib" / library, relocated)
+    run(
+        sys.executable,
+        "-c",
+        "import ctypes, sys; assert ctypes.CDLL(sys.argv[1]).plumed_installed() == 1",
+        str(relocated / "libplumed.so"),
+        cwd=scratch,
+        env=dict(env, PLUMED_AUTOLOAD="0"),
+    )
     for executable in ("bin/plumed", "lib/plumed/plumed-runtime"):
         version = run(str(prefix / executable), "info", "--version", env=env)
         assert version == current_version, version

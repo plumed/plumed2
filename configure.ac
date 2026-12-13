@@ -2137,6 +2137,7 @@ esac
 #### Options for dynamic library to work properly ####
 AC_SUBST(SOEXT)
 AC_SUBST(LDSHARED)
+AC_SUBST(LDSHARED_WRAPPER)
 AC_SUBST(LD_MAIN_RUNPATH)
 # these are libraries that should be linked also to MD engines
 AC_SUBST(STATIC_LIBS)
@@ -2145,6 +2146,8 @@ AC_SUBST(MPIEXEC)
 AC_SUBST([EXTENSION_RPATH], ["$rpath"])
 
 LD_MAIN_RUNPATH=
+LDSHARED_WRAPPER=$LDSHARED
+wrapper_dtags=
 if test -n "$SOEXT" && test "$rpath" = true && test "$(uname)" = Linux; then
     rm -f conftest.*
     echo "void f(void){ return;}" > conftest.cpp
@@ -2166,6 +2169,7 @@ if test -n "$SOEXT" && test "$rpath" = true && test "$(uname)" = Linux; then
         $test_LDSHARED $LDFLAGS conftest.o -o conftest.$SOEXT 1>/dev/null 2>/dev/null
         if test -f conftest.$SOEXT && readelf -d conftest.$SOEXT | grep RUNPATH | grep -q /some/random/dir ; then
           LD_MAIN_RUNPATH="-Wl,--enable-new-dtags -Wl,-R -Wl,\"$runtime_path\""
+          wrapper_dtags="-Wl,--enable-new-dtags "
           LDSHARED="$LDSHARED $LD_MAIN_RUNPATH"
           AC_MSG_NOTICE([Enabling RUNPATH (with --enable-new-dtags)])
         else
@@ -2185,6 +2189,11 @@ if test -n "$SOEXT" && test "$rpath" = true && test "$(uname)" = Linux; then
       AC_MSG_WARN([readelf not available, no way to set rpath])
     fi
     rm -f conftest.*
+    if test -n "$LD_MAIN_RUNPATH" ; then
+      # The wrapper and kernel live together in both the build tree and the install.
+      # Make reduces the doubled dollar before the shell sees the quoted token.
+      LDSHARED_WRAPPER="$LDSHARED_WRAPPER ${wrapper_dtags}-Wl,-R,'\$\$ORIGIN'"
+    fi
 fi
 PLUMED_REQUIRE_FEATURE([rpath], [test -n "$LD_MAIN_RUNPATH"], [requires Linux shared libraries and linker support for runtime paths])
 #### Options for dynamic library to work properly ####

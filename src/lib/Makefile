@@ -572,7 +572,7 @@ ifeq ($(PLUMED_INSTALL),Install)
 	mkdir -p install
 endif
 # $(notdir $@) is required to obtain the plain name (without `install/`)
-	$(LDSHARED) -o $@ $^ $(SONAME_OPTION),"$(SONAME_INSTALL_PATH)$(notdir $@)"
+	$(LDSHARED_WRAPPER) -o $@ $^ $(SONAME_OPTION),"$(SONAME_INSTALL_PATH)$(notdir $@)"
 ifeq ($(use_loader_path),yes)
 	install_name_tool -change "$(SONAME_INSTALL_PATH)$(notdir $(PLUMED_KERNEL))" "@loader_path/$(notdir $(PLUMED_KERNEL))" $@
 endif

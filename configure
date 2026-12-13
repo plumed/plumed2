@@ -639,6 +639,7 @@ make_doc
 readelf
 EXTENSION_RPATH
 LD_MAIN_RUNPATH
+LDSHARED_WRAPPER
 KERNEL_LDFLAGS
 CUDA_FLAGS
 CUDA_COMPILER
@@ -11326,6 +11327,7 @@ esac
 
 
 
+
 # these are libraries that should be linked also to MD engines
 
 
@@ -11334,6 +11336,8 @@ EXTENSION_RPATH="$rpath"
 
 
 LD_MAIN_RUNPATH=
+LDSHARED_WRAPPER=$LDSHARED
+wrapper_dtags=
 if test -n "$SOEXT" && test "$rpath" = true && test "$(uname)" = Linux; then
     rm -f conftest.*
     echo "void f(void){ return;}" > conftest.cpp
@@ -11391,6 +11395,7 @@ fi
         $test_LDSHARED $LDFLAGS conftest.o -o conftest.$SOEXT 1>/dev/null 2>/dev/null
         if test -f conftest.$SOEXT && readelf -d conftest.$SOEXT | grep RUNPATH | grep -q /some/random/dir ; then
           LD_MAIN_RUNPATH="-Wl,--enable-new-dtags -Wl,-R -Wl,\"$runtime_path\""
+          wrapper_dtags="-Wl,--enable-new-dtags "
           LDSHARED="$LDSHARED $LD_MAIN_RUNPATH"
           { $as_echo "$as_me:${as_lineno-$LINENO}: Enabling RUNPATH (with --enable-new-dtags)" >&5
 $as_echo "$as_me: Enabling RUNPATH (with --enable-new-dtags)" >&6;}
@@ -11416,6 +11421,11 @@ $as_echo "$as_me: WARNING: -R option seems not working, disabling rpath" >&2;}
 $as_echo "$as_me: WARNING: readelf not available, no way to set rpath" >&2;}
     fi
     rm -f conftest.*
+    if test -n "$LD_MAIN_RUNPATH" ; then
+      # The wrapper and kernel live together in both the build tree and the install.
+      # Make reduces the doubled dollar before the shell sees the quoted token.
+      LDSHARED_WRAPPER="$LDSHARED_WRAPPER ${wrapper_dtags}-Wl,-R,'\$\$ORIGIN'"
+    fi
 fi
 
 if test "$enable_rpath" = yes && ! { test -n "$LD_MAIN_RUNPATH"; }; then
