@@ -32,6 +32,7 @@
 #include "tools/OpenACC.h"
 
 #include <exception>
+#include <mutex>
 #include <type_traits>
 
 namespace PLMD {
@@ -633,6 +634,7 @@ void ParallelTaskManager<T>::runAllTasks() {
     // an exception must not leave an OpenMP parallel region (it calls std::terminate):
     // the first one thrown by a task is stored and thrown again after the region
     std::exception_ptr exception;
+    std::mutex exceptionMutex;
     OpenMP::parallel(nt,[&]() {
       std::vector<precision> buffer( workspace_size );
       std::vector<precision> derivatives( nderivatives_per_task );
@@ -650,7 +652,7 @@ void ParallelTaskManager<T>::runAllTasks() {
           // Calculate the stuff in the loop for this action
           T::performTask( task_index, actiondata, myinput, myout );
         } catch(...) {
-          #pragma omp critical(ptm_exception)
+          std::lock_guard<std::mutex> lock(exceptionMutex);
           if( !exception ) {
             exception = std::current_exception();
           }
