@@ -192,7 +192,7 @@ private:
   void (*prevHandler_)(int);
 };
 
-extern "C" void signalHandler(int signal) {
+void signalHandler(int signal) {
   if (signal == SIGINT) {
     signalReceived.store(true);
     fprintf(stderr, "Signal interrupt received\n");
