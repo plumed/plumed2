@@ -107,8 +107,8 @@ extern "C" plumed_symbol_table_type_x plumed_symbol_table;
 extern "C" void plumed_symbol_table_init();
 
 namespace PLMD {
-// This is just to avoid plumedcheck warnings.
-// Notice that the only define C-style objects here, so namespace is not needed
+/// Copy and rethrow the current exception chain while its libraries are alive.
+[[noreturn]] void rethrowTranslatedException();
 }
 
 
