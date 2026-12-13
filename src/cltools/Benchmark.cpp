@@ -267,7 +267,7 @@ private:
   void (*prevHandler_)(int);
 };
 
-extern "C" void signalHandler(int) {
+void signalHandler(int) {
   signalReceived.store(true,std::memory_order_relaxed);
 }
 
