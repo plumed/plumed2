@@ -45,7 +45,6 @@
 #include <iostream>
 #include <algorithm>
 #include <cctype>
-#include <mutex>
 
 #ifdef __PLUMED_HAS_ARRAYFIRE
 #include <arrayfire.h>

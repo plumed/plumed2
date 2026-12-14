@@ -23,8 +23,6 @@
 #include "tools/File.h"
 #include "tools/OpenMP.h"
 
-#include <mutex>
-
 namespace PLMD {
 namespace opes {
 

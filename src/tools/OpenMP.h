@@ -23,6 +23,7 @@
 #define __PLUMED_tools_OpenMP_h
 
 #include <vector>
+#include <mutex>
 
 #ifdef _OPENMP
 #include <omp.h>

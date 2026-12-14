@@ -30,7 +30,6 @@
 #include "tools/Communicator.h"
 #include "tools/OpenMP.h"
 #include <initializer_list>
-#include <mutex>
 
 #define INV_PI_SQRT_PI 0.179587122
 #define KCAL_TO_KJ 4.184

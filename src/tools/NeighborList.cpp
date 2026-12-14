@@ -32,7 +32,6 @@
 #include <algorithm>
 #include <numeric>
 #include <cstdlib>
-#include <mutex>
 
 namespace PLMD {
 

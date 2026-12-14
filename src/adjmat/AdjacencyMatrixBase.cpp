@@ -24,8 +24,6 @@
 #include "tools/Communicator.h"
 #include "tools/OpenMP.h"
 
-#include <mutex>
-
 namespace PLMD {
 namespace adjmat {
 

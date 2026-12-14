@@ -35,7 +35,6 @@
 #include <map>
 #include <numeric>
 #include <ctime>
-#include <mutex>
 #include "tools/Random.h"
 
 #include <torch/torch.h>

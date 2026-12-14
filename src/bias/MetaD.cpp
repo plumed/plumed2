@@ -33,7 +33,6 @@
 #include "tools/Communicator.h"
 #include <ctime>
 #include <numeric>
-#include <mutex>
 
 namespace PLMD {
 namespace bias {

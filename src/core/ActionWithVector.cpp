@@ -25,8 +25,6 @@
 #include "tools/OpenMP.h"
 #include "tools/Communicator.h"
 
-#include <mutex>
-
 namespace PLMD {
 
 void ActionWithVector::registerKeywords( Keywords& keys ) {
