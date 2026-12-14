@@ -38,7 +38,6 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
-#include <mutex>
 
 namespace PLMD {
 namespace bias {

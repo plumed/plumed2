@@ -32,7 +32,6 @@
 #include "tools/OpenACC.h"
 
 #include <exception>
-#include <mutex>
 #include <type_traits>
 
 namespace PLMD {

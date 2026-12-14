@@ -25,8 +25,6 @@
 #include "core/ActionRegister.h"
 #include "tools/PDB.h"
 
-#include <mutex>
-
 namespace PLMD {
 namespace colvar {
 

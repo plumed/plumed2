@@ -31,7 +31,6 @@
 #include <cmath>
 #include <iterator>
 #include <limits>
-#include <mutex>
 
 namespace PLMD {
 namespace colvar {

@@ -27,8 +27,6 @@
 
 #include "ExpansionCVs.h"
 
-#include <mutex>
-
 namespace PLMD {
 namespace opes {
 

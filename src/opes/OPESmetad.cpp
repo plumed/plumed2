@@ -26,7 +26,6 @@
 #include "tools/Checkpoint.h"
 
 #include <algorithm>
-#include <mutex>
 
 namespace PLMD {
 namespace opes {

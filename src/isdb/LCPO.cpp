@@ -32,7 +32,6 @@
 #include <cstdint>
 #include <cstring>
 #include <iostream>
-#include <mutex>
 
 namespace PLMD {
 namespace isdb {

@@ -26,6 +26,7 @@
 
 #include <chrono>
 #include <cstddef>
+#include <mutex>
 
 #ifdef _OPENMP
 #include <omp.h>

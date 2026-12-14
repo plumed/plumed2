@@ -40,7 +40,6 @@ freely, subject to the following restrictions:
 #include <algorithm>
 #include <ctime>
 #include <filesystem>
-#include <mutex>
 
 namespace PLMD {
 namespace ttsketch {

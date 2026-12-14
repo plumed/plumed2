@@ -32,7 +32,6 @@
 #include "Pbc.h"
 #include <algorithm>
 #include <cmath>
-#include <mutex>
 
 namespace PLMD {
 

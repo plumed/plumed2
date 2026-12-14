@@ -31,7 +31,6 @@
 #include <cstdlib>
 #include <limits>
 #include <sstream>
-#include <mutex>
 
 namespace PLMD {
 namespace colvar {
