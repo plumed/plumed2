@@ -234,6 +234,10 @@ struct LinkCellsNeighborFilter {
   const LinkCellsView& view;
   const unsigned self;
   Visitor& visit;
+
+  LinkCellsNeighborFilter(const LinkCellsView& view, unsigned self, Visitor& visit):
+    view(view), self(self), visit(visit) {}
+
   inline void operator()( const std::size_t j, const Vector& d ) {
     const double d2=d.modulo2();
     const unsigned atom=view.lists[j];

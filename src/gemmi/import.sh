@@ -1,12 +1,9 @@
 #! /usr/bin/env bash
 # Copy the CIF parser of gemmi (cif.hpp and the headers it includes,
 # among them PEGTL) from a gemmi release into include/ of this directory.
-# The only change to the files is mechanical and made by this script: the
-# namespaces gemmi and tao (PEGTL) are put inside the namespace PLMD, as for
-# the other libraries shipped with PLUMED, so that they cannot clash with
-# another copy of gemmi or PEGTL linked in the same program (e.g. the one
-# bundled in chemfiles, or a host code using gemmi). Never edit the files by
-# hand: import a new release instead.
+# Place gemmi and tao in the PLMD namespace and spell out the CIF keyword
+# template arguments so Cppcheck can parse the grammar. Apply both changes
+# here so the imported headers can be regenerated from the release.
 #
 # usage: ./import.sh /path/to/gemmi-X.Y.Z
 # The path is an extracted release (GitHub tarball or the PyPI sdist). Needs python3.
@@ -88,6 +85,25 @@ if grep -rqE -e '(^|[^:A-Za-z_])::(gemmi|tao)::' "$tmp/include"; then
   echo "absolute names ::gemmi:: or ::tao:: found: they would bypass the PLMD namespace" >&2
   exit 1
 fi
+
+# Cppcheck cannot expand PEGTL's deferred token pasting. These fixed ASCII
+# keywords use the same case-insensitive template with its arguments spelled out.
+python3 - "$tmp/include/gemmi/cif.hpp" <<'PYEOF'
+import re
+import sys
+from pathlib import Path
+
+header = Path(sys.argv[1])
+source = header.read_text(encoding="utf-8")
+source = re.sub(
+    r'TAOCPP_PEGTL_ISTRING\("([a-z_]+)"\)',
+    lambda match: "pegtl::istring<" + ", ".join(repr(c) for c in match.group(1)) + ">",
+    source,
+)
+if "TAOCPP_PEGTL_ISTRING(" in source:
+    sys.exit("unhandled PEGTL keyword in cif.hpp")
+header.write_text(source, encoding="utf-8")
+PYEOF
 
 rm -rf "$here/include"
 mv "$tmp/include" "$here/include"

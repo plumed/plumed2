@@ -170,12 +170,12 @@ protected:
   };
 
   struct PairData {
-    unsigned center;
-    unsigned assigned;
+    unsigned center{0};
+    unsigned assigned{0};
     Vector distance;
-    double length;
-    double score;
-    double weight;
+    double length{0.0};
+    double score{0.0};
+    double weight{0.0};
   };
 
   struct Assignment {

@@ -1202,7 +1202,7 @@ void CudaCoordination<calculateFloat>::registerKeywords (Keywords &keys) {
 
 template <typename calculateFloat>
 CudaCoordination<calculateFloat>::~CudaCoordination() {
-  destructorGuard.enter (gpu);
+  destructorGuard.enterOrTerminate (gpu);
   if(mpiActive) {
     //wait for any pending work before releasing the resources
     if (stream) {
