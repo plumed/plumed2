@@ -23,6 +23,7 @@
 #include "tools/OpenMP.h"
 #include <vector>
 #include <string>
+#include <mutex>
 
 namespace PLMD {
 
@@ -71,6 +72,7 @@ void Colvar::apply() {
   }
 
   if(!isEnergy && !isExtraCV) {
+    OpenMPLock forceLock;
     #pragma omp parallel num_threads(nt)
     {
       std::vector<Vector> omp_f(fsz);
@@ -95,8 +97,8 @@ void Colvar::apply() {
           omp_v(2,2)+=forces[3*nat+8];
         }
       }
-      #pragma omp critical
       {
+        std::lock_guard<OpenMPLock> lock(forceLock);
         for(unsigned j=0; j<nat; ++j) {
           f[j]+=omp_f[j];
         }

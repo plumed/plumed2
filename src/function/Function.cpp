@@ -23,6 +23,8 @@
 #include "tools/OpenMP.h"
 #include "tools/Communicator.h"
 
+#include <mutex>
+
 namespace PLMD {
 namespace function {
 
@@ -78,6 +80,7 @@ void Function::apply() {
   }
 
   unsigned at_least_one_forced=0;
+  OpenMPLock forceLock;
   #pragma omp parallel num_threads(OpenMP::getNumThreads()) shared(f)
   {
     std::vector<double> omp_f(noa,0.0);
@@ -91,9 +94,11 @@ void Function::apply() {
         }
       }
     }
-    #pragma omp critical
-    for(unsigned j=0; j<noa; j++) {
-      f[j]+=omp_f[j];
+    {
+      std::lock_guard<OpenMPLock> lock(forceLock);
+      for(unsigned j=0; j<noa; j++) {
+        f[j]+=omp_f[j];
+      }
     }
   }
 
