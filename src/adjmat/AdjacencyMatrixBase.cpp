@@ -253,6 +253,7 @@ void AdjacencyMatrixBase::updateNeighbourList() {
     // Create a vector from the input set of tasks
     std::vector<unsigned> & pTaskList( getListOfActiveTasks(this) );
 
+    OpenMPLock neighborListLock;
     #pragma omp parallel num_threads(nt)
     {
       // Get the number of tasks we have to deal with
@@ -326,8 +327,8 @@ void AdjacencyMatrixBase::updateNeighbourList() {
         }
       }
       // Gather OMP stuff
-      #pragma omp critical
       if(nt>1) {
+        std::lock_guard<OpenMPLock> lock(neighborListLock);
         for(unsigned i=0; i<ntasks; ++i) {
           nlist[pTaskList[i]]+=omp_nlist[pTaskList[i]];
         }

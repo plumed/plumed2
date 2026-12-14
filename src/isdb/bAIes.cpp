@@ -247,6 +247,7 @@ void BAIES::read_data_file(const std::string datafile, const std::vector<AtomNum
 double BAIES::getGauss() {
   double ene = 0.0;
   // loop over atoms pairs
+  OpenMPLock derivativeLock;
   #pragma omp parallel num_threads(nt_) shared(ene)
   {
     std::vector<Vector> omp_der(atom_der_.size());
@@ -268,9 +269,11 @@ double BAIES::getGauss() {
       omp_der[jj] +=   arg_der * invvalue * distance;
     }
     // gather from tasks
-    #pragma omp critical
-    for(unsigned i=0; i<atom_der_.size(); ++i) {
-      atom_der_[i]+=omp_der[i];
+    {
+      std::lock_guard<OpenMPLock> lock(derivativeLock);
+      for(unsigned i=0; i<atom_der_.size(); ++i) {
+        atom_der_[i]+=omp_der[i];
+      }
     }
   }
   // missing Gaussian normalization constant
@@ -280,6 +283,7 @@ double BAIES::getGauss() {
 double BAIES::getGaussJeffreys() {
   double ene = 0.0;
   // loop over all atom pairs
+  OpenMPLock derivativeLock;
   #pragma omp parallel num_threads(nt_) shared(ene)
   {
     std::vector<Vector> omp_der(atom_der_.size());
@@ -307,9 +311,11 @@ double BAIES::getGaussJeffreys() {
       omp_der[jj] +=   arg_der * invvalue * distance;
     }
     // gather from tasks
-    #pragma omp critical
-    for(unsigned i=0; i<atom_der_.size(); ++i) {
-      atom_der_[i]+=omp_der[i];
+    {
+      std::lock_guard<OpenMPLock> lock(derivativeLock);
+      for(unsigned i=0; i<atom_der_.size(); ++i) {
+        atom_der_[i]+=omp_der[i];
+      }
     }
   }
   // missing normalization constants
@@ -319,6 +325,7 @@ double BAIES::getGaussJeffreys() {
 double BAIES::getGaussCauchy() {
   double ene = 0.0;
   // loop over all atom pairs
+  OpenMPLock derivativeLock;
   #pragma omp parallel num_threads(nt_) shared(ene)
   {
     std::vector<Vector> omp_der(atom_der_.size());
@@ -341,9 +348,11 @@ double BAIES::getGaussCauchy() {
       omp_der[jj] +=   arg_der * invvalue * distance;
     }
     // gather from tasks
-    #pragma omp critical
-    for(unsigned i=0; i<atom_der_.size(); ++i) {
-      atom_der_[i]+=omp_der[i];
+    {
+      std::lock_guard<OpenMPLock> lock(derivativeLock);
+      for(unsigned i=0; i<atom_der_.size(); ++i) {
+        atom_der_[i]+=omp_der[i];
+      }
     }
   }
   return kbt_ * ene;
@@ -352,6 +361,7 @@ double BAIES::getGaussCauchy() {
 double BAIES::getLognorm() {
   double ene = 0.0;
   // loop over atoms pairs
+  OpenMPLock derivativeLock;
   #pragma omp parallel num_threads(nt_) shared(ene)
   {
     std::vector<Vector> omp_der(atom_der_.size());
@@ -373,9 +383,11 @@ double BAIES::getLognorm() {
       omp_der[jj] +=   arg_der * invvalue * distance;
     }
     // gather from tasks
-    #pragma omp critical
-    for(unsigned i=0; i<atom_der_.size(); ++i) {
-      atom_der_[i]+=omp_der[i];
+    {
+      std::lock_guard<OpenMPLock> lock(derivativeLock);
+      for(unsigned i=0; i<atom_der_.size(); ++i) {
+        atom_der_[i]+=omp_der[i];
+      }
     }
   }
   return 0.5 * kbt_ * ene;
@@ -384,6 +396,7 @@ double BAIES::getLognorm() {
 double BAIES::getLognormJeffreys() {
   double ene = 0.0;
   // loop over all atom pairs
+  OpenMPLock derivativeLock;
   #pragma omp parallel num_threads(nt_) shared(ene)
   {
     std::vector<Vector> omp_der(atom_der_.size());
@@ -413,9 +426,11 @@ double BAIES::getLognormJeffreys() {
       omp_der[jj] +=   arg_der * invvalue * distance;
     }
     // gather from tasks
-    #pragma omp critical
-    for(unsigned i=0; i<atom_der_.size(); ++i) {
-      atom_der_[i]+=omp_der[i];
+    {
+      std::lock_guard<OpenMPLock> lock(derivativeLock);
+      for(unsigned i=0; i<atom_der_.size(); ++i) {
+        atom_der_[i]+=omp_der[i];
+      }
     }
   }
   // missing constants
@@ -425,6 +440,7 @@ double BAIES::getLognormJeffreys() {
 double BAIES::getLognormCauchy() {
   double ene = 0.0;
   // loop over all atom pairs
+  OpenMPLock derivativeLock;
   #pragma omp parallel num_threads(nt_) shared(ene)
   {
     std::vector<Vector> omp_der(atom_der_.size());
@@ -447,9 +463,11 @@ double BAIES::getLognormCauchy() {
       omp_der[jj] +=   arg_der * invvalue * distance;
     }
     // gather from tasks
-    #pragma omp critical
-    for(unsigned i=0; i<atom_der_.size(); ++i) {
-      atom_der_[i]+=omp_der[i];
+    {
+      std::lock_guard<OpenMPLock> lock(derivativeLock);
+      for(unsigned i=0; i<atom_der_.size(); ++i) {
+        atom_der_[i]+=omp_der[i];
+      }
     }
   }
   // missing constants

@@ -305,6 +305,7 @@ private:
         forces[i][k]=0.0;
       }
     double engcorrection=4.0*epsilon*(1.0/std::pow(forcecutoff2/(sigma*sigma),6.0)-1.0/std::pow(forcecutoff2/(sigma*sigma),3)); // energy necessary shift the potential avoiding discontinuities
+    OpenMPLock forceLock;
     #   pragma omp parallel num_threads(OpenMP::getNumThreads())
     {
       std::vector<Vector> omp_forces(forces.size());
@@ -331,9 +332,11 @@ private:
           omp_forces[jatom]-=f;
         }
       }
-      #     pragma omp critical
-      for(unsigned i=0; i<omp_forces.size(); i++) {
-        forces[i]+=omp_forces[i];
+      {
+        std::lock_guard<OpenMPLock> lock(forceLock);
+        for(unsigned i=0; i<omp_forces.size(); i++) {
+          forces[i]+=omp_forces[i];
+        }
       }
     }
 

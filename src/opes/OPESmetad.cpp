@@ -1354,6 +1354,7 @@ double OPESmetad<mode>::getProbAndDerivatives(const std::vector<double>& cv,std:
     sumKernels(cv,begin,end,prob,der_prob);
   } else {
     const unsigned nblocks=(end-begin+omp_block-1)/omp_block;
+    OpenMPLock probabilityLock;
     #pragma omp parallel num_threads(NumOMP_)
     {
       double omp_prob=0;
@@ -1363,8 +1364,8 @@ double OPESmetad<mode>::getProbAndDerivatives(const std::vector<double>& cv,std:
         const unsigned b=begin+n*omp_block;
         sumKernels(cv,b,std::min(b+omp_block,end),omp_prob,omp_deriv);
       }
-      #pragma omp critical
       {
+        std::lock_guard<OpenMPLock> lock(probabilityLock);
         prob+=omp_prob;
         for(unsigned i=0; i<ncv_; i++) {
           der_prob[i]+=omp_deriv[i];
@@ -1596,6 +1597,7 @@ unsigned OPESmetad<mode>::getMergeableKernel(const std::vector<double>& giver_ce
   const unsigned size=use_nlist?nlist_index_.size():kernels_.size();
   unsigned min_k=kernels_.size();
   double min_norm2=threshold2_;
+  OpenMPLock minimumLock;
   #pragma omp parallel num_threads(NumOMP_)
   {
     unsigned min_k_omp = min_k;
@@ -1619,8 +1621,8 @@ unsigned OPESmetad<mode>::getMergeableKernel(const std::vector<double>& giver_ce
         min_k_omp=k;
       }
     }
-    #pragma omp critical
     {
+      std::lock_guard<OpenMPLock> lock(minimumLock);
       if(min_norm2_omp < min_norm2) {
         min_norm2 = min_norm2_omp;
         min_k = min_k_omp;
@@ -1662,6 +1664,7 @@ void OPESmetad<mode>::updateNlist(const std::vector<double>& new_center) {
     listKernels(begin,end,nlist_index_);
   } else {
     const unsigned nblocks=(end-begin+omp_block-1)/omp_block;
+    OpenMPLock neighborListLock;
     #pragma omp parallel num_threads(NumOMP_)
     {
       std::vector<unsigned> private_nlist_index;
@@ -1670,8 +1673,10 @@ void OPESmetad<mode>::updateNlist(const std::vector<double>& new_center) {
         const unsigned b=begin+n*omp_block;
         listKernels(b,std::min(b+omp_block,end),private_nlist_index);
       }
-      #pragma omp critical
-      nlist_index_.insert(nlist_index_.end(),private_nlist_index.begin(),private_nlist_index.end());
+      {
+        std::lock_guard<OpenMPLock> lock(neighborListLock);
+        nlist_index_.insert(nlist_index_.end(),private_nlist_index.begin(),private_nlist_index.end());
+      }
     }
     if(recursive_merge_) {
       std::sort(nlist_index_.begin(),nlist_index_.end());
