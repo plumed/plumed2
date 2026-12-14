@@ -23,7 +23,6 @@
 #include "tools/OpenMP.h"
 #include <vector>
 #include <string>
-#include <mutex>
 
 namespace PLMD {
 

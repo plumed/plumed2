@@ -29,7 +29,6 @@
 #include <vector>
 #include <algorithm>
 #include <numeric>
-#include <mutex>
 
 namespace PLMD {
 

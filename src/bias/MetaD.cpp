@@ -33,7 +33,6 @@
 #include "tools/File.h"
 #include <ctime>
 #include <numeric>
-#include <mutex>
 #if defined(__PLUMED_HAS_GETCWD)
 #include <unistd.h>
 #endif

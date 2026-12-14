@@ -31,8 +31,6 @@
 #include "tools/OpenMP.h"
 #include "tools/Stopwatch.h"
 
-#include <mutex>
-
 namespace PLMD {
 namespace vesselbase {
 

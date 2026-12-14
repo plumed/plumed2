@@ -30,7 +30,6 @@
 #include <cmath>
 #include <vector>
 #include <memory>
-#include <mutex>
 
 namespace PLMD {
 namespace cltools {

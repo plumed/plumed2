@@ -23,8 +23,6 @@
 #include "tools/OpenMP.h"
 #include "tools/Communicator.h"
 
-#include <mutex>
-
 namespace PLMD {
 namespace function {
 
