@@ -370,6 +370,8 @@ The <i> module.yml </i> file is a Yaml file with the following structure:
 
 \verbatim
 name: name of module
+type: default-off
+use: [core, tools]
 authors: authors of module
 description: description of module
 dois: ["doi1", "doi2", "doi2"]
@@ -377,6 +379,10 @@ tags:
   TAG1: description of TAG1
   TAG2: description of TAG2
 \endverbatim
+
+This file also owns the module build settings (`type` and `use`) and optional
+`conda` packaging policy; see conda/module-options.md. Infrastructure modules may
+omit documentation fields and do not acquire manual pages simply by having a declaration.
 
 As you can see you use this file to provide information on the name, authors and description of the module.  You can also include a list of DOIs for papers that should be cited on the 
 module's documentation page.
@@ -392,14 +398,14 @@ Precompiled versions of PLUMED manuals can be found on github at an address such
 (replace v2.1 with the actual version number). These manuals take advantage of a nice github feature: any branch named gh-pages
 is shown as a webpage. In this example, the repository is located at https://github.com/plumed/doc-v2.1 .
 Before version 2.1.1 it was necessary to upload the precompiled manual by hand. Since version 2.1.1, this is done
-from Travis CI automatically whenever a commit containing in its log the tag [makedoc] is pushed into the plumed2 github repository.
-Since version 2.3.3, manual is always updated, and tag [makedoc] is ignored.
-Notice that Travis CI will try to push the manual on a repository named http://github.com/plumed/doc-NAMEOFTHEBRANCH , so that 
+automatically by the continuous integration (Travis CI at the time, GitHub Actions now) whenever commits are pushed into the plumed2 github repository.
+Notice that the CI will try to push the manual on a repository named http://github.com/plumed/doc-NAMEOFTHEBRANCH , so that 
 this should work for all the future release branches as long as an appropriate repository is created on the github.com/plumed
 organization.
 We could even easily create repositories to host the documentation of temporary branches.
 Also notice that these repositories (plumed/doc-xxx) need to give write access to a dummy github account (PlumedBot). A token
-for that user enabling html access is stored in the environment variable GIT_TOKEN which is saved (not visible) on travis-ci.org.
+for that user enabling html access is stored in the GitHub Actions secret GIT_TOKEN_PLUMEDBOT, which the workflow passes to the
+.ci/push script as the environment variable GIT_TOKEN.
 In this way, any commit made in the plumed repository by one of the developers will have access to the variable and will trigger
 manual build and push. Conversely, pull requests by external users should not be able to
 access the token and won't update manual changes.
@@ -408,8 +414,35 @@ covered by the regtests. As of PLUMED 2.5, the coverage scan ends up on a separa
 http://github.com/plumed/coverage-NAMEOFTHEBRANCH.
 
 Notice that to solve [this issue](https://github.com/plumed/plumed2/issues/239) as of PLUMED 2.3.2 the script that
-pushes the documentation to travis-ci adds special information to remove from search engine results pages from
+pushes the documentation adds special information to remove from search engine results pages from
 unofficial or unsupported branch (see .ci/push script).
+
+To mark a release branch as unsupported, add the following marker to its own
+`CHANGES/v2.N.md` file, together with the visible "Not maintained" warning:
+
+```html
+<!-- plumednotmaintained: used by .ci/push to disable search indexing. -->
+```
+
+The publisher checks only the CHANGES file matching the branch being published.
+Keep this machine-readable marker when editing or converting the change log;
+the visible warning alone does not disable search indexing.
+
+When a prepared publication tree contains a legacy PDF manual, the publisher
+also replaces it for unsupported, unofficial, and development manuals:
+`user-doc/manual.pdf` becomes `user-doc/manual.pdf.zip`, and local HTML download
+links are updated. HTML noindex tags do not protect PDFs, and GitHub Pages does not support
+custom HTTP headers such as `X-Robots-Tag`. The ZIP preserves the offline manual
+without exposing its contents as a directly indexable PDF. Supported release
+manuals retain the ordinary PDF download. The current MkDocs publication tree
+does not include that legacy PDF, so its content layout is unchanged.
+
+To apply the same change once to an already published unsupported manual, run
+`python3 /path/to/plumed/.ci/archive-manual-pdf.py /path/to/doc-v2.N` in a checkout
+of its `gh-pages` branch. Review and commit the resulting PDF removal, ZIP addition,
+and HTML link updates together. The old PDF URL will return 404 after publication;
+existing search results disappear when search engines recrawl it.
+
 
 Bottom line: manual will always be updated after a commit that can pass the tests.
 Twenty minutes or so after your push the manual should be up to date, remember to double check on the web
@@ -417,15 +450,12 @@ and to revert the commit if there are errors!
 
 It is possible to generate PLUMED manuals for your own personal forks 
 using a similar procedure as described above. 
-For this to work you need to enable Travis CI for your forked repository 
-and define appropriately the environment variables on Travis CI. 
-The github account used to automatically push the generated manuals 
-should be defined using the `GIT_BOT` variable, 
-preferably this should be a dummy account. A github token
-enabling html access for that account should be defined using the `GIT_TOKEN` variable. 
-Furthermore, you need to define an email address associated to the account using the `GIT_BOT_EMAIL` variable. 
-It is better to make all these environment variable hidden such that they are 
-not shown in the public logs on travis-ci.org. 
+For this to work you need to enable GitHub Actions for your forked repository.
+A github token enabling html access for the account used to push the generated manuals
+should be stored in the `GIT_TOKEN_PLUMEDBOT` secret of your fork, so that it is not shown in the public logs.
+That account is by default `plumedbot`: to use a different one (preferably a dummy account),
+set the `GIT_BOT` and `GIT_BOT_EMAIL` environment variables in the "Coverage" and "Push doc" steps
+of `.github/workflows/linuxWF.yml`.
 To generate a manual for a specific branch you need to create a repository 
 `USERNAME/doc-NAMEOFTHEBRANCH` and give write access to the account given in 
 `GIT_BOT`. The generated manuals will be accessible on 

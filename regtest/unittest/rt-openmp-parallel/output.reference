@@ -1,0 +1,13 @@
+parallelFor
+same values with 1 and 2 threads: true
+with 1 thread no parallel region: true
+with 2 threads a team of 2: true
+no element, no call: true
+parallel with thread buffers, omp for and critical
+1 thread: right sum true, one call true, no parallel region true
+2 threads: right sum true, a call per thread true
+parallel with an atomic sum, barrier and single
+1 thread: right sum true, total seen true, one single true
+2 threads: right sum true, total seen by each thread true, one single true
+called with one thread by each thread of an active region of 2 threads
+each thread gets the whole sum: true

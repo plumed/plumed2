@@ -1,4 +1,5 @@
 PASS normal
+PASS coincident-selected-centers
 PASS exact-overlap
 PASS pbc-image-overlap
 PASS below-epsilon

@@ -1,0 +1,7 @@
+type=driver
+plumed_modules=gpu_openacc
+arg="--plumed plumed.dat --mf_pdb twoatom.pdb"
+# input files and CPU references are those of regtest/isdb/rt-saxs-chi2-deriv
+extra_files="../../isdb/rt-saxs-chi2-deriv/chi2.dat.reference ../../isdb/rt-saxs-chi2-deriv/derivatives.reference ../../isdb/rt-saxs-chi2-deriv/twoatom.pdb"
+# skipped on the CI where gpu_openacc is not built (it is built only as an extension, with nvc++)
+PLUMED_ALLOW_SKIP_ON_CI=yes

@@ -1,0 +1,150 @@
+SAXS with an atom listed twice: exit code 1
+ERROR in input to action SAXS : ATOMS contains duplicate atoms (atom 1 is listed more than once) 
+SANS with an atom listed twice: exit code 1
+ERROR in input to action SANS : ATOMS contains duplicate atoms (atom 4 is listed more than once) 
+no ATOMS: exit code 1
+ERROR in input to action SAXS : SAXS/SANS requires at least one atom 
+CHI2 with ABSOLUTE: exit code 1
+ERROR in input to action SAXS : CHI2 cannot be combined with ABSOLUTE in this first implementation because CHI2 fits a multiplicative intensity scale 
+USEGPU without a GPU backend: exit code 1
+ERROR in input to action SAXS : cannot use the GPU: 
+no GPU backend for SAXS/SANS is available: it is provided by the gpu_openacc module, which is built separately with the NVIDIA HPC SDK, against an installed PLUMED (see the documentation of the module): load it with LOAD MODULE=gpu_openacc before this action 
+USEGPU with an unknown GPU_BACKEND: exit code 1
+ERROR in input to action SAXS : cannot use the GPU: 
+GPU backend for SAXS/SANS "foo" is not available, the available ones are: none 
+GPU_BACKEND without USEGPU: exit code 1
+ERROR in input to action SAXS : GPU_BACKEND can only be used together with USEGPU 
+MARTINI_FF out of range: exit code 1
+ERROR in input to action SAXS : MARTINI_FF must be 2 (Martini 2.2) or 3 (Martini 3) 
+MARTINI_FF without MARTINI: exit code 1
+ERROR in input to action SAXS : MARTINI_FF can only be used together with MARTINI 
+MARTINI and ATOMISTIC: exit code 1
+ERROR in input to action SAXS : You cannot use MARTINI and ATOMISTIC at the same time 
+MARTINI and ONEBEAD: exit code 1
+ERROR in input to action SAXS : You cannot use MARTINI and ONEBEAD at the same time 
+ONEBEAD and ATOMISTIC: exit code 1
+ERROR in input to action SAXS : You cannot use ONEBEAD and ATOMISTIC at the same time 
+SANS with MARTINI: exit code 1
+ERROR in input to action SANS : MARTINI cannot be used with SANS 
+PARAMETERSFILE and ATOMISTIC: exit code 1
+ERROR in input to action SAXS : You cannot read parameters from file and use ATOMISTIC/MARTINI/ONEBEAD 
+QVALUE equal to zero: exit code 1
+ERROR in input to action SAXS : QVALUE cannot be less or equal to zero!
+ONEBEAD with QVALUE above 0.3: exit code 1
+ERROR in input to action SAXS : ONEBEAD mapping QVALUE must be smaller or equal to 0.3 
+no QVALUE: exit code 1
+ERROR in input to action SAXS : At least one QVALUE must be specified 
+QVALUE not in ascending order: exit code 1
+ERROR in input to action SAXS : QVALUE must be in ascending order 
+SCALE_EXPINT equal to zero: exit code 1
+ERROR in input to action SAXS : SCALE_EXPINT must be greater than zero 
+CHI2ENSEMBLE without CHI2: exit code 1
+ERROR in input to action SAXS : CHI2ENSEMBLE requires CHI2 
+ABSOLUTE without ATOMISTIC: exit code 1
+ERROR in input to action SAXS : ABSOLUTE can be used only combined with ATOMISTIC without SCALE_EXPINT 
+SOLVATION_STRIDE equal to zero: exit code 1
+ERROR in input to action SAXS : SOLVATION_STRIDE must be greater than 0 
+SASA_CUTOFF equal to zero: exit code 1
+ERROR in input to action SAXS : SASA_CUTOFF must be greater than 0 
+DEUTER_CONC with PARAMETERSFILE: exit code 1
+ERROR in input to action SANS : DEUTER_CONC cannot be used with PARAMETERSFILE 
+DEUTER_CONC above one: exit code 1
+ERROR in input to action SANS : DEUTER_CONC must be in 0-1 range 
+TEMPLATE, which was removed: exit code 1
+ERROR in input to action SAXS : the TEMPLATE keyword has been removed: the ONEBEAD mapping is now taken from MOLINFO. Remove TEMPLATE=old.pdb from this action and put MOLINFO STRUCTURE=old.pdb before it. If a MOLINFO with the same atom and residue names is already there, just remove TEMPLATE: the structure given to MOLINFO can contain more atoms than those selected by ATOMS 
+TEMPLATE without ONEBEAD: exit code 1
+ERROR in input to action SAXS : the TEMPLATE keyword has been removed: the ONEBEAD mapping is now taken from MOLINFO. Remove TEMPLATE=old.pdb from this action and put MOLINFO STRUCTURE=old.pdb before it. If a MOLINFO with the same atom and residue names is already there, just remove TEMPLATE: the structure given to MOLINFO can contain more atoms than those selected by ATOMS 
+ONEBEAD without MOLINFO: exit code 1
+ERROR in input to action SAXS : ONEBEAD requires a MOLINFO with a STRUCTURE before this action: the mapping is built from its atom and residue names 
+ONEBEAD with an atom that is not in MOLINFO: exit code 1
+ERROR in input to action SAXS : atom 3 is selected by ATOMS but is not in the structure given to MOLINFO 
+missing form factors (SAXS): exit code 1
+ERROR in input to action SAXS : found wrong number of parameter std::vectors 
+missing scattering lengths (SANS): exit code 1
+ERROR in input to action SANS : found wrong number of parameter std::vectors 
+one EXPINT for two QVALUE: exit code 1
+ERROR in input to action SAXS : found wrong number of EXPINT values 
+DOSCORE without EXPINT: exit code 1
+ERROR in input to action SAXS : with DOSCORE you need to set the EXPINT values 
+one EXPERR for two QVALUE: exit code 1
+ERROR in input to action SAXS : found wrong number of EXPERR values 
+EXPERR equal to zero: exit code 1
+ERROR in input to action SAXS : EXPERR values must be finite and greater than zero 
+CHI2 with one QVALUE: exit code 1
+ERROR in input to action SAXS : CHI2 requires at least two QVALUE values because one multiplicative scale is fitted 
+CHI2 without EXPINT: exit code 1
+ERROR in input to action SAXS : CHI2 requires one EXPINT value for every QVALUE 
+CHI2 without EXPERR: exit code 1
+ERROR in input to action SAXS : CHI2 requires one EXPERR value for every QVALUE 
+CHI2 with a non finite EXPINT: exit code 1
+ERROR in input to action SAXS : EXPINT values must be finite when using CHI2 
+one SIGMARES for two QVALUE: exit code 1
+ERROR in input to action SAXS : found wrong number of SIGMARES values 
+SIGMARES with one QVALUE: exit code 1
+ERROR in input to action SAXS : Resolution function requires at least two QVALUE values 
+SIGMARES equal to zero: exit code 1
+ERROR in input to action SAXS : SIGMARES values must be greater than zero 
+SIGMARES with two equal QVALUE: exit code 1
+ERROR in input to action SAXS : QVALUE values must be strictly increasing when using SIGMARES 
+CHI2 with SIGMARES: exit code 1
+ERROR in input to action SAXS : CHI2 with SIGMARES is not enabled in the first validation stage; resolution-smeared CHI2 will be tested separately 
+N equal to one: exit code 1
+ERROR in input to action SAXS : N should be larger than 1 
+ATOMISTIC without MOLINFO: exit code 1
+ERROR in input to action SAXS : MOLINFO DATA not found
+SANS ATOMISTIC without MOLINFO: exit code 1
+ERROR in input to action SANS : MOLINFO DATA not found
+ATOMISTIC with an unknown element: exit code 1
+ERROR in input to action SAXS : Wrong atom type X from atom name XB
+SANS ATOMISTIC with an unknown element: exit code 1
+ERROR in input to action SANS : Wrong atom type X from atom name XB
+MARTINI without MOLINFO: exit code 1
+ERROR in input to action SAXS : MOLINFO DATA not found
+MARTINI 3 without MOLINFO: exit code 1
+ERROR in input to action SAXS : MOLINFO DATA not found 
+MARTINI bead XX in ALA: exit code 1
+ERROR in input to action SAXS : Atom name not known: XX 
+MARTINI bead XX in ARG: exit code 1
+ERROR in input to action SAXS : Atom name not known: XX 
+MARTINI bead XX in ASN: exit code 1
+ERROR in input to action SAXS : Atom name not known: XX 
+MARTINI bead XX in ASP: exit code 1
+ERROR in input to action SAXS : Atom name not known: XX 
+MARTINI bead XX in CYS: exit code 1
+ERROR in input to action SAXS : Atom name not known: XX 
+MARTINI bead XX in GLN: exit code 1
+ERROR in input to action SAXS : Atom name not known: XX 
+MARTINI bead XX in GLU: exit code 1
+ERROR in input to action SAXS : Atom name not known: XX 
+MARTINI bead XX in GLY: exit code 1
+ERROR in input to action SAXS : Atom name not known: XX 
+MARTINI bead XX in HIS: exit code 1
+ERROR in input to action SAXS : Atom name not known: XX 
+MARTINI bead XX in ILE: exit code 1
+ERROR in input to action SAXS : Atom name not known: XX 
+MARTINI bead XX in LEU: exit code 1
+ERROR in input to action SAXS : Atom name not known: XX 
+MARTINI bead XX in LYS: exit code 1
+ERROR in input to action SAXS : Atom name not known: XX 
+MARTINI bead XX in MET: exit code 1
+ERROR in input to action SAXS : Atom name not known: XX 
+MARTINI bead XX in PHE: exit code 1
+ERROR in input to action SAXS : Atom name not known: XX 
+MARTINI bead XX in PRO: exit code 1
+ERROR in input to action SAXS : Atom name not known: XX 
+MARTINI bead XX in SER: exit code 1
+ERROR in input to action SAXS : Atom name not known: XX 
+MARTINI bead XX in THR: exit code 1
+ERROR in input to action SAXS : Atom name not known: XX 
+MARTINI bead XX in TRP: exit code 1
+ERROR in input to action SAXS : Atom name not known: XX 
+MARTINI bead XX in TYR: exit code 1
+ERROR in input to action SAXS : Atom name not known: XX 
+MARTINI bead XX in VAL: exit code 1
+ERROR in input to action SAXS : Atom name not known: XX 
+MARTINI bead XX in XXX: exit code 1
+ERROR in input to action SAXS : Residue not known: XXX 
+MARTINI 3 bead SC9 in ALA: exit code 1
+ERROR in input to action SAXS : Atom name not known: SC9 
+MARTINI 3 bead SC9 in XXX: exit code 1
+ERROR in input to action SAXS : Residue not known: XXX 

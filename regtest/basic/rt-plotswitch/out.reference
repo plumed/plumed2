@@ -1,4 +1,4 @@
-#r val dfunc ( r_0=1.  Using rational switching function with parameters d0=0  nn=6 mm=12)
+#r val dfunc ( r_0=1.  Using rational switching function with parameters d0=0 nn=6 mm=12)
 0	1	-0
 0.2	0.999936	-0.00959877
 0.4	0.995921	-0.152349

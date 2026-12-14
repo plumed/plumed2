@@ -1,0 +1,13 @@
+shared state of the walkers IDENTICAL
+CZAR files of the walkers IDENTICAL
+totalN 798
+zTotalN 798
+walker 0 holds z-kernels from walker 1's region: yes
+restart/COLVAR.0 IDENTICAL
+restart/COLVAR.1 IDENTICAL
+restart/fk.czar_kernels_00000399.0.dat IDENTICAL
+restart/fk.czar_kernels_00000399.1.dat IDENTICAL
+restart/fk.state.0.dat IDENTICAL
+restart/fk.state.1.dat IDENTICAL
+walkers starting from other kernels refused
+walkers with other settings refused

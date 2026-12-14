@@ -97,6 +97,7 @@ CoeffsVector::CoeffsVector(
   averaging_counter(0),
   averaging_exp_decay_(0),
   mycomm(cc) {
+  setLabels(label);
   clear();
 }
 
@@ -560,7 +561,7 @@ double CoeffsVector::getMaxValue() const {
 
 double CoeffsVector::getMaxValue(size_t& max_index) const {
   max_index=0;
-  double max_value=DBL_MIN;
+  double max_value=-DBL_MAX;
   for(size_t i=0; i<data.size(); i++) {
     if(data[i]>max_value) {
       max_value=data[i];
@@ -617,7 +618,7 @@ double CoeffsVector::getL2Norm() const {
 double CoeffsVector::getLpNorm(const double p) const {
   double norm=0.0;
   for(size_t i=0; i<data.size(); i++) {
-    norm+=pow(data[i],p);
+    norm+=pow(std::abs(data[i]),p);
   }
   norm=pow(norm,(1.0/p));
   return norm;
@@ -631,7 +632,8 @@ double CoeffsVector::getRMS() const {
 
 void CoeffsVector::normalizeCoeffs() {
   double norm=getNorm();
-  scaleAllValues(norm);
+  plumed_massert(norm>0.0,"cannot normalize coefficients that are all zero");
+  scaleAllValues(1.0/norm);
 }
 
 
@@ -804,7 +806,11 @@ size_t CoeffsVector::readFromFile(IFile& ifile, const bool ignore_missing_coeffs
       readHeaderFromFile(ifile);
     }
     if(ifile) {
-      ncoeffs_read=readDataFromFile(ifile,ignore_missing_coeffs);
+      // without the header, the last attempt reads nothing at the end of the file
+      const size_t nread=readDataFromFile(ifile,ignore_missing_coeffs);
+      if(nread>0) {
+        ncoeffs_read=nread;
+      }
     }
   }
   return ncoeffs_read;

@@ -1,8 +1,27 @@
 #! /usr/bin/env bash
 
-make
+make || exit 1
+if grep -Eq '^(FAILURE:|NOT_APPLICABLE|DEFERRED)' report.txt; then
+  echo "Cannot reset references after an unsuccessful test run" >&2
+  exit 1
+fi
 
-for file in *.reference
+shopt -s nullglob
+for file in *.reference *.reference.gz
 do
-  cp "tmp/${file%.reference}" "${file}"
+  reference="${file%.gz}"
+  output="tmp/${reference%.reference}"
+  if [[ ! -f "$output" ]]; then
+    echo "Cannot reset $file: $output is missing" >&2
+    exit 1
+  fi
+  if [[ "$file" = *.gz ]]; then
+    packed=$(mktemp "./.${file}.XXXXXX") || exit 1
+    if ! gzip -n -9 -c -- "$output" > "$packed" || ! mv -f -- "$packed" "$file"; then
+      rm -f -- "$packed"
+      exit 1
+    fi
+  else
+    cp -- "$output" "$file" || exit 1
+  fi
 done

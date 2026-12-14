@@ -268,7 +268,7 @@ module plumed_f08_module
     procedure       ::            pl_cmd_val_char
     generic, public :: cmd_ptr => pl_cmd_ptr_c
     procedure       ::            pl_cmd_ptr_c
-    generic, public :: cmd_const_ptr => pl_cmd_ptr_c
+    generic, public :: cmd_const_ptr => pl_cmd_const_ptr_c
     procedure       ::                  pl_cmd_const_ptr_c
 
     procedure, public :: finalize => pl_finalize
@@ -284,6 +284,7 @@ module plumed_f08_module
   ! this type holds the information associated to a thrown exception
   type :: plumed_error
     integer                         :: code=0
+    ! Unallocated if allocating the error message failed (code 11400).
     character(len = :), allocatable :: what
     ! nested error, if present
     type(plumed_error), allocatable :: nested
@@ -338,6 +339,15 @@ module plumed_f08_module
       type(cplumed), value :: p
       integer(kind=c_int) :: cplumed_valid
     end function cplumed_valid
+  end interface
+
+  interface
+    function cplumed_check_valid_nothrow(p,nothrow) bind(C,name="plumed_check_valid_nothrow")
+      import
+      type(cplumed), value :: p
+      type(cplumed_nothrow_handler), value :: nothrow
+      integer(c_int) :: cplumed_check_valid_nothrow
+    end function cplumed_check_valid_nothrow
   end interface
 
   interface
@@ -444,21 +454,24 @@ module plumed_f08_module
        type(c_ptr),        pointer :: opt(:)
        character(len=1, kind=C_CHAR), pointer :: opt_key
        type(c_ptr),        pointer :: error_nested
-       integer :: i,j
+       integer :: i,j,allocation_status
        call c_f_pointer(error_ptr,error)
        error%code=code
-       if (.not. C_associated(what_ptr)) then
-         error%what=""
-       else
+       i=1
+       if (C_associated(what_ptr)) then
          call C_F_pointer(what_ptr, p_chars, [huge(0)])
          do i = 1, huge(0)
            if (p_chars(i) == C_NULL_CHAR) exit
          enddo
-         allocate(character(i-1) :: error%what)
-         do j = 1,i-1
-           error%what(j:j)=p_chars(j)
-         enddo
        endif
+       allocate(character(i-1) :: error%what, stat=allocation_status)
+       if (allocation_status /= 0) then
+         error%code=11400 ! std::bad_alloc, without allocating another message
+         return
+       endif
+       do j = 1,i-1
+         error%what(j:j)=p_chars(j)
+       enddo
        if (C_associated(opt_ptr)) then
          call C_F_pointer(opt_ptr,opt, [huge(0)])
          do i = 1, huge(0),2
@@ -467,14 +480,28 @@ module plumed_f08_module
              call C_F_pointer(opt(i),opt_key)
              if (opt_key == "n") then
                call C_F_pointer(opt(i+1),error_nested)
-               allocate(error%nested)
-               error_nested=c_loc(error%nested)
+               error_nested=c_null_ptr
+               allocate(error%nested, stat=allocation_status)
+               if (allocation_status == 0) error_nested=c_loc(error%nested)
+               ! On failure keep the outer error and stop nested translation.
                exit ! make sure only the first "n" pointer is used
              endif
            endif
          enddo
        endif
      end subroutine plumed_f_f08_eh
+
+     subroutine plumed_check_valid(p,error,valid)
+       type(cplumed), intent(in) :: p
+       type(plumed_error), target, intent(out) :: error
+       logical, optional, intent(out) :: valid
+       type(cplumed_nothrow_handler) :: nothrow
+       integer(c_int) :: result
+       nothrow%ptr=c_loc(error)
+       nothrow%handler=c_funloc(plumed_f_f08_eh)
+       result=cplumed_check_valid_nothrow(p,nothrow)
+       if(present(valid)) valid=result>0
+     end subroutine plumed_check_valid
 
      ! we then define all the functions needed for overloading
 
@@ -545,11 +572,18 @@ module plumed_f08_module
       type(cplumed_nothrow_handler) :: nothrow
       integer(kind=c_size_t) :: nelem
       integer(kind=c_size_t) :: pass_shape(max(size(valshape) + 1, 2))
+      type(c_ptr) :: safe_valptr
 
       if (size(valshape) == 0) then
         pass_shape(:) = [1, 0]
       else
         pass_shape(:) = [valshape(size(valshape):1:-1), 0]
+      endif
+      ! Zero terminates the shape ABI; an empty array must not look unbounded.
+      safe_valptr=valptr
+      if (any(valshape == 0)) then
+        safe_valptr=c_null_ptr
+        pass_shape=0
       endif
       nelem=0
       flags = flags_ptr
@@ -563,7 +597,7 @@ module plumed_f08_module
         nothrow%handler=c_null_funptr
       endif
       call plumed_cmd_safe_nothrow(p, key, &
-         plumed_f_safeptr_int(valptr, nelem, pass_shape, flags, c_null_ptr), nothrow)
+         plumed_f_safeptr_int(safe_valptr, nelem, pass_shape, flags, c_null_ptr), nothrow)
 
     end subroutine plumed_f_cmd_integer_0
     subroutine plumed_f_cmd_integer_1(p, key, valptr, valshape, const, nocopy, error)
@@ -579,11 +613,18 @@ module plumed_f08_module
       type(cplumed_nothrow_handler) :: nothrow
       integer(kind=c_size_t) :: nelem
       integer(kind=c_size_t) :: pass_shape(max(size(valshape) + 1, 2))
+      type(c_ptr) :: safe_valptr
 
       if (size(valshape) == 0) then
         pass_shape(:) = [1, 0]
       else
         pass_shape(:) = [valshape(size(valshape):1:-1), 0]
+      endif
+      ! Zero terminates the shape ABI; an empty array must not look unbounded.
+      safe_valptr=valptr
+      if (any(valshape == 0)) then
+        safe_valptr=c_null_ptr
+        pass_shape=0
       endif
       nelem=0
       flags = flags_ptr
@@ -597,7 +638,7 @@ module plumed_f08_module
         nothrow%handler=c_null_funptr
       endif
       call plumed_cmd_safe_nothrow(p, key, &
-         plumed_f_safeptr_short(valptr, nelem, pass_shape, flags, c_null_ptr), nothrow)
+         plumed_f_safeptr_short(safe_valptr, nelem, pass_shape, flags, c_null_ptr), nothrow)
 
     end subroutine plumed_f_cmd_integer_1
     subroutine plumed_f_cmd_integer_2(p, key, valptr, valshape, const, nocopy, error)
@@ -613,11 +654,18 @@ module plumed_f08_module
       type(cplumed_nothrow_handler) :: nothrow
       integer(kind=c_size_t) :: nelem
       integer(kind=c_size_t) :: pass_shape(max(size(valshape) + 1, 2))
+      type(c_ptr) :: safe_valptr
 
       if (size(valshape) == 0) then
         pass_shape(:) = [1, 0]
       else
         pass_shape(:) = [valshape(size(valshape):1:-1), 0]
+      endif
+      ! Zero terminates the shape ABI; an empty array must not look unbounded.
+      safe_valptr=valptr
+      if (any(valshape == 0)) then
+        safe_valptr=c_null_ptr
+        pass_shape=0
       endif
       nelem=0
       flags = flags_ptr
@@ -631,7 +679,7 @@ module plumed_f08_module
         nothrow%handler=c_null_funptr
       endif
       call plumed_cmd_safe_nothrow(p, key, &
-         plumed_f_safeptr_long(valptr, nelem, pass_shape, flags, c_null_ptr), nothrow)
+         plumed_f_safeptr_long(safe_valptr, nelem, pass_shape, flags, c_null_ptr), nothrow)
 
     end subroutine plumed_f_cmd_integer_2
     subroutine plumed_f_cmd_real_0(p, key, valptr, valshape, const, nocopy, error)
@@ -647,11 +695,18 @@ module plumed_f08_module
       type(cplumed_nothrow_handler) :: nothrow
       integer(kind=c_size_t) :: nelem
       integer(kind=c_size_t) :: pass_shape(max(size(valshape) + 1, 2))
+      type(c_ptr) :: safe_valptr
 
       if (size(valshape) == 0) then
         pass_shape(:) = [1, 0]
       else
         pass_shape(:) = [valshape(size(valshape):1:-1), 0]
+      endif
+      ! Zero terminates the shape ABI; an empty array must not look unbounded.
+      safe_valptr=valptr
+      if (any(valshape == 0)) then
+        safe_valptr=c_null_ptr
+        pass_shape=0
       endif
       nelem=0
       flags = flags_ptr
@@ -665,7 +720,7 @@ module plumed_f08_module
         nothrow%handler=c_null_funptr
       endif
       call plumed_cmd_safe_nothrow(p, key, &
-         plumed_f_safeptr_float(valptr, nelem, pass_shape, flags, c_null_ptr), nothrow)
+         plumed_f_safeptr_float(safe_valptr, nelem, pass_shape, flags, c_null_ptr), nothrow)
 
     end subroutine plumed_f_cmd_real_0
     subroutine plumed_f_cmd_real_1(p, key, valptr, valshape, const, nocopy, error)
@@ -681,11 +736,18 @@ module plumed_f08_module
       type(cplumed_nothrow_handler) :: nothrow
       integer(kind=c_size_t) :: nelem
       integer(kind=c_size_t) :: pass_shape(max(size(valshape) + 1, 2))
+      type(c_ptr) :: safe_valptr
 
       if (size(valshape) == 0) then
         pass_shape(:) = [1, 0]
       else
         pass_shape(:) = [valshape(size(valshape):1:-1), 0]
+      endif
+      ! Zero terminates the shape ABI; an empty array must not look unbounded.
+      safe_valptr=valptr
+      if (any(valshape == 0)) then
+        safe_valptr=c_null_ptr
+        pass_shape=0
       endif
       nelem=0
       flags = flags_ptr
@@ -699,7 +761,7 @@ module plumed_f08_module
         nothrow%handler=c_null_funptr
       endif
       call plumed_cmd_safe_nothrow(p, key, &
-         plumed_f_safeptr_double(valptr, nelem, pass_shape, flags, c_null_ptr), nothrow)
+         plumed_f_safeptr_double(safe_valptr, nelem, pass_shape, flags, c_null_ptr), nothrow)
 
     end subroutine plumed_f_cmd_real_1
 
@@ -710,15 +772,17 @@ module plumed_f08_module
      end function plumed_installed
 
      ! this is the constructor
-     impure elemental subroutine plumed_create(this,kernel)
+     impure elemental subroutine plumed_create(this,kernel,error)
        type(plumed),    intent(out)          :: this
        character(len=*), intent(in), optional :: kernel
+       type(plumed_error), optional, intent(out) :: error
        if(present(kernel)) then
          this%handle=cplumed_create_dlopen(kernel // c_null_char)
        else
          this%handle=cplumed_create()
        endif
        this%initialized=.true.
+       if(present(error)) call plumed_check_valid(this%handle,error)
      end subroutine plumed_create
 
      ! then we define all member functions
@@ -761,14 +825,18 @@ module plumed_f08_module
        call this%finalize()
      end subroutine pl_destructor
 
-     impure elemental function pl_valid(this) result(valid)
+     impure elemental function pl_valid(this,error) result(valid)
        class(plumed), intent(inout) :: this
+       type(plumed_error), optional, intent(out) :: error
        logical :: valid
-       integer(c_int) :: i
        if(.not.this%initialized) then
          call plumed_create(this)
        endif
-       valid=cplumed_valid(this%handle)>0
+       if(present(error)) then
+         call plumed_check_valid(this%handle,error,valid)
+       else
+         valid=cplumed_valid(this%handle)>0
+       endif
      end function pl_valid
 
      impure elemental function pl_use_count(this) result(use_count)
@@ -2610,13 +2678,22 @@ module plumed_f08_module
        class(plumed_error),target,intent(out) :: this
        class(plumed_error),target,intent(in)  :: that
        type(plumed_error), pointer :: that_ptr, this_ptr
+       integer :: allocation_status
        that_ptr => that
        this_ptr => this
        do
          this_ptr%code = that_ptr%code
-         this_ptr%what = that_ptr%what
+         if(allocated(that_ptr%what)) then
+           allocate(character(len(that_ptr%what)) :: this_ptr%what, stat=allocation_status)
+           if(allocation_status /= 0) then
+             this_ptr%code=11400
+             exit
+           endif
+           this_ptr%what(:) = that_ptr%what
+         endif
          if(.not. allocated(that_ptr%nested)) exit
-         allocate(this_ptr%nested)
+         allocate(this_ptr%nested, stat=allocation_status)
+         if(allocation_status /= 0) exit
          this_ptr => this_ptr%nested
          that_ptr => that_ptr%nested
        end do

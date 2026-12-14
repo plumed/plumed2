@@ -4,6 +4,7 @@
 #include "plumed/tools/Tools.h"
 #include "plumed/tools/Pbc.h"
 #include <array>
+#include <cmath>
 #include <fstream>
 #include <memory>
 #include <sstream>
@@ -123,9 +124,9 @@ void replyTrajCheck(std::string_view kind,
       for (unsigned z=0; z<num[2] && correct; ++z) {
         for (unsigned i=0; i<oldNat && correct; ++i) {
           auto tmp = atoms[i] + (x * boxX + y * boxY + z * boxZ);
-          correct = (abs(tmp[0] - atoms[j][0]) < 1000*PLMD::epsilon)&&
-                    (abs(tmp[1] - atoms[j][1]) < 1000*PLMD::epsilon)&&
-                    (abs(tmp[2] - atoms[j][2]) < 1000*PLMD::epsilon);
+          correct = (std::fabs(tmp[0] - atoms[j][0]) < 1000*PLMD::epsilon)&&
+                    (std::fabs(tmp[1] - atoms[j][1]) < 1000*PLMD::epsilon)&&
+                    (std::fabs(tmp[2] - atoms[j][2]) < 1000*PLMD::epsilon);
           ++j;
         }
       }
@@ -175,10 +176,10 @@ void scaleTrajCheck(std::string_view kind,
   ofs << header << "The atoms are scaled correctly:\t";
   bool correct = true;
   for(unsigned i =0; i< atoms.size() && correct; ++i) {
-    correct = (abs(scale*baseatoms[i][0] - atoms[i][0]) < 1000*PLMD::epsilon)
+    correct = (std::fabs(scale*baseatoms[i][0] - atoms[i][0]) < 1000*PLMD::epsilon)
               &&
-              (abs(scale*baseatoms[i][1] - atoms[i][1]) < 1000*PLMD::epsilon)&&
-              (abs(scale*baseatoms[i][2] - atoms[i][2]) < 1000*PLMD::epsilon);
+              (std::fabs(scale*baseatoms[i][1] - atoms[i][1]) < 1000*PLMD::epsilon)&&
+              (std::fabs(scale*baseatoms[i][2] - atoms[i][2]) < 1000*PLMD::epsilon);
 
   }
   ofs << correct << "\n";
@@ -214,10 +215,10 @@ void fixTrajCheck(std::string_view kind,
   ofs << header << "The atoms are fixed correctly:\t";
   bool correct = true;
   for(unsigned i =0; i< atoms.size() && correct; ++i) {
-    correct = (abs(baseatoms[i][0] - atoms[i][0]) < 1000*PLMD::epsilon)
+    correct = (std::fabs(baseatoms[i][0] - atoms[i][0]) < 1000*PLMD::epsilon)
               &&
-              (abs(baseatoms[i][1] - atoms[i][1]) < 1000*PLMD::epsilon)&&
-              (abs(baseatoms[i][2] - atoms[i][2]) < 1000*PLMD::epsilon);
+              (std::fabs(baseatoms[i][1] - atoms[i][1]) < 1000*PLMD::epsilon)&&
+              (std::fabs(baseatoms[i][2] - atoms[i][2]) < 1000*PLMD::epsilon);
 
   }
   ofs << correct << "\n";

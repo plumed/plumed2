@@ -1,0 +1,34 @@
+OK   read
+OK   size
+OK   getChainNames lists the chains in order
+OK   getResidueRange of chain B
+OK   getResidueRange of a chain that starts twice: found second start of chain named A
+OK   getResiduesInChain (2 and 2A are the same number)
+OK   getResidueIdsInChain keeps the insertion code
+OK   getResidueName with insertion code
+OK   getResidueName without insertion code gives the first residue
+OK   getNamedAtomFromResidueAndChain with insertion code
+OK   getNamedAtomFromResidueAndChain with any chain
+OK   getAtomsInResidue
+OK   insertion code, element and chain of an atom
+OK   name and residue of an atom
+OK   checkForAtom
+OK   getResidueName of a missing residue with insertion code -> "residue 2B not found in chain A"
+OK   getResidueName of a missing residue -> "residue 9 not found in chain B"
+OK   getNamedAtomFromResidueAndChain, missing atom -> "residue 2A from chain A does not contain an atom named CB"
+OK   getAtomsInResidue, missing residue -> "Cannot find residue 3B from chain A"
+OK   getAtomName of a missing atom -> "Name of atom 11 not found"
+OK   getResidueNumber of a missing atom -> "Residue for atom 11 not found"
+OK   getResidueName of a missing atom -> "Residue for atom 11 not found"
+OK   getInsertionCode of a missing atom -> "Insertion code for atom 11 not found"
+OK   getElement of a missing atom -> "Element for atom 11 not found"
+OK   getChainID of a missing atom -> "Chain for atom 11 not found"
+OK   getPosition of a missing atom -> "atom not available"
+OK   setPositions
+OK   setPositions with the wrong number of atoms -> "v.size()==positions.size()"
+protein: ACE ALA ARG ASH ASN ASP CYS CYX GLH GLN GLU GLY HID HIE HIP HIS HSD HSE HSP ILE LEU LYS MET NH2 NLE NME PHE PRO SER SFO THR TRP TYR VAL
+dna: A A3 A5 AN C C3 C5 CN DA DA3 DA5 DAN DC DC3 DC5 DCN DG DG3 DG5 DGN DT DT3 DT5 DTN G G3 G5 GN T T3 T5 TN
+rna: A A3 A5 AN C C3 C5 CN G G3 G5 GN RA RA3 RA5 RAN RC RC3 RC5 RCN RG RG3 RG5 RGN RU RU3 RU5 RUN U U3 U5 UN
+water: SOL WAT
+ion: CA CL CS IB+ K LI MG NA RB ZN
+lipid:

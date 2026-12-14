@@ -112,7 +112,7 @@ class Finding:
         # most of the plumedcheck results are relative to the src directory
         # but gh wants a path relative to the base directory
         if self.file:
-            # this covers plugins and other directories
+            # this covers the files outside src (e.g. configure.ac)
             if self.file.startswith("../"):
                 self.file = self.file.removeprefix("../")
             # ruff (the python checks) reports files referred the the base directory

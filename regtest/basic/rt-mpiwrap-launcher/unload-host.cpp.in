@@ -1,0 +1,79 @@
+#include <atomic>
+#include <cstdio>
+#include <cstdlib>
+#include <dlfcn.h>
+#include <thread>
+#include <unistd.h>
+
+int main(int argc,char** argv) {
+  if(argc!=2) {
+    return 2;
+  }
+  // More lifetimes than available keys catches a deleted-callback workaround
+  // that forgets to return its pthread key to the operating system.
+  const long keys=sysconf(_SC_THREAD_KEYS_MAX);
+  const int cycles=keys>0 && keys<4096 ? 2*keys : 2048;
+  for(int cycle=0; cycle<cycles; ++cycle) {
+    void* handle=dlopen(argv[1],RTLD_NOW|RTLD_LOCAL);
+    if(!handle) {
+      std::fprintf(stderr,"%s\n",dlerror());
+      return 1;
+    }
+    using Probe=int(*)(int*,int);
+    auto probe=reinterpret_cast<Probe>(dlsym(handle,"thread_mpi_unload_probe"));
+    if(!probe) {
+      return 1;
+    }
+    int destroyed=0,result=-1;
+    std::atomic<bool> ready{false},done{false};
+    // The caller survives the library: this is how an embedding host behaves.
+    std::thread worker([&] {
+      const int ranks=cycle<12 ? (cycle%4==0 ? 0 : 1<<(cycle%3)) : 0;
+      result=probe(&destroyed,ranks);
+      ready.store(true);
+      while(!done.load()) {
+        std::this_thread::yield();
+      }
+    });
+    while(!ready.load()) {
+      std::this_thread::yield();
+    }
+    const int close=dlclose(handle);
+    Dl_info info{};
+    const bool mapped=dladdr(reinterpret_cast<void*>(probe),&info)!=0;
+    done.store(true);
+    worker.join();
+    if(result || close || mapped || destroyed!=1) {
+      std::fprintf(stderr,"cycle=%d result=%d close=%d mapped=%d destroyed=%d\n",
+                   cycle,result,close,mapped,destroyed);
+      return 1;
+    }
+  }
+  // Reuse the same host thread across library lifetimes as an MD host may do.
+  // Recreating a deleted key must never expose a previous lifetime's identity.
+  std::atomic<bool> failed{false};
+  std::thread persistent([&] {
+    for(int cycle=0; cycle<12; ++cycle) {
+      void* handle=dlopen(argv[1],RTLD_NOW|RTLD_LOCAL);
+      if(!handle) {
+        failed=true;
+        return;
+      }
+      using Probe=int(*)(int*,int);
+      auto probe=reinterpret_cast<Probe>(dlsym(handle,"thread_mpi_unload_probe"));
+      int destroyed=0;
+      const int result=probe ? probe(&destroyed,1<<(cycle%3)) : 1;
+      const int close=dlclose(handle);
+      Dl_info info{};
+      if(result || close || dladdr(reinterpret_cast<void*>(probe),&info) || destroyed!=1) {
+        failed=true;
+        return;
+      }
+    }
+  });
+  persistent.join();
+  if(failed) {
+    return 1;
+  }
+  std::puts("Thread-MPI unload, surviving caller and pthread-key reuse passed");
+}

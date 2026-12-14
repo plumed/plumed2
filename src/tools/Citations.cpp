@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2012-2023 The plumed team
+   Copyright (c) 2012-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -26,7 +26,7 @@
 
 namespace PLMD {
 
-const static Tools::FastStringUnorderedMap<std::string> doi_map = {
+static const Tools::FastStringUnorderedMap<std::string> doi_map = {
 #include "CitationMap.inc"
 };
 

@@ -1,0 +1,67 @@
+type=driver
+plumed_modules="bias function symfunc adjmat"
+# input errors detected by the core classes (labels, arguments, atoms, groups, keywords):
+# each case is run separately and the first error message is compared (errors, not crashes or assertions)
+arg="--plumed plumed.dat --ixyz trajectory.xyz"
+extra_files="../rt1/trajectory.xyz"
+export PLUMED_STACK_TRACE=no
+
+COMMON="d: DISTANCE ATOMS=1,8
+e: DISTANCE ATOMS=1,2
+p: POSITION ATOM=1
+v3: DISTANCES ATOMS1=1,2 ATOMS2=1,3 ATOMS3=1,8
+c: COORDINATIONNUMBER SPECIES=1-4 SWITCH={RATIONAL R_0=1} MEAN
+cm: CONTACT_MATRIX GROUP=1-4 SWITCH={RATIONAL R_0=1}"
+
+function check(){
+# check "description" "input": the message of the first error
+  printf "%s\n%b\n" "$COMMON" "$2" > bad.dat
+  $plumed_nompi driver --plumed bad.dat --ixyz trajectory.xyz > bad.out 2>&1
+  local rc=$?
+  local msg
+  msg=$(grep -m1 "ERROR in input to action" bad.out | sed -e 's/^PLUMED: //' -e 's/ *$//' -e 's/with label @[0-9]* /with label @N /' -e 's/ (hint! .*$//')
+  if [ -z "$msg" ] ; then
+    # errors raised outside an action: the line after the location
+    msg=$(grep -m1 -A2 "^ERROR : in input" bad.out | tail -1 | sed -e 's/ *$//')
+  fi
+  [ $rc -eq 0 ] && msg="NO ERROR"
+  echo "$1: $msg" >> errors
+}
+
+function plumed_regtest_after(){
+  rm -f errors
+  printf "[ first ]\n1 2 3\n" > index.ndx
+  # labels
+  check "label already used" "d: DISTANCE ATOMS=1,3"
+  # arguments
+  check "regular expression matching nothing" "PRINT ARG=(nomatch_.*)"
+  check "all the components of an action that does not exist" "PRINT ARG=zz.*"
+  check "component of an action that does not exist" "PRINT ARG=zz.x"
+  check "value of an action that does not exist" "PRINT ARG=zz"
+  check "component that no action has" "PRINT ARG=*.nocomp"
+  check "element of a shortcut that does not exist" "PRINT ARG=c.foo"
+  check "component of an action without components" "PRINT ARG=Box.foo"
+  check "value of an action with components" "PRINT ARG=p"
+  check "MASK with two matrices" "f: CUSTOM ARG=cm MASK=cm,cm FUNC=x PERIODIC=NO"
+  # keywords
+  check "number that cannot be read" "RESTRAINT ARG=d AT=1 KAPPA=1 STRIDE=x"
+  check "vector that cannot be read" "RESTRAINT ARG=d AT=x KAPPA=1"
+  check "vector of numbers that cannot be read" "f: COMBINE ARG=d,e COEFFICIENTS=1,x PERIODIC=NO"
+  check "periodic domain, minimum not a number" "f: CUSTOM ARG=d FUNC=x PERIODIC=a,1"
+  check "periodic domain, maximum not a number" "f: CUSTOM ARG=d FUNC=x PERIODIC=0,b"
+  # atoms and groups
+  check "atom name without MOLINFO" "d2: DISTANCE ATOMS=1,abc"
+  check "GROUP with atoms and an index file" "g: GROUP ATOMS=1 NDX_FILE=index.ndx"
+  check "GROUP, NDX_GROUP without NDX_FILE" "g: GROUP NDX_GROUP=first"
+  check "GROUP, group not in the index file" "g: GROUP NDX_FILE=index.ndx NDX_GROUP=second"
+  check "atoms from a group not in the index file" "d2: DISTANCE ATOMS={@ndx:{index.ndx second}}"
+  # GET (used by the python interface)
+  check "GET of derivatives" "g: GET ARG=d TYPE=derivatives"
+  check "GET of an unknown type" "g: GET ARG=d TYPE=nothing"
+  check "GET of two values" "g: GET ARG=d,e"
+  # environment variables
+  printf "d: DISTANCE ATOMS=1,2\nPRINT ARG=d FILE=/dev/null\n" > ok.dat
+  PLUMED_FORCE_UNIQUE=maybe $plumed_nompi driver --plumed ok.dat --ixyz trajectory.xyz > bad.out 2>&1
+  echo "PLUMED_FORCE_UNIQUE=maybe: exit code $? : $(grep -m1 'Cannot understand' bad.out)" >> errors
+  rm -f bad.dat bad.out ok.dat index.ndx
+}

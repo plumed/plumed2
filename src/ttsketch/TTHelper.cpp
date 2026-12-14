@@ -1,7 +1,21 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2026 Nils E. Strand, Siyao Yang, Yuehaw Khoo, Aaron R. Dinner
+Copyright (c) 2026, Nils E. Strand, Siyao Yang, Yuehaw Khoo, and Aaron R. Dinner
 
-   See the COPYRIGHT file distributed with this software for license details.
+This software is provided 'as-is', without any express or implied
+warranty. In no event will the authors be held liable for any damages
+arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it
+freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not
+   claim that you wrote the original software. If you use this software
+   in a product, an acknowledgment in the product documentation would be
+   appreciated but is not required.
+2. Altered source versions must be plainly marked as such, and must not be
+   misrepresented as being the original software.
+3. This notice may not be removed or altered from any source distribution.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "TTHelper.h"
 #include "tools/OpenMP.h"
@@ -175,11 +189,13 @@ DenseTT::DenseTT(const MPS& tt) {
   }
 }
 
-double DenseTT::eval(const std::vector<BasisFunc>& basis, const std::vector<double>& elements, bool conv, std::vector<double>* grad) const {
+double DenseTT::eval(const std::vector<BasisFunc>& basis, const std::vector<double>& elements, bool conv, std::vector<double>* grad, Workspace& workspace) const {
   const unsigned d = core_.size();
   // contracted cores: M[i] = sum_j core_i[:,j,:] phi_j(x_i), D[i] the same with dphi
-  thread_local std::vector<std::vector<double>> M, D;
-  thread_local std::vector<double> phi, dphi;
+  auto& M=workspace.M;
+  auto& D=workspace.D;
+  auto& phi=workspace.phi;
+  auto& dphi=workspace.dphi;
   M.resize(d);
   D.resize(d);
   for(unsigned i = 0; i < d; ++i) {
@@ -211,7 +227,8 @@ double DenseTT::eval(const std::vector<BasisFunc>& basis, const std::vector<doub
     }
   }
   // left sweep: left[i] = M[0]...M[i-1] (row vector of size r_i)
-  thread_local std::vector<std::vector<double>> left, right;
+  auto& left=workspace.left;
+  auto& right=workspace.right;
   left.resize(d + 1);
   left[0].assign(1, 1.0);
   for(unsigned i = 0; i < d; ++i) {

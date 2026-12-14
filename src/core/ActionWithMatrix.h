@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2011-2023 The plumed team
+   Copyright (c) 2011-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -93,6 +93,11 @@ protected:
   void updateBookeepingArrays( RequiredMatrixElements& mat );
 /// Get an array that tells us which indices are in each column
   void getColumnBookeepingArrays( RequiredMatrixElements& outmat );
+/// With AVOID_THREAD_GATHER the forces are gathered in two passes that are not combined across MPI processes:
+/// stop with an error if the action is parallelised with MPI (serial is the SERIAL flag of the task manager,
+/// so this is called by the derived actions after it has been read). The GPU versions of the gpu_openacc
+/// module do combine them, and are not stopped
+  void checkThreadGatherWithMPI( const bool serial );
 public:
   static void registerKeywords( Keywords& keys );
   explicit ActionWithMatrix(const ActionOptions&);

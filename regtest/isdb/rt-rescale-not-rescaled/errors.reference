@@ -1,0 +1,14 @@
+NOT_RESCALED different from NBIN: exit code 1
+ERROR in input to action RESCALE : The number of non scaled arguments must be equal to either 0 or the number of bins
+wrong number of MAX_RESCALE: exit code 1
+ERROR in input to action RESCALE : Size of MAX_RESCALE array must be equal to the number of arguments that will to be scaled
+NOT_SHARED out of range: exit code 1
+ERROR in input to action RESCALE : NOT_SHARED args should be lower than total number of arguments
+negative SEED: exit code 1
+ERROR in input to action RESCALE : SEED must be a non-negative integer
+undefined SELECTOR: exit code 1
+ERROR in input to action RESCALE : SELECTOR gamma is not defined
+SELECTOR out of range: exit code 1
+ERROR in input to action RESCALE : the value of SELECTOR gamma must be between 0 and NBIN-1
+RESTART without BFILE: exit code 1
+ERROR in input to action RESCALE : Cannot find bias file b.dat

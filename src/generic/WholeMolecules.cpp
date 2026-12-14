@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2011-2023 The plumed team
+   Copyright (c) 2011-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -329,9 +329,14 @@ void WholeMolecules::calculate() {
       pos[0] = refs[i]+pbcDistance(refs[i],pos[0]);
       setGlobalPosition( p_groups[i][0], pos[0] );
     }
-    // link j: from atom parents[i][j] to atom j+1 (only the atoms that are moved change)
+    // link j: from atom parents[i][j] to atom j+1 (only the atoms that are moved change);
+    // without EMST the parent is the previous atom, and the chain is faster
     const std::vector<Vector> orig(pos);
-    getPbc().makeWhole(pos, n-1, parents[i].data(), children.data());
+    if(doemst) {
+      getPbc().makeWhole(pos, n-1, parents[i].data(), children.data());
+    } else {
+      getPbc().makeWhole(pos, n-1);
+    }
     for(unsigned j=1; j<n; ++j) {
       if(pos[j][0]!=orig[j][0] || pos[j][1]!=orig[j][1] || pos[j][2]!=orig[j][2]) {
         setGlobalPosition(p_groups[i][j], pos[j]);

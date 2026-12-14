@@ -1,0 +1,37 @@
+plumed_modules=fkeabf
+type=driver
+# the force dump of this run is compared with the replay's below
+arg="--plumed plumed.dat --ixyz traj.xyz --timestep 0.01 --dump-forces forces --dump-forces-fmt=%.17g"
+# absolute tolerances: the CZAR snapshots are written at full precision, and fk.force2 reaches 1e5 in COLVAR
+plumed_tolerance=(
+  "fk.czar_kernels_00000399.dat:1e-6"
+  "COLVAR:1e-4"
+)
+
+# The same input with --debug-forces, which evaluates every step again, at the same coordinates and at displaced ones
+# (0.1 s here).  These evaluations must leave lambda, the kernels and the state as they are, the forces they apply must
+# be those of the run above, and they must agree with the numerical derivatives of the bias.
+function plumed_regtest_before(){
+  { mkdir replay && cp plumed.dat replay/ ; } || { echo "FAILURE: setup of the replay run"; return 1; }
+  (cd replay && $plumed driver --plumed plumed.dat --ixyz ../traj.xyz --timestep 0.01 --dump-forces forces \
+     --dump-forces-fmt=%.17g --debug-forces dforces > out 2> err) || echo "the --debug-forces run failed" > replay_failed
+  true
+}
+
+function plumed_regtest_after(){
+  {
+    test -f replay_failed && cat replay_failed
+    for f in COLVAR fk.state.dat fk.kernelinfo.dat fk.czar_kernels_00000399.dat forces ; do
+      if cmp -s $f replay/$f ; then
+        echo "replay/$f IDENTICAL"
+      else
+        echo "replay/$f DIFFERENT"
+        echo "rt-fkeabf-1d: replay/$f differs" >&2
+        diff -u $f replay/$f 2>&1 | head -n 20 >&2
+      fi
+    done
+    # The derivatives agree within 1e-5 of the largest force (1e-7 here).
+    awk -v tol=1e-5 '!/^#/ {d = $2 - $3; if (d < 0) d = -d; a = ($2 < 0 ? -$2 : $2); if (d > e) e = d; if (a > m) m = a}
+      END {print "analytical and numerical derivatives agree: " (m >= 1 && e <= tol * m ? "yes" : "NO")}' replay/dforces
+  } > replay_check
+}

@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2017-2023 The plumed team
+   Copyright (c) 2017-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -177,18 +177,18 @@ PLUMED_REGISTER_ACTION(Rescale,"RESCALE")
 
 void Rescale::registerKeywords(Keywords& keys) {
   Bias::registerKeywords(keys);
-  keys.add("compulsory","TEMP","temperature");
+  keys.add("compulsory","TEMP","temperature of the system in kelvin");
   keys.add("compulsory","SELECTOR", "name of the SELECTOR used for rescaling");
   keys.add("compulsory","MAX_RESCALE","maximum values for rescaling");
   keys.add("compulsory","NBIN","number of bins for gamma grid");
-  keys.add("compulsory","W0", "initial bias height");
-  keys.add("compulsory","BIASFACTOR", "bias factor");
+  keys.add("compulsory","W0", "initial height of the well-tempered bias on the rescaling parameter");
+  keys.add("compulsory","BIASFACTOR", "bias factor of the well-tempered bias on the rescaling parameter");
   keys.add("compulsory","BSTRIDE", "stride for writing bias");
   keys.add("compulsory","BFILE", "file name for bias");
   keys.add("optional","NOT_SHARED",   "list of arguments (from 1 to N) not summed across replicas");
   keys.add("optional","NOT_RESCALED", "these last N arguments will not be scaled");
-  keys.add("optional","MC_STEPS","number of MC steps");
-  keys.add("optional","MC_STRIDE","MC stride");
+  keys.add("optional","MC_STEPS","number of Monte Carlo steps performed every MC_STRIDE");
+  keys.add("optional","MC_STRIDE","stride for the Monte Carlo sampling of the rescaling parameter");
   keys.add("optional","PACE", "Pace for adding bias, in MC stride unit");
   keys.add("optional","SEED","seed of the random number generator used by the Monte Carlo sampling (by default it is taken from the clock at every run)");
   keys.addOutputComponent("igamma",  "default","scalar","gamma parameter");
@@ -580,21 +580,21 @@ void Rescale::calculate() {
   getPntrToComponent("igamma")->set(igamma);
   // get time step
   long long int step = getStep();
-  if(MCfirst_==-1) {
+  if(MCfirst_==-1 && !isCalculationOnly()) {
     MCfirst_=step;
   }
   // calculate gamma acceptance
-  double MCtrials = std::floor(static_cast<double>(step-MCfirst_) / static_cast<double>(MCstride_))+1.0;
+  double MCtrials = std::floor(static_cast<double>(step-(MCfirst_==-1 ? step : MCfirst_)) / static_cast<double>(MCstride_))+1.0;
   double accgamma = static_cast<double>(MCaccgamma_) / static_cast<double>(MCsteps_) / MCtrials;
   getPntrToComponent("accgamma")->set(accgamma);
 
   // do MC at the right time step
-  if(step%MCstride_==0&&!getExchangeStep()) {
+  if(step%MCstride_==0&&!isCalculationOnly()) {
     doMonteCarlo(igamma, ene, args, bargs);
   }
 
   // add well-tempered like bias
-  if(step%Biaspace_==0) {
+  if(step%Biaspace_==0 && !isCalculationOnly()) {
     // get updated igamma
     const unsigned newigamma = getSelector();
     // add "Gaussian"
@@ -603,7 +603,7 @@ void Rescale::calculate() {
   }
 
   // print bias
-  if(step%Biasstride_==0) {
+  if(step%Biasstride_==0 && !isCalculationOnly()) {
     print_bias(step);
   }
 

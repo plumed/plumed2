@@ -6,6 +6,10 @@ import argparse
 import re
 import sys
 
+MODULE = Path(__file__).resolve().parent
+sys.path.insert(0, str(MODULE.parent / "maketools"))
+from normalize_headers import NO_GUARD, normalize  # noqa: E402
+
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("source", type=Path)
 parser.add_argument("--output-dir", type=Path, default=Path(__file__).resolve().parent)
@@ -21,6 +25,7 @@ version = (source / "core/api-config.h").read_text()
 if not re.search(r"ASMJIT_LIBRARY_VERSION\s+0x010900", version):
     sys.exit("This importer targets AsmJit 1.9.0, as bundled with OpenMM")
 dest = args.output_dir.resolve()
+copyright_notice = (MODULE / "COPYRIGHT").read_bytes()
 files = sorted(p for p in source.rglob("*") if p.suffix in (".h", ".cpp"))
 if len({p.name for p in files}) != len(files):
     sys.exit("Cannot flatten source tree: duplicate filenames")
@@ -78,13 +83,16 @@ for path in files:
     # __PLUMED_HAS_ASMJIT undefined, so unguarded headers remain expensive.
     text = "#ifdef __PLUMED_HAS_ASMJIT\n" + text + "\n#endif // __PLUMED_HAS_ASMJIT\n"
     name = "moved_string.h" if path.name == "string.h" else path.name
-    outputs[name] = (
+    data = (
         "\n".join(line.rstrip() for line in text.splitlines()).rstrip() + "\n"
-    )
+    ).encode()
+    if name in ("asmjit-scope-begin.h", "asmjit-scope-end.h"):
+        data = NO_GUARD + b"\n" + data
+    outputs[name], _ = normalize(MODULE / name, data, copyright_notice)
 # Validate all inputs before replacing vendored sources.
 dest.mkdir(parents=True, exist_ok=True)
 for path in list(dest.glob("*.h")) + list(dest.glob("*.cpp")):
     path.unlink()
-for name, text in outputs.items():
-    (dest / name).write_text(text)
+for name, data in outputs.items():
+    (dest / name).write_bytes(data)
 print(f"Imported {len(outputs)} AsmJit source files from {source}")

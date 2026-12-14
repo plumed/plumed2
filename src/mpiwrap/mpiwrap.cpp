@@ -1,3 +1,4 @@
+// PLUMED_GENERATED
 // Generated from mpiwrap.cpp.in by generate.py; do not edit the output.
 #include "mpiwrap.h"
 #if defined(__PLUMED_MPIWRAP) && !defined(__PLUMED_HAS_MPI)

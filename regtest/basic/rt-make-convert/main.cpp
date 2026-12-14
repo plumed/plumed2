@@ -34,7 +34,8 @@ int main() {
   out.precision(17);
   for(auto s : {
         "1","-2.5"," 3.25 ","1e-3","+4","0.1","nan","-nan","NAN","NaN","inf","-inf","+Inf","infinity",
-        "pi","2pi","-PI","1+1","exp(1)","1.5x","","nanx","1,5"
+        "pi","2pi","-PI","1+1","exp(1)","1.5x","","nanx","1,5",
+        "2PI","0.5PI","2PIx","2.5pix","xPI","xpi","-0.5pi"
       }) {
     test<double>(out,"double",s);
   }

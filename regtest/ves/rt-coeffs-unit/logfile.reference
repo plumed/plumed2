@@ -1,0 +1,193 @@
+# CoeffsBase
+OK   number of coeffs
+OK   number of dimensions
+OK   shape of indices
+OK   type Generic
+OK   no action linked
+OK   column-major index (2D)
+OK   indicesExist
+OK   getIndex(getIndices(i))==i (3D)
+OK   column-major index (3D)
+OK   default descriptions
+OK   descriptions with a prefix
+OK   setCoeffDescription
+OK   setAllCoeffsDescriptions from a vector
+OK   setAllCoeffsDescriptions with the wrong size -> "doesn't match the number of coeffs"
+OK   dimension labels
+OK   setAllDimensionLabels with a prefix
+OK   setDimensionLabel
+OK   setDimensionLabel outside the dimensions -> "outside the number of dimensions"
+OK   labels
+OK   setLabel, setDataLabel
+OK   setLabels(label,datalabel)
+OK   setLabels(label)
+OK   replaceLabelString, found
+OK   replaceLabelString, not found
+OK   active by default
+OK   deactivate
+OK   activate
+OK   iteration counter off by default
+OK   setIterationCounter, setTime
+OK   setIterationCounterAndTime
+OK   turnOffIterationCounter
+OK   default output format
+OK   setOutputFmt
+OK   resetOutputFmt
+# CoeffsVector arithmetic
+OK   operator=(vector), setValues(vector)
+OK   getDataAsVector
+OK   operator[] and operator()
+OK   const operator[] and operator()
+OK   getValue
+OK   setValue, addToValue
+OK   countValues
+OK   double*v
+OK   v*double
+OK   v*w
+OK   v*vector
+OK   vector*v
+OK   multiplyWithValues
+OK   operator*=(double), scaleAllValues
+OK   unary +
+OK   unary -
+OK   v+double
+OK   double+v
+OK   v-double
+OK   double-v
+OK   v+vector
+OK   vector+v
+OK   v-vector
+OK   vector-v
+OK   v+w
+OK   v-w
+OK   compound assignments
+OK   addToValues, subtractFromValues
+OK   operator=(double)
+OK   setAllValuesToZero
+OK   clear
+OK   sameShape, same shape
+OK   sameShape, different shape
+OK   setValues with the wrong size -> "Incorrect size"
+OK   addToValues with the wrong size -> "Incorrect size"
+OK   subtractFromValues with the wrong size -> "Incorrect size"
+OK   multiplyWithValues with the wrong size -> "Incorrect size"
+OK   v*=w with the wrong size -> "do not have the same size"
+OK   averageVectors with different shapes -> "same shape"
+OK   averageVectors (set) with different shapes -> "same shape"
+OK   resizeCoeffs shape
+OK   resizeCoeffs keeps the common coefficients
+OK   resizeCoeffs resets the descriptions
+OK   setValuesFromDifferentShape
+OK   setValuesFromDifferentShape with another dimension -> "same dimension"
+OK   resizeCoeffs changing the dimension -> "dimension must be constant"
+# CoeffsVector statistics
+OK   getMinValue
+OK   getMinValue index
+OK   getMaxValue
+OK   getMaxValue index
+OK   getMinAbsValue
+OK   getMinAbsValue index
+OK   getMaxAbsValue
+OK   getMaxAbsValue index
+OK   getMinValue()
+OK   getMaxValue()
+OK   getMinAbsValue()
+OK   getMaxAbsValue()
+OK   getMaxValue, all values negative
+OK   getMaxValue index, all values negative
+OK   getL1Norm
+OK   getL2Norm
+OK   getNorm
+OK   getRMS
+OK   getLpNorm(1)
+OK   getLpNorm(2)
+OK   getLpNorm(3), with negative values
+OK   normalizeCoeffs gives norm 1
+OK   normalizeCoeffs keeps the direction
+OK   normalizeCoeffs of zeros -> "all zero"
+OK   averageVectors (pair), first
+OK   averageVectors (pair), second
+OK   averageVectors (set), first
+OK   averageVectors (set), last
+OK   addToAverage, 1
+OK   addToAverage, 2
+OK   addToAverage, 3
+OK   resetAveraging
+OK   addToAverage, exponentially decaying
+OK   addToAverage, decay off and counter reset
+OK   randomizeValuesGaussian
+OK   sumCommMPI, sumMultiSimCommMPI (serial)
+# CoeffsVector files
+OK   readFromFile, number read
+OK   readFromFile reads the last set
+OK   readFromFile, iteration and time
+OK   readOneSetFromFile, number read
+OK   readOneSetFromFile reads the first set
+OK   readOneSetFromFile, iteration and time
+OK   readFromFile without the header
+OK   readFromFile without the header
+OK   writeToFile of vectors with different shapes -> "do not have the same shape"
+OK   reading a file with another shape -> "shape of indices 3 in file doesn't match defined value 2"
+OK   reading a file with another number of coefficients -> "the number of coeffs 6 in file doesn't match the defined value 9"
+OK   reading a file with another dimension -> "the number of dimensions 2 in file doesn't match the defined value 1"
+OK   reading a file with another type -> "coeffs type LinearBasisSet from file doesn't match the defined value Generic"
+OK   missing coefficients ignored
+OK   missing coefficients ignored
+OK   missing coefficients -> "missing coefficients when reading from file"
+OK   index column that does not match -> "problem with indices at index 2"
+OK   index out of range -> "the index idx_a=5 read from file"
+OK   coefficients in the wrong order -> "something strange about the coefficient file"
+# CoeffsMatrix
+OK   diagonal matrix size
+OK   full (symmetric) matrix size
+OK   diagonal matrix index
+OK   full matrix index, upper triangle
+OK   full matrix index, symmetric
+OK   setValue/getValue are symmetric
+OK   element access
+OK   element access, data
+OK   full matrix * vector
+OK   diagonal matrix * vector
+OK   matrix * vector with the wrong size -> "wrong size"
+OK   double*M
+OK   M*double
+OK   M*M (element-wise)
+OK   unary +
+OK   unary -
+OK   M+double
+OK   double+M
+OK   M-double
+OK   double-M
+OK   M+vector
+OK   vector+M
+OK   M-vector
+OK   vector-M
+OK   M+M
+OK   M-M
+OK   compound assignments
+OK   addToValues, subtractFromValues, scaleAllValues
+OK   operator=(double)
+OK   setValues(matrix)
+OK   setAllValuesToZero
+OK   clear
+OK   setValues with the wrong size -> "Incorrect size"
+OK   addToValues with the wrong size -> "Incorrect size"
+OK   subtractFromValues with the wrong size -> "Incorrect size"
+OK   M*=M with the wrong size -> "do not have the same size"
+OK   sameShape (matrices)
+OK   sameShape (matrix and vector)
+OK   CoeffsMatrix from a CoeffsVector
+OK   CoeffsVector from a CoeffsMatrix
+OK   getMinValue
+OK   getMaxValue
+OK   getMaxValue, all values negative
+OK   averageMatrices (pair)
+OK   averageMatrices (set)
+OK   averageMatrices with different shapes -> "same shape"
+OK   averageMatrices (set) with different shapes -> "same shape"
+OK   addToAverage
+OK   addToAverage, exponentially decaying
+OK   addToAverage, decay off and counter reset
+OK   randomizeValuesGaussian
+OK   sumCommMPI, sumMultiSimCommMPI (serial)
+OK   getCommunicator

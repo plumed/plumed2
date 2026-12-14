@@ -1,0 +1,5 @@
+plumed_modules="gpu_openacc landmarks"
+type=driver
+arg="--noatoms --plumed plumed.dat"
+# skipped on the CI where gpu_openacc is not built (it is built only as an extension, with nvc++)
+PLUMED_ALLOW_SKIP_ON_CI=yes

@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2024-2024 The plumed team
+   Copyright (c) 2024-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -24,7 +24,8 @@
 #include <map>
 #include <string>
 namespace PLMD {
-const std::map<std::string,std::string> & getModuleMap();
+const std::multimap<std::string,std::string> & getModuleMap();
+const std::multimap<std::string,std::string> & getCommandModuleMap();
 } // namespace PLMD
 
 #endif //__PLUMED_core_ModuleMap_h

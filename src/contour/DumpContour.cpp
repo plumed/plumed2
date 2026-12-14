@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2016-2023 The plumed team
+   Copyright (c) 2016-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -47,7 +47,7 @@ fcc: FCCUBIC ...
 ...
 
 # Transform the symmetry functions with a switching function
-tfcc: LESS_THAN ARG=fcc SWITCH={SMAP R_0=0.5 A=8 B=8}
+tfcc: LESS_THAN ARG=fcc_n SWITCH={SMAP R_0=0.5 A=8 B=8}
 
 # Now compute the center of the solid like region
 center: CENTER ATOMS=1-96000 WEIGHTS=tfcc

@@ -1,0 +1,4 @@
+d: DISTANCE ATOMS=1,20
+# with CALC_WORK the work of METAD is computed: no warning
+METAD ARG=d SIGMA=0.1 HEIGHT=0.1 PACE=5 LABEL=m FILE=HILLS2 CALC_WORK
+PRINT ARG=d,m.bias,m.work FILE=COLVAR2 FMT=%10.6f

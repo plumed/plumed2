@@ -1,0 +1,33 @@
+type=driver
+# MOLINFO side chain torsions (@chi1- ... @chi5-, @sidechain-) on a protein with AMBER names,
+# checked against the same torsions with the atoms given by number, and the errors for residues without them
+arg="--plumed plumed.dat --ipdb start.pdb"
+extra_files="../../funnel/rt-funnel/start.pdb"
+# the messages of errors raised outside an action are compared: no stack trace (as on CI)
+export PLUMED_STACK_TRACE=no
+
+function check(){
+# check "description" "plumed input": write the exit code and the first error
+  local what="$1"
+  printf "%b\n" "$2" > bad.dat
+  $plumed_nompi driver --plumed bad.dat --ipdb start.pdb > bad.out 2>&1
+  local rc=$?
+  echo "== $what: exit code $rc" >> errors
+  # the message is the line after the source location
+  grep -m1 -A2 "ERROR : in input for command line tool driver" bad.out | tail -1 | sed -e 's/ *$//' >> errors
+}
+
+function plumed_regtest_after(){
+  rm -f errors
+  check "chi1 of ALA" "MOLINFO STRUCTURE=start.pdb\nt: TORSION ATOMS=@chi1-9"
+  check "chi1 of GLY" "MOLINFO STRUCTURE=start.pdb\nt: TORSION ATOMS=@chi1-3"
+  check "chi2 of SER" "MOLINFO STRUCTURE=start.pdb\nt: TORSION ATOMS=@chi2-17"
+  check "chi2 of CYX" "MOLINFO STRUCTURE=start.pdb\nt: TORSION ATOMS=@chi2-7"
+  check "chi3 of LEU" "MOLINFO STRUCTURE=start.pdb\nt: TORSION ATOMS=@chi3-18"
+  check "chi4 of GLN" "MOLINFO STRUCTURE=start.pdb\nt: TORSION ATOMS=@chi4-15"
+  check "chi5 of LYS" "MOLINFO STRUCTURE=start.pdb\nt: TORSION ATOMS=@chi5-43"
+  check "side chain of GLY" "MOLINFO STRUCTURE=start.pdb\nc: CENTER ATOMS=@sidechain-3"
+  check "residue that is not in the file" "MOLINFO STRUCTURE=start.pdb\nt: TORSION ATOMS=@chi1-999"
+  check "residue that is not a number" "MOLINFO STRUCTURE=start.pdb\nt: TORSION ATOMS=@chi1-x"
+  rm -f bad.dat bad.out
+}

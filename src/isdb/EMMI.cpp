@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2017-2023 The plumed team
+   Copyright (c) 2017-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -437,25 +437,25 @@ void EMMI::registerKeywords( Keywords& keys ) {
   keys.add("compulsory","GMM_FILE","file with the parameters of the GMM components");
   keys.add("compulsory","NL_CUTOFF","The cutoff in overlap for the neighbor list");
   keys.add("compulsory","NL_STRIDE","The frequency with which we are updating the neighbor list");
-  keys.add("compulsory","SIGMA_MIN","minimum uncertainty");
-  keys.add("compulsory","RESOLUTION", "Cryo-EM map resolution");
+  keys.add("compulsory","SIGMA_MIN","minimum value of the uncertainty parameters");
+  keys.add("compulsory","RESOLUTION", "resolution of the experimental cryo-EM map");
   keys.add("compulsory","NOISETYPE","functional form of the noise (GAUSS, OUTLIERS, MARGINAL)");
   keys.add("optional","SIGMA0","initial value of the uncertainty");
   keys.add("optional","DSIGMA","MC step for uncertainties");
-  keys.add("optional","MC_STRIDE", "Monte Carlo stride");
+  keys.add("optional","MC_STRIDE", "stride for the Monte Carlo sampling of the uncertainties");
   keys.add("optional","ERR_FILE","file with experimental or GMM fit errors");
   keys.add("optional","OV_FILE","file with experimental overlaps");
   keys.add("optional","NORM_DENSITY","integral of the experimental density");
   keys.add("optional","STATUS_FILE","write a file with all the data useful for restart");
   keys.add("optional","WRITE_STRIDE","write the status to a file every N steps, this can be used for restart");
-  keys.add("optional","REGRESSION","regression stride");
-  keys.add("optional","REG_SCALE_MIN","regression minimum scale");
-  keys.add("optional","REG_SCALE_MAX","regression maximum scale");
+  keys.add("optional","REGRESSION","stride for the Monte Carlo sampling of the scale factor between model and experimental overlaps");
+  keys.add("optional","REG_SCALE_MIN","minimum value of the scale factor sampled with REGRESSION");
+  keys.add("optional","REG_SCALE_MAX","maximum value of the scale factor sampled with REGRESSION");
   keys.add("optional","REG_DSCALE","regression maximum scale MC move");
-  keys.add("optional","SCALE","scale factor");
+  keys.add("optional","SCALE","scale factor applied to the model overlaps before comparing them with the experimental ones");
   keys.add("optional","ANNEAL", "Length of annealing cycle");
-  keys.add("optional","ANNEAL_FACT", "Annealing temperature factor");
-  keys.add("optional","TEMP","temperature");
+  keys.add("optional","ANNEAL_FACT", "maximum temperature factor reached during an annealing cycle, must be larger than 1");
+  keys.add("optional","TEMP","temperature of the system in kelvin, by default the one passed by the MD engine");
   keys.add("optional","PRIOR", "exponent of uncertainty prior");
   keys.add("optional","WRITE_OV_STRIDE","write model overlaps every N steps");
   keys.add("optional","WRITE_OV","write a file with model overlaps");
@@ -1495,8 +1495,7 @@ void EMMI::update_neighbor_list() {
   const unsigned nt = OpenMP::getNumThreads();
   std::vector< std::vector<unsigned> > nl_t(nt);
 
-  #pragma omp parallel num_threads(nt)
-  {
+  OpenMP::parallel(nt,[&]() {
     std::vector<unsigned> & nl_l = nl_t[OpenMP::getThreadNum()];
     // overlaps and atoms (a map keyed by the overlap lost the atoms with the same tabulated overlap)
     std::vector< std::pair<double,unsigned> > ov_l;
@@ -1546,7 +1545,7 @@ void EMMI::update_neighbor_list() {
         nl_l.push_back(id*GMM_m_size+ov_l[i].second);
       }
     }
-  }
+  });
   // local neighbor list, in the order of the GMM components
   std::vector<unsigned> nl_l;
   for(unsigned t=0; t<nt; ++t) {
@@ -1581,7 +1580,7 @@ void EMMI::update_neighbor_list() {
 }
 
 void EMMI::prepare() {
-  if(getExchangeStep()) {
+  if(isGeometryTrial()) {
     first_time_=true;
   }
 }
@@ -1589,9 +1588,10 @@ void EMMI::prepare() {
 // overlap calculator
 void EMMI::calculate_overlap() {
 
-  if(first_time_ || getExchangeStep() || getStep()%nl_stride_==0) {
+  if(first_time_ || isGeometryTrial() || (!isGeometryUnchanged() && getStep()%nl_stride_==0)) {
     update_neighbor_list();
-    first_time_=false;
+    // Trial coordinates must not leave a list for the next local evaluation.
+    first_time_=isGeometryTrial();
   }
 
   // clean temporary std::vectors
@@ -1753,7 +1753,7 @@ void EMMI::get_weights(double &weight, double &norm, double &neff) {
     comm.Sum(&bias[0], nrep_);
 
     // accumulate weights
-    if(!first_time_w_) {
+    if(!first_time_w_ && !isCalculationOnly()) {
       for(unsigned i=0; i<nrep_; ++i) {
         const double delta=bias[i]-average_weights_[i];
         // FIXME: multiplying by fractional decay here causes problems with numerical derivatives,
@@ -1761,7 +1761,7 @@ void EMMI::get_weights(double &weight, double &norm, double &neff) {
         // of epsilons. Maybe we can work on a temporary copy of the action instead?
         average_weights_[i]+=decay_w_*delta;
       }
-    } else {
+    } else if(!isCalculationOnly()) {
       first_time_w_ = false;
       for(unsigned i=0; i<nrep_; ++i) {
         average_weights_[i] = bias[i];
@@ -1830,7 +1830,7 @@ void EMMI::calculate() {
 
   // do regression
   if(nregres_>0) {
-    if(step%nregres_==0 && !getExchangeStep()) {
+    if(step%nregres_==0 && !isCalculationOnly()) {
       scale_ = doRegression();
     }
     // set scale component
@@ -1838,7 +1838,7 @@ void EMMI::calculate() {
   }
 
   // write model overlap to file
-  if(ovstride_>0 && step%ovstride_==0) {
+  if(!isCalculationOnly() && ovstride_>0 && step%ovstride_==0) {
     write_model_overlap(step);
   }
 
@@ -1970,12 +1970,12 @@ void EMMI::calculate() {
   if(noise_!=2) {
 
     // do Montecarlo
-    if(dsigma_[0]>0 && step%MCstride_==0 && !getExchangeStep()) {
+    if(dsigma_[0]>0 && step%MCstride_==0 && !isCalculationOnly()) {
       doMonteCarlo();
     }
 
     // print status
-    if(step%statusstride_==0) {
+    if(!isCalculationOnly() && step%statusstride_==0) {
       print_status(step);
     }
 

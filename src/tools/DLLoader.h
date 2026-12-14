@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2011-2023 The plumed team
+   Copyright (c) 2011-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -39,6 +39,7 @@ namespace PLMD {
 /// to the ActionRegister object.
 class DLLoader {
   std::vector<void*> handles;
+  std::vector<std::string> moduleNames;
   /// Deleted copy constructor
   DLLoader(const DLLoader&) = delete;
   /// Deleted assignment
@@ -50,6 +51,13 @@ public:
   ~DLLoader();
   /// Load a library, returning its handle
   void* load(const std::string&);
+  void append(DLLoader&& other);
+  void markModule(const std::string& name) {
+    moduleNames.push_back(name);
+  }
+  const std::vector<std::string>& getModuleNames() const noexcept {
+    return moduleNames;
+  }
   /// Returns true if the dynamic loader is available (on some systems it may not).
   static bool installed();
   /// RAII helper for promoting RTLD_LOCAL loaded objects to RTLD_GLOBAL

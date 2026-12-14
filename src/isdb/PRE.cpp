@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2015-2023 The plumed team
+   Copyright (c) 2015-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -291,8 +291,7 @@ void PRE::calculate() {
   std::vector<double> fact(nga.size(), 0.);
 
   // cycle over the number of PRE
-  #pragma omp parallel for num_threads(OpenMP::getNumThreads())
-  for(unsigned i=0; i<nga.size(); i++) {
+  OpenMP::parallelFor(nga.size(),OpenMP::getNumThreads(),[&](unsigned i) {
     Tensor dervir;
     double pre=0;
     const unsigned index=nga_offset_[i];
@@ -344,7 +343,7 @@ void PRE::calculate() {
     } else {
       setCalcData(i, ratio);
     }
-  }
+  });
 
   if(getDoScore()) {
     /* Metainference */

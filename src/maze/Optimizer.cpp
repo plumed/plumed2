@@ -103,6 +103,13 @@ void Optimizer::registerKeywords(Keywords& keys) {
     "optimization process every OPTIMIZER_STRIDE."
   );
 
+  keys.add(
+    "optional",
+    "SEED",
+    "Seed of the random numbers used by the optimizer. "
+    "By default the seed is taken from the clock, so that every run is different."
+  );
+
   keys.addOutputComponent(
     "x",
     "default",
@@ -320,16 +327,9 @@ Optimizer::Optimizer(const ActionOptions& ao)
   stride_ = comm.Get_size();
   rank_ = comm.Get_rank();
 
-  n_threads_ = OpenMP::getNumThreads();
   unsigned int nn = neighbor_list_->size();
-
-  if (n_threads_ * stride_ * 10 > nn) {
-    n_threads_ = nn / stride_ / 10;
-  }
-
-  if (n_threads_ == 0) {
-    n_threads_ = 1;
-  }
+  // at least 10 pairs per thread (see OpenMP.h)
+  n_threads_ = OpenMP::getGoodNumThreads(nn / stride_, 10);
 
   if (keywords.exists("OPTIMIZER_STRIDE")) {
     parse("OPTIMIZER_STRIDE", optimizer_stride_);
@@ -345,7 +345,21 @@ Optimizer::Optimizer(const ActionOptions& ao)
     );
   }
 
-  rnd::randomize();
+  std::string seedstr;
+  parse("SEED", seedstr);
+  int seed = 0;
+  if (seedstr.empty()) {
+    seed = static_cast<int>(std::time(nullptr));
+    // all ranks must draw the same random numbers
+    comm.Bcast(seed, 0);
+    log.printf("maze> Random numbers seeded from the clock (use SEED for reproducible runs).\n");
+  } else {
+    if (!Tools::convertNoexcept(seedstr, seed)) {
+      error("SEED should be an integer, found " + seedstr);
+    }
+    log.printf("maze> Random numbers seeded with %d.\n", seed);
+  }
+  rnd_.seed(seed);
 
   opt_.zero();
 
@@ -397,7 +411,6 @@ void Optimizer::prepare() {
 
 double Optimizer::score() {
   const unsigned nl_size = neighbor_list_->size();
-  Vector distance;
   double function = 0;
 
   #pragma omp parallel num_threads(n_threads_)
@@ -411,6 +424,8 @@ double Optimizer::score() {
         continue;
       }
 
+      // declared inside the loop: each thread needs its own
+      Vector distance;
       if (pbc_) {
         distance = pbcDistance(getPosition(i0), getPosition(i1));
       } else {
@@ -462,7 +477,7 @@ double Optimizer::sampling_radius() {
 void Optimizer::calculate() {
   update_nl();
 
-  if (getStep() % optimizer_stride_ == 0 && !first_step_) {
+  if (getStep() % optimizer_stride_ == 0 && !first_step_ && !isCalculationOnly()) {
     optimize();
 
     value_x_->set(opt_[0]);
@@ -472,7 +487,9 @@ void Optimizer::calculate() {
     value_action_->set(score());
     value_sampling_radius_->set(sampling_radius());
   } else {
-    first_step_=false;
+    if(!isCalculationOnly()) {
+      first_step_=false;
+    }
 
     value_x_->set(opt_[0]);
     value_y_->set(opt_[1]);

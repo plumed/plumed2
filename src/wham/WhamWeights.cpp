@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2018-2023 The plumed team
+   Copyright (c) 2018-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -49,7 +49,7 @@ WHAM_WEIGHTS BIAS=rp.bias TEMP=300 FILE=wham-weights
 The script above must be run with multiple replicas using the following command:
 
 ````
-mpirun -np 4 plumed driver --mf_xtc alltraj.xtc --multi 4
+mpirun -np 4 plumed driver --ixtc alltraj.xtc --multi 4
 ````
 
 For more details on how the weights for configurations are determined using the wham method see the documentation

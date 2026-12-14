@@ -1,0 +1,9 @@
+type=make
+plumed_link=runtime
+plumed_needs="tools:dlopen"
+plumed_modules="colvar bias secondarystructure"
+export PLUMED_AUTOLOAD=0
+export PLUMED_USE_ASMJIT=no
+export PLUMED_LOAD_DLCLOSE=yes
+export PLUMED_NUM_THREADS=${PLUMED_NUM_THREADS:-2}
+export OMP_NUM_THREADS=${OMP_NUM_THREADS:-2}

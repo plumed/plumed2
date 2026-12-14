@@ -1,0 +1,3 @@
+plumed_modules=symfunc
+type=driver
+arg="--ixyz input.xyz"

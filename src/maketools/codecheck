@@ -33,23 +33,33 @@ for opt; do
   esac
 done
 
-if [[ $do_modified = true ]]; then
-  # getting the modified files
-  # and making the list working from anywhere
-  files=$(
-    git diff-index --diff-filter=ACMR "$baserev" |
-      awk -v basedir="$basedir" '/src.*(\.h|\.cpp|\.inc\.in)/{print basedir "/" $6}
-           /plugins.*(\.h|\.cpp|\.inc\.in)/{print basedir "/" $6}'
-  )
-elif [ $do_local == true ]; then
-  # sadly *.{cpp,h,cu,cuh} brings errors if any combination is not present
-  files="$(find . -maxdepth 1 \( -name '*.h' -o -name '*.cpp' -o -name '*.cu' -o -name '*.cuh' \))"
+# Use Git's source list so build-generated ignored files do not enter codecheck.
+# Retain untracked source files for a full or local check.
+file_list=$(mktemp -t plumed-codecheck.XXXXXX)
+trap 'rm -f -- "$file_list"' EXIT
+if [[ $do_modified == true ]]; then
+  git -C "$basedir" diff --name-only -z --diff-filter=ACMR "$baserev" -- src > "$file_list"
 else
-  files="$(
-   ls ./*/*.{h,cpp}
-   ls ../plugins/*/src/*.{h,cpp,cu,cuh}
-  )"
+  git -C "$basedir" ls-files --cached --others --exclude-standard -z -- src > "$file_list"
 fi
+
+header_files=()
+analysis_files=()
+local_dir=$(pwd -P)
+while IFS= read -r -d '' file; do
+  full_path="$basedir/$file"
+  if [[ ! -f $full_path ]]; then continue; fi
+  if [[ $do_modified == false ]]; then
+    module_file=${file#src/}
+    if [[ $module_file != */* || $module_file == */*/* ]]; then continue; fi
+    if [[ $do_local == true && ${full_path%/*} != "$local_dir" ]]; then continue; fi
+  fi
+  case $file in
+    *.c|*.inc.in) header_files+=("$full_path") ;;
+    *.h|*.cpp|*.cu|*.cuh) analysis_files+=("$full_path") ;;
+  esac
+done < "$file_list"
+files=$(printf '%s\n' "${analysis_files[@]}")
 
 {
 
@@ -66,11 +76,10 @@ fi
       fi
       extra[${#extra[@]}]=--global-check
     fi
-    # shellcheck disable=SC2086
     "${basedir}/src/maketools/plumedcheck" \
       --astyle="${basedir}/astyle/astyle" \
       --astyle-options="${basedir}/.astyle.options" \
-      "${extra[@]}" $files
+      "${extra[@]}" "${analysis_files[@]}" "${header_files[@]}"
     if [[ $do_modified = false ]] && [[ $do_local == false ]]; then
     (
     # Addig an extra format check for python files.
@@ -113,14 +122,10 @@ fi
     # A build dir also enables the whole-program checks (unusedFunction and the ctu* ones), which
     # cppcheck otherwise skips with -j: their messages are discarded below, so that the report is
     # the same with or without the build dir.
-    # src and plugins get separate directories since cppcheck names its files after the basename
-    # of the sources.
     builddir_src=()
-    builddir_plugins=()
     if [[ -n "${PLMD_CPPCHECK_BUILD_DIR:-}" ]]; then
-      mkdir -p "${PLMD_CPPCHECK_BUILD_DIR}/src" "${PLMD_CPPCHECK_BUILD_DIR}/plugins"
+      mkdir -p "${PLMD_CPPCHECK_BUILD_DIR}/src"
       builddir_src=(--cppcheck-build-dir="${PLMD_CPPCHECK_BUILD_DIR}/src")
-      builddir_plugins=(--cppcheck-build-dir="${PLMD_CPPCHECK_BUILD_DIR}/plugins")
     fi
     # we discard configurations introduced in small_vector because they are many and
     # get included in many files. Opt-in host/native adapters are built by
@@ -131,7 +136,7 @@ fi
       # shellcheck disable=SC2086
       cppcheck --std=c++17 -j 4 --platform=unix64 --language=c++ \
         -U__GNUG__ -U__PLUMED_HAS_EXTERNAL_LAPACK -U__PLUMED_HAS_EXTERNAL_BLAS \
-        -UGMX_CYGWIN -UF77_NO_UNDERSCORE -U_GLIBCXX_DEBUG -DNDEBUG -U__PLUMED_PBC_WHILE \
+        -UGMX_CYGWIN -UF77_NO_UNDERSCORE -U_GLIBCXX_DEBUG -DNDEBUG \
         -U__PLUMED_HAS_ASMJIT \
         -U__PLUMED_HAS_KENREF \
         -U__PLUMED_WRAPPER_MPI_HOST_ADAPTER -U__PLUMED_WRAPPER_MPI_PROVIDER_ADAPTER \
@@ -145,17 +150,26 @@ fi
     # These imported modules already have their diagnostics discarded below.
     # Exclude their translation units before analysis, keeping the full file
     # list for plumedcheck. Included headers remain visible to cppcheck.
-    cppfiles=$(grep -E -v '/(molfile|lapack|blas|lepton|asmjit|xdrfile|small_vector|thread_mpi)/' <<< "$files" || true)
-    srcfiles=$(grep -E -v -s '/plugins/' <<< "$cppfiles" || true)
+    cppfiles=$(grep -E -v '/(lapack|blas|lepton|asmjit|xdrfile|small_vector|thread_mpi)/' <<< "$files" || true)
+    srcfiles=$cppfiles
+    # The CUDA sources of the modules with toolchain cuda, and the sources of the modules with
+    # toolchain openacc, are not compiled by the usual builds (e.g. --enable-modules=all), so their
+    # module may have no links to the headers of the other modules: they are checked on their own,
+    # finding those headers in src.
+    openacc=$(for declaration in "${basedir}"/src/*/module.yml; do
+      if [[ $("${basedir}/src/maketools/module-header" toolchain "$declaration") == openacc ]]; then
+        printf '|/%s/' "$(basename "$(dirname "$declaration")")"
+      fi
+    done)
+    otherfiles=$(grep -E "\.cuh?\$${openacc}" <<< "$srcfiles" || true)
+    srcfiles=$(grep -E -v "\.cuh?\$${openacc}" <<< "$srcfiles" || true)
     if [[ -n $srcfiles ]];then
      # shellcheck disable=SC2086
       docheck "${builddir_src[@]}" $srcfiles
     fi
-    pluginfiles=$(grep -E '/plugins/' <<< "$cppfiles" || true)
-    if [[ -n $pluginfiles ]];then
-      # this will work only if plumed is configured
-      # shellcheck disable=SC2086
-      docheck "${builddir_plugins[@]}" -I "${basedir}/src/include/" $pluginfiles
+    if [[ -n $otherfiles ]];then
+     # shellcheck disable=SC2086
+      docheck "${builddir_src[@]}" -I "${basedir}/src" $otherfiles
     fi
     #You coud add -I ${basedir}/src/ but that will not check if the correct
     # requisite modules are set in the module configuration file
@@ -180,7 +194,7 @@ CLEAN_FILE="$TMPDIR/codecheck.clean"
 
 echo "++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++"
 echo "  In the following analysis we exclude:"
-echo "    src/molfile src/lapack src/blas src/lepton src/asmjit src/xdrfile src/small_vector src/thread_mpi"
+echo "    src/lapack src/blas src/lepton src/asmjit src/xdrfile src/small_vector src/thread_mpi src/gemmi"
 echo "  since they are full of false positives"
 
 #the regexes like this avoid false positives for eventual composite names
@@ -192,19 +206,20 @@ echo "  since they are full of false positives"
 # - "[/path/to/blas"/ checks
 
 gawk '{
+  # Header normalization also covers imported modules.
+  if(match($0,":plmd_header:")) { print; next; }
   # Imported upstream C runtime: use its own checks, like the other vendored modules.
   if(match($0,"[[](.*/|)thread_mpi/")) next;
   if(match($0,":plmd_")){
 # with plumed we only exclude specific warnings from lapack and blas
     if(match($0,"[[](.*/|)lapack/")) next;
     if(match($0,"[[](.*/|)blas/")) next;
-    if(match($0,"[[](.*/|)molfile/")) next;
     if(match($0,"[[](.*/|)lepton/")) next;
     if(match($0,"[[](.*/|)asmjit/")) next;
     if(match($0,"[[](.*/|)xdrfile/")) next;
+    if(match($0,"[[](.*/|)gemmi/")) next;
   } else {
-# with cppcheck we exclude molfile lapack and blas
-    if(match($0,"[[](.*/|)molfile/")) next;
+# with cppcheck we exclude lapack and blas
 # whole-program checks, only active with PLMD_CPPCHECK_BUILD_DIR (see above)
     if(match($0,":(unusedFunction|ctu[A-Za-z]+):")) next;
     if(match($0,"[[](.*/|)lapack/")) next;
@@ -213,6 +228,7 @@ gawk '{
     if(match($0,"[[](.*/|)asmjit/")) next;
     if(match($0,"[[](.*/|)xdrfile/")) next;
     if(match($0,"[[](.*/|)small_vector/")) next;
+    if(match($0,"[[](.*/|)gemmi/")) next;
   }
   print
 }' <codecheck.log >"${CLEAN_FILE}"

@@ -1,0 +1,19 @@
+rank of d: 1
+force on a PUT value: -3
+energy needed without ENERGY: 0
+energy needed at step 0: 1
+energy needed at step 1: 0
+exchange flag with RANDOM_EXCHANGES: 1
+module colvar available: 1
+module not-a-module available: 0
+getInputBuilderJSON before getInputBuilderJSONLength: expected error
+getInputBuilderJSON with a small buffer: expected error
+input builder metadata starts with {: 1
+GREX initialized before init: 0
+GREX initialized after init: 1
+GREX foreign delta bias before any exchange: 0
+unknown GREX command: expected error
+unknown CLTool command: expected error
+setValueForces before init: expected error
+setNaturalUnits after init: expected error
+stop requested without a stop flag: expected error

@@ -1,3 +1,39 @@
+/* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+   This source code file is part of thread_mpi.
+   Written by Sander Pronk, Erik Lindahl, and possibly others.
+
+   Copyright (c) 2009, Sander Pronk, Erik Lindahl.
+   All rights reserved.
+
+   Redistribution and use in source and binary forms, with or without
+   modification, are permitted provided that the following conditions are met:
+   1) Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+   2) Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+   3) Neither the name of the copyright holders nor the
+   names of its contributors may be used to endorse or promote products
+   derived from this software without specific prior written permission.
+
+   THIS SOFTWARE IS PROVIDED BY US ''AS IS'' AND ANY
+   EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+   WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+   DISCLAIMED. IN NO EVENT SHALL WE BE LIABLE FOR ANY
+   DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+   (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+   LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+   ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+   (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+   SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+   If you want to redistribute modifications, please consider that
+   scientific software is very special. Version control is crucial -
+   bugs must be traceable. We will be happy to consider code for
+   inclusion in the official distribution, but derived work should not
+   be called official thread_mpi. Details are found in the README & COPYING
+   files.
++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #ifdef __PLUMED_HAS_THREAD_MPI
 /*
    This source code file is part of thread_mpi.
@@ -72,6 +108,7 @@ namespace thread_mpi {
 } // namespace thread_mpi
 } // namespace PLMD
 #include <pthread.h>
+#include "pthreads_lifetime.h"
 namespace PLMD {
 namespace thread_mpi {
 
@@ -145,6 +182,7 @@ static pthread_mutex_t barrier_init = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t thread_id_mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_key_t   thread_id_key;
 static int             thread_id_key_initialized = 0;
+static HostThreadIds host_thread_ids(thread_id_key, thread_id_key_initialized);
 
 
 
@@ -171,17 +209,6 @@ int tMPI_Thread_get_hw_number(void) {
   return ret;
 }
 
-/* destructor for thread ids */
-static void tMPI_Destroy_thread_id(void* thread_id) {
-  struct tMPI_Thread *thread = (struct tMPI_Thread*)thread_id;
-  if (!thread->started_by_tmpi) {
-    /* if the thread is started by tMPI, it must be freed in the join()
-       call. */
-    free(thread_id);
-  }
-}
-
-
 /* Set the thread id var for this thread
     Returns a pointer to the thread object if succesful, NULL if ENOMEM */
 static struct tMPI_Thread* tMPI_Set_thread_id_key(int started_by_tmpi) {
@@ -193,6 +220,9 @@ static struct tMPI_Thread* tMPI_Set_thread_id_key(int started_by_tmpi) {
   }
   th->th              = pthread_self();
   th->started_by_tmpi = started_by_tmpi;
+  if (!started_by_tmpi && !host_thread_ids.adopt(th)) {
+    return NULL;
+  }
   /* we ignore errors because any thread that needs this value will
      re-generate it in the next iteration. */
   pthread_setspecific(thread_id_key, th);
@@ -211,11 +241,11 @@ static int tMPI_Init_thread_ids(void) {
     /* initialize and set the thread id thread-specific variable */
     struct tMPI_Thread *th;
 
-    thread_id_key_initialized = 1;
-    ret = pthread_key_create(&thread_id_key, tMPI_Destroy_thread_id);
+    ret = pthread_key_create(&thread_id_key, NULL);
     if (ret != 0) {
       goto err;
     }
+    thread_id_key_initialized = 1;
     th = tMPI_Set_thread_id_key(0);
     if (th == NULL) {
       ret = ENOMEM;

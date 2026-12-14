@@ -79,7 +79,7 @@ void FermiSwitchingFunction::set(const std::string& definition,std::string& erro
 
 std::string FermiSwitchingFunction::description() const {
   std::ostringstream ostr;
-  ostr<<1./invr0_<<".  Using ";
+  ostr<<r0_<<".  Using ";
   if(type==fermi) {
     ostr<< "fermi switching function with parameter";
     ostr<< " lambda="<<fermi_lambda_;

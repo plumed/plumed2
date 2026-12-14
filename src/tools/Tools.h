@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2011-2023 The plumed team
+   Copyright (c) 2011-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -95,6 +95,13 @@ class Tools {
   template <int exp, typename T=double, std::enable_if_t< (exp >=0), bool> = true>
   static constexpr inline T fastpow_rec(T base, T result);
 public:
+/// Quote one literal argument for a POSIX shell, including embedded single quotes.
+  static std::string quoteForShell(const std::string&);
+/// A bound of a grid that is computed (e.g. when the grid is extended) as a string: 12 significant digits,
+/// so that the files do not depend on the last digits of the bounds, which can differ between platforms
+/// (e.g. with fused multiply-add); a grid read from a file is compared with a tolerance
+  static std::string boundString(double x);
+
   static constexpr std::string_view replicaToken="@replicas:";
 /// Split the line in words using separators.
 /// It also take into account parenthesis. Outer parenthesis found are removed from
@@ -155,6 +162,9 @@ public:
   static void trimComments(std::string & s);
 /// Apply pbc for a unitary cell
   template <typename T>
+#if defined(__CUDACC__) || defined(__HIPCC__)
+  __host__ __device__
+#endif
   static double pbc(T);
 /// Retrieve a key from a vector of options.
 /// It finds a key starting with "key=" or equal to "key" and copy the
@@ -217,8 +227,6 @@ public:
 /// Fast int power for power known at compile time
   template <int exp, typename T=double>
   static constexpr inline T fastpow(T base);
-/// Modified 0th-order Bessel function of the first kind
-  static double bessel0(const double& val);
 /// Check if a string full starts with string start.
 /// Same as full.find(start)==0, but faster
   static bool startWith(std::string_view full, std::string_view start);
@@ -297,7 +305,6 @@ public:
     set_to_zero(vec[0].data(),s*n*m);
   }
 
-  static std::unique_ptr<std::lock_guard<std::mutex>> molfile_lock();
   /// Build a concatenated exception message.
   /// Should be called with an in-flight exception.
   static std::string concatenateExceptionMessages();
@@ -526,7 +533,10 @@ bool Tools::parseVector(
 }
 template<typename T>
 void Tools::removeDuplicates(std::vector<T>& vec) {
-  std::sort(vec.begin(), vec.end());
+  // lists of atoms are often sorted already: checking is much cheaper than sorting
+  if(!std::is_sorted(vec.begin(), vec.end())) {
+    std::sort(vec.begin(), vec.end());
+  }
   vec.erase(std::unique(vec.begin(), vec.end()), vec.end());
 }
 
@@ -544,16 +554,10 @@ bool Tools::parseFlag(std::vector<std::string>&line,const std::string&key,bool&v
 
 /// beware: this brings any number into a pbc that ranges from -0.5 to 0.5
 template <typename T>
+#if defined(__CUDACC__) || defined(__HIPCC__)
+__host__ __device__
+#endif
 inline double Tools::pbc(T x) {
-#ifdef __PLUMED_PBC_WHILE
-  while (x>0.5) {
-    x-=1.0;
-  }
-  while (x<-0.5) {
-    x+=1.0;
-  }
-  return x;
-#else
   if constexpr (std::is_same_v<T,float>) {
     // In single precision the offset used below costs accuracy: the spacing of floats
     // close to 100 is 7.6e-6, so the result would have an error up to 3.8e-6
@@ -574,7 +578,6 @@ inline double Tools::pbc(T x) {
   } else {
     return x-floor(x+0.5);
   }
-#endif
 }
 
 template<typename T>

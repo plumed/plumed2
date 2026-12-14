@@ -1,0 +1,16 @@
+CAMSHIFT with DOSCORE: exit code 1
+It is not possible to use CAMSHIFT and DOSCORE at the same time
+missing camshift.db: exit code 1
+Unable to open DB file: nodb/camshift.db
+TEMPLATE, which was removed: exit code 1
+the TEMPLATE keyword has been removed: the topology of the protein is now taken from MOLINFO. Remove TEMPLATE=template.pdb from this action and put MOLINFO STRUCTURE=./template.pdb before it. If a MOLINFO with the same atom and residue names is already there, just remove TEMPLATE: the structure given to MOLINFO can contain more atoms than those selected by ATOMS
+no MOLINFO: exit code 1
+CS2BACKBONE requires a MOLINFO with a STRUCTURE before this action: the topology of the protein is built from its atom and residue names
+an atom twice in ATOMS: exit code 1
+an atom is listed twice in ATOMS
+an atom of ATOMS not in the MOLINFO structure: exit code 1
+atom 293 is selected by ATOMS but is not in the structure given to MOLINFO
+no chemical shifts: exit code 1
+There are no chemical shifts to calculate, there must be at least a not empty file (CA|CB|C|HA|H|N|shifts.dat)
+shift of the first residue: exit code 1
+First and Last residue of each chain should be annotated as # in firstres/CAshifts.dat Remember that residue numbers should match

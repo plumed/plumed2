@@ -547,7 +547,7 @@ double CoeffsMatrix::getMinValue() const {
 
 
 double CoeffsMatrix::getMaxValue() const {
-  double max_value=DBL_MIN;
+  double max_value=-DBL_MAX;
   for(size_t i=0; i<data.size(); i++) {
     if(data[i]>max_value) {
       max_value=data[i];

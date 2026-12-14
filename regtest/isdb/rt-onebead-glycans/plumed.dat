@@ -1,0 +1,5 @@
+# the glycan template is read as a structure; the ONEBEAD actions are run (and expected
+# to stop) in plumed_regtest_after
+MOLINFO STRUCTURE=template.pdb
+d: DISTANCE ATOMS=@ND2-19,10
+PRINT ARG=d FILE=colvar FMT=%8.4f

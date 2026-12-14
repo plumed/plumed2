@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2012-2023 The plumed team
+   Copyright (c) 2012-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -37,16 +37,12 @@ It just collect static methods in a separate namespace.
 class LatticeReduction {
 /// Gaussian reduction
   static void reduce(Vector&a,Vector&b);
-/// Obtain three reduce-2 vectors (Algorithm 1 in the paper), equivalent to reduce2(Tensor&t)
+/// Obtain three reduce-2 vectors (Algorithm 1 in the paper)
   static void reduce2(Vector&a,Vector&b,Vector&c);
 /// Check if two vectors are reduced
   static bool isReduced(const Vector&a,const Vector&b);
 /// Check if three vectors are reduced
   static bool isReduced(const Vector&a,const Vector&b,const Vector &c);
-/// Check if three vectors are reduced-2
-  static bool isReduced2(const Vector&a,const Vector&b,const Vector &c);
-/// Obtain three reduce-2 vectors (Algorithm 1 in the paper), equivalent to reduce2(Vector&a,Vector&b,Vector&c)
-  static void reduce2(Tensor&t);
 /// Sort three vectors by modulo
   static void sort(Vector v[3]);
 public:

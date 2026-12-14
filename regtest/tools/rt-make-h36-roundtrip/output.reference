@@ -1,0 +1,40 @@
+width 4 value -999 -> "-999" ok -> -999 ok (same)
+width 4 value -1 -> "  -1" ok -> -1 ok (same)
+width 4 value 0 -> "   0" ok -> 0 ok (same)
+width 4 value 1 -> "   1" ok -> 1 ok (same)
+width 4 value 9999 -> "9999" ok -> 9999 ok (same)
+width 4 value 10000 -> "A000" ok -> 10000 ok (same)
+width 4 value 10001 -> "A001" ok -> 10001 ok (same)
+width 4 value 1223055 -> "ZZZZ" ok -> 1223055 ok (same)
+width 4 value 1223056 -> "a000" ok -> 1223056 ok (same)
+width 4 value 1223057 -> "a001" ok -> 1223057 ok (same)
+width 4 value 2436111 -> "zzzz" ok -> 2436111 ok (same)
+width 5 value -9999 -> "-9999" ok -> -9999 ok (same)
+width 5 value -1 -> "   -1" ok -> -1 ok (same)
+width 5 value 0 -> "    0" ok -> 0 ok (same)
+width 5 value 99999 -> "99999" ok -> 99999 ok (same)
+width 5 value 100000 -> "A0000" ok -> 100000 ok (same)
+width 5 value 100001 -> "A0001" ok -> 100001 ok (same)
+width 5 value 43770015 -> "ZZZZZ" ok -> 43770015 ok (same)
+width 5 value 43770016 -> "a0000" ok -> 43770016 ok (same)
+width 5 value 43770017 -> "a0001" ok -> 43770017 ok (same)
+width 5 value 87440031 -> "zzzzz" ok -> 87440031 ok (same)
+width 4 value -1000 -> "****" value out of range.
+width 4 value 2436112 -> "****" value out of range.
+width 5 value -10000 -> "*****" value out of range.
+width 5 value 87440032 -> "*****" value out of range.
+width 3 value 1 -> "***" unsupported width.
+round trips with errors (width 4): 0
+decode width 4 "  12" -> 12 ok
+decode width 4 "-12 " -> -120 ok
+decode width 4 "1-2 " -> 0 invalid number literal.
+decode width 4 "12a4" -> 0 invalid number literal.
+decode width 4 "A00b" -> 0 invalid number literal.
+decode width 4 "a00B" -> 0 invalid number literal.
+decode width 4 "A1T5" -> 12345 ok
+decode width 5 "A1T5" -> 0 invalid number literal.
+decode width 3 "123" -> 0 unsupported width.
+decode width 3 "A12" -> 0 unsupported width.
+decode width 3 "a12" -> 0 unsupported width.
+decode width 4 "1È23" -> 0 invalid number literal.
+decode width 4 "È123" -> 0 invalid number literal.

@@ -54,9 +54,9 @@ private:
   unsigned int averaging_exp_decay_;
   //
   Communicator& mycomm;
-  //
-  CoeffsVector& operator=(const CoeffsVector&);
 public:
+  CoeffsVector(const CoeffsVector&) = default;
+  CoeffsVector& operator=(const CoeffsVector&) = delete;
   explicit CoeffsVector(
     const std::string&,
     const std::vector<std::string>&,

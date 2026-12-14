@@ -1,0 +1,24 @@
+label already used: ERROR in input to action DISTANCE with label d : label d has been already used
+regular expression matching nothing: There isn't any action matching your regex (nomatch_.*)
+all the components of an action that does not exist: ERROR in input to action PRINT with label @N : cannot find action named zz
+component of an action that does not exist: ERROR in input to action PRINT with label @N : cannot find action named zz
+value of an action that does not exist: ERROR in input to action PRINT with label @N : cannot find action named zz
+component that no action has: ERROR in input to action PRINT with label @N : found no actions with a component called nocomp
+element of a shortcut that does not exist: ERROR in input to action PRINT with label @N : found no element in c with label foo
+component of an action without components: ERROR in input to action PRINT with label @N : action Box has no component named foo
+value of an action with components: ERROR in input to action PRINT with label @N : action p has no component named p
+MASK with two matrices: ERROR in input to action CUSTOM_MATRIX with label f : MASK should only have one argument
+number that cannot be read: ERROR in input to action RESTRAINT_SCALAR with label @N : keyword STRIDE could not be read correctly
+vector that cannot be read: ERROR in input to action RESTRAINT_SCALAR with label @N : keyword AT could not be read correctly
+vector of numbers that cannot be read: ERROR in input to action COMBINE_SCALAR with label f : keyword COEFFICIENTS could not be read correctly
+periodic domain, minimum not a number: ERROR in input to action CUSTOM_SCALAR with label f : could not convert period string a to real
+periodic domain, maximum not a number: ERROR in input to action CUSTOM_SCALAR with label f : could not convert period string b to real
+atom name without MOLINFO: ERROR in input to action DISTANCE_SCALAR with label d2 : it was not possible to interpret atom name abc
+GROUP with atoms and an index file: ERROR in input to action GROUP with label g : either use explicit atom list or import from index file
+GROUP, NDX_GROUP without NDX_FILE: ERROR in input to action GROUP with label g : NDX_GROUP can be only used is NDX_FILE is also used
+GROUP, group not in the index file: group has not been found in index file
+atoms from a group not in the index file: group has not been found in index file
+GET of derivatives: ERROR in input to action GET with label g : not implemented functionality to pass derivatives or forces to python.  Email gareth.tribello@gmail.com if you want this.
+GET of an unknown type: cannot get nothing for value TYPE should be value/derivative/force
+GET of two values: ERROR in input to action GET with label g : python interface works best when you ask for one argument at a time
+PLUMED_FORCE_UNIQUE=maybe: exit code 1 : PLUMED: Cannot understand env var PLUMED_FORCE_UNIQUE

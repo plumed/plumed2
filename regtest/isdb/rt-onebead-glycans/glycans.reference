@@ -1,0 +1,62 @@
+exit code 1
+Residue-name aliases applied:
+NLN      -> ASN      (1 residues)
+Glycan beads: 25 ( Fuc:6 Man(a):2 Man(b):2 Gal:3 Glc:3 GlcNAc:4 GalNAc:3 Neu5Ac:2 ), 28 bridging/ring oxygens, 1 protein/nucleic linkages
+Glycan residue names as read, and the bead type each was resolved to:
+A2G      -> GalNAc   (1 residues)
+AFUC     -> Fuc      (1 residues)
+AGAL     -> Gal      (1 residues)
+AGLC     -> Glc      (1 residues)
+AMAN     -> Man(a)   (1 residues)
+BFUC     -> Fuc      (1 residues)
+BGAL     -> GalNAc   (1 residues)
+BGC      -> Glc      (1 residues)
+BGLC     -> Glc      (1 residues)
+BMA      -> Man(b)   (1 residues)
+BMAN     -> Man(b)   (1 residues)
+FCA      -> Fuc      (1 residues)
+FCB      -> Fuc      (1 residues)
+FUC      -> Fuc      (1 residues)
+FUL      -> Fuc      (1 residues)
+GAL      -> Gal      (1 residues)
+GLA      -> Gal      (1 residues)
+GLC      -> GlcNAc   (1 residues)
+MAN      -> Man(a)   (1 residues)
+NAG      -> GlcNAc   (2 residues)
+NDG      -> GlcNAc   (1 residues)
+NGA      -> GalNAc   (1 residues)
+SIA      -> Neu5Ac   (1 residues)
+SLB      -> Neu5Ac   (1 residues)
+ERROR in input to action SAXS : ONEBEAD form-factor parameters are not available for bead type 40 in this build
+exit code 1
+Residue-name aliases applied:
+NLN      -> ASN      (1 residues)
+Glycan beads: 25 ( Fuc:6 Man(a):2 Man(b):2 Gal:3 Glc:3 GlcNAc:4 GalNAc:3 Neu5Ac:2 ), 28 bridging/ring oxygens, 1 protein/nucleic linkages
+Glycan residue names as read, and the bead type each was resolved to:
+A2G      -> GalNAc   (1 residues)
+AFUC     -> Fuc      (1 residues)
+AGAL     -> Gal      (1 residues)
+AGLC     -> Glc      (1 residues)
+AMAN     -> Man(a)   (1 residues)
+BFUC     -> Fuc      (1 residues)
+BGAL     -> GalNAc   (1 residues)
+BGC      -> Glc      (1 residues)
+BGLC     -> Glc      (1 residues)
+BMA      -> Man(b)   (1 residues)
+BMAN     -> Man(b)   (1 residues)
+FCA      -> Fuc      (1 residues)
+FCB      -> Fuc      (1 residues)
+FUC      -> Fuc      (1 residues)
+FUL      -> Fuc      (1 residues)
+GAL      -> Gal      (1 residues)
+GLA      -> Gal      (1 residues)
+GLC      -> GlcNAc   (1 residues)
+MAN      -> Man(a)   (1 residues)
+NAG      -> GlcNAc   (2 residues)
+NDG      -> GlcNAc   (1 residues)
+NGA      -> GalNAc   (1 residues)
+SIA      -> Neu5Ac   (1 residues)
+SLB      -> Neu5Ac   (1 residues)
+ERROR in input to action SANS : ONEBEAD form-factor parameters are not available for bead type 40 in this build
+rhamnose:
+ERROR in input to action SAXS : Residue RAM is a monosaccharide for which no ONEBEAD parameters are available. Remove it, or exclude it from ATOMS=. 

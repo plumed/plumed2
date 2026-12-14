@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2011-2023 The plumed team
+   Copyright (c) 2011-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -55,6 +55,13 @@ void* DLLoader::load(const std::string&s) {
 #else
   plumed_error()<<"you are trying to use dlopen but it's not configured on your system";
 #endif
+}
+
+void DLLoader::append(DLLoader&& other) {
+  handles.insert(handles.end(),other.handles.begin(),other.handles.end());
+  moduleNames.insert(moduleNames.end(),other.moduleNames.begin(),other.moduleNames.end());
+  other.handles.clear();
+  other.moduleNames.clear();
 }
 
 DLLoader::~DLLoader() {

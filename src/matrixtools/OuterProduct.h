@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2011-2023 The plumed team
+   Copyright (c) 2011-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -84,6 +84,7 @@ OuterProductBase<T>::OuterProductBase(const ActionOptions&ao):
   ActionWithMatrix(ao),
   isproduct(false),
   taskmanager(this) {
+  checkThreadGatherWithMPI( taskmanager.runInSerial() );
   unsigned nargs=getNumberOfArguments();
   if( getNumberOfMasks()>0 ) {
     nargs = nargs - getNumberOfMasks();

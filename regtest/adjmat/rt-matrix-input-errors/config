@@ -17,6 +17,7 @@ function plumed_regtest_before(){
   printf "lc: LOCAL_CRYSTALINITY GVECTOR1=1,1,1 SWITCH={RATIONAL R_0=1.0}\n" > bad_local_crystalinity_species.dat
   printf "es: ENVIRONMENTSIMILARITY SPECIES=1-5 SIGMA=0.05 CRYSTAL_STRUCTURE=CUSTOM MEAN\n" > bad_envsim_reference.dat
   printf "cm: CONTACT_MATRIX GROUP=1-5 SWITCH={RATIONAL R_0=1.0} COMPONENTS\ng: GSYMFUNC_THREEBODY WEIGHT=cm.w ARG=cm.x,cm.y,cm.z\n" > bad_threebody_function.dat
+  printf "mat: TOPOLOGY_MATRIX GROUP=1,2 BACKGROUND_ATOMS=3-5 BIN_SIZE=1 SIGMA=0.17 KERNEL=triangular CYLINDER_SWITCH={RATIONAL R_0=0.5 D_MAX=1.0} SWITCH={RATIONAL R_0=0.5 D_MAX=2} RADIUS={RATIONAL R_0=0.1 D_MAX=0.4} DENSITY_THRESHOLD={RATIONAL R_0=0.1 D_MAX=0.5}\ns: SUM ARG=mat PERIODIC=NO\nPRINT ARG=s FILE=out\n" > bad_topology_removed.dat
   printf "cm: CONTACT_MATRIX GROUP=1-5 SWITCH={RATIONAL R_0=1.0 D_MAX=1.2}\nc: COORDINATIONNUMBER SPECIES=1-5 SWITCH={RATIONAL R_0=1.0 D_MAX=1.2}\nom: OUTER_PRODUCT ARG=c,c\nm: CUSTOM ARG=cm,om FUNC=x*y PERIODIC=NO\ns: SUM ARG=m PERIODIC=NO\nPRINT ARG=s FILE=out\n" > bad_sparsity_pattern.dat
 }
 function plumed_regtest_after(){
@@ -36,5 +37,6 @@ local_crystalinity_species missing atoms input use SPECIES or SPECIESA/SPECIESB
 envsim_reference the reference environments should be given with REFERENCE
 threebody_function no functions to compute: use FUNCTION1
 sparsity_pattern have different sparsity patterns
+topology_removed TOPOLOGY_MATRIX was removed from PLUMED 2.11
 EOT
 }

@@ -1,0 +1,26 @@
+# combination rule 2 (sigma and epsilon, Lorentz-Berthelot), with the pair LA SW in [ nonbond_params ]
+MOLINFO STRUCTURE=conf.pdb TOPOLOGY=processed.top
+# the ligand with the rest
+lj1: LENNARD_JONES GROUPA=1-10 GROUPB=11-108 CUTOFF=2.5
+# all the pairs, without and with a neighbor list, and not shifted
+lj2: LENNARD_JONES GROUPA=1-108 CUTOFF=2.5
+lj3: LENNARD_JONES GROUPA=1-108 CUTOFF=2.5 NLISTCELLS NL_CUTOFF=3.0
+lj4: LENNARD_JONES GROUPA=1-108 CUTOFF=2.5 MODIFIER=NONE
+
+# combination rule 1 (c6 and c12), with the pair LB SW in [ nonbond_params ];
+# one atom of this structure has a different name (a warning in the log)
+MOLINFO STRUCTURE=conf-other.pdb TOPOLOGY=processed-rule1.top
+lj5: LENNARD_JONES GROUPA=1-108 CUTOFF=2.5
+
+# combination rule 3 (geometric means of sigma and epsilon)
+MOLINFO STRUCTURE=conf.pdb TOPOLOGY=processed-rule3.top
+lj6: LENNARD_JONES GROUPA=1-108 CUTOFF=2.5
+# the parameters of the input are used instead of those of the topology
+lj7: LENNARD_JONES GROUPA=1-108 SIGMA=1.0 EPSILON=1.0 CUTOFF=2.5
+
+# must be zero
+diff: CUSTOM ARG=lj2,lj3 FUNC=abs(x-y) PERIODIC=NO
+PRINT ARG=lj1,lj2,lj4,lj5,lj6,lj7,diff FILE=COLVAR FMT=%10.6f
+
+# the forces of lj2
+BIASVALUE ARG=lj2

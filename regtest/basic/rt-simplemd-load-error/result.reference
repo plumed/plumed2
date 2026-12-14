@@ -1,0 +1,7 @@
+plain LOAD exit code: 1
+plain LOAD diagnostic preserved
+nested LOAD exit code: 1
+nested LOAD diagnostic preserved
+custom exception destroyed before reporting
+no LOAD exit code: 1
+no LOAD diagnostic preserved

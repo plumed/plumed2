@@ -1,0 +1,16 @@
+type=driver
+arg="--plumed plumed.dat --ixyz trajectory.xyz"
+extra_files="../rt1/trajectory.xyz"
+
+function plumed_regtest_after(){
+  # a number of bounds that is not the number of arguments
+  printf "p: POSITION ATOMS=1-8 NOPBC\nPRINT_NDX ATOMS=1-8 ARG=p.x,p.y LESS_THAN_OR_EQUAL=5 FILE=bad.ndx\n" > bad.dat
+  $plumed_nompi driver --plumed bad.dat --ixyz trajectory.xyz > bad.out 2>&1
+  grep -m1 "wrong number of arguments" bad.out | sed -e 's/^PLUMED: //' -e 's/ *$//' > errors
+  printf "p: POSITION ATOMS=1-8 NOPBC\nPRINT_NDX ATOMS=1-8 ARG=p.x,p.y GREATER_THAN_OR_EQUAL=1,2,3 FILE=bad.ndx\n" > bad.dat
+  $plumed_nompi driver --plumed bad.dat --ixyz trajectory.xyz > bad.out 2>&1
+  grep -m1 "wrong number of arguments" bad.out | sed -e 's/^PLUMED: //' -e 's/ *$//' >> errors
+  # the bounds are reported in the log
+  grep "only printing indices" out | sed -e 's/^PLUMED: *//' >> errors
+  rm -f bad.dat bad.out bad.ndx
+}

@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2012-2023 The plumed team
+   Copyright (c) 2012-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -246,8 +246,6 @@ public:
   OFile();
 /// Destructor
   ~OFile() override;
-/// For an HDF5 table: the number of rows of every block written so far (on the writing process)
-  std::vector<unsigned long long> getH5Rows();
 /// Allows overloading of link
   using FileBase::link;
 /// Allows overloading of open
@@ -261,12 +259,6 @@ public:
   void setBackupString( const std::string& );
 /// Backup a file by giving it a different name
   void backupFile( const std::string& bstring, const std::string& fname );
-/// This backs up all the files that would have been created with the
-/// name str.  It is used in analysis when you are not restarting.  Analysis
-/// output files at different times, which are names analysis.0.<filename>,
-/// analysis.1.<filename> and <filename>, are backed up to bck.0.analysis.0.<filename>,
-/// bck.0.analysis.1.<filename> and bck.0.<filename>
-  void backupAllFiles( const std::string& str );
 /// Opens the file using automatic append/backup
   OFile& open(const std::string&name) override;
 /// Set the prefix for output.

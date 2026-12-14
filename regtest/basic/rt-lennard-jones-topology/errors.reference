@@ -1,0 +1,74 @@
+== both SIGMA/EPSILON and C6/C12: exit code 1
+ERROR in input to action LENNARD_JONES with label lj : give either SIGMA and EPSILON or C6 and C12, not both
+== SIGMA without EPSILON: exit code 1
+ERROR in input to action LENNARD_JONES with label lj : SIGMA and EPSILON should be given together
+== C6 without C12: exit code 1
+ERROR in input to action LENNARD_JONES with label lj : C6 and C12 should be given together
+== negative SIGMA: exit code 1
+ERROR in input to action LENNARD_JONES with label lj : SIGMA should be positive
+== negative EPSILON: exit code 1
+ERROR in input to action LENNARD_JONES with label lj : EPSILON should not be negative
+== negative C12: exit code 1
+ERROR in input to action LENNARD_JONES with label lj : C12 should not be negative
+== zero CUTOFF: exit code 1
+ERROR in input to action LENNARD_JONES with label lj : CUTOFF should be positive
+== unknown MODIFIER: exit code 1
+ERROR in input to action LENNARD_JONES with label lj : MODIFIER should be SHIFT or NONE
+== no parameters and no MOLINFO: exit code 1
+ERROR in input to action LENNARD_JONES with label lj : give the parameters, either SIGMA and EPSILON or C6 and C12, or a MOLINFO with a TOPOLOGY before this action
+== no parameters and a MOLINFO without TOPOLOGY: exit code 1
+ERROR in input to action LENNARD_JONES with label lj : give the parameters, either SIGMA and EPSILON or C6 and C12, or a MOLINFO with a TOPOLOGY before this action
+== atom not in the topology: exit code 1
+ERROR in input to action LENNARD_JONES with label lj : atom 108 is not in the topology small.top, which has 20 atoms
+== topology with natural units: exit code 1
+ERROR in input to action LENNARD_JONES with label lj : the parameters of the TOPOLOGY are in nm and kJ/mol: they cannot be used with natural units
+== missing topology: exit code 1
+ERROR in input to action MOLINFO with label @0 : cannot open the topology file missing.top
+== structure larger than the topology: exit code 1
+ERROR in input to action MOLINFO with label @0 : the structure has atom 21, but the topology has only 20 atoms
+== preprocessor directive: exit code 1
+ERROR in input to action MOLINFO with label @0 : in the topology file bad.top, line 1: preprocessor directive #include "forcefield.itp": use the topology processed by gmx grompp -pp, where the #include files are expanded
+== function type 2: exit code 1
+ERROR in input to action MOLINFO with label @0 : in the topology file bad.top, line 4: only the Lennard-Jones function type (1) is supported, not 2
+== combination rule 4: exit code 1
+ERROR in input to action MOLINFO with label @0 : in the topology file bad.top, line 4: the combination rule should be 1, 2 or 3, not 4
+== defaults without combination rule: exit code 1
+ERROR in input to action MOLINFO with label @0 : in the topology file bad.top, line 4: [ defaults ] should have at least the function type and the combination rule
+== number that cannot be read: exit code 1
+ERROR in input to action MOLINFO with label @0 : in the topology file bad.top, line 8: cannot read the number x
+== integer that cannot be read: exit code 1
+ERROR in input to action MOLINFO with label @0 : in the topology file bad.top, line 51: cannot read the integer many
+== atom type without particle type: exit code 1
+ERROR in input to action MOLINFO with label @0 : in the topology file bad.top, line 8: cannot read the atom type in LA 6 12.011 0.0 1.00 1.00
+== nonbond_params with function type 2: exit code 1
+ERROR in input to action MOLINFO with label @0 : in the topology file bad.top, line 16: only the Lennard-Jones function type (1) is supported in [ nonbond_params ]
+== short nonbond_params: exit code 1
+ERROR in input to action MOLINFO with label @0 : in the topology file bad.top, line 16: [ nonbond_params ] should have two atom types, the function type and two parameters
+== section without name: exit code 1
+ERROR in input to action MOLINFO with label @0 : in the topology file bad.top, line 45: cannot read the name of the section in [ ]
+== atoms numbered wrongly: exit code 1
+ERROR in input to action MOLINFO with label @0 : in the topology file bad.top, line 25: the atoms of the molecule type LIG should be numbered 1, 2, 3...
+== short atom: exit code 1
+ERROR in input to action MOLINFO with label @0 : in the topology file bad.top, line 43: an atom should have at least the number, the type, the residue number, the residue name and the atom name
+== undefined atom type: exit code 1
+ERROR in input to action MOLINFO with label @0 : in the topology file bad.top: the atom type XX (atom OW of residue SOL) is not defined in [ atomtypes ]
+== molecule type defined twice: exit code 1
+ERROR in input to action MOLINFO with label @0 : in the topology file bad.top, line 40: the molecule type LIG is defined twice
+== undefined molecule type: exit code 1
+ERROR in input to action MOLINFO with label @0 : in the topology file bad.top, line 51: the molecule type WAT is not defined
+== short molecules: exit code 1
+ERROR in input to action MOLINFO with label @0 : in the topology file bad.top, line 51: [ molecules ] should have the name of the molecule type and the number of molecules
+== negative number of molecules: exit code 1
+ERROR in input to action MOLINFO with label @0 : in the topology file bad.top, line 51: the number of molecules should not be negative
+== no defaults: exit code 1
+ERROR in input to action MOLINFO with label @0 : the topology file bad.top has no [ defaults ] section
+== no molecules: exit code 1
+ERROR in input to action MOLINFO with label @0 : the topology file bad.top has no [ molecules ] section
+== atoms outside a moleculetype: exit code 1
+ERROR in input to action MOLINFO with label @0 : in the topology file bad.top, line 3: [ atoms ] outside a [ moleculetype ]
+== skin without a cutoff: exit code 1
+ERROR in input to action DHENERGY with label d : without NL_STRIDE the neighbor list is updated when an atom moves by more than half the skin, NL_CUTOFF minus the cutoff of the interactions: this needs a cutoff (e.g. D_MAX in the switching function)
+== skin not positive: exit code 1
+ERROR in input to action COORDINATION with label c : without NL_STRIDE, NL_CUTOFF should be larger than the cutoff of the interactions (2.500000)
+== negative NL_STRIDE: exit code 1
+ERROR in input to action COORDINATION with label c : NL_STRIDE should be positive

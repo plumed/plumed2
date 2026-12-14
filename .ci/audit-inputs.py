@@ -2,7 +2,7 @@
 """Input-validation audit: run the examples of the manual, and broken variants of them, and report
 the inputs that crash PLUMED instead of stopping with an error message.
 
-Every ```plumed block of src/**/*.{cpp,h} and new-manual/**/*.md is an input. Each input is run as
+Every ```plumed block of src/*/*.{cpp,h}, src/*/module.md and new-manual/**/*.md is an input. Each input is run as
 it is, and then once for every variant obtained by changing one keyword of one line:
   - the keyword removed (compulsory keywords must give an error);
   - a number replaced by 0 and by -1;
@@ -46,7 +46,7 @@ def extract_examples():
         if not f.startswith((ROOT + "/src/include/", ROOT + "/src/lib/"))
     ]
     files += sorted(glob.glob(ROOT + "/new-manual/**/*.md", recursive=True))
-    files += sorted(glob.glob(ROOT + "/plugins/*/README.md"))
+    files += sorted(glob.glob(ROOT + "/src/*/module.md"))
     examples = []
     for fname in files:
         with open(fname, errors="replace") as f:

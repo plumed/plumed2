@@ -1,0 +1,18 @@
+# HSWITCH reaches the hydrogens of the neighbouring molecules, so the donors
+# have different numbers of hydrogens in their lists
+mat: HBOND_MATRIX ...
+  DONORS=1-1536:3 ACCEPTORS=1-1536:3 HYDROGENS=2-1536:3,3-1536:3
+  SWITCH={RATIONAL R_0=0.32 D_MAX=0.35}
+  HSWITCH={RATIONAL R_0=0.12 D_MAX=0.25}
+  ASWITCH={RATIONAL R_0=0.167pi}
+  USEGPU
+...
+ones: ONES SIZE=512
+rsums: MATRIX_VECTOR_PRODUCT ARG=mat,ones USEGPU
+matT: TRANSPOSE ARG=mat
+csums: MATRIX_VECTOR_PRODUCT ARG=matT,ones USEGPU
+c2: CUSTOM ARG=csums FUNC=x*x PERIODIC=NO
+s: SUM ARG=rsums PERIODIC=NO
+s2: SUM ARG=c2 PERIODIC=NO
+BIASVALUE ARG=s,s2
+PRINT ARG=s,s2 FILE=colvar FMT=%10.4f

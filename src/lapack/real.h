@@ -20,6 +20,7 @@ in GROMACS (primarily full & sparse matrix diagonalization), so in most cases it
 better idea to use the full reference implementation.
 
 Erik Lindahl, 2008-10-07.
+
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #ifndef __PLUMED_lapack_real_h
 #define __PLUMED_lapack_real_h

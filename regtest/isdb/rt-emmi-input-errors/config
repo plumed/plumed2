@@ -1,0 +1,59 @@
+plumed_modules=isdb
+type=driver
+export PLUMED_STACK_TRACE=no
+arg="--plumed plumed.dat --ipdb structure.pdb --box 100,100,100"
+extra_files="../rt-emmi-marginal/structure.pdb ../rt-emmi-marginal/index.ndx ../rt-emmi-marginal/1ubq_GMM_PLUMED.dat"
+
+# expect_error "description" "EMMI keywords" [header]: the input should fail; the message is recorded
+function expect_error(){
+  local header="MOLINFO STRUCTURE=structure.pdb"
+  if [ $# -gt 2 ] ; then header="$3" ; fi
+  printf "%s\nprotein-h: GROUP NDX_FILE=index.ndx NDX_GROUP=Protein-H\nEMMI %s\n" "$header" "$2" > bad.dat
+  $plumed_nompi driver --ipdb structure.pdb --box 100,100,100 --plumed bad.dat > bad.out 2>&1
+  echo "$1: exit code $?" >> errors
+  grep -m1 -e "^PLUMED: ERROR in input" bad.out | sed -e "s/^PLUMED: //" -e "s/with label [^ ]* //" -e "s/ *$//" >> errors
+}
+
+# a GMM file with the first three components, the second one changed by an awk script
+function gmm(){
+  awk 'NR<=4' 1ubq_GMM_PLUMED.dat | awk "$1" > bad_gmm.dat
+}
+
+function plumed_regtest_after(){
+  rm -f errors
+  local B="ATOMS=protein-h TEMP=300 NOPBC NL_STRIDE=20 NL_CUTOFF=0.001 RESOLUTION=0.1 SIGMA_MIN=0.01 NO_AVER"
+  local M="$B GMM_FILE=1ubq_GMM_PLUMED.dat NOISETYPE=MARGINAL"
+  local G="$B GMM_FILE=1ubq_GMM_PLUMED.dat NOISETYPE=GAUSS"
+  expect_error "unknown NOISETYPE" "$B GMM_FILE=1ubq_GMM_PLUMED.dat NOISETYPE=FOO"
+  expect_error "negative SIGMA_MIN" "${M/SIGMA_MIN=0.01/SIGMA_MIN=-1}"
+  expect_error "GAUSS without SIGMA0" "$G"
+  expect_error "negative DSIGMA" "$G SIGMA0=1 DSIGMA=-1"
+  expect_error "DSIGMA without MC_STRIDE" "$G SIGMA0=1 DSIGMA=0.1 MC_STRIDE=0"
+  expect_error "WRITE_STRIDE equal to zero" "$G SIGMA0=1 DSIGMA=0.1 MC_STRIDE=1 WRITE_STRIDE=0"
+  expect_error "ANNEAL_FACT equal to one" "$M ANNEAL=10 ANNEAL_FACT=1"
+  expect_error "REG_SCALE_MAX below REG_SCALE_MIN" "$M REGRESSION=10 REG_SCALE_MIN=2 REG_SCALE_MAX=1 REG_DSCALE=0.1"
+  expect_error "REG_DSCALE equal to zero" "$M REGRESSION=10 REG_SCALE_MIN=1 REG_SCALE_MAX=2 REG_DSCALE=0"
+  expect_error "RESOLUTION equal to zero" "${M/RESOLUTION=0.1/RESOLUTION=0}"
+  expect_error "NL_CUTOFF equal to zero" "${M/NL_CUTOFF=0.001/NL_CUTOFF=0}"
+  expect_error "NL_STRIDE equal to zero" "${M/NL_STRIDE=20/NL_STRIDE=0}"
+  expect_error "WRITE_OV_STRIDE without WRITE_OV" "$M WRITE_OV_STRIDE=10"
+  expect_error "REWEIGHT without ARG" "$M REWEIGHT"
+  expect_error "REWEIGHT with NO_AVER" "$M REWEIGHT ARG=d" "MOLINFO STRUCTURE=structure.pdb
+d: DISTANCE ATOMS=1,2"
+  expect_error "REWEIGHT with one replica" "${M/NO_AVER/} REWEIGHT ARG=d" "MOLINFO STRUCTURE=structure.pdb
+d: DISTANCE ATOMS=1,2"
+  expect_error "negative SEED" "$M SEED=-2"
+  expect_error "missing ERR_FILE" "$M ERR_FILE=missing.dat"
+  expect_error "missing OV_FILE" "$M OV_FILE=missing.dat"
+  expect_error "missing GMM_FILE" "$B GMM_FILE=missing.dat NOISETYPE=MARGINAL"
+  expect_error "no MOLINFO" "$M" "# no MOLINFO"
+  gmm 'NR==3{$6=-$6}{print}'
+  expect_error "GMM covariance not positive definite" "$B GMM_FILE=bad_gmm.dat NOISETYPE=MARGINAL"
+  gmm 'NR==3{$2=-$2}{print}'
+  expect_error "GMM negative weight" "$B GMM_FILE=bad_gmm.dat NOISETYPE=MARGINAL"
+  gmm 'NR==3{$12=-1}{print}'
+  expect_error "GMM negative beta" "$B GMM_FILE=bad_gmm.dat NOISETYPE=MARGINAL"
+  gmm 'NR==3{$12=2}{print}'
+  expect_error "GMM beta values with a gap" "$B GMM_FILE=bad_gmm.dat NOISETYPE=MARGINAL"
+  rm -f bad.dat bad.out bad_gmm.dat
+}

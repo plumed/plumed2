@@ -197,7 +197,8 @@ void VesDeltaF::registerKeywords(Keywords& keys) {
 
 //output components
   keys.addOutputComponent("rct","default","scalar","the reweighting factor c(t)");
-  keys.addOutputComponent("work","default","scalar","the work done by the bias in one AV_STRIDE");
+  keys.addOutputComponent("avwork","default","scalar","the work done by the bias in one AV_STRIDE (it was called work before PLUMED 2.11). "
+                          "This is not the work done on the system by the changes of the bias, which is not computed");
   keys.addDOI("10.1021/acs.jctc.9b00032");
 }
 
@@ -420,7 +421,8 @@ VesDeltaF::VesDeltaF(const ActionOptions&ao)
 //setup output file with Alpha values
   alphaOfile_.link(*this);
   if(NumWalkers_>1) {
-    if(comm.Get_rank()==0 && multi_sim_comm.Get_rank()>0) {
+    // getReplicaIndex() is valid on every process, multi_sim_comm only on the first of each walker
+    if(getReplicaIndex()>0) {
       alphaFileName="/dev/null";  //only first walker writes on file
     }
     alphaOfile_.enforceSuffix("");
@@ -433,8 +435,10 @@ VesDeltaF::VesDeltaF(const ActionOptions&ao)
 //add other output components
   addComponent("rct");
   componentIsNotPeriodic("rct");
-  addComponent("work");
-  componentIsNotPeriodic("work");
+  addComponent("avwork");
+  componentIsNotPeriodic("avwork");
+  // the work done on the system by the changes of the bias is not computed
+  plumed.workNotComputedBy(*this);
 
 //print some info
   log.printf("  Temperature T: %g\n",1./(Kb*beta_));
@@ -477,7 +481,7 @@ VesDeltaF::VesDeltaF(const ActionOptions&ao)
     log.printf(" -- MULTIPLE_WALKERS: multiple simulations will combine statistics for the optimization\n");
     if(NumWalkers_>1) {
       log.printf("    number of walkers: %d\n",NumWalkers_);
-      log.printf("    walker rank: %d\n",multi_sim_comm.Get_rank()); //only comm.Get_rank()=0 prints, so this is fine
+      log.printf("    walker rank: %d\n",getReplicaIndex());
     } else {
       log.printf(" +++ WARNING +++ only one replica found: are you sure you are running MPI-connected simulations?\n");
     }
@@ -652,7 +656,7 @@ void VesDeltaF::update_alpha() {
     }
   }
   //set work and reset it
-  getPntrToComponent("work")->set(work_);
+  getPntrToComponent("avwork")->set(work_);
   work_=0;
 
 //build the gradient and the Hessian of the functional

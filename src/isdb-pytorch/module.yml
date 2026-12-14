@@ -1,0 +1,22 @@
+name: isdb-pytorch
+type: default-on
+use: [colvar, core, tools]
+placement: extension
+requires: [LIBTORCH]
+authors: Max Bonomi and Carlo Camilloni
+description: PyTorch-dependent tools for integrative structural and dynamical biology
+dois: ["10.1093/bioinformatics/btx529"]
+tags:
+  ISDB_PYTORCH_COLVAR: PyTorch-dependent collective variables for integrative structural and dynamical biology
+
+# Packaging options: see conda/module-options.md.
+# EMMIVOX uses LibTorch directly; it does not link the PLUMED pytorch module.
+# All LibTorch modules are compiled in one shared conda build environment and
+# must be co-installable: keep this libtorch version identical in pytorch,
+# isdb-pytorch and metatomic, at most the newest one with libmetatomic-torch builds.
+conda:
+  requirements:
+    host: [libtorch 2.14.* cpu_generic*]
+    run: [libtorch * cpu_generic*]
+  tests:
+    regtests: [isdb-pytorch/rt-emmivox-fixed, isdb-pytorch/rt-checkpoint-emmivox]

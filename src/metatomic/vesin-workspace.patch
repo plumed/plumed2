@@ -1,0 +1,101 @@
+--- a/vesin.h
++++ b/vesin.h
+@@ -5,6 +5,7 @@
+
+ #include <cstddef>
+ #include <cstdint>
++#include <string>
+
+ // clang-format off
+ #if defined(VESIN_SHARED)
+@@ -97,6 +98,8 @@
+ /// ```
+ struct VesinDevice {
+     /// Type of the device
++    // Callers initialize this aggregate; neighbor-list defaults use VesinUnknownDevice.
++    // cppcheck-suppress uninitMemberVarNoCtor
+     VesinDeviceKind type;
+     /// Device index (0 for CPU, GPU index for CUDA)
+     int device_id = 0;
+@@ -161,6 +164,10 @@
+ /// `device`.
+ void VESIN_API vesin_free(struct VesinNeighborList* neighbors);
+
++#ifdef __cplusplus
++} // extern "C"
++#endif
++
+ /// Compute a neighbor list.
+ ///
+ /// The data is returned in a `VesinNeighborList`. For an initial call, the
+@@ -180,10 +187,12 @@
+ /// @param options options for the calculation
+ /// @param neighbors non-NULL pointer to `VesinNeighborList` that will be used
+ ///     to store the computed list of neighbors.
+-/// @param error_message Pointer to a `char*` that wil be set to the error
+-///     message if this function fails. This does not need to be freed when no
+-///     longer needed.
+-int VESIN_API vesin_neighbors(
++/// This PLUMED adaptation uses a distinct symbol because the upstream C API
++/// returns a pointer to thread-local storage instead of accepting a string.
++/// @param error_message Non-NULL pointer to caller-owned error storage.
++///     PLUMED uses a string here instead of the upstream thread-local buffer.
++///     Independent calls must supply independent strings.
++int VESIN_API plumed_vesin_neighbors(
+     const double (*points)[3],
+     size_t n_points,
+     const double box[3][3],
+@@ -191,12 +200,11 @@
+     VesinDevice device,
+     struct VesinOptions options,
+     struct VesinNeighborList* neighbors,
+-    const char** error_message
++    std::string* error_message
+ );
+
+ #ifdef __cplusplus
+
+-} // extern "C"
+ } // namespace vesin
+ } // namespace metatomic
+ } // namespace PLMD
+--- a/vesin.cpp
++++ b/vesin.cpp
+@@ -1149,11 +1149,8 @@
+ #include <string>
+
+
+-// used to store dynamically allocated error messages before giving a pointer
+-// to them back to the user
+-thread_local std::string LAST_ERROR;
+-
+-extern "C" int vesin_neighbors(
++// PLUMED adaptation: error storage belongs to the caller, not to a thread.
++int PLMD::metatomic::vesin::plumed_vesin_neighbors(
+     const double (*points)[3],
+     size_t n_points,
+     const double box[3][3],
+@@ -1161,7 +1158,7 @@
+     VesinDevice device,
+     VesinOptions options,
+     VesinNeighborList* neighbors,
+-    const char** error_message
++    std::string* error_message
+ ) {
+     if (error_message == nullptr) {
+         return EXIT_FAILURE;
+@@ -1241,12 +1238,10 @@
+             throw std::runtime_error("unknown device " + std::to_string(device.type));
+         }
+     } catch (const std::bad_alloc&) {
+-        LAST_ERROR = "failed to allocate memory";
+-        *error_message = LAST_ERROR.c_str();
++        *error_message = "failed to allocate memory";
+         return EXIT_FAILURE;
+     } catch (const std::exception& e) {
+-        LAST_ERROR = e.what();
+-        *error_message = LAST_ERROR.c_str();
++        *error_message = e.what();
+         return EXIT_FAILURE;
+     } catch (...) {
+         *error_message = "fatal error: unknown type thrown as exception";

@@ -1,0 +1,26 @@
+plumed_modules=isdb
+type=driver
+export PLUMED_STACK_TRACE=no
+arg="--plumed plumed.dat --trajectory-stride 10 --timestep 0.005 --ixyz trajectory.xyz"
+extra_files="../../trajectories/trajectory.xyz"
+
+# expect_error "description" "plumed input": the input should fail; the message is recorded
+function expect_error(){
+  echo "$2" > bad.dat
+  $plumed_nompi driver --ixyz trajectory.xyz --plumed bad.dat > bad.out 2>&1
+  echo "$1: exit code $?" >> errors
+  grep -m1 -e "^PLUMED: ERROR in input" bad.out | sed -e "s/^PLUMED: //" -e "s/with label [^ ]* //" -e "s/ *$//" >> errors
+}
+
+function plumed_regtest_after(){
+  rm -f errors
+  local G="GROUPA1=1 GROUPA2=10"
+  expect_error "two SPINLABEL atoms" "PRE SPINLABEL=107,108 $G RTWO=0.02 INEPT=8 TAUC=4 OMEGA=700"
+  expect_error "one RTWO for two PRE" "PRE SPINLABEL=108 $G RTWO1=0.02 INEPT=8 TAUC=4 OMEGA=700"
+  expect_error "TAUC equal to zero" "PRE SPINLABEL=108 $G RTWO=0.02 INEPT=8 TAUC=0 OMEGA=700"
+  expect_error "OMEGA equal to zero" "PRE SPINLABEL=108 $G RTWO=0.02 INEPT=8 TAUC=4 OMEGA=0"
+  expect_error "INEPT equal to zero" "PRE SPINLABEL=108 $G RTWO=0.02 INEPT=0 TAUC=4 OMEGA=700"
+  expect_error "one PREINT for two PRE" "PRE SPINLABEL=108 $G NORATIO TAUC=4 OMEGA=700 PREINT1=1"
+  expect_error "DOSCORE without PREINT" "PRE SPINLABEL=108 $G NORATIO TAUC=4 OMEGA=700 DOSCORE SIGMA_MEAN0=1 TEMP=300"
+  rm -f bad.dat bad.out
+}

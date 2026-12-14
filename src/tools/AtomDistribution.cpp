@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2025 The plumed team
+   Copyright (c) 2025,2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -138,9 +138,7 @@ struct twoGlobs: public AtomDistribution {
       PLMD::Vector{2.0*rmax,2.0*rmax,2.0*rmax}
     };
     std::generate(posToUpdate.begin(),posToUpdate.end(),[&]() {
-      //RandInt is only declared
-      // return usv (rng) + centers[rng.RandInt(1)];
-      return usv (rng) + centers[rng.RandU01()>0.5];
+      return usv (rng) + centers[rng.RandInt(2)];
     });
 
     box[0]=4.0 *rmax;

@@ -13,17 +13,17 @@ for dir in $DIRS; do
 
   test "$dir" = lapack && continue
   test "$dir" = blas && continue
-  test "$dir" = molfile && continue
   test "$dir" = lepton && continue
   test "$dir" = asmjit && continue
   test "$dir" = xdrfile && continue
+  test "$dir" = gemmi && continue
 
   cd "$dir" || {
     echo "Problem with 'cd $dir'"
     exit 1
   }
 
-  for file in *.c *.cpp *.h *.inc.in; do
+  for file in *.c *.cpp *.h *.inc.in *.cu *.cuh; do
 
     test -f "$file" || continue
 

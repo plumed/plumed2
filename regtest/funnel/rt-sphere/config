@@ -10,3 +10,5 @@ plumed_regtest_after() {
   ./normalize-funnel-bias.sh BIAS || return 1
   ./normalize-funnel-bias.sh BIAS.reference
 }
+
+extra_files="../rt-funnel/small.trr ../rt-funnel/start.pdb"

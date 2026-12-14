@@ -604,6 +604,9 @@ OPESmetad<mode>::OPESmetad(const ActionOptions& ao)
   parseFlag("RECURSIVE_MERGE_OFF",recursive_merge_off);
   recursive_merge_=!recursive_merge_off;
   parseFlag("CALC_WORK",calc_work_);
+  if(!calc_work_) {
+    plumed.workNotComputedBy(*this,"use CALC_WORK");
+  }
 
 //options involving extra arguments
   std::vector<Value*> args;

@@ -35,6 +35,12 @@ function plumed_regtest_after(){
   expect_error "simplemd, temperature without friction" $plumed_nompi simplemd < in
   printf "inputfile one.xyz\noutputfile out.xyz\nnstep 1\nlistcutoff 2.0\n" > in
   expect_error "simplemd, listcutoff smaller than forcecutoff" $plumed_nompi simplemd < in
+  printf "inputfile one.xyz\noutputfile out.xyz\nnstep 1\nepsilon -1\n" > in
+  expect_error "simplemd, negative epsilon" $plumed_nompi simplemd < in
+  printf "inputfile one.xyz\noutputfile out.xyz\nnstep 1\nplumed a.dat a.inp\n" > in
+  expect_error "simplemd, two PLUMED inputs with the same log" $plumed_nompi simplemd < in
+  printf "inputfile one.xyz\noutputfile out.xyz\nnstep 1\nplumed a.dat b.log\n" > in
+  expect_error "simplemd, PLUMED input named as a log" $plumed_nompi simplemd < in
   printf "temperature 1\nfriction -1\ndimension 1\nnstep 1\n" > in
   expect_error "pesmd, negative friction" $plumed_nompi pesmd < in
   printf "temperature 1\nfriction 1\ndimension 0\nnstep 1\n" > in

@@ -1,0 +1,1 @@
+Logical matrix indices must honor stored column order even when storage width equals the logical width. Includes identity, permuted and partially filled full-width rows and rectangular compact rows. Values, raw storage and force accumulation have independent explicit expectations.

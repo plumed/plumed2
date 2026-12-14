@@ -1,0 +1,41 @@
+plumed_modules=isdb
+type=driver
+export PLUMED_STACK_TRACE=no
+arg="--plumed plumed.dat --ixyz traj.0.xyz"
+extra_files="../rt-rescale/traj.0.xyz"
+
+# expect_error "description" "plumed input": the input should fail; the message is recorded
+function expect_error(){
+  echo "$2" > bad.dat
+  $plumed_nompi driver --ixyz traj.0.xyz --plumed bad.dat > bad.out 2>&1
+  echo "$1: exit code $?" >> errors
+  grep -m1 -e "^PLUMED: ERROR in input" bad.out | sed -e "s/^PLUMED: //" -e "s/with label [^ ]* //" -e "s/ *$//" >> errors
+}
+
+function plumed_regtest_after(){
+  rm -f errors
+  local H="d1: DISTANCE ATOMS=1,50 NOPBC
+r1: RESTRAINT ARG=d1 AT=1.0 KAPPA=50.0
+SELECTOR NAME=gamma VALUE=0"
+  local R="TEMP=300 ARG=r1.bias SELECTOR=gamma NBIN=4 W0=1 BIASFACTOR=5 BFILE=b.dat BSTRIDE=1 MC_STEPS=1 MC_STRIDE=1 PACE=1"
+  expect_error "NOT_RESCALED different from NBIN" "$H
+RESCALE $R MAX_RESCALE=1.4 NOT_RESCALED=3"
+  expect_error "wrong number of MAX_RESCALE" "$H
+RESCALE $R MAX_RESCALE=1.4,2.0"
+  expect_error "NOT_SHARED out of range" "$H
+RESCALE $R MAX_RESCALE=1.4 NOT_SHARED=2"
+  expect_error "negative SEED" "$H
+RESCALE $R MAX_RESCALE=1.4 SEED=-2"
+  # without SEED the seed is taken from the clock: these runs stop before any random number is used
+  expect_error "undefined SELECTOR" "d1: DISTANCE ATOMS=1,50 NOPBC
+r1: RESTRAINT ARG=d1 AT=1.0 KAPPA=50.0
+RESCALE $R MAX_RESCALE=1.4"
+  expect_error "SELECTOR out of range" "d1: DISTANCE ATOMS=1,50 NOPBC
+r1: RESTRAINT ARG=d1 AT=1.0 KAPPA=50.0
+SELECTOR NAME=gamma VALUE=4
+RESCALE $R MAX_RESCALE=1.4"
+  expect_error "RESTART without BFILE" "RESTART
+$H
+RESCALE $R MAX_RESCALE=1.4 SEED=1"
+  rm -f bad.dat bad.out b.dat
+}

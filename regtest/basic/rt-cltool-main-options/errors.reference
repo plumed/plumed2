@@ -1,0 +1,39 @@
+tmpi-threads without a count: exit code 1 : ERROR: --tmpi-threads requires one positive rank count and may be used once
+tmpi-threads zero: exit code 1 : ERROR: --tmpi-threads requires one positive rank count and may be used once
+tmpi-threads not a number: exit code 1 : ERROR: --tmpi-threads requires one positive rank count and may be used once
+tmpi-threads empty: exit code 1 : ERROR: --tmpi-threads requires one positive rank count and may be used once
+tmpi-threads twice: exit code 1 : ERROR: --tmpi-threads requires one positive rank count and may be used once
+tmpi-threads with no-mpi: exit code 1 : ERROR: --tmpi-threads cannot be combined with --mpi or --no-mpi
+tmpi-threads with no-mpi, separate count: exit code 1 : ERROR: --tmpi-threads cannot be combined with --mpi or --no-mpi
+--has-cregex: ok
+--has-dlopen: ok
+--has-molfile: ok
+--has-external-molfile: ok
+--has-zlib: ok
+--has-xdrfile: exit code 0 : 
+empty option: exit code 0 : 
+unknown option: exit code 1 : ERROR: Unknown option --not-an-option
+--load without its argument: exit code 1 : ERROR: missing argument for --load=
+--load-module without its argument: exit code 1 : ERROR: missing argument for --load-module=
+--load of a library that does not exist: exit code 1 : 1 error message
+unknown command: exit code 1 : ERROR: unknown command not-a-command. Use 'plumed help' for help.
+no command: exit code 0 : 
+modules, unknown option: exit code 1 : ERROR: invalid modules option --not-an-option; use plumed modules --help
+modules, --has without names: exit code 1 : ERROR: modules presence checks require at least one name
+modules, --module with --has: exit code 1 : ERROR: --module selects features, use --has-feature
+modules, -q without a check: exit code 1 : ERROR: modules -q requires a presence check
+modules, --has: exit code 0 : 
+colvar on
+modules, --has unknown: exit code 1 : 
+not-a-module off
+modules, --has unknown quiet: exit code 1 : 
+modules, unknown --module: exit code 1 : 
+not-a-module not available
+modules, --library unknown: exit code 1 : ERROR: not-a-module has no visible extension library; use --load-module if installed separately
+cltool, empty argument: exit code 0 : 
+cltool, input file help: exit code 0 : 
+manual, spelling of a cltool: exit code 0 : LIST OF DOCUMENTED ACTIONS:
+manual, unknown action: exit code 1 : LIST OF DOCUMENTED ACTIONS:
+completion, options of an unknown command: exit code 0 : 
+completion, modules --has: exit code 0 : 
+completion, modules --has-feature: exit code 0 : 

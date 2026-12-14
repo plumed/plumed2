@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2011-2023 The plumed team
+   Copyright (c) 2011-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -22,6 +22,7 @@
 #include "Tools.h"
 #include "AtomNumber.h"
 #include "Exception.h"
+#include "FileTools.h"
 #include "IFile.h"
 #include "lepton/Lepton.h"
 #include <cctype>
@@ -269,6 +270,20 @@ bool Tools::convertNoexcept(const std::string & str,double & t) {
 
 bool Tools::convertNoexcept(const std::string & str,long double & t) {
   return convertToReal(str,t);
+}
+
+std::string Tools::boundString(double x) {
+  char buffer[64];
+  std::snprintf(buffer,sizeof(buffer),"%.12g",x);
+  return buffer;
+}
+
+std::string Tools::quoteForShell(const std::string& value) {
+  std::string result="'";
+  for(const char c : value) {
+    result += c=='\'' ? "'\\''" : std::string(1,c);
+  }
+  return result+"'";
 }
 
 bool Tools::convertNoexcept(const std::string & str,std::string & t) {
@@ -698,8 +713,8 @@ void Tools::interpretLabel(std::vector<std::string>&s) {
 
 std::vector<std::string> Tools::ls(const std::string&d) {
   std::vector<std::string> result;
-  for (auto const& dir_entry : std::filesystem::directory_iterator{d}) {
-    result.push_back(dir_entry.path().filename().string());
+  for (auto const& dir_entry : std::filesystem::directory_iterator{pathFromUTF8(d)}) {
+    result.push_back(pathToUTF8(dir_entry.path().filename()));
   }
   return result;
 }
@@ -731,16 +746,6 @@ std::string Tools::extension(const std::string&s) {
   return ext;
 }
 
-double Tools::bessel0( const double& val ) {
-  if (std::abs(val)<3.75) {
-    double y = Tools::fastpow( val/3.75, 2 );
-    return 1 + y*(3.5156229 +y*(3.0899424 + y*(1.2067492+y*(0.2659732+y*(0.0360768+y*0.0045813)))));
-  }
-  double ax=std::abs(val), y=3.75/ax, bx=std::exp(ax)/std::sqrt(ax);
-  ax=0.39894228+y*(0.01328592+y*(0.00225319+y*(-0.00157565+y*(0.00916281+y*(-0.02057706+y*(0.02635537+y*(-0.01647633+y*0.00392377)))))));
-  return ax*bx;
-}
-
 bool Tools::startWith(std::string_view full, std::string_view start) {
   return 0==full.compare(0,start.size(),start);
 }
@@ -767,7 +772,7 @@ Tools::DirectoryChanger::DirectoryChanger(const char*path):
     return;
   }
   try {
-    std::filesystem::current_path(path);
+    std::filesystem::current_path(pathFromUTF8(path));
   } catch(std::filesystem::filesystem_error & e) {
     plumed_error() << "cannot change directory to " << path << ": " << e.code().message();
   }
@@ -777,13 +782,8 @@ Tools::DirectoryChanger::~DirectoryChanger() {
   try {
     std::filesystem::current_path(originalpath);
   } catch(std::filesystem::filesystem_error & e) {
-    std::fprintf(stderr,"+++ WARNING: cannot cd back to directory %s\n",originalpath.c_str());
+    std::fprintf(stderr,"+++ WARNING: cannot cd back to directory %s\n",pathToUTF8(originalpath).c_str());
   }
-}
-
-std::unique_ptr<std::lock_guard<std::mutex>> Tools::molfile_lock() {
-  static std::mutex mtx;
-  return Tools::make_unique<std::lock_guard<std::mutex>>(mtx);
 }
 
 /// Internal tool, I am keeping it private for now
@@ -806,15 +806,25 @@ public:
   {}
   void operator()(const std::exception & e) {
     update();
-    msg+=e.what();
+    std::string_view message=e.what();
+    if(dynamic_cast<const PLMD::Exception*>(&e)) {
+      // Reconstructing a PLUMED exception can add another leading newline.
+      // Keep the original line break before the diagnostic.
+      while(message.size()>1 && message[0]=='\n' && message[1]=='\n') {
+        message.remove_prefix(1);
+      }
+    }
+    msg+=message;
   }
   void operator()(const std::string & e) {
     update();
     msg+=e;
   }
   void operator()(const char* e) {
-    update();
-    msg+=e;
+    if(e) {
+      update();
+      msg+=e;
+    }
   }
 };
 
@@ -826,10 +836,12 @@ static void process_all_exceptions(T&& f) {
   } catch(const std::nested_exception & e) {
     // If nested, we go recursive
     // notice that we apply function f only if exception is also a std::exception
-    try {
-      e.rethrow_nested();
-    } catch(...) {
-      process_all_exceptions(f);
+    if(e.nested_ptr()) {
+      try {
+        e.rethrow_nested();
+      } catch(...) {
+        process_all_exceptions(f);
+      }
     }
     auto d=dynamic_cast<const std::exception*>(&e);
     if(d) {

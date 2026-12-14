@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2012-2023 The plumed team
+   Copyright (c) 2012-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -72,6 +72,15 @@ int main(int argc,char**argv) {
   }
 #endif
   p=plumed_create();
+  if(!plumed_valid(p)) {
+    plumed_finalize(p);
+#ifdef __PLUMED_HAS_MPI
+    if(!nompi) {
+      MPI_Abort(MPI_COMM_WORLD,1);
+    }
+#endif
+    return 1;
+  }
   plumed_error_init(&error);
 #if defined(__PLUMED_HAS_MPI) && __PLUMED_WRAPPER_MPI_HOST_ADAPTER
   {

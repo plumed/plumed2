@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2014-2023 The plumed team
+   Copyright (c) 2014-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -235,8 +235,7 @@ void NOE::calculate() {
   const unsigned ngasz=nga.size();
   std::vector<Vector> deriv(tot_size, Vector{0,0,0});
 
-  #pragma omp parallel for num_threads(OpenMP::getNumThreads())
-  for(unsigned i=0; i<ngasz; i++) {
+  OpenMP::parallelFor(ngasz,OpenMP::getNumThreads(),[&](unsigned i) {
     Tensor dervir;
     double noe=0;
     const unsigned index=nga_offset_[i];
@@ -271,7 +270,7 @@ void NOE::calculate() {
     } else {
       setCalcData(i, noe);
     }
-  }
+  });
 
   if(getDoScore()) {
     /* Metainference */

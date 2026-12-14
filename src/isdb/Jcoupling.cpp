@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2016-2023 The plumed team
+   Copyright (c) 2016-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -318,8 +318,7 @@ void JCoupling::calculate() {
   std::vector<Vector> deriv(ncoupl_*6);
   std::vector<double> j(ncoupl_,0.);
 
-  #pragma omp parallel num_threads(OpenMP::getNumThreads())
-  {
+  OpenMP::parallel(OpenMP::getNumThreads(),[&]() {
     #pragma omp for
     // Loop through atoms, with steps of 6 atoms (one iteration per datapoint)
     for (unsigned r=0; r<ncoupl_; r++) {
@@ -359,7 +358,7 @@ void JCoupling::calculate() {
       deriv[a0+4] =  dd2;
       deriv[a0+5] = -dd2;
     }
-  }
+  });
 
   if(getDoScore()) {
     /* Metainference */

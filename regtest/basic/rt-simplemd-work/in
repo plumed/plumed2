@@ -1,0 +1,7 @@
+inputfile input.xyz
+outputfile output.xyz
+temperature NVE
+tstep 0.002
+nstep 1000
+nconfig 1000 trajectory.xyz
+nstat   50 energies.dat

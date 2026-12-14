@@ -16,8 +16,7 @@ along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 
 --------------------------------------------------------------------------
 
-This module is only compiled when PLUMED is configured with --enable-kenref,
-in which case it links against the external KEnRef core library
+This module links against the external KEnRef core library
 (https://github.com/Smith-Group/KEnRef), which is distributed separately under
 the BSD 3-Clause License. That licence is permissive and imposes no additional
 restriction on this module or on PLUMED; see LICENSE_CORE.txt in the KEnRef
@@ -334,6 +333,9 @@ void KEnRefBias::scatterModelDerivatives(const std::vector<CoordsMatrixType<KEnR
 //  calculate()
 // ============================================================
 void KEnRefBias::calculate() {
+  if(isCalculationOnly()) {
+    error("KENREF maintains coupled ensemble state and does not support auxiliary replica-exchange or Monte Carlo evaluations");
+  }
   const auto begin = std::chrono::high_resolution_clock::now();
   const long step = getStep();
 

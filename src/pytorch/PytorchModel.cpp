@@ -14,6 +14,7 @@ GNU Lesser General Public License for more details.
 You should have received a copy of the GNU Lesser General Public License
 along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
+// PLUMED_FILE_COPYRIGHT
 
 #ifdef __PLUMED_HAS_LIBTORCH
 // convert LibTorch version to string
@@ -64,6 +65,7 @@ Note that this function requires an installation of the LibTorch C++ library. Ch
 Load a model called `torch_model.ptc` that takes as input two dihedral angles and returns two outputs.
 
 ```plumed
+LOAD MODULE=pytorch
 phi: TORSION ATOMS=5,7,9,15
 psi: TORSION ATOMS=7,9,15,17
 model: PYTORCH_MODEL ...

@@ -4,3 +4,4 @@ PlumedToHTML
 networkx
 mkdocs-material
 python-markdown-math
+PyYAML>=6

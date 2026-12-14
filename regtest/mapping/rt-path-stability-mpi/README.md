@@ -1,0 +1,1 @@
+Minimum-shifted generic PATH/GPROPERTYMAP weights must stay finite far from all reference points. References are scalar distances1,2,3 with properties10,20,30. Expected progress and distance follow an independent log-sum-exp oracle; the basic control also checks forces against the analytic derivative and numerical derivatives. Serial, MPI and NOZPATH/NOSPATH modes must agree.

@@ -12,6 +12,10 @@ import hashlib
 import io
 import posixpath
 import json
+import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "maketools"))
+from normalize_headers import NO_GUARD, normalize  # noqa: E402
 
 PROVENANCE = pathlib.Path(__file__).resolve().with_name("UPSTREAM.json")
 DEFAULT_SOURCE = "GROMACS"
@@ -391,7 +395,9 @@ def import_from(root, out, astyle, options, metadata):
         elif out.resolve() == PROVENANCE.parent:
             # Migrate the original import layout, which predates the file list.
             previous_files = [
-                p.name for p in list(out.glob("*.cpp")) + list(out.glob("*.h"))
+                p.name
+                for p in list(out.glob("*.cpp")) + list(out.glob("*.h"))
+                if p.name != "pthreads_lifetime.h"
             ]
         elif list(out.glob("*.cpp")) or list(out.glob("*.h")):
             raise SystemExit(
@@ -421,6 +427,39 @@ def import_from(root, out, astyle, options, metadata):
             if name.endswith(".cpp"):
                 guard_source(target)
         _format_imported_files(out, astyle, options)
+        # This local helper is not an upstream file and is not removed by the
+        # upstream manifest. Copy it to --output/--check trees as well.
+        helper = PROVENANCE.with_name("pthreads_lifetime.h")
+        if helper.resolve() != (out / helper.name).resolve():
+            shutil.copy2(helper, out / helper.name)
+        # Keep local lifetime fixes reproducible without changing the checksums
+        # of the upstream originals. Refuse drift instead of silently losing a fix.
+        patch = PROVENANCE.with_name("pthreads-lifetime.patch")
+        subprocess.run(
+            [
+                "patch",
+                "--batch",
+                "--forward",
+                "--fuzz=0",
+                "-p1",
+                "-d",
+                str(out.resolve()),
+                "-i",
+                str(patch.resolve()),
+            ],
+            check=True,
+        )
+        copyright_notice = PROVENANCE.with_name("COPYRIGHT").read_bytes()
+        for name in mapping.values():
+            target = out / name
+            data = target.read_bytes()
+            if name == "tmpi_ops.h":
+                # type.cpp includes this template with a different type each time.
+                data = NO_GUARD + b"\n" + data
+            normalized, _ = normalize(
+                PROVENANCE.with_name(name), data, copyright_notice
+            )
+            target.write_bytes(normalized)
 
 
 def import_digest(path):

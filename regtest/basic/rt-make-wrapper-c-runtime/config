@@ -1,0 +1,8 @@
+type=make
+plumed_language=c
+plumed_link=runtime
+plumed_needs="tools:dlopen"
+# the messages of the runtime loader go to stderr, which is not compared
+export PLUMED_LOAD_DEBUG=yes
+export PLUMED_LOAD_NAMESPACE=GLOBAL
+export PLUMED_TYPESAFE_DEBUG=yes

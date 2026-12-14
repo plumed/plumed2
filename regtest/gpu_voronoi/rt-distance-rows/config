@@ -1,0 +1,25 @@
+type=driver
+plumed_modules="gpu_voronoi gpu_cuda_hip"
+plumed_load_modules=gpu_voronoi
+PLUMED_ALLOW_SKIP_ON_CI=yes
+plumed_needs_device=cuda
+arg="--plumed plumed.dat --ixyz groups.xyz --box 16,8,4"
+extra_files="../common/compare.sh"
+
+plumed_regtest_before() {
+  # The two selections interleave in memory and contain half-box pairs.
+  awk 'BEGIN {print 258; print "arbitrary centers"; for(i=0;i<256;i++)
+    print "X",i%16,int(i/16)%8,int(i/128); print "X 0.3 2.1 0.4"; print "X 5.1 4.4 1.3"}' > groups.xyz
+}
+plumed_regtest_after() {
+  { bash compare.sh values 2; bash compare.sh derivatives 3; } > comparison
+  # Centers 1 and 3 are a selected pair. Coincident centers leave the
+  # CENTER-ASSIGNED weights well defined but the direct radial term undefined.
+  awk 'NR==3{first=$0} NR==5{$0=first} {print}' groups.xyz > coincident.xyz
+  sed -n '/^allc:/p; /^odd:/p; /^g1:/p' plumed.dat > invalid.dat
+  echo 'PRINT ARG=g1 FILE=unused' >> invalid.dat
+  if ! $plumed driver --plumed invalid.dat --ixyz coincident.xyz --box 16,8,4 > invalid.log 2>&1 &&
+     grep -Fq 'a GROUP1-GROUP2 center distance is zero or non-finite' invalid.log; then
+    echo "coincident centers: rejected" >> comparison
+  fi
+}

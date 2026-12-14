@@ -1,0 +1,21 @@
+type=driver
+plumed_modules="gridtools function generic"
+arg="--plumed plumed.dat --noatoms --timestep 1"
+
+check_histogram() {
+  if ! awk -v expected="$2" -v norm="$3" -f check.awk "$1"; then
+    echo "FAILURE: weighted ndata check for $1"
+  fi
+}
+
+plumed_regtest_after() {
+  check_histogram default "0.25,1.25,1,0" 4
+  check_histogram ndata "0.25,1.25,1,0" 4
+  check_histogram true "0.1,0.5,0.4,0" 10
+  check_histogram false "1,5,4,0" 10
+  check_histogram multiple "0.5,2.5,2,0" 4
+  check_histogram unweighted "0.25,0.5,0.25,0" 4
+  check_histogram blocks "0,1.5,2,0" 2
+  check_histogram analysis.1.blocks "0.5,1,0,0" 2
+  check_histogram strided "0,1,2,0" 2
+}

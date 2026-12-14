@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2025 The plumed team
+   Copyright (c) 2025,2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -41,7 +41,7 @@ struct AccelerableShortcut : public ActionShortcut {
     //GPU related settings
     if (!keys.exists("USEGPU")) {
       keys.addFlag("USEGPU",false,"run this calculation on the GPU or the accelerated version, if available");
-      keys.addLinkInDocForFlag("USEGPU","plugin_openaccPTM.md");
+      keys.addLinkInDocForFlag("USEGPU","module_gpu_openacc.md");
     }
   }
 

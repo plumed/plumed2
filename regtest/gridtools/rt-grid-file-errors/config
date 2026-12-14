@@ -1,0 +1,55 @@
+type=driver
+plumed_modules=gridtools
+arg="--plumed plumed.dat --ixyz traj.xyz"
+export PLUMED_STACK_TRACE=no
+# grid files and grid inputs that must be rejected with an error message containing the text below
+# (and grid inputs that are not errors, in plumed.dat)
+function plumed_regtest_before(){
+  {
+    for i in 1 2 3 ; do
+      echo 3 ; echo 10 10 10
+      echo X 0 0 0 ; echo X 1 0 0 ; echo X 0 0.$i 0
+    done
+  } > traj.xyz
+  set="#! SET min_d 0\n#! SET max_d 2\n#! SET nbins_d 3\n#! SET periodic_d false\n"
+  printf "#! FIELDS d ext.bias\n$set 0 0\n 1 1\n 2 4\n" > noder.grid
+  printf "#! FIELDS d ext.bias der_d\n${set/false/maybe} 0 0 0\n" > badpbc.grid
+  printf "#! FIELDS d ext.bias der_d\n${set/nbins_d 3/nbins_d 1} 0 0 0\n" > badbins.grid
+  printf "#! FIELDS d e ext.bias der_d\n$set#! SET min_e 0\n#! SET max_e 1\n#! SET nbins_e 2\n#! SET periodic_e false\n 0 0 0 0\n" > partial.grid
+  d="d: DISTANCE ATOMS=1,2"
+  de="$d\ne: DISTANCE ATOMS=1,3"
+  printf "$d\next: EXTERNAL ARG=d FILE=noder.grid\n" > bad_external_noder.dat
+  printf "rg: REFERENCE_GRID FILE=noder.grid VALUE=ext.bias\n" > bad_reference_noder.dat
+  printf "$d\next: EXTERNAL ARG=d FILE=badpbc.grid\n" > bad_external_pbc.dat
+  printf "$d\next: EXTERNAL ARG=d FILE=badbins.grid\n" > bad_external_bins.dat
+  printf "$de\next: EXTERNAL ARG=d,e FILE=partial.grid\n" > bad_external_partial.dat
+  printf "g: REFERENCE_GRID GRID_BIN=10 FUNC=x*x VAR=x PERIODIC=NO\n" > bad_reference_nobounds.dat
+  printf "rg: REFERENCE_GRID GRID_MIN=0 GRID_MAX=0.5 GRID_BIN=10 FUNC=x*x VAR=x PERIODIC=NO\n$d\nf: EVALUATE_FUNCTION_FROM_GRID GRID=rg ARG=d\nPRINT ARG=f FILE=bad_colvar\n" > bad_spline_outside.dat
+  printf "$d\nm: METAD ARG=d SIGMA=0.01 HEIGHT=1 PACE=1 GRID_MIN=0 GRID_MAX=0.1 GRID_SPACING=0.0001 GRID_SIZE_LIMIT=5000\n" > bad_metad_limit.dat
+  printf "$d\nk: KDE ARG=d GRID_SPACING=0.000001 BANDWIDTH=0.1 GRID_SIZE_LIMIT=1000\nDUMPGRID ARG=k FILE=grid STRIDE=1\n" > bad_kde_limit_place.dat
+  printf "$d\nk: KDE ARG=d GRID_MIN=0 GRID_MAX=0.1 GRID_SPACING=0.0001 BANDWIDTH=0.1 GRID_SIZE_LIMIT=5000\nDUMPGRID ARG=k FILE=grid STRIDE=1\n" > bad_kde_limit_extend.dat
+  printf "$d\nk: KDE ARG=d GRID_BIN=10 KERNEL=DISCRETE\nDUMPGRID ARG=k FILE=grid STRIDE=1\n" > bad_kde_noextent.dat
+}
+function plumed_regtest_after(){
+  rm -f errors
+  while read -r name text ; do
+    $plumed driver --plumed bad_$name.dat --ixyz traj.xyz > bad_$name.out 2> bad_$name.err
+    if test $? -ne 0 && grep -q -F "$text" bad_$name.out bad_$name.err && ! grep -q "assertion failed" bad_$name.out bad_$name.err ; then
+      echo "$name: rejected" >> errors
+    else
+      echo "$name: NOT REJECTED PROPERLY" >> errors
+    fi
+  done <<'EOT'
+external_noder missing derivatives from grid file
+reference_noder could not find the derivatives of ext.bias
+external_pbc do not understand periodicity of d
+external_bins invalid number of bins of d
+external_partial has the derivatives of only some of its variables
+reference_nobounds GRID_MIN and GRID_MAX must be set
+spline_outside Looking for a value outside the grid
+metad_limit more than GRID_SIZE_LIMIT=5000
+kde_limit_place check the arguments and the bandwidth
+kde_limit_extend or use NO_EXTEND
+kde_noextent have no extent along argument d
+EOT
+}

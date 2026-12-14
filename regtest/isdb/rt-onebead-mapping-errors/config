@@ -1,0 +1,52 @@
+plumed_modules=isdb
+type=driver
+export PLUMED_STACK_TRACE=no
+arg="--plumed plumed.dat --ipdb base.pdb"
+extra_files="../rt-onebead-all-residues/template.pdb"
+
+# renumbers the atoms of the pdb on stdin
+function renumber(){
+  awk '/^ATOM/{n++; printf("ATOM  %5d%s\n",n,substr($0,12)); next}{print}'
+}
+
+# expect_error "description" "atoms" "ipdb" : SAXS ONEBEAD with MOLINFO STRUCTURE=case.pdb must fail
+function expect_error(){
+  { echo "MOLINFO STRUCTURE=case.pdb" ; echo "SAXS ATOMS=$2 ONEBEAD NOPBC QVALUE1=0.1" ; } > bad.dat
+  $plumed_nompi driver --plumed bad.dat --ipdb "$3" > bad.out 2>&1
+  echo "$1: exit code $?" >> errors
+  grep -m1 "^PLUMED: ERROR in input" bad.out | sed -e "s/^PLUMED: //" -e "s/with label [^ ]* //" -e "s/ *$//" >> errors
+}
+
+# a structure obtained from base.pdb with a sed script
+function broken(){
+  sed -e "$2" base.pdb | renumber > case.pdb
+  expect_error "$1" "1-$(grep -c '^ATOM' case.pdb)" case.pdb
+}
+
+function plumed_regtest_after(){
+  rm -f errors
+  { grep "^ATOM" base.pdb ; printf "ATOM  %5d  NA   NA C   1       1.000   1.000   1.000  1.00  0.00\n" 1; printf "ATOM  %5d  NA2  NA C   1       1.200   1.000   1.000  1.00  0.00\n" 2; echo END; } | renumber > case.pdb
+  expect_error "ion residue with two atoms" "1-30" case.pdb
+  broken "duplicate atom name" "s/^\(.\{12\}\) CB  ALA/\1 CA  ALA/"
+  broken "unknown element" "s/^\(.\{12\}\) CB  ALA/\1 XB  ALA/"
+  broken "nucleotide atom that is in no bead" "s/^\(.\{12\}\) C8  G  /\1 C9  G  /"
+  broken "nucleotide without pentose atoms" "/[CO][1-5]' G  /d"
+  broken "nucleotide without base atoms" "/ [CNO][2-9]  G  /d;/ N1  G  /d"
+  broken "atom not in the residue block" "s/^\(.\{12\}\) O6  G  /\1 N6  G  /"
+  broken "unknown residue" "s/ G   B/ XG  B/"
+  sed -e "/ C8  G  /d" base.pdb | renumber > case.pdb
+  expect_error "ATOMS selects an atom that is not in the structure" "1-28" base.pdb
+  cp base.pdb case.pdb
+  expect_error "ATOMS in a different order" "2,1,3-28" base.pdb
+  # every nucleotide block: an atom name that belongs to a bead, but not to that nucleotide
+  for rn in G:H62 G3:H62 G5:H62 GT:H62 U:H62 U3:H62 U5:H62 UT:H62 A:H71 A3:H71 A5:H71 AT:H71 \
+            C:H62 C3:H62 C5:H62 CT:H62 DG:H62 DG3:H62 DG5:H62 DGT:H62 DT:H62 DT3:H62 DT5:H62 DTT:H62 \
+            DA:H71 DA3:H71 DA5:H71 DAT:H71 DC:H62 DC3:H62 DC5:H62 DCT:H62 ; do
+    r=${rn%:*}
+    { awk -v r="$r" '$1=="ATOM" { name=substr($0,18,4); gsub(/ /,"",name); if(name==r) print }' template.pdb | tee one.pdb
+      sed -n -e '$s/^\(.\{12\}\).\{4\}/\1 '"$(printf "%-3s" ${rn#*:})"'/p' one.pdb
+      echo END ; } | renumber > case.pdb
+    expect_error "$r with atom ${rn#*:}" "1-$(grep -c '^ATOM' case.pdb)" case.pdb
+  done
+  rm -f bad.dat bad.out case.pdb one.pdb
+}

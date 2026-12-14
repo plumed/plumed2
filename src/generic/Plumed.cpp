@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2018-2023 The plumed team
+   Copyright (c) 2018-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -356,12 +356,20 @@ API([&]() {
 
 void Plumed::prepare() {
   Tools::DirectoryChanger directoryChanger(directory.c_str());
-  // long, not int: steps above 2^31 overflowed (setStepLong is available in every kernel with API>3)
-  long int step=getStep();
+  // steps above 2^31 overflowed an int (setStepLong is available in every kernel with API>3)
   if(root) {
-    p.cmd("setStepLong",&step);
+    if constexpr(sizeof(long int)==sizeof(long long int)) {
+      long int step=getStep();
+      p.cmd("setStepLong",&step);
+    } else {
+      // Windows: long is 32 bits (setStepLongLong needs a guest kernel >= 2.10)
+      long long int step=getStep();
+      p.cmd("setStepLongLong",&step);
+    }
   }
   if(root) {
+    p.setExchangeStep(getExchangeStep());
+    p.setEvaluationMode(plumed.getEvaluationMode());
     p.cmd("prepareDependencies");
   }
   int ene=0;
@@ -429,12 +437,19 @@ void Plumed::prepare() {
 void Plumed::calculate() {
   Tools::DirectoryChanger directoryChanger(directory.c_str());
   if(root) {
+    // Forward the current exchange and auxiliary context to the guest before
+    // calculating; preparation already received the early evaluation mode.
+    p.setExchangeStep(getExchangeStep());
+    p.setEvaluationMode(plumed.getEvaluationMode());
     p.cmd("setStopFlag",&stop);
   }
   Tensor box=getPbc().getBox();
   if(root)
     p.cmd("setBox",&box[0][0], {3,3});
 
+  // No-force auxiliary passes leave these zeroed buffers unused. Force-bearing
+  // auxiliary passes (shell iterations) must still obtain the guest's forces,
+  // independently of the state-freezing context.
   virial.zero();
   std::fill(forces.begin(),forces.end(),0.0);
   std::copy(getMasses().begin(),
@@ -468,7 +483,7 @@ void Plumed::calculate() {
     p.cmd("shareData");
   }
   if(root) {
-    p.cmd("performCalcNoUpdate");
+    p.performCalcNoUpdate(plumed.areForcesRequested());
   }
 
   int s=forces.size();

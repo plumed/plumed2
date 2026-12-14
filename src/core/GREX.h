@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2011-2023 The plumed team
+   Copyright (c) 2011-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -50,9 +50,11 @@ class GREX:
   double foreignDeltaBias;
   double localUNow;
   double localUSwap;
+  bool physicalEnergiesProvided=false;
   std::vector<double> allDeltaBias;
   std::string buffer;
   int myreplica;
+  long long int previousExchangeStep=-1;
 public:
   explicit GREX(PlumedMain&);
   ~GREX();

@@ -1,0 +1,41 @@
+plumed_modules=fkeabf
+type=driver
+mpiprocs=2
+extra_files="../rt-fkeabf-1d/traj.xyz"
+# Two replicas with different seeds and coordinates, and a trial exchange every 2 steps
+arg="--plumed plumed.dat --ixyz traj.xyz --multi 2 --debug-grex 2 --debug-grex-log grex --timestep 0.01 --dump-forces forces --dump-forces-fmt=%.17g"
+
+function plumed_regtest_before(){
+  # the first 100 frames for replica 0, and the same with the distance 2% longer for replica 1
+  { head -n 400 traj.xyz > traj.0.xyz && awk 'NR % 4 == 0 {$2 = sprintf("%.10f", 1.02 * $2)} {print}' traj.0.xyz > traj.1.xyz &&
+    mkdir noexchange && cp plumed.dat traj.0.xyz traj.1.xyz noexchange/ ; } || { echo "FAILURE: setup of the inputs"; return 1; }
+  if ! (cd noexchange && $mpi $plumed driver --plumed plumed.dat --ixyz traj.xyz --multi 2 --timestep 0.01 \
+        --dump-forces forces --dump-forces-fmt=%.17g > out 2> err) ; then
+    echo "FAILURE: the run without exchanges did not finish"
+    return 1
+  fi
+}
+
+function plumed_regtest_after(){
+  {
+    # the exchange evaluations change neither the history nor the forces of either replica
+    for f in COLVAR forces fk.state fk.kernelinfo fk.czar_kernels_00000099 ; do
+      for r in 0 1 ; do
+        case $f in COLVAR|forces) g=$f.$r ;; *) g=$f.$r.dat ;; esac
+        if cmp -s $g noexchange/$g ; then
+          echo "$g IDENTICAL"
+        else
+          echo "$g DIFFERENT"
+          echo "rt-fkeabf-multi: $g differs from the run without exchanges" >&2
+          diff -u $g noexchange/$g 2>&1 | head -n 20 >&2
+        fi
+      done
+    done
+    cmp -s COLVAR.0 COLVAR.1 && echo "the replicas are the same" || echo "the replicas differ"
+    # with two replicas the partners alternate: each replica with itself (odd lines), then with the other (even lines)
+    for r in 0 1 ; do
+      awk 'NR % 2 == 1 {s++; if ($1 != 0 || $2 != 0) bad++} NR % 2 == 0 {p++; if ($1 == 0 || $2 == 0) bad++}
+        END {print FILENAME ": " (s && p && !bad ? "self-pairs zero, other pairs nonzero" : "WRONG DELTAS")}' grex.$r
+    done
+  } > comparison
+}

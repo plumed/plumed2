@@ -245,14 +245,13 @@ void MetainferenceBase::apply() {
     return;
   }
   const unsigned nder=forces.size();
-  #pragma omp parallel for num_threads(OpenMP::getGoodNumThreads(forcesToApply))
-  for(unsigned ii=0; ii<nder; ++ii) {
+  OpenMP::parallelFor(nder,OpenMP::getGoodNumThreads(forcesToApply),[&](unsigned ii) {
     double sum=0.;
     for(unsigned c=0; c<forced.size(); ++c) {
       sum+=f[c]*forced[c]->getDerivative(ii);
     }
     forcesToApply[ii]=sum;
-  }
+  });
   unsigned ind=0;
   addForcesOnArguments( 0, forcesToApply, ind );
   if( getNumberOfAtoms()>0 ) {

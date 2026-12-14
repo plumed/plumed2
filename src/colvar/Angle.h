@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2011-2023 The plumed team
+   Copyright (c) 2011-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -122,6 +122,9 @@ void Angle<T>::calculateCV( const ColvarInput<T>& cvin, ColvarOutput<T>& cvout )
   VectorTyped<T,3> ddij,ddik;
 
   cvout.values[0]=PLMD::Angle::compute(dij,dik,ddij,ddik);
+  if( cvin.noderiv ) {
+    return;
+  }
   cvout.derivs[0][0]=ddik;
   cvout.derivs[0][1]=-ddik;
   cvout.derivs[0][2]=-ddij;

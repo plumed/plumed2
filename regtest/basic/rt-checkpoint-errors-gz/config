@@ -1,0 +1,14 @@
+type=plumed
+plumed_needs="tools:zlib"
+plumed_modules=generic
+# a compressed output file cannot be trimmed at a restart from a checkpoint: error
+# (without zlib the .gz file gives an error earlier, when it is opened)
+arg="kt --temp 300"
+export PLUMED_STACK_TRACE=no
+
+function plumed_regtest_after(){
+  printf "2\n10 10 10\nX 0 0 0\nX 1 0 0\n" > one.xyz
+  printf "CHECKPOINT FILE=plumed.cpt\nd1: DISTANCE ATOMS=1,2\nPRINT ARG=d1 FILE=COLVAR.gz\n" > gz.dat
+  $plumed_nompi driver --plumed gz.dat --ixyz one.xyz > record.out 2>&1
+  echo "compressed output with CHECKPOINT: exit code $? : $(grep -m1 -A2 '^ERROR' record.out | tail -1 | sed -e 's/ *$//')" > errors
+}

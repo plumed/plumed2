@@ -1,0 +1,100 @@
+plumed_modules=isdb
+type=driver
+export PLUMED_STACK_TRACE=no
+arg="--plumed plumed.dat --ixyz trajectory.xyz"
+extra_files="../../trajectories/trajectory.xyz"
+driver_args="--ixyz trajectory.xyz"
+
+function expect_error(){
+# expect_error "description" "plumed input" : the input should fail; the message is recorded
+  local what="$1"
+  echo "$2" > bad.dat
+  $plumed_nompi driver $driver_args --plumed bad.dat > bad.out 2>&1
+  local rc=$?
+  echo "$what: exit code $rc" >> errors
+  grep -m1 -e "^PLUMED: ERROR in input" bad.out | sed -e "s/^PLUMED: //" -e "s/with label [^ ]* //" >> errors
+}
+
+# as expect_error, for a message that continues on the next line
+function expect_error2(){
+  expect_error "$@"
+  grep -m1 -A1 -e "^PLUMED: ERROR in input" bad.out | tail -1 | sed -e "s/^PLUMED: //" >> errors
+}
+
+function plumed_regtest_after(){
+  rm -f errors
+  # an atom listed twice is two particles at distance zero: the Debye sum would give nan
+  expect_error "SAXS with an atom listed twice" "SAXS ATOMS=1,2,1 NOPBC PARAMETERS1=1 PARAMETERS2=2 PARAMETERS3=1 QVALUE1=0.1 QVALUE2=0.2"
+  expect_error "SANS with an atom listed twice" "SANS ATOMS=3-5,4 NOPBC PARAMETERS1=1 PARAMETERS2=2 PARAMETERS3=1 PARAMETERS4=1 QVALUE1=0.1 QVALUE2=0.2"
+  # two atoms with inline form factors, used by the cases that need a valid setup
+  local P="ATOMS=1,2 NOPBC PARAMETERS1=1,0,-1 PARAMETERS2=2,0,-1"
+  local Q="QVALUE1=0.1 QVALUE2=0.2"
+  expect_error "no ATOMS" "SAXS NOPBC $Q"
+  printf "ATOM      1  N   ALA A   1       0.000   0.000   0.000  1.00  0.00\nATOM      2  CA  ALA A   1       0.100   0.000   0.000  1.00  0.00\nEND\n" > ala.pdb
+  expect_error "CHI2 with ABSOLUTE" "MOLINFO STRUCTURE=ala.pdb
+SAXS ATOMS=1,2 NOPBC ATOMISTIC ABSOLUTE $Q EXPINT1=1 EXPINT2=0.5 EXPERR1=1 EXPERR2=1 CHI2"
+  expect_error2 "USEGPU without a GPU backend" "SAXS $P $Q USEGPU"
+  expect_error2 "USEGPU with an unknown GPU_BACKEND" "SAXS $P $Q USEGPU GPU_BACKEND=foo"
+  expect_error "GPU_BACKEND without USEGPU" "SAXS $P $Q GPU_BACKEND=openacc"
+  expect_error "MARTINI_FF out of range" "SAXS ATOMS=1,2 MARTINI MARTINI_FF=4 $Q"
+  expect_error "MARTINI_FF without MARTINI" "SAXS $P $Q MARTINI_FF=3"
+  expect_error "MARTINI and ATOMISTIC" "SAXS ATOMS=1,2 MARTINI ATOMISTIC $Q"
+  expect_error "MARTINI and ONEBEAD" "SAXS ATOMS=1,2 MARTINI ONEBEAD $Q"
+  expect_error "ONEBEAD and ATOMISTIC" "SAXS ATOMS=1,2 ONEBEAD ATOMISTIC $Q"
+  expect_error "SANS with MARTINI" "SANS ATOMS=1,2 MARTINI $Q"
+  expect_error "PARAMETERSFILE and ATOMISTIC" "SAXS ATOMS=1,2 ATOMISTIC PARAMETERSFILE=params.dat $Q"
+  expect_error "QVALUE equal to zero" "SAXS $P QVALUE1=0"
+  expect_error "ONEBEAD with QVALUE above 0.3" "SAXS ATOMS=1,2 ONEBEAD QVALUE1=0.1 QVALUE2=0.4"
+  expect_error "no QVALUE" "SAXS $P"
+  expect_error "QVALUE not in ascending order" "SAXS $P QVALUE1=0.2 QVALUE2=0.1"
+  expect_error "SCALE_EXPINT equal to zero" "SAXS $P $Q SCALE_EXPINT=0"
+  expect_error "CHI2ENSEMBLE without CHI2" "SAXS $P $Q CHI2ENSEMBLE"
+  expect_error "ABSOLUTE without ATOMISTIC" "SAXS $P $Q ABSOLUTE"
+  expect_error "SOLVATION_STRIDE equal to zero" "SAXS $P $Q SOLVATION_STRIDE=0"
+  expect_error "SASA_CUTOFF equal to zero" "SAXS $P $Q SASA_CUTOFF=0"
+  expect_error "DEUTER_CONC with PARAMETERSFILE" "SANS ATOMS=1,2 NOPBC PARAMETERSFILE=params.dat DEUTER_CONC=0.5 $Q"
+  expect_error "DEUTER_CONC above one" "SANS ATOMS=1,2 NOPBC PARAMETERS1=1 PARAMETERS2=2 DEUTER_CONC=1.5 $Q"
+  expect_error "TEMPLATE, which was removed" "SAXS ATOMS=1,2 ONEBEAD TEMPLATE=old.pdb NOPBC $Q"
+  expect_error "TEMPLATE without ONEBEAD" "SAXS $P $Q TEMPLATE=old.pdb"
+  expect_error "ONEBEAD without MOLINFO" "SAXS ATOMS=1,2 ONEBEAD NOPBC $Q"
+  expect_error "ONEBEAD with an atom that is not in MOLINFO" "MOLINFO STRUCTURE=ala.pdb
+SAXS ATOMS=1-3 ONEBEAD NOPBC $Q"
+  expect_error "missing form factors (SAXS)" "SAXS ATOMS=1,2 NOPBC PARAMETERS1=1,0,-1 $Q"
+  expect_error "missing scattering lengths (SANS)" "SANS ATOMS=1,2 NOPBC PARAMETERS1=1 $Q"
+  expect_error "one EXPINT for two QVALUE" "SAXS $P $Q EXPINT1=1"
+  expect_error "DOSCORE without EXPINT" "SAXS $P $Q DOSCORE SIGMA_MEAN0=1 TEMP=300"
+  expect_error "one EXPERR for two QVALUE" "SAXS $P $Q EXPERR1=1"
+  expect_error "EXPERR equal to zero" "SAXS $P $Q EXPERR1=0.1 EXPERR2=0"
+  expect_error "CHI2 with one QVALUE" "SAXS $P QVALUE1=0.1 EXPINT1=1 EXPERR1=1 CHI2"
+  expect_error "CHI2 without EXPINT" "SAXS $P $Q CHI2"
+  expect_error "CHI2 without EXPERR" "SAXS $P $Q EXPINT1=1 EXPINT2=0.5 CHI2"
+  expect_error "CHI2 with a non finite EXPINT" "SAXS $P $Q EXPINT1=1 EXPINT2=nan EXPERR1=1 EXPERR2=1 CHI2"
+  expect_error "one SIGMARES for two QVALUE" "SAXS $P $Q SIGMARES1=0.01"
+  expect_error "SIGMARES with one QVALUE" "SAXS $P QVALUE1=0.1 SIGMARES1=0.01"
+  expect_error "SIGMARES equal to zero" "SAXS $P $Q SIGMARES1=0.01 SIGMARES2=0"
+  expect_error "SIGMARES with two equal QVALUE" "SAXS $P QVALUE1=0.1 QVALUE2=0.1 SIGMARES1=0.01 SIGMARES2=0.01"
+  expect_error "CHI2 with SIGMARES" "SAXS $P $Q EXPINT1=1 EXPINT2=0.5 EXPERR1=1 EXPERR2=1 CHI2 SIGMARES1=0.01 SIGMARES2=0.01"
+  expect_error "N equal to one" "SAXS $P $Q SIGMARES1=0.01 SIGMARES2=0.01 N=1"
+  expect_error "ATOMISTIC without MOLINFO" "SAXS ATOMS=1,2 NOPBC ATOMISTIC $Q"
+  expect_error "SANS ATOMISTIC without MOLINFO" "SANS ATOMS=1,2 NOPBC ATOMISTIC $Q"
+  # an atom whose name does not start with a known element
+  printf "ATOM      1  N   ALA A   1       0.000   0.000   0.000  1.00  0.00\nATOM      2  XB  ALA A   1       0.100   0.000   0.000  1.00  0.00\nEND\n" > wrong.pdb
+  expect_error "ATOMISTIC with an unknown element" "MOLINFO STRUCTURE=wrong.pdb
+SAXS ATOMS=1,2 NOPBC ATOMISTIC $Q"
+  expect_error "SANS ATOMISTIC with an unknown element" "MOLINFO STRUCTURE=wrong.pdb
+SANS ATOMS=1,2 NOPBC ATOMISTIC $Q"
+  # MARTINI bead names: unknown residues and atom names
+  expect_error "MARTINI without MOLINFO" "SAXS ATOMS=1 NOPBC MARTINI $Q"
+  expect_error "MARTINI 3 without MOLINFO" "SAXS ATOMS=1 NOPBC MARTINI MARTINI_FF=3 $Q"
+  for r in ALA ARG ASN ASP CYS GLN GLU GLY HIS ILE LEU LYS MET PHE PRO SER THR TRP TYR VAL XXX ; do
+    printf "ATOM      1  XX  $r A   1       0.000   0.000   0.000  1.00  0.00\nEND\n" > cg.pdb
+    expect_error "MARTINI bead XX in $r" "MOLINFO STRUCTURE=cg.pdb
+SAXS ATOMS=1 NOPBC MARTINI $Q"
+  done
+  for r in ALA XXX ; do
+    printf "ATOM      1  SC9 $r A   1       0.000   0.000   0.000  1.00  0.00\nEND\n" > cg.pdb
+    expect_error "MARTINI 3 bead SC9 in $r" "MOLINFO STRUCTURE=cg.pdb
+SAXS ATOMS=1 NOPBC MARTINI MARTINI_FF=3 $Q"
+  done
+  rm -f bad.dat bad.out wrong.pdb ala.pdb cg.pdb
+}

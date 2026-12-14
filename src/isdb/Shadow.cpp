@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2017-2022 The plumed team
+   Copyright (c) 2017-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -217,8 +217,11 @@ void Shadow::calculate() {
     makeWhole();
   }
 
+  if(first_time_ && isCalculationOnly()) {
+    error("SHADOW needs an ordinary reference update before auxiliary evaluation");
+  }
   // if it is time, update reference coordinates
-  if(first_time_ || getStep()%nupdate_==0) {
+  if(!isCalculationOnly() && (first_time_ || getStep()%nupdate_==0)) {
     update_reference();
     first_time_ = false;
   }

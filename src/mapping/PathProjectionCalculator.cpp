@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2016,2017 The plumed team
+   Copyright (c) 2016-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -158,7 +158,9 @@ void PathProjectionCalculator::computeVectorBetweenFrames( const unsigned& ifrom
   getReferenceConfiguration( ifrom, valdata1 );
   metric.cmd("setValue arg1", &valdata1[0] );
   metric.cmd("setValue arg2", &valdata2[0] );
-  metric.cmd("calc");
+  // Reference-frame distances can be evaluated repeatedly at the same step.
+  metric.cmd("prepareCalc");
+  metric.cmd("performCalcNoUpdate");
 }
 
 void PathProjectionCalculator::getDisplaceVector( const unsigned& ifrom, const unsigned& ito, std::vector<double>& displace ) {

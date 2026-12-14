@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2011-2023 The plumed team
+   Copyright (c) 2011-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -94,14 +94,14 @@ public:
                     bool noderiv,
                     const View<const double>& args,
                     FunctionOutput& funcout );
-#ifdef __PLUMED_HAS_OPENACC
+#ifdef _OPENACC
   void toACCDevice() const {
 #pragma acc enter data copyin(this[0:1], ncomponents, cmps[0:ncomponents])
   }
   void removeFromACCDevice() const {
 #pragma acc exit data delete(cmps[0:ncomponents], ncomponents, this[0:1])
   }
-#endif // __PLUMED_HAS_OPENACC
+#endif // _OPENACC
 };
 
 void Combine::registerKeywords(Keywords& keys) {

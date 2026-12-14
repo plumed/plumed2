@@ -1,0 +1,3 @@
+plumed_modules=landmarks
+type=driver
+arg="--mf_pdb input.pdb"

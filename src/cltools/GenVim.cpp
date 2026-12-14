@@ -8,7 +8,7 @@
    it under the terms of the GNU Lesser General Public License as published by
    the Free Software Foundation, either version 3 of the License, or
    (at your option) any later version.
-++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "CLTool.h"
 #include "core/ActionRegister.h"
 #include "core/CLToolRegister.h"
@@ -149,7 +149,17 @@ std::string fillDictionaryTemplate(std::string source,
     throw std::runtime_error("@PLUMED_DICTIONARY@ must be on its own line");
   }
 
-  std::string dictionaries;
+  // Keep static copies useful for MODULE value completion too. Separately
+  // installed module candidates are supplied by the Vim runtime cache.
+  std::string dictionaries="let b:plumedModules=[";
+  const auto modules=config::getBuiltInModules();
+  for(std::size_t i=0; i<modules.size(); ++i) {
+    if(i) {
+      dictionaries+=',';
+    }
+    dictionaries+=quoteVimString(modules[i]);
+  }
+  dictionaries+="]\n";
   for(const auto& action : actions) {
     Keywords keys;
     actionRegister().getKeywords(images,action,keys);
@@ -292,6 +302,15 @@ Generate the PLUMED Vim syntax plugin and per-action help files from the live ac
 
 The command writes `syntax/plumed.vim`, `syntax/plumedf.vim`, and `help/<ACTION>.txt` below `--outdir`. The static Vim templates are read from `--template-dir`; by default they are loaded from the installed PLUMED root.
 
+This tool is run automatically when PLUMED is compiled, so users do not normally need to call it.
+The following command writes the Vim files in the directory `myvim`:
+
+```plumed
+plumed gen_vim --outdir myvim
+```
+
+The directory can then be added to the Vim runtime path as explained in [the page on the Vim syntax file](vim.md).
+
 */
 //+ENDPLUMEDOC
 
@@ -316,7 +335,7 @@ PLUMED_REGISTER_CLTOOL(GenVim,"gen_vim")
 
 void GenVim::registerKeywords(Keywords& keys) {
   CLTool::registerKeywords(keys);
-  keys.add("optional","--outdir","directory for generated Vim files");
+  keys.add("optional","--outdir/-o","directory for generated Vim files");
   keys.add("optional","--template-dir","directory containing Vim templates");
 }
 

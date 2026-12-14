@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2021-2023 The plumed team
+   Copyright (c) 2021-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -90,6 +90,9 @@ public:
 // active methods:
   static void registerKeywords( Keywords& keys );
   double pairing(double distance,double&dfunc,unsigned i,unsigned j)const override;
+  double pairCutoff2() const override {
+    return dmax_squared;
+  }
 };
 
 PLUMED_REGISTER_ACTION(GHBFIX,"GHBFIX")

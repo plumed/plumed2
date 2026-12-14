@@ -1,0 +1,8 @@
+mpiprocs=2
+type=driver
+plumed_modules=gpu_openacc
+arg="--plumed plumed.dat --mf_xtc traj.xtc"
+# input files and CPU references are those of regtest/isdb/rt-sans-deuteration
+extra_files="../../isdb/rt-sans-deuteration/protein.pdb ../../isdb/rt-sans-deuteration/sans.reference ../../isdb/rt-sans-deuteration/traj.xtc"
+# skipped on the CI where gpu_openacc is not built (it is built only as an extension, with nvc++)
+PLUMED_ALLOW_SKIP_ON_CI=yes

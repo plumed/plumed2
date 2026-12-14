@@ -5,3 +5,4 @@ local_crystalinity_species: rejected
 envsim_reference: rejected
 threebody_function: rejected
 sparsity_pattern: rejected
+topology_removed: rejected

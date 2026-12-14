@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2012-2023 The plumed team
+   Copyright (c) 2012-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -169,7 +169,7 @@ class Log;
 /// Inline static so that it can store a static variable (for quicker access)
 /// without adding a unique global symbol to a library including this header file.
 inline static const std::string & StopwatchEmptyString() noexcept {
-  const static std::string s;
+  static const std::string s;
   return s;
 }
 
@@ -241,6 +241,8 @@ public:
     Handler startStop();
 /// returns a start-pause handler
     Handler startPause();
+/// returns the time accumulated in the current cycle through the last pause
+    long long int getPausedCycle() const noexcept;
 /// returns the time for the last cycle
     long long int getLastCycle() noexcept;
 /// returns the total time
@@ -296,6 +298,8 @@ public:
 /// pauses the watch. This allows Stopwatch to be started and paused in
 /// an exception safe manner.
   Handler startPause(const std::string_view&name=StopwatchEmptyString());
+/// Return the nanoseconds accumulated through the last pause of the current cycle
+  long long int getPausedCycle(const std::string_view&name=StopwatchEmptyString());
 /// Return the last completed cycle
   long long int getLastCycle(const std::string_view&name=StopwatchEmptyString());
 /// returns the total time
@@ -346,6 +350,11 @@ Stopwatch::Handler Stopwatch::startStop(const std::string_view&name) {
 inline
 Stopwatch::Handler Stopwatch::startPause(const std::string_view&name) {
   return watches[name].startPause();
+}
+
+inline
+long long int Stopwatch::getPausedCycle(const std::string_view&name) {
+  return watches[name].getPausedCycle();
 }
 
 inline
@@ -439,6 +448,11 @@ Stopwatch::Handler Stopwatch::Watch::startStop() {
 inline
 Stopwatch::Handler Stopwatch::Watch::startPause() {
   return Handler( this,false );
+}
+
+inline
+long long int Stopwatch::Watch::getPausedCycle() const noexcept {
+  return lap;
 }
 
 inline

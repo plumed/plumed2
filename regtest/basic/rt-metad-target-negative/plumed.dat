@@ -1,0 +1,12 @@
+# The two biases must be identical: METAD with TARGET only uses the differences
+# between the values of the target grid, and tgt_neg is tgt_pos lowered by 30 kJ/mol,
+# so that it is negative everywhere.
+
+MOLINFO STRUCTURE=AA.pdb MOLTYPE=rna
+
+e1: TORSION ATOMS=@epsilon-1
+
+pos: METAD ARG=e1 SIGMA=0.15 PACE=1 HEIGHT=1.2 BIASFACTOR=10 TARGET=tgt_pos GRID_MIN=-pi GRID_MAX=pi GRID_BIN=200 FILE=HILLS_POS TEMP=300 FMT=%10.6f
+neg: METAD ARG=e1 SIGMA=0.15 PACE=1 HEIGHT=1.2 BIASFACTOR=10 TARGET=tgt_neg GRID_MIN=-pi GRID_MAX=pi GRID_BIN=200 FILE=HILLS_NEG TEMP=300 FMT=%10.6f
+
+PRINT ARG=pos.bias,neg.bias FILE=COLVAR FMT=%10.6f

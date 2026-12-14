@@ -8,6 +8,7 @@
  *
  * This software may be modified and distributed under the terms
  * of the MIT license. See the LICENSE file for details.
+
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #ifndef __PLUMED_small_vector_small_vector_h
 #define __PLUMED_small_vector_small_vector_h

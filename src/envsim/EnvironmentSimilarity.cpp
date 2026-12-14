@@ -17,6 +17,7 @@
    You should have received a copy of the GNU Lesser General Public License
    along with the envsim code module.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
+// PLUMED_FILE_COPYRIGHT
 #include "core/ActionShortcut.h"
 #include "core/ActionRegister.h"
 #include "core/ActionWithValue.h"

@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2012-2023 The plumed team
+   Copyright (c) 2012-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -60,8 +60,8 @@ PLUMED_REGISTER_CLTOOL(GenTemplate,"gentemplate")
 
 void GenTemplate::registerKeywords( Keywords& keys ) {
   CLTool::registerKeywords( keys );
-  keys.add("optional","--action","print the template for this particular action");
-  keys.addFlag("--list",false,"print a list of the available actions");
+  keys.add("optional","--action/-a","print the template for this particular action");
+  keys.addFlag("--list/-l",false,"print a list of the available actions");
   keys.addFlag("--include-optional",false,"also print optional modifiers");
 }
 
@@ -77,7 +77,10 @@ int GenTemplate::main(FILE* in, FILE*out,Communicator& pc) {
   parseFlag("--list",list_templates);
 
   if(list_templates) {
-    std::cerr<<actionRegister()<<"\n";
+    for(const auto& actionName:actionRegister().getActionNames()) {
+      std::cerr<<"  "<<actionName<<"\n";
+    }
+    std::cerr<<"\n";
     return 0;
   } else if(parse("--action",action)) {
     bool include_optional;

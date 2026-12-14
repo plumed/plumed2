@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2012-2023 The plumed team
+   Copyright (c) 2012-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -20,6 +20,7 @@
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "CLTool.h"
+#include "tools/FileTools.h"
 
 namespace PLMD {
 
@@ -43,11 +44,65 @@ CLTool::CLTool(const CLToolOptions& co ):
   name(co.line[0]),
   keywords(co.keys),
   inputdata(inputType::unset) {
+  for(const auto& key : keywords.getKeys()) {
+    for(const auto& alias : Tools::getWords(key,"/")) {
+      plumed_massert(optionKeywords.emplace(alias,key).second,
+                     "duplicate command-line option " + alias);
+    }
+  }
 }
 
-void CLTool::parseFlag( const std::string&key, bool&t ) {
-  plumed_massert(keywords.exists(key),"keyword " + key + " has not been registered");
-  plumed_massert(keywords.style(key,"flag"),"keyword " + key + " has not been registered as a flag");
+const std::string& CLTool::registeredKeyword(const std::string& key) const {
+  const auto it=optionKeywords.find(key);
+  plumed_massert(it!=optionKeywords.end(),"keyword " + key + " has not been registered");
+  return it->second;
+}
+
+CLTool::Completion CLTool::complete(const std::vector<std::string>& arguments) const {
+  Completion result;
+  const auto& options=optionKeywords;
+  std::string pending;
+  bool positional=false;
+  for(std::size_t i=0; i+1<arguments.size(); ++i) {
+    const auto& word=arguments[i];
+    if(!pending.empty()) {
+      pending.clear();
+    } else if(!positional) {
+      if(word=="--" && options.count(word)) {
+        positional=true;
+      } else {
+        const auto it=options.find(word);
+        if(it!=options.end() && !keywords.style(it->second,"flag")) {
+          pending=it->second;
+        }
+      }
+    }
+  }
+  const std::string current=arguments.empty()?"":arguments.back();
+  if(!positional && pending.empty()) {
+    const auto equal=current.find('=');
+    if(equal!=std::string::npos) {
+      const auto it=options.find(current.substr(0,equal));
+      if(it!=options.end() && !keywords.style(it->second,"flag")) {
+        pending=it->second;
+        result.prefix=current.substr(0,equal+1);
+      }
+    }
+  }
+  result.option=canonicalKeyword(pending);
+  result.files=positional || !pending.empty() || current.empty() || current[0]!='-';
+  if(!result.files) {
+    for(const auto& option : options) {
+      result.candidates.push_back(option.first);
+    }
+  }
+  return result;
+}
+
+void CLTool::parseFlag( const std::string&option, bool&t ) {
+  const auto& registered=registeredKeyword(option);
+  const auto key=canonicalKeyword(registered);
+  plumed_massert(keywords.style(registered,"flag"),"keyword " + key + " has not been registered as a flag");
   plumed_assert(inputData.count(key)>0);
   if( inputData[key]=="true") {
     t=true;
@@ -78,8 +133,9 @@ bool CLTool::readCommandLineArgs( int argc, char**argv, FILE*out ) {
 
   // Set all flags to default false
   for(unsigned k=0; k<keywords.size(); ++k) {
-    thiskey=keywords.getKeyword(k);
-    if( keywords.style(thiskey,"flag") ) {
+    const auto registered=keywords.getKeyword(k);
+    thiskey=canonicalKeyword(registered);
+    if( keywords.style(registered,"flag") ) {
       inputData.insert(std::pair<std::string,std::string>(thiskey,"false"));
     }
   }
@@ -88,6 +144,13 @@ bool CLTool::readCommandLineArgs( int argc, char**argv, FILE*out ) {
   bool printhelp=false;
   for(int i=1; i<argc; i++) {
     a=prefix+argv[i];
+    if(prefix.empty()) {
+      const auto equal=a.find('=');
+      const auto it=optionKeywords.find(a.substr(0,equal));
+      if(it!=optionKeywords.end()) {
+        a=canonicalKeyword(it->second)+(equal==std::string::npos ? "" : a.substr(equal));
+      }
+    }
     if(a.length()==0) {
       continue;
     }
@@ -96,8 +159,9 @@ bool CLTool::readCommandLineArgs( int argc, char**argv, FILE*out ) {
     } else {
       bool found=false;
       for(unsigned k=0; k<keywords.size(); ++k) {
-        thiskey=keywords.getKeyword(k);
-        if( keywords.style(thiskey,"flag") ) {
+        const auto registered=keywords.getKeyword(k);
+        thiskey=canonicalKeyword(registered);
+        if( keywords.style(registered,"flag") ) {
           if( a==thiskey ) {
             found=true;
             inputData[thiskey]="true";
@@ -118,6 +182,9 @@ bool CLTool::readCommandLineArgs( int argc, char**argv, FILE*out ) {
             }
           }
         }
+        if(found) {
+          break;
+        }
       }
       if(!found) {
         std::fprintf(stderr,"ERROR in input for command line tool %s : %s option is unknown \n\n", name.c_str(), a.c_str() );
@@ -133,6 +200,9 @@ bool CLTool::readCommandLineArgs( int argc, char**argv, FILE*out ) {
   }
 
   if(!printhelp) {
+    if(!prefix.empty()) {
+      error("missing value for option " + prefix.substr(0,prefix.size()-1));
+    }
     setRemainingToDefault(out);
   }
 
@@ -147,10 +217,11 @@ bool CLTool::readCommandLineArgs( int argc, char**argv, FILE*out ) {
 void CLTool::setRemainingToDefault(FILE* out) {
   std::string def, thiskey;
   for(unsigned k=0; k<keywords.size(); ++k) {
-    thiskey=keywords.getKeyword(k);
-    if( keywords.style(thiskey,"compulsory") ) {
+    const auto registered=keywords.getKeyword(k);
+    thiskey=canonicalKeyword(registered);
+    if( keywords.style(registered,"compulsory") ) {
       if( inputData.count(thiskey)==0 ) {
-        if( keywords.getDefaultValue(thiskey,def) ) {
+        if( keywords.getDefaultValue(registered,def) ) {
           plumed_assert( def.length()>0 );
           inputData.insert(std::pair<std::string,std::string>(thiskey,def));
         } else {
@@ -188,7 +259,7 @@ bool CLTool::readInputFile( int argc, char**argv, FILE* in, FILE*out ) {
   std::unique_ptr<FILE,decltype(deleter)> fp_deleter(nullptr,deleter);
 
   if(argc==2) {
-    mystdin=std::fopen(argv[1],"r");
+    mystdin=fopenUTF8(argv[1],"r");
     if(!mystdin) {
       std::fprintf(out,"Usage: %s < inputFile \n", name.c_str() );
       std::fprintf(out,"inputFile should contain one directive per line.  The directives should come from amongst the following\n\n");

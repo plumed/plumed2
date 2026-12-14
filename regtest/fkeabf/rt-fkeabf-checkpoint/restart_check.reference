@@ -1,0 +1,23 @@
+restart/COLVAR IDENTICAL
+restart/fk.kernelinfo.dat IDENTICAL
+restart/fk.czar_kernels_00000399.dat IDENTICAL
+restart/fk.state.dat IDENTICAL
+Restarting from checkpoint plumed.cpt written at step 200
+PLUMED: Restarting from checkpoint plumed.cpt written at step 200
+PLUMED: Checkpoint state restored at step 200
+restart-stride/COLVAR IDENTICAL
+restart-stride/fk.kernelinfo.dat IDENTICAL
+restart-stride/fk.czar_kernels_00000399.dat IDENTICAL
+restart-stride/fk.state.dat IDENTICAL
+Restarting from checkpoint plumed.cpt written at step 210
+PLUMED: Restarting from checkpoint plumed.cpt written at step 210
+PLUMED: Checkpoint state restored at step 210
+restart-first/COLVAR IDENTICAL
+restart-first/fk.kernelinfo.dat IDENTICAL
+restart-first/fk.czar_kernels_00000399.dat IDENTICAL
+restart-first/fk.state.dat IDENTICAL
+Restarting from checkpoint first.cpt written at step 200
+PLUMED: Restarting from checkpoint first.cpt written at step 200
+PLUMED: Checkpoint state restored at step 200
+Checkpoint retained and restart identical
+Consecutive checkpoints kept

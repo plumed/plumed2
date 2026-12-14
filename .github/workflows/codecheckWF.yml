@@ -20,6 +20,7 @@ jobs:
       contents: read
       security-events: write
     runs-on: ubuntu-22.04
+    timeout-minutes: 180
     steps:
     - uses: actions/checkout@v6
     - name: Set path
@@ -63,6 +64,11 @@ jobs:
         ./configure --enable-modules=all
         # then generate the links
         make -C src/lib/ dirslinks
+        # Automatic selection can skip modules with missing libraries or toolchains.
+        # cppcheck still needs the declared header links for those sources.
+        for module in src/*/module.yml ; do
+          make -C "$(dirname "$module")" links
+        done
         make codecheck
     # saved also when codecheck fails: the stored results are valid, a failure only means that some of them are errors
     - name: Save the cppcheck results for the next runs

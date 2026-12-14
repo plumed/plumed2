@@ -1,0 +1,6 @@
+ERROR in input to action PRINT_NDX with label @2 : wrong number of arguments for LESS_THAN_OR_EQUAL keyword
+ERROR in input to action PRINT_NDX with label @2 : wrong number of arguments for GREATER_THAN_OR_EQUAL keyword
+only printing indices of atoms that have p.x <= 5 and 2 <= p.y 
+only printing indices of atoms that have p.x <= 5 and p.y <= 5 
+only printing indices of atoms that have 1 <= p.x 
+only printing indices of atoms that have 1 <= p.x and p.y <= 5 

@@ -1,0 +1,13 @@
+zero ranks: ExceptionTypeError (expected message)
+null callback: ExceptionTypeError (expected message)
+null result: ExceptionTypeError (expected message)
+internal thread-MPI: ExceptionError (expected message)
+unknown policy: ExceptionTypeError (expected message)
+host-owned before MPI_Init: ExceptionError (expected message)
+host-owned launch: MPI_SUCCESS, result on rank 0: 10
+host-owned rank mismatch: ExceptionError (expected message)
+host-owned callback exception: std::exception (expected message)
+standalone after MPI_Init: ExceptionError (expected message)
+MPI still active after the errors: yes
+host-owned after MPI_Finalize: ExceptionError (expected message)
+standalone after MPI_Finalize: ExceptionError (expected message)

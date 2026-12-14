@@ -1,0 +1,3 @@
+type=driver
+arg="--plumed plumed.dat --ixyz trajectory.xyz"
+extra_files="../rt1/trajectory.xyz"

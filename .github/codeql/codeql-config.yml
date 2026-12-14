@@ -1,13 +1,13 @@
 name: "PLUMED CodeQL configuration"
 
 # These path filters apply to interpreted and no-build analysis. Manual C++
-# builds still analyze compiled imports; filter-sarif.py removes only imported
-# commented-out-code notes, leaving security diagnostics enabled.
+# builds still analyze compiled imports; filter-sarif.py removes the quality
+# (non-security) results in the imported sources listed below, leaving their
+# security diagnostics enabled.
 #
 # Third-party code that is kept as close as possible to the upstream version
 # (it is updated by re-importing it, so local style fixes would be lost):
-#   lepton, asmjit, xdrfile, small_vector, vesin
-# (molfile, the VMD plugins, is analysed again since the readers were hardened: the fixes are marked in the code)
+#   lepton, asmjit, xdrfile, small_vector, vesin, gemmi
 #
 # Test and tutorial scripts (regression tests, python tests, tutorial scripts):
 # short-lived scripts for which resource handling or unreachable-code notes are not relevant.
@@ -16,9 +16,7 @@ paths-ignore:
   - src/asmjit
   - src/xdrfile
   - src/small_vector
+  - src/gemmi
   - src/metatomic/vesin.cpp
   - regtest
   - python/test
-  - plugins/*/regtest
-  - plugins/pycv/pythontests
-  - user-doc/tutorials

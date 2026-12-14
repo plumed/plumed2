@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2012-2023 The plumed team
+   Copyright (c) 2012-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -22,6 +22,7 @@
 #include "CLTool.h"
 #include "core/CLToolRegister.h"
 #include "tools/Tools.h"
+#include "tools/Exception.h"
 #include "core/PlumedMain.h"
 #include "core/ActionSet.h"
 #include "core/ActionWithValue.h"
@@ -40,6 +41,7 @@
 #include "tools/Units.h"
 #include "tools/PDB.h"
 #include "tools/FileBase.h"
+#include "tools/FileTools.h"
 #include "tools/IFile.h"
 #include "tools/TrajectoryParser.h"
 
@@ -139,38 +141,55 @@ and the `--timestep` is equal to the simulation timestep.  As such the `STRIDE` 
 files are referred to the original timestep and any files output resemble those that would have been generated
 had we run the calculation we are running with driver when the MD simulation was running.
 
-PLUMED can read xyz files (in PLUMED units) and gro files (in nm). In addition,
-PLUMED includes support for a
-subset of the trajectory file formats supported by VMD, e.g. xtc and dcd:
+PLUMED can read the following trajectory formats, each with its own option:
+
+- `--ixyz`: xyz files (in PLUMED units), with the box in the second line of each frame
+- `--igro`: gro files (in nm)
+- `--idlp4`: DL_POLY_4 HISTORY files
+- `--ixtc` and `--itrr`: GROMACS xtc and trr files (with the xdrfile library included in PLUMED)
+- `--idcd`: dcd files written by CHARMM, NAMD, X-PLOR and other codes (either endianness, fixed atoms, unit cell)
+- `--ipdb`: pdb files, with frames separated by END or ENDMDL records and the box in the CRYST1 record
 
 ```plumed
-plumed driver --plumed plumed.dat --pdb diala.pdb --mf_xtc traj.xtc --trajectory-stride 100 --timestep 0.001
+plumed driver --plumed plumed.dat --pdb diala.pdb --ixtc traj.xtc --trajectory-stride 100 --timestep 0.001
 ```
 
-where `--mf_` prefixes the extension of one of the accepted molfile plugin format.
-If PLUMED has been installed with full molfile support, other formats will be available.
-Just type `plumed driver --help` to see which file formats you can use.
-
-Molfile plugin requires the periodic cell to be triangular (i.e. the first vector oriented along x and
-second vector in xy plane). This is true for many MD codes. However, it could be false
+The cell vectors of dcd and pdb files are rebuilt from the lengths and angles of the cell, with the first vector
+along x and the second one in the xy plane. This is true for many MD codes. However, it could be false
 if you rotate the coordinates in your trajectory before reading them in the driver.
-Also notice that some formats (e.g. amber crd) do not specify the total number of atoms. In this case you can use
-the `--natoms` option as shown below
+If the last frame of an xtc, trr or dcd file is incomplete (for instance because the simulation stopped while writing it),
+the driver ignores it with a warning.
+
+Up to version 2.10 the driver read some of these formats with the molfile plugins of VMD (options `--mf_xtc`, `--mf_dcd` ...).
+The molfile plugins were removed in version 2.11: the options `--mf_xtc`, `--mf_trr`, `--mf_gro`, `--mf_pdb` and `--mf_dcd`
+are still accepted, with a warning, and are the same as `--ixtc`, `--itrr`, `--igro`, `--ipdb` and `--idcd`;
+they will be removed in a future version. The amber crd (`--mf_crd`, `--mf_crdbox`), trj and g96 formats
+cannot be read anymore: convert these trajectories to another format, e.g. xtc or dcd.
+
+### Other formats, with chemfiles
+
+When PLUMED is configured with `--enable-libchemfiles`, the driver (and the benchmark) can read any trajectory format
+read by the [chemfiles](https://chemfiles.org) library with the option `--itraj`, for instance Amber NetCDF, LAMMPS, TNG,
+GROMACS TPR (with chemfiles 0.10.4 or later) and compressed files (`.gz`, `.xz`, `.bz2`).
+chemfiles guesses the format from the extension of the file; when it cannot, give the format with `--traj-format`,
+as chemfiles names it (see the list of formats in the chemfiles documentation; e.g. `"Amber NetCDF"`, `"LAMMPS"`, `"XYZ / GZ"`):
 
 ```plumed
-plumed driver --plumed plumed.dat --mf_crd trajectory.crd --natoms 128
+plumed driver --plumed plumed.dat --itraj traj.nc
+plumed driver --plumed plumed.dat --itraj dump.lammpstrj.gz --traj-format "LAMMPS / GZ"
 ```
 
-Check the available molfile plugins and limitations at [this link](http://www.ks.uiuc.edu/Research/vmd/plugins/molfile/).
-The g96 format (`--mf_g96`) is not supported by the driver.
-
-You can also use the xdrfile implementation of xtc and trr with plumed driver. If you want to do so you just
-download and install properly the xdrfile library (see [this link](http://www.gromacs.org/Developer_Zone/Programming_Guide/XTC_Library)).
-If the xdrfile library is installed properly the PLUMED configure script should be able to
-detect it and enable it.
-Notice that the xdrfile implementation of xtc and trr
-is more robust than the molfile one, since it provides support for generic cell shapes.
-In addition, if you install xdrfile you can then use the [DUMPATOMS](DUMPATOMS.md) command to write compressed xtc files.
+`plumed config has libchemfiles` tells whether PLUMED was compiled with chemfiles (without it, `--itraj` and `--traj-format`
+are not listed by `plumed driver --help`, and `--itraj` stops with an error).
+The coordinates are converted to nm, so `--length-units` should not be used with `--itraj`.
+The step stored in the file (e.g. for xtc, trr, TNG and LAMMPS files) is used with `--trajectory-stride 0`, as for `--ixtc`
+(with chemfiles 0.10, the files that do not store it number their frames from 0).
+The masses and the charges are taken from the file only for the formats that store both of them (GROMACS TPR and LAMMPS Data, which
+contain a single frame); they then replace those given with `--pdb` or `--mc`, as for DL_POLY_4 files.
+For the other formats use `--pdb` or `--mc`.
+chemfiles reports the errors it finds in a file, but it does not check every corrupted file (some of them crash the driver), and it does not
+skip with a warning the incomplete last frame of a truncated file as `--ixtc`, `--itrr` and `--idcd` do:
+for xtc, trr, dcd, pdb, gro and xyz files use the options of PLUMED listed above.
 
 ## Multiple replicas
 
@@ -201,11 +220,11 @@ void Driver<real>::registerKeywords( Keywords& keys ) {
   CLTool::registerKeywords( keys );
   keys.isDriver();
   keys.addFlag("--help-debug",false,"print special options that can be used to create regtests");
-  keys.add("compulsory","--plumed","plumed.dat","specify the name of the plumed input file");
+  keys.add("compulsory","--plumed/-p","plumed.dat","specify the name of the plumed input file");
   keys.add("compulsory","--timestep","1.0","the timestep that was used in the calculation that produced this trajectory in picoseconds");
   keys.add("compulsory","--trajectory-stride","1","the frequency with which frames were output to this trajectory during the simulation"
            " (0 means that the number of the step is read from the trajectory file,"
-           " currently working only for xtc/trr files read with --ixtc/--trr)"
+           " currently working only for xtc/trr files read with --ixtc/--itrr and for the formats that store it read with --itraj)"
           );
   keys.add("compulsory","--multi","0","set number of replicas for multi environment (needs MPI)");
   keys.addFlag("--noatoms",false,"don't read in a trajectory.  Just use colvar files as specified in plumed.dat");
@@ -226,7 +245,7 @@ void Driver<real>::registerKeywords( Keywords& keys ) {
   keys.add("optional","--pdb","provides a pdb with masses and charges");
   keys.add("optional","--mc","provides a file with masses and charges as produced with DUMPMASSCHARGE");
   keys.add("optional","--box","comma-separated box dimensions (3 for orthorhombic, 9 for generic)");
-  keys.add("optional","--natoms","provides number of atoms - only used if file format does not contain number of atoms");
+  keys.add("optional","--natoms","provides number of atoms - only used with --parse-only (the trajectory files contain the number of atoms)");
   keys.add("optional","--initial-step","provides a number for the initial step, default is 0. With --restart, the run is a continuation from this step, as after the restart of an MD engine from its checkpoint: the lines written at or after it in the files that are appended are removed (see RESTART)");
   keys.add("optional","--debug-forces","output a file containing the forces due to the bias evaluated using numerical derivatives "
            "and using the analytical derivatives implemented in plumed");
@@ -425,8 +444,8 @@ int Driver<real>::main(FILE* in,FILE*out,Communicator& pc) {
   real kt=-1.0;
   parse("--kt",kt);
   std::string trajectory_fmt;
-
-  bool use_molfile=false;
+  // with --itraj, the format of the file as named by chemfiles (empty: guessed from the extension)
+  std::string trajFormat;
 
   // Read in an xyz file
   std::string trajectoryFile(""), pdbfile(""), mcfile("");
@@ -435,6 +454,7 @@ int Driver<real>::main(FILE* in,FILE*out,Communicator& pc) {
   int command_line_natoms=-1;
 
   TrajectoryParser parser;
+  TrajectoryFrame<real> trajFrame;
   if(!noatoms) {
     int nn=0;
     trajectory_fmt="";
@@ -447,34 +467,33 @@ int Driver<real>::main(FILE* in,FILE*out,Communicator& pc) {
         trajectoryFile=tmp;
       }
     }
-#ifdef __PLUMED_HAS_MOLFILE_PLUGINS
-    {
-      auto plugins_names=TrajectoryParser::getMolfilePluginsnames() ;
-      for(unsigned i=0; i<plugins_names.size(); i++) {
-        std::string molfile_key="--mf_"+plugins_names[i];
-        std::string traj_molfile;
-        parse(molfile_key,traj_molfile);
-        if(traj_molfile.length()>0) {
-          // the g96 plugin reads the header of the file when the file is opened, and expects it to be
-          // read again by read_structure, which the driver does not call: the frames are not read correctly
-          if(plugins_names[i]=="g96") {
-            error("the g96 format is not supported by the driver (--mf_g96): convert the trajectory to another format, e.g. gro or xtc");
-          }
-          ++nn;
-          std::fprintf(out,"\nDRIVER: Found molfile format trajectory %s with name %s\n",plugins_names[i].c_str(),traj_molfile.c_str());
-          trajectoryFile=traj_molfile;
-          trajectory_fmt=plugins_names[i];
-          use_molfile=true;
-        }
+    for (const auto & opt : TrajectoryParser::deprecatedOptions()) {
+      std::string tmp;
+      parse(opt.first, tmp);
+      if (tmp.length()>0) {
+        std::fprintf(stderr,"WARNING: %s is deprecated (the molfile plugins were removed in v2.11) and will be removed in a future version: use --i%s\n",opt.first.c_str(),opt.second.c_str());
+        trajectory_fmt=opt.second;
+        ++nn;
+        trajectoryFile=tmp;
       }
     }
-#endif
+    for (const auto & opt : TrajectoryParser::removedOptions()) {
+      std::string tmp;
+      parse(opt, tmp);
+      if (tmp.length()>0) {
+        error(TrajectoryParser::removedOptionMessage(opt));
+      }
+    }
     {
 
       if(nn>1) {
         std::fprintf(stderr,"ERROR: cannot provide more than one trajectory file\n");
         return 1;
       }
+    }
+    parse("--traj-format",trajFormat);
+    if(trajFormat.length()>0 && trajectory_fmt!="traj") {
+      error("--traj-format can only be used with --itraj");
     }
 
     if(trajectoryFile.length()==0&&!parseOnly) {
@@ -499,6 +518,11 @@ int Driver<real>::main(FILE* in,FILE*out,Communicator& pc) {
 
     parse("--pdb",pdbfile);
     if(pdbfile.length()>0) {
+      // the masses and charges are the occupancy and beta columns, which a TPR file does not have
+      if(PDB::isTprFile(pdbfile)) {
+        error("--pdb cannot be a TPR file: the masses and charges of a TPR file can be written by DUMPMASSCHARGE, "
+              "running the driver with --itraj on the TPR file (with chemfiles), and then read with --mc");
+      }
       bool check=pdb.read(pdbfile,false,1.0);
       if(!check) {
         error("error reading pdb file");
@@ -541,687 +565,704 @@ int Driver<real>::main(FILE* in,FILE*out,Communicator& pc) {
   }
 
   PlumedMain p;
-  if( parseOnly ) {
-    p.activateParseOnlyMode();
-  }
-  p.cmd("setRealPrecision",(int)sizeof(real));
-  int checknatoms=-1;
-  long long int step=0;
-  const bool initialStepGiven=parse("--initial-step",step);
-
-  if(restart) {
-    p.cmd("setRestart",1);
-    // like an MD engine restarting from its checkpoint: the files are trimmed at the initial step
-    if(initialStepGiven && restartFromCheckpoint.length()==0) {
-      p.cmd("setRestartStep",step);
+  std::string errorMessage;
+  try {
+    if( parseOnly ) {
+      p.activateParseOnlyMode();
     }
-  }
-  if(restartFromCheckpoint.length()>0) {
-    // with --multi every replica has its own file, with the replica suffix
-    std::string fname=restartFromCheckpoint;
-    if(multi && !std::filesystem::exists(fname)) {
-      fname=FileBase::appendSuffix(fname,"."+std::to_string(intercomm.Get_rank()));
-    }
-    CheckpointReader reader(CheckpointReader::readFile(fname));
-    restartStep=reader.get<long long int>("step");
-    std::fprintf(out,"Restarting from checkpoint %s written at step %lld\n",fname.c_str(),restartStep);
-  }
+    p.cmd("setRealPrecision",(int)sizeof(real));
+    int checknatoms=-1;
+    long long int step=0;
+    const bool initialStepGiven=parse("--initial-step",step);
 
-  if(Communicator::initialized()) {
-    if(multi) {
-      if(intracomm.Get_rank()==0) {
-        p.cmd("GREX setMPIIntercomm",&intercomm.Get_comm());
+    if(restartFromCheckpoint.length()>0) {
+      // with --multi every replica has its own file, with the replica suffix
+      std::string fname=restartFromCheckpoint;
+      if(multi && !std::filesystem::exists(fname)) {
+        fname=FileBase::appendSuffix(fname,"."+std::to_string(intercomm.Get_rank()));
       }
-      p.cmd("GREX setMPIIntracomm",&intracomm.Get_comm());
-      p.cmd("GREX init");
+      CheckpointReader reader(CheckpointReader::readFile(fname));
+      restartStep=reader.get<long long int>("step");
+      std::fprintf(out,"Restarting from checkpoint %s written at step %lld\n",fname.c_str(),restartStep);
     }
-    p.cmd("setMPIComm",&intracomm.Get_comm());
-  }
-  std::string logFile;
-  parse("--log-file",logFile);
-  if(logFile.length()>0) {
-    // with --multi the logs of the replicas would otherwise be mixed on the standard output
-    if(multi) {
-      logFile=FileBase::appendSuffix(logFile,"."+std::to_string(intercomm.Get_rank()));
-    }
-    p.cmd("setLogFile",logFile.c_str());
-  } else {
-    p.cmd("setLog",out);
-  }
-  // the units should be passed with the same precision as the other real numbers
-  p.cmd("setMDLengthUnits",real(units.getLength()));
-  p.cmd("setMDChargeUnits",real(units.getCharge()));
-  p.cmd("setMDMassUnits",real(units.getMass()));
-  p.cmd("setMDEngine","driver");
-  p.cmd("setTimestep",timestep);
-  if( !parseOnly || full_outputfile.length()==0 ) {
-    p.cmd("setPlumedDat",plumedFile.c_str());
-  }
-
-  int natoms=0;
-
-  if(parseOnly) {
-    if(command_line_natoms<0) {
-      error("--parseOnly requires setting the number of atoms with --natoms");
-    }
-    natoms=command_line_natoms;
-  }
-
-
-  FILE* fp_forces=NULL;
-  OFile fp_dforces;
-
-  std::unique_ptr<FILE,decltype(deleter)> fp_forces_deleter(fp_forces,deleter);
-
-  if(!noatoms&&!parseOnly) {
-    if (trajectoryFile=="-") {
-      auto errormessage=parser.init(trajectory_fmt, in);
-      if(errormessage) {
-        error(*errormessage);
+    if(restart) {
+      p.cmd("setRestart",1);
+      // like an MD engine restarting from its checkpoint: the files are trimmed at the initial step,
+      // or PLUMED restarts from its checkpoint of the same step
+      if(restartFromCheckpoint.length()>0) {
+        p.cmd("setRestartStep",restartStep);
+      } else if(initialStepGiven) {
+        p.cmd("setRestartStep",step);
       }
-    } else {
+    }
+
+    if(Communicator::initialized()) {
       if(multi) {
-        std::string n;
-        Tools::convert(intercomm.Get_rank(),n);
-        std::string testfile=FileBase::appendSuffix(trajectoryFile,"."+n);
-        FILE* tmp_fp=std::fopen(testfile.c_str(),"r");
-        // no exceptions here
-        if(tmp_fp) {
-          std::fclose(tmp_fp);
-          trajectoryFile=testfile;
+        if(intracomm.Get_rank()==0) {
+          p.cmd("GREX setMPIIntercomm",&intercomm.Get_comm());
         }
+        p.cmd("GREX setMPIIntracomm",&intracomm.Get_comm());
+        p.cmd("GREX init");
       }
-      auto errormessage=parser.init(trajectory_fmt,trajectoryFile,use_molfile,command_line_natoms);
-      if(errormessage) {
-        error(*errormessage);
-      }
-      natoms = parser.nOfAtoms();
+      p.cmd("setMPIComm",&intracomm.Get_comm());
     }
-    if(dumpforces.length()>0) {
-      if(Communicator::initialized() && pc.Get_size()>1) {
-        std::string n;
-        Tools::convert(pc.Get_rank(),n);
-        dumpforces+="."+n;
+    std::string logFile;
+    parse("--log-file",logFile);
+    if(logFile.length()>0) {
+      // with --multi the logs of the replicas would otherwise be mixed on the standard output
+      if(multi) {
+        logFile=FileBase::appendSuffix(logFile,"."+std::to_string(intercomm.Get_rank()));
       }
-      fp_forces=std::fopen(dumpforces.c_str(),"w");
-      if(!fp_forces) {
-        error("cannot open file "+dumpforces+" for writing");
-      }
-      fp_forces_deleter.reset(fp_forces);
+      p.cmd("setLogFile",logFile.c_str());
+    } else {
+      p.cmd("setLog",out);
     }
-    if(debugforces.length()>0) {
-      if(Communicator::initialized() && pc.Get_size()>1) {
-        std::string n;
-        Tools::convert(pc.Get_rank(),n);
-        debugforces+="."+n;
-      }
-      fp_dforces.open(debugforces);
+    // the units should be passed with the same precision as the other real numbers
+    p.cmd("setMDLengthUnits",real(units.getLength()));
+    p.cmd("setMDChargeUnits",real(units.getCharge()));
+    p.cmd("setMDMassUnits",real(units.getMass()));
+    p.cmd("setMDEngine","driver");
+    p.cmd("setTimestep",timestep);
+    if( !parseOnly || full_outputfile.length()==0 ) {
+      p.cmd("setPlumedDat",plumedFile.c_str());
     }
-  }
 
-  std::string line;
-  std::vector<real> coordinates;
-  std::vector<real> forces;
-  std::vector<real> masses;
-  std::vector<real> charges;
-  std::vector<real> cell;
-  std::vector<real> virial;
-  std::vector<real> numder;
+    int natoms=0;
 
-// variables to test particle decomposition
-  int pd_nlocal=0;
-  int pd_start=0;
-// variables to test random decomposition (=domain decomposition)
-  std::vector<int>  dd_gatindex;
-  std::vector<int>  dd_g2l;
-  std::vector<real> dd_masses;
-  std::vector<real> dd_charges;
-  std::vector<real> dd_forces;
-  std::vector<real> dd_coordinates;
-  int dd_nlocal=0;
-// random stream to choose decompositions
-  Random rnd;
+    if(parseOnly) {
+      if(command_line_natoms<0) {
+        error("--parseOnly requires setting the number of atoms with --natoms");
+      }
+      natoms=command_line_natoms;
+    }
 
 
-  bool lstep=true;
-  while(true) {
-    bool first_step=false;
+    FILE* fp_forces=NULL;
+    OFile fp_dforces;
+
+    std::unique_ptr<FILE,decltype(deleter)> fp_forces_deleter(fp_forces,deleter);
+
     if(!noatoms&&!parseOnly) {
-
-      real timeStep=-1.0;
-
-      auto errormessage=parser.readHeader(step,timeStep);
-
-      if (errormessage) {
-        if (*errormessage =="EOF") {
-          break;
-        } else {
+      if (trajectoryFile=="-") {
+        auto errormessage=parser.init(trajectory_fmt, in);
+        if(errormessage) {
           error(*errormessage);
         }
-      }
-      if (lstep && timeStep>0.0) {
-        p.cmd("setTimestep",real(timeStep));
-        lstep = false;
-      }
-      natoms=parser.nOfAtoms();
-    }
-    if(checknatoms<0 && !noatoms) {
-      pd_nlocal=natoms;
-      pd_start=0;
-      first_step=true;
-      masses.assign(natoms,std::numeric_limits<real>::quiet_NaN());
-      charges.assign(natoms,std::numeric_limits<real>::quiet_NaN());
-//case pdb: structure
-      if(pdbfile.length()>0) {
-        for(unsigned i=0; i<pdb.size(); ++i) {
-          AtomNumber an=pdb.getAtomNumbers()[i];
-          unsigned index=an.index();
-          if( index>=unsigned(natoms) ) {
-            error("atom index in pdb exceeds the number of atoms in trajectory");
+      } else {
+        if(multi) {
+          std::string n;
+          Tools::convert(intercomm.Get_rank(),n);
+          std::string testfile=FileBase::appendSuffix(trajectoryFile,"."+n);
+          FILE* tmp_fp=std::fopen(testfile.c_str(),"r");
+          // no exceptions here
+          if(tmp_fp) {
+            std::fclose(tmp_fp);
+            trajectoryFile=testfile;
           }
-          masses[index]=pdb.getOccupancy()[i];
-          charges[index]=pdb.getBeta()[i];
         }
-      }
-      if(mcfile.length()>0) {
-        IFile ifile;
-        ifile.open(mcfile);
-        int index;
-        double mass;
-        double charge;
-        while(ifile.scanField("index",index).scanField("mass",mass).scanField("charge",charge).scanField()) {
-          if( index<0 || index>=natoms ) {
-            error("atom index in file " + mcfile + " is not between 0 and the number of atoms in trajectory minus one");
-          }
-          masses[index]=mass;
-          charges[index]=charge;
+        auto errormessage=parser.init(trajectory_fmt,trajectoryFile,trajFormat);
+        if(errormessage) {
+          error(*errormessage);
         }
+        natoms = parser.nOfAtoms();
       }
-    } else if( checknatoms<0 && noatoms ) {
-      natoms=0;
+      if(dumpforces.length()>0) {
+        if(Communicator::initialized() && pc.Get_size()>1) {
+          std::string n;
+          Tools::convert(pc.Get_rank(),n);
+          dumpforces+="."+n;
+        }
+        fp_forces=fopenUTF8(dumpforces,"w");
+        if(!fp_forces) {
+          error("cannot open file "+dumpforces+" for writing");
+        }
+        fp_forces_deleter.reset(fp_forces);
+      }
+      if(debugforces.length()>0) {
+        if(Communicator::initialized() && pc.Get_size()>1) {
+          std::string n;
+          Tools::convert(pc.Get_rank(),n);
+          debugforces+="."+n;
+        }
+        fp_dforces.open(debugforces);
+      }
     }
 
-    if( checknatoms<0 ) {
-      if(kt>=0) {
-        p.cmd("setKbT",kt);
-      }
-      checknatoms=natoms;
-      p.cmd("setNatoms",natoms);
-      p.cmd("init");
-      // Check if we have been asked to output the long version of the input and if there are shortcuts
-      if( parseOnly && full_outputfile.length()>0 ) {
+    std::string line;
+    std::vector<real> coordinates;
+    std::vector<real> forces;
+    std::vector<real> masses;
+    std::vector<real> charges;
+    std::vector<real> cell;
+    std::vector<real> virial;
+    std::vector<real> numder;
 
-        // Read in the plumed input file and store what is in there
-        std::map<std::string,std::vector<std::string> > data;
-        IFile ifile;
-        ifile.open(plumedFile);
-        std::vector<std::string> words;
-        while( Tools::getParsedLine(ifile,words) && !p.getEndPlumed() ) {
-          p.readInputWords(words,false);
-          Action* aa=p.getActionSet()[p.getActionSet().size()-1].get();
-          plumed_assert(aa); // needed for following calls, see #1046
-          ActionWithValue* av=aa->castToActionWithValue();
-          if( av && aa->getDefaultString().length()>0 ) {
-            std::vector<std::string> def;
-            def.push_back( "defaults " + aa->getDefaultString() );
-            data[ aa->getLabel() ] = def;
+    // variables to test particle decomposition
+    int pd_nlocal=0;
+    int pd_start=0;
+    // variables to test random decomposition (=domain decomposition)
+    std::vector<int>  dd_gatindex;
+    std::vector<int>  dd_g2l;
+    std::vector<real> dd_masses;
+    std::vector<real> dd_charges;
+    std::vector<real> dd_forces;
+    std::vector<real> dd_coordinates;
+    int dd_nlocal=0;
+    // random stream to choose decompositions
+    Random rnd;
+
+
+    bool lstep=true;
+    while(true) {
+      bool first_step=false;
+      if(!noatoms&&!parseOnly) {
+
+        trajFrame.step=step;
+        auto errormessage=parser.readHeader(trajFrame);
+        step=trajFrame.step;
+
+        if (errormessage) {
+          if (*errormessage =="EOF") {
+            break;
+          } else {
+            error(*errormessage);
           }
-          ActionShortcut* as=aa->castToActionShortcut();
-          if( as ) {
-            if( aa->getDefaultString().length()>0 ) {
+        }
+        if (lstep && trajFrame.timestep && *trajFrame.timestep>0.0) {
+          p.cmd("setTimestep",real(*trajFrame.timestep));
+          lstep = false;
+        }
+        natoms=parser.nOfAtoms();
+      }
+      if(checknatoms<0 && !noatoms) {
+        pd_nlocal=natoms;
+        pd_start=0;
+        first_step=true;
+        masses.assign(natoms,std::numeric_limits<real>::quiet_NaN());
+        charges.assign(natoms,std::numeric_limits<real>::quiet_NaN());
+        //case pdb: structure
+        if(pdbfile.length()>0) {
+          for(unsigned i=0; i<pdb.size(); ++i) {
+            AtomNumber an=pdb.getAtomNumbers()[i];
+            unsigned index=an.index();
+            if( index>=unsigned(natoms) ) {
+              error("atom index in pdb exceeds the number of atoms in trajectory");
+            }
+            masses[index]=pdb.getOccupancy()[i];
+            charges[index]=pdb.getBeta()[i];
+          }
+        }
+        if(mcfile.length()>0) {
+          IFile ifile;
+          ifile.open(mcfile);
+          int index;
+          double mass;
+          double charge;
+          while(ifile.scanField("index",index).scanField("mass",mass).scanField("charge",charge).scanField()) {
+            if( index<0 || index>=natoms ) {
+              error("atom index in file " + mcfile + " is not between 0 and the number of atoms in trajectory minus one");
+            }
+            masses[index]=mass;
+            charges[index]=charge;
+          }
+        }
+      } else if( checknatoms<0 && noatoms ) {
+        natoms=0;
+      }
+
+      if( checknatoms<0 ) {
+        if(kt>=0) {
+          p.cmd("setKbT",kt);
+        }
+        checknatoms=natoms;
+        p.cmd("setNatoms",natoms);
+        p.cmd("init");
+        // Check if we have been asked to output the long version of the input and if there are shortcuts
+        if( parseOnly && full_outputfile.length()>0 ) {
+
+          // Read in the plumed input file and store what is in there
+          std::map<std::string,std::vector<std::string> > data;
+          IFile ifile;
+          ifile.open(plumedFile);
+          std::vector<std::string> words;
+          while( Tools::getParsedLine(ifile,words) && !p.getEndPlumed() ) {
+            p.readInputWords(words,false);
+            Action* aa=p.getActionSet()[p.getActionSet().size()-1].get();
+            plumed_assert(aa); // needed for following calls, see #1046
+            ActionWithValue* av=aa->castToActionWithValue();
+            if( av && aa->getDefaultString().length()>0 ) {
               std::vector<std::string> def;
               def.push_back( "defaults " + aa->getDefaultString() );
-              data[ as->getShortcutLabel() ] = def;
+              data[ aa->getLabel() ] = def;
             }
-            const auto & shortcut_commands = as->getSavedInputLines();
-            if( shortcut_commands.size()==0 ) {
-              continue;
-            }
-            if( data.find( as->getShortcutLabel() )!=data.end() ) {
-              for(unsigned i=0; i<shortcut_commands.size(); ++i) {
-                data[ as->getShortcutLabel() ].push_back( shortcut_commands[i] );
+            ActionShortcut* as=aa->castToActionShortcut();
+            if( as ) {
+              if( aa->getDefaultString().length()>0 ) {
+                std::vector<std::string> def;
+                def.push_back( "defaults " + aa->getDefaultString() );
+                data[ as->getShortcutLabel() ] = def;
               }
-            } else {
-              data[ as->getShortcutLabel() ] = shortcut_commands;
+              const auto & shortcut_commands = as->getSavedInputLines();
+              if( shortcut_commands.size()==0 ) {
+                continue;
+              }
+              if( data.find( as->getShortcutLabel() )!=data.end() ) {
+                for(unsigned i=0; i<shortcut_commands.size(); ++i) {
+                  data[ as->getShortcutLabel() ].push_back( shortcut_commands[i] );
+                }
+              } else {
+                data[ as->getShortcutLabel() ] = shortcut_commands;
+              }
             }
+          }
+          ifile.close();
+          // Only output the full version of the input file if there are shortcuts
+          if( data.size()>0 && intracomm.Get_rank()==0 && intercomm.Get_rank()==0 ) {
+            OFile long_file;
+            long_file.open( full_outputfile );
+            long_file.printf("{\n");
+            bool firstpass=true;
+            for(auto& x : data ) {
+              if( !firstpass ) {
+                long_file.printf("   },\n");
+              }
+              long_file.printf("   \"%s\" : {\n", x.first.c_str() );
+              plumed_assert( x.second.size()>0 );
+              unsigned sstart=0;
+              if( x.second[0].find("defaults")!=std::string::npos ) {
+                sstart=1;
+                long_file.printf("      \"defaults\" : \"%s\"", x.second[0].substr( 9 ).c_str() );
+                if( x.second.size()>1 ) {
+                  long_file.printf(",\n");
+                } else {
+                  long_file.printf("\n");
+                }
+              }
+              if( x.second.size()>sstart ) {
+                {
+                  std::string cmnd=Tools::convertRegexForJson(x.second[sstart]);
+                  long_file.printf("      \"expansion\" : \"%s", cmnd.c_str() );
+                }
+                for(unsigned j=sstart+1; j<x.second.size(); ++j) {
+                  //reinitializing it to RVO the string
+                  std::string cmnd=Tools::convertRegexForJson(x.second[j]);
+                  long_file.printf("\\n%s", cmnd.c_str() );
+                }
+                long_file.printf("\"\n");
+              }
+              firstpass=false;
+            }
+            long_file.printf("   }\n}\n");
+            long_file.close();
           }
         }
-        ifile.close();
-        // Only output the full version of the input file if there are shortcuts
-        if( data.size()>0 && intracomm.Get_rank()==0 && intercomm.Get_rank()==0 ) {
-          OFile long_file;
-          long_file.open( full_outputfile );
-          long_file.printf("{\n");
-          bool firstpass=true;
-          for(auto& x : data ) {
-            if( !firstpass ) {
-              long_file.printf("   },\n");
-            }
-            long_file.printf("   \"%s\" : {\n", x.first.c_str() );
-            plumed_assert( x.second.size()>0 );
-            unsigned sstart=0;
-            if( x.second[0].find("defaults")!=std::string::npos ) {
-              sstart=1;
-              long_file.printf("      \"defaults\" : \"%s\"", x.second[0].substr( 9 ).c_str() );
-              if( x.second.size()>1 ) {
-                long_file.printf(",\n");
-              } else {
-                long_file.printf("\n");
-              }
-            }
-            if( x.second.size()>sstart ) {
-              {
-                std::string cmnd=Tools::convertRegexForJson(x.second[sstart]);
-                long_file.printf("      \"expansion\" : \"%s", cmnd.c_str() );
-              }
-              for(unsigned j=sstart+1; j<x.second.size(); ++j) {
-                //reinitializing it to RVO the string
-                std::string cmnd=Tools::convertRegexForJson(x.second[j]);
-                long_file.printf("\\n%s", cmnd.c_str() );
-              }
-              long_file.printf("\"\n");
-            }
-            firstpass=false;
-          }
-          long_file.printf("   }\n}\n");
-          long_file.close();
-        }
-      }
-      if( valuedict_file.length()>0 && intracomm.Get_rank()==0 && intercomm.Get_rank()==0 ) {
-        OFile valuefile;
-        valuefile.open( valuedict_file );
-        valuefile.printf("{\n");
-        bool firsta=true;
-        for(const auto & pp : p.getActionSet()) {
-          if( pp.get()->getName()=="CENTER" ) {
-            continue ;
-          }
-          ActionWithVirtualAtom* avv=dynamic_cast<ActionWithVirtualAtom*>(pp.get());
-          if( avv ||  pp.get()->getName()=="GROUP" || pp.get()->getName()=="DENSITY" ) {
-            Action* actionBase=pp.get();
-            if( firsta ) {
-              valuefile.printf("  \"%s\" : {\n    \"action\" : \"%s\"",
-                               actionBase->getLabel().c_str(),
-                               actionBase->getName().c_str() );
-              firsta=false;
-            } else {
-              valuefile.printf(",\n  \"%s\" : {\n    \"action\" : \"%s\"",
-                               actionBase->getLabel().c_str(),
-                               actionBase->getName().c_str() );
-            }
-            if( avv ) {
-              valuefile.printf(",\n    \"%s\" : { \"type\": \"atoms\","
-                               " \"description\": \"virtual atom calculated by %s action\" }",
-                               avv->getLabel().c_str(),
-                               avv->getName().c_str() );
-            } else {
-              valuefile.printf(",\n    \"%s\" : { \"type\": \"atoms\","
-                               " \"description\": \"indices of atoms specified in GROUP\" }",
-                               actionBase->getLabel().c_str() );
-            }
-            valuefile.printf("\n  }");
-            continue;
-          }
-          ActionWithValue* av=dynamic_cast<ActionWithValue*>(pp.get());
-          if( av && av->getNumberOfComponents()>0 ) {
-            Keywords keys;
-            p.getKeywordsForAction( av->getName(), keys );
-            if( firsta ) {
-              valuefile.printf("  \"%s\" : {\n    \"action\" : \"%s\"",
-                               av->getLabel().c_str(),
-                               keys.getDisplayName().c_str() );
-              firsta=false;
-            } else {
-              valuefile.printf(",\n  \"%s\" : {\n    \"action\" : \"%s\"",
-                               av->getLabel().c_str(),
-                               keys.getDisplayName().c_str() );
-            }
-            for(unsigned i=0; i<av->getNumberOfComponents(); ++i) {
-              Value* myval = av->copyOutput(i);
-              std::string compname = myval->getName(), description;
-              if( av->getLabel()==compname ) {
-                description = keys.getOutputComponentDescription(".#!value");
-              } else {
-                std::size_t dot=compname.find(av->getLabel() + ".");
-                std::string cname = compname.substr(dot + av->getLabel().length() + 1);
-                description = av->getOutputComponentDescription( cname, keys );
-              }
-              if( description.find("\\")!=std::string::npos ) {
-                error("found invalid backslash character in documentation for component " + compname + " in action " + av->getName() + " with label " + av->getLabel() );
-              }
-              valuefile.printf(",\n    \"%s\" : { \"type\": \"%s\", \"description\": \"%s\" }", myval->getName().c_str(), myval->getValueType().c_str(), description.c_str() );
-            }
-            valuefile.printf("\n  }");
-          }
-          ActionShortcut* as=pp->castToActionShortcut();
-          if( as ) {
-            const auto & cnames = as->getSavedOutputs();
-            if( cnames.size()==0 ) {
+        if( valuedict_file.length()>0 && intracomm.Get_rank()==0 && intercomm.Get_rank()==0 ) {
+          OFile valuefile;
+          valuefile.open( valuedict_file );
+          valuefile.printf("{\n");
+          bool firsta=true;
+          for(const auto & pp : p.getActionSet()) {
+            if( pp.get()->getName()=="CENTER" ) {
               continue ;
             }
-
-            if( firsta ) {
-              valuefile.printf("  \"shortcut_%s\" : {\n    \"action\" : \"%s\"", as->getShortcutLabel().c_str(), as->getName().c_str() );
-              firsta=false;
-            } else {
-              valuefile.printf(",\n  \"shortcut_%s\" : {\n    \"action\" : \"%s\"", as->getShortcutLabel().c_str(), as->getName().c_str() );
-            }
-            Keywords keys;
-            p.getKeywordsForAction( as->getName(), keys );
-            for(unsigned i=0; i<cnames.size(); ++i) {
-              ActionWithValue* av2=p.getActionSet().selectWithLabel<ActionWithValue*>( cnames[i] );
-              if( !av2 ) {
-                plumed_merror("could not find value created by shortcut with name " + cnames[i] );
+            ActionWithVirtualAtom* avv=dynamic_cast<ActionWithVirtualAtom*>(pp.get());
+            if( avv ||  pp.get()->getName()=="GROUP" || pp.get()->getName()=="DENSITY" ) {
+              Action* actionBase=pp.get();
+              if( firsta ) {
+                valuefile.printf("  \"%s\" : {\n    \"action\" : \"%s\"",
+                                 actionBase->getLabel().c_str(),
+                                 actionBase->getName().c_str() );
+                firsta=false;
+              } else {
+                valuefile.printf(",\n  \"%s\" : {\n    \"action\" : \"%s\"",
+                                 actionBase->getLabel().c_str(),
+                                 actionBase->getName().c_str() );
               }
-              if( av2->getNumberOfComponents()==1 ) {
-                Value* myval = av2->copyOutput(0);
+              if( avv ) {
+                valuefile.printf(",\n    \"%s\" : { \"type\": \"atoms\","
+                                 " \"description\": \"virtual atom calculated by %s action\" }",
+                                 avv->getLabel().c_str(),
+                                 avv->getName().c_str() );
+              } else {
+                valuefile.printf(",\n    \"%s\" : { \"type\": \"atoms\","
+                                 " \"description\": \"indices of atoms specified in GROUP\" }",
+                                 actionBase->getLabel().c_str() );
+              }
+              valuefile.printf("\n  }");
+              continue;
+            }
+            ActionWithValue* av=dynamic_cast<ActionWithValue*>(pp.get());
+            if( av && av->getNumberOfComponents()>0 ) {
+              Keywords keys;
+              p.getKeywordsForAction( av->getName(), keys );
+              if( firsta ) {
+                valuefile.printf("  \"%s\" : {\n    \"action\" : \"%s\"",
+                                 av->getLabel().c_str(),
+                                 keys.getDisplayName().c_str() );
+                firsta=false;
+              } else {
+                valuefile.printf(",\n  \"%s\" : {\n    \"action\" : \"%s\"",
+                                 av->getLabel().c_str(),
+                                 keys.getDisplayName().c_str() );
+              }
+              for(unsigned i=0; i<av->getNumberOfComponents(); ++i) {
+                Value* myval = av->copyOutput(i);
                 std::string compname = myval->getName(), description;
-                if( compname==as->getShortcutLabel() ) {
+                if( av->getLabel()==compname ) {
                   description = keys.getOutputComponentDescription(".#!value");
                 } else {
-                  std::size_t shortcutPos=compname.find(as->getShortcutLabel());
-                  description = keys.getOutputComponentDescription(
-                                  compname.substr(shortcutPos+as->getShortcutLabel().length()+1) );
+                  std::size_t dot=compname.find(av->getLabel() + ".");
+                  std::string cname = compname.substr(dot + av->getLabel().length() + 1);
+                  description = av->getOutputComponentDescription( cname, keys );
                 }
                 if( description.find("\\")!=std::string::npos ) {
-                  error("found invalid backslash character in documentation for component " + compname + " in action " + as->getName() + " with label " + as->getLabel() );
+                  error("found invalid backslash character in documentation for component " + compname + " in action " + av->getName() + " with label " + av->getLabel() );
                 }
-                valuefile.printf(",\n    \"%s\" : { \"type\": \"%s\", \"description\": \"%s\" }",
-                                 myval->getName().c_str(),
-                                 myval->getValueType().c_str(),
-                                 description.c_str() );
+                valuefile.printf(",\n    \"%s\" : { \"type\": \"%s\", \"description\": \"%s\" }", myval->getName().c_str(), myval->getValueType().c_str(), description.c_str() );
+              }
+              valuefile.printf("\n  }");
+            }
+            ActionShortcut* as=pp->castToActionShortcut();
+            if( as ) {
+              const auto & cnames = as->getSavedOutputs();
+              if( cnames.size()==0 ) {
+                continue ;
+              }
+
+              if( firsta ) {
+                valuefile.printf("  \"shortcut_%s\" : {\n    \"action\" : \"%s\"", as->getShortcutLabel().c_str(), as->getName().c_str() );
+                firsta=false;
               } else {
-                for(unsigned j=0; j<av2->getNumberOfComponents(); ++j) {
-                  Value* myval = av2->copyOutput(j);
+                valuefile.printf(",\n  \"shortcut_%s\" : {\n    \"action\" : \"%s\"", as->getShortcutLabel().c_str(), as->getName().c_str() );
+              }
+              Keywords keys;
+              p.getKeywordsForAction( as->getName(), keys );
+              for(unsigned i=0; i<cnames.size(); ++i) {
+                ActionWithValue* av2=p.getActionSet().selectWithLabel<ActionWithValue*>( cnames[i] );
+                if( !av2 ) {
+                  plumed_merror("could not find value created by shortcut with name " + cnames[i] );
+                }
+                if( av2->getNumberOfComponents()==1 ) {
+                  Value* myval = av2->copyOutput(0);
                   std::string compname = myval->getName(), description;
-                  if( av2->getLabel()==compname ) {
-                    plumed_merror("should not be outputting description of value from action when using shortcuts");
+                  if( compname==as->getShortcutLabel() ) {
+                    description = keys.getOutputComponentDescription(".#!value");
                   } else {
-                    std::size_t dot=compname.find(av2->getLabel() + ".");
-                    std::string cname = compname.substr(dot+av2->getLabel().length() + 1);
-                    description = av2->getOutputComponentDescription( cname, keys );
+                    std::size_t shortcutPos=compname.find(as->getShortcutLabel());
+                    description = keys.getOutputComponentDescription(
+                                    compname.substr(shortcutPos+as->getShortcutLabel().length()+1) );
                   }
                   if( description.find("\\")!=std::string::npos ) {
-                    error("found invalid backslash character in documentation for component " + compname + " in action " + av2->getName() + " with label " + av2->getLabel() );
+                    error("found invalid backslash character in documentation for component " + compname + " in action " + as->getName() + " with label " + as->getLabel() );
                   }
-                  valuefile.printf(",\n    \"%s\" : { \"type\": \"%s\", \"description\": \"%s\" }", myval->getName().c_str(), myval->getValueType().c_str(), description.c_str() );
+                  valuefile.printf(",\n    \"%s\" : { \"type\": \"%s\", \"description\": \"%s\" }",
+                                   myval->getName().c_str(),
+                                   myval->getValueType().c_str(),
+                                   description.c_str() );
+                } else {
+                  for(unsigned j=0; j<av2->getNumberOfComponents(); ++j) {
+                    Value* myval = av2->copyOutput(j);
+                    std::string compname = myval->getName(), description;
+                    if( av2->getLabel()==compname ) {
+                      plumed_merror("should not be outputting description of value from action when using shortcuts");
+                    } else {
+                      std::size_t dot=compname.find(av2->getLabel() + ".");
+                      std::string cname = compname.substr(dot+av2->getLabel().length() + 1);
+                      description = av2->getOutputComponentDescription( cname, keys );
+                    }
+                    if( description.find("\\")!=std::string::npos ) {
+                      error("found invalid backslash character in documentation for component " + compname + " in action " + av2->getName() + " with label " + av2->getLabel() );
+                    }
+                    valuefile.printf(",\n    \"%s\" : { \"type\": \"%s\", \"description\": \"%s\" }", myval->getName().c_str(), myval->getValueType().c_str(), description.c_str() );
+                  }
                 }
               }
+              valuefile.printf("\n  }");
             }
-            valuefile.printf("\n  }");
+          }
+          valuefile.printf("\n}\n");
+          valuefile.close();
+        }
+        if(parseOnly) {
+          break;
+        }
+      }
+      if(checknatoms!=natoms) {
+        std::string stepstr;
+        Tools::convert(step,stepstr);
+        error("number of atoms in frame " + stepstr + " does not match number of atoms in first frame");
+      }
+
+      coordinates.assign(3*natoms,real(0.0));
+      forces.assign(3*natoms,real(0.0));
+      cell.assign(9,real(0.0));
+      virial.assign(9,real(0.0));
+
+      if( first_step || rnd.U01()>0.5) {
+        if(debug_pd) {
+          int npe=intracomm.Get_size();
+          std::vector<int> loc(npe,0);
+          std::vector<int> start(npe,0);
+          for(int i=0; i<npe-1; i++) {
+            int cc=(natoms*2*rnd.U01())/npe;
+            if(start[i]+cc>natoms) {
+              cc=natoms-start[i];
+            }
+            loc[i]=cc;
+            start[i+1]=start[i]+loc[i];
+          }
+          loc[npe-1]=natoms-start[npe-1];
+          intracomm.Bcast(loc,0);
+          intracomm.Bcast(start,0);
+          pd_nlocal=loc[intracomm.Get_rank()];
+          pd_start=start[intracomm.Get_rank()];
+          if(intracomm.Get_rank()==0) {
+            std::fprintf(out,"\nDRIVER: Reassigning particle decomposition\n");
+            std::fprintf(out,"DRIVER: ");
+            for(int i=0; i<npe; i++) {
+              std::fprintf(out,"%d ",loc[i]);
+            }
+            std::fprintf(out,"\n");
+            std::fprintf(out,"DRIVER: ");
+            for(int i=0; i<npe; i++) {
+              std::fprintf(out,"%d ",start[i]);
+            }
+            std::fprintf(out,"\n");
+          }
+          p.cmd("setAtomsNlocal",pd_nlocal);
+          p.cmd("setAtomsContiguous",pd_start);
+        } else if(debug_dd) {
+          int npe=intracomm.Get_size();
+          int rank=intracomm.Get_rank();
+          dd_charges.assign(natoms,0.0);
+          dd_masses.assign(natoms,0.0);
+          dd_gatindex.assign(natoms,-1);
+          dd_g2l.assign(natoms,-1);
+          dd_coordinates.assign(3*natoms,0.0);
+          dd_forces.assign(3*natoms,0.0);
+          dd_nlocal=0;
+          for(int i=0; i<natoms; ++i) {
+            double r=rnd.U01()*npe;
+            int n;
+            for(n=0; n<npe; n++)
+              if(n+1>r) {
+                break;
+              }
+            plumed_assert(n<npe);
+            if(n==rank) {
+              dd_gatindex[dd_nlocal]=i;
+              dd_g2l[i]=dd_nlocal;
+              dd_charges[dd_nlocal]=charges[i];
+              dd_masses[dd_nlocal]=masses[i];
+              dd_nlocal++;
+            }
+          }
+          if(intracomm.Get_rank()==0) {
+            std::fprintf(out,"\nDRIVER: Reassigning domain decomposition\n");
+          }
+          p.cmd("setAtomsNlocal",dd_nlocal);
+          p.cmd("setAtomsGatindex",&dd_gatindex[0], {dd_nlocal});
+        }
+      }
+
+      int plumedStopCondition=0;
+      if(!noatoms) {
+        trajFrame.stride=stride;
+        trajFrame.readBox=!pbc_cli_given;
+        trajFrame.first=pd_start;
+        trajFrame.count=debug_pd ? pd_nlocal : -1;
+        trajFrame.positions=coordinates.data();
+        trajFrame.box=cell.data();
+        trajFrame.masses=masses.data();
+        trajFrame.charges=charges.data();
+        trajFrame.step=step;
+        auto errormessage=parser.readAtoms(trajFrame);
+        step=trajFrame.step;
+
+        if (errormessage) {
+          if (*errormessage =="EOF") {
+            if(trajFrame.warning && intracomm.Get_rank()==0) {
+              std::fprintf(stderr,"WARNING: %s\n",trajFrame.warning->c_str());
+            }
+            break;
+          } else {
+            error(*errormessage);
           }
         }
-        valuefile.printf("\n}\n");
-        valuefile.close();
+
+        if(pbc_cli_given) {
+          for(unsigned i=0; i<9; i++) {
+            cell[i]=real(pbc_cli_box[i]);
+          }
+        }
       }
-      if(parseOnly) {
+      // after a restart from a checkpoint, the first step presented is the one stored in it
+      if(restartStep>=0) {
+        if(step<restartStep) {
+          step+=stride;
+          continue;
+        }
+        if(step>restartStep) {
+          error("the checkpoint was written at step "+std::to_string(restartStep)+", which is not in the trajectory (check --initial-step and --trajectory-stride)");
+        }
+        restartStep=-1;
+      }
+      if(checkpointStride>0) {
+        int checkp=(step%checkpointStride==0) ? 1 : 0;
+        p.cmd("doCheckPoint",checkp);
+      }
+      if(!noatoms) {
+        p.cmd("setStepLongLong",step);
+        p.cmd("setStopFlag",&plumedStopCondition);
+
+        if(debug_dd) {
+          for(int i=0; i<dd_nlocal; ++i) {
+            int kk=dd_gatindex[i];
+            dd_coordinates[3*i+0]=coordinates[3*kk+0];
+            dd_coordinates[3*i+1]=coordinates[3*kk+1];
+            dd_coordinates[3*i+2]=coordinates[3*kk+2];
+            // masses and charges might have been read in readAtoms (e.g., dlp4)
+            dd_masses[i]=masses[kk];
+            dd_charges[i]=charges[kk];
+          }
+          p.cmd("setForces",&dd_forces[0], {dd_nlocal,3});
+          p.cmd("setPositions",&dd_coordinates[0], {dd_nlocal,3});
+          p.cmd("setMasses",&dd_masses[0], {dd_nlocal});
+          p.cmd("setCharges",&dd_charges[0], {dd_nlocal});
+        } else {
+          // this is required to avoid troubles when the last domain
+          // contains zero atoms
+          // Basically, for empty domains we pass null pointers
+#define fix_pd(xx) (pd_nlocal!=0?&xx:NULL)
+          p.cmd("setForces",fix_pd(forces[3*pd_start]), {pd_nlocal,3});
+          p.cmd("setPositions",fix_pd(coordinates[3*pd_start]), {pd_nlocal,3});
+          p.cmd("setMasses",fix_pd(masses[pd_start]), {pd_nlocal});
+          p.cmd("setCharges",fix_pd(charges[pd_start]), {pd_nlocal});
+        }
+        p.cmd("setBox",cell.data(), {3,3});
+        p.cmd("setVirial",virial.data(), {3,3});
+      } else {
+        p.cmd("setStepLongLong",step);
+        p.cmd("setStopFlag",&plumedStopCondition);
+      }
+      p.cmd("calc");
+      if(debugforces.length()>0) {
+        virial.assign(9,real(0.0));
+        forces.assign(3*natoms,real(0.0));
+        p.cmd("prepareCalc");
+        p.cmd("performCalcNoUpdate");
+      }
+
+      // this is necessary as only processor zero is adding to the virial:
+      intracomm.Bcast(virial,0);
+      if(debug_pd) {
+        intracomm.Sum(forces);
+      }
+      if(debug_dd) {
+        for(int i=0; i<dd_nlocal; i++) {
+          forces[3*dd_gatindex[i]+0]=dd_forces[3*i+0];
+          forces[3*dd_gatindex[i]+1]=dd_forces[3*i+1];
+          forces[3*dd_gatindex[i]+2]=dd_forces[3*i+2];
+        }
+        dd_forces.assign(3*natoms,0.0);
+        intracomm.Sum(forces);
+      }
+      if(debug_grex &&step%grex_stride==0) {
+        p.cmd("GREX savePositions");
+        if(intracomm.Get_rank()>0) {
+          p.cmd("GREX prepare");
+        } else {
+          int r=intercomm.Get_rank();
+          int n=intercomm.Get_size();
+          int partner=r+(2*((r+step/grex_stride)%2))-1;
+          if(partner<0) {
+            partner=0;
+          }
+          if(partner>=n) {
+            partner=n-1;
+          }
+          p.cmd("GREX setPartner",partner);
+          p.cmd("GREX calculate");
+          p.cmd("GREX shareAllDeltaBias");
+          for(int i=0; i<n; i++) {
+            std::string s;
+            Tools::convert(i,s);
+            real a=std::numeric_limits<real>::quiet_NaN();
+            s="GREX getDeltaBias "+s;
+            p.cmd(s,&a);
+            if(grex_log) {
+              std::fprintf(grex_log," %f",a);
+            }
+          }
+          if(grex_log) {
+            std::fprintf(grex_log,"\n");
+          }
+        }
+      }
+
+
+      if(fp_forces) {
+        std::fprintf(fp_forces,"%d\n",natoms);
+        std::string fmtv=dumpforcesFmt+" "+dumpforcesFmt+" "+dumpforcesFmt+" "+dumpforcesFmt+" "+dumpforcesFmt+" "+dumpforcesFmt+" "+dumpforcesFmt+" "+dumpforcesFmt+" "+dumpforcesFmt+"\n";
+        std::string fmt=dumpforcesFmt+" "+dumpforcesFmt+" "+dumpforcesFmt+"\n";
+        if(dumpfullvirial) {
+          std::fprintf(fp_forces,fmtv.c_str(),virial[0],virial[1],virial[2],virial[3],virial[4],virial[5],virial[6],virial[7],virial[8]);
+        } else {
+          std::fprintf(fp_forces,fmt.c_str(),virial[0],virial[4],virial[8]);
+        }
+        fmt="X "+fmt;
+        for(int i=0; i<natoms; i++) {
+          std::fprintf(fp_forces,fmt.c_str(),forces[3*i],forces[3*i+1],forces[3*i+2]);
+        }
+      }
+      if(debugforces.length()>0) {
+        // Now call the routine to work out the derivatives numerically
+        numder.assign(3*natoms+9,real(0.0));
+        real base=0;
+        p.cmd("getBias",&base);
+        if( std::abs(base)<epsilon ) {
+          std::fprintf(out,"WARNING: bias for configuration appears to be zero so debugging forces is trivial\n");
+        }
+        evaluateNumericalDerivatives( step, p, coordinates, masses, charges, cell, base, numder );
+
+        // And output everything to a file
+        fp_dforces.fmtField(" " + dumpforcesFmt);
+        for(int i=0; i<3*natoms; ++i) {
+          fp_dforces.printField("parameter",(int)i);
+          fp_dforces.printField("analytical",forces[i]);
+          fp_dforces.printField("numerical",-numder[i]);
+          fp_dforces.printField();
+        }
+        // And print the virial
+        for(int i=0; i<9; ++i) {
+          fp_dforces.printField("parameter",3*natoms+i );
+          fp_dforces.printField("analytical",virial[i] );
+          fp_dforces.printField("numerical",-numder[3*natoms+i]);
+          fp_dforces.printField();
+        }
+      }
+
+      if(plumedStopCondition) {
         break;
       }
+
+      step+=stride;
     }
-    if(checknatoms!=natoms) {
-      std::string stepstr;
-      Tools::convert(step,stepstr);
-      error("number of atoms in frame " + stepstr + " does not match number of atoms in first frame");
+    if(!parseOnly) {
+      p.cmd("runFinalJobs");
     }
 
-    coordinates.assign(3*natoms,real(0.0));
-    forces.assign(3*natoms,real(0.0));
-    cell.assign(9,real(0.0));
-    virial.assign(9,real(0.0));
-
-    if( first_step || rnd.U01()>0.5) {
-      if(debug_pd) {
-        int npe=intracomm.Get_size();
-        std::vector<int> loc(npe,0);
-        std::vector<int> start(npe,0);
-        for(int i=0; i<npe-1; i++) {
-          int cc=(natoms*2*rnd.U01())/npe;
-          if(start[i]+cc>natoms) {
-            cc=natoms-start[i];
-          }
-          loc[i]=cc;
-          start[i+1]=start[i]+loc[i];
-        }
-        loc[npe-1]=natoms-start[npe-1];
-        intracomm.Bcast(loc,0);
-        intracomm.Bcast(start,0);
-        pd_nlocal=loc[intracomm.Get_rank()];
-        pd_start=start[intracomm.Get_rank()];
-        if(intracomm.Get_rank()==0) {
-          std::fprintf(out,"\nDRIVER: Reassigning particle decomposition\n");
-          std::fprintf(out,"DRIVER: ");
-          for(int i=0; i<npe; i++) {
-            std::fprintf(out,"%d ",loc[i]);
-          }
-          std::fprintf(out,"\n");
-          std::fprintf(out,"DRIVER: ");
-          for(int i=0; i<npe; i++) {
-            std::fprintf(out,"%d ",start[i]);
-          }
-          std::fprintf(out,"\n");
-        }
-        p.cmd("setAtomsNlocal",pd_nlocal);
-        p.cmd("setAtomsContiguous",pd_start);
-      } else if(debug_dd) {
-        int npe=intracomm.Get_size();
-        int rank=intracomm.Get_rank();
-        dd_charges.assign(natoms,0.0);
-        dd_masses.assign(natoms,0.0);
-        dd_gatindex.assign(natoms,-1);
-        dd_g2l.assign(natoms,-1);
-        dd_coordinates.assign(3*natoms,0.0);
-        dd_forces.assign(3*natoms,0.0);
-        dd_nlocal=0;
-        for(int i=0; i<natoms; ++i) {
-          double r=rnd.U01()*npe;
-          int n;
-          for(n=0; n<npe; n++)
-            if(n+1>r) {
-              break;
-            }
-          plumed_assert(n<npe);
-          if(n==rank) {
-            dd_gatindex[dd_nlocal]=i;
-            dd_g2l[i]=dd_nlocal;
-            dd_charges[dd_nlocal]=charges[i];
-            dd_masses[dd_nlocal]=masses[i];
-            dd_nlocal++;
-          }
-        }
-        if(intracomm.Get_rank()==0) {
-          std::fprintf(out,"\nDRIVER: Reassigning domain decomposition\n");
-        }
-        p.cmd("setAtomsNlocal",dd_nlocal);
-        p.cmd("setAtomsGatindex",&dd_gatindex[0], {dd_nlocal});
-      }
+    return 0;
+  } catch(...) {
+    if(p.getLoadedLibraryHandles().empty()) {
+      throw;
     }
-
-    int plumedStopCondition=0;
-    if(!noatoms) {
-      auto errormessage=parser.readAtoms(
-                          stride,
-                          pbc_cli_given,
-                          debug_pd,
-                          pd_start,
-                          pd_nlocal,
-                          step,
-                          masses.data(),
-                          charges.data(),
-                          coordinates.data(),
-                          cell.data()
-                        );
-
-      if (errormessage) {
-        if (*errormessage =="EOF") {
-          break;
-        } else {
-          error(*errormessage);
-        }
-      }
-
-      if(pbc_cli_given) {
-        for(unsigned i=0; i<9; i++) {
-          cell[i]=real(pbc_cli_box[i]);
-        }
-      }
-    }
-    // after a restart from a checkpoint, the first step presented is the one stored in it
-    if(restartStep>=0) {
-      if(step<restartStep) {
-        step+=stride;
-        continue;
-      }
-      if(step>restartStep) {
-        error("the checkpoint was written at step "+std::to_string(restartStep)+", which is not in the trajectory (check --initial-step and --trajectory-stride)");
-      }
-      restartStep=-1;
-    }
-    if(checkpointStride>0) {
-      int checkp=(step%checkpointStride==0) ? 1 : 0;
-      p.cmd("doCheckPoint",checkp);
-    }
-    if(!noatoms) {
-      p.cmd("setStepLongLong",step);
-      p.cmd("setStopFlag",&plumedStopCondition);
-
-      if(debug_dd) {
-        for(int i=0; i<dd_nlocal; ++i) {
-          int kk=dd_gatindex[i];
-          dd_coordinates[3*i+0]=coordinates[3*kk+0];
-          dd_coordinates[3*i+1]=coordinates[3*kk+1];
-          dd_coordinates[3*i+2]=coordinates[3*kk+2];
-          // masses and charges might have been read in readAtoms (e.g., dlp4)
-          dd_masses[i]=masses[kk];
-          dd_charges[i]=charges[kk];
-        }
-        p.cmd("setForces",&dd_forces[0], {dd_nlocal,3});
-        p.cmd("setPositions",&dd_coordinates[0], {dd_nlocal,3});
-        p.cmd("setMasses",&dd_masses[0], {dd_nlocal});
-        p.cmd("setCharges",&dd_charges[0], {dd_nlocal});
-      } else {
-// this is required to avoid troubles when the last domain
-// contains zero atoms
-// Basically, for empty domains we pass null pointers
-#define fix_pd(xx) (pd_nlocal!=0?&xx:NULL)
-        p.cmd("setForces",fix_pd(forces[3*pd_start]), {pd_nlocal,3});
-        p.cmd("setPositions",fix_pd(coordinates[3*pd_start]), {pd_nlocal,3});
-        p.cmd("setMasses",fix_pd(masses[pd_start]), {pd_nlocal});
-        p.cmd("setCharges",fix_pd(charges[pd_start]), {pd_nlocal});
-      }
-      p.cmd("setBox",cell.data(), {3,3});
-      p.cmd("setVirial",virial.data(), {3,3});
-    } else {
-      p.cmd("setStepLongLong",step);
-      p.cmd("setStopFlag",&plumedStopCondition);
-    }
-    p.cmd("calc");
-    if(debugforces.length()>0) {
-      virial.assign(9,real(0.0));
-      forces.assign(3*natoms,real(0.0));
-      p.cmd("prepareCalc");
-      p.cmd("performCalcNoUpdate");
-    }
-
-// this is necessary as only processor zero is adding to the virial:
-    intracomm.Bcast(virial,0);
-    if(debug_pd) {
-      intracomm.Sum(forces);
-    }
-    if(debug_dd) {
-      for(int i=0; i<dd_nlocal; i++) {
-        forces[3*dd_gatindex[i]+0]=dd_forces[3*i+0];
-        forces[3*dd_gatindex[i]+1]=dd_forces[3*i+1];
-        forces[3*dd_gatindex[i]+2]=dd_forces[3*i+2];
-      }
-      dd_forces.assign(3*natoms,0.0);
-      intracomm.Sum(forces);
-    }
-    if(debug_grex &&step%grex_stride==0) {
-      p.cmd("GREX savePositions");
-      if(intracomm.Get_rank()>0) {
-        p.cmd("GREX prepare");
-      } else {
-        int r=intercomm.Get_rank();
-        int n=intercomm.Get_size();
-        int partner=r+(2*((r+step/grex_stride)%2))-1;
-        if(partner<0) {
-          partner=0;
-        }
-        if(partner>=n) {
-          partner=n-1;
-        }
-        p.cmd("GREX setPartner",partner);
-        p.cmd("GREX calculate");
-        p.cmd("GREX shareAllDeltaBias");
-        for(int i=0; i<n; i++) {
-          std::string s;
-          Tools::convert(i,s);
-          real a=std::numeric_limits<real>::quiet_NaN();
-          s="GREX getDeltaBias "+s;
-          p.cmd(s,&a);
-          if(grex_log) {
-            std::fprintf(grex_log," %f",a);
-          }
-        }
-        if(grex_log) {
-          std::fprintf(grex_log,"\n");
-        }
-      }
-    }
-
-
-    if(fp_forces) {
-      std::fprintf(fp_forces,"%d\n",natoms);
-      std::string fmtv=dumpforcesFmt+" "+dumpforcesFmt+" "+dumpforcesFmt+" "+dumpforcesFmt+" "+dumpforcesFmt+" "+dumpforcesFmt+" "+dumpforcesFmt+" "+dumpforcesFmt+" "+dumpforcesFmt+"\n";
-      std::string fmt=dumpforcesFmt+" "+dumpforcesFmt+" "+dumpforcesFmt+"\n";
-      if(dumpfullvirial) {
-        std::fprintf(fp_forces,fmtv.c_str(),virial[0],virial[1],virial[2],virial[3],virial[4],virial[5],virial[6],virial[7],virial[8]);
-      } else {
-        std::fprintf(fp_forces,fmt.c_str(),virial[0],virial[4],virial[8]);
-      }
-      fmt="X "+fmt;
-      for(int i=0; i<natoms; i++) {
-        std::fprintf(fp_forces,fmt.c_str(),forces[3*i],forces[3*i+1],forces[3*i+2]);
-      }
-    }
-    if(debugforces.length()>0) {
-      // Now call the routine to work out the derivatives numerically
-      numder.assign(3*natoms+9,real(0.0));
-      real base=0;
-      p.cmd("getBias",&base);
-      if( std::abs(base)<epsilon ) {
-        std::fprintf(out,"WARNING: bias for configuration appears to be zero so debugging forces is trivial\n");
-      }
-      evaluateNumericalDerivatives( step, p, coordinates, masses, charges, cell, base, numder );
-
-      // And output everything to a file
-      fp_dforces.fmtField(" " + dumpforcesFmt);
-      for(int i=0; i<3*natoms; ++i) {
-        fp_dforces.printField("parameter",(int)i);
-        fp_dforces.printField("analytical",forces[i]);
-        fp_dforces.printField("numerical",-numder[i]);
-        fp_dforces.printField();
-      }
-      // And print the virial
-      for(int i=0; i<9; ++i) {
-        fp_dforces.printField("parameter",3*natoms+i );
-        fp_dforces.printField("analytical",virial[i] );
-        fp_dforces.printField("numerical",-numder[3*natoms+i]);
-        fp_dforces.printField();
-      }
-    }
-
-    if(plumedStopCondition) {
-      break;
-    }
-
-    step+=stride;
+    // A loaded action can own the exception's type, destructor and what().
+    // Copy the diagnostic before the loader in p is destroyed.
+    errorMessage=Tools::concatenateExceptionMessages();
   }
-  if(!parseOnly) {
-    p.cmd("runFinalJobs");
-  }
-
-  return 0;
+  // The original exception and any nested exceptions have been destroyed.
+  throw ExceptionError(errorMessage.empty() ? "Unknown exception in driver" : errorMessage);
 }
 
 template<typename real>

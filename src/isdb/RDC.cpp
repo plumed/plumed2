@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2014-2023 The plumed team
+   Copyright (c) 2014-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -317,8 +317,7 @@ void RDC::calculate() {
   std::vector<Vector> dRDC(N/2, Vector{0.,0.,0.});
 
   /* RDC Calculations and forces */
-  #pragma omp parallel num_threads(OpenMP::getNumThreads())
-  {
+  OpenMP::parallel(OpenMP::getNumThreads(),[&]() {
     #pragma omp for
     for(unsigned r=0; r<N; r+=2) {
       const unsigned index=r/2;
@@ -357,7 +356,7 @@ void RDC::calculate() {
         setCalcData(index, rdc);
       }
     }
-  }
+  });
 
   if(getDoScore()) {
     /* Metainference */

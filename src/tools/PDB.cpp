@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2011-2023 The plumed team
+   Copyright (c) 2011-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -20,9 +20,12 @@
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "PDB.h"
+#include "MolDataClass.h"
 #include "Tools.h"
+#include "FileTools.h"
 #include "Log.h"
 #include "h36.h"
+#include <cctype>
 #include <cstdio>
 #include <set>
 #include "Tensor.h"
@@ -42,15 +45,81 @@ columns | content
 1-6     | record name (ATOM or HETATM)
 7-11    | serial number of the atom (starting from 1)
 13-16   | atom name
-18-20   | residue name
+17      | alternate location
+18-20   | residue name (and column 21, if not blank, for residue names of four characters, as written by GROMACS)
 22      | chain id
 23-26   | residue number
+27      | insertion code
 31-38   | x coordinate
 39-46   | y coordinate
 47-54   | z coordinate
 55-60   | occupancy
 61-66   | beta factor
+77-78   | element symbol
 \endverbatim
+
+REMARK records are read only when they are not numbered: the numbered remarks of the wwPDB (`REMARK 465 ...`) are free text.
+
+The serial numbers of a PDB file written by the wwPDB count the TER records, so that they skip a number at the end of each chain.
+\ref MOLINFO has the keyword ATOM_ID: with ATOM_ID=order the atoms are numbered 1,2,3... in the order in which they are read,
+and the serial numbers in the file are not used.
+
+When atoms have alternate locations (column 17), only the first location found in each residue is read,
+together with the atoms of the residue that have no alternate location; the other atoms are skipped
+(\ref MOLINFO writes how many in the log). Residues are identified by chain, residue number and insertion code,
+so that residues 52 and 52A of the same chain are different residues.
+
+\par mmCIF files
+
+Files with extension `.cif` or `.mmcif` are read as mmCIF (PDBx/mmCIF) files, with the CIF parser of
+[gemmi](https://gemmi.readthedocs.io). The atoms are read from the `_atom_site` table of the first data block:
+
+\verbatim
+column                                      | content
+_atom_site.id                               | serial number of the atom (see below)
+_atom_site.auth_atom_id, label_atom_id      | atom name
+_atom_site.auth_comp_id, label_comp_id      | residue name
+_atom_site.auth_asym_id, label_asym_id      | chain id
+_atom_site.auth_seq_id, label_seq_id        | residue number
+_atom_site.pdbx_PDB_ins_code                | insertion code
+_atom_site.label_alt_id                     | alternate location
+_atom_site.type_symbol                      | element symbol
+_atom_site.Cartn_x, Cartn_y, Cartn_z        | coordinates
+_atom_site.occupancy                        | occupancy
+_atom_site.B_iso_or_equiv                   | beta factor
+_atom_site.pdbx_PDB_model_num               | model number: only the first model is read
+\endverbatim
+
+The author (`auth_`) columns are used, as in PDB files written from the same structure; the `label_` columns
+are used for the atoms where the `auth_` value is missing (or when the column is not there). Chain ids and residue names
+are read in full (chain ids with more than one character, residue names with four or five characters, which a PDB file
+truncates to the three characters of columns 18-20); residue names shorter than three characters are right-justified
+to three, as in the columns 18-20 of a PDB file.
+Only the coordinates are compulsory: a missing occupancy or beta factor is 1, a missing residue number is 0.
+The unit cell is read from `_cell.length_a`, `_cell.length_b`, `_cell.length_c`, `_cell.angle_alpha`,
+`_cell.angle_beta` and `_cell.angle_gamma` (as the CRYST1 record of a PDB file), the space group from
+`_symmetry.space_group_name_H-M` or `_space_group.name_H-M_alt`.
+The PLUMED-specific REMARK lines of PDB files (arguments, TYPE, ...) cannot be given in an mmCIF file.
+
+By default the serial number of an atom is the value of `_atom_site.id`, which must then be a positive integer.
+With ATOM_ID=order in \ref MOLINFO the atoms are numbered 1,2,3... in the order in which they are read (after skipping
+the other models and the alternate locations), for files where the ids do not match the numbering of the atoms in the simulation.
+The same numbering is then obtained from the PDB and the mmCIF file of a wwPDB entry (whose ids do not count the TER records).
+
+\par GROMACS TPR files
+
+When PLUMED is configured with `--enable-libchemfiles`, files with extension `.tpr` are read as GROMACS TPR files,
+with the [chemfiles](https://chemfiles.org) library (0.10.4 or later). The structure is that of the PDB file written by
+`gmx editconf -f topol.tpr -o reference.pdb`:
+- the atoms are numbered 1,2,3... in the order of the file, as in the simulation (ATOM_ID has no effect);
+- the atom names, the residue names, numbers and insertion codes, the elements and the coordinates are those of the TPR file;
+- a TPR file has no chain ids: the sequences of residues in which each residue is bonded to the next one (e.g. the protein and
+  nucleic acid chains) are the chains A, B, C... (then AA, AB...) in the order of the file, and keep their residue numbers;
+  the other residues (water, ions...) have no chain and are numbered after the largest residue number of the chains.
+  This is what `gmx editconf` does with the molecules of more than one residue: the result is the same, unless a molecule
+  of the topology has residues that are not bonded to each other (e.g. two chains in the same molecule, which are here two chains);
+- the occupancy and the beta factor of all the atoms are 1;
+- the box of the simulation is the unit cell (space group P 1).
 PLUMED parser is slightly more permissive than the official PDB format
 in the fact that the format of real numbers is not fixed. In other words,
 any real number that can be parsed is OK and the dot can be placed anywhere. However,
@@ -129,6 +198,17 @@ In addition, as of PLUMED 2.5, we provide a \ref pdbrenumber "command line tool"
 
 namespace PLMD {
 
+namespace {
+/// the string without leading and trailing blanks (empty if it is all blanks)
+std::string withoutBlanks(const std::string& s) {
+  const auto first=s.find_first_not_of(" \t");
+  if(first==std::string::npos) {
+    return "";
+  }
+  return s.substr(first,s.find_last_not_of(" \t")-first+1);
+}
+}
+
 bool PDB::getArgumentValue( const std::string& name, std::vector<double>& value ) const {
   std::map<std::string,std::vector<double> >::const_iterator it = arg_data.find(name);
   if( it!=arg_data.end() ) {
@@ -174,6 +254,48 @@ const std::vector<unsigned> & PDB::getAtomBlockEnds()const {
 
 const std::vector<Vector> & PDB::getPositions()const {
   return positions;
+}
+
+PDB PDB::selectAtoms(const std::vector<AtomNumber>& atoms) const {
+  std::vector<bool> keep(size(),false);
+  for(const auto & a : atoms) {
+    const auto p=number2index.find(a);
+    if(p==number2index.end()) {
+      plumed_merror("atom " + std::to_string(a.serial()) + " is not in the structure" );
+    }
+    keep[p->second]=true;
+  }
+  PDB sel(*this);
+  sel.block_ends.clear();
+  sel.atomsymb.clear();
+  sel.chain.clear();
+  sel.residue.clear();
+  sel.insertion.clear();
+  sel.element.clear();
+  sel.positions.clear();
+  sel.occupancy.clear();
+  sel.beta.clear();
+  sel.numbers.clear();
+  sel.number2index.clear();
+  sel.residuenames.clear();
+  unsigned iblock=0;
+  for(unsigned i=0; i<size(); ++i) {
+    // close the blocks that end before this atom, skipping those left empty
+    while(iblock<block_ends.size() && block_ends[iblock]<=i) {
+      if(sel.size()>0 && (sel.block_ends.empty() || sel.block_ends.back()<sel.size())) {
+        sel.block_ends.push_back(sel.size());
+      }
+      iblock++;
+    }
+    if(keep[i]) {
+      sel.addAtom(numbers[i],atomsymb[i],residuenames[i],residue[i],chain[i],insertion[i],element[i],
+                  positions[i],occupancy[i],beta[i]);
+    }
+  }
+  if(sel.size()>0 && (sel.block_ends.empty() || sel.block_ends.back()<sel.size())) {
+    sel.block_ends.push_back(sel.size());
+  }
+  return sel;
 }
 
 void PDB::setPositions(const std::vector<Vector> &v ) {
@@ -283,9 +405,14 @@ bool PDB::readFromFilepointer(FILE *fp,bool naturalUnits,double scale) {
     std::string record=line.substr(0,6);
     std::string serial=line.substr(6,5);
     std::string atomname=line.substr(12,4);
-    std::string residuename=line.substr(17,3);
+    std::string altloc=line.substr(16,1);
+    // residue names of four characters (as written by GROMACS) use column 21;
+    // shorter names keep the three columns 18-20 as they are, with their blanks
+    std::string residuename=line.substr(17,3) + (line[20]!=' ' ? line.substr(20,1) : "");
     std::string chainID=line.substr(21,1);
     std::string resnum=line.substr(22,4);
+    std::string icode=line.substr(26,1);
+    std::string elem=line.substr(76,2);
     std::string x=line.substr(30,8);
     std::string y=line.substr(38,8);
     std::string z=line.substr(46,8);
@@ -313,7 +440,11 @@ bool PDB::readFromFilepointer(FILE *fp,bool naturalUnits,double scale) {
     if(record=="REMARK") {
       std::vector<std::string> v1;
       v1=Tools::getWords(line.substr(6));
-      addRemark( v1 );
+      // numbered remarks ("REMARK 465 ...") are those of the wwPDB, with free text: only the remarks of PLUMED are read
+      int remarkNumber;
+      if( v1.empty() || !Tools::convertNoexcept(v1[0],remarkNumber) ) {
+        addRemark( v1 );
+      }
     }
     if(record=="CRYST1") {
       Tools::convert(BoxX,BoxXYZ[0]);
@@ -325,21 +456,7 @@ bool PDB::readFromFilepointer(FILE *fp,bool naturalUnits,double scale) {
       spaceGroup=line.substr(55,11);
       Tools::trim(spaceGroup);
       BoxXYZ*=scale;
-      double cosA=std::cos(BoxABG[0]*pi/180.);
-      double cosB=std::cos(BoxABG[1]*pi/180.);
-      double cosG=std::cos(BoxABG[2]*pi/180.);
-      double sinG=std::sin(BoxABG[2]*pi/180.);
-      for (unsigned i=0; i<3; i++) {
-        Box[i][0]=0.;
-        Box[i][1]=0.;
-        Box[i][2]=0.;
-      }
-      Box[0][0]=BoxXYZ[0];
-      Box[1][0]=BoxXYZ[1]*cosG;
-      Box[1][1]=BoxXYZ[1]*sinG;
-      Box[2][0]=BoxXYZ[2]*cosB;
-      Box[2][1]=(BoxXYZ[2]*BoxXYZ[1]*cosA-Box[2][0]*Box[1][0])/Box[1][1];
-      Box[2][2]=std::sqrt(BoxXYZ[2]*BoxXYZ[2]-Box[2][0]*Box[2][0]-Box[2][1]*Box[2][1]);
+      setBoxFromLengthsAndAngles();
     }
     if(record=="ATOM" || record=="HETATM") {
       between_ters=true;
@@ -347,7 +464,8 @@ bool PDB::readFromFilepointer(FILE *fp,bool naturalUnits,double scale) {
       int resno=0; // GB: when resnum string is not present, we set res number to zero
       double o,b;
       Vector p;
-      {
+      // with AtomNumbering::order the serial is not read (it is set below, when the atom is kept)
+      if(numbering==AtomNumbering::serial) {
         int result;
         auto trimmed=serial;
         Tools::trim(trimmed);
@@ -405,17 +523,15 @@ bool PDB::readFromFilepointer(FILE *fp,bool naturalUnits,double scale) {
       readField(z,p[2],"z coordinate (columns 47-54)");
       // scale into nm
       p*=scale;
-      numbers.push_back(a);
-      number2index[a]=positions.size();
-      std::size_t startpos=atomname.find_first_not_of(" \t");
-      std::size_t endpos=atomname.find_last_not_of(" \t");
-      atomsymb.push_back( atomname.substr(startpos, endpos-startpos+1) );
-      residue.push_back(resno);
-      chain.push_back(chainID);
-      occupancy.push_back(o);
-      beta.push_back(b);
-      positions.push_back(p);
-      residuenames.push_back(residuename);
+      icode=withoutBlanks(icode);
+      if( !keepAltLoc(chainID,resno,icode,withoutBlanks(altloc)) ) {
+        skippedAltLocs++;
+        continue;
+      }
+      if(numbering==AtomNumbering::order) {
+        a.setIndex(size());
+      }
+      addAtom(a,withoutBlanks(atomname),residuename,resno,chainID,icode,withoutBlanks(elem),p,o,b);
     }
   }
   if( between_ters ) {
@@ -424,10 +540,45 @@ bool PDB::readFromFilepointer(FILE *fp,bool naturalUnits,double scale) {
   return file_is_alive;
 }
 
-bool PDB::read(const std::string&file,bool naturalUnits,double scale) {
-  FILE* fp=std::fopen(file.c_str(),"r");
+namespace {
+/// the extension of a file name, in lower case (empty if there is none)
+std::string lowerCaseExtension(const std::string& file) {
+  const auto dot=file.find_last_of('.');
+  if(dot==std::string::npos) {
+    return "";
+  }
+  std::string ext=file.substr(dot+1);
+  for(auto & c : ext) {
+    c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+  }
+  return ext;
+}
+}
+
+bool PDB::isCifFile(const std::string& file) {
+  const std::string ext=lowerCaseExtension(file);
+  return ext=="cif" || ext=="mmcif";
+}
+
+bool PDB::isTprFile(const std::string& file) {
+  return lowerCaseExtension(file)=="tpr";
+}
+
+bool PDB::read(const std::string&file,bool naturalUnits,double scale,AtomNumbering atomNumbering) {
+  numbering=atomNumbering;
+  FILE* fp=fopenUTF8(file,"r");
   if(!fp) {
     return false;
+  }
+  if(isCifFile(file)) {
+    std::fclose(fp);
+    readCif(file,(naturalUnits ? 1.0 : scale));
+    return true;
+  }
+  if(isTprFile(file)) {
+    std::fclose(fp);
+    readTpr(file,(naturalUnits ? 1.0 : scale));
+    return true;
   }
 // call fclose when exiting this function
   auto deleter=[](auto f) {
@@ -436,6 +587,114 @@ bool PDB::read(const std::string&file,bool naturalUnits,double scale) {
   std::unique_ptr<FILE,decltype(deleter)> fp_deleter(fp,deleter);
   readFromFilepointer(fp,naturalUnits,scale);
   return true;
+}
+
+void PDB::setBoxFromLengthsAndAngles() {
+  double cosA=std::cos(BoxABG[0]*pi/180.);
+  double cosB=std::cos(BoxABG[1]*pi/180.);
+  double cosG=std::cos(BoxABG[2]*pi/180.);
+  double sinG=std::sin(BoxABG[2]*pi/180.);
+  for (unsigned i=0; i<3; i++) {
+    Box[i][0]=0.;
+    Box[i][1]=0.;
+    Box[i][2]=0.;
+  }
+  Box[0][0]=BoxXYZ[0];
+  Box[1][0]=BoxXYZ[1]*cosG;
+  Box[1][1]=BoxXYZ[1]*sinG;
+  Box[2][0]=BoxXYZ[2]*cosB;
+  Box[2][1]=(BoxXYZ[2]*BoxXYZ[1]*cosA-Box[2][0]*Box[1][0])/Box[1][1];
+  Box[2][2]=std::sqrt(BoxXYZ[2]*BoxXYZ[2]-Box[2][0]*Box[2][0]-Box[2][1]*Box[2][1]);
+}
+
+bool PDB::keepAltLoc(const std::string& chainid,int resnum,const std::string& icode,const std::string& altloc) {
+  if(altloc.empty()) {
+    return true;
+  }
+  // the key cannot be confused between residues: the chain id comes last and the other fields have no blanks
+  const std::string key=std::to_string(resnum)+" "+icode+" "+chainid;
+  const auto p=altLocKept.insert({key,altloc}).first;
+  return p->second==altloc;
+}
+
+void PDB::addAtom(AtomNumber a,const std::string& atomname,const std::string& residuename,int resnum,
+                  const std::string& chainid,const std::string& icode,const std::string& elem,
+                  const Vector& p,double o,double b) {
+  numbers.push_back(a);
+  number2index[a]=positions.size();
+  atomsymb.push_back(atomname);
+  residue.push_back(resnum);
+  chain.push_back(chainid);
+  insertion.push_back(icode);
+  element.push_back(elem);
+  occupancy.push_back(o);
+  beta.push_back(b);
+  positions.push_back(p);
+  residuenames.push_back(residuename);
+}
+
+std::string PDB::getInsertionCode(AtomNumber a) const {
+  const auto p=number2index.find(a);
+  if(p==number2index.end()) {
+    plumed_merror("Insertion code for atom " + std::to_string(a.serial()) + " not found" );
+  }
+  return insertion[p->second];
+}
+
+std::string PDB::getElement(AtomNumber a) const {
+  const auto p=number2index.find(a);
+  if(p==number2index.end()) {
+    plumed_merror("Element for atom " + std::to_string(a.serial()) + " not found" );
+  }
+  return element[p->second];
+}
+
+unsigned PDB::getNumberOfSkippedAlternateLocations() const {
+  return skippedAltLocs;
+}
+
+std::vector<std::pair<int,std::string> > PDB::getResidueIdsInChain( const std::string& chainname ) const {
+  std::vector<std::pair<int,std::string> > res;
+  std::set<std::pair<int,std::string> > seen;
+  for(unsigned i=0; i<size(); ++i) {
+    if( chain[i]==chainname && seen.insert({residue[i],insertion[i]}).second ) {
+      res.emplace_back(residue[i],insertion[i]);
+    }
+  }
+  return res;
+}
+
+long PDB::findResidue(int resnum,const std::string& chainid,const std::string& icode) const {
+  for(unsigned i=0; i<size(); ++i) {
+    if( residue[i]==resnum && ( chainid=="*" || chain[i]==chainid) && ( icode=="*" || insertion[i]==icode ) ) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+void PDB::getAdjacentResidue(int resnum,const std::string& chainid,const std::string& icode,int step,int& adjnum,std::string& adjicode) const {
+  plumed_assert(step==1 || step==-1);
+  const long i0=findResidue(resnum,chainid,icode);
+  if(i0>=0) {
+    const std::string & c=chain[i0];
+    const std::string & ic=insertion[i0];
+    // the residue before (after) it in the file, in the same chain
+    for(long j=i0+step; j>=0 && j<static_cast<long>(size()); j+=step) {
+      if( chain[j]!=c || ( residue[j]==resnum && insertion[j]==ic ) ) {
+        continue;
+      }
+      if( residue[j]==resnum+step || ( residue[j]==resnum && insertion[j]!=ic ) ) {
+        adjnum=residue[j];
+        adjicode=insertion[j];
+        return;
+      }
+      break;
+    }
+  }
+  // as in previous versions
+  adjnum=resnum+step;
+  adjicode="*";
 }
 
 void PDB::getChainNames( std::vector<std::string>& chains ) const {
@@ -484,61 +743,55 @@ std::vector<int> PDB::getResiduesInChain( const std::string& chainname ) const {
   return res;
 }
 
-void PDB::getAtomRange( const std::string& chainname, AtomNumber& a_start, AtomNumber& a_end, std::string& errmsg ) const {
-  bool inres=false, foundchain=false;
-  for(unsigned i=0; i<size(); ++i) {
-    if( chain[i]==chainname ) {
-      if(!inres) {
-        if(foundchain) {
-          errmsg="found second start of chain named " + chainname;
-        }
-        a_start=numbers[i];
-      }
-      inres=true;
-      foundchain=true;
-    } else if( inres && chain[i]!=chainname ) {
-      inres=false;
-      a_end=numbers[i-1];
-    }
-  }
-  if(inres) {
-    a_end=numbers[size()-1];
-  }
+std::string PDB::getResidueName(int resnum,const std::string& chainid ) const {
+  return getResidueName(resnum,chainid,"*");
 }
 
-std::string PDB::getResidueName(int resnum,const std::string& chainid ) const {
-  for(unsigned i=0; i<size(); ++i) {
-    if( residue[i]==resnum && ( chainid=="*" || chain[i]==chainid) ) {
-      return residuenames[i];
-    }
+std::string PDB::getResidueName(int resnum,const std::string& chainid,const std::string& icode ) const {
+  const long i=findResidue(resnum,chainid,icode);
+  if(i>=0) {
+    return residuenames[i];
   }
   std::string num;
   Tools::convert( resnum, num );
+  if(icode!="*") {
+    num+=icode;
+  }
   plumed_merror("residue " + num + " not found in chain " + chainid );
 }
 
 
-AtomNumber PDB::getNamedAtomFromResidueAndChain( const std::string& aname, int resnum, const std::string& chainid ) const {
+AtomNumber PDB::getNamedAtomFromResidueAndChain( const std::string& aname, int resnum, const std::string& chainid, const std::string& icode ) const {
   for(unsigned i=0; i<size(); ++i) {
-    if( residue[i]==resnum && atomsymb[i]==aname && ( chainid=="*" || chain[i]==chainid) ) {
+    if( residue[i]==resnum && atomsymb[i]==aname && ( chainid=="*" || chain[i]==chainid) && ( icode=="*" || insertion[i]==icode ) ) {
       return numbers[i];
     }
   }
   std::string num;
   Tools::convert( resnum, num );
+  if(icode!="*") {
+    num+=icode;
+  }
   plumed_merror("residue " + num + " from chain " + chainid + " does not contain an atom named " + aname );
 }
 
 std::vector<AtomNumber> PDB::getAtomsInResidue(int resnum,const std::string& chainid)const {
+  return getAtomsInResidue(resnum,chainid,"*");
+}
+
+std::vector<AtomNumber> PDB::getAtomsInResidue(int resnum,const std::string& chainid,const std::string& icode)const {
   std::vector<AtomNumber> tmp;
   for(unsigned i=0; i<size(); ++i) {
-    if( residue[i]==resnum && ( chainid=="*" || chain[i]==chainid) ) {
+    if( residue[i]==resnum && ( chainid=="*" || chain[i]==chainid) && ( icode=="*" || insertion[i]==icode ) ) {
       tmp.push_back(numbers[i]);
     }
   }
   if(tmp.size()==0) {
     std::string num;
     Tools::convert( resnum, num );
+    if(icode!="*") {
+      num+=icode;
+    }
     plumed_merror("Cannot find residue " + num + " from chain " + chainid  );
   }
   return tmp;
@@ -573,262 +826,7 @@ std::vector<std::string> PDB::getArgumentNames()const {
 }
 
 bool PDB::allowedResidue( const std::string& type, const std::string& residuename ) const {
-  if( type=="protein" ) {
-    if(residuename=="ALA") {
-      return true;
-    } else if(residuename=="ARG") {
-      return true;
-    } else if(residuename=="ASN") {
-      return true;
-    } else if(residuename=="ASP") {
-      return true;
-    } else if(residuename=="CYS") {
-      return true;
-    } else if(residuename=="GLN") {
-      return true;
-    } else if(residuename=="GLU") {
-      return true;
-    } else if(residuename=="GLY") {
-      return true;
-    } else if(residuename=="HIS") {
-      return true;
-    } else if(residuename=="ILE") {
-      return true;
-    } else if(residuename=="LEU") {
-      return true;
-    } else if(residuename=="LYS") {
-      return true;
-    } else if(residuename=="MET") {
-      return true;
-    } else if(residuename=="PHE") {
-      return true;
-    } else if(residuename=="PRO") {
-      return true;
-    } else if(residuename=="SER") {
-      return true;
-    } else if(residuename=="THR") {
-      return true;
-    } else if(residuename=="TRP") {
-      return true;
-    } else if(residuename=="TYR") {
-      return true;
-    } else if(residuename=="VAL") {
-      return true;
-    }
-// Terminal groups
-    else if(residuename=="ACE") {
-      return true;
-    } else if(residuename=="NME") {
-      return true;
-    } else if(residuename=="NH2") {
-      return true;
-    }
-// Alternative residue names in common force fields
-    else if(residuename=="GLH") {
-      return true;  // neutral GLU
-    } else if(residuename=="ASH") {
-      return true;  // neutral ASP
-    } else if(residuename=="HID") {
-      return true;  // HIS-D amber
-    } else if(residuename=="HSD") {
-      return true;  // HIS-D charmm
-    } else if(residuename=="HIE") {
-      return true;  // HIS-E amber
-    } else if(residuename=="HSE") {
-      return true;  // HIS-E charmm
-    } else if(residuename=="HIP") {
-      return true;  // HIS-P amber
-    } else if(residuename=="HSP") {
-      return true;  // HIS-P charmm
-    } else if(residuename=="CYX") {
-      return true;  // disulfide bridge CYS
-    }
-// Weird amino acids
-    else if(residuename=="NLE") {
-      return true;
-    } else if(residuename=="SFO") {
-      return true;
-    } else {
-      return false;
-    }
-  } else if( type=="dna" ) {
-    if(residuename=="A") {
-      return true;
-    } else if(residuename=="A5") {
-      return true;
-    } else if(residuename=="A3") {
-      return true;
-    } else if(residuename=="AN") {
-      return true;
-    } else if(residuename=="G") {
-      return true;
-    } else if(residuename=="G5") {
-      return true;
-    } else if(residuename=="G3") {
-      return true;
-    } else if(residuename=="GN") {
-      return true;
-    } else if(residuename=="T") {
-      return true;
-    } else if(residuename=="T5") {
-      return true;
-    } else if(residuename=="T3") {
-      return true;
-    } else if(residuename=="TN") {
-      return true;
-    } else if(residuename=="C") {
-      return true;
-    } else if(residuename=="C5") {
-      return true;
-    } else if(residuename=="C3") {
-      return true;
-    } else if(residuename=="CN") {
-      return true;
-    } else if(residuename=="DA") {
-      return true;
-    } else if(residuename=="DA5") {
-      return true;
-    } else if(residuename=="DA3") {
-      return true;
-    } else if(residuename=="DAN") {
-      return true;
-    } else if(residuename=="DG") {
-      return true;
-    } else if(residuename=="DG5") {
-      return true;
-    } else if(residuename=="DG3") {
-      return true;
-    } else if(residuename=="DGN") {
-      return true;
-    } else if(residuename=="DT") {
-      return true;
-    } else if(residuename=="DT5") {
-      return true;
-    } else if(residuename=="DT3") {
-      return true;
-    } else if(residuename=="DTN") {
-      return true;
-    } else if(residuename=="DC") {
-      return true;
-    } else if(residuename=="DC5") {
-      return true;
-    } else if(residuename=="DC3") {
-      return true;
-    } else if(residuename=="DCN") {
-      return true;
-    } else {
-      return false;
-    }
-  } else if( type=="rna" ) {
-    if(residuename=="A") {
-      return true;
-    } else if(residuename=="A5") {
-      return true;
-    } else if(residuename=="A3") {
-      return true;
-    } else if(residuename=="AN") {
-      return true;
-    } else if(residuename=="G") {
-      return true;
-    } else if(residuename=="G5") {
-      return true;
-    } else if(residuename=="G3") {
-      return true;
-    } else if(residuename=="GN") {
-      return true;
-    } else if(residuename=="U") {
-      return true;
-    } else if(residuename=="U5") {
-      return true;
-    } else if(residuename=="U3") {
-      return true;
-    } else if(residuename=="UN") {
-      return true;
-    } else if(residuename=="C") {
-      return true;
-    } else if(residuename=="C5") {
-      return true;
-    } else if(residuename=="C3") {
-      return true;
-    } else if(residuename=="CN") {
-      return true;
-    } else if(residuename=="RA") {
-      return true;
-    } else if(residuename=="RA5") {
-      return true;
-    } else if(residuename=="RA3") {
-      return true;
-    } else if(residuename=="RAN") {
-      return true;
-    } else if(residuename=="RG") {
-      return true;
-    } else if(residuename=="RG5") {
-      return true;
-    } else if(residuename=="RG3") {
-      return true;
-    } else if(residuename=="RGN") {
-      return true;
-    } else if(residuename=="RU") {
-      return true;
-    } else if(residuename=="RU5") {
-      return true;
-    } else if(residuename=="RU3") {
-      return true;
-    } else if(residuename=="RUN") {
-      return true;
-    } else if(residuename=="RC") {
-      return true;
-    } else if(residuename=="RC5") {
-      return true;
-    } else if(residuename=="RC3") {
-      return true;
-    } else if(residuename=="RCN") {
-      return true;
-    } else {
-      return false;
-    }
-  } else if( type=="water" ) {
-    if(residuename=="SOL") {
-      return true;
-    }
-    if(residuename=="WAT") {
-      return true;
-    }
-    return false;
-  } else if( type=="ion" ) {
-    if(residuename=="IB+") {
-      return true;
-    }
-    if(residuename=="CA") {
-      return true;
-    }
-    if(residuename=="CL") {
-      return true;
-    }
-    if(residuename=="NA") {
-      return true;
-    }
-    if(residuename=="MG") {
-      return true;
-    }
-    if(residuename=="K") {
-      return true;
-    }
-    if(residuename=="RB") {
-      return true;
-    }
-    if(residuename=="CS") {
-      return true;
-    }
-    if(residuename=="LI") {
-      return true;
-    }
-    if(residuename=="ZN") {
-      return true;
-    }
-    return false;
-  }
-  return false;
+  return MolDataClass::isStandardResidue( type, residuename );
 }
 
 }

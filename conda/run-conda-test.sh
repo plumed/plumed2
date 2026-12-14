@@ -4,6 +4,13 @@ set -euo pipefail
 cd "$(dirname "$0")"
 : "${VERSION:?set VERSION to the version built by run-conda-build.sh}"
 
+bash run-extension-test.sh
+bash run-hdf5-variant-test.sh
+bash run-mklib-test.sh
+bash run-pycv-test.sh
+bash run-gpu-cuda-hip-test.sh
+bash run-gpu-voronoi-test.sh
+
 task=$(mktemp -d "${TMPDIR:-/tmp}/plumed-conda-packaging.XXXXXX")
 trap 'rm -rf "$task"' EXIT
 export OMPI_ALLOW_RUN_AS_ROOT=1 OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1
@@ -35,16 +42,17 @@ for mpi in mpich openmpi; do
   cp "$kernel" "$task/kernel-before"
 
   # Installing a runtime chooses the matching variant of the single add-on name.
-  if [[ $(uname) == Darwin && "$mpi" == openmpi ]]; then
-    # A hardlinked prte can make dyld resolve @rpath from conda's package
-    # cache instead of this environment, where libevent lives. Copy the MPI
-    # dependency first; install our add-on normally so its no_link check below
-    # still verifies the package metadata rather than a global --copy option.
-    conda install --yes --copy --prefix "$prefix" --override-channels -c local -c conda-forge \
-      "$mpi"
-  fi
   conda install --yes --prefix "$prefix" --override-channels -c local -c conda-forge \
     "$mpi" "plumed-mpi=$VERSION"
+  if [[ $(uname) == Darwin && "$mpi" == openmpi ]]; then
+    # The add-on solve can replace an earlier Open MPI with a different build.
+    # Copy the exact runtime selected by that transaction: a hardlinked prte
+    # makes dyld search conda's package cache rather than this environment.
+    # Install the add-on normally above so its no_link check remains meaningful.
+    mpi_package=$(conda list --prefix "$prefix" --export | grep '^openmpi=')
+    conda install --yes --copy --force-reinstall --freeze-installed --prefix "$prefix" \
+      --override-channels -c local -c conda-forge "$mpi_package"
+  fi
   if [[ $(uname) == Darwin ]]; then
     test "$(/usr/bin/stat -f %l "$prefix/bin/plumed-mpi")" = 1
   fi
@@ -65,3 +73,8 @@ for mpi in mpich openmpi; do
   "$prefix/bin/plumed" --has-thread-mpi
   "$prefix/bin/plumed" info --root
 done
+
+# An externally supplied SDK enables the optional OpenACC build stage.
+if [[ $(uname) == Linux && $(uname -m) == x86_64 && -n ${NVHPC_HOME:-} ]]; then
+  bash run-gpu-openacc-test.sh
+fi

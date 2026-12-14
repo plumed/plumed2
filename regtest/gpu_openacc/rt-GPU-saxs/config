@@ -1,0 +1,8 @@
+mpiprocs=4
+type=driver
+plumed_modules=gpu_openacc
+arg="--plumed plumed.dat --timestep 0.005 --mf_pdb template.pdb"
+# input files and CPU references are those of regtest/isdb/rt-saxs
+extra_files="../../isdb/rt-saxs/aacg_template.pdb ../../isdb/rt-saxs/colvar.reference ../../isdb/rt-saxs/forces.reference ../../isdb/rt-saxs/plumed_beads.dat ../../isdb/rt-saxs/template.pdb"
+# skipped on the CI where gpu_openacc is not built (it is built only as an extension, with nvc++)
+PLUMED_ALLOW_SKIP_ON_CI=yes

@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2025 The plumed team
+   Copyright (c) 2025,2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -46,7 +46,7 @@ public:
   using element_type    = View<value_type,M>;
   using pointer         = value_type*;
   using iterator        = pointer;
-  using const_iterator  = const pointer;
+  using const_iterator  = const value_type*;
   using reference       = value_type&;
   using const_reference = const value_type&;
 private:

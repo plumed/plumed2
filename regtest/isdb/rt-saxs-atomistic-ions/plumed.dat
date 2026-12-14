@@ -1,0 +1,7 @@
+# ATOMISTIC form factors for an alanine (with hydrogen names that start with a digit)
+# and three monoatomic ions, which are recognised from their residue names
+MOLINFO STRUCTURE=ions.pdb
+sx: SAXS ATOMS=1-10 ATOMISTIC NOPBC QVALUE1=0.05 QVALUE2=0.2 QVALUE3=0.5
+sxa: SAXS ATOMS=1-10 ATOMISTIC ABSOLUTE NOPBC QVALUE1=0.05 QVALUE2=0.2 QVALUE3=0.5
+sn: SANS ATOMS=1-10 ATOMISTIC NOPBC DEUTER_CONC=0.3 QVALUE1=0.05 QVALUE2=0.2 QVALUE3=0.5
+PRINT ARG=sx.*,sxa.*,sn.* FILE=colvar FMT=%14.8e

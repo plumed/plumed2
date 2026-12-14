@@ -1,0 +1,5 @@
+working kernel: exit code 0
+working kernel: same output as plumed
+missing kernel: exit code 1
+missing kernel: 0 bytes on stdout
+missing kernel: path reported on stderr

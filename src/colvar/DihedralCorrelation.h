@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2013-2020 The plumed team
+   Copyright (c) 2013-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -136,6 +136,9 @@ void DihedralCorrelation<T>::calculateCV( const ColvarInput<T>& cvin, ColvarOutp
   // Calculate value
   const T diff = phi2 - phi1;
   cvout.values[0] = 0.5*(1.+std::cos(diff));
+  if( cvin.noderiv ) {
+    return;
+  }
   // Derivatives wrt phi1
   const T dval = 0.5*std::sin(diff);
   dd10 *= dval;

@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2015-2023 The plumed team
+   Copyright (c) 2015-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -23,7 +23,7 @@
 #define __PLUMED_gridtools_EvaluateGridFunction_h
 
 #include "function/FunctionSetup.h"
-#include "ActionWithGrid.h"
+#include "core/ActionWithGrid.h"
 #include "Interpolator.h"
 
 namespace PLMD {
@@ -34,7 +34,7 @@ public:
 /// Hold the function on the grid
   Value* function=NULL;
 /// This is the grid that is used here
-  ActionWithGrid* gridact=NULL;
+  const GridOutput* gridact=NULL;
 /// How should we set the value of this function outside the range
   bool set_zero_outside_range;
 /// How are we doing interpolation

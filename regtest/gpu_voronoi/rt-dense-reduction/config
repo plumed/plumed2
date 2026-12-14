@@ -1,0 +1,18 @@
+type=driver
+plumed_modules="gpu_voronoi gpu_cuda_hip"
+plumed_load_modules=gpu_voronoi
+PLUMED_ALLOW_SKIP_ON_CI=yes
+plumed_needs_device=cuda
+arg="--plumed plumed.dat --ixyz dense.xyz --box 24,24,24"
+extra_files="../common/compare.sh"
+
+plumed_regtest_before() {
+  # Both dimensions cross a 128-thread block boundary with a partial final warp.
+  awk 'BEGIN {print 290; print "dense assignment"; for(i=0;i<137;i++)
+    print "X",i%10,int(i/10)%8,int(i/80); for(i=0;i<153;i++)
+    print "X",0.31+i%10,0.29+int(i/10)%8,0.47+int(i/80)}' > dense.xyz
+}
+
+plumed_regtest_after() {
+  { bash compare.sh values 2; bash compare.sh derivatives 3; } > comparison
+}

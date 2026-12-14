@@ -1,0 +1,5 @@
+# errors and warnings of the restart from a checkpoint and of the trimming of the files: see config
+CHECKPOINT FILE=plumed.cpt
+d1: DISTANCE ATOMS=1,2
+s: ACCUMULATE ARG=d1
+PRINT ARG=d1,s FILE=COLVAR FMT=%.10f

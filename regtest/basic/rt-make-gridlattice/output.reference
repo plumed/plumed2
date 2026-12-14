@@ -1,0 +1,55 @@
+points along 5 6 total 30
+min -1 -pi max 1 pi
+point 0.1 0.1: indices 2 3 isInside 1 inRange 1
+point -1 -3.14159: indices 0 0 isInside 1 inRange 1
+point 1 3.14159: indices 4 5 isInside 1 inRange 1
+point 1.2 3.2: indices 4 0 isInside 1 inRange 0
+point -1.5 -4: indices out 5 isInside 0 inRange 0
+point 0.9 10: indices 3 0 isInside 1 inRange 1
+point 0 -10: indices 2 5 isInside 1 inRange 1
+point 0 indices 0 0 at -1 -3.1415926535897931
+point 7 indices 2 1 at 0 -2.0943951023931957
+point 14 indices 4 2 at 1 -1.0471975511965979
+point 21 indices 1 4 at -0.5 1.0471975511965974
+point 28 indices 3 5 at 0.5 2.0943951023931948
+neighbours of 2 3: 11 12 13 16 17 18 21 22 23
+neighbours of 0 0: 25 26 0 1 5 6
+neighbours of 4 5: 23 24 28 29 3 4
+neighbours of -2 1: none
+neighbours of 6 -7: none
+neighbours of -5 0: none
+large neighbourhood: 16 21 26 1 6 11
+neighbours of (-1.3,0): 15
+spline neighbours of 4 5: 29 4
+getIndex outside: error
+GridBase and GridCoordinatesObject: same
+spline at 0.1 0.3: 0.9623801304 der 0.1801734060 -0.3086531476 exact 0.9653364891
+spline at -0.77 2.9: -0.2422157866 der -1.8830662211 -0.2405498055 exact -0.3780581651
+spline at 0.99 -3.1: 0.0002031548 der 0.1408128962 0.0429079573 exact -0.0190351503
+spline at 0.3 3.14159: -0.9100000000 der 0.6000000000 0.0000000000 exact -0.9100000000
+spline at 0.3 -3.14159: -0.9100000000 der 0.6000000000 0.0000000000 exact -0.9100000000
+spline at 0.3 6: 1.0438238031 der 0.5922583215 0.3135388521 exact 1.0501702867
+GridBase spline: same
+spline outside: error
+neighbours of indices 2 3: 11 12 13 16 17 18 21 22 23
+nearest neighbours of indices 0 0: 1 25 5
+neighbours of nan: error
+copy: same
+same lattice: other dimension 0, other periodic bins 0
+dimension 1: 2 points, last at 0.5, index 1
+dimension 2: 4 points, last at 0.5, index 3
+dimension 3: 8 points, last at 0.5, index 7
+dimension 4: 16 points, last at 0.5, index 15
+dimension 5: 32 points, last at 0.5, index 31
+dimension 6: 64 points, last at 0.5, index 63
+dimension 7: 128 points, last at 0.5, index 127
+dimension 8: 256 points, last at 0.5, index 255
+dimension 9: 512 points, last at 0.5, index 511
+dimension 10: 1024 points, last at 0.5, index 1023
+dimension 11: 2048 points, last at 0.5, index 2047
+dimension 12: 4096 points, last at 0.5, index 4095
+dimension 13: 8192 points, last at 0.5, index 8191
+dimension 14: 16384 points, last at 0.5, index 16383
+dimension 15: 32768 points, last at 0.5, index 32767
+dimension 16: 65536 points, last at 0.5, index 65535
+dimension 17: error

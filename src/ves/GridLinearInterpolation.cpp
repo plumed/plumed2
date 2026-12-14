@@ -164,8 +164,14 @@ double GridLinearInterpolation::getGridValueAndDerivativesWithLinearInterpolatio
     values[i] = grid_pntr->getValueAndDerivatives(point_indices[i], derivs[i]);
   }
 
-  for (size_t i = 0; i < derivs.size(); ++i) {
-    der[i] = multiLinearInterpolation(arg, points, derivs[i], dimension);
+  // interpolate each component of the derivatives over the grid points
+  der.resize(dimension);
+  std::vector<double> component(npoints);
+  for (unsigned k = 0; k < dimension; ++k) {
+    for (unsigned i = 0; i < npoints; ++i) {
+      component[i] = derivs[i][k];
+    }
+    der[k] = multiLinearInterpolation(arg, points, component, dimension);
   }
   return multiLinearInterpolation(arg, points, values, dimension);
 }

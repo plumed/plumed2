@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2013-2023 The plumed team
+   Copyright (c) 2013-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -179,6 +179,9 @@ void Committor::readCheckpoint(CheckpointReader& r) {
 }
 
 void Committor::calculate() {
+  if(isCalculationOnly()) {
+    return;
+  }
   std::vector<unsigned> inbasin;
   inbasin.assign (nbasins,1);
 

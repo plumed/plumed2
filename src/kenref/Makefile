@@ -1,5 +1,3 @@
-USE=core tools bias
-
 #generic makefile
 include ../maketools/make.module
 
@@ -9,14 +7,13 @@ CPPFLAGS += -DKENREF_DOUBLE
 # The KEnRefBias constructor is hosted in the KEnRef repository and compiled here (see the header comment
 # in KEnRefBias_setup.cpp), so this module needs KEnRef's include paths. They are resolved ONCE, at
 # configure time, into Makefile.conf as KENREF_PLUMED_CPPFLAGS -- which make.module above has already
-# -included. Do NOT turn this back into $(shell pkg-config ...): `sudo make install` re-parses this file
-# as root with PKG_CONFIG_PATH stripped, so a parse-time lookup returns empty and the build dies. Baking
-# mirrors how the LINK flags already flow (configure -> LIBS -> Makefile.conf's DYNAMIC_LIBS).
+# included. This keeps compilation independent of subsequent changes to
+# PKG_CONFIG_PATH, just like DYNAMIC_LIBS keeps the configured linker flags.
 #
 # Only the goals that actually COMPILE this module may demand the flags. Everything else has to work on a
 # tree configured WITHOUT kenref, because PLUMED's own tooling runs those goals across every module dir
 # regardless of what is enabled -- `maketools/plumedcheck` shells out to `make show_used_modules` (with
-# stderr discarded) to learn the module's USE= list, and `make clean`/`links` run on unconfigured trees.
+# stderr discarded) to learn the module's use: list, and `make clean`/`links` run on unconfigured trees.
 # When an $(error) fires there, make prints nothing on stdout, plumedcheck silently records NO used
 # modules for kenref, and then reports every `#include "dir/file.h"` in this module as
 # `include_non_used_module` -- with cppcheck losing its include configuration on top of that. The
@@ -43,6 +40,6 @@ else ifeq ($(kenref_needs_flags),yes)
 endif
 
 # The forwarded KEnRef source file's own quoted PLUMED includes ("tools/Communicator.h" etc.) resolve
-# relative to that file's directory, not this one: `-I.` picks up the USE= header symlinks created here,
+# relative to that file's directory, not this one: `-I.` picks up the use: header symlinks created here,
 # `-I..` picks up PLUMED's src/ root.
 CPPFLAGS += -I. -I..

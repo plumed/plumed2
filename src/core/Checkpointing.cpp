@@ -25,6 +25,7 @@
 #include "Action.h"
 #include "ActionWithValue.h"
 #include "tools/Checkpoint.h"
+#include "tools/FileTools.h"
 #include "tools/Communicator.h"
 #include "tools/Exception.h"
 #include "tools/OFile.h"
@@ -58,6 +59,23 @@ std::string Checkpointing::suffixedPath(const std::string& fileName) const {
   return FileBase::appendSuffix(fileName,plumed.getSuffix());
 }
 
+std::string Checkpointing::taggedName(const std::string& fileName,const std::string& tag) {
+  // plumed.cpt -> plumed_prev.cpt, plumed_final.cpt (the replica suffix, if any, goes after them)
+  std::string name=fileName;
+  const size_t slash=name.find_last_of("/\\");
+  const size_t dot=name.find_last_of('.');
+  if(dot!=std::string::npos && (slash==std::string::npos || dot>slash)) {
+    name.insert(dot,tag);
+  } else {
+    name+=tag;
+  }
+  return name;
+}
+
+std::string Checkpointing::finalName(const std::string& fileName) {
+  return taggedName(fileName,"_final");
+}
+
 void Checkpointing::setup(const std::string& fileName,long long int checkpointStride) {
   plumed_massert(!enabled(),"only one CHECKPOINT action is allowed");
   plumed_massert(!fileName.empty(),"CHECKPOINT: FILE cannot be empty");
@@ -66,22 +84,15 @@ void Checkpointing::setup(const std::string& fileName,long long int checkpointSt
   file=fileName;
   stride=checkpointStride;
   path=suffixedPath(file);
-  // plumed.cpt -> plumed_prev.cpt (the suffix, if any, stays at the end)
-  std::string prev=file;
-  const size_t slash=prev.find_last_of("/\\");
-  const size_t dot=prev.find_last_of('.');
-  if(dot!=std::string::npos && (slash==std::string::npos || dot>slash)) {
-    prev.insert(dot,"_prev");
-  } else {
-    prev+="_prev";
-  }
-  prevPath=suffixedPath(prev);
+  prevPath=suffixedPath(taggedName(file,"_prev"));
+  finalPath=suffixedPath(finalName(file));
   // a new run does not overwrite the checkpoints of a previous one
   if(!pending) {
     OFile f;
     f.link(plumed);
     f.backupFile("bck",path);
     f.backupFile("bck",prevPath);
+    f.backupFile("bck",finalPath);
   }
 }
 
@@ -103,7 +114,7 @@ void Checkpointing::registerOutputFile(OFile& f) {
   // devices and pipes (e.g. /dev/null, written by the processes or replicas that do not write a shared file)
   // have no size to record
   std::error_code ec;
-  if(std::filesystem::exists(fileName,ec) && !std::filesystem::is_regular_file(fileName,ec)) {
+  if(std::filesystem::exists(pathFromUTF8(fileName),ec) && !std::filesystem::is_regular_file(pathFromUTF8(fileName),ec)) {
     return;
   }
   if(enabled() && Tools::extension(fileName)=="gz") {
@@ -129,23 +140,20 @@ namespace {
 /// of several gzip members, which are read as a single stream)
 class TrimLineReader {
   std::ifstream in;
-  std::unique_ptr<h5table::Reader> h5reader;
 #ifdef __PLUMED_HAS_ZLIB
   gzFile gz=nullptr;
 #endif
 public:
   TrimLineReader(const std::string& fname,bool compressed) {
-    if(h5table::isH5(fname)) {
-      h5reader=std::make_unique<h5table::Reader>(fname);
-    } else if(compressed) {
+    if(compressed) {
 #ifdef __PLUMED_HAS_ZLIB
-      gz=gzopen(fname.c_str(),"rb");
+      gz=(gzFile)gzopenUTF8(fname,"rb");
       if(!gz) {
         plumed_merror("cannot open "+fname+" to trim it at the restart step");
       }
 #endif
     } else {
-      in.open(fname,std::ios::binary);
+      in.open(pathFromUTF8(fname),std::ios::binary);
       if(!in) {
         plumed_merror("cannot open "+fname+" to trim it at the restart step");
       }
@@ -162,10 +170,6 @@ public:
   TrimLineReader& operator=(const TrimLineReader&)=delete;
   /// the next line without its newline; newline tells if it had one (the last line may not)
   bool getline(std::string& line,bool& newline) {
-    if(h5reader) {
-      newline=true;
-      return h5reader->getline(line);
-    }
 #ifdef __PLUMED_HAS_ZLIB
     if(gz) {
       line.clear();
@@ -198,7 +202,7 @@ std::string trimmedBackupName(const std::string& fname) {
   for(int i=0;; i++) {
     const std::string b=directory+"bck.trimmed."+std::to_string(i)+"."+file;
     std::error_code ec;
-    if(!std::filesystem::exists(b,ec)) {
+    if(!std::filesystem::exists(pathFromUTF8(b),ec)) {
       return b;
     }
   }
@@ -235,7 +239,7 @@ void Checkpointing::trimAtRestart(const std::string& fname,bool keepRestartStep)
   }
   auto& log=plumed.getLog();
   std::error_code ec;
-  if(!std::filesystem::exists(fname,ec)) {
+  if(!std::filesystem::exists(pathFromUTF8(fname),ec)) {
     return;
   }
   const bool compressed=Tools::extension(fname)=="gz";
@@ -254,6 +258,24 @@ void Checkpointing::trimAtRestart(const std::string& fname,bool keepRestartStep)
   // the lines of the restart step are removed too, since the step is computed again
   // (unless keepRestartStep); times are printed with a few digits, hence the half timestep
   const double tcut=(engineRestartStep+(keepRestartStep?0.5:-0.5))*dt;
+  if(h5table::isTable(fname)) {
+    if(!h5table::isArchive(fname)) {
+      log<<"  WARNING: file "<<fname<<" is a single HDF5 file, not an archive (.hpa): it is not trimmed at the restart step\n";
+      return;
+    }
+    // an archive is read from its end: only the members after the cut are read and rewritten
+    const std::string backup=trimmedBackupName(fname);
+    bool hasTime=false,increasing=true;
+    const auto removed=h5table::trimArchive(fname,tcut,backup,hasTime,increasing);
+    if(!hasTime) {
+      log<<"  WARNING: file "<<fname<<" has no time field and is not trimmed at the restart step\n";
+    } else if(!increasing) {
+      log<<"  WARNING: in file "<<fname<<" the time of the lines after the restart step is not increasing: the file is not trimmed\n";
+    } else if(removed>0) {
+      log<<"  file "<<fname<<": "<<removed<<" lines written "<<(keepRestartStep?"after":"at or after")<<" the restart step "<<engineRestartStep<<" moved to "<<backup<<"\n";
+    }
+    return;
+  }
   // keepEnd: end of the last line with a time before tcut (the tail starts there,
   // including the comment lines that follow it); offsets in uncompressed bytes
   long long offset=0,keepEnd=0;
@@ -264,9 +286,6 @@ void Checkpointing::trimAtRestart(const std::string& fname,bool keepRestartStep)
   // the field header (FIELDS and SET lines) of the current section, and the one of the last line kept,
   // in the format of OFile::getLastFields: the restarted run does not print it again if it is the same
   std::string header,keptHeader;
-  // for HDF5 tables: the block (a FIELDS line starts one) and the row of the last line kept
-  long long block=-1,row=0,keepBlock=-1,keepRow=0;
-  const bool table=h5table::isH5(fname);
   {
     TrimLineReader reader(fname,compressed);
     std::string line;
@@ -275,8 +294,6 @@ void Checkpointing::trimAtRestart(const std::string& fname,bool keepRestartStep)
     while(reader.getline(line,newline)) {
       const long long end=offset+line.size()+(newline?1:0);
       if(line.compare(0,9,"#! FIELDS")==0) {
-        block++;
-        row=0;
         words=Tools::getWords(line.substr(9));
         timeIndex=-1;
         header.clear();
@@ -294,15 +311,12 @@ void Checkpointing::trimAtRestart(const std::string& fname,bool keepRestartStep)
           header+=line.substr(7,sp-7)+"\t1\t"+line.substr(sp+1)+"\n";
         }
       } else if(!line.empty() && line[0]!='#' && timeIndex>=0) {
-        row++;
         words=Tools::getWords(line);
         double t;
         if(words.size()>static_cast<unsigned>(timeIndex) && Tools::convertNoexcept(words[timeIndex],t)) {
           if(t<tcut) {
             keepEnd=end;
             keptHeader=header;
-            keepBlock=block;
-            keepRow=row;
             inTail=false;
             ntail=0;
             increasing=true;
@@ -331,8 +345,7 @@ void Checkpointing::trimAtRestart(const std::string& fname,bool keepRestartStep)
     return;
   }
   // the file ends with the header of its last line: it is not printed again if the fields are the same
-  // (an HDF5 table continues its last block if the fields are the same)
-  if(keptHeader.length()>0 && !table) {
+  if(keptHeader.length()>0) {
     lastFields[fname]=keptHeader;
   }
   if(!inTail) {
@@ -340,28 +353,17 @@ void Checkpointing::trimAtRestart(const std::string& fname,bool keepRestartStep)
   }
   // the removed lines are kept in a separate file
   const std::string backup=trimmedBackupName(fname);
-  if(table) {
-    // the blocks before the one of the last line kept, and its rows up to that line
-    const auto rows=h5table::rows(fname);
-    std::vector<unsigned long long> keep;
-    for(long long b=0; b<keepBlock; b++) {
-      keep.push_back(rows[b]);
-    }
-    if(keepBlock>=0) {
-      keep.push_back(keepRow);
-    }
-    h5table::truncate(fname,keep,backup);
-  } else if(!compressed) {
+  if(!compressed) {
     {
-      std::ifstream in(fname,std::ios::binary);
-      std::ofstream out(backup,std::ios::binary);
+      std::ifstream in(pathFromUTF8(fname),std::ios::binary);
+      std::ofstream out(pathFromUTF8(backup),std::ios::binary);
       in.seekg(keepEnd);
       out<<in.rdbuf();
       if(!out) {
         plumed_merror("cannot write "+backup+" while trimming "+fname+" at the restart step");
       }
     }
-    std::filesystem::resize_file(fname,keepEnd,ec);
+    std::filesystem::resize_file(pathFromUTF8(fname),keepEnd,ec);
     if(ec) {
       plumed_merror("cannot trim "+fname+" at the restart step: "+ec.message());
     }
@@ -371,9 +373,9 @@ void Checkpointing::trimAtRestart(const std::string& fname,bool keepRestartStep)
     // which is then copied on the file (in place, so that the file is the same for whoever has it open)
     const std::string tmp=fname+".trim.tmp";
     {
-      gzFile in=gzopen(fname.c_str(),"rb");
-      gzFile kept=gzopen(tmp.c_str(),"wb9");
-      gzFile removed=gzopen(backup.c_str(),"wb9");
+      gzFile in=(gzFile)gzopenUTF8(fname,"rb");
+      gzFile kept=(gzFile)gzopenUTF8(tmp,"wb9");
+      gzFile removed=(gzFile)gzopenUTF8(backup,"wb9");
       if(!in || !kept || !removed) {
         plumed_merror("cannot open the files to trim "+fname+" at the restart step");
       }
@@ -385,14 +387,14 @@ void Checkpointing::trimAtRestart(const std::string& fname,bool keepRestartStep)
       }
     }
     {
-      std::ifstream in(tmp,std::ios::binary);
-      std::ofstream out(fname,std::ios::binary|std::ios::trunc);
+      std::ifstream in(pathFromUTF8(tmp),std::ios::binary);
+      std::ofstream out(pathFromUTF8(fname),std::ios::binary|std::ios::trunc);
       out<<in.rdbuf();
       if(!out) {
         plumed_merror("cannot write "+fname+" while trimming it at the restart step");
       }
     }
-    std::filesystem::remove(tmp,ec);
+    std::filesystem::remove(pathFromUTF8(tmp),ec);
 #endif
   }
   log<<"  file "<<fname<<": "<<ntail<<" lines written "<<(keepRestartStep?"after":"at or after")<<" the restart step "<<engineRestartStep<<" moved to "<<backup<<"\n";
@@ -410,7 +412,7 @@ void Checkpointing::trimOutputFileAtRestart(Action& action,const std::string& na
 }
 
 std::string Checkpointing::crcOfTail(const std::string& fname,unsigned long long size) {
-  std::ifstream in(fname,std::ios::binary);
+  std::ifstream in(pathFromUTF8(fname),std::ios::binary);
   if(!in) {
     plumed_merror("checkpoint: cannot open "+fname+" for reading");
   }
@@ -424,7 +426,7 @@ std::string Checkpointing::crcOfTail(const std::string& fname,unsigned long long
   return std::to_string(CheckpointReader::checksum(tail));
 }
 
-void Checkpointing::write() {
+void Checkpointing::write(long long int step,const std::string& outPath,const std::string& outPrevPath) {
   plumed_assert(enabled());
   auto& log=plumed.getLog();
   auto& comm=plumed.comm;
@@ -441,7 +443,7 @@ void Checkpointing::write() {
     p->fflush();
   }
   CheckpointWriter w(config::getVersionLong());
-  w.write("step",plumed.getStep());
+  w.write("step",step);
   w.write("replica",plumed.getReplicaIndex());
   w.write("nreplicas",plumed.getNumberOfReplicas());
 
@@ -453,28 +455,14 @@ void Checkpointing::write() {
       const std::string num=std::to_string(i);
       std::error_code ec;
       unsigned long long size=0;
-      if(std::filesystem::exists(f,ec)) {
-        size=std::filesystem::file_size(f,ec);
+      if(std::filesystem::exists(pathFromUTF8(f),ec)) {
+        size=std::filesystem::file_size(pathFromUTF8(f),ec);
         if(ec) {
           plumed_merror("checkpoint: cannot get the size of "+f+": "+ec.message());
         }
       }
       w.write("path"+num,f);
-      if(h5table::isH5(f)) {
-        // an HDF5 table: the rows of its blocks, its size in bytes is meaningless
-        std::vector<long long> rows;
-        for(const auto & fb : plumed.getFiles()) {
-          OFile* of=dynamic_cast<OFile*>(fb);
-          if(of && of->isOpen() && of->getPath()==f) {
-            for(const auto r : of->getH5Rows()) {
-              rows.push_back(r);
-            }
-            break;
-          }
-        }
-        w.write("h5rows"+num,rows);
-        size=0;
-      }
+      // (an archive of HDF5 tables, as a text file, is only appended to: its size is used)
       w.write("size"+num,size);
       w.write("crc"+num,size>0 ? crcOfTail(f,size) : std::string("0"));
       w.write("snapshot"+num,snapshotFiles.count(f)>0);
@@ -515,11 +503,11 @@ void Checkpointing::write() {
   }
 
   if(comm.Get_rank()==0) {
-    w.writeFile(path,prevPath);
+    w.writeFile(outPath,outPrevPath);
   }
   comm.Barrier();
-  lastWrittenStep=plumed.getStep();
-  log<<"Checkpoint written to "<<path<<" at step "<<plumed.getStep()<<"\n";
+  lastWrittenStep=step;
+  log<<"Checkpoint written to "<<outPath<<" at step "<<step<<"\n";
 }
 
 void Checkpointing::restartFrom(const std::string& fileName) {
@@ -534,11 +522,13 @@ void Checkpointing::restartFrom(const std::string& fileName) {
     content=CheckpointReader::readFile(fname);
   }
   if(comm.Get_size()>1) {
-    unsigned long long n=content.size();
+    // Broadcast a failure sentinel too, so every rank diagnoses an oversized file.
+    int n=content.size()<static_cast<std::size_t>(std::numeric_limits<int>::max())
+          ? static_cast<int>(content.size()) : -1;
     comm.Bcast(n,0);
-    plumed_massert(n<static_cast<unsigned long long>(std::numeric_limits<int>::max()),"checkpoint file too large");
+    plumed_massert(n>=0,"checkpoint file too large");
     content.resize(n);
-    comm.Bcast(&content[0],static_cast<int>(n),0);
+    comm.Bcast(content.data(),n,0);
   }
   pending=std::make_unique<CheckpointReader>(content);
   restartStep=pending->get<long long int>("step");
@@ -548,12 +538,18 @@ void Checkpointing::restartFrom(const std::string& fileName) {
   }
   // all the replicas must restart from the same step
   if(plumed.getNumberOfReplicas()>1) {
-    // no MPI type for signed long long in Communicator
-    long long unsigned step0=static_cast<long long unsigned>(restartStep);
+    // Two 32-bit words preserve the checkpoint step even on platforms where
+    // unsigned long is 32 bits, without requiring an MPI long-long datatype.
+    const auto step=static_cast<unsigned long long>(restartStep);
+    std::vector<unsigned long> stepWords= {static_cast<unsigned long>(step&0xffffffffULL),
+                                           static_cast<unsigned long>(step>>32)
+                                          };
     if(comm.Get_rank()==0) {
-      plumed.multi_sim_comm.Bcast(step0,0);
+      plumed.multi_sim_comm.Bcast(stepWords,0);
     }
-    comm.Bcast(step0,0);
+    comm.Bcast(stepWords,0);
+    const auto step0=static_cast<unsigned long long>(stepWords[0])
+                     | (static_cast<unsigned long long>(stepWords[1])<<32);
     if(static_cast<long long int>(step0)!=restartStep) {
       plumed_merror("checkpoint "+fname+" was written at step "+std::to_string(restartStep)+" but the checkpoint of replica 0 at step "+std::to_string(step0)+": all the replicas must restart from the same step");
     }
@@ -580,42 +576,13 @@ void Checkpointing::trimFiles(CheckpointReader& r) {
         continue;
       }
       std::error_code ec;
-      if(r.has("h5rows"+num)) {
-        // an HDF5 table: the blocks are cut to the rows they had
-        std::vector<long long> rows;
-        r.read("h5rows"+num,rows);
-        if(!std::filesystem::exists(f,ec)) {
-          if(rows.empty()) {
-            continue;
-          }
-          plumed_merror("checkpoint: file "+f+" is missing, but it had rows when the checkpoint was written");
-        }
-        const auto current=h5table::rows(f);
-        if(current.size()<rows.size()) {
-          plumed_merror("checkpoint: file "+f+" has fewer blocks than when the checkpoint was written");
-        }
-        bool longer=current.size()>rows.size();
-        std::vector<unsigned long long> keep;
-        for(unsigned b=0; b<rows.size(); b++) {
-          if(current[b]<static_cast<unsigned long long>(rows[b])) {
-            plumed_merror("checkpoint: file "+f+" has fewer rows than when the checkpoint was written");
-          }
-          longer=longer || current[b]>static_cast<unsigned long long>(rows[b]);
-          keep.push_back(rows[b]);
-        }
-        if(longer) {
-          h5table::truncate(f,keep,"");
-          log<<"  file "<<f<<" truncated to the rows it had at the checkpoint\n";
-        }
-        continue;
-      }
-      if(!std::filesystem::exists(f,ec)) {
+      if(!std::filesystem::exists(pathFromUTF8(f),ec)) {
         if(size==0) {
           continue;
         }
         plumed_merror("checkpoint: file "+f+" is missing, but it had "+std::to_string(size)+" bytes when the checkpoint was written");
       }
-      const unsigned long long current=std::filesystem::file_size(f,ec);
+      const unsigned long long current=std::filesystem::file_size(pathFromUTF8(f),ec);
       if(ec) {
         plumed_merror("checkpoint: cannot get the size of "+f+": "+ec.message());
       }
@@ -623,7 +590,7 @@ void Checkpointing::trimFiles(CheckpointReader& r) {
         plumed_merror("checkpoint: file "+f+" has "+std::to_string(current)+" bytes, fewer than the "+std::to_string(size)+" it had when the checkpoint was written");
       }
       if(current>size) {
-        std::filesystem::resize_file(f,size,ec);
+        std::filesystem::resize_file(pathFromUTF8(f),size,ec);
         if(ec) {
           plumed_merror("checkpoint: cannot truncate "+f+" to "+std::to_string(size)+" bytes: "+ec.message());
         }
@@ -689,6 +656,13 @@ void Checkpointing::restore() {
   }
   pending.reset();
   log<<"Checkpoint state restored at step "<<restartStep<<"\n";
+  // the final checkpoint of the previous run is out of date once the run continues
+  // (RESTART_FROM=AUTO reads it when it exists)
+  if(enabled()) {
+    OFile f;
+    f.link(plumed);
+    f.backupFile("bck",finalPath);
+  }
 }
 
 void Checkpointing::atStepStart(bool signal) {
@@ -705,12 +679,46 @@ void Checkpointing::atStepStart(bool signal) {
   if(!enabled()) {
     return;
   }
+  signalReceived=signalReceived || signal;
+  stepComplete=false;
+  if(step!=lastStep) {
+    if(lastStep>=0 && step>lastStep) {
+      stepIncrement=step-lastStep;
+    }
+    lastStep=step;
+  }
   if(step==lastWrittenStep || step==restartStep) {
     return;
   }
   if(signal || (stride>0 && step%stride==0)) {
-    write();
+    write(step,path,prevPath);
   }
+}
+
+void Checkpointing::atRunEnd(bool fromDestructor) {
+  if(runEndHandled) {
+    return;
+  }
+  runEndHandled=true;
+  // nothing can be written (nor logged) after MPI_Finalize; finalizing PLUMED after MPI is
+  // not allowed anyway (the communicators are freed)
+  if(fromDestructor && Communicator::initialized() && Communicator::finalized()) {
+    return;
+  }
+  // an MD engine that sends the checkpointing signal writes its own restart files
+  // at the steps of the signals (GROMACS also at the last step): a checkpoint
+  // after the last step would not match them
+  if(!enabled() || signalReceived || lastStep<0) {
+    return;
+  }
+  auto& log=plumed.getLog();
+  if(!stepComplete) {
+    log<<"Final checkpoint not written: the last step ("<<lastStep<<") was not completed\n";
+    return;
+  }
+  // the state after the update of the last step is the one at the start of the next step
+  write(lastStep+stepIncrement,finalPath,"");
+  plumed.getLog()<<"  (final checkpoint, read at restart with RESTART_FROM=AUTO: the MD engine must restart from step "<<lastStep+stepIncrement<<")\n";
 }
 
 }

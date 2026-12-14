@@ -1,0 +1,5 @@
+type=make
+plumed_language=fortran
+function plumed_regtest_before() {
+  ${CC:-cc} -c capture.c -o capture.o
+}

@@ -24,6 +24,9 @@ These keywords are still read, as the keyword that replaces them, with a warning
 
 - `CUTOFF` of RDF and PAIRENTROPY: the kernels are now truncated with the `D_MAX` of `KERNEL`, in units of `BANDWIDTH`.
   `CUTOFF=x` becomes `KERNEL={GAUSSIAN D_MAX=y}` with y=sqrt(2x); the error message gives the number.
+- `TEMPLATE` of SAXS and SANS (with `ONEBEAD`) and of CS2BACKBONE: the structure is taken from MOLINFO. `TEMPLATE=file.pdb` becomes
+  a `MOLINFO STRUCTURE=file.pdb` placed before the action (`MOLINFO STRUCTURE=DATADIR/file.pdb` for CS2BACKBONE). If a MOLINFO with the
+  same names is already there, just remove `TEMPLATE`: the structure can contain more atoms than those in `ATOMS`.
 - `NLIST_PACE_RESET` of OPES_METAD and OPES_METAD_EXPLORE has no effect: the neighbor list is now exact and on by default,
   and with WALKERS_MPI it is reset after each deposition.
 
@@ -35,6 +38,11 @@ These keywords are still read, as the keyword that replaces them, with a warning
 - UPPER_WALLS and LOWER_WALLS acting on a periodic argument do not apply the periodic boundary conditions to the difference
   between the argument and `AT` any more.
 - `ARG=*` leaves out the values that the action cannot use (e.g. in PRINT).
+- ANTIBETARMSD and PARABETARMSD use `STRANDS_CUTOFF=1` (nm) by default: the segments whose strands are further apart do not
+  contribute to the number of segments. Write `STRANDS_CUTOFF=0` to use all the pairs of strands as before.
+- ALPHARMSD, ANTIBETARMSD and PARABETARMSD: with R_0, NN, MM and D_0 (and not LESS_THAN) the switching function is stretched to be
+  zero where it is 1e-5 (its D_MAX), as in the other actions that take these keywords; `LESS_THAN={RATIONAL R_0=0.08 NN=8 MM=12}`
+  gives the function of v2.10.
 - A function of a sparse matrix that is not zero for zero arguments (e.g. CUSTOM with `FUNC=1-x` on a CONTACT_MATRIX
   with `D_MAX`) stops with an error: the elements that the matrix does not store were silently taken as zero.
   Give the function a `MASK` (e.g. the matrix itself) to compute it only on the stored elements, or remove `D_MAX`.
@@ -43,6 +51,15 @@ These keywords are still read, as the keyword that replaces them, with a warning
   by their position in `ATOMS`, i.e. it used the wrong atoms. Write a template with only the atoms in `ATOMS`.
 - A negative number where a positive integer is expected (e.g. `STRIDE=-1`) is an error; it was read as a very large number.
 - Many inputs that crashed or gave `nan` now stop with an error that names the keyword to change: see the file CHANGES/v2.11.md.
+
+\section Migration211Plugins Plugins that are now modules
+
+- CUDACOORDINATION and CUDACOORDINATIONFLOAT (the cudaCoord plugin) are in the module gpu_cuda_hip. A source build
+  selects it when the toolchain is available, and Conda provides plumed-ext-gpu-cuda-hip. Replace
+  `LOAD FILE=CudaCoordination.so` with `LOAD MODULE=gpu_cuda_hip`. See the page of the module gpu_cuda_hip.
+- pycv (PYCVINTERFACE and PYFUNCTION) is the module pycv, built as an extension for one Python version (or installed with
+  the Conda package plumed-ext-pycv). Replace `LOAD FILE=...` (the path formerly given by `python -m pycv`)
+  with `LOAD MODULE=pycv`. See the page of the module pycv.
 
 \section Migration211Older Inputs written for PLUMED 2.9 or older
 

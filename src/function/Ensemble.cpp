@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2014-2023 The plumed team
+   Copyright (c) 2014-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -122,8 +122,6 @@ Ensemble::Ensemble(const ActionOptions&ao):
     do_powers=true;
   }
 
-  checkRead();
-
   master = (comm.Get_rank()==0);
   ens_dim=getNumberOfReplicas();
   my_repl=getReplicaIndex();
@@ -151,6 +149,10 @@ Ensemble::Ensemble(const ActionOptions&ao):
       getPntrToComponent(i+narg)->setNotPeriodic();
     }
   }
+
+  // checkRead() may calculate constant arguments immediately.
+  // All state and output components must be ready first.
+  checkRead();
 
   log.printf("  averaging over %u replicas.\n", ens_dim);
   if(do_reweight) {

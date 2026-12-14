@@ -23,7 +23,7 @@ VES_DELTA_F ...
   MULTIPLE_WALKERS
 ... VES_DELTA_F
 
-PRINT FMT=%g STRIDE=50 FILE=Colvar.data ARG=phi,psi,ves.bias,ves.rct,ves.work
+PRINT FMT=%g STRIDE=50 FILE=Colvar.data ARG=phi,psi,ves.bias,ves.rct,ves.avwork
 
 ENDPLUMED
 

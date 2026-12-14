@@ -1,3 +1,24 @@
+/* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+   Copyright (c) 2026 The plumed team
+   (see the PEOPLE file at the root of the distribution for a list of names)
+
+   See http://www.plumed.org for more information.
+
+   This file is part of plumed, version 2.
+
+   plumed is free software: you can redistribute it and/or modify
+   it under the terms of the GNU Lesser General Public License as published by
+   the Free Software Foundation, either version 3 of the License, or
+   (at your option) any later version.
+
+   plumed is distributed in the hope that it will be useful,
+   but WITHOUT ANY WARRANTY; without even the implied warranty of
+   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+   Lesser General Public License for more details.
+
+   You should have received a copy of the GNU Lesser General Public License
+   along with plumed.  If not, see <http://www.gnu.org/licenses/>.
++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 // PLUMED_HEADER_ONLY
 // Runtime validation and typed lookup for one installed MPI provider.
 #ifndef __PLUMED_mpiwrap_internal_h
@@ -116,11 +137,12 @@ private:
 // rank threads. Provider-dependent use fixes its selection for the kernel.
 Registry &currentRegistry();
 // Return true when an explicit troubleshooting override has installed its
-// provider. Throws on invalid configuration or an attempted late replacement.
+// provider. Uses the initial environment snapshot and throws on invalid
+// configuration or forcing a provider after another one is installed.
 bool forceEnvironmentProvider();
 // Native communicator import is the only implicit compiler-discovery boundary.
 void ensureProviderForCommunicator();
-// Honors an explicit environment provider on provider-dependent use.
+// Honors a cached environment provider on ordinary provider-dependent use.
 // Embedded thread-MPI is installed only by its explicit launcher.
 void ensureProviderSelected();
 MPI_Comm importComm(Registry &registry, const void *native);

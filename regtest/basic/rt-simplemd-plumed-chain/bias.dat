@@ -1,0 +1,8 @@
+# the second object sees as energy the Lennard-Jones energy of the first one
+e: ENERGY
+lj: LENNARD_JONES GROUPA=1-108 SIGMA=1.0 EPSILON=1.0 CUTOFF=2.5
+d: DISTANCE ATOMS=1,10
+r: RESTRAINT ARG=d AT=1.5 KAPPA=10.0
+# e-lj must be zero
+diff: CUSTOM ARG=e,lj FUNC=x-y PERIODIC=NO
+PRINT ARG=e,d,r.bias,diff FILE=COLVAR_BIAS FMT=%10.6f STRIDE=10

@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2011-2023 The plumed team
+   Copyright (c) 2011-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -51,7 +51,7 @@ struct FunctionData {
                      const std::vector<std::size_t>& shape,
                      bool hasderiv,
                      ActionWithValue* action );
-#ifdef __PLUMED_HAS_OPENACC
+#ifdef _OPENACC
   void toACCDevice() const {
 #pragma acc enter data copyin(this[0:1], argstart, nscalars)
     f.toACCDevice();
@@ -60,7 +60,7 @@ struct FunctionData {
     f.removeFromACCDevice();
 #pragma acc exit data delete(nscalars, argstart, this[0:1])
   }
-#endif //__PLUMED_HAS_OPENACC
+#endif //_OPENACC
 };
 
 template <class T>

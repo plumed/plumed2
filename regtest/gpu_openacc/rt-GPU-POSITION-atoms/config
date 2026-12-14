@@ -1,0 +1,7 @@
+type=driver
+plumed_modules=gpu_openacc
+# POSITION with ATOMS= (a list of atoms) and USEGPU must use the GPU version
+arg="--plumed plumed.dat --ixyz isomers.xyz"
+extra_files="../../trajectories/isomers.xyz"
+# skipped on the CI where gpu_openacc is not built (it is built only as an extension, with nvc++)
+PLUMED_ALLOW_SKIP_ON_CI=yes

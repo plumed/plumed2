@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2018-2023 The plumed team
+   Copyright (c) 2018-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -23,6 +23,7 @@
 #include "core/ActionRegister.h"
 #include "core/PlumedMain.h"
 #include "tools/Communicator.h"
+#include "tools/FileTools.h"
 #include <fstream>
 #include <algorithm>
 #include <cmath>
@@ -196,7 +197,7 @@ Caliber::Caliber(const ActionOptions&ao):
   }
 
   log.printf("  Time resolved data from file %s\n",filename.c_str());
-  std::ifstream varfile(filename.c_str());
+  std::ifstream varfile(pathFromUTF8(filename));
   if(varfile.fail()) {
     error("Cannot open "+filename);
   }
@@ -370,12 +371,12 @@ void Caliber::calculate() {
   std::vector<double> mean(narg,0);
   std::vector<double> dmean_x(narg,fact);
   replica_averaging(fact, mean);
-  if(optsigmamean_stride_>0) {
+  if(optsigmamean_stride_>0 && !isCalculationOnly()) {
     get_sigma_mean(fact, mean);
   }
 
   // in case of regression with zero intercept, calculate scale
-  if(doregres_zero_ && getStep()%nregres_zero_==0) {
+  if(doregres_zero_ && getStep()%nregres_zero_==0 && !isCalculationOnly()) {
     do_regression_zero(mean);
   }
 

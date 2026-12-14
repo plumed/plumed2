@@ -1,0 +1,400 @@
+REMARK mom.moment-2=0.7344   mom.moment-3=1.2811   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0853   mds-2=0.0060   
+END
+REMARK mom.moment-2=0.7199   mom.moment-3=1.2436   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0468   mds-2=0.0178   
+END
+REMARK mom.moment-2=0.7311   mom.moment-3=1.2660   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0700   mds-2=0.0082   
+END
+REMARK mom.moment-2=0.7496   mom.moment-3=1.2882   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0934   mds-2=-0.0087  
+END
+REMARK mom.moment-2=0.7557   mom.moment-3=1.2462   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0520   mds-2=-0.0177  
+END
+REMARK mom.moment-2=0.7479   mom.moment-3=1.1612   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=-0.0334  mds-2=-0.0159  
+END
+REMARK mom.moment-2=0.7325   mom.moment-3=1.0610   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=-0.1344  mds-2=-0.0076  
+END
+REMARK mom.moment-2=0.7206   mom.moment-3=0.9758   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=-0.2203  mds-2=-0.0017  
+END
+REMARK mom.moment-2=0.7225   mom.moment-3=0.9317   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=-0.2641  mds-2=-0.0067  
+END
+REMARK mom.moment-2=0.7320   mom.moment-3=0.9096   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=-0.2855  mds-2=-0.0177  
+END
+REMARK mom.moment-2=0.7391   mom.moment-3=0.8814   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=-0.3131  mds-2=-0.0268  
+END
+REMARK mom.moment-2=0.7432   mom.moment-3=0.8741   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=-0.3201  mds-2=-0.0314  
+END
+REMARK mom.moment-2=0.7441   mom.moment-3=0.8951   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=-0.2991  mds-2=-0.0309  
+END
+REMARK mom.moment-2=0.7583   mom.moment-3=0.9578   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=-0.2355  mds-2=-0.0406  
+END
+REMARK mom.moment-2=0.7687   mom.moment-3=1.0330   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=-0.1598  mds-2=-0.0457  
+END
+REMARK mom.moment-2=0.7731   mom.moment-3=1.0939   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=-0.0987  mds-2=-0.0458  
+END
+REMARK mom.moment-2=0.7776   mom.moment-3=1.1443   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=-0.0481  mds-2=-0.0467  
+END
+REMARK mom.moment-2=0.7797   mom.moment-3=1.1887   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=-0.0037  mds-2=-0.0457  
+END
+REMARK mom.moment-2=0.7780   mom.moment-3=1.2373   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0447   mds-2=-0.0405  
+END
+REMARK mom.moment-2=0.7736   mom.moment-3=1.2789   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0858   mds-2=-0.0332  
+END
+REMARK mom.moment-2=0.7627   mom.moment-3=1.3041   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.1102   mds-2=-0.0207  
+END
+REMARK mom.moment-2=0.7492   mom.moment-3=1.3054   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.1106   mds-2=-0.0070  
+END
+REMARK mom.moment-2=0.7480   mom.moment-3=1.3018   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.1069   mds-2=-0.0062  
+END
+REMARK mom.moment-2=0.7555   mom.moment-3=1.3028   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.1084   mds-2=-0.0135  
+END
+REMARK mom.moment-2=0.7551   mom.moment-3=1.2945   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.1001   mds-2=-0.0137  
+END
+REMARK mom.moment-2=0.7465   mom.moment-3=1.2825   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0875   mds-2=-0.0060  
+END
+REMARK mom.moment-2=0.7428   mom.moment-3=1.2917   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0964   mds-2=-0.0017  
+END
+REMARK mom.moment-2=0.7544   mom.moment-3=1.2973   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.1029   mds-2=-0.0129  
+END
+REMARK mom.moment-2=0.7674   mom.moment-3=1.2545   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0611   mds-2=-0.0288  
+END
+REMARK mom.moment-2=0.7811   mom.moment-3=1.2139   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0215   mds-2=-0.0453  
+END
+REMARK mom.moment-2=0.7949   mom.moment-3=1.2255   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0341   mds-2=-0.0582  
+END
+REMARK mom.moment-2=0.7848   mom.moment-3=1.2328   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0406   mds-2=-0.0477  
+END
+REMARK mom.moment-2=0.7506   mom.moment-3=1.1991   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0046   mds-2=-0.0160  
+END
+REMARK mom.moment-2=0.7100   mom.moment-3=1.1402   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=-0.0569  mds-2=0.0204   
+END
+REMARK mom.moment-2=0.6785   mom.moment-3=1.0872   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=-0.1121  mds-2=0.0481   
+END
+REMARK mom.moment-2=0.6759   mom.moment-3=1.0813   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=-0.1182  mds-2=0.0503   
+END
+REMARK mom.moment-2=0.7017   mom.moment-3=1.1375   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=-0.0603  mds-2=0.0285   
+END
+REMARK mom.moment-2=0.7383   mom.moment-3=1.2128   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0174   mds-2=-0.0027  
+END
+REMARK mom.moment-2=0.7536   mom.moment-3=1.2348   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0404   mds-2=-0.0164  
+END
+REMARK mom.moment-2=0.7510   mom.moment-3=1.2391   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0445   mds-2=-0.0136  
+END
+REMARK mom.moment-2=0.7416   mom.moment-3=1.2443   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0490   mds-2=-0.0037  
+END
+REMARK mom.moment-2=0.7384   mom.moment-3=1.2660   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0705   mds-2=0.0009   
+END
+REMARK mom.moment-2=0.7411   mom.moment-3=1.2858   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0904   mds-2=-0.0003  
+END
+REMARK mom.moment-2=0.7397   mom.moment-3=1.2819   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0864   mds-2=0.0008   
+END
+REMARK mom.moment-2=0.7352   mom.moment-3=1.2763   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0806   mds-2=0.0048   
+END
+REMARK mom.moment-2=0.7240   mom.moment-3=1.2508   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0543   mds-2=0.0142   
+END
+REMARK mom.moment-2=0.7103   mom.moment-3=1.2021   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0048   mds-2=0.0244   
+END
+REMARK mom.moment-2=0.7097   mom.moment-3=1.1790   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=-0.0183  mds-2=0.0235   
+END
+REMARK mom.moment-2=0.7167   mom.moment-3=1.1807   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=-0.0161  mds-2=0.0165   
+END
+REMARK mom.moment-2=0.7241   mom.moment-3=1.2061   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0097   mds-2=0.0110   
+END
+REMARK mom.moment-2=0.7184   mom.moment-3=1.2036   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0069   mds-2=0.0165   
+END
+REMARK mom.moment-2=0.7073   mom.moment-3=1.1827   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=-0.0148  mds-2=0.0261   
+END
+REMARK mom.moment-2=0.6960   mom.moment-3=1.1601   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=-0.0382  mds-2=0.0358   
+END
+REMARK mom.moment-2=0.7146   mom.moment-3=1.2056   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0085   mds-2=0.0204   
+END
+REMARK mom.moment-2=0.7487   mom.moment-3=1.2726   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0778   mds-2=-0.0088  
+END
+REMARK mom.moment-2=0.7626   mom.moment-3=1.2956   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.1017   mds-2=-0.0211  
+END
+REMARK mom.moment-2=0.7553   mom.moment-3=1.2910   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0966   mds-2=-0.0141  
+END
+REMARK mom.moment-2=0.7456   mom.moment-3=1.2900   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0950   mds-2=-0.0045  
+END
+REMARK mom.moment-2=0.7384   mom.moment-3=1.2747   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0791   mds-2=0.0016   
+END
+REMARK mom.moment-2=0.7358   mom.moment-3=1.2488   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0531   mds-2=0.0023   
+END
+REMARK mom.moment-2=0.7396   mom.moment-3=1.2320   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0366   mds-2=-0.0027  
+END
+REMARK mom.moment-2=0.7383   mom.moment-3=1.2199   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0245   mds-2=-0.0022  
+END
+REMARK mom.moment-2=0.7284   mom.moment-3=1.2066   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0105   mds-2=0.0067   
+END
+REMARK mom.moment-2=0.7203   mom.moment-3=1.1917   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=-0.0049  mds-2=0.0138   
+END
+REMARK mom.moment-2=0.7172   mom.moment-3=1.1866   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=-0.0102  mds-2=0.0165   
+END
+REMARK mom.moment-2=0.7192   mom.moment-3=1.1854   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=-0.0113  mds-2=0.0144   
+END
+REMARK mom.moment-2=0.7204   mom.moment-3=1.1893   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=-0.0073  mds-2=0.0135   
+END
+REMARK mom.moment-2=0.7102   mom.moment-3=1.1606   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=-0.0367  mds-2=0.0216   
+END
+REMARK mom.moment-2=0.7125   mom.moment-3=1.1778   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=-0.0193  mds-2=0.0205   
+END
+REMARK mom.moment-2=0.7324   mom.moment-3=1.2494   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0535   mds-2=0.0057   
+END
+REMARK mom.moment-2=0.7486   mom.moment-3=1.2962   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.1013   mds-2=-0.0071  
+END
+REMARK mom.moment-2=0.7414   mom.moment-3=1.2713   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0760   mds-2=-0.0017  
+END
+REMARK mom.moment-2=0.7239   mom.moment-3=1.2272   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0307   mds-2=0.0127   
+END
+REMARK mom.moment-2=0.7145   mom.moment-3=1.2168   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0198   mds-2=0.0213   
+END
+REMARK mom.moment-2=0.7090   mom.moment-3=1.2025   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0051   mds-2=0.0258   
+END
+REMARK mom.moment-2=0.7034   mom.moment-3=1.1652   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=-0.0325  mds-2=0.0288   
+END
+REMARK mom.moment-2=0.7015   mom.moment-3=1.1277   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=-0.0701  mds-2=0.0280   
+END
+REMARK mom.moment-2=0.7050   mom.moment-3=1.1246   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=-0.0730  mds-2=0.0243   
+END
+REMARK mom.moment-2=0.7176   mom.moment-3=1.1777   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=-0.0190  mds-2=0.0155   
+END
+REMARK mom.moment-2=0.7221   mom.moment-3=1.2088   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0123   mds-2=0.0132   
+END
+REMARK mom.moment-2=0.7283   mom.moment-3=1.2223   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0262   mds-2=0.0080   
+END
+REMARK mom.moment-2=0.7358   mom.moment-3=1.2400   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0443   mds-2=0.0018   
+END
+REMARK mom.moment-2=0.7390   mom.moment-3=1.2562   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0608   mds-2=-0.0004  
+END
+REMARK mom.moment-2=0.7453   mom.moment-3=1.2737   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0787   mds-2=-0.0054  
+END
+REMARK mom.moment-2=0.7533   mom.moment-3=1.2801   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0856   mds-2=-0.0129  
+END
+REMARK mom.moment-2=0.7493   mom.moment-3=1.2604   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0657   mds-2=-0.0103  
+END
+REMARK mom.moment-2=0.7308   mom.moment-3=1.2203   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0243   mds-2=0.0053   
+END
+REMARK mom.moment-2=0.7071   mom.moment-3=1.1669   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=-0.0306  mds-2=0.0252   
+END
+REMARK mom.moment-2=0.6910   mom.moment-3=1.1181   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=-0.0804  mds-2=0.0378   
+END
+REMARK mom.moment-2=0.6879   mom.moment-3=1.0967   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=-0.1020  mds-2=0.0394   
+END
+REMARK mom.moment-2=0.7015   mom.moment-3=1.1198   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=-0.0779  mds-2=0.0275   
+END
+REMARK mom.moment-2=0.7123   mom.moment-3=1.1301   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=-0.0669  mds-2=0.0174   
+END
+REMARK mom.moment-2=0.7182   mom.moment-3=1.1319   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=-0.0647  mds-2=0.0117   
+END
+REMARK mom.moment-2=0.7222   mom.moment-3=1.1406   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=-0.0558  mds-2=0.0083   
+END
+REMARK mom.moment-2=0.7256   mom.moment-3=1.1866   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=-0.0096  mds-2=0.0081   
+END
+REMARK mom.moment-2=0.7267   mom.moment-3=1.2218   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0256   mds-2=0.0095   
+END
+REMARK mom.moment-2=0.7331   mom.moment-3=1.2551   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0593   mds-2=0.0054   
+END
+REMARK mom.moment-2=0.7418   mom.moment-3=1.2848   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0894   mds-2=-0.0012  
+END
+REMARK mom.moment-2=0.7416   mom.moment-3=1.2888   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0935   mds-2=-0.0006  
+END
+REMARK mom.moment-2=0.7350   mom.moment-3=1.2654   
+REMARK ff_logweights=0.0000   
+REMARK mds-1=0.0697   mds-2=0.0043   
+END

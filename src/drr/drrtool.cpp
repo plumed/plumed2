@@ -23,6 +23,7 @@
 #include "DRR.h"
 #include "tools/Tools.h"
 #include "tools/Units.h"
+#include "tools/OpenMP.h"
 #include <boost/archive/binary_iarchive.hpp>
 #include <boost/archive/binary_oarchive.hpp>
 #include <boost/serialization/vector.hpp>
@@ -56,6 +57,12 @@ The following command will merge windows of two .drrstate file, and output the
 ```plumed
 plumed drr_tool --merge win1.drrstate,win2.drrstate
 ```
+
+The windows must have the same GRID_SPACING, and their GRID_MIN must differ by multiples of it.
+They may overlap or just touch, and may have been sampled for different times.
+The merged naive (ABF) and CZAR gradients of each bin are the averages of the gradients
+of the windows weighted with their counts in that bin. In the CZAR gradient of each window,
+the derivative of the logarithm of the z-averaged density is computed from the counts of that window only.
 
 After getting the .grad and .count file, you can do numerical integration by
 using abf_integrate tool from
@@ -139,7 +146,7 @@ int drrtool::main(FILE *in, FILE *out, Communicator &pc) {
 }
 
 void drrtool::extractdrr(const vector<string> &filename) {
-  #pragma omp parallel for
+  #pragma omp parallel for num_threads(OpenMP::getNumThreads())
   for (size_t j = 0; j < filename.size(); ++j) {
     std::ifstream in;
     in.open(filename[j]);
@@ -238,7 +245,7 @@ void drrtool::mergewindows(const vector<string> &filename, string outputname) {
 }
 
 void drrtool::calcDivergence(const vector<string> &filename, const string &dumpFmt) {
-  #pragma omp parallel for
+  #pragma omp parallel for num_threads(OpenMP::getNumThreads())
   for (size_t j = 0; j < filename.size(); ++j) {
     std::ifstream in;
     in.open(filename[j]);

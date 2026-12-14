@@ -1,0 +1,5 @@
+type=driver
+plumed_modules=adjmat
+# 512 water molecules (the box of rt-hbond, 2x2x2) with D_MAX on all the switching functions:
+# the lists of the hydrogens (within the D_MAX of HSWITCH from the donor) have different lengths
+arg="--plumed plumed.dat --ixyz water-box-512.xyz --length-units A --dump-forces forces --dump-forces-fmt %10.4f"

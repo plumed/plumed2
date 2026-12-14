@@ -1,0 +1,3 @@
+# continues from fk.state.dat, written at step 200 by the same input on the first 201 frames (../make_inputs.sh)
+RESTART
+INCLUDE FILE=fkeabf.inc

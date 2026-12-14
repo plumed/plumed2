@@ -1,0 +1,25 @@
+plumed_modules=isdb
+type=driver
+export PLUMED_STACK_TRACE=no
+arg="--plumed plumed.dat --ixyz trajectory.xyz"
+extra_files="../../trajectories/trajectory.xyz"
+
+# expect_error "description" "action" "parameter file content"
+function expect_error(){
+  printf "$3" > bad_params.dat
+  echo "$2 ATOMS=1-5 NOPBC QVALUE1=0.05 QVALUE2=0.15 PARAMETERSFILE=bad_params.dat" > bad.dat
+  $plumed_nompi driver --ixyz trajectory.xyz --plumed bad.dat > bad.out 2>&1
+  echo "$1: exit code $?" >> errors
+  grep -m1 -e "^PLUMED: ERROR in input" bad.out | sed -e "s/^PLUMED: //" -e "s/with label [^ ]* //" -e "s/ *$//" >> errors
+}
+
+function plumed_regtest_after(){
+  rm -f errors
+  for a in SAXS SANS ; do
+    if [ $a = SAXS ] ; then p=1,0,-1 ; else p=1 ; fi
+    expect_error "$a, more lines than atoms" $a "PARAMETERS1=$p\nPARAMETERS2=$p\nPARAMETERS3=$p\nPARAMETERS4=$p\nPARAMETERS5=$p\nPARAMETERS6=$p\n"
+    expect_error "$a, lines not sorted" $a "PARAMETERS2=$p\nPARAMETERS1=$p\nPARAMETERS3=$p\nPARAMETERS4=$p\nPARAMETERS5=$p\n"
+    expect_error "$a, fewer lines than atoms" $a "PARAMETERS1=$p\nPARAMETERS2=$p\nPARAMETERS3=$p\nPARAMETERS4=$p\n"
+  done
+  rm -f bad.dat bad.out bad_params.dat
+}

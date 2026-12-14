@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2013-2020 The plumed team
+   Copyright (c) 2013-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -92,7 +92,7 @@ void MatrixTimesVector::registerKeywords( Keywords& keys ) {
 
   if(!keys.exists("USEGPU")) {
     keys.addFlag("USEGPU",false,"run this calculation on the GPU");
-    keys.addLinkInDocForFlag("USEGPU","plugin_openaccPTM.md.md");
+    keys.addLinkInDocForFlag("USEGPU","module_gpu_openacc.md");
   }
 }
 

@@ -1,0 +1,4 @@
+plumed_modules=mapping
+type=driver
+arg="--ixyz input.xyz --dump-forces forces --dump-forces-fmt=%8.3f"
+mpiprocs=4

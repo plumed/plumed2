@@ -1,0 +1,8 @@
+# ENERGY biased by a wall that is zero on some steps and not on others: with no force on the
+# energy the forces of the MD code are not rescaled (they would be multiplied by one)
+ene: ENERGY
+d: DISTANCE ATOMS=1,10
+uw: UPPER_WALLS ARG=ene AT=-577 KAPPA=0.05
+r: RESTRAINT ARG=d AT=1 KAPPA=10
+PRINT ARG=ene,uw.bias,uw.force2,d FILE=COLVAR FMT=%10.6f
+ENDPLUMED

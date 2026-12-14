@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2012-2020 The plumed team
+   Copyright (c) 2012-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
    See http://www.plumed.org for more information.
    This file is part of plumed, version 2.
@@ -88,7 +88,14 @@ CenterShortcut::CenterShortcut(const ActionOptions& ao):
   }
   // Read in the atoms
   std::string atlist;
-  parse("ATOMS",atlist);
+  std::vector<std::string> atoms;
+  parseAtomList("ATOMS",atoms);
+  for(const auto& atom : atoms) {
+    if(!atlist.empty()) {
+      atlist += ",";
+    }
+    atlist += atom;
+  }
   // Calculate the mass of the vatom
   readInputLine( getShortcutLabel() + "_m: MASS ATOMS=" + atlist );
   readInputLine( getShortcutLabel() + "_mass: SUM PERIODIC=NO ARG=" + getShortcutLabel() + "_m" );

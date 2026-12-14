@@ -1,5 +1,5 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) 2017-2023 The plumed team
+   Copyright (c) 2017-2026 The plumed team
    (see the PEOPLE file at the root of the distribution for a list of names)
 
    See http://www.plumed.org for more information.
@@ -48,6 +48,8 @@ private:
       return on;
     }
     DomainComms(): on(false), async(false) {}
+    ~DomainComms() override;
+    void waitPending();
     void enable(Communicator& c);
   };
   DomainComms dd;
@@ -91,6 +93,11 @@ private:
   std::vector<Value*> values_to_get;
 /// This holds the list of actions that are set from this action
   std::vector<ActionToPutData*> inputs;
+/// The inputs with ROLE x, y and z (the positions), or null
+  ActionToPutData* xyzInputs[3]= {nullptr,nullptr,nullptr};
+/// True if the positions (or their forces) are interleaved in one array of the MD code, so that
+/// x, y and z can be copied in one pass
+  bool xyzInterleaved( const bool& forces ) const;
 /// This holds all the actions that read atoms
   std::vector<ActionAtomistic*> actions;
 /// The list that holds all the atom indexes we need

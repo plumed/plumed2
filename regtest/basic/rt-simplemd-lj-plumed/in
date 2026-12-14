@@ -1,0 +1,12 @@
+inputfile input.xyz
+outputfile output.xyz
+temperature 0.722
+tstep 0.005
+friction 1
+# the Lennard-Jones interactions are not computed by simplemd...
+epsilon 0
+nstep 50
+nconfig 10 trajectory.xyz
+nstat   5 energies.dat
+# ... but by PLUMED
+plumed lj.dat
