@@ -840,6 +840,7 @@ double TTMetaD::getBiasAndDerivatives(const std::vector<double>& cv, std::vector
       bias += evaluateGaussianAndDerivatives(cv, this->hills_[i], der, dp);
     }
   } else {
+    OpenMPLock derivativeLock;
     #pragma omp parallel num_threads(nt)
     {
       std::vector<double> omp_deriv(this->d_, 0.0);
@@ -848,9 +849,11 @@ double TTMetaD::getBiasAndDerivatives(const std::vector<double>& cv, std::vector
       for(unsigned i = 0; i < this->hills_.size(); ++i) {
         bias += evaluateGaussianAndDerivatives(cv, this->hills_[i], omp_deriv, dp);
       }
-      #pragma omp critical
-      for(unsigned i = 0; i < this->d_; ++i) {
-        der[i] += omp_deriv[i];
+      {
+        std::lock_guard<OpenMPLock> lock(derivativeLock);
+        for(unsigned i = 0; i < this->d_; ++i) {
+          der[i] += omp_deriv[i];
+        }
       }
     }
   }

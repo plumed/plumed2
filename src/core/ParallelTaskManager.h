@@ -32,7 +32,6 @@
 #include "tools/OpenACC.h"
 
 #include <exception>
-#include <mutex>
 #include <type_traits>
 
 namespace PLMD {
@@ -634,7 +633,7 @@ void ParallelTaskManager<T>::runAllTasks() {
     // an exception must not leave an OpenMP parallel region (it calls std::terminate):
     // the first one thrown by a task is stored and thrown again after the region
     std::exception_ptr exception;
-    std::mutex exceptionMutex;
+    OpenMPLock exceptionLock;
     OpenMP::parallel(nt,[&]() {
       std::vector<precision> buffer( workspace_size );
       std::vector<precision> derivatives( nderivatives_per_task );
@@ -652,7 +651,7 @@ void ParallelTaskManager<T>::runAllTasks() {
           // Calculate the stuff in the loop for this action
           T::performTask( task_index, actiondata, myinput, myout );
         } catch(...) {
-          std::lock_guard<std::mutex> lock(exceptionMutex);
+          std::lock_guard<OpenMPLock> lock(exceptionLock);
           if( !exception ) {
             exception = std::current_exception();
           }
@@ -752,6 +751,7 @@ void ParallelTaskManager<T>::applyForces( std::vector<double>& forcesForApply, b
     const auto start=OpenMP::TimedLoop::now();
     // the per-thread buffers are sized at setup, and the number of threads cannot grow after init
     plumed_massert( nt<=omp_forces.size(), "more OpenMP threads than when " + action->getLabel() + " was set up" );
+    OpenMPLock forceLock;
     OpenMP::parallel(nt,[&]() {
       const unsigned t=OpenMP::getThreadNum();
       omp_forces[t].assign( omp_forces[t].size(), 0.0 );
@@ -839,8 +839,10 @@ void ParallelTaskManager<T>::applyForces( std::vector<double>& forcesForApply, b
         }
       }
 
-      #pragma omp critical
-      gatherThreads( ForceOutput::create(omp_forces[t], forcesForApply ) );
+      {
+        std::lock_guard<OpenMPLock> lock(forceLock);
+        gatherThreads( ForceOutput::create(omp_forces[t], forcesForApply ) );
+      }
     });
     forcesLoop.record(start,nlocal,nt);
     forces.update();

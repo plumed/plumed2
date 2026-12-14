@@ -269,6 +269,7 @@ void EEFSolv::calculate() {
     nt=1;
   }
 
+  OpenMPLock derivativeLock;
   OpenMP::parallel(nt,[&]() {
     std::vector<Vector> deriv_omp(size, Vector(0,0,0));
     double omp_bias=0.0;
@@ -358,8 +359,8 @@ void EEFSolv::calculate() {
     }
     #pragma omp atomic
     bias+=omp_bias;
-    #pragma omp critical
     if(nt>1) {
+      std::lock_guard<OpenMPLock> lock(derivativeLock);
       for(unsigned i=0; i<size; i++) {
         deriv[i]+=deriv_omp[i];
       }
