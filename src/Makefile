@@ -28,8 +28,16 @@ clean: $(SUBDIRSCLEAN)
 $(SUBDIRSCLEAN): %.clean:
 	$(MAKE) -C $* clean
 
+# Generate the same C++ includes as a build, without compiling PLUMED.
+.PHONY: codecheck-includes
+codecheck-includes:
+	$(MAKE) -C cltools completion.xxd
+	$(MAKE) -C config Config.inc ConfigInstall.inc Makefile.conf.xxd version.h
+	$(MAKE) -C core PlumedMainMap.inc PlumedMainEnum.inc GREXMap.inc GREXEnum.inc \
+	  CLToolMainMap.inc CLToolMainEnum.inc ModuleMap.inc
+
 .PHONY: cppcheck
-cppcheck:
+cppcheck: codecheck-includes
 	maketools/codecheck --cppcheck
 
 .PHONY: plumedcheck
@@ -37,7 +45,7 @@ plumedcheck:
 	maketools/codecheck --plumedcheck
 
 .PHONY: codecheck
-codecheck:
+codecheck: codecheck-includes
 	maketools/codecheck
 
 .PHONY: cppcheck-local
