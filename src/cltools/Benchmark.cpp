@@ -243,9 +243,11 @@ static_assert(std::atomic<bool>::is_always_lock_free, "Benchmark signal flag mus
 std::atomic<bool> signalReceived(false);
 enum StopReason { keep_running, stop_requested, stop_signal };
 
+using SignalHandler = decltype(std::signal(SIGINT, SIG_DFL));
+
 class SignalHandlerGuard {
 public:
-  SignalHandlerGuard(int signal, void (*newHandler)(int)) : signal_(signal) {
+  SignalHandlerGuard(int signal, SignalHandler newHandler) : signal_(signal) {
     // Store the current handler before setting the new one
     prevHandler_ = std::signal(signal, newHandler);
     if (prevHandler_ == SIG_ERR) {
@@ -264,11 +266,13 @@ public:
 
 private:
   int signal_;
-  void (*prevHandler_)(int);
+  SignalHandler prevHandler_;
 };
 
-extern "C" void signalHandler(int) {
-  signalReceived.store(true,std::memory_order_relaxed);
+extern "C" {
+  static void signalHandler(int) {
+    signalReceived.store(true,std::memory_order_relaxed);
+  }
 }
 
 /// This base class contains members that are movable with default operations
