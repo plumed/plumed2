@@ -133,6 +133,8 @@ public:
    * Getters and setters.
    */
 
+  //! Return an owning copy of the label.
+  // cppcheck-suppress returnByReference
   std::string get_label() const;
   void set_label(const std::string&);
 
