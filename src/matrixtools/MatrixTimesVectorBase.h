@@ -38,7 +38,7 @@ constexpr bool isRowSum<T,std::void_t<typename T::isRowSum>> =true;
 
 class MatrixTimesVectorData {
 public:
-  std::size_t fshift;
+  std::size_t fshift{0};
   Matrix<std::size_t> pairs;
 #ifdef _OPENACC
   void toACCDevice() const {

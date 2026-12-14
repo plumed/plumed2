@@ -245,6 +245,8 @@ int MD_LinearExpansionPES::main( FILE* in, FILE* out, PLMD::Communicator& pc) {
   // initialize to solve a cppcheck 1.86 warning
   double temp=0.0;
   std::vector<double> temps_vec(0);
+  // CLToolMain::run catches exceptions thrown by this command method.
+  // cppcheck-suppress throwInEntryPoint
   parseVector("temperature",temps_vec);
   if(temps_vec.size()==1) {
     temp = temps_vec[0];

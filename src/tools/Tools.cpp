@@ -456,14 +456,12 @@ bool Tools::getParsedLine(IFile& ifile,std::vector<std::string> & words, bool tr
         inside=true;
         w.erase(w.end()-1);
       };
-      int i0=0;
-      if(mergenext && words.size()>0 && w.size()>0) {
-        words[words.size()-1]+=" "+w[0];
-        i0=1;
+      auto first=w.cbegin();
+      if(mergenext && !words.empty() && first!=w.cend()) {
+        words.back()+=" "+*first;
+        ++first;
       }
-      for(unsigned i=i0; i<w.size(); ++i) {
-        words.push_back(w[i]);
-      }
+      words.insert(words.end(),first,w.cend());
     }
     mergenext=(parlevel>0);
     if(!inside) {

@@ -178,6 +178,8 @@ public:
   std::vector<CoeffsMatrix*> getHessianPntrs() const {
     return Tools::unique2raw(hessian_pntrs_);
   }
+  // The by-value getters supply independent copies to callers.
+  // cppcheck-suppress returnByReference
   std::vector<TargetDistribution*> getTargetDistributionPntrs() const {
     return targetdist_pntrs_;
   }
@@ -271,15 +273,18 @@ public:
     return dynamic_targetdist_;
   }
   //
+  // cppcheck-suppress returnByReference
   std::vector<unsigned int> getGridBins() const {
     return grid_bins_;
   }
   void setGridBins(const std::vector<unsigned int>&);
   void setGridBins(const unsigned int);
+  // cppcheck-suppress returnByReference
   std::vector<double> getGridMax() const {
     return grid_max_;
   }
   void setGridMax(const std::vector<double>&);
+  // cppcheck-suppress returnByReference
   std::vector<double> getGridMin() const {
     return grid_min_;
   }
@@ -295,14 +300,17 @@ public:
   std::string getIterationFilenameSuffix() const;
   std::string getCoeffsSetFilenameSuffix(const unsigned int coeffs_id) const;
   std::string getCurrentOutputFilename(const std::string&, const std::string& suffix="") const;
+  // cppcheck-suppress returnByReference
   std::string getBiasOutputFilename() const {
     return bias_filename_;
   }
   std::string getCurrentBiasOutputFilename(const std::string& suffix="") const;
+  // cppcheck-suppress returnByReference
   std::string getFesOutputFilename() const {
     return fes_filename_;
   }
   std::string getCurrentFesOutputFilename(const std::string& suffix="") const;
+  // cppcheck-suppress returnByReference
   std::string getTargetDistOutputFilename() const {
     return targetdist_filename_;
   }
@@ -317,6 +325,7 @@ public:
   bool isBiasFileOutputActive() const {
     return bias_fileoutput_active_;
   }
+  // cppcheck-suppress returnByReference
   std::string getBiasFileFmt() const {
     return bias_file_fmt_;
   }
@@ -330,6 +339,7 @@ public:
   bool isFesFileOutputActive() const {
     return fes_fileoutput_active_;
   }
+  // cppcheck-suppress returnByReference
   std::string getFesFileFmt() const {
     return fes_file_fmt_;
   }
@@ -353,9 +363,11 @@ public:
   bool isDynamicTargetDistFileOutputActive() const {
     return dynamic_targetdist_fileoutput_active_;
   }
+  // cppcheck-suppress returnByReference
   std::string getTargetDistFileFmt() const {
     return targetdist_file_fmt_;
   }
+  // cppcheck-suppress returnByReference
   std::string getTargetDistRestartFileFmt() const {
     return targetdist_restart_file_fmt_;
   }
@@ -370,6 +382,7 @@ public:
     return static_targetdist_fileoutput_active_;
   }
   //
+  // cppcheck-suppress returnByReference
   std::vector< std::vector<std::string> > getProjectionArguments() const {
     return projection_args_;
   }

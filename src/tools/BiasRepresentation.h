@@ -79,7 +79,8 @@ public:
   const bool & 	isRescaledToBias();
   /// check if the sigma values are already provided (in case of a histogram representation with input sigmas)
   bool  	hasSigmaInInput();
-  /// get the names of the variables
+  /// Get a copy of the variable names.
+  // cppcheck-suppress returnByReference
   std::vector<std::string> getNames();
   /// get the pointer to the values
   const std::vector<Value*> & getPtrToValues();

@@ -132,7 +132,7 @@ public:
   ThreeBodyGFunctionsInput() = default;
   ThreeBodyGFunctionsInput(const ThreeBodyGFunctionsInput&) = default;
   ThreeBodyGFunctionsInput& operator=(const ThreeBodyGFunctionsInput&) = default;
-  void addFunction( std::string myfunc, ActionWithVector* action ) {
+  void addFunction( const std::string& myfunc, ActionWithVector* action ) {
     funcstr.push_back( myfunc );
     functions.push_back( LeptonCall() );
     std::vector<std::string> argnames(1);
