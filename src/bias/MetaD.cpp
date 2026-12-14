@@ -1944,6 +1944,7 @@ double MetaD::getBiasAndDerivatives(const std::vector<double>& cv, std::vector<d
           bias+=evaluateGaussianAndDerivatives(cv,hills_[i],der,dp);
         }
       } else {
+        OpenMPLock derivativeLock;
         #pragma omp parallel num_threads(nt)
         {
           std::vector<double> omp_deriv(ncv,0.);
@@ -1953,9 +1954,11 @@ double MetaD::getBiasAndDerivatives(const std::vector<double>& cv, std::vector<d
           for(unsigned i=rank; i<hills_.size(); i+=stride) {
             bias+=evaluateGaussianAndDerivatives(cv,hills_[i],omp_deriv,dp);
           }
-          #pragma omp critical
-          for(unsigned i=0; i<ncv; i++) {
-            der[i]+=omp_deriv[i];
+          {
+            std::lock_guard<OpenMPLock> lock(derivativeLock);
+            for(unsigned i=0; i<ncv; i++) {
+              der[i]+=omp_deriv[i];
+            }
           }
         }
       }
@@ -1967,6 +1970,7 @@ double MetaD::getBiasAndDerivatives(const std::vector<double>& cv, std::vector<d
           bias+=evaluateGaussianAndDerivatives(cv,nlist_hills_[i],der,dp);
         }
       } else {
+        OpenMPLock derivativeLock;
         #pragma omp parallel num_threads(nt)
         {
           std::vector<double> omp_deriv(ncv,0.);
@@ -1976,9 +1980,11 @@ double MetaD::getBiasAndDerivatives(const std::vector<double>& cv, std::vector<d
           for(unsigned i=rank; i<nlist_hills_.size(); i+=stride) {
             bias+=evaluateGaussianAndDerivatives(cv,nlist_hills_[i],omp_deriv,dp);
           }
-          #pragma omp critical
-          for(unsigned i=0; i<ncv; i++) {
-            der[i]+=omp_deriv[i];
+          {
+            std::lock_guard<OpenMPLock> lock(derivativeLock);
+            for(unsigned i=0; i<ncv; i++) {
+              der[i]+=omp_deriv[i];
+            }
           }
         }
       }
@@ -2652,6 +2658,7 @@ void MetaD::updateNlist() {
   if(hills_.size()<2*nt) {
     nt=1;
   }
+  OpenMPLock neighborListLock;
   #pragma omp parallel num_threads(nt)
   {
     std::vector<Gaussian> private_flat_nl;
@@ -2666,8 +2673,10 @@ void MetaD::updateNlist() {
         private_flat_nl.push_back(hills_[k]);
       }
     }
-    #pragma omp critical
-    local_flat_nl.insert(local_flat_nl.end(), private_flat_nl.begin(), private_flat_nl.end());
+    {
+      std::lock_guard<OpenMPLock> lock(neighborListLock);
+      local_flat_nl.insert(local_flat_nl.end(), private_flat_nl.begin(), private_flat_nl.end());
+    }
   }
   nlist_hills_ = local_flat_nl;
 

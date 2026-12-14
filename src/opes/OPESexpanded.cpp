@@ -552,6 +552,7 @@ void OPESexpanded::calculate() {
       }
     }
   } else {
+    OpenMPLock derivativeLock;
     #pragma omp parallel num_threads(NumOMP_)
     {
       std::vector<double> omp_der_sum_cv(ncv_,0);
@@ -564,9 +565,11 @@ void OPESexpanded::calculate() {
           omp_der_sum_cv[j]-=derECVs_[j][index_k_[i][j]]*add_i;
         }
       }
-      #pragma omp critical
-      for(unsigned j=0; j<ncv_; j++) {
-        der_sum_cv[j]+=omp_der_sum_cv[j];
+      {
+        std::lock_guard<OpenMPLock> lock(derivativeLock);
+        for(unsigned j=0; j<ncv_; j++) {
+          der_sum_cv[j]+=omp_der_sum_cv[j];
+        }
       }
     }
   }

@@ -352,6 +352,7 @@ void ActionWithVessel::runAllTasks() {
   if(timers) {
     stopwatch.start("2 Loop over tasks");
   }
+  OpenMPLock bufferLock;
   #pragma omp parallel num_threads(nt)
   {
     std::vector<double> omp_buffer;
@@ -389,11 +390,12 @@ void ActionWithVessel::runAllTasks() {
       // Clear the value
       myvals.clearAll();
     }
-    #pragma omp critical
-    if(nt>1)
+    if(nt>1) {
+      std::lock_guard<OpenMPLock> lock(bufferLock);
       for(unsigned i=0; i<bufsize; ++i) {
         buffer[i]+=omp_buffer[i];
       }
+    }
   }
   if(timers) {
     stopwatch.stop("2 Loop over tasks");

@@ -109,6 +109,7 @@ void NeighborList::update(const std::vector<Vector>& positions) {
   }
   std::vector<unsigned> local_flat_nl;
 
+  OpenMPLock neighborListLock;
   #pragma omp parallel num_threads(nt)
   {
     std::vector<unsigned> private_flat_nl;
@@ -129,8 +130,10 @@ void NeighborList::update(const std::vector<Vector>& positions) {
         private_flat_nl.push_back(index1);
       }
     }
-    #pragma omp critical
-    local_flat_nl.insert(local_flat_nl.end(), private_flat_nl.begin(), private_flat_nl.end());
+    {
+      std::lock_guard<OpenMPLock> lock(neighborListLock);
+      local_flat_nl.insert(local_flat_nl.end(), private_flat_nl.begin(), private_flat_nl.end());
+    }
   }
 
   // find total dimension of neighborlist

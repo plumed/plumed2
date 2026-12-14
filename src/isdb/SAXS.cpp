@@ -28,6 +28,7 @@
 */
 
 #include "MetainferenceBase.h"
+#include "tools/OpenMP.h"
 #include "core/ActionRegister.h"
 #include "core/ActionSet.h"
 #include "core/GenericMolInfo.h"
@@ -1041,6 +1042,7 @@ void SAXS::calculate_cpu(std::vector<Vector> &pos, std::vector<Vector> &deriv) {
   }
   std::vector<double> sum(numq,0);
   unsigned nt=OpenMP::getNumThreads();
+  OpenMPLock derivativeLock;
   #pragma omp parallel num_threads(nt)
   {
     std::vector<Vector> omp_deriv(deriv.size());
@@ -1072,8 +1074,8 @@ void SAXS::calculate_cpu(std::vector<Vector> &pos, std::vector<Vector> &deriv) {
         }
       }
     }
-    #pragma omp critical
     if(nt>1) {
+      std::lock_guard<OpenMPLock> lock(derivativeLock);
       for(unsigned i=0; i<deriv.size(); ++i) {
         deriv[i]+=omp_deriv[i];
       }
