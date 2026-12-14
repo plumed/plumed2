@@ -36,7 +36,7 @@ struct ContactMatrix;
 
 template <class T>
 struct AdjacencyMatrixData {
-  T matrixdata;
+  T matrixdata{};
   bool usepbc{true};
   bool components{false};
   bool no_thread_gather{false};

@@ -69,11 +69,11 @@ namespace rules {
   struct ws_or_eof : pegtl::sor<whitespace, pegtl::eof> {};
 
   // (b) Reserved words.
-  struct str_data : TAOCPP_PEGTL_ISTRING("data_") {};
-  struct str_loop : pegtl::seq<TAOCPP_PEGTL_ISTRING("loop_"), pegtl::at<ws_or_eof>> {};
-  struct str_global : pegtl::seq<TAOCPP_PEGTL_ISTRING("global_"), pegtl::at<ws_or_eof>> {};
-  struct str_save : TAOCPP_PEGTL_ISTRING("save_") {};
-  struct str_stop : pegtl::seq<TAOCPP_PEGTL_ISTRING("stop_"), pegtl::at<ws_or_eof>> {};
+  struct str_data : pegtl::istring<'d', 'a', 't', 'a', '_'> {};
+  struct str_loop : pegtl::seq<pegtl::istring<'l', 'o', 'o', 'p', '_'>, pegtl::at<ws_or_eof>> {};
+  struct str_global : pegtl::seq<pegtl::istring<'g', 'l', 'o', 'b', 'a', 'l', '_'>, pegtl::at<ws_or_eof>> {};
+  struct str_save : pegtl::istring<'s', 'a', 'v', 'e', '_'> {};
+  struct str_stop : pegtl::seq<pegtl::istring<'s', 't', 'o', 'p', '_'>, pegtl::at<ws_or_eof>> {};
   struct keyword : pegtl::sor<str_data, str_loop, str_global,
                               str_save, str_stop> {};
 

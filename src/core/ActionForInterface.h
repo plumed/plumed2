@@ -84,6 +84,8 @@ public:
   virtual void writeBinary(std::ostream&o) = 0;
   virtual void readBinary(std::istream&i) = 0;
   virtual bool onStep() const = 0;
+/// Get an owning copy of the role.
+  // cppcheck-suppress returnByReference
   std::string getRole() const ;
   ActionForInterface* castToActionForInterface() noexcept final {
     return this;

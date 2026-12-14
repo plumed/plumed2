@@ -27,6 +27,7 @@
 #include <string>
 #include <iosfwd>
 #include <chrono>
+#include <exception>
 
 namespace PLMD {
 
@@ -189,6 +190,7 @@ public:
     /// only be created using startPause() or startStop().
     /// stop is required to know if the destructor should stop or pause the watch.
     Handler(Watch* mywatch,bool dostop);
+    void finish() noexcept;
     /// Allows usage of private constructor
     friend class Stopwatch;
   public:
@@ -314,14 +316,24 @@ Stopwatch::Handler::Handler(Watch* mywatch,bool dostop) :
 }
 
 inline
-Stopwatch::Handler::~Handler() {
+void Stopwatch::Handler::finish() noexcept {
   if(watch) {
-    if(stop) {
-      watch->stop();
-    } else {
-      watch->pause();
+    try {
+      if(stop) {
+        watch->stop();
+      } else {
+        watch->pause();
+      }
+    } catch(...) {
+      // An unmatched start is an internal error and must terminate here.
+      std::terminate();
     }
   }
+}
+
+inline
+Stopwatch::Handler::~Handler() {
+  finish();
 }
 
 inline
@@ -377,19 +389,7 @@ Stopwatch::Handler::Handler(Handler && handler) noexcept :
 inline
 Stopwatch::Handler & Stopwatch::Handler::operator=(Handler && handler) noexcept {
   if(this!=&handler) {
-    if(watch) {
-      try {
-        if(stop) {
-          watch->stop();
-        } else {
-          watch->pause();
-        }
-      } catch(...) {
-// this is to avoid problems with cppcheck, given than this method is declared as
-// noexcept and stop and pause might throw in case of an internal bug
-        std::terminate();
-      }
-    }
+    finish();
     watch=handler.watch;
     stop=handler.stop;
     handler.watch=nullptr;
