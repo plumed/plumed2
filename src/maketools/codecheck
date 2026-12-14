@@ -96,12 +96,14 @@ run_checks() {
     # list above for plumedcheck and leave included headers visible.
     cppfiles=$(grep -E -v '/(molfile|lapack|blas|lepton|asmjit|xdrfile|small_vector)/' <<< "$files" || true)
     if [[ -z $cppfiles ]]; then return; fi
-    # configure always enables molfile. Use the bundled headers for analysis.
+    # Use the bundled molfile configuration and the CPU SAXS backend from
+    # the codecheck build. The optional ArrayFire SDK is not loaded here.
     # shellcheck disable=SC2086
     cppcheck --std=c++17 -j 4 --platform=unix64 --language=c++ \
       -U__GNUG__ -U__PLUMED_HAS_EXTERNAL_LAPACK -U__PLUMED_HAS_EXTERNAL_BLAS \
       -UGMX_CYGWIN -UF77_NO_UNDERSCORE -U_GLIBCXX_DEBUG -DNDEBUG -U__PLUMED_PBC_WHILE \
       -U__PLUMED_HAS_ASMJIT -D__PLUMED_HAS_MOLFILE_PLUGINS -U__PLUMED_HAS_EXTERNAL_MOLFILE_PLUGINS \
+      -U__PLUMED_HAS_ARRAYFIRE -U__PLUMED_HAS_ARRAYFIRE_CUDA -U__PLUMED_HAS_ARRAYFIRE_OCL \
       -D__PLUMED_WRAPPER_CXX_EXPLICIT=explicit \
       "${config_excludes[@]}" \
       --template='[{file}:{line}] ({severity}) :{id}: {message}' \
