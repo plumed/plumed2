@@ -168,9 +168,11 @@ using generator = std::mt19937;
 
 std::atomic<bool> signalReceived(false);
 
+using SignalHandler = decltype(std::signal(SIGINT, SIG_DFL));
+
 class SignalHandlerGuard {
 public:
-  SignalHandlerGuard(int signal, void (*newHandler)(int)) : signal_(signal) {
+  SignalHandlerGuard(int signal, SignalHandler newHandler) : signal_(signal) {
     // Store the current handler before setting the new one
     prevHandler_ = std::signal(signal, newHandler);
     if (prevHandler_ == SIG_ERR) {
@@ -189,17 +191,19 @@ public:
 
 private:
   int signal_;
-  void (*prevHandler_)(int);
+  SignalHandler prevHandler_;
 };
 
-void signalHandler(int signal) {
-  if (signal == SIGINT) {
-    signalReceived.store(true);
-    fprintf(stderr, "Signal interrupt received\n");
-  }
-  if (signal == SIGTERM) {
-    signalReceived.store(true);
-    fprintf(stderr, "Signal termination received\n");
+extern "C" {
+  static void signalHandler(int signal) {
+    if (signal == SIGINT) {
+      signalReceived.store(true);
+      fprintf(stderr, "Signal interrupt received\n");
+    }
+    if (signal == SIGTERM) {
+      signalReceived.store(true);
+      fprintf(stderr, "Signal termination received\n");
+    }
   }
 }
 
