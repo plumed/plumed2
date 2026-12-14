@@ -35,6 +35,7 @@
 #include <map>
 #include <numeric>
 #include <ctime>
+#include <mutex>
 #include "tools/Random.h"
 
 #include <torch/torch.h>
@@ -1111,6 +1112,7 @@ void EMMIVOX::get_close_residues() {
   nl_res_.resize(Model_rlist_.size());
 
   // loop in parallel
+  OpenMPLock residueNeighborsLock;
   #pragma omp parallel num_threads(OpenMP::getNumThreads())
   {
     // private variable
@@ -1161,8 +1163,8 @@ void EMMIVOX::get_close_residues() {
       }
     }
     // add to global list
-    #pragma omp critical
     {
+      std::lock_guard<OpenMPLock> lock(residueNeighborsLock);
       for(unsigned i=0; i<nl_res_.size(); ++i) {
         nl_res_[i].insert(nl_res_[i].end(), nl_res_l[i].begin(), nl_res_l[i].end());
       }
@@ -1195,6 +1197,7 @@ void EMMIVOX::doMonteCarloBfact() {
     // useful quantities
     std::map<unsigned, double> deltaov;
 
+    OpenMPLock overlapLock;
     #pragma omp parallel num_threads(OpenMP::getNumThreads())
     {
       // private variables
@@ -1227,8 +1230,8 @@ void EMMIVOX::doMonteCarloBfact() {
         }
       }
       // add to global list
-      #pragma omp critical
       {
+        std::lock_guard<OpenMPLock> lock(overlapLock);
         for(std::map<unsigned,double>::iterator itov=deltaov_l.begin(); itov!=deltaov_l.end(); ++itov) {
           deltaov[itov->first] += itov->second;
         }
@@ -1351,6 +1354,7 @@ void EMMIVOX::update_neighbor_sphere() {
   refpos_ = getPositions();
 
   // cycle on voxels - in parallel
+  OpenMPLock neighborSphereLock;
   #pragma omp parallel num_threads(OpenMP::getNumThreads())
   {
     // private variables
@@ -1370,8 +1374,10 @@ void EMMIVOX::update_neighbor_sphere() {
       }
     }
     // add to global list
-    #pragma omp critical
-    ns_.insert(ns_.end(), ns_l.begin(), ns_l.end());
+    {
+      std::lock_guard<OpenMPLock> lock(neighborSphereLock);
+      ns_.insert(ns_.end(), ns_l.begin(), ns_l.end());
+    }
   }
 }
 
@@ -1402,6 +1408,7 @@ void EMMIVOX::update_neighbor_list() {
   nl_.clear();
 
   // cycle on neighbour sphere - in parallel
+  OpenMPLock neighborListLock;
   #pragma omp parallel num_threads(OpenMP::getNumThreads())
   {
     // private variables
@@ -1416,8 +1423,10 @@ void EMMIVOX::update_neighbor_list() {
       }
     }
     // add to global list
-    #pragma omp critical
-    nl_.insert(nl_.end(), nl_l.begin(), nl_l.end());
+    {
+      std::lock_guard<OpenMPLock> lock(neighborListLock);
+      nl_.insert(nl_.end(), nl_l.begin(), nl_l.end());
+    }
   }
 
   // new dimension of neighbor list
@@ -1431,6 +1440,7 @@ void EMMIVOX::update_neighbor_list() {
     Model_nb_.clear();
     Model_nb_.resize(natoms);
     // cycle over the neighbor list to creat a list of voxels per atom
+    OpenMPLock modelNeighborsLock;
     #pragma omp parallel num_threads(OpenMP::getNumThreads())
     {
       // private variables
@@ -1440,8 +1450,8 @@ void EMMIVOX::update_neighbor_list() {
         Model_nb_l[nl_[i].second].push_back(nl_[i].first);
       }
       // add to global list
-      #pragma omp critical
       {
+        std::lock_guard<OpenMPLock> lock(modelNeighborsLock);
         for(unsigned i=0; i<natoms; ++i) {
           Model_nb_[i].insert(Model_nb_[i].end(), Model_nb_l[i].begin(), Model_nb_l[i].end());
         }

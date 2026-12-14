@@ -24,7 +24,48 @@
 
 #include <vector>
 
+#ifdef _OPENMP
+#include <omp.h>
+#endif
+
 namespace PLMD {
+
+#ifdef _OPENMP
+/// Construct one lock for the workers of a parallel invocation.
+class OpenMPLock {
+  omp_lock_t lock_;
+
+public:
+  OpenMPLock() noexcept {
+    omp_init_lock(&lock_);
+  }
+
+  ~OpenMPLock() {
+    omp_destroy_lock(&lock_);
+  }
+
+  OpenMPLock(const OpenMPLock&) = delete;
+  OpenMPLock& operator=(const OpenMPLock&) = delete;
+
+  void lock() noexcept {
+    omp_set_lock(&lock_);
+  }
+
+  void unlock() noexcept {
+    omp_unset_lock(&lock_);
+  }
+};
+#else
+// Use a distinct type so a serial build cannot supply the threaded lock's
+// implementation when both builds are loaded in a process.
+class SerialOpenMPLock {
+public:
+  void lock() noexcept {}
+  void unlock() noexcept {}
+};
+
+using OpenMPLock = SerialOpenMPLock;
+#endif
 
 namespace OpenMP {
 

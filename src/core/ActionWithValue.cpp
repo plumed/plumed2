@@ -26,6 +26,8 @@
 #include "tools/OpenMP.h"
 #include "tools/Communicator.h"
 
+#include <mutex>
+
 namespace PLMD {
 
 void ActionWithValue::registerKeywords(Keywords& keys) {
@@ -367,6 +369,7 @@ bool ActionWithValue::checkForForces() {
   // An external multithreaded BLAS (e.g. OpenBLAS, MKL) would spawn its own
   // threads for long vectors (nder>~10000), ignoring the number of threads
   // set by the MD engine and oversubscribing the cores (see issue #1121).
+  OpenMPLock forceLock;
   #pragma omp parallel num_threads(nt)
   {
     std::vector<double> omp_f;
@@ -384,8 +387,8 @@ bool ActionWithValue::checkForForces() {
       }
     }
     if( nt>1 ) {
-      #pragma omp critical
       {
+        std::lock_guard<OpenMPLock> lock(forceLock);
         double* const f = forcesForApply.data();
         const double* const src = omp_f.data();
         #pragma omp simd

@@ -25,6 +25,8 @@
 #include "tools/OpenMP.h"
 #include "tools/Communicator.h"
 
+#include <mutex>
+
 namespace PLMD {
 
 void ActionWithVector::registerKeywords( Keywords& keys ) {
@@ -665,6 +667,7 @@ void ActionWithVector::runAllTasks() {
     getNumberOfStreamedDerivatives( nderivatives, NULL );
   }
 
+  OpenMPLock bufferLock;
   #pragma omp parallel num_threads(nt)
   {
     std::vector<double> omp_buffer;
@@ -689,8 +692,10 @@ void ActionWithVector::runAllTasks() {
       // Clear the value
       myvals.clearAll();
     }
-    #pragma omp critical
-    gatherThreads( nt, bufsize, omp_buffer, buffer, myvals );
+    {
+      std::lock_guard<OpenMPLock> lock(bufferLock);
+      gatherThreads( nt, bufsize, omp_buffer, buffer, myvals );
+    }
   }
 
   // MPI Gather everything
@@ -977,6 +982,7 @@ bool ActionWithVector::checkForForces() {
   // Clear force buffer
   forcesForApply.assign( forcesForApply.size(), 0.0 );
 
+  OpenMPLock forceLock;
   #pragma omp parallel num_threads(nt)
   {
     std::vector<double> omp_forces;
@@ -999,11 +1005,12 @@ bool ActionWithVector::checkForForces() {
 
       myvals.clearAll();
     }
-    #pragma omp critical
-    if(nt>1)
+    if(nt>1) {
+      std::lock_guard<OpenMPLock> lock(forceLock);
       for(unsigned i=0; i<forcesForApply.size(); ++i) {
         forcesForApply[i]+=omp_forces[i];
       }
+    }
   }
   // MPI Gather on forces
   if( !serial ) {

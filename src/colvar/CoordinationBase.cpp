@@ -24,6 +24,8 @@
 #include "tools/Communicator.h"
 #include "tools/OpenMP.h"
 
+#include <mutex>
+
 namespace PLMD {
 namespace colvar {
 
@@ -177,6 +179,7 @@ void CoordinationBase::calculate() {
   const unsigned int start= rank*elementsPerRank;
   const unsigned int end = ((start + elementsPerRank)< nn)?(start + elementsPerRank): nn;
 
+  OpenMPLock derivativeLock;
   #pragma omp parallel num_threads(nt)
   {
     std::vector<Vector> omp_deriv(getPositions().size());
@@ -215,8 +218,8 @@ void CoordinationBase::calculate() {
       }
 
     }
-    #pragma omp critical
     if(nt>1) {
+      std::lock_guard<OpenMPLock> lock(derivativeLock);
       for(unsigned i=0; i<getPositions().size(); i++) {
         deriv[i]+=omp_deriv[i];
       }
