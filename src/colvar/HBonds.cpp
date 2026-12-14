@@ -31,6 +31,7 @@
 #include <cmath>
 #include <iterator>
 #include <limits>
+#include <mutex>
 
 namespace PLMD {
 namespace colvar {
@@ -405,6 +406,7 @@ void HBonds::calculate() {
   Tensor virial;
   double nhb=0.0;
 
+  OpenMPLock derivativeLock;
   OpenMP::parallel(nt,[&]() {
     std::vector<Vector> omp_deriv(nt>1 ? natoms : 0);
     Tensor omp_virial;
@@ -473,8 +475,8 @@ void HBonds::calculate() {
     #pragma omp atomic
     nhb+=omp_nhb;
     if(nt>1) {
-      #pragma omp critical
       {
+        std::lock_guard<OpenMPLock> lock(derivativeLock);
         for(unsigned i=0; i<natoms; ++i) {
           deriv[i]+=omp_deriv[i];
         }

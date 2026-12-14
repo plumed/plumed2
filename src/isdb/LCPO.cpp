@@ -32,6 +32,7 @@
 #include <cstdint>
 #include <cstring>
 #include <iostream>
+#include <mutex>
 
 namespace PLMD {
 namespace isdb {
@@ -1554,6 +1555,7 @@ void LCPO::updateList(const std::vector<Vector> &pos) {
     const double maxd = 0.45*lcpo_skin/10.;
     const unsigned nlcpo = atoms_.size();
     bool moved = false;
+    OpenMPLock movedLock;
     OpenMP::parallel(OpenMP::getNumThreads(),[&]() {
       bool omp_moved=false;
       #pragma omp for
@@ -1562,8 +1564,10 @@ void LCPO::updateList(const std::vector<Vector> &pos) {
           omp_moved = true;
         }
       }
-      #pragma omp critical
-      moved=moved || omp_moved;
+      {
+        std::lock_guard<OpenMPLock> lock(movedLock);
+        moved=moved || omp_moved;
+      }
     });
     if(moved) {
       buildCandidates(pos);
