@@ -172,9 +172,8 @@ using SignalHandler = decltype(std::signal(SIGINT, SIG_DFL));
 
 class SignalHandlerGuard {
 public:
-  SignalHandlerGuard(int signal, SignalHandler newHandler) : signal_(signal) {
-    // Store the current handler before setting the new one
-    prevHandler_ = std::signal(signal, newHandler);
+  SignalHandlerGuard(int signal, SignalHandler newHandler) :
+    signal_(signal), prevHandler_(std::signal(signal, newHandler)) {
     if (prevHandler_ == SIG_ERR) {
       throw std::runtime_error("Failed to set signal handler");
     }

@@ -35,8 +35,10 @@ done
 
 # Use Git's source list so build-generated ignored files do not enter codecheck.
 # Retain untracked source files for a full or local check.
-file_list=$(mktemp -t plumed-codecheck.XXXXXX)
-trap 'rm -f -- "$file_list"' EXIT
+report_dir=$(mktemp -dt plumed-codecheck.XXXXXX)
+trap 'rm -rf -- "$report_dir"' EXIT
+file_list="$report_dir/files"
+log_file="$report_dir/codecheck.log"
 if [[ $do_modified == true ]]; then
   git -C "$basedir" diff --name-only -z --diff-filter=ACMR "$baserev" -- src plugins > "$file_list"
 else
@@ -61,8 +63,7 @@ while IFS= read -r -d '' file; do
 done < "$file_list"
 files=$(printf '%s\n' "${analysis_files[@]}")
 
-{
-
+run_checks() {
   if [ $do_plumedcheck == true ]; then
     extra=()
 
@@ -79,27 +80,50 @@ files=$(printf '%s\n' "${analysis_files[@]}")
   fi
 
   if [ $do_cppcheck == true ]; then
-    # we discard configurations introduced in small_vector because they are many and
-    # get included in many files
+    # Discover configurations in PLUMED sources, without multiplying them by
+    # the feature switches of vendored headers that are still parsed below.
+    config_excludes=()
+    for module in lapack blas lepton asmjit xdrfile small_vector molfile; do
+      config_excludes+=(--config-exclude="${basedir}/src/${module}/")
+    done
+    # These auxiliary headers are also scanned directly. When included by other
+    # files, avoid repeating their compiler and platform variants for each user.
+    config_excludes+=(--config-exclude="${basedir}/src/wrapper/"
+                      --config-exclude="${basedir}/src/tools/Communicator.h"
+                      --config-exclude="${basedir}/src/tools/OpenMP.h"
+                      --config-exclude="${basedir}/src/tools/TypesafePtr.h")
     # Discard imported translation units before analysis; retain the full file
     # list above for plumedcheck and leave included headers visible.
     cppfiles=$(grep -E -v '/(molfile|lapack|blas|lepton|asmjit|xdrfile|small_vector)/' <<< "$files" || true)
+    if [[ -z $cppfiles ]]; then return; fi
+    # configure always enables molfile. Use the bundled headers for analysis.
     # shellcheck disable=SC2086
     cppcheck --std=c++17 -j 4 --platform=unix64 --language=c++ \
       -U__GNUG__ -U__PLUMED_HAS_EXTERNAL_LAPACK -U__PLUMED_HAS_EXTERNAL_BLAS \
       -UGMX_CYGWIN -UF77_NO_UNDERSCORE -U_GLIBCXX_DEBUG -DNDEBUG -U__PLUMED_PBC_WHILE \
-      -U__PLUMED_HAS_ASMJIT \
+      -U__PLUMED_HAS_ASMJIT -D__PLUMED_HAS_MOLFILE_PLUGINS -U__PLUMED_HAS_EXTERNAL_MOLFILE_PLUGINS \
       -D__PLUMED_WRAPPER_CXX_EXPLICIT=explicit \
-      --config-exclude=small_vector/ \
+      "${config_excludes[@]}" \
       -i vesin.cpp \
       --template='[{file}:{line}] ({severity}) :{id}: {message}' \
-      --enable=all --suppress=missingIncludeSystem --inline-suppr --force \
+      --enable=warning,style,performance,portability,information,missingInclude \
+      --suppress=missingIncludeSystem --inline-suppr --force \
       $cppfiles
     #You coud add -I ${basedir}/src/ but that will not check if the correct
     # requisite modules are set in the module configuration file
   fi
 
-} 2> >(tee codecheck.log >&2)
+}
+
+# Wait for tee before using the report to determine the exit status.
+(
+  set -o pipefail
+  (
+    set +o pipefail
+    run_checks
+  ) 2>&1 1>&3 | tee "$log_file" >&2
+) 3>&1
+cp "$log_file" codecheck.log
 
 ## this part could be useful to clean the code
 # echo "+++++++ THIS IS A COMPLETE LIST OF ERRORS +++++++"
@@ -112,9 +136,8 @@ files=$(printf '%s\n' "${analysis_files[@]}")
 # done
 # echo "+++++++++++++++++++++++++++++++++++++"
 
-TMPDIR="$(mktemp -dt plumed.XXXXXX)"
-FATAL_FILE="$TMPDIR/codecheck.fatal"
-CLEAN_FILE="$TMPDIR/codecheck.clean"
+FATAL_FILE="$report_dir/codecheck.fatal"
+CLEAN_FILE="$report_dir/codecheck.clean"
 
 echo "++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++"
 echo "  In the following analysis we exclude:"
@@ -130,6 +153,9 @@ echo "  since they are full of false positives"
 # - "[/path/to/blas"/ checks
 
 gawk '{
+  # Preprocessing and analyzer failures still affect PLUMED files when the
+  # diagnostic points into an imported header.
+  if(match($0,":(noValidConfiguration|preprocessorErrorDirective|syntaxError|internalAstError|internalError):")) { print; next; }
   # Header normalization also covers imported modules.
   if(match($0,":plmd_header:")) { print; next; }
   if(match($0,":plmd_")){
@@ -144,14 +170,14 @@ gawk '{
 # with cppcheck we exclude molfile lapack and blas
     if(match($0,"[[](.*/|)molfile/")) next;
     if(match($0,"[[](.*/|)lapack/")) next;
-    if(match($0,"[[](.*/|)blas//")) next;
+    if(match($0,"[[](.*/|)blas/")) next;
     if(match($0,"[[](.*/|)lepton/")) next;
     if(match($0,"[[](.*/|)asmjit/")) next;
     if(match($0,"[[](.*/|)xdrfile/")) next;
     if(match($0,"[[](.*/|)small_vector/")) next;
   }
   print
-}' <codecheck.log >"${CLEAN_FILE}"
+}' <"$log_file" >"${CLEAN_FILE}"
 
 ## Here I make a summary of the (style) and (information) messages
 echo "++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++"
@@ -160,22 +186,21 @@ echo "  Summary of reported (style) and (information) messages"
 awk '{if($2=="(style)")print $3}' "${CLEAN_FILE}" | sort | uniq -c || true
 awk '{if($2=="(information)")print $3}' "${CLEAN_FILE}" | sort | uniq -c || true
 echo "++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++"
-## Here I also exclude (style) and (information) messages
-## perhaps we could keep some of them to make to code cleaner at some point
-## (the "true" command is necessary so that the script does not fail if some string is not found)
-grep -v "(style)" "${CLEAN_FILE}" | grep -v "(information)" | grep -v :duplInheritedMember: >"${FATAL_FILE}" || true
+# Treat skipped translation units as failures even though cppcheck reports
+# them as informational. Other style and information messages stay advisory.
+awk '/:noValidConfiguration:/ || !/\(style\)|\(information\)|:duplInheritedMember:/' "${CLEAN_FILE}" >"${FATAL_FILE}"
 count=$(wc -l <"${FATAL_FILE}")
 echo
 echo "++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++"
 if ((count == 0)); then
   echo "      codecheck did not find any fatal error"
-  echo "      excluding (style) and (information)"
+  echo "      excluding advisory (style) and (information) messages"
   echo "++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++"
   exit 0
 fi
 
 echo "      codecheck reported the following fatal errors:"
-echo "      excluding (style) and (information)"
+echo "      excluding advisory (style) and (information) messages"
 echo
 cat "${FATAL_FILE}"
 echo
