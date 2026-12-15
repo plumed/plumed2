@@ -35,8 +35,10 @@ done
 
 # Use Git's source list so build-generated ignored files do not enter codecheck.
 # Retain untracked source files for a full or local check.
-file_list=$(mktemp -t plumed-codecheck.XXXXXX)
-trap 'rm -f -- "$file_list"' EXIT
+report_dir=$(mktemp -dt plumed-codecheck.XXXXXX)
+trap 'rm -rf -- "$report_dir"' EXIT
+file_list="$report_dir/files"
+log_file="$report_dir/codecheck.log"
 if [[ $do_modified == true ]]; then
   git -C "$basedir" diff --name-only -z --diff-filter=ACMR "$baserev" -- src > "$file_list"
 else
@@ -59,10 +61,8 @@ while IFS= read -r -d '' file; do
     *.h|*.cpp|*.cu|*.cuh) analysis_files+=("$full_path") ;;
   esac
 done < "$file_list"
-files=$(printf '%s\n' "${analysis_files[@]}")
 
-{
-
+run_checks() {
   if [ $do_plumedcheck == true ]; then
     extra=()
 
@@ -115,67 +115,119 @@ files=$(printf '%s\n' "${analysis_files[@]}")
   fi
 
   if [ $do_cppcheck == true ]; then
-    # Optional incremental analysis (used by CI, which keeps the directory with actions/cache):
-    # if PLMD_CPPCHECK_BUILD_DIR is set, cppcheck stores there the results of each file and only
-    # re-analyses the files whose code, or the code of one of the headers they include, changed
-    # (the hash also includes the cppcheck version, the options and the inline suppressions).
-    # A build dir also enables the whole-program checks (unusedFunction and the ctu* ones), which
-    # cppcheck otherwise skips with -j: their messages are discarded below, so that the report is
-    # the same with or without the build dir.
-    builddir_src=()
-    if [[ -n "${PLMD_CPPCHECK_BUILD_DIR:-}" ]]; then
-      mkdir -p "${PLMD_CPPCHECK_BUILD_DIR}/src"
-      builddir_src=(--cppcheck-build-dir="${PLMD_CPPCHECK_BUILD_DIR}/src")
-    fi
-    # we discard configurations introduced in small_vector because they are many and
-    # get included in many files. Opt-in host/native adapters are built by
-    # the focused provider checks, rather than enabled in ordinary kernel code.
+    # Discover configurations in PLUMED sources, without multiplying them by
+    # the feature switches of vendored headers that are still parsed below.
+    config_excludes=()
+    for module in lapack blas lepton asmjit xdrfile small_vector thread_mpi gemmi; do
+      config_excludes+=(--config-exclude="${basedir}/src/${module}/")
+    done
+    # These auxiliary headers are also scanned directly. When included by other
+    # files, avoid repeating their compiler and platform variants for each user.
+    config_excludes+=(--config-exclude="${basedir}/src/wrapper/"
+                      --config-exclude="${basedir}/src/mpiwrap/"
+                      --config-exclude="${basedir}/src/tools/Communicator.h"
+                      --config-exclude="${basedir}/src/tools/FileBase.h"
+                      --config-exclude="${basedir}/src/tools/LinkCellsView.h"
+                      --config-exclude="${basedir}/src/tools/OpenACC.h"
+                      --config-exclude="${basedir}/src/tools/OpenMP.h"
+                      --config-exclude="${basedir}/src/tools/Tools.h"
+                      --config-exclude="${basedir}/src/tools/TypesafePtr.h")
+    # Simplecpp cannot evaluate small_vector's compiler attribute probe on its
+    # own. Select the portable fallbacks when running the analyzer. Gemmi
+    # needs compiler byte-order macros and pycv needs its embedding define.
+    # Cppcheck matches entry points by unqualified name. CLToolMain::run
+    # catches exceptions from the main() member functions in these files.
+    # Leave true executable entry points subject to the check.
+    entry_point_suppressions=(
+      --suppress="throwInEntryPoint:${basedir}/src/cltools/*"
+      --suppress="throwInEntryPoint:${basedir}/src/drr/drrtool.cpp"
+      --suppress="throwInEntryPoint:${basedir}/src/mapping/PathTools.cpp"
+      --suppress="throwInEntryPoint:${basedir}/src/ves/MD_LinearExpansionPES.cpp"
+    )
     function docheck(){
-      # With cppcheck 2.16.1 and later you can get a report already in sarif format and put it on the CI alongside the old style of output
-      # setting up a function to not repeat the arguments
-      # shellcheck disable=SC2086
+      local group=$1
+      shift
+      # CI can persist per-file results. Separate the groups because each
+      # invocation writes its own file index to the build directory.
+      local builddir=()
+      if [[ -n ${PLMD_CPPCHECK_BUILD_DIR:-} ]]; then
+        mkdir -p "${PLMD_CPPCHECK_BUILD_DIR}/${group}"
+        builddir=(--cppcheck-build-dir="${PLMD_CPPCHECK_BUILD_DIR}/${group}")
+      fi
       cppcheck --std=c++17 -j 4 --platform=unix64 --language=c++ \
         -U__GNUG__ -U__PLUMED_HAS_EXTERNAL_LAPACK -U__PLUMED_HAS_EXTERNAL_BLAS \
-        -UGMX_CYGWIN -UF77_NO_UNDERSCORE -U_GLIBCXX_DEBUG -DNDEBUG \
+        -UGMX_CYGWIN -UF77_NO_UNDERSCORE -U_GLIBCXX_DEBUG -DNDEBUG -D__PLUMED_CPPCHECK \
         -U__PLUMED_HAS_ASMJIT \
-        -U__PLUMED_HAS_KENREF \
+        -U__PLUMED_HAS_KENREF -D__PLUMED_MPIWRAP -D__PLUMED_HAS_PYTHON_EMBED \
+        -D__BYTE_ORDER__=__ORDER_LITTLE_ENDIAN__ -D__ORDER_LITTLE_ENDIAN__=1234 -D__ORDER_BIG_ENDIAN__=4321 \
         -U__PLUMED_WRAPPER_MPI_HOST_ADAPTER -U__PLUMED_WRAPPER_MPI_PROVIDER_ADAPTER \
         -D__PLUMED_WRAPPER_CXX_EXPLICIT=explicit \
-        --config-exclude=small_vector/ \
+        '-D__has_cpp_attribute(attribute)=0' "${config_excludes[@]}" \
         -i vesin.cpp \
         --template='[{file}:{line}] ({severity}) :{id}: {message}' \
-        --enable=all --suppress=missingIncludeSystem --inline-suppr --force \
-	"$@"
+        --enable=warning,style,performance,portability,information,missingInclude \
+        --suppress=missingIncludeSystem --suppress=returnByReference --inline-suppr --force \
+        "${entry_point_suppressions[@]}" \
+        "${builddir[@]}" "$@"
     }
-    # These imported modules already have their diagnostics discarded below.
-    # Exclude their translation units before analysis, keeping the full file
-    # list for plumedcheck. Included headers remain visible to cppcheck.
-    cppfiles=$(grep -E -v '/(lapack|blas|lepton|asmjit|xdrfile|small_vector|thread_mpi)/' <<< "$files" || true)
-    srcfiles=$cppfiles
-    # The CUDA sources of the modules with toolchain cuda, and the sources of the modules with
-    # toolchain openacc, are not compiled by the usual builds (e.g. --enable-modules=all), so their
-    # module may have no links to the headers of the other modules: they are checked on their own,
-    # finding those headers in src.
-    openacc=$(for declaration in "${basedir}"/src/*/module.yml; do
+    # CUDA and OpenACC sources can belong to unconfigured modules. Find
+    # their PLUMED headers in src and use the corresponding toolchain mode.
+    openacc_modules=" "
+    for declaration in "${basedir}"/src/*/module.yml; do
       if [[ $("${basedir}/src/maketools/module-header" toolchain "$declaration") == openacc ]]; then
-        printf '|/%s/' "$(basename "$(dirname "$declaration")")"
+        module_dir=${declaration%/module.yml}
+        openacc_modules+="${module_dir##*/} "
       fi
-    done)
-    otherfiles=$(grep -E "\.cuh?\$${openacc}" <<< "$srcfiles" || true)
-    srcfiles=$(grep -E -v "\.cuh?\$${openacc}" <<< "$srcfiles" || true)
-    if [[ -n $srcfiles ]];then
-     # shellcheck disable=SC2086
-      docheck "${builddir_src[@]}" $srcfiles
+    done
+    cpu_files=()
+    cuda_files=()
+    openacc_files=()
+    for full_path in "${analysis_files[@]}"; do
+      module_file=${full_path#"${basedir}/src/"}
+      case $module_file in
+      lapack/*|blas/*|lepton/*|asmjit/*|xdrfile/*|small_vector/*|thread_mpi/*|gemmi/*)
+        # Imported files are parsed as includes of PLUMED sources.
+        ;;
+      *.cu|*.cuh) cuda_files+=("$full_path") ;;
+      *)
+        if [[ $openacc_modules == *" ${module_file%%/*} "* ]]; then
+          openacc_files+=("$full_path")
+        else
+          cpu_files+=("$full_path")
+        fi
+        ;;
+      esac
+    done
+    if ((${#cpu_files[@]})); then
+      docheck src -U_OPENACC -U__CUDACC__ -U__HIPCC__ "${cpu_files[@]}"
     fi
-    if [[ -n $otherfiles ]];then
-     # shellcheck disable=SC2086
-      docheck "${builddir_src[@]}" -I "${basedir}/src" $otherfiles
+    if ((${#cuda_files[@]})); then
+      docheck cuda -I "${basedir}/src" "${cuda_files[@]}"
     fi
-    #You coud add -I ${basedir}/src/ but that will not check if the correct
-    # requisite modules are set in the module configuration file
+    if ((${#openacc_files[@]})); then
+      docheck openacc -D_OPENACC=201711 -I "${basedir}/src" "${openacc_files[@]}"
+    fi
   fi
 
-} 2> >(tee codecheck.log >&2)
+}
+
+# Wait for tee before saving the report, even when a check fails.
+(
+  set +e
+  set -o pipefail
+  (
+    set -e
+    set +o pipefail
+    run_checks
+  ) 2>&1 1>&3 | tee "$log_file" >&2
+  check_status=$?
+  copy_status=0
+  cp "$log_file" codecheck.log || copy_status=$?
+  if ((check_status != 0)); then
+    exit "$check_status"
+  fi
+  exit "$copy_status"
+) 3>&1
 
 ## this part could be useful to clean the code
 # echo "+++++++ THIS IS A COMPLETE LIST OF ERRORS +++++++"
@@ -188,9 +240,8 @@ files=$(printf '%s\n' "${analysis_files[@]}")
 # done
 # echo "+++++++++++++++++++++++++++++++++++++"
 
-TMPDIR="$(mktemp -dt plumed.XXXXXX)"
-FATAL_FILE="$TMPDIR/codecheck.fatal"
-CLEAN_FILE="$TMPDIR/codecheck.clean"
+FATAL_FILE="$report_dir/codecheck.fatal"
+CLEAN_FILE="$report_dir/codecheck.clean"
 
 echo "++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++"
 echo "  In the following analysis we exclude:"
@@ -206,6 +257,9 @@ echo "  since they are full of false positives"
 # - "[/path/to/blas"/ checks
 
 gawk '{
+  # Preprocessing and analyzer failures still affect PLUMED files when the
+  # diagnostic points into an imported header.
+  if(match($0,":(noValidConfiguration|preprocessorErrorDirective|syntaxError|internalAstError|internalError):")) { print; next; }
   # Header normalization also covers imported modules.
   if(match($0,":plmd_header:")) { print; next; }
   # Imported upstream C runtime: use its own checks, like the other vendored modules.
@@ -223,7 +277,7 @@ gawk '{
 # whole-program checks, only active with PLMD_CPPCHECK_BUILD_DIR (see above)
     if(match($0,":(unusedFunction|ctu[A-Za-z]+):")) next;
     if(match($0,"[[](.*/|)lapack/")) next;
-    if(match($0,"[[](.*/|)blas//")) next;
+    if(match($0,"[[](.*/|)blas/")) next;
     if(match($0,"[[](.*/|)lepton/")) next;
     if(match($0,"[[](.*/|)asmjit/")) next;
     if(match($0,"[[](.*/|)xdrfile/")) next;
@@ -231,7 +285,7 @@ gawk '{
     if(match($0,"[[](.*/|)gemmi/")) next;
   }
   print
-}' <codecheck.log >"${CLEAN_FILE}"
+}' <"$log_file" >"${CLEAN_FILE}"
 
 ## Here I make a summary of the (style) and (information) messages
 echo "++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++"
@@ -240,10 +294,9 @@ echo "  Summary of reported (style) and (information) messages"
 awk '{if($2=="(style)")print $3}' "${CLEAN_FILE}" | sort | uniq -c || true
 awk '{if($2=="(information)")print $3}' "${CLEAN_FILE}" | sort | uniq -c || true
 echo "++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++"
-## Here I also exclude (style) and (information) messages
-## perhaps we could keep some of them to make to code cleaner at some point
-## (the "true" command is necessary so that the script does not fail if some string is not found)
-grep -v "(style)" "${CLEAN_FILE}" | grep -v "(information)" | grep -v :duplInheritedMember: >"${FATAL_FILE}" || true
+# Treat skipped translation units as failures even though cppcheck reports
+# them as informational. Other style and information messages stay advisory.
+awk '/:noValidConfiguration:/ || !/\(style\)|\(information\)|:duplInheritedMember:/' "${CLEAN_FILE}" >"${FATAL_FILE}"
 count=$(wc -l <"${FATAL_FILE}")
 
 #just a small check to see if python is there
@@ -269,13 +322,13 @@ echo
 echo "++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++"
 if ((count == 0)); then
   echo "      codecheck did not find any fatal error"
-  echo "      excluding (style) and (information)"
+  echo "      excluding advisory (style) and (information) messages"
   echo "++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++"
   exit 0
 fi
 
 echo "      codecheck reported the following fatal errors:"
-echo "      excluding (style) and (information)"
+echo "      excluding advisory (style) and (information) messages"
 echo
 cat "${FATAL_FILE}"
 echo

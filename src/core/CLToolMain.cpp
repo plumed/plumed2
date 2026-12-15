@@ -108,8 +108,8 @@ void finishThreadMPIRank(Communicator& pc,bool failed) {
 #if defined(__PLUMED_MPIWRAP) && defined(__PLUMED_HAS_THREAD_MPI) && !defined(__PLUMED_HAS_MPI)
 struct ThreadMPICommand {
   std::vector<std::string> arguments;
-  FILE *input;
-  FILE *output;
+  FILE *input{nullptr};
+  FILE *output{nullptr};
 };
 
 int runThreadMPICommand(int, const void *native_world, std::size_t native_size,

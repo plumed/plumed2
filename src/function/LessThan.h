@@ -31,7 +31,7 @@ namespace function {
 
 class LessThan {
 public:
-  bool squared;
+  bool squared{false};
 #ifdef _OPENACC
   SwitchingFunctionAccelerable switchingFunction;
 #else

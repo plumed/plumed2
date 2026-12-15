@@ -557,13 +557,12 @@ class MetaD : public Bias {
 private:
   using Gaussian = MetaDGaussian;
   struct TemperingSpecs {
-    bool is_active;
+    bool is_active{false};
     std::string name_stem;
     std::string name;
-    double biasf;
-    double threshold;
-    double alpha;
-    //no need for a specialized ctor: data is assigned in order of declaration (but needs an initializer list)
+    double biasf{0.0};
+    double threshold{0.0};
+    double alpha{0.0};
   };
   // general setup
   double kbt_=0.0;
@@ -686,7 +685,7 @@ private:
     /// steps since the last update
     unsigned steps=0;
     /// cutoff (in units of dp2cutoff) and rebuild threshold (in units of dev2)
-    std::array<double,2> param;
+    std::array<double,2> param{};
     /// indices of the listed hills in hills_
     std::vector<unsigned> index;
     /// CV values at the last update

@@ -35,11 +35,11 @@ public:
   typedef VolumeIn<precision> VolumeInput;
   typedef VolumeOut<precision> VolumeOutput;
   bool dox{true}, doy{true}, doz{true};
-  double sigma;
+  double sigma{0.0};
   double xlow{0.0}, xhigh{0.0};
   double ylow{0.0}, yhigh{0.0};
   double zlow{0.0}, zhigh{0.0};
-  HistogramBead::KernelType kerneltype;
+  HistogramBead::KernelType kerneltype{HistogramBead::KernelType::gaussian};
   static void registerKeywords( Keywords& keys );
   template<typename TPM>
   void parseInput( ActionVolume<VolumeAround, TPM>* action );

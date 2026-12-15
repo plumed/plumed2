@@ -136,14 +136,14 @@ are errors; at zero contact the distance gradient is undefined.
 
 class ImageDistance : public Colvar {
   struct Minimum {
-    double squared;
+    double squared=0;
     unsigned first=0,second=0;
     std::array<int,3> shift{{0,0,0}};
     Vector displacement;
   };
   struct Node {
     Vector lower,upper;
-    unsigned begin,end,maximum,left=0,right=0,axis=0;
+    unsigned begin=0,end=0,maximum=0,left=0,right=0,axis=0;
     double split=0;
   };
   bool serial=false,bruteForce=false;

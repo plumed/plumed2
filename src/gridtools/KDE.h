@@ -39,11 +39,11 @@ namespace gridtools {
 template <class K, class P, class G>
 class KDEHelper {
 public:
-  G g;
-  bool fixed_width;
-  std::size_t maxkernels;
+  G g{};
+  bool fixed_width{false};
+  std::size_t maxkernels{0};
   std::size_t ndim{0};
-  SumOfKernels<K, P> kernelsum;
+  SumOfKernels<K, P> kernelsum{};
   std::vector<unsigned> nneigh;
 /// the kernels that are not zero at each grid point, in compressed form: the kernels of point p are
 /// kernels_for_gridpoint[gridpoint_start[p]] ... (nkernels_per_point[p] of them), in increasing order

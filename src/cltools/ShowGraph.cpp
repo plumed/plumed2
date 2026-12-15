@@ -254,8 +254,6 @@ int ShowGraph::main(FILE* in, FILE*out,Communicator& pc) {
 
   PlumedMain p;
   return withExceptionTranslation(p,[&](PlumedMain& plumed) {
-    // CLToolMain::run handles the translated exception.
-    // cppcheck-suppress throwInEntryPoint
     return writeGraph(plumed,out,inpt,outp,forces,natoms);
   });
 }
