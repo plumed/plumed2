@@ -1244,6 +1244,15 @@ __global__ void entmaxOccupancy(EntmaxData d) {
   }
 }
 
+// Candidate IDs fit in int, but three components per pair can exceed INT_MAX.
+__host__ __device__ constexpr size_t pairDerivativeIndex(int pair, int axis) {
+  return 3*static_cast<size_t>(pair)+axis;
+}
+
+// Check the first overflowing triple and the last legal pair without allocating it.
+static_assert(pairDerivativeIndex(INT_MAX/3,2)==3ULL*(INT_MAX/3)+2);
+static_assert(pairDerivativeIndex(INT_MAX-1,2)==3ULL*INT_MAX-1);
+
 __global__ void entmaxBackwardAssigned(EntmaxData d) {
   if(d.scatter && threadIdx.x) {
     return;
@@ -1278,7 +1287,7 @@ __global__ void entmaxBackwardAssigned(EntmaxData d) {
     const double radial=-data.kappa*sqrt(d.weights[p])*(d.sensitivity(c)-mean)/length;
     for(int i=0; i<3; ++i) {
       const double gradient=radial*dx[i];
-      d.pairDerivatives[3*p+i]=gradient;
+      d.pairDerivatives[pairDerivativeIndex(p,i)]=gradient;
       force[i]+=gradient;
       for(int j=0; j<3; ++j) {
         virial[3*i+j]-=gradient*dx[j];
@@ -1310,7 +1319,7 @@ __global__ void entmaxBackwardCenters(EntmaxData d) {
   for(int q=d.base.centerOffsets[c]; q<d.base.centerOffsets[c+1]; ++q) {
     const int p=d.centerEntries[q];
     for(int i=0; i<3; ++i) {
-      gradient[i]-=d.pairDerivatives[3*p+i];
+      gradient[i]-=d.pairDerivatives[pairDerivativeIndex(p,i)];
     }
   }
   for(int i=0; i<3; ++i) {

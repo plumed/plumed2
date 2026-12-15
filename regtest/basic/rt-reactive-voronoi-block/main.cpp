@@ -7,6 +7,7 @@
 #include <exception>
 #include <utility>
 #include <iostream>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -58,6 +59,15 @@ struct System {
     p.cmd("prepareCalc");
     p.cmd("performCalcNoUpdate");
     p.cmd("getBias",&energy);
+    // A NaN residual can be silently ignored by std::max.
+    const auto finite=[](const auto& data) {
+      return std::all_of(data.begin(),data.end(),[](double v) {
+        return std::isfinite(v);
+      });
+    };
+    if(!std::isfinite(energy) || !finite(values) || !finite(f) || !finite(virial)) {
+      throw std::runtime_error("non-finite Voronoi regression result");
+    }
   }
 };
 
@@ -94,6 +104,9 @@ int main() {
         }
         for(unsigned i=0; i<5; ++i) {
           sharing=std::max(sharing,std::abs(a.values[i]-b.values[i]));
+        }
+        for(unsigned i=0; i<9; ++i) {
+          sharing=std::max(sharing,std::abs(a.virial[i]-b.virial[i]));
         }
       }
       const auto x=a.x, forces=a.f;

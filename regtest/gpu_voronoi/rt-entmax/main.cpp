@@ -6,6 +6,7 @@
 #include <exception>
 #include <utility>
 #include <iostream>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -64,12 +65,46 @@ struct System {
     p.cmd("prepareCalc");
     p.cmd("performCalcNoUpdate");
     p.cmd("getBias",&energy);
+    // A NaN residual can be silently ignored by std::max.
+    const auto finite=[](const auto& data) {
+      return std::all_of(data.begin(),data.end(),[](double v) {
+        return std::isfinite(v);
+      });
+    };
+    if(!std::isfinite(energy) || !finite(values) || !finite(f) || !finite(virial)) {
+      throw std::runtime_error("non-finite Voronoi regression result");
+    }
   }
 };
 
 int main() {
   unsigned id=0;
   double fd=0,vd=0,sharing=0;
+  const auto checkStrain=[&](System& probe, const auto& x, const auto& box, const auto& virial, bool diagonalOnly) {
+    const double h=1e-6;
+    for(unsigned first=0; first<3; ++first) {
+      for(unsigned second=0; second<3; ++second) {
+        if(diagonalOnly && first!=second) {
+          continue;  // dipole rejects triclinic cells explicitly
+        }
+        double e[2];
+        for(unsigned side=0; side<2; ++side) {
+          const double strain=side==0 ? h : -h;
+          probe.x=x;
+          probe.box=box;
+          for(unsigned atom=0; atom<12; ++atom) {
+            probe.x[3*atom+second]+=strain*x[3*atom+first];
+          }
+          for(unsigned row=0; row<3; ++row) {
+            probe.box[3*row+second]+=strain*box[3*row+first];
+          }
+          probe.evaluate();
+          e[side]=probe.energy;
+        }
+        vd=std::max(vd,std::abs(virial[3*first+second]-(e[0]-e[1])/(2*h)));
+      }
+    }
+  };
   // Physical defaults are invariant under input length units. Compare each
   // preset against its fully explicit expansion, including sparse reduction.
   for(const bool gpu: {
@@ -134,6 +169,9 @@ int main() {
         for(unsigned i=0; i<5; ++i) {
           sharing=std::max(sharing,std::abs(a.values[i]-b.values[i]));
         }
+        for(unsigned i=0; i<9; ++i) {
+          sharing=std::max(sharing,std::abs(a.virial[i]-b.virial[i]));
+        }
       }
       const auto x=a.x, forces=a.f;
       const auto box=a.box, virial=a.virial;
@@ -148,28 +186,7 @@ int main() {
         const double minus=a.energy;
         fd=std::max(fd,std::abs(forces[i]+(plus-minus)/(2*h)));
       }
-      for(unsigned first=0; first<3; ++first) {
-        for(unsigned second=0; second<3; ++second) {
-          if(!nopbc && first!=second) {
-            continue;  // dipole rejects triclinic cells explicitly
-          }
-          double e[2];
-          for(unsigned side=0; side<2; ++side) {
-            const double strain=side==0 ? h : -h;
-            a.x=x;
-            a.box=box;
-            for(unsigned atom=0; atom<12; ++atom) {
-              a.x[3*atom+second]+=strain*x[3*atom+first];
-            }
-            for(unsigned row=0; row<3; ++row) {
-              a.box[3*row+second]+=strain*box[3*row+first];
-            }
-            a.evaluate();
-            e[side]=a.energy;
-          }
-          vd=std::max(vd,std::abs(virial[3*first+second]-(e[0]-e[1])/(2*h)));
-        }
-      }
+      checkStrain(a,x,box,virial,!nopbc);
     }
   }
   double certificateError=0.0;
@@ -184,6 +201,20 @@ int main() {
     check(full.virial,certified.virial);
     check(full.values,certified.values);
   };
+  // Differentiate full CPU energies under all nine periodic strains. Only
+  // the unperturbed orthorhombic cell is passed to the certified GPU path.
+  // FOURIER, unlike periodic DIPOLE, is defined on the sheared cells.
+  {
+    const std::string options=" KAPPA=2 ASSIGNMENT=ENTMAX15";
+    System full(options,false,false,id++,true,"",false);
+    System certified(options+" CERTIFIED CERTIFICATE_SKIN=0.08 CERTIFICATE_RADIUS=3",true,false,id++,true);
+    full.x[0]+=full.box[0];
+    certified.x=full.x;
+    full.evaluate();
+    certified.evaluate();
+    compare(full,certified);
+    checkStrain(full,certified.x,certified.box,certified.virial,false);
+  }
   // Move from singleton owners with nonzero direct distance forces to
   // shared supports and back. Exercise both sides of the combined skin
   // bound and opposite center/assigned motion on the same trial step.
