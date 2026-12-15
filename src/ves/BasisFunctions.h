@@ -149,10 +149,10 @@ protected:
   double intrinsicIntervalMax() const {
     return interval_intrinsic_max_;
   }
-  std::string intrinsicIntervalMinStr() const {
+  const std::string& intrinsicIntervalMinStr() const {
     return interval_intrinsic_min_str_;
   }
-  std::string intrinsicIntervalMaxStr() const {
+  const std::string& intrinsicIntervalMaxStr() const {
     return interval_intrinsic_max_str_;
   }
   //
@@ -170,10 +170,10 @@ public:
   bool hasBeenSet() const {
     return has_been_set;
   }
-  std::string getType() const {
+  const std::string& getType() const {
     return type_;
   }
-  std::string getDescription() const {
+  const std::string& getDescription() const {
     return description_;
   }
   unsigned int getOrder() const {
@@ -209,18 +209,18 @@ public:
   double intervalDerivf() const {
     return argT_derivf_;
   }
-  std::string intervalMinStr() const {
+  const std::string& intervalMinStr() const {
     return interval_min_str_;
   }
-  std::string intervalMaxStr() const {
+  const std::string& intervalMaxStr() const {
     return interval_max_str_;
   }
-  std::vector<double> getUniformIntegrals() const {
+  const std::vector<double>& getUniformIntegrals() const {
     return uniform_integrals_;
   }
   std::vector<double> getTargetDistributionIntegrals(const TargetDistribution*) const;
   //
-  std::vector<std::string> getKeywordList() const {
+  const std::vector<std::string>& getKeywordList() const {
     return bf_keywords_;
   }
   std::string getKeywordString() const;
@@ -228,7 +228,7 @@ public:
   std::string getBasisFunctionLabel(const unsigned int index) const {
     return bf_labels_[index];
   }
-  std::vector<std::string> getBasisFunctionLabels() const {
+  const std::vector<std::string>& getBasisFunctionLabels() const {
     return bf_labels_;
   }
   //

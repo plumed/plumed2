@@ -116,6 +116,8 @@ public:
                  const std::map<std::string,std::string>& environment = {});
 /// Constructor with a command line.
   explicit Subprocess(const std::string & cmd);
+  Subprocess(const Subprocess&) = delete;
+  Subprocess& operator=(const Subprocess&) = delete;
 /// Destructor
   ~Subprocess();
 /// Flush communication to process.

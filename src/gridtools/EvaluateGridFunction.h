@@ -36,9 +36,9 @@ public:
 /// This is the grid that is used here
   const GridOutput* gridact=NULL;
 /// How should we set the value of this function outside the range
-  bool set_zero_outside_range;
+  bool set_zero_outside_range{false};
 /// How are we doing interpolation
-  enum {spline,linear,floor,ceiling} interpolation_type;
+  enum {spline,linear,floor,ceiling} interpolation_type{spline};
 /// This does the interpolating
   std::unique_ptr<Interpolator> spline_interpolator;
 /// This is used to setup the input gridobject's bounds with the grid data from values

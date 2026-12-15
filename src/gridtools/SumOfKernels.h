@@ -98,7 +98,7 @@ public:
 
 class HistogramBeadKernel {
 public:
-  HistogramBead::KernelType kerneltype;
+  HistogramBead::KernelType kerneltype{HistogramBead::KernelType::gaussian};
   std::vector<std::size_t> periodic_v;
   std::size_t* periodic{nullptr};
   std::vector<double> domainmin_v;
@@ -130,8 +130,8 @@ public:
 template <class K>
 class RegularKernel {
 public:
-  bool canusevol;
-  double cutoff;
+  bool canusevol{false};
+  double cutoff{0.0};
 #ifdef _OPENACC
   SwitchingFunctionAccelerable switchingFunction;
 #else
@@ -286,7 +286,7 @@ public:
 template <class K, class P>
 class SumOfKernels {
 public:
-  P params;
+  P params{};
   std::vector<double> kernelParams_v;
   double* kernelParams{nullptr};
 /// This is used to setup the input gridobject's bounds with the grid data from values

@@ -419,11 +419,11 @@ class LogMFD : public Bias {
     std::vector<double>  fict;
     std::vector<double> vfict;
     std::vector<double> ffict;
-    double xeta;
-    double veta;
-    double phivs;
-    double work;
-    double weight;
+    double xeta{0.0};
+    double veta{0.0};
+    double phivs{0.0};
+    double work{0.0};
+    double weight{0.0};
   } backup;
 
   std::vector<double> ffict;    ///< current force of each fictitous dynamical variable.
@@ -597,11 +597,6 @@ LogMFD::LogMFD( const ActionOptions& ao ):
   backup.fict.resize(getNumberOfArguments(),0.0);
   backup.vfict.resize(getNumberOfArguments(),0.0);
   backup.ffict.resize(getNumberOfArguments(),0.0);
-  backup.xeta = 0.0;
-  backup.veta = 0.0;
-  backup.phivs = 0.0;
-  backup.work = 0.0;
-  backup.weight = 0.0;
 
   parse("INTERVAL",interval);
   if( interval<=0 ) {

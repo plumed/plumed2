@@ -32,8 +32,8 @@ template <class T>
 class OuterProductInput {
 public:
   T funcinput;
-  bool no_thread_gather;
-  bool gatherForceOnColumns;
+  bool no_thread_gather{false};
+  bool gatherForceOnColumns{false};
   RequiredMatrixElements outmat;
 };
 

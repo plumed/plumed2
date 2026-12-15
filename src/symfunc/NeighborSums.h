@@ -388,13 +388,15 @@ inline void neighborSumsRow( const PF& pairs, const NeighborSumsGeometry& g, con
 /// With GROUP: the force on atom r from the rows of r and of its neighbours (see the top of the file)
 template<class PF>
 struct NeighborSumsGather {
+  // The aggregate initializers below supply this reference.
+  // cppcheck-suppress uninitMemberVarNoCtor
   const PF& pairs;
   /// the forces on the sums of all the rows, and those of row r
-  const double* G;
-  const double* Gr;
+  const double* G{nullptr};
+  const double* Gr{nullptr};
   Vector force;
   /// the derivative with respect to the box, of this row only
-  double virial[9];
+  double virial[9] {};
   inline void operator()( const unsigned c, const Vector& d, const double d2 ) {
     Vector g;
     if( d2<epsilon || !pairs.contract( d, d2, Gr, G+c*pairs.ncomponents, pairs.parity, g ) ) {
@@ -419,12 +421,15 @@ struct NeighborSumsGather {
 /// With GROUPA and GROUPB: the force on row r, and those on its columns passed to cols.add(c,g)
 template<class PF, class Columns>
 struct NeighborSumsScatter {
+  // The aggregate initializers below supply this reference.
+  // cppcheck-suppress uninitMemberVarNoCtor
   const PF& pairs;
-  const double* Gr;
+  const double* Gr{nullptr};
+  // cppcheck-suppress uninitMemberVarNoCtor
   Columns& cols;
   Vector force;
   /// the derivative with respect to the box, of this row only
-  double virial[9];
+  double virial[9] {};
   inline void operator()( const unsigned c, const Vector& d, const double d2 ) {
     Vector g;
     if( d2<epsilon || !pairs.contract( d, d2, Gr, nullptr, 0.0, g ) ) {

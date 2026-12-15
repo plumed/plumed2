@@ -174,20 +174,20 @@ class CS2BackboneDB {
   static const unsigned numXtraDists = 27;
 
   // ALA, ARG, ASN, ASP, CYS, GLU, GLN, GLY, HIS, ILE, LEU, LYS, MET, PHE, PRO, SER, THR, TRP, TYR, VAL
-  double c_aa[aa_kind][atm_kind][20];
-  double c_aa_prev[aa_kind][atm_kind][20];
-  double c_aa_succ[aa_kind][atm_kind][20];
-  double co_bb[aa_kind][atm_kind][16];
-  double co_sc_[aa_kind][atm_kind][20][20];
-  double co_xd[aa_kind][atm_kind][numXtraDists];
-  double co_sphere[aa_kind][atm_kind][2][8];
+  double c_aa[aa_kind][atm_kind][20] {};
+  double c_aa_prev[aa_kind][atm_kind][20] {};
+  double c_aa_succ[aa_kind][atm_kind][20] {};
+  double co_bb[aa_kind][atm_kind][16] {};
+  double co_sc_[aa_kind][atm_kind][20][20] {};
+  double co_xd[aa_kind][atm_kind][numXtraDists] {};
+  double co_sphere[aa_kind][atm_kind][2][8] {};
   // for ring current effects
   // Phe, Tyr, Trp_1, Trp_2, His
-  double co_ring[aa_kind][atm_kind][5];
+  double co_ring[aa_kind][atm_kind][5] {};
   // for dihedral angles
   // co * (a * cos(3 * omega + c) + b * cos(omega + d))
-  double co_da[aa_kind][atm_kind][3];
-  double pars_da[aa_kind][atm_kind][3][5];
+  double co_da[aa_kind][atm_kind][3] {};
+  double pars_da[aa_kind][atm_kind][3][5] {};
 
 public:
 

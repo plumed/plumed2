@@ -193,9 +193,9 @@ public:
   void readLatticeCheckpoint(const CheckpointReader & r, const std::string & prefix);
 
 /// get lower boundary
-  std::vector<std::string> getMin() const;
+  const std::vector<std::string>& getMin() const;
 /// get upper boundary
-  std::vector<std::string> getMax() const;
+  const std::vector<std::string>& getMax() const;
 /// the minimum and the internal maximum (one spacing beyond the last point of a non-periodic direction) as doubles
   const std::vector<double> & getMinValues() const {
     return min_;
@@ -204,7 +204,7 @@ public:
     return max_;
   }
 /// get bin size
-  std::vector<double> getDx() const;
+  const std::vector<double>& getDx() const;
   double getDx(index_t j) const ;
   const std::vector<double> & getSpacing() const {
     return dx_;
@@ -212,12 +212,12 @@ public:
 /// get bin volume
   double getBinVolume() const;
 /// get number of points along each direction
-  std::vector<unsigned> getNbin() const;
+  const std::vector<unsigned>& getNbin() const;
   const std::vector<unsigned> & getNumberOfPointsAlong() const {
     return nbin_;
   }
 /// get if periodic
-  std::vector<bool> getIsPeriodic() const;
+  const std::vector<bool>& getIsPeriodic() const;
   bool isPeriodic(unsigned i) const {
     return pbc_[i];
   }
@@ -228,7 +228,7 @@ public:
     return maxsize_;
   }
 /// get argument names of this grid
-  std::vector<std::string> getArgNames() const;
+  const std::vector<std::string>& getArgNames() const;
 /// true if x is within the range of the grid along all the non-periodic directions,
 /// i.e. if getIndices(x) gives a point of the grid
   bool isInside(const std::vector<double> & x) const;

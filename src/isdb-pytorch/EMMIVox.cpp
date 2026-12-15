@@ -1238,16 +1238,17 @@ void EMMIVOX::get_close_residues() {
   std::vector<Vector> rcenter(nres);
   std::vector<double> rradius(nres,0.0);
   for(unsigned i=0; i<nres; ++i) {
-    ratoms[i] = &Model_resmap_[Model_rlist_[i]];
+    const auto& atoms = Model_resmap_.at(Model_rlist_[i]);
+    ratoms[i] = &atoms;
     Vector c;
-    for(const auto im : *ratoms[i]) {
+    for(const auto im : atoms) {
       c += getPosition(im);
     }
-    if(ratoms[i]->size()>0) {
-      c /= static_cast<double>(ratoms[i]->size());
+    if(!atoms.empty()) {
+      c /= static_cast<double>(atoms.size());
     }
     rcenter[i] = c;
-    for(const auto im : *ratoms[i]) {
+    for(const auto im : atoms) {
       rradius[i] = std::max(rradius[i], delta(c,getPosition(im)).modulo());
     }
   }

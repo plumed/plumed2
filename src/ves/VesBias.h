@@ -178,7 +178,7 @@ public:
   std::vector<CoeffsMatrix*> getHessianPntrs() const {
     return Tools::unique2raw(hessian_pntrs_);
   }
-  std::vector<TargetDistribution*> getTargetDistributionPntrs() const {
+  const std::vector<TargetDistribution*>& getTargetDistributionPntrs() const {
     return targetdist_pntrs_;
   }
   //
@@ -271,16 +271,16 @@ public:
     return dynamic_targetdist_;
   }
   //
-  std::vector<unsigned int> getGridBins() const {
+  const std::vector<unsigned int>& getGridBins() const {
     return grid_bins_;
   }
   void setGridBins(const std::vector<unsigned int>&);
   void setGridBins(const unsigned int);
-  std::vector<double> getGridMax() const {
+  const std::vector<double>& getGridMax() const {
     return grid_max_;
   }
   void setGridMax(const std::vector<double>&);
-  std::vector<double> getGridMin() const {
+  const std::vector<double>& getGridMin() const {
     return grid_min_;
   }
   void setGridMin(const std::vector<double>&);
@@ -295,15 +295,15 @@ public:
   std::string getIterationFilenameSuffix() const;
   std::string getCoeffsSetFilenameSuffix(const unsigned int coeffs_id) const;
   std::string getCurrentOutputFilename(const std::string&, const std::string& suffix="") const;
-  std::string getBiasOutputFilename() const {
+  const std::string& getBiasOutputFilename() const {
     return bias_filename_;
   }
   std::string getCurrentBiasOutputFilename(const std::string& suffix="") const;
-  std::string getFesOutputFilename() const {
+  const std::string& getFesOutputFilename() const {
     return fes_filename_;
   }
   std::string getCurrentFesOutputFilename(const std::string& suffix="") const;
-  std::string getTargetDistOutputFilename() const {
+  const std::string& getTargetDistOutputFilename() const {
     return targetdist_filename_;
   }
   std::string getCurrentTargetDistOutputFilename(const std::string& suffix="") const;
@@ -317,7 +317,7 @@ public:
   bool isBiasFileOutputActive() const {
     return bias_fileoutput_active_;
   }
-  std::string getBiasFileFmt() const {
+  const std::string& getBiasFileFmt() const {
     return bias_file_fmt_;
   }
   //
@@ -330,7 +330,7 @@ public:
   bool isFesFileOutputActive() const {
     return fes_fileoutput_active_;
   }
-  std::string getFesFileFmt() const {
+  const std::string& getFesFileFmt() const {
     return fes_file_fmt_;
   }
   //
@@ -353,10 +353,10 @@ public:
   bool isDynamicTargetDistFileOutputActive() const {
     return dynamic_targetdist_fileoutput_active_;
   }
-  std::string getTargetDistFileFmt() const {
+  const std::string& getTargetDistFileFmt() const {
     return targetdist_file_fmt_;
   }
-  std::string getTargetDistRestartFileFmt() const {
+  const std::string& getTargetDistRestartFileFmt() const {
     return targetdist_restart_file_fmt_;
   }
   //
@@ -370,7 +370,7 @@ public:
     return static_targetdist_fileoutput_active_;
   }
   //
-  std::vector< std::vector<std::string> > getProjectionArguments() const {
+  const std::vector< std::vector<std::string> >& getProjectionArguments() const {
     return projection_args_;
   }
   std::vector<std::string> getProjectionArgument(unsigned int i) const {

@@ -1168,7 +1168,7 @@ void Keywords::setDisplayName( const std::string& name ) {
   thisactname = name;
 }
 
-std::string Keywords::getDisplayName() const {
+const std::string& Keywords::getDisplayName() const {
   return thisactname;
 }
 
@@ -1176,7 +1176,7 @@ void Keywords::setDeprecated( const std::string& name ) {
   replaceaction = name;
 }
 
-std::string Keywords::getReplacementAction() const {
+const std::string& Keywords::getReplacementAction() const {
   return replaceaction;
 }
 
