@@ -321,13 +321,11 @@ public:
   bool isActionSuffixed( std::string_view name, std::string_view basename) const ;
 /// Get the list of keywords that are needed by this action
   const std::vector<std::string>& getNeededKeywords() const ;
-/// Get a copy of the display name for this set of keywords.
-  // cppcheck-suppress returnByReference
+/// Return the name of the action that has this set of keywords
   std::string getDisplayName() const ;
 /// Set the display name
   void setDisplayName( const std::string& name );
-/// Get a copy of the replacement action name for this deprecated action.
-  // cppcheck-suppress returnByReference
+/// Get the action that should be used to replace this one if action has been deprecated
   std::string getReplacementAction() const ;
 /// Note that this action has been deprecated
   void setDeprecated( const std::string& name );

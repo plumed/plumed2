@@ -112,8 +112,7 @@ public:
   const std::vector<double>     & getBeta()const;
 /// Access to the indexes
   const std::vector<AtomNumber> & getAtomNumbers()const;
-/// Get a copy of the argument names.
-  // cppcheck-suppress returnByReference
+///
   std::vector<std::string> getArgumentNames()const;
 /// Add data to argnames map
   void addRemark( std::vector<std::string>& v1 );

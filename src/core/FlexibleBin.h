@@ -61,8 +61,6 @@ public:
   /// e.g. to continue the statistics of a previous run
   void setStatistics(const std::vector<double>& average, const std::vector<double>& variance, unsigned nsamples);
   void update(bool nowAddAHill, unsigned iarg);
-  /// Get a copy of the current variance for independent use by the caller.
-  // cppcheck-suppress returnByReference
   std::vector<double> getMatrix() const;
 /// store the statistics (diffusion-based adaptive hills) in a checkpoint (see CHECKPOINT)
   void writeCheckpoint(CheckpointWriter& w) const;

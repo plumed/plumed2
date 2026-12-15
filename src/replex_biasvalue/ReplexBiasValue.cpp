@@ -605,7 +605,7 @@ ReplexBiasValue::~ReplexBiasValue() {
                getName().c_str(), getLabel().c_str());
     logStats(stats);
   } catch (...) {
-    std::terminate();
+    // The shutdown statistics are best-effort.
   }
 }
 

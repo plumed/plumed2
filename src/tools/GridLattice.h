@@ -192,11 +192,9 @@ public:
 /// Restore a lattice stored by writeLatticeCheckpoint (same dimension and periodicity)
   void readLatticeCheckpoint(const CheckpointReader & r, const std::string & prefix);
 
-/// Get a copy of the lower boundary.
-  // cppcheck-suppress returnByReference
+/// get lower boundary
   std::vector<std::string> getMin() const;
-/// Get a copy of the upper boundary.
-  // cppcheck-suppress returnByReference
+/// get upper boundary
   std::vector<std::string> getMax() const;
 /// the minimum and the internal maximum (one spacing beyond the last point of a non-periodic direction) as doubles
   const std::vector<double> & getMinValues() const {
@@ -205,8 +203,7 @@ public:
   const std::vector<double> & getMaxValues() const {
     return max_;
   }
-/// Get a copy of the bin sizes.
-  // cppcheck-suppress returnByReference
+/// get bin size
   std::vector<double> getDx() const;
   double getDx(index_t j) const ;
   const std::vector<double> & getSpacing() const {
@@ -214,14 +211,12 @@ public:
   }
 /// get bin volume
   double getBinVolume() const;
-/// Get a copy of the point counts along each direction.
-  // cppcheck-suppress returnByReference
+/// get number of points along each direction
   std::vector<unsigned> getNbin() const;
   const std::vector<unsigned> & getNumberOfPointsAlong() const {
     return nbin_;
   }
-/// Get a copy of the periodicity flags.
-  // cppcheck-suppress returnByReference
+/// get if periodic
   std::vector<bool> getIsPeriodic() const;
   bool isPeriodic(unsigned i) const {
     return pbc_[i];
@@ -232,8 +227,7 @@ public:
   index_t getNumberOfPoints() const {
     return maxsize_;
   }
-/// Get a copy of the argument names of this grid.
-  // cppcheck-suppress returnByReference
+/// get argument names of this grid
   std::vector<std::string> getArgNames() const;
 /// true if x is within the range of the grid along all the non-periodic directions,
 /// i.e. if getIndices(x) gives a point of the grid

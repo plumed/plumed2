@@ -271,8 +271,6 @@ public:
   double get_local_search_rate() const;
   void set_local_search_rate(double);
 
-  //! Return an owning copy of the local search type.
-  // cppcheck-suppress returnByReference
   std::string get_local_search_type() const;
   void set_local_search_type(const std::string&);
 
