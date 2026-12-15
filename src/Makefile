@@ -28,8 +28,16 @@ clean: $(SUBDIRSCLEAN)
 $(SUBDIRSCLEAN): %.clean:
 	$(MAKE) -C $* clean
 
+# Generate the same C++ includes as a build, without compiling PLUMED.
+.PHONY: codecheck-includes
+codecheck-includes:
+	$(MAKE) -C cltools completion.xxd
+	$(MAKE) -C config Config.inc ConfigInstall.inc Makefile.conf.xxd version.h
+	$(MAKE) -C core PlumedMainMap.inc PlumedMainEnum.inc GREXMap.inc GREXEnum.inc \
+	  CLToolMainMap.inc CLToolMainEnum.inc ModuleMap.inc
+
 .PHONY: cppcheck
-cppcheck:
+cppcheck: codecheck-includes
 	maketools/codecheck --cppcheck
 
 .PHONY: plumedcheck
@@ -37,11 +45,11 @@ plumedcheck:
 	maketools/codecheck --plumedcheck
 
 .PHONY: codecheck
-codecheck:
+codecheck: codecheck-includes
 	maketools/codecheck
 
 .PHONY: cppcheck-local
-cppcheck-local:
+cppcheck-local: codecheck-includes
 	maketools/codecheck --cppcheck --modified-only
 
 .PHONY: plumedcheck-local
@@ -49,7 +57,7 @@ plumedcheck-local:
 	maketools/codecheck --plumedcheck --modified-only
 
 .PHONY: codecheck-local
-codecheck-local:
+codecheck-local: codecheck-includes
 	maketools/codecheck --modified-only
 
 .PHONY: help
@@ -57,8 +65,8 @@ help:
 	@echo "Available targets are"
 	@echo "  all: compile everything (default)"
 	@echo "  clean: clean everything"
-	@echo "  codecheck: check source (requires cppcheck  and gawk installed)"
-	@echo "  cppcheck: check source (requires cppcheck and gawk installed)"
+	@echo "  codecheck, codecheck-local: check source (run ./configure first, requires cppcheck and gawk)"
+	@echo "  cppcheck, cppcheck-local: analyze C++ (run ./configure first, requires cppcheck and gawk)"
 	@echo "  plumedcheck: check source (requires gawk installed)"
 
 astyle:
