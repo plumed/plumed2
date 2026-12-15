@@ -78,7 +78,7 @@ jobs:
         ccache -s -M "$PLUMED_CCACHE_SIZE"
         # keep in sync with the clang-noopenmp variant of the checks job of linuxWF.yml
         ./configure CXX="ccache $CXX" --disable-python --disable-doc --disable-dependency-tracking --enable-modules=all \
-          --disable-openmp CXXFLAGS="-O2 -Wall -Wextra -Wno-unused-parameter" --prefix="$HOME/opt"
+          --disable-openmp --enable-werror CXXFLAGS="-O2 -Wall -Wextra -Wno-unused-parameter" --prefix="$HOME/opt"
     - name: Config Log
       if: failure()
       run: cat config.log
