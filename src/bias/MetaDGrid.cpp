@@ -460,11 +460,12 @@ void MetaDBiasGrid::addHillToPoints(const MetaDGaussian& hill, const MetaDKernel
   OpenMP::parallelFor(nt,nt,addBlock);
 }
 
-double MetaDBiasGrid::getBias(const std::vector<double>& cv) const {
+double MetaDBiasGrid::getBias(View<const double> cv) const {
   // with INTERVAL, beyond the limits the bias is the one at the limit (the grid contains the interval and at least
   // one point beyond each limit)
   if(interval_ && (cv[0]<lower_ || cv[0]>upper_)) {
-    return grid_->getValue(std::vector<double>(1,std::min(std::max(cv[0],lower_),upper_)));
+    const double clamped=std::min(std::max(cv[0],lower_),upper_);
+    return grid_->getValue({&clamped,1});
   }
   // the grid contains all the points where the hills are not zero
   if(grid_->isInside(cv)) {
@@ -473,21 +474,18 @@ double MetaDBiasGrid::getBias(const std::vector<double>& cv) const {
   return 0.0;
 }
 
-double MetaDBiasGrid::getBiasAndDerivatives(const std::vector<double>& cv, std::vector<double>& der) const {
+double MetaDBiasGrid::getBiasAndDerivatives(View<const double> cv, View<double> der) const {
   const unsigned ncv=grid_->getDimension();
+  plumed_dbg_assert(der.size()==ncv);
   // with INTERVAL, beyond the limits the bias is the one at the limit and the force is zero
   if(interval_ && (cv[0]<lower_ || cv[0]>upper_)) {
     der[0]=0.0;
-    return grid_->getValue(std::vector<double>(1,std::min(std::max(cv[0],lower_),upper_)));
+    const double clamped=std::min(std::max(cv[0],lower_),upper_);
+    return grid_->getValue({&clamped,1});
   }
   // the grid contains all the points where the hills are not zero
   if(grid_->isInside(cv)) {
-    std::vector<double> vder(ncv);
-    const double bias=grid_->getValueAndDerivatives(cv,vder);
-    for(unsigned i=0; i<ncv; i++) {
-      der[i]=vder[i];
-    }
-    return bias;
+    return grid_->getValueAndDerivatives(cv,der);
   }
   for(unsigned i=0; i<ncv; i++) {
     der[i]=0.0;

@@ -1882,7 +1882,7 @@ double MetaD::evaluateHillWithDerivatives(const std::vector<double>& cv, unsigne
 double MetaD::getBias(const std::vector<double>& cv) {
   double bias=0.0;
   if(grid_) {
-    bias=BiasGrid_->getBias(cv);
+    bias=BiasGrid_->getBias(make_const_view(cv));
   } else {
     const unsigned nt=OpenMP::getNumThreads();
     unsigned stride=comm.Get_size();
@@ -1909,7 +1909,7 @@ double MetaD::getBiasAndDerivatives(const std::vector<double>& cv, std::vector<d
   unsigned ncv=getNumberOfArguments();
   double bias=0.0;
   if(grid_) {
-    bias=BiasGrid_->getBiasAndDerivatives(cv,der);
+    bias=BiasGrid_->getBiasAndDerivatives(make_const_view(cv),make_view(der));
   } else {
     unsigned nt=OpenMP::getNumThreads();
     unsigned stride=comm.Get_size();
