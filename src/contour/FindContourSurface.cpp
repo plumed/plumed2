@@ -113,7 +113,7 @@ namespace contour {
 
 class FindContourSurfaceObject {
 public:
-  unsigned dir_n;
+  unsigned dir_n{0};
   std::vector<unsigned> gdirs;
   std::vector<double> direction;
   ContourFindingObject<gridtools::EvaluateGridFunction> cf;

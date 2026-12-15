@@ -528,7 +528,7 @@ public:
   }
 
   ~ReactiveVoronoiCuda() override {
-    destructorGuard_.enter(device_);
+    destructorGuard_.enterOrTerminate(device_);
     // wait for any pending work before releasing the resources
     cudaStreamSynchronize(stream_);
     cudaStreamDestroy(stream_);

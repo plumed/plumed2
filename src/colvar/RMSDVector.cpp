@@ -20,6 +20,7 @@
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "RMSDVector.h"
+#include "tools/OpenMP.h"
 #include "core/PlumedMain.h"
 #include "core/ActionRegister.h"
 #include "tools/PDB.h"
@@ -478,6 +479,7 @@ void RMSDVector::applyNonZeroRankForces( std::vector<double>& outforces ) {
   const unsigned nt=forcesLoop.getNumThreads(nlocal);
   const auto start=OpenMP::TimedLoop::now();
 
+  OpenMPLock forceLock;
   OpenMP::parallel(nt,[&]() {
     unsigned nderivatives_per_component = getNumberOfDerivatives();
     std::vector<double> omp_forces( nderivatives_per_component, 0.0 );
@@ -505,9 +507,11 @@ void RMSDVector::applyNonZeroRankForces( std::vector<double>& outforces ) {
                     omp_forces );
     }
 
-    #pragma omp critical
-    for(unsigned i=0; i<outforces.size(); ++i) {
-      outforces[i] += omp_forces[i];
+    {
+      std::lock_guard<OpenMPLock> lock(forceLock);
+      for(unsigned i=0; i<outforces.size(); ++i) {
+        outforces[i] += omp_forces[i];
+      }
     }
   });
   forcesLoop.record(start,nlocal,nt);

@@ -557,13 +557,12 @@ class MetaD : public Bias {
 private:
   using Gaussian = MetaDGaussian;
   struct TemperingSpecs {
-    bool is_active;
+    bool is_active{false};
     std::string name_stem;
     std::string name;
-    double biasf;
-    double threshold;
-    double alpha;
-    //no need for a specialized ctor: data is assigned in order of declaration (but needs an initializer list)
+    double biasf{0.0};
+    double threshold{0.0};
+    double alpha{0.0};
   };
   // general setup
   double kbt_=0.0;
@@ -686,7 +685,7 @@ private:
     /// steps since the last update
     unsigned steps=0;
     /// cutoff (in units of dp2cutoff) and rebuild threshold (in units of dev2)
-    std::array<double,2> param;
+    std::array<double,2> param{};
     /// indices of the listed hills in hills_
     std::vector<unsigned> index;
     /// CV values at the last update
@@ -1929,6 +1928,7 @@ double MetaD::getBiasAndDerivatives(const std::vector<double>& cv, std::vector<d
     } else {
       ThreadWorkArrays<double> derwork(nt,ncv);
       ThreadWorkArrays<double> dpwork(nt,ncv);
+      OpenMPLock derivativeLock;
       #pragma omp parallel num_threads(nt)
       {
         double* omp_deriv=derwork.get(OpenMP::getThreadNum());
@@ -1938,9 +1938,11 @@ double MetaD::getBiasAndDerivatives(const std::vector<double>& cv, std::vector<d
         for(unsigned i=rank; i<nhills; i+=stride) {
           bias+=evaluateHillWithDerivatives(cv,nlist_.enabled ? nlist_.index[i] : i,omp_deriv,dp);
         }
-        #pragma omp critical
-        for(unsigned i=0; i<ncv; i++) {
-          der[i]+=omp_deriv[i];
+        {
+          std::lock_guard<OpenMPLock> lock(derivativeLock);
+          for(unsigned i=0; i<ncv; i++) {
+            der[i]+=omp_deriv[i];
+          }
         }
       }
     }

@@ -32,6 +32,7 @@
 #include "tools/Vector.h"
 #include "tools/View.h"
 #include "tools/Exception.h"
+#include <exception>
 #ifndef __HIP__
 #include <cub/block/block_reduce.cuh>
 #endif
@@ -119,6 +120,14 @@ public:
     if (current != device) {
       cudaCheck (cudaSetDevice (device), "cudaSetDevice");
       previous_ = current;
+    }
+  }
+  /// Destruction must keep the device current until member buffers are freed.
+  void enterOrTerminate(int device) noexcept {
+    try {
+      enter(device);
+    } catch(...) {
+      std::terminate();
     }
   }
   ~deviceGuard() {

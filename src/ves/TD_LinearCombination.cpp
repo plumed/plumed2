@@ -249,6 +249,8 @@ void TD_LinearCombination::updateGrid() {
       value=std::numeric_limits<double>::denorm_min();
     }
     targetDistGrid().setValue(l,value);
+    // Cppcheck treats the positive subnormal fallback above as zero.
+    // cppcheck-suppress invalidFunctionArg
     logTargetDistGrid().setValue(l,-std::log(value));
   }
   logTargetDistGrid().setMinToZero();

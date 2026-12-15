@@ -126,6 +126,8 @@ int drrtool::main(FILE *in, FILE *out, Communicator &pc) {
   units.setEnergy( unitname );
   std::string dumpFmt("%.9f");;
   parse("--dump-fmt", dumpFmt);
+  // CLToolMain::run catches exceptions thrown by this command method.
+  // cppcheck-suppress throwInEntryPoint
   bool doextract = parseVector("--extract", stateFilesToExtract);
   if (doextract) {
     extractdrr(stateFilesToExtract);

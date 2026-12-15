@@ -848,6 +848,10 @@ void PINES::calculate() {
   struct RestoreSelection {
     decltype(selection)& target;
     std::unique_ptr<Selection> saved;
+
+    RestoreSelection(decltype(selection)& selectionTarget, std::unique_ptr<Selection> savedSelection):
+      target(selectionTarget), saved(std::move(savedSelection)) {}
+
     ~RestoreSelection() {
       if(saved) {
         target=std::move(*saved);

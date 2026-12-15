@@ -172,6 +172,8 @@ int PathTools::main(FILE* in, FILE*out,Communicator& pc) {
   std::string ofilename;
   parse("--out",ofilename);
   std::vector<std::string> argstr;
+  // CLToolMain::run catches exceptions thrown by this command method.
+  // cppcheck-suppress throwInEntryPoint
   parseVector("--arg",argstr);
   if( ifilename.length()>0 ) {
     fprintf(out,"Reparameterising path in file named %s so that all frames are equally spaced \n",ifilename.c_str() );
