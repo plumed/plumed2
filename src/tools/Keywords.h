@@ -322,11 +322,11 @@ public:
 /// Get the list of keywords that are needed by this action
   const std::vector<std::string>& getNeededKeywords() const ;
 /// Return the name of the action that has this set of keywords
-  std::string getDisplayName() const ;
+  const std::string& getDisplayName() const ;
 /// Set the display name
   void setDisplayName( const std::string& name );
 /// Get the action that should be used to replace this one if action has been deprecated
-  std::string getReplacementAction() const ;
+  const std::string& getReplacementAction() const ;
 /// Note that this action has been deprecated
   void setDeprecated( const std::string& name );
 /// Add a DOI to the list in the manual page for this action
