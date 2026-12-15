@@ -600,9 +600,13 @@ void ReplexBiasValue::parseCoefficients() {
 }
 
 ReplexBiasValue::~ReplexBiasValue() {
-  log.printf("%s %s: statistics of the exchanges over this run\n",
-             getName().c_str(), getLabel().c_str());
-  logStats(stats);
+  try {
+    log.printf("%s %s: statistics of the exchanges over this run\n",
+               getName().c_str(), getLabel().c_str());
+    logStats(stats);
+  } catch (...) {
+    // The shutdown statistics are best-effort.
+  }
 }
 
 void ReplexBiasValue::prepare() {

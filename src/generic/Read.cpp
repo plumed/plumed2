@@ -158,7 +158,7 @@ public:
   void apply() override {}
   void calculate() override;
   void update() override;
-  std::string getFilename() const;
+  const std::string& getFilename() const;
   IFile* getFile();
   unsigned getNumberOfDerivatives() override;
   void turnOnDerivatives() override;
@@ -305,7 +305,7 @@ std::string Read::getOutputComponentDescription( const std::string& cname, const
   return "";
 }
 
-std::string Read::getFilename() const {
+const std::string& Read::getFilename() const {
   return filename;
 }
 

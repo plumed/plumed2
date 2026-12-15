@@ -31,8 +31,8 @@ namespace volumes {
 
 template <class CV>
 struct VolumeData {
-  bool not_in;
-  std::size_t numberOfNonReferenceAtoms;
+  bool not_in{false};
+  std::size_t numberOfNonReferenceAtoms{0};
   CV voldata;
 #ifdef _OPENACC
   void toACCDevice() const {

@@ -345,15 +345,15 @@ void GridLattice::readLatticeCheckpoint(const CheckpointReader & r, const std::s
   setNumberOfPoints();
 }
 
-std::vector<std::string> GridLattice::getMin() const {
+const std::vector<std::string>& GridLattice::getMin() const {
   return str_min_;
 }
 
-std::vector<std::string> GridLattice::getMax() const {
+const std::vector<std::string>& GridLattice::getMax() const {
   return str_max_;
 }
 
-std::vector<double> GridLattice::getDx() const {
+const std::vector<double>& GridLattice::getDx() const {
   return dx_;
 }
 
@@ -369,15 +369,15 @@ double GridLattice::getBinVolume() const {
   return vol;
 }
 
-std::vector<bool> GridLattice::getIsPeriodic() const {
+const std::vector<bool>& GridLattice::getIsPeriodic() const {
   return pbc_;
 }
 
-std::vector<unsigned> GridLattice::getNbin() const {
+const std::vector<unsigned>& GridLattice::getNbin() const {
   return nbin_;
 }
 
-std::vector<std::string> GridLattice::getArgNames() const {
+const std::vector<std::string>& GridLattice::getArgNames() const {
   return argnames;
 }
 

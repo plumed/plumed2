@@ -449,9 +449,9 @@ void appendRows(Column& c,const std::string& path,bool fixed=false) {
   herr_t err=0;
   if(c.type==Value::String) {
     std::vector<const char*> p(m);
-    for(hsize_t k=0; k<m; k++) {
-      p[k]=c.s[k].c_str();
-    }
+    std::transform(c.s.begin(),c.s.end(),p.begin(),[](const std::string& value) {
+      return value.c_str();
+    });
     Id st=stringType();
     err=H5Dwrite(c.dataset,st,mspace,fspace,H5P_DEFAULT,p.data());
   } else {

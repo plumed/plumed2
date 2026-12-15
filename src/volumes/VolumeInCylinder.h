@@ -35,10 +35,10 @@ public:
   using precision=double;
   typedef VolumeIn<precision> VolumeInput;
   typedef VolumeOut<precision> VolumeOutput;
-  bool docylinder;
-  double min, max, sigma;
-  HistogramBead::KernelType kerneltype;
-  std::array<unsigned,3> dir;
+  bool docylinder{false};
+  double min{0.0}, max{0.0}, sigma{0.0};
+  HistogramBead::KernelType kerneltype{HistogramBead::KernelType::gaussian};
+  std::array<unsigned,3> dir{};
 #ifdef _OPENACC
   SwitchingFunctionAccelerable switchingFunction;
 #else
