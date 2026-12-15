@@ -763,6 +763,25 @@ if test $dlopen = true ; then
   PLUMED_CHECK_PACKAGE([dlfcn.h],[dlopen],[__PLUMED_HAS_DLOPEN])
 fi
 
+if test "$shared" = true && test "$__PLUMED_HAS_DLOPEN" = yes; then
+  # On older glibc, libstdc++ can resolve weak pthread references before the
+  # launcher or host engine loads the kernel. Retain libpthread at startup.
+  # Keep the linker options together when exporting them to host builds.
+  AC_MSG_CHECKING([whether to retain a separate libpthread in runtime hosts])
+  plumed_pthread_flag="-Wl,--push-state,--no-as-needed,-lpthread,--pop-state"
+  plumed_save_LIBS="$LIBS"
+  LIBS="$plumed_pthread_flag $LIBS"
+  AC_LINK_IFELSE([AC_LANG_PROGRAM([[#include <pthread.h>
+#if !defined(__GLIBC__)
+#error Not glibc
+#elif __GLIBC_PREREQ(2, 34)
+#error No separate pthread implementation
+#endif
+  ]])], [STATIC_LIBS="$plumed_pthread_flag $STATIC_LIBS"; AC_MSG_RESULT([yes])],
+        [AC_MSG_RESULT([no])])
+  LIBS="$plumed_save_LIBS"
+fi
+
 if test $rtld_default = true ; then
   PLUMED_CHECK_CXX_PACKAGE([RTLD_DEFAULT],[
 #include <dlfcn.h>
