@@ -20,126 +20,77 @@
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "LeptonCall.h"
-#include "OpenMP.h"
+#include "LeptonWorkspace.h"
+#include "lepton/Operation.h"
+#include <algorithm>
 
 namespace PLMD {
 
-LeptonCall::LeptonCall(const LeptonCall& other):
-  nargs(other.nargs),
-  allow_extra_args(other.allow_extra_args),
-  varnames(other.varnames),
-  expression(other.expression),
-  expression_deriv(other.expression_deriv) {
-  linkVariables();
-}
-
-LeptonCall& LeptonCall::operator=(const LeptonCall& other) {
-  if( this!=&other ) {
-    nargs=other.nargs;
-    allow_extra_args=other.allow_extra_args;
-    varnames=other.varnames;
-    expression=other.expression;
-    expression_deriv=other.expression_deriv;
-    linkVariables();
-  }
-  return *this;
-}
-
-void LeptonCall::linkVariables() {
-  const std::size_t nth=expression.size();
-  const std::size_t na=nargs;
-  lepton_ref.assign(nth*na,nullptr);
-  for(std::size_t t=0; t<nth; ++t) {
-    for(std::size_t j=0; j<na; ++j) {
-      try {
-        lepton_ref[t*na+j]=&expression[t].getVariableReference(varnames[j]);
-      } catch(const PLMD::lepton::Exception& exc) {
-// this is necessary since in some cases lepton things a variable is not present even though it is present
-// e.g. func=0*x
-      }
-    }
-  }
-  lepton_ref_deriv.assign(nth*na*na,nullptr);
-  for(std::size_t i=0; i<expression_deriv.size(); i++) {
-    plumed_assert( expression_deriv[i].size()==nth );
-    for(std::size_t t=0; t<nth; ++t) {
-      for(std::size_t j=0; j<na; ++j) {
-        try {
-          lepton_ref_deriv[i*nth*na + t*na+j]=&expression_deriv[i][t].getVariableReference(varnames[j]);
-        } catch(const PLMD::lepton::Exception& exc) {
-        }
-      }
-    }
-  }
-}
-
-void LeptonCall::set(const std::string & func,
+void LeptonCall::set(const std::string& func,
                      const std::vector<std::string>& var,
                      Action* action,
-                     const bool extraArgs ) {
-  allow_extra_args=extraArgs;
-  varnames=var;
-  nargs=var.size();
-  const unsigned nth=OpenMP::getNumThreads();
-  lepton::ParsedExpression pe=lepton::Parser::parse(func).optimize(lepton::Constants());
+                     const bool extraArgs) {
+  const auto parsed = lepton::Parser::parse(func);
+  const auto optimized = parsed.optimize(lepton::Constants());
   if( action ) {
-    action->log<<"  function as parsed by lepton: "<<pe<<"\n";
+    action->log << "  function as parsed by lepton: " << optimized << "\n";
   }
-  expression.assign(nth,pe.createCompiledExpression());
-  for(auto & p : expression[0].getVariables()) {
-    if(std::find(var.begin(),var.end(),p)==var.end()) {
+  const auto program = optimized.createProgram();
+  for(int i=0; i<program.getNumOperations(); ++i) {
+    const auto& operation = program.getOperation(i);
+    if(operation.getId() != lepton::Operation::VARIABLE) {
+      continue;
+    }
+    const auto name = operation.getName();
+    if(std::find(var.begin(), var.end(), name) == var.end()) {
       if( action ) {
-        action->error("variable " + p + " is not defined");
+        action->error("variable " + name + " is not defined");
       } else {
-        plumed_merror("variable " + p + " is not defined in lepton function");
+        plumed_merror("variable " + name + " is not defined in lepton function");
       }
     }
   }
+  auto value = std::make_shared<const lepton::CompiledArgumentExpression>(optimized, var);
+  std::vector<std::shared_ptr<const lepton::CompiledArgumentExpression>> derivatives;
+  derivatives.reserve(var.size());
   if( action ) {
-    action->log<<"  derivatives as computed by lepton:\n";
+    action->log << "  derivatives as computed by lepton:\n";
   }
-  expression_deriv.resize(var.size());
-  for(unsigned i=0; i<var.size(); i++) {
-    lepton::ParsedExpression pevar=lepton::Parser::parse(func).differentiate(var[i]).optimize(lepton::Constants());
+  for(const auto& name : var) {
+    const auto derivative = parsed.differentiate(name).optimize(lepton::Constants());
     if( action ) {
-      action->log<<"    "<<pevar<<"\n";
+      action->log << "    " << derivative << "\n";
     }
-    expression_deriv[i].assign(nth,pevar.createCompiledExpression());
+    derivatives.push_back(std::make_shared<const lepton::CompiledArgumentExpression>(derivative, var));
   }
-  linkVariables();
+  nargs = var.size();
+  allow_extra_args = extraArgs;
+  expression = std::move(value);
+  expression_deriv = std::move(derivatives);
 }
 
-double LeptonCall::evaluate( const std::vector<double>& args ) const {
-  return evaluate( View<const double>( args.data(), args.size() ) );
+double LeptonCall::evaluateProgram(const lepton::CompiledArgumentExpression& program, View<const double> args) const {
+  plumed_dbg_assert(allow_extra_args || args.size() == nargs);
+  LeptonWorkspace scratch(program.workspaceSize(), program.argumentBufferSize());
+  return program.evaluate(args.data(), scratch.workspace(), scratch.arguments());
 }
 
-double LeptonCall::evaluate(const View<const double> args ) const {
-  plumed_dbg_assert( allow_extra_args || args.size()==nargs );
-  const std::size_t t=OpenMP::getThreadNum(), tbas=t*nargs;
-  plumed_dbg_assert( t<expression.size() );
-  for(unsigned i=0; i<nargs; ++i) {
-    if( lepton_ref[tbas+i] ) {
-      *lepton_ref[tbas+i] = args[i];
-    }
-  }
-  return expression[t].evaluate();
+double LeptonCall::evaluate(const std::vector<double>& args) const {
+  return evaluate(View<const double>(args.data(), args.size()));
 }
 
-double LeptonCall::evaluateDeriv( const unsigned ider, const std::vector<double>& args ) const {
-  return evaluateDeriv( ider, View<const double>( args.data(), args.size() ) );
+double LeptonCall::evaluate(View<const double> args) const {
+  plumed_dbg_assert(expression);
+  return evaluateProgram(*expression, args);
 }
 
-double LeptonCall::evaluateDeriv( const unsigned ider, const View<const double> args ) const {
-  plumed_dbg_assert( allow_extra_args || args.size()==nargs );
-  plumed_dbg_assert( ider<nargs );
-  const std::size_t t=OpenMP::getThreadNum();
-  const std::size_t dbas = static_cast<std::size_t>(ider)*expression.size()*nargs + t*nargs;
-  for(unsigned j=0; j<nargs; j++) {
-    if(lepton_ref_deriv[dbas+j] ) {
-      *lepton_ref_deriv[dbas+j] = args[j];
-    }
-  }
-  return expression_deriv[ider][t].evaluate();
+double LeptonCall::evaluateDeriv(unsigned ider, const std::vector<double>& args) const {
+  return evaluateDeriv(ider, View<const double>(args.data(), args.size()));
+}
+
+double LeptonCall::evaluateDeriv(unsigned ider, View<const double> args) const {
+  plumed_dbg_assert(ider < nargs);
+  return evaluateProgram(*expression_deriv[ider], args);
 }
 
 }

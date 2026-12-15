@@ -9,13 +9,18 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
+
+MODULE = Path(__file__).resolve().parent
+sys.path.insert(0, str(MODULE.parent / "maketools"))
+from normalize_headers import normalize  # noqa: E402
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument(
     "source", type=Path, help="OpenMM root or Lepton directory with include/ and src/"
 )
-parser.add_argument("--output-dir", type=Path, default=Path(__file__).resolve().parent)
+parser.add_argument("--output-dir", type=Path, default=MODULE)
 parser.add_argument("--unpatched", action="store_true")
 args = parser.parse_args()
 source = args.source.resolve()
@@ -31,6 +36,7 @@ files += sorted((source / "src").glob("*.cpp"))
 files = [p for p in files if p.stem != "CompiledVectorExpression"]
 if len({p.name for p in files}) != len(files):
     parser.error("Duplicate source filenames")
+copyright_notice = (MODULE / "COPYRIGHT").read_bytes()
 
 
 def transform(path):
@@ -54,15 +60,18 @@ def transform(path):
             "using namespace lepton;", "namespace PLMD {\nusing namespace lepton;", 1
         )
         text += "\n} // namespace PLMD\n"
-    return "\n".join(line.rstrip() for line in text.splitlines()).rstrip() + "\n"
+    data = (
+        "\n".join(line.rstrip() for line in text.splitlines()).rstrip() + "\n"
+    ).encode()
+    return normalize(MODULE / path.name, data, copyright_notice)[0]
 
 
 with tempfile.TemporaryDirectory(prefix="plumed-lepton-import-") as tmp:
     stage = Path(tmp)
     for path in files:
-        (stage / path.name).write_text(transform(path))
+        (stage / path.name).write_bytes(transform(path))
     if not args.unpatched:
-        patch = Path(__file__).resolve().with_name("plumed.patch")
+        patch = MODULE / "plumed.patch"
         subprocess.run(
             ["patch", "--batch", "--fuzz=0", "-p1", "-i", str(patch)],
             cwd=stage,

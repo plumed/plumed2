@@ -450,6 +450,16 @@ if(MSVC)
     target_compile_options(plumed PRIVATE /permissive- /EHsc /utf-8 /Zc:__cplusplus /W1 /wd4068)
 endif()
 
+# The Windows regression runner builds this test against the static kernel.
+if(WIN32 AND NOT PLUMED_SHARED_KERNEL)
+    add_executable(lepton-differential EXCLUDE_FROM_ALL
+        regtest/basic/rt-make-lepton-differential/main.cpp)
+    target_compile_definitions(lepton-differential PRIVATE
+        LEPTON_BUILDING_STATIC_LIBRARY LEPTON_DIFFERENTIAL_SOURCE_HEADERS)
+    target_include_directories(lepton-differential PRIVATE ${PLUMED_SRC}/src)
+    target_link_libraries(lepton-differential PRIVATE plumedKernel)
+endif()
+
 set(_compilable ${PLUMED_SOURCES})
 list(FILTER _compilable INCLUDE REGEX "\.(cpp|c|cxx)$")
 list(LENGTH _compilable PLUMED_NSRC)
