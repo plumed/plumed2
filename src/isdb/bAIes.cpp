@@ -299,6 +299,7 @@ void BAIES::read_data_file(const std::string datafile, const std::vector<AtomNum
 double BAIES::getGauss() {
   double ene = 0.0;
   // loop over atoms pairs
+  OpenMPLock derivativeLock;
   OpenMP::parallel(nt_,[&]() {
     std::vector<Vector> omp_der(atom_der_.size());
     double omp_ene=0.0;
@@ -322,9 +323,11 @@ double BAIES::getGauss() {
     #pragma omp atomic
     ene+=omp_ene;
     // gather from tasks
-    #pragma omp critical
-    for(unsigned i=0; i<atom_der_.size(); ++i) {
-      atom_der_[i]+=omp_der[i];
+    {
+      std::lock_guard<OpenMPLock> lock(derivativeLock);
+      for(unsigned i=0; i<atom_der_.size(); ++i) {
+        atom_der_[i]+=omp_der[i];
+      }
     }
   });
   // missing Gaussian normalization constant
@@ -334,6 +337,7 @@ double BAIES::getGauss() {
 double BAIES::getGaussJeffreys() {
   double ene = 0.0;
   // loop over all atom pairs
+  OpenMPLock derivativeLock;
   OpenMP::parallel(nt_,[&]() {
     std::vector<Vector> omp_der(atom_der_.size());
     double omp_ene=0.0;
@@ -363,9 +367,11 @@ double BAIES::getGaussJeffreys() {
     #pragma omp atomic
     ene+=omp_ene;
     // gather from tasks
-    #pragma omp critical
-    for(unsigned i=0; i<atom_der_.size(); ++i) {
-      atom_der_[i]+=omp_der[i];
+    {
+      std::lock_guard<OpenMPLock> lock(derivativeLock);
+      for(unsigned i=0; i<atom_der_.size(); ++i) {
+        atom_der_[i]+=omp_der[i];
+      }
     }
   });
   // missing normalization constants
@@ -375,6 +381,7 @@ double BAIES::getGaussJeffreys() {
 double BAIES::getGaussCauchy() {
   double ene = 0.0;
   // loop over all atom pairs
+  OpenMPLock derivativeLock;
   OpenMP::parallel(nt_,[&]() {
     std::vector<Vector> omp_der(atom_der_.size());
     double omp_ene=0.0;
@@ -399,9 +406,11 @@ double BAIES::getGaussCauchy() {
     #pragma omp atomic
     ene+=omp_ene;
     // gather from tasks
-    #pragma omp critical
-    for(unsigned i=0; i<atom_der_.size(); ++i) {
-      atom_der_[i]+=omp_der[i];
+    {
+      std::lock_guard<OpenMPLock> lock(derivativeLock);
+      for(unsigned i=0; i<atom_der_.size(); ++i) {
+        atom_der_[i]+=omp_der[i];
+      }
     }
   });
   return kbt_ * ene;
@@ -410,6 +419,7 @@ double BAIES::getGaussCauchy() {
 double BAIES::getLognorm() {
   double ene = 0.0;
   // loop over atoms pairs
+  OpenMPLock derivativeLock;
   OpenMP::parallel(nt_,[&]() {
     std::vector<Vector> omp_der(atom_der_.size());
     double omp_ene=0.0;
@@ -433,9 +443,11 @@ double BAIES::getLognorm() {
     #pragma omp atomic
     ene+=omp_ene;
     // gather from tasks
-    #pragma omp critical
-    for(unsigned i=0; i<atom_der_.size(); ++i) {
-      atom_der_[i]+=omp_der[i];
+    {
+      std::lock_guard<OpenMPLock> lock(derivativeLock);
+      for(unsigned i=0; i<atom_der_.size(); ++i) {
+        atom_der_[i]+=omp_der[i];
+      }
     }
   });
   return 0.5 * kbt_ * ene;
@@ -444,6 +456,7 @@ double BAIES::getLognorm() {
 double BAIES::getLognormJeffreys() {
   double ene = 0.0;
   // loop over all atom pairs
+  OpenMPLock derivativeLock;
   OpenMP::parallel(nt_,[&]() {
     std::vector<Vector> omp_der(atom_der_.size());
     double omp_ene=0.0;
@@ -475,9 +488,11 @@ double BAIES::getLognormJeffreys() {
     #pragma omp atomic
     ene+=omp_ene;
     // gather from tasks
-    #pragma omp critical
-    for(unsigned i=0; i<atom_der_.size(); ++i) {
-      atom_der_[i]+=omp_der[i];
+    {
+      std::lock_guard<OpenMPLock> lock(derivativeLock);
+      for(unsigned i=0; i<atom_der_.size(); ++i) {
+        atom_der_[i]+=omp_der[i];
+      }
     }
   });
   // missing constants
@@ -487,6 +502,7 @@ double BAIES::getLognormJeffreys() {
 double BAIES::getLognormCauchy() {
   double ene = 0.0;
   // loop over all atom pairs
+  OpenMPLock derivativeLock;
   OpenMP::parallel(nt_,[&]() {
     std::vector<Vector> omp_der(atom_der_.size());
     double omp_ene=0.0;
@@ -511,9 +527,11 @@ double BAIES::getLognormCauchy() {
     #pragma omp atomic
     ene+=omp_ene;
     // gather from tasks
-    #pragma omp critical
-    for(unsigned i=0; i<atom_der_.size(); ++i) {
-      atom_der_[i]+=omp_der[i];
+    {
+      std::lock_guard<OpenMPLock> lock(derivativeLock);
+      for(unsigned i=0; i<atom_der_.size(); ++i) {
+        atom_der_[i]+=omp_der[i];
+      }
     }
   });
   // missing constants
@@ -567,14 +585,17 @@ void BAIES::calculate() {
   score->set(ene);
   // calculate virial
   Tensor virial;
+  OpenMPLock virialLock;
   OpenMP::parallel(nt_,[&]() {
     Tensor omp_virial;
     #pragma omp for nowait
     for(unsigned i=0; i<pos_.size(); ++i) {
       omp_virial += Tensor(pos_[i], -atom_der_[i]);
     }
-    #pragma omp critical
-    virial += omp_virial;
+    {
+      std::lock_guard<OpenMPLock> lock(virialLock);
+      virial += omp_virial;
+    }
   });
   // set virial
   setBoxDerivatives(score, virial);

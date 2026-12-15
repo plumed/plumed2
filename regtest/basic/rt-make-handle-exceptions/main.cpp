@@ -1,5 +1,9 @@
+#include "plumed/core/PlumedMain.h"
+#include "plumed/core/PlumedMainInitializer.h"
+#include "plumed/core/RegisterBase.h"
 #include "plumed/tools/PlumedHandle.h"
 #include "plumed/tools/Exception.h"
+#include "plumed/tools/Tools.h"
 #include <cstdlib>
 #include <exception>
 #include <filesystem>
@@ -36,6 +40,9 @@ static std::string category(const std::error_code& c) {
 
 #define KIND(type) if(dynamic_cast<const type*>(&e)) return #type
 static std::string kind(const std::exception& e) {
+  if(auto s=dynamic_cast<const PLMD::ExceptionRegisterError*>(&e)) {
+    return "PLMD::ExceptionRegisterError "+s->getMissingKey();
+  }
   KIND(PLMD::ExceptionTypeError);
   KIND(PLMD::ExceptionError);
   KIND(PLMD::ExceptionDebug);
@@ -96,6 +103,36 @@ static void chain(std::ostream& out,const std::exception& e) {
     chain(out,n);
   } catch(...) {
     out<<" (not a std::exception)";
+  }
+}
+
+static void reportException(std::ostream& out,PLMD::WithCmd& p,const char* test) {
+  try {
+    p.cmd("throw",test);
+    out<<" no exception";
+  } catch(const std::exception& e) {
+    chain(out,e);
+  } catch(...) {
+    out<<" not a std::exception";
+  }
+  out<<"\n";
+}
+
+static void checkConcatenation(std::ostream& out) {
+  try {
+    try {
+      throw PLMD::ExceptionError("inner message\n\nwith a blank line");
+    } catch(...) {
+      std::throw_with_nested(PLMD::Exception("outer message"));
+    }
+  } catch(...) {
+    const auto original=PLMD::Tools::concatenateExceptionMessages();
+    try {
+      PLMD::rethrowTranslatedException();
+    } catch(...) {
+      const auto translated=PLMD::Tools::concatenateExceptionMessages();
+      out<<"concatenate before and after translation: "<<(original==translated ? "identical" : "different")<<"\n";
+    }
   }
 }
 
@@ -160,7 +197,8 @@ int main() {
     "test_nested3",
     "nested:test_nested1",
     "nested:test_nested2",
-    "nested:test_nested3"
+    "nested:test_nested3",
+    "nested:test_nested_register"
   };
   for(std::string t : tests) {
     // with the prefix nested: the exceptions are passed with the nested ones
@@ -170,14 +208,26 @@ int main() {
     }
     p.cmd("setNestedExceptions",int(nested));
     out<<(nested?"nested ":"")<<t<<":";
-    try {
-      p.cmd("throw",t.c_str());
-      out<<" no exception";
-    } catch(const std::exception& e) {
-      chain(out,e);
-    } catch(...) {
-      out<<" not a std::exception";
-    }
+    reportException(out,p,t.c_str());
+  }
+
+  // The static test harness disables autoloading before running this executable.
+  PLMD::PlumedMain native;
+  native.cmd("setLogFile","native.log");
+  out<<"direct int:";
+  reportException(out,native,"int");
+  out<<"direct test_nested2:";
+  reportException(out,native,"test_nested2");
+  checkConcatenation(out);
+  out<<"direct test_nested_register:";
+  reportException(out,native,"test_nested_register");
+  native.cmd("setNatoms",1);
+  native.cmd("init");
+  try {
+    native.cmd("readInputLine","MISSING_TEST_ACTION");
+  } catch(const std::exception& e) {
+    out<<"direct missing action:";
+    chain(out,e);
     out<<"\n";
   }
   return 0;

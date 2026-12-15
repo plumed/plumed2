@@ -106,13 +106,20 @@ int Manual::main(FILE* in, FILE*out,Communicator& pc) {
   }
   if(ModuleLoader::onDemand()) {
     DLLoader loader;
-    if(ModuleLoader::loadAction(action,loader)) {
-      const ModuleLoader::Context context(loader);
-      return actionRegister().printManual(action,vimout,spellout)?0:1;
-    }
-    if(ModuleLoader::loadCommand(action,loader)) {
-      const ModuleLoader::Context context(loader);
-      return cltoolRegister().printManual(action,spellout)?0:1;
+    try {
+      if(ModuleLoader::loadAction(action,loader)) {
+        const ModuleLoader::Context context(loader);
+        return actionRegister().printManual(action,vimout,spellout)?0:1;
+      }
+      if(ModuleLoader::loadCommand(action,loader)) {
+        const ModuleLoader::Context context(loader);
+        return cltoolRegister().printManual(action,spellout)?0:1;
+      }
+    } catch(...) {
+      const auto message=Tools::concatenateExceptionMessages();
+      std::fprintf(stderr,"ERROR : in command line tool manual : %s\n",
+                   message.empty() ? "Unknown exception" : message.c_str());
+      return 1;
     }
   }
   std::fprintf(stderr,"specified action is not registered\n");

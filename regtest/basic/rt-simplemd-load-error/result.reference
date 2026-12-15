@@ -1,3 +1,5 @@
+plain LOAD exit code: 1
+plain LOAD diagnostic preserved
 nested LOAD exit code: 1
 nested LOAD diagnostic preserved
 custom exception destroyed before reporting

@@ -39,6 +39,13 @@ public:
     keys.addFlag("CUSTOM", false, "throw a custom exception defined in this library");
   }
 
+  std::string writeInGraph() const override {
+    if(custom) {
+      throw LoadedActionError();
+    }
+    return Action::writeInGraph();
+  }
+
   void calculate() override {
     if(custom) {
       try {

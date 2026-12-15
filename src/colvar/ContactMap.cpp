@@ -639,6 +639,7 @@ void ContactMap::calculate() {
     // each rank sets only its own contacts
     std::fill(deriv.begin(),deriv.end(),Vector(0.,0.,0.));
   }
+  OpenMPLock virialLock;
   OpenMP::parallel(nt,[&]() {
     Tensor omp_virial;
     double omp_cv=0.0;
@@ -660,8 +661,10 @@ void ContactMap::calculate() {
     }
     #pragma omp atomic
     cv+=omp_cv;
-    #pragma omp critical
-    virial += omp_virial;
+    {
+      std::lock_guard<OpenMPLock> lock(virialLock);
+      virial += omp_virial;
+    }
   });
 
   if(!serial) {

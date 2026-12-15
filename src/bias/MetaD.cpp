@@ -1929,6 +1929,7 @@ double MetaD::getBiasAndDerivatives(const std::vector<double>& cv, std::vector<d
     } else {
       ThreadWorkArrays<double> derwork(nt,ncv);
       ThreadWorkArrays<double> dpwork(nt,ncv);
+      OpenMPLock derivativeLock;
       #pragma omp parallel num_threads(nt)
       {
         double* omp_deriv=derwork.get(OpenMP::getThreadNum());
@@ -1938,9 +1939,11 @@ double MetaD::getBiasAndDerivatives(const std::vector<double>& cv, std::vector<d
         for(unsigned i=rank; i<nhills; i+=stride) {
           bias+=evaluateHillWithDerivatives(cv,nlist_.enabled ? nlist_.index[i] : i,omp_deriv,dp);
         }
-        #pragma omp critical
-        for(unsigned i=0; i<ncv; i++) {
-          der[i]+=omp_deriv[i];
+        {
+          std::lock_guard<OpenMPLock> lock(derivativeLock);
+          for(unsigned i=0; i<ncv; i++) {
+            der[i]+=omp_deriv[i];
+          }
         }
       }
     }

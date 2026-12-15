@@ -24,6 +24,7 @@
 #include "tools/Tools.h"
 #include "config/Config.h"
 #include "core/PlumedMain.h"
+#include "core/PlumedMainInitializer.h"
 #include "core/ActionSet.h"
 #include "core/ActionRegister.h"
 #include "core/ActionShortcut.h"
@@ -108,6 +109,8 @@ inputs are displayed as mermaid diagrams in the final output html.
 
 class ShowGraph :
   public CLTool {
+  int writeGraph(PlumedMain& p, FILE* out, const std::string& inpt,
+                 const std::string& outp, bool forces, int natoms);
 public:
   static void registerKeywords( Keywords& keys );
   explicit ShowGraph(const CLToolOptions& co );
@@ -249,8 +252,16 @@ int ShowGraph::main(FILE* in, FILE*out,Communicator& pc) {
   int natoms;
   parse("--natoms",natoms);
 
-  // Create a plumed main object and initilize
   PlumedMain p;
+  return withExceptionTranslation(p,[&](PlumedMain& plumed) {
+    // CLToolMain::run handles the translated exception.
+    // cppcheck-suppress throwInEntryPoint
+    return writeGraph(plumed,out,inpt,outp,forces,natoms);
+  });
+}
+
+int ShowGraph::writeGraph(PlumedMain& p, FILE* out, const std::string& inpt,
+                          const std::string& outp, bool forces, int natoms) {
   int rr=sizeof(double);
   p.cmd("setRealPrecision",&rr);
   double lunit=1.0;

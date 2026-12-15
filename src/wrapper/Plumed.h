@@ -1036,6 +1036,8 @@ typedef struct plumed_error {
   char* what_buffer;
   /** pointer to nested exception */
   struct plumed_error* nested;
+  /** owned missing registry key */
+  char* missing_key;
 } plumed_error;
 
 /** Initialize error (for internal usage) */
@@ -1051,6 +1053,7 @@ __PLUMED_WRAPPER_STATIC_INLINE void plumed_error_init(plumed_error* error) __PLU
   error->what=__PLUMED_WRAPPER_CXX_NULLPTR;
   error->what_buffer=__PLUMED_WRAPPER_CXX_NULLPTR;
   error->nested=__PLUMED_WRAPPER_CXX_NULLPTR;
+  error->missing_key=__PLUMED_WRAPPER_CXX_NULLPTR;
 }
 
 /** Finalize error - should be called when an error is raised to avoid leaks */
@@ -1066,6 +1069,9 @@ __PLUMED_WRAPPER_STATIC_INLINE void plumed_error_finalize(plumed_error error) __
     }
     if(error.what_buffer) {
       plumed_free(error.what_buffer);
+    }
+    if(error.missing_key) {
+      plumed_free(error.missing_key);
     }
     if(!nested) {
       break;
@@ -1238,6 +1244,23 @@ __PLUMED_WRAPPER_STATIC_INLINE void plumed_error_set(void*ptr,int code,const cha
         }
         error->path2.numbytes=path.numbytes;
         __PLUMED_WRAPPER_STD memcpy(error->path2.ptr,path.ptr,path.numbytes);
+        break;
+      }
+      options+=2;
+    }
+
+    options=__PLUMED_WRAPPER_STATIC_CAST(const void*const*, opt);
+    while(*options) {
+      /* k: missing registry key */
+      if(*(__PLUMED_WRAPPER_STATIC_CAST(const char*, *options))=='k' && *(options+1)) {
+        const char* key=__PLUMED_WRAPPER_STATIC_CAST(const char*,*(options+1));
+        len=__PLUMED_WRAPPER_STD strlen(key)+1;
+        error->missing_key=__PLUMED_WRAPPER_STATIC_CAST(char*, plumed_malloc(len));
+        if(!error->missing_key) {
+          plumed_error_set_bad_alloc(error);
+          return;
+        }
+        __PLUMED_WRAPPER_STD memcpy(error->missing_key,key,len);
         break;
       }
       options+=2;
@@ -2406,6 +2429,15 @@ private:
       if(h.code>=20300 && h.code<20400) {
         f(Plumed::ExceptionTypeError(msg));
       }
+#if __PLUMED_WRAPPER_CXX_ANONYMOUS_NAMESPACE_PLMD_EXCEPTIONS
+      if(h.code==20400) {
+        PLMD::ExceptionRegisterError e(msg);
+        if(h.missing_key) {
+          e.setMissingKey(h.missing_key);
+        }
+        f(e);
+      }
+#endif
       f(Plumed::Exception(msg));
     }
     /* fallback for any other exception */
@@ -5165,6 +5197,7 @@ void plumed_forward_error(const plumed_error* error,plumed_nothrow_handler nothr
       "p",__PLUMED_WRAPPER_CXX_NULLPTR,
       "q",__PLUMED_WRAPPER_CXX_NULLPTR,
       "n",__PLUMED_WRAPPER_CXX_NULLPTR,
+      "k",__PLUMED_WRAPPER_CXX_NULLPTR,
       __PLUMED_WRAPPER_CXX_NULLPTR
     };
     options[1]=&error->error_code;
@@ -5172,6 +5205,7 @@ void plumed_forward_error(const plumed_error* error,plumed_nothrow_handler nothr
     options[5]=error->path1.ptr ? &error->path1 : __PLUMED_WRAPPER_CXX_NULLPTR;
     options[7]=error->path2.ptr ? &error->path2 : __PLUMED_WRAPPER_CXX_NULLPTR;
     options[9]=error->nested && error->nested->code ? &nested : __PLUMED_WRAPPER_CXX_NULLPTR;
+    options[11]=error->missing_key;
     nothrow.handler(nothrow.ptr,error->code,plumed_error_what(*error),options);
     if(!nested) {
       break;

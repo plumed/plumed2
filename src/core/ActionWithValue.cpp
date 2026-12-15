@@ -436,6 +436,7 @@ bool ActionWithValue::checkForForces() {
       }
     }
   } else {
+    OpenMPLock forceLock;
     #pragma omp parallel num_threads(nt)
     {
       std::vector<double> omp_f(nder,0);
@@ -448,8 +449,8 @@ bool ActionWithValue::checkForForces() {
           dest[j]+=ff*thisderiv[j];
         }
       }
-      #pragma omp critical
       {
+        std::lock_guard<OpenMPLock> lock(forceLock);
         for(unsigned j=0; j<nder; ++j) {
           forcesForApply[j]+=omp_f[j];
         }

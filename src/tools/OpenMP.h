@@ -26,8 +26,50 @@
 
 #include <chrono>
 #include <cstddef>
+#include <mutex>
+
+#ifdef _OPENMP
+#include <omp.h>
+#endif
 
 namespace PLMD {
+
+#ifdef _OPENMP
+/// Construct one lock for the workers of a parallel invocation.
+class OpenMPLock {
+  omp_lock_t lock_;
+
+public:
+  OpenMPLock() noexcept {
+    omp_init_lock(&lock_);
+  }
+
+  ~OpenMPLock() {
+    omp_destroy_lock(&lock_);
+  }
+
+  OpenMPLock(const OpenMPLock&) = delete;
+  OpenMPLock& operator=(const OpenMPLock&) = delete;
+
+  void lock() noexcept {
+    omp_set_lock(&lock_);
+  }
+
+  void unlock() noexcept {
+    omp_unset_lock(&lock_);
+  }
+};
+#else
+// Use a distinct type so a serial build cannot supply the threaded lock's
+// implementation when both builds are loaded in a process.
+class SerialOpenMPLock {
+public:
+  void lock() noexcept {}
+  void unlock() noexcept {}
+};
+
+using OpenMPLock = SerialOpenMPLock;
+#endif
 
 namespace OpenMP {
 
@@ -122,14 +164,18 @@ void parallelFor(const std::size_t n,[[maybe_unused]] const unsigned nt,F&& body
 }
 
 /// body() run by each thread of a parallel region of nt threads, or called directly when nt==1.
-/// Inside body use orphaned constructs (omp for, critical, atomic, barrier, single): called outside
+/// Inside body use orphaned constructs (omp for, atomic, barrier, single): called outside
 /// a region they run as a team of one thread, with the iterations in the same order. Called inside
 /// an active region (by one of its threads) the region is opened anyway, as a team of one, so that
 /// the constructs of body do not bind to the outer team. A variable of the caller cannot appear in a
 /// reduction clause inside body (clang rejects it): each thread sums into its own variable and adds
-/// it with omp atomic (or critical), as below. With one thread this gives the same result as a reduction.
+/// it with omp atomic, as below. With one thread this gives the same result as a reduction.
+/// Use an OpenMPLock local to the call when merging buffers, since an unnamed critical region can
+/// serialize unrelated teams in the same process.
 /// \code
 /// double sum=0.0;
+/// std::vector<double> merged(n,0.0);
+/// OpenMPLock mergeLock;
 /// OpenMP::parallel(nt,[&]() {
 ///   std::vector<double> mine(n,0.0);
 ///   double mysum=0.0;
@@ -137,8 +183,12 @@ void parallelFor(const std::size_t n,[[maybe_unused]] const unsigned nt,F&& body
 ///   for(unsigned i=0; i<ntasks; ++i) { ... }
 ///   #pragma omp atomic
 ///   sum+=mysum;
-///   #pragma omp critical
-///   ...
+///   {
+///     std::lock_guard<OpenMPLock> guard(mergeLock);
+///     for(std::size_t i=0; i<n; ++i) {
+///       merged[i]+=mine[i];
+///     }
+///   }
 /// });
 /// \endcode
 template<class F>

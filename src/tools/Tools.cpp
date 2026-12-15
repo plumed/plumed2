@@ -806,15 +806,25 @@ public:
   {}
   void operator()(const std::exception & e) {
     update();
-    msg+=e.what();
+    std::string_view message=e.what();
+    if(dynamic_cast<const PLMD::Exception*>(&e)) {
+      // Reconstructing a PLUMED exception can add another leading newline.
+      // Keep the original line break before the diagnostic.
+      while(message.size()>1 && message[0]=='\n' && message[1]=='\n') {
+        message.remove_prefix(1);
+      }
+    }
+    msg+=message;
   }
   void operator()(const std::string & e) {
     update();
     msg+=e;
   }
   void operator()(const char* e) {
-    update();
-    msg+=e;
+    if(e) {
+      update();
+      msg+=e;
+    }
   }
 };
 

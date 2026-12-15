@@ -341,6 +341,7 @@ double ERMSD::calculate(const std::vector<Vector>& positions, const Pbc&,
     nt=1;
   }
   double sum=0.;
+  OpenMPLock derivativeLock;
   OpenMP::parallel(nt,[&]() {
     std::vector<Vector> privateDerivatives(nt>1 ? natoms : 0);
     auto& output=nt>1 ? privateDerivatives : derivatives;
@@ -382,8 +383,8 @@ double ERMSD::calculate(const std::vector<Vector>& positions, const Pbc&,
     }
     #pragma omp atomic
     sum+=omp_sum;
-    #pragma omp critical
     if(nt>1) {
+      std::lock_guard<OpenMPLock> lock(derivativeLock);
       for(unsigned k=0; k<natoms; ++k) {
         derivatives[k]+=privateDerivatives[k];
       }

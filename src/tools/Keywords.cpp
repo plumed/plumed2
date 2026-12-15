@@ -25,13 +25,13 @@
 #include <iomanip>
 #include <algorithm>
 
+namespace {
+
 template <typename T>
 void erase_remove(std::vector<T>& vec, const T& value) {
   vec.erase(std::remove(vec.begin(), vec.end(), value), vec.end());
 }
 
-void erase_remove(std::string& vec, const char value) {
-  vec.erase(std::remove(vec.begin(), vec.end(), value), vec.end());
 }
 
 //few definition to avoid rewriting the too many times the same docstring

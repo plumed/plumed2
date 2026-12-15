@@ -592,6 +592,7 @@ void LinkCells::createNeighborList( unsigned nat,
   unsigned maxneigh=1;
   // the search of the neighbors of an atom costs much more than reading it (see OpenMP.h)
   const unsigned nt=OpenMP::getGoodNumThreads( pos.size(), minAtomsPerThreadNeighborList );
+  OpenMPLock maxNeighborsLock;
   OpenMP::parallel(nt,[&]() {
     // the lists found by this thread
     std::vector<unsigned> found;
@@ -638,8 +639,10 @@ void LinkCells::createNeighborList( unsigned nat,
       mymax = std::max( mymax, natoms );
       found.insert( found.end(), indices.begin(), indices.begin()+natoms );
     }
-    #pragma omp critical
-    maxneigh = std::max( maxneigh, mymax );
+    {
+      std::lock_guard<OpenMPLock> lock(maxNeighborsLock);
+      maxneigh = std::max( maxneigh, mymax );
+    }
     #pragma omp barrier
     #pragma omp single
     {

@@ -206,6 +206,10 @@ cdef class Plumed:
            raise ArithmeticError(what) from raise_from
         elif error.code>=19900 and error.code<20000: # Lepton
            raise LeptonError(what) from raise_from
+        elif error.code==20400: # PLMD::ExceptionRegisterError
+           register_error = PlumedError(what)
+           register_error.missing_key = error.missing_key.decode("utf-8", errors="surrogateescape") if error.missing_key else ""
+           raise register_error from raise_from
         elif error.code>=20000 and error.code<30000: # Plumed
            raise PlumedError(what) from raise_from
         else:

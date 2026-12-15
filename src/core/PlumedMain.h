@@ -135,6 +135,10 @@ public:
   Communicator&multi_sim_comm=*multi_sim_comm_fwd;
 
 private:
+/// The wrapper calls the same interpreter while it owns the exception translation.
+  friend class PlumedMainCommand;
+  void cmdInternal(std::string_view key,const TypesafePtr& val);
+
 /// Error handler.
 /// Pointer to a function that is called an exception thrown within
 /// the library is about to leave the library.
