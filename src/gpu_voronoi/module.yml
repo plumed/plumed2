@@ -6,7 +6,7 @@ use: [core, tools, colvar]
 include: [gpu_cuda_hip]
 toolchain: cuda
 authors: Reactive Voronoi contributors
-description: GPU backend (CUDA and HIP) of the reactive Voronoi actions (BACKEND=CUDA in VORONOI_COORDINATION, VORONOI_ROLE, VORONOI_DISTANCE and VORONOI_POSITION)
+description: GPU backend (CUDA and HIP) of the reactive Voronoi actions (BACKEND=CUDA in VORONOI_COORDINATION, VORONOI_ROLE, VORONOI_DISTANCE and VORONOI_POSITION, plus value-only VORONOI_GROUP)
 dois: []
 nlessons: 0
 searchterm: voronoi

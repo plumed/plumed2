@@ -392,3 +392,21 @@ an epoch rebuild. Sorted neighborhoods and column ordering remain unchanged,
 including for complete-support fallback. The first invalid column is reported
 in input order. Thread settings apply to other PLUMED work as well; benchmark
 whole MD steps within the CPUs allocated to the process before increasing them.
+
+## Group monitors
+
+[VORONOI_GROUP](VORONOI_GROUP.md) has a separate value-only backend for
+disjoint groups and full linear scores. Use it with PRINT for analysis.
+It accepts orders 1 to 3, up to 1024 centers and up to 256 groups on the
+device. For periodic distances use an axis-aligned orthorhombic box.
+The device workspace contains one scalar per query and group, with no
+center-by-query gradient array. The backend reuses its buffers across frames.
+AUTO uses CPU for larger pools, unsupported orders or unsupported cells.
+If positive scaling cannot resolve the partition, the whole frame is retried
+on CPU even with explicit CUDA. The log identifies this retry.
+
+```text
+LOAD MODULE=gpu_voronoi
+v: VORONOI_GROUP CENTERS=1-6 ASSIGNED=7,8 GROUPS=1,1,2,2,3,3 KAPPA=50 REFERENCE=1,0,1 ORDER=2 BACKEND=CUDA
+PRINT ARG=v.defect,v.sharing,v.between FILE=COLVAR
+```
