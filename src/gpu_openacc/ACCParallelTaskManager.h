@@ -40,6 +40,12 @@
 
 namespace PLMD {
 
+namespace gridtools {
+template <typename PTM>
+class KDEForceCalculator;
+}
+struct ACCPTM;
+
 /// The async queue used by the task manager. All the transfers and the kernels
 /// of a call are queued on it and the host waits only once, at the end.
 inline constexpr int accQueue=1;
@@ -138,6 +144,7 @@ struct AccDeviceWorkspace {
 
 template <class T>
 class AccParallelTaskManager : public ParallelTaskManager<T> {
+  friend class gridtools::KDEForceCalculator<ACCPTM>;
   using ParallelTaskManager<T>::action;
   using ParallelTaskManager<T>::myinput;
   using ParallelTaskManager<T>::argumentsMap;
