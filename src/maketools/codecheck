@@ -117,15 +117,23 @@ run_checks() {
 
 }
 
-# Wait for tee before using the report to determine the exit status.
+# Wait for tee before saving the report, even when a check fails.
 (
+  set +e
   set -o pipefail
   (
+    set -e
     set +o pipefail
     run_checks
   ) 2>&1 1>&3 | tee "$log_file" >&2
+  check_status=$?
+  copy_status=0
+  cp "$log_file" codecheck.log || copy_status=$?
+  if ((check_status != 0)); then
+    exit "$check_status"
+  fi
+  exit "$copy_status"
 ) 3>&1
-cp "$log_file" codecheck.log
 
 ## this part could be useful to clean the code
 # echo "+++++++ THIS IS A COMPLETE LIST OF ERRORS +++++++"
