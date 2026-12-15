@@ -8404,6 +8404,44 @@ if test "$enable_dlopen" = yes && ! { test "$__PLUMED_HAS_DLOPEN" = yes; }; then
 fi
 
 
+if test "$libsearch" = true && test "$shared" = true && test "$__PLUMED_HAS_DLOPEN" = yes; then
+  # On older glibc, libstdc++ can resolve weak pthread references before the
+  # launcher or host engine loads the kernel. Retain libpthread at startup.
+  # Keep the linker options together when exporting them to host builds.
+  { $as_echo "$as_me:${as_lineno-$LINENO}: checking whether to retain a separate libpthread in runtime hosts" >&5
+$as_echo_n "checking whether to retain a separate libpthread in runtime hosts... " >&6; }
+  plumed_pthread_flag="-Wl,--push-state,--no-as-needed,-lpthread,--pop-state"
+  plumed_save_LIBS="$LIBS"
+  LIBS="$plumed_pthread_flag $LIBS"
+  cat confdefs.h - <<_ACEOF >conftest.$ac_ext
+/* end confdefs.h.  */
+#include <pthread.h>
+#if !defined(__GLIBC__)
+#error Not glibc
+#elif __GLIBC_PREREQ(2, 34)
+#error No separate pthread implementation
+#endif
+
+int
+main ()
+{
+
+  ;
+  return 0;
+}
+_ACEOF
+if ac_fn_cxx_try_link "$LINENO"; then :
+  STATIC_LIBS="$plumed_pthread_flag $STATIC_LIBS"; { $as_echo "$as_me:${as_lineno-$LINENO}: result: yes" >&5
+$as_echo "yes" >&6; }
+else
+  { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
+$as_echo "no" >&6; }
+fi
+rm -f core conftest.err conftest.$ac_objext \
+    conftest$ac_exeext conftest.$ac_ext
+  LIBS="$plumed_save_LIBS"
+fi
+
 if test $rtld_default = true ; then
 
     found=ko
