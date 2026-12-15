@@ -2693,8 +2693,9 @@ ANCHORS are distinct atoms, not necessarily in CENTERS or ASSIGNED. They
 are geometry selectors, not extra assignment centers. SWITCH uses the same
 length units as the supplied coordinates; KAPPA has inverse-length units for
 LINEAR scores. GAUSSIAN uses a length-valued SIGMA instead of KAPPA.
-All anchors use the same
-switching function. COMPLEMENT accepts one 0/1 value or one per anchor.
+Use SWITCH for a common contact function or provide SWITCH1 through SWITCHn
+in ANCHORS order. Supply exactly one function per anchor in the numbered
+form. COMPLEMENT accepts one 0/1 value or one per anchor in the same order.
 SELECT is an optional static subset of CENTERS; the role weights still vary
 continuously within that subset. The role is not normalized over centers.
 
@@ -2783,10 +2784,31 @@ A useful minimal selection is:
   POWER=2; both must use the same reference vector to obey the partition
   identity. Neither quantity is an electronic charge.
 
-All anchors within an action currently share one SWITCH. Mixed bond types
-that need different contact functions are not expressible as a single
-heterogeneous product in this interface. Multiplying aggregate role totals
-is not a substitute for multiplying memberships of the same center.
+## Different contact ranges and exact reductions
+
+For a center bridging two different species, the product is taken on each
+center before summation. Move each switch and complement flag with its
+anchor when permuting ANCHORS. The example also computes the signed defect
+on the union of the two contact regions by subtracting the outside role.
+Here seven assigned atoms and four reference occupancies of two give
+$Q_0=7-4\times 2=-1$.
+
+```plumed
+UNITS LENGTH=A
+bridge: VORONOI_ROLE CENTERS=1-4 ASSIGNED=5-11 REFERENCE=2 KAPPA=3 ANCHORS=13,14 SWITCH1={RATIONAL R_0=2} SWITCH2={RATIONAL R_0=2.5} POWER=0
+outside: VORONOI_ROLE CENTERS=1-4 ASSIGNED=5-11 REFERENCE=2 KAPPA=3 ANCHORS=13,14 SWITCH1={RATIONAL R_0=2} SWITCH2={RATIONAL R_0=2.5} COMPLEMENT=1,1 POWER=1
+inside: CUSTOM ARG=outside FUNC=-1-x PERIODIC=NO
+PRINT ARG=bridge,inside,outside FILE=COLVAR
+```
+
+The constant $Q_0=N_H-\sum_i\nu_i$ requires the complete center pool
+with unit coefficients, POWER=1 and a normalized assignment. For a common
+membership $m_i$, one can also evaluate $\sum_i m_i(q_i+q_i^2)$ with
+POWER=2 and references $\nu_i-1/2$, subtracting one fourth of the POWER=0
+role. Omitting this last term changes the force on the anchors. Keep
+different assignment parameters separate and check cancellation errors.
+
+Multiplying aggregate role totals includes cross terms between centers.
 The same caution applies to identifying one shared proton: that observable
 requires retaining assigned-atom identity and removing self-center terms;
 this Action does not calculate it.
@@ -2813,7 +2835,7 @@ class VoronoiRole : public SoftVoronoiBase {
   std::vector<unsigned> selected_, anchors_;
   std::vector<double> coefficients_;
   std::vector<int> complement_;
-  SwitchingFunction switching_;
+  std::vector<SwitchingFunction> switches_;
   int power_=1;
   struct Reduction {
     double value=0.0;
@@ -2837,7 +2859,8 @@ void VoronoiRole::registerKeywords(Keywords& keys) {
   registerCommonKeywords(keys);
   keys.add("atoms","SELECT","Optional static subset of CENTERS included in the role");
   keys.add("atoms","ANCHORS","Distinct geometry anchors; these do not enter the assignment pool");
-  keys.add("optional","SWITCH","Smooth anchor-center contact switching function");
+  keys.add("numbered","SWITCH","Common anchor-center switching function, or one per anchor "
+           "in ANCHORS order using SWITCH1, SWITCH2, etc.");
   keys.add("optional","COMPLEMENT","One 0/1 value or one per anchor; 1 uses one minus its contact");
   keys.add("optional","COEFFICIENTS","One coefficient or one per selected center");
   keys.add("compulsory","POWER","1","Occupancy-defect power 0, 1, or 2; zero counts role membership");
@@ -2893,14 +2916,27 @@ VoronoiRole::VoronoiRole(const ActionOptions& ao):
   if(power_<0 || power_>2) {
     error("POWER must be 0, 1, or 2");
   }
-  std::string switching, errorMessage;
-  parse("SWITCH",switching);
-  if(switching.empty()) {
-    error("SWITCH is required");
-  }
-  switching_.set(switching,errorMessage);
-  if(!errorMessage.empty()) {
-    error("invalid SWITCH: "+errorMessage);
+  std::string common;
+  parse("SWITCH",common);
+  switches_.resize(common.empty() ? anchors_.size() : 1);
+  for(unsigned a=0; a<anchors_.size(); ++a) {
+    std::string spec;
+    if(parseNumbered("SWITCH",a+1,spec)) {
+      if(!common.empty()) {
+        error("do not combine SWITCH with numbered switches");
+      }
+    } else if(common.empty()) {
+      error("SWITCH is required unless all numbered switches are given, missing SWITCH"+std::to_string(a+1));
+    } else if(a==0) {
+      spec=common;
+    } else {
+      continue;
+    }
+    std::string message;
+    switches_[a].set(spec,message);
+    if(!message.empty()) {
+      error("invalid SWITCH"+(common.empty() ? std::to_string(a+1) : std::string())+": "+message);
+    }
   }
   finishSetup("VORONOI_ROLE");
   log.printf("  role uses %u anchors and %u selected centers, POWER=%d\n",
@@ -2990,7 +3026,7 @@ void VoronoiRole::reduce(const Assignment& assignment, bool derive, double* byDe
       const unsigned j=anchors_[a];
       displacements[a]=pbc_ ? pbcDistance(getPosition(i),getPosition(j)) :
                        delta(getPosition(i),getPosition(j));
-      const double contact=switching_.calculateSqr(displacements[a].modulo2(),slopes[a]);
+      const double contact=switches_[switches_.size()==1 ? 0 : a].calculateSqr(displacements[a].modulo2(),slopes[a]);
       factors[a]=complement_[a] ? 1.0-contact : contact;
       if(complement_[a]) {
         slopes[a]=-slopes[a];

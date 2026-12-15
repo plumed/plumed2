@@ -1,0 +1,7 @@
+type=make
+plumed_link=runtime
+plumed_modules="colvar bias function gpu_voronoi gpu_cuda_hip"
+PLUMED_ALLOW_SKIP_ON_CI=yes
+plumed_needs_device=cuda
+extra_files="../../basic/rt-reactive-voronoi-role/main.cpp"
+export PLUMED_NUM_THREADS=1 RV_TEST_CUDA=1

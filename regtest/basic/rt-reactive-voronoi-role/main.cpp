@@ -20,7 +20,7 @@ struct System {
   double energy=0;
   System(std::string cfg, bool independent, bool nopbc, unsigned id,
          bool permuted=false, std::string anchors="13,14", std::string backend="CPU",
-         bool roleFirst=false) {
+         bool roleFirst=false, bool mixed=false) {
     int precision=8,n=14;
     double dt=.00025;
     p.cmd("setRealPrecision",&precision);
@@ -37,14 +37,18 @@ struct System {
     std::string common=" CENTERS="+std::string(permuted?"4,3,2,1":"1,2,3,4")+
                        " ASSIGNED="+(permuted?"12,11,10,9,8,7,6,5":"5,6,7,8,9,10,11,12")+
                        " REFERENCE=0 BACKEND="+backend+cfg+(nopbc?" NOPBC":"")+(independent?" NO_SHARE":"");
-    const std::string role=common+" ANCHORS="+anchors+" SWITCH={RATIONAL R_0=2 NN=6 MM=12}";
+    const std::string small="{RATIONAL R_0=2 NN=6 MM=12}", large="{RATIONAL R_0=2.5 NN=6 MM=12}";
+    const bool reverse=anchors=="14,13";
+    const std::string switches=mixed ? " SWITCH1="+(reverse?large:small)+" SWITCH2="+(reverse?small:large)
+                               : " SWITCH="+small;
+    const std::string role=common+" ANCHORS="+anchors+switches;
     const std::string coordination="a: VORONOI_COORDINATION"+common+" POWER=2";
     const std::string population="c: VORONOI_ROLE"+role+" POWER=1";
     // Either the action with external anchors or the shorter request may own the list.
     read(roleFirst ? population : coordination);
     read("b: VORONOI_ROLE"+role+" POWER=0");
     read(roleFirst ? coordination : population);
-    read("d: VORONOI_ROLE"+role+" POWER=2 COMPLEMENT=0,1");
+    read("d: VORONOI_ROLE"+role+" POWER=2 COMPLEMENT="+(reverse?"1,0":"0,1"));
     // Different requested atom lists must still share only the assignment prefix.
     read("e: VORONOI_ROLE"+common+" ANCHORS=14 SWITCH={RATIONAL R_0=2 NN=6 MM=12} POWER=1");
     read("bias: RESTRAINT ARG=a,b,c,d,e AT=1,.4,.8,.6,.5 KAPPA=.1,.4,.5,.2,.3");
@@ -224,11 +228,14 @@ int main() {
   const std::array<std::string,5> methods{{
       " KAPPA=2", buffered, " KAPPA=2 ASSIGNMENT=ENTMAX15", " KSV KAPPA=2", " KAPPA=2"+certified
     }};
-  const std::array<bool,2> boundaries{{false,true}};
+  const bool cases[][2]= {{false,false},{false,true},{true,false},{true,true}};
   for(const auto& cfg: methods) {
     const bool orthorhombic=cfg.find("CERTIFIED")!=std::string::npos || cfg.find("KSV")!=std::string::npos;
-    for(bool nopbc: boundaries) {
-      System a(cfg,false,nopbc,id++),b(cfg,true,nopbc,id++),c(cfg,false,nopbc,id++,true);
+    for(const auto& test: cases) {
+      const bool nopbc=test[0], mixed=test[1];
+      System a(cfg,false,nopbc,id++,false,"13,14","CPU",false,mixed);
+      System b(cfg,true,nopbc,id++,false,"13,14","CPU",false,mixed);
+      System c(cfg,false,nopbc,id++,true,"14,13","CPU",false,mixed);
       a.eval();
       b.eval();
       c.eval();
@@ -241,7 +248,7 @@ int main() {
           for(unsigned k=0; k<3; ++k) {
             r2+=std::pow(a.x[3*i+k]-a.x[3*j+k],2);
           }
-          product/=1+std::pow(r2/4,3);
+          product/=1+std::pow(r2/(mixed && j==13 ? 6.25 : 4.),3);
         }
         count+=product;
       }
@@ -303,7 +310,7 @@ int main() {
         parity=std::max(parity,difference(a,b));
       }
       if(gpu) {
-        System g(cfg,false,nopbc,id++,false,"13,14","CUDA");
+        System g(cfg,false,nopbc,id++,false,"13,14","CUDA",false,mixed);
         a.x=x;
         a.box=box;
         a.eval();
@@ -372,6 +379,9 @@ int main() {
   };
   checkInvalid(contact,"ANCHORS must contain");
   checkInvalid("ANCHORS=13","SWITCH is required");
+  checkInvalid(base+" SWITCH1={RATIONAL R_0=2}","do not combine SWITCH");
+  checkInvalid("ANCHORS=13,14 SWITCH1={RATIONAL R_0=2}","missing SWITCH2");
+  checkInvalid("ANCHORS=13,14 SWITCH2={RATIONAL R_0=2}","missing SWITCH1");
   checkInvalid("ANCHORS=13,13"+contact,"ANCHORS contains duplicate");
   checkInvalid(base+" COMPLEMENT=2","COMPLEMENT values");
   checkInvalid(base+" POWER=3","POWER must be");
