@@ -132,7 +132,7 @@ namespace contour {
 
 class FindSphericalContourObject {
 public:
-  unsigned nbins;
+  unsigned nbins{1};
   ContourFindingObject<gridtools::EvaluateGridFunction> cf;
   static void registerKeywords( Keywords& keys ) {
     ContourFindingObject<gridtools::EvaluateGridFunction>::registerKeywords( keys );

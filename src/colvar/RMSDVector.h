@@ -31,8 +31,8 @@ namespace colvar {
 
 class RMSDVectorData {
 public:
-  bool squared;
-  bool displacement;
+  bool squared{false};
+  bool displacement{false};
   std::string type;
   std::vector<PLMD::RMSD> myrmsd;
   std::vector<double> align, displace, sqrtdisplace;

@@ -131,8 +131,8 @@ namespace adjmat {
 
 class TorsionsMatrixInput {
 public:
-  bool no_thread_gather;
-  bool gatherForceOnColumns;
+  bool no_thread_gather{false};
+  bool gatherForceOnColumns{false};
   RequiredMatrixElements outmat;
 };
 

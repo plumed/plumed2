@@ -648,6 +648,8 @@ double LinearBasisSetExpansion::calculateReweightFactor() const {
   if(sum==0.0) {
     sum=std::numeric_limits<double>::min();
   }
+  // Cppcheck treats the positive normal fallback above as zero.
+  // cppcheck-suppress invalidFunctionArg
   return (1.0/beta_)*std::log(sum);
 }
 

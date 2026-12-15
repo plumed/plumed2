@@ -35,7 +35,7 @@ public:
   RootFindingBase<ContourFindingObject<T>> mymin;
 /// This holds the input grid
   // gridtools::EvaluateGridFunction
-  T function;
+  T function{};
 /// Where you would like to find the contour
   double contour;
 /// Get rid of constructor in future

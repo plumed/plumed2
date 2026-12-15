@@ -149,7 +149,7 @@ int Completion::main(FILE* in, FILE*out,Communicator& pc) {
       candidates=cltoolRegister().list();
       candidates.push_back("help");
       candidates.push_back("modules");
-      for(auto script:Tools::ls(config::getPlumedRoot()+"/scripts")) {
+      for(const auto& script:Tools::ls(config::getPlumedRoot()+"/scripts")) {
         if(script.size()>3 && script.compare(script.size()-3,3,".sh")==0) {
           candidates.push_back(script.substr(0,script.size()-3));
         }

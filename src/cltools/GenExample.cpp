@@ -211,8 +211,6 @@ int GenExample::main(FILE* in, FILE*out,Communicator& pc) {
     ofile<<"</div>"<<std::endl;
     // Write out long version of the input
     ofile<<"<div style=\"display:none;\" id=\""<<egname<<"long\">";
-    // CLToolMain::run handles exceptions thrown by this virtual main method.
-    // cppcheck-suppress throwInEntryPoint
     std::vector<std::vector<std::string> > long_input = createLongInput( input );
     printExampleInput( long_input, egname + "long", egname, ofile );
     ofile<<"</div>"<<std::endl;

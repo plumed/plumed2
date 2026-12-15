@@ -62,9 +62,9 @@ private:
 /// For each requested eigenpair that has forces: the index of the eigenpair in eigvecs,
 /// the force on the eigenvalue and a vector used to compute the forces from the eigenvector
   struct ForceTerm {
-    unsigned ncol;
-    double evalForce;
-    bool hasEvecForce;
+    unsigned ncol{0};
+    double evalForce{0.0};
+    bool hasEvecForce{false};
     std::vector<double> w;
   };
   std::vector<ForceTerm> forceTerms;

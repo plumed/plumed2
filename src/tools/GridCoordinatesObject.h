@@ -38,22 +38,22 @@ class CheckpointWriter;
 class GridCoordinatesObject {
 private:
 /// Have the bounds been setup on the grid
-  bool bounds_set;
+  bool bounds_set{false};
 /// The way that grid points are constructed
-  enum {flat,fibonacci} gtype;
+  enum {flat,fibonacci} gtype{flat};
 /// The number of points in the grid
-  std::size_t npoints;
+  std::size_t npoints{0};
 /// Stuff for fibonacci grids
-  double root5, golden, igolden, log_golden2;
+  double root5{0.0}, golden{0.0}, igolden{0.0}, log_golden2{0.0};
 /// Fib increment here is equal to 2*pi*(INVERSE GOLDEN RATIO)
-  double fib_offset, fib_increment, fib_shift;
+  double fib_offset{0.0}, fib_increment{0.0}, fib_shift{0.0};
   std::vector<std::vector<std::size_t> > fib_nlist;
 /// The geometry of a flat grid (range, spacing, periodicity, indices, points, neighbours)
   GridLattice lattice;
 /// The numerical distance between adjacent grid points
   std::vector<std::size_t> stride;
 /// The dimensionality of the grid
-  unsigned dimension;
+  unsigned dimension{0};
 /// Set the strides and the number of points from the lattice
   void setStrides();
 /// Get the index of the closest point on the fibonacci sphere
