@@ -232,11 +232,11 @@ inline void forEachCandidate( const LinkCellsView& view, const Vector& pos, Visi
 template<typename Visitor>
 struct LinkCellsNeighborFilter {
   const LinkCellsView& view;
+  // The aggregate initializer in forEachNeighbor supplies these members.
+  // cppcheck-suppress uninitMemberVarNoCtor
   const unsigned self;
+  // cppcheck-suppress uninitMemberVarNoCtor
   Visitor& visit;
-
-  LinkCellsNeighborFilter(const LinkCellsView& cellView, unsigned excludedAtom, Visitor& visitor):
-    view(cellView), self(excludedAtom), visit(visitor) {}
 
   inline void operator()( const std::size_t j, const Vector& d ) {
     const double d2=d.modulo2();

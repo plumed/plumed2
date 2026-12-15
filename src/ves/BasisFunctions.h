@@ -149,12 +149,9 @@ protected:
   double intrinsicIntervalMax() const {
     return interval_intrinsic_max_;
   }
-  // The by-value getters supply independent copies to callers.
-  // cppcheck-suppress returnByReference
   std::string intrinsicIntervalMinStr() const {
     return interval_intrinsic_min_str_;
   }
-  // cppcheck-suppress returnByReference
   std::string intrinsicIntervalMaxStr() const {
     return interval_intrinsic_max_str_;
   }
@@ -173,11 +170,9 @@ public:
   bool hasBeenSet() const {
     return has_been_set;
   }
-  // cppcheck-suppress returnByReference
   std::string getType() const {
     return type_;
   }
-  // cppcheck-suppress returnByReference
   std::string getDescription() const {
     return description_;
   }
@@ -214,21 +209,17 @@ public:
   double intervalDerivf() const {
     return argT_derivf_;
   }
-  // cppcheck-suppress returnByReference
   std::string intervalMinStr() const {
     return interval_min_str_;
   }
-  // cppcheck-suppress returnByReference
   std::string intervalMaxStr() const {
     return interval_max_str_;
   }
-  // cppcheck-suppress returnByReference
   std::vector<double> getUniformIntegrals() const {
     return uniform_integrals_;
   }
   std::vector<double> getTargetDistributionIntegrals(const TargetDistribution*) const;
   //
-  // cppcheck-suppress returnByReference
   std::vector<std::string> getKeywordList() const {
     return bf_keywords_;
   }
@@ -237,7 +228,6 @@ public:
   std::string getBasisFunctionLabel(const unsigned int index) const {
     return bf_labels_[index];
   }
-  // cppcheck-suppress returnByReference
   std::vector<std::string> getBasisFunctionLabels() const {
     return bf_labels_;
   }

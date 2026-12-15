@@ -71,8 +71,7 @@ public:
   unsigned ndim() const;
 /// Get the cutoff for a kernel
   double getCutoff(double width) const ;
-/// Get an owning copy of the position of the center.
-  // cppcheck-suppress returnByReference
+/// Get the position of the center
   std::vector<double> getCenter() const;
 /// Get the support
   std::vector<unsigned> getSupport( const std::vector<double>& dx ) const;

@@ -440,8 +440,7 @@ public:
 /// Cite a paper see PlumedMain::cite
   std::string cite(const std::string&s);
 
-/// Get an owning copy of the defaults.
-  // cppcheck-suppress returnByReference
+/// Get the defaults
   std::string getDefaultString() const ;
 
 /// Set the timestep that is stored in the action to the correct value
