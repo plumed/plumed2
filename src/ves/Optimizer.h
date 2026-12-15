@@ -170,12 +170,9 @@ public:
   //
   explicit Optimizer(const ActionOptions&ao);
   ~Optimizer();
-  // The by-value getters supply independent copies to callers.
-  // cppcheck-suppress returnByReference
   std::string getType() const {
     return type_;
   }
-  // cppcheck-suppress returnByReference
   std::string getDescription() const {
     return description_;
   }
@@ -187,9 +184,7 @@ public:
     return ncoeffssets_;
   }
   //
-  // cppcheck-suppress returnByReference
   std::vector<double> getStepSizes() const;
-  // cppcheck-suppress returnByReference
   std::vector<double> getCurrentStepSizes() const;
   double getStepSize(const unsigned int coeffs_id = 0) const;
   double getCurrentStepSize(const unsigned int coeffs_id = 0) const;
@@ -227,29 +222,24 @@ public:
     return use_mwalkers_mpi_;
   }
   //
-  // cppcheck-suppress returnByReference
   std::vector<VesBias*> getBiasPntrs() const {
     return bias_pntrs_;
   }
-  // cppcheck-suppress returnByReference
   std::vector<CoeffsVector*> getCoeffsPntrs() const {
     return coeffs_pntrs_;
   }
   std::vector<CoeffsVector*> getAuxCoeffsPntrs() const {
     return Tools::unique2raw(aux_coeffs_pntrs_);
   }
-  // cppcheck-suppress returnByReference
   std::vector<CoeffsVector*> getGradientPntrs()const {
     return gradient_pntrs_;
   }
-  // cppcheck-suppress returnByReference
   std::vector<CoeffsMatrix*> getHessianPntrs() const {
     return hessian_pntrs_;
   }
   std::vector<CoeffsVector*> getCoeffsMaskPntrs() const {
     return Tools::unique2raw(coeffs_mask_pntrs_);
   }
-  // cppcheck-suppress returnByReference
   std::vector<CoeffsVector*> getTargetDistAveragesPntrs() const {
     return targetdist_averages_pntrs_;
   }

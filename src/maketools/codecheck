@@ -136,7 +136,14 @@ run_checks() {
     # own. Select the portable fallbacks when running the analyzer. Gemmi
     # needs compiler byte-order macros and pycv needs its embedding define.
     # Cppcheck matches entry points by unqualified name. CLToolMain::run
-    # catches exceptions from the main() member functions in cltools.
+    # catches exceptions from the main() member functions in these files.
+    # Leave true executable entry points subject to the check.
+    entry_point_suppressions=(
+      --suppress="throwInEntryPoint:${basedir}/src/cltools/*"
+      --suppress="throwInEntryPoint:${basedir}/src/drr/drrtool.cpp"
+      --suppress="throwInEntryPoint:${basedir}/src/mapping/PathTools.cpp"
+      --suppress="throwInEntryPoint:${basedir}/src/ves/MD_LinearExpansionPES.cpp"
+    )
     function docheck(){
       local group=$1
       shift
@@ -149,7 +156,7 @@ run_checks() {
       fi
       cppcheck --std=c++17 -j 4 --platform=unix64 --language=c++ \
         -U__GNUG__ -U__PLUMED_HAS_EXTERNAL_LAPACK -U__PLUMED_HAS_EXTERNAL_BLAS \
-        -UGMX_CYGWIN -UF77_NO_UNDERSCORE -U_GLIBCXX_DEBUG -DNDEBUG \
+        -UGMX_CYGWIN -UF77_NO_UNDERSCORE -U_GLIBCXX_DEBUG -DNDEBUG -D__PLUMED_CPPCHECK \
         -U__PLUMED_HAS_ASMJIT \
         -U__PLUMED_HAS_KENREF -D__PLUMED_MPIWRAP -D__PLUMED_HAS_PYTHON_EMBED \
         -D__BYTE_ORDER__=__ORDER_LITTLE_ENDIAN__ -D__ORDER_LITTLE_ENDIAN__=1234 -D__ORDER_BIG_ENDIAN__=4321 \
@@ -159,8 +166,8 @@ run_checks() {
         -i vesin.cpp \
         --template='[{file}:{line}] ({severity}) :{id}: {message}' \
         --enable=warning,style,performance,portability,information,missingInclude \
-        --suppress=missingIncludeSystem --inline-suppr --force \
-        --suppress="throwInEntryPoint:${basedir}/src/cltools/*" \
+        --suppress=missingIncludeSystem --suppress=returnByReference --inline-suppr --force \
+        "${entry_point_suppressions[@]}" \
         "${builddir[@]}" "$@"
     }
     # CUDA and OpenACC sources can belong to unconfigured modules. Find

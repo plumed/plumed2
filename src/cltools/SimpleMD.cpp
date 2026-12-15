@@ -638,8 +638,6 @@ private:
                wrapatoms,inputfile,outputfile,trajfile,statfile,
                ndim,idum,epsilon,sigma,plumedfiles);
 
-    // CLToolMain::run handles exceptions thrown by this virtual main method.
-    // cppcheck-suppress throwInEntryPoint
     read_natoms(inputfile,natoms);
 
     // write the parameters in output so they can be checked
