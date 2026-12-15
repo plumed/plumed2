@@ -48,6 +48,10 @@ namespace {
 Monitor the distribution of mobile atoms among fixed, disjoint groups of centers.
 These dimensionless outputs are for analysis with PRINT. They cannot be biased.
 
+For an axis-aligned periodic box, half-box ties use the negative image.
+Angular signals can jump when a contact crosses an image boundary. Choose a
+contact cutoff shorter than half the shortest lattice translation to avoid this.
+
 For each assigned atom independently, give center i weight exp(-KAPPA r_i).
 Normalize over the entire center pool and sum within groups to obtain p_g.
 The output defect sums squared deviations of total group occupancy from REFERENCE.
@@ -102,6 +106,7 @@ class VoronoiGroup : public Colvar {
   std::string backend;
   bool nopbc=false,tagged=false,warned=false;
   int power=1;
+  bool hasDiagonalBox() const;
   void evaluateCPU();
   bool evaluateGPU();
 public:
@@ -270,39 +275,82 @@ VoronoiGroup::VoronoiGroup(const ActionOptions& ao): Action(ao),Colvar(ao) {
   unit.resize(cfg.centers);
 }
 
+bool VoronoiGroup::hasDiagonalBox() const {
+  for(int i=0; i<3; i++) {
+    if(getBox()(i,i)<=0) {
+      return false;
+    }
+    for(int j=0; j<3; j++) {
+      if(i!=j && getBox()(i,j)!=0) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 void VoronoiGroup::evaluateCPU() {
   using namespace group_monitor;
   if(cfg.order>1 && !core) {
     core=std::make_unique<Core>(cfg.order,sizes);
   }
+  const bool rectangular=!nopbc && hasDiagonalBox();
   for(int h=0; h<cfg.queries; h++) {
     Row a{};
     const Vector& x=getPosition(cfg.centers+h);
+    double first=std::numeric_limits<double>::infinity(),second=first;
     for(int g=0; g<cfg.groups; g++) {
-      double peak=-std::numeric_limits<double>::infinity();
+      double nearest=std::numeric_limits<double>::infinity();
       for(int i=off[g]; i<off[g+1]; i++) {
-        const auto d=nopbc ? getPosition(i)-x : pbcDistance(x,getPosition(i));
+        Vector d=getPosition(i)-x;
+        if(rectangular) {
+          for(int j=0; j<3; j++) {
+            d[j]=imageComponent(d[j],getBox()(j,j));
+          }
+        } else if(!nopbc) {
+          d=pbcDistance(x,getPosition(i));
+        }
         r[i]=d.modulo();
-        score[i]=-cfg.kappa*r[i];
-        if(!(r[i]>0 && std::isfinite(score[i]))) {
+        if(!(r[i]>0 && std::isfinite(cfg.kappa*r[i]))) {
           error("invalid center-query distance or score");
         }
-        peak=std::max(peak,score[i]);
+        nearest=std::min(nearest,r[i]);
         if(cfg.contacts() && r[i]<cfg.partner.off) {
           unit[i]=d/r[i];
         }
       }
+      logMass[g]=nearest;
+      second=std::min(second,std::max(first,nearest));
+      first=std::min(first,nearest);
+    }
+    // Retain group multiplicities even after excluding a dominant donor.
+    // A common offset cancels. Center on the nearest remaining group.
+    const double origin=cfg.groups>1 ? second : first;
+    for(int g=0; g<cfg.groups; g++) {
+      const double nearest=logMass[g];
       double sum=0;
       for(int i=off[g]; i<off[g+1]; i++) {
-        sum+=std::exp(score[i]-peak);
+        sum+=std::exp(cfg.kappa*(nearest-r[i]));
       }
-      logMass[g]=peak+std::log(sum);
+      logMass[g]=cfg.kappa*(origin-nearest)+std::log(sum);
     }
     summarize(logMass.data(),cfg.groups,a);
     for(int g=0; g<cfg.groups; g++) {
       counts[g]+=logMass[g];
     }
-    a.between=cfg.order==1 ? a.sharing : core->evaluate(score, {},Core::Method::Bernoulli).between;
+    a.between=a.sharing;
+    if(cfg.order>1) {
+      // Center distances before scaling. For widely separated shells the
+      // ordering near the kth center matters even when the first is certain.
+      score=r;
+      const auto kth=score.begin()+(cfg.order-1);
+      std::nth_element(score.begin(),kth,score.end());
+      const double pivot=*kth;
+      for(int i=0; i<cfg.centers; i++) {
+        score[i]=cfg.kappa*(pivot-r[i]);
+      }
+      a.between=core->evaluate(score, {},Core::Method::Bernoulli).between;
+    }
     if(cfg.contacts()) {
       double z=1;
       for(int donor=0; donor<cfg.groups; donor++) {
@@ -340,21 +388,14 @@ bool VoronoiGroup::evaluateGPU() {
   }
   double box[3]= {};
   if(!nopbc) {
+    if(!hasDiagonalBox()) {
+      if(backend=="CUDA") {
+        error("CUDA requires an orthorhombic box with positive diagonal lengths");
+      }
+      return false;
+    }
     for(int i=0; i<3; i++) {
       box[i]=getBox()(i,i);
-      for(int j=0; j<3; j++)
-        if(i!=j && getBox()(i,j)!=0) {
-          if(backend=="CUDA") {
-            error("CUDA requires an orthorhombic box");
-          }
-          return false;
-        }
-      if(box[i]<=0) {
-        if(backend=="CUDA") {
-          error("CUDA requires positive box lengths");
-        }
-        return false;
-      }
     }
   }
   if(!gpu) {

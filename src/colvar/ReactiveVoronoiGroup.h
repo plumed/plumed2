@@ -37,6 +37,16 @@ namespace PLMD {
 namespace colvar {
 namespace group_monitor {
 
+/// A directed contact needs an unambiguous sign even at a half-cell tie.
+/// Use [-L/2,L/2) for both backends. A zero length denotes NOPBC.
+PLUMED_RVG_HD inline double imageComponent(double x,double length) {
+  if(length==0) {
+    return x;
+  }
+  const double d=fma(-nearbyint(x/length),length,x);
+  return d>=0.5*length ? d-length : (d< -0.5*length ? d+length : d);
+}
+
 struct Range {
   double reference,on,off,rate;
   PLUMED_RVG_HD double value(double r) const {

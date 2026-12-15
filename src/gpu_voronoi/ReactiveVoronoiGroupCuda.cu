@@ -35,10 +35,6 @@ struct Box {
   double length[3];
 };
 
-__device__ double delta(double x,double length) {
-  return length>0 ? x-length*nearbyint(x/length) : x;
-}
-
 // Store the first three coefficients of two generating polynomials.
 // z weighs distinct sets. q sums squared group-pattern masses. Independent
 // blocks have disjoint groups so both polynomials multiply on a merge.
@@ -81,7 +77,7 @@ __global__ void groupRows(Settings s,Box box,const int* off,const double* direct
   for(int i=t; i<s.centers; i+=lanes) {
     double norm=0;
     for(int k=0; k<3; k++) {
-      const double u=delta(xyz[3*i+k]-x[k],box.length[k]);
+      const double u=imageComponent(xyz[3*i+k]-x[k],box.length[k]);
       norm+=u*u;
     }
     r[i]=sqrt(norm);
@@ -166,8 +162,8 @@ __global__ void groupRows(Settings s,Box box,const int* off,const double* direct
           }
           double dot=0;
           for(int k=0; k<3; k++) {
-            const double u=delta(xyz[3*i+k]-x[k],box.length[k])/r[i];
-            const double v=delta(xyz[3*j+k]-x[k],box.length[k])/r[j];
+            const double u=imageComponent(xyz[3*i+k]-x[k],box.length[k])/r[i];
+            const double v=imageComponent(xyz[3*j+k]-x[k],box.length[k])/r[j];
             dot+=u*v;
           }
           value+=s.partner.value(r[j])*angularWeight(dot,s.angular);
