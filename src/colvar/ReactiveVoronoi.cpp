@@ -203,6 +203,8 @@ protected:
     double firstKappa=0;
     bool mixedKappa=false;
     bool valid=false;
+    // Survives snapshot changes until the first ordinary list rebuild.
+    bool trialList=false;
     long long step=0;
     std::uint64_t evaluation=0;
     std::vector<Vector> positions;
@@ -920,7 +922,7 @@ const SoftVoronoiBase::Assignment& SoftVoronoiBase::calculateAssignment() {
       } else {
         ++hits_;
       }
-      firstTime_=isGeometryTrial();
+      firstTime_=false;
       return found->second;
     }
   }
@@ -928,7 +930,7 @@ const SoftVoronoiBase::Assignment& SoftVoronoiBase::calculateAssignment() {
   Assignment result=computeAssignment();
   auto inserted=shared_->assignments.emplace(kappa_,std::move(result));
   shared_->valid=true;
-  firstTime_=isGeometryTrial();
+  firstTime_=false;
   return inserted.first->second;
 }
 
@@ -1461,9 +1463,12 @@ SoftVoronoiBase::Assignment SoftVoronoiBase::computeAssignment(const bool wait) 
   auto& neighbors=shared_ ? shared_->cudaNeighbors : independentCudaNeighbors_;
   // CPU and CUDA use the same rebuild and safe-skin criteria.
   if(neighborList_ && neighborList_->getStride()>0 && !(shared_ && shared_->valid) &&
-      (invalidateList_ || isGeometryTrial() || neighborListNeedsUpdate())) {
-    // The action that first created the list may be inactive on this step.
+      (invalidateList_ || (shared_ && shared_->trialList) || isGeometryTrial() || neighborListNeedsUpdate())) {
+    // The first consumer after a trial may have been inactive during it.
     neighborList_->update(getPositions(),getPbc());
+    if(shared_) {
+      shared_->trialList=isGeometryTrial();
+    }
     neighbors.orderedPairs.clear();
     ++neighbors.version;
     neighbors.offsets.clear();
@@ -2233,8 +2238,9 @@ Before using NLIST in production:
 
 Auxiliary replica-exchange and no-force evaluations refresh the candidate list
 for their coordinates, including off NL_STRIDE. The first ordinary evaluation
-after a trial also rebuilds its list; repeated dependency preparation preserves
-that pending rebuild. Compatible actions can reuse the geometry and candidate
+after a trial also rebuilds its list, even if a different action uses the
+shared list first. Repeated dependency preparation preserves that pending
+rebuild. Compatible actions can reuse the geometry and candidate
 list in the same evaluation. They reuse assignment weights and occupancies when
 KAPPA also matches.
 
@@ -3548,6 +3554,17 @@ automatically detected interface.  With periodic boundaries, the displacement
 is minimum-image and therefore has a branch cut.  This is appropriate only
 when the cell and origin define a reproducible frame.
 
+Projection onto a fixed Cartesian plane precedes minimum imaging. A lattice
+translation therefore need not leave this observable invariant in a tilted
+cell. For example, take cell vectors (10,0,0), (2,10,0), (0,0,10) and
+AXIS=X with ORIGIN=0. Translating all atoms by the second vector changes
+a center's projected displacement from 1 to 3, even away from a branch cut.
+The assignment itself is unchanged. The action warns once if the selected
+axis couples to a different cell direction and retains the original
+Cartesian definition. For periodic biasing use a cell with the selected
+axis decoupled from the other two directions, or establish a consistent
+unwrapped coordinate convention with NOPBC for the entire action.
+
 For a drifting slab, moving droplet, flexible pore, or fluctuating interface,
 first construct a physically justified external reference and keep all
 coordinates in one consistent image convention.  VORONOI_POSITION does not
@@ -3626,8 +3643,8 @@ against the full-pair calculation in the intended reference frame.
 ## Validation checklist and troubleshooting
 
 - Visualize the selected centers and ORIGIN in representative periodic frames.
-- Translate the system by a lattice vector and verify the same minimum-image
-  value.
+- For periodic biasing, test translations by each lattice vector. Avoid
+  using the coordinate across image changes if its value depends on the image.
 - Place a test center on both sides of a boundary and map the expected branch
   explicitly.
 - Compare analytical and numerical coordinate and box derivatives away from
@@ -3651,6 +3668,7 @@ class VoronoiPosition : public SoftVoronoiBase {
   double tolerance_;
   bool absolute_;
   bool normalize_;
+  bool warnedImageDependence_=false;
   std::string sign_;
   std::vector<unsigned> selected_;
 
@@ -3725,6 +3743,18 @@ VoronoiPosition::VoronoiPosition(const ActionOptions& ao):
 
 void VoronoiPosition::calculate() {
   const Assignment& assignment=calculateAssignment();
+  if(pbc_ && !warnedImageDependence_) {
+    const auto& box=getPbc().getBox();
+    for(unsigned k=0; k<3; ++k) {
+      if(k!=axis_ && (box(k,axis_)!=0.0 || box(axis_,k)!=0.0)) {
+        warning("The selected axis is coupled to another cell direction. "
+                "The fixed Cartesian projection can depend on the periodic image. "
+                "Check lattice translations before biasing or use consistent unwrapped coordinates with NOPBC.");
+        warnedImageDependence_=true;
+        break;
+      }
+    }
+  }
   const std::vector<double> defect=defects(assignment);
   std::vector<Vector> imagePositions(selected_.size());
   std::vector<double> function(selected_.size(),0.0);
