@@ -692,6 +692,7 @@ NVCC
 KENREF_ACCEL
 KENREF_GIT_TAG
 KENREF_GIT_URL
+PLUMED_WERROR_CXXFLAGS
 target_alias
 host_alias
 build_alias
@@ -748,6 +749,7 @@ enable_gcov
 enable_cxx
 enable_basic_warnings
 enable_fussy
+enable_werror
 enable_debug_glibcxx
 enable_shared
 enable_dependency_tracking
@@ -1466,6 +1468,8 @@ Optional Features:
                           the compiler accepts them); yes requires it
   --enable-fussy          enable fussy warnings, ignored if basic-warnings is
                           disabled, default: no
+  --enable-werror         enable fatal C++ warnings in modules that opt in,
+                          default: no
   --enable-debug-glibcxx  enable enable boundary check, default: no
   --enable-shared[=auto|yes|no]
                           build shared libraries (default: auto, when
@@ -3032,6 +3036,29 @@ else
 
 fi
 
+
+
+werror=
+# Check whether --enable-werror was given.
+if test "${enable_werror+set}" = set; then :
+  enableval=$enable_werror; case "${enableval}" in
+             (yes) werror=true ;;
+             (no)  werror=false ;;
+             (*)   as_fn_error $? "wrong argument to --enable-werror" "$LINENO" 5 ;;
+  esac
+else
+  case "no" in
+             (yes) werror=true ;;
+             (no)  werror=false ;;
+  esac
+
+fi
+
+
+PLUMED_WERROR_CXXFLAGS=
+if test "$werror" = true; then
+  PLUMED_WERROR_CXXFLAGS=-Werror
+fi
 
 
 debug_glibcxx=
