@@ -78,6 +78,8 @@ class Checkpointing {
 /// Field headers recorded in the checkpoint being restored, or found when
 /// trimming a file at the restart step, by path
   std::map<std::string,std::string> lastFields;
+/// Output tails to remove after the restart step has been validated
+  std::vector<std::pair<std::string,unsigned long long>> pendingTruncations;
 /// Checkpoint being restored, consumed at the first step
   std::unique_ptr<CheckpointReader> pending;
 /// Step stored in the checkpoint being restored (-1: no restart)
@@ -93,8 +95,10 @@ class Checkpointing {
 /// Files already trimmed at the restart step (or left as they are)
   std::set<std::string> trimmedFiles;
   void write(long long int step,const std::string& outPath,const std::string& outPrevPath);
+  void checkRestartStep(long long int step) const;
   void restore();
-  void trimFiles(CheckpointReader& reader);
+  void readOutputFiles(CheckpointReader& reader);
+  void trimFiles();
   static std::string crcOfTail(const std::string& fname,unsigned long long size);
 public:
   explicit Checkpointing(PlumedMain& plumed);
@@ -104,7 +108,7 @@ public:
   }
 /// Configure checkpoint writing (called by the CHECKPOINT action).
   void setup(const std::string& fileName,long long int checkpointStride);
-/// Read a checkpoint, trim the output files and switch restart on
+/// Read a checkpoint, check the output histories and switch restart on
 /// (called by the CHECKPOINT action, before any other action opens a file).
   void restartFrom(const std::string& fileName);
 /// Record a file opened for writing (called by OFile::open) and, after a

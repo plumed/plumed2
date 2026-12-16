@@ -79,8 +79,17 @@ PRINT ARG=d FILE=colvar
 The first step presented by the MD engine after the restart must be the one
 stored in the checkpoint, otherwise PLUMED stops with an error: this happens
 when the PLUMED checkpoint and the restart file of the MD engine do not come
-from the same moment of the simulation. With STRIDE, choose a stride that
-matches the checkpointing of the MD engine.
+from the same moment of the simulation. PLUMED checks the first step before
+truncating its output histories. With STRIDE, choose a stride that matches the
+checkpointing of the MD engine.
+
+Some workflows start each new MD segment at step zero and carry the bias
+forward through a grid, for example stochastic titration constant-pH
+metadynamics. Keep [RESTART](RESTART.md) and `GRID_RFILE` for the
+[METAD](METAD.md) grid handoff and use
+`CHECKPOINT FILE=plumed.cpt RESTART_FROM=NO` to write checkpoints in the
+new segment. To resume an interrupted segment, use the matching MD and
+PLUMED checkpoints and keep the original output files.
 
 An action with the per-action keyword `RESTART=NO` starts from scratch at the
 restart step: its state is not restored from the checkpoint and its files,
