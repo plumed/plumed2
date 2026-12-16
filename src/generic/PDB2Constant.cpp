@@ -113,7 +113,7 @@ PDB2Constant::PDB2Constant(const ActionOptions& ao):
           align[i] *= iasum;
         }
       } else if( mypdb.size()>0 ) {
-        double iasum = 1 / mypdb.size();
+        double iasum = 1.0 / mypdb.size();
         for(unsigned i=0; i<align.size(); ++i) {
           align[i] = iasum;
         }

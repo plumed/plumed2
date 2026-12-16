@@ -1,0 +1,64 @@
+type=driver
+plumed_modules=adjmat
+arg="--plumed plumed.dat --ixyz traj.xyz"
+# the messages are read from the error output: no stack trace in it
+export PLUMED_STACK_TRACE=no
+
+function plumed_regtest_before() {
+  awk 'BEGIN{print 8; print "10 10 10"; for(i=0;i<8;i++) printf "X %f %f %f\n", i*0.9, 0.3*sin(i), 0.2*cos(i)}' > traj.xyz
+}
+
+# expect_error "description" "plumed input": the input should fail; the message is kept
+# (the line after an assertion, or the line after the location of an error)
+function expect_error() {
+  printf "%s\n%s\n" "$defs" "$2" > bad.dat
+  $plumed_nompi driver --plumed bad.dat --ixyz traj.xyz > bad.out 2>&1
+  echo "$1: exit code $?" >> errors
+  if grep -q "^PLUMED: +++ assertion failed" bad.out ; then
+    grep -m1 -A1 "^PLUMED: +++ assertion failed" bad.out | sed -e 's/^PLUMED: //' >> errors
+  else
+    # the labels of the actions made by shortcuts (@s<n>) and of the actions without a label (@<n>)
+    # depend on the number of actions before
+    awk '/^ERROR : in input for command line tool driver/{getline; getline; print; exit}' bad.out | sed -e 's/@s[0-9]*/@s/' -e 's/label @[0-9]* /label @ /' >> errors
+  fi
+}
+
+defs="a: DISTANCE_MATRIX GROUPA=1-3 GROUPB=4-6
+b: DISTANCE_MATRIX GROUPA=1-3 GROUPB=7
+c: DISTANCE_MATRIX GROUPA=8 GROUPB=4-6
+x: DISTANCE_MATRIX GROUPA=1-2 GROUPB=3-4
+v: DISTANCE ATOMS1=1,2 ATOMS2=3,4 ATOMS3=5,6
+w: DISTANCE ATOMS1=1,2 ATOMS2=3,4
+t: TORSION ATOMS1=1,2,3,4 ATOMS2=5,6,7,8
+s: DISTANCE ATOMS=1,2"
+
+function plumed_regtest_after() {
+  rm -f errors
+  expect_error "CONCATENATE of periodic and non periodic vectors" "cc: CONCATENATE ARG=t,v"
+  expect_error "CONCATENATE with two values in a MATRIX keyword" "cc: CONCATENATE MATRIX11=a,b MATRIX12=b"
+  expect_error "CONCATENATE with a vector in a MATRIX keyword" "cc: CONCATENATE MATRIX11=a MATRIX12=v"
+  expect_error "CONCATENATE with rows of different lengths" "cc: CONCATENATE MATRIX11=a MATRIX12=b MATRIX21=c"
+  expect_error "CONCATENATE of blocks with different numbers of rows" "cc: CONCATENATE MATRIX11=a MATRIX12=x"
+  expect_error "CONCATENATE of blocks with different numbers of columns" "cc: CONCATENATE MATRIX11=a MATRIX21=x"
+  expect_error "SELECT_WITH_MASK of two values" "m: CONSTANT VALUES=0,1,0
+sel: SELECT_WITH_MASK ARG=v,v MASK=m"
+  expect_error "SELECT_WITH_MASK with two masks" "m: CONSTANT VALUES=0,1,0
+sel: SELECT_WITH_MASK ARG=v MASK=m,m"
+  expect_error "SELECT_WITH_MASK with a mask of the wrong size" "m: CONSTANT VALUES=0,1
+sel: SELECT_WITH_MASK ARG=v MASK=m"
+  expect_error "SELECT_WITH_MASK of a matrix without ROW_MASK and COLUMN_MASK" "sel: SELECT_WITH_MASK ARG=a"
+  expect_error "SELECT_WITH_MASK of a scalar" "m: CONSTANT VALUES=0,1,0
+sel: SELECT_WITH_MASK ARG=s MASK=m"
+  expect_error "VSTACK of a matrix" "vs: VSTACK ARG=a,v"
+  expect_error "VSTACK of a vector and a matrix" "vs: VSTACK ARG=v,a"
+  expect_error "VSTACK of vectors of different sizes" "vs: VSTACK ARG=v,w"
+  expect_error "VSTACK of a non periodic and a periodic vector" "vs: VSTACK ARG=w,t"
+  expect_error "VSTACK of a periodic and a non periodic vector" "vs: VSTACK ARG=t,w"
+  expect_error "SELECT_COMPONENTS of two values" "sc: SELECT_COMPONENTS ARG=v,w COMPONENTS=1"
+  expect_error "SELECT_COMPONENTS of a matrix element without a dot" "sc: SELECT_COMPONENTS ARG=a COMPONENTS=1"
+  expect_error "SELECT_COMPONENTS of a scalar" "sc: SELECT_COMPONENTS ARG=s COMPONENTS=1"
+  expect_error "SELECT_COMPONENTS with a repeated index" "sc: SELECT_COMPONENTS ARG=v COMPONENTS=2,2"
+  expect_error "FLATTEN of two matrices" "f: FLATTEN ARG=a,b"
+  expect_error "FLATTEN of a vector" "f: FLATTEN ARG=v"
+  rm -f bad.dat bad.out
+}
