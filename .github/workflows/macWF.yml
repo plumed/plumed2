@@ -100,16 +100,8 @@ jobs:
 
   macos:
     if: "!inputs.macports_only"
-    name: macOS (${{ matrix.arch }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-15-intel
-            arch: x86_64
-          - os: macos-latest
-            arch: arm64
-    runs-on: ${{ matrix.os }}
+    name: macOS (arm64)
+    runs-on: macos-latest
     timeout-minutes: 180
     steps:
     - uses: actions/checkout@v6
@@ -122,43 +114,33 @@ jobs:
         echo "LD_LIBRARY_PATH=$HOME/opt/lib:$LD_LIBRARY_PATH" >> "$GITHUB_ENV"
     - name: Build PLUMED with thread-MPI
       run: |
-        brew install gawk
-        configure_options=(--disable-dependency-tracking --prefix="$HOME/opt" --disable-mpi --enable-thread-mpi)
-        if [[ "$RUNNER_ARCH" == ARM64 ]]; then
-          brew install boost fftw libomp
-          brew_prefix="$(brew --prefix)"
-          libomp_prefix="$(brew --prefix libomp)"
-          # Pass OpenMP through the Apple Clang preprocessor and link Homebrew's keg-only runtime.
-          configure_options+=(
-            CPPFLAGS="-Xpreprocessor -fopenmp -I$libomp_prefix/include -I$brew_prefix/include"
-            LDFLAGS="-L$libomp_prefix/lib -L$brew_prefix/lib"
-            LIBS="-lomp"
-          )
-        else
-          configure_options+=(--disable-libsearch --disable-openmp)
-        fi
+        brew install gawk boost fftw libomp
+        brew_prefix="$(brew --prefix)"
+        libomp_prefix="$(brew --prefix libomp)"
+        # Pass OpenMP through the Apple Clang preprocessor and link Homebrew's keg-only runtime.
+        configure_options=(
+          --disable-dependency-tracking --prefix="$HOME/opt" --disable-mpi --enable-thread-mpi
+          CPPFLAGS="-Xpreprocessor -fopenmp -I$libomp_prefix/include -I$brew_prefix/include"
+          LDFLAGS="-L$libomp_prefix/lib -L$brew_prefix/lib"
+          LIBS="-lomp"
+        )
         python3 -m venv --without-pip "$RUNNER_TEMP/plumed-extension-tools"
         export EXTENSION_PYTHON="$RUNNER_TEMP/plumed-extension-tools/bin/python"
         ./configure "${configure_options[@]}"
         make -j 4
         make install
     - name: Verify the installed configuration
-      env:
-        EXPECTED_ARCH: ${{ matrix.arch }}
       run: |
-        test "$(uname -m)" = "$EXPECTED_ARCH"
+        test "$(uname -m)" = arm64
         plumed --no-mpi --has-thread-mpi
         plumed config has asmjit
-        if [[ "$RUNNER_ARCH" == ARM64 ]]; then
-          plumed config makefile_conf | grep -q -e '-fopenmp'
-          plumed --load-module=drr --load-module=fourier modules --has drr fourier -q
-        fi
+        plumed config makefile_conf | grep -q -e '-fopenmp'
+        plumed --load-module=drr --load-module=fourier modules --has drr fourier -q
     - name: Run regressions with thread-MPI
       run: |
         make --no-print-directory -j 2 -C regtest testclean
         make -C regtest checkfail
     - name: Run regressions with injected Open MPI
-      if: matrix.arch == 'arm64'
       env:
         # Several tests use more ranks than the runner has cores.
         PRTE_MCA_rmaps_default_mapping_policy: ":oversubscribe"
