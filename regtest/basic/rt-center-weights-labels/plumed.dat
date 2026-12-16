@@ -1,0 +1,29 @@
+# CENTER with a single label as WEIGHTS (the label of a vector, or @Charges) is computed by a shortcut:
+# each center is compared with the same center computed by CENTER_FAST, with the weights as a list of numbers.
+w: CONSTANT VALUES=2,1,0.5,1,3,1
+cv: CENTER ATOMS=1-6 WEIGHTS=w
+cvf: CENTER_FAST ATOMS=1-6 WEIGHTS=2,1,0.5,1,3,1
+cq: CENTER ATOMS=1-6 WEIGHTS=@Charges
+cqf: CENTER_FAST ATOMS=1-6 WEIGHTS=0.1,0.3,-0.4,0.6,0.2,0.5
+cp: CENTER ATOMS=1-6 WEIGHTS=w PHASES
+cpf: CENTER_FAST ATOMS=1-6 WEIGHTS=2,1,0.5,1,3,1 PHASES
+# with the box, SAFE_PHASES is the same as PHASES
+cs: CENTER ATOMS=1-6 WEIGHTS=w SAFE_PHASES
+# a single number is the weight of a single atom (this was taken as the label of an action)
+c1: CENTER ATOMS=3 WEIGHTS=2
+
+dv: DISTANCE ATOMS=cv,cvf
+dq: DISTANCE ATOMS=cq,cqf
+dp: DISTANCE ATOMS=cp,cpf
+ds: DISTANCE ATOMS=cs,cpf
+d1: DISTANCE ATOMS=c1,3
+PRINT ARG=dv,dq,dp,ds,d1 FILE=differences FMT=%.6f
+PRINT ARG=cv.mass,cv.charge,cq.mass,cq.charge,cp.mass,cs.charge,c1.mass,c1.charge FILE=masscharge FMT=%.6f
+DUMPATOMS ATOMS=cv,cq,cp,cs FILE=centers.xyz PRECISION=5
+
+# forces on the atoms from the centers of the shortcut (checked against numerical derivatives)
+e1: DISTANCE ATOMS=cv,1
+e2: DISTANCE ATOMS=cq,2
+e3: DISTANCE ATOMS=cp,4
+e4: DISTANCE ATOMS=cs,5
+RESTRAINT ARG=e1,e2,e3,e4 AT=0,0,0,0 KAPPA=1,2,3,4

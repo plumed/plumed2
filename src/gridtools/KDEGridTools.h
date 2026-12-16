@@ -169,6 +169,8 @@ void KDEGridTools<K,P>::readBandwidth( std::size_t nargs, ActionWithArguments* a
       action->plumed.readInputWords( Tools::getWords(action->getLabel() + "_scalar_bw" + str_i + ": SELECT_COMPONENTS ARG=" + bwargs[0]->getName() + " COMPONENTS=" + str_i ), false );
       bw[i] = action->getLabel() + "_bw" + str_i;
       action->plumed.readInputWords( Tools::getWords( bw[i] + ": CUSTOM ARG=" + action->getLabel() + "_bwones," + action->getLabel() + "_scalar_bw" + str_i + " FUNC=x*y PERIODIC=NO"), false );
+      // the bandwidths are arguments of the action, as when they are given as numbers
+      KDEHelper<K,P,KDEGridTools<K,P>>::addArgument( bw[i], action );
     }
   } else if( bw.size()==nargs ) {
     double bwval;
@@ -218,7 +220,7 @@ void KDEGridTools<K, P>::convertHeightsToVolumes( const std::size_t& nargs, cons
     }
     KDEHelper<K,P,KDEGridTools<K,P>>::addArgument( action->getLabel() + "_heights", action );
   } else if( bw.size()==nargs*nargs ) {
-    action->error("have not implemented normalization parameter for non-diagonal kernels");
+    action->error("have not implemented normalization parameter for non-diagonal kernels: use HEIGHTS");
   }
 
 }
@@ -348,28 +350,28 @@ bool KDEGridTools<K,P>::getKernelsRange( P& p, const std::vector<Value*>& args, 
     }
     found=true;
   };
-  // the kernels are the stored values of the heights (the last argument), as in KDEHelper::transferKernels
-  const Value* heights=args[args.size()-1];
-  if( heights->getRank()==2 ) {
-    const unsigned nc    = heights->getShape()[1];
-    const unsigned nrows = heights->getShape()[0];
-    const unsigned ncs   = heights->getNumberOfColumns();
+  // the kernels are the stored values of the pattern (usually the heights, the last argument), as in KDEHelper::transferKernels
+  const Value* pattern=getKernelPattern( args );
+  if( pattern->getRank()==2 ) {
+    const unsigned nrows = pattern->getShape()[0];
     for(unsigned i=0; i<nrows; ++i) {
-      const unsigned ncols = heights->getRowLength(i);
+      const unsigned ncols = pattern->getRowLength(i);
+      for(unsigned k=0; k<args.size(); ++k) {
+        if( !args[k]->isConstant() && ncols!=args[k]->getRowLength(i) ) {
+          // reported, with a message, by KDEHelper::transferKernels
+          return false;
+        }
+      }
       for(unsigned j=0; j<ncols; ++j) {
-        const unsigned jind = heights->getRowIndex( i, j );
+        const unsigned jind = pattern->getRowIndex( i, j );
         for(unsigned k=0; k<args.size(); ++k) {
-          if( jind==args[k]->getRowIndex( i, j ) ) {
-            argval[k] = args[k]->get( i*ncs+ j, false );
-          } else {
-            argval[k] = args[k]->get( i*nc + jind );
-          }
+          argval[k] = getKernelArgument( args[k], i, j, jind );
         }
         addKernel();
       }
     }
   } else {
-    const std::size_t nkernels = heights->getNumberOfStoredValues();
+    const std::size_t nkernels = pattern->getNumberOfStoredValues();
     for(unsigned i=0; i<nkernels; ++i) {
       for(unsigned j=0; j<args.size(); ++j) {
         argval[j] = args[j]->get(i,false);

@@ -1,0 +1,60 @@
+MARGINAL of two grids: exit code 1
+ERROR in input to action MARGINAL with label m : should only be one argument to this action
+MARGINAL of a one-dimensional grid: exit code 1
+ERROR in input to action MARGINAL with label m : should have more than one axis in grid to compute a marginal
+MARGINAL along a third direction of a two-dimensional grid: exit code 1
+ERROR in input to action MARGINAL with label m : not enough directions in input grid to compute desired marginal
+INTERPOLATE_GRID of two grids: exit code 1
+ERROR in input to action INTERPOLATE_GRID with label i : should only be one argument to this action
+INTERPOLATE_GRID without GRID_BIN: exit code 1
+ERROR in input to action INTERPOLATE_GRID with label i : MIDPOINTS, GRID_BIN or GRID_SPACING must be set
+INTERPOLATE_GRID with an unknown INTERPOLATION_TYPE: exit code 1
+ERROR in input to action INTERPOLATE_GRID with label i : type cubic of interpolation is not defined
+forces through INTERPOLATE_GRID with splines: exit code 1
+ERROR in input to action INTERPOLATE_GRID with label i : forces cannot be applied through INTERPOLATE_GRID with INTERPOLATION_TYPE=spline: use linear, floor or ceiling
+CUSTOM of grids with different dimensions: exit code 1
+ERROR in input to action CUSTOM_GRID with label c : mismatch between dimensionalities of input grids
+CUSTOM of grids with different sizes: exit code 1
+ERROR in input to action CUSTOM_GRID with label c : mismatch between sizes of input grids
+CUSTOM of a scalar between two grids: exit code 1
+ERROR in input to action CUSTOM_GRID with label c : scalars should be specified in argument list after all functions on grid
+DUMPGRID of two grids: exit code 1
+ERROR in input to action DUMPGRID with label @ : should only be one argument
+DUMPCUBE of a two-dimensional grid: exit code 1
+ERROR in input to action DUMPCUBE with label @ : input should be a three dimensional grid
+DUMPGRID with PRINT_XYZ of a flat grid: exit code 1
+ERROR in input to action DUMPGRID with label @ : can only use PRINT_XYZ option for fibonacci grids
+REFERENCE_GRID with PERIODIC=maybe: exit code 1
+ERROR in input to action REFERENCE_GRID with label g : maybe is not a valid instruction to the PERIODIC keyword
+REFERENCE_GRID of four variables without VAR: exit code 1
+ERROR in input to action REFERENCE_GRID with label g : Using more than 3 arguments you should explicitly write their names with VAR
+REFERENCE_GRID with two names in VAR for one variable: exit code 1
+ERROR in input to action REFERENCE_GRID with label g : Size of VAR array should be the same as number of grid dimensions
+REFERENCE_GRID with a function of an unknown variable: exit code 1
+ERROR in input to action REFERENCE_GRID with label g : variable q is not defined
+REFERENCE_GRID from a file without the value: exit code 1
+ERROR in input to action REFERENCE_GRID with label g : could not find grid value in input file
+EVALUATE_FUNCTION_FROM_GRID with a scalar as GRID: exit code 1
+ERROR in input to action EVALUATE_FUNCTION_FROM_GRID with label @s : argument to GRID argument is not a grid
+EVALUATE_FUNCTION_FROM_GRID with two arguments for a one-dimensional grid: exit code 1
+ERROR in input to action EVALUATE_FUNCTION_FROM_GRID with label @s : found wrong number of arguments in Evaluate function on grid
+GET_VOLUME_ELEMENT of two grids: exit code 1
+ERROR in input to action GET_VOLUME_ELEMENT with label v : should only be one argument to this action
+CONVERT_TO_FES without TEMP: exit code 1
+ERROR in input to action CONVERT_TO_FES with label @s : TEMP not set - use keyword TEMP
+CONVERT_TO_FES of two grids: exit code 1
+ERROR in input to action CONVERT_TO_FES with label @s : should only have one argument
+HISTOGRAM without ARG: exit code 1
+ERROR in input to action HISTOGRAM with label @s : arguments have not been specified use ARG
+KDE with a vector of three bandwidths for two arguments: exit code 1
+ERROR in input to action KDE_KERNELS with label k : invalid input for bandwidth parameter
+KDE with a 3x3 covariance matrix for two arguments: exit code 1
+ERROR in input to action KDE_FULLCOVAR with label k : invalid input for bandwidth parameter
+KDE with a full covariance matrix and normalized kernels: exit code 1
+ERROR in input to action KDE_FULLCOVAR with label k : have not implemented normalization parameter for non-diagonal kernels: use HEIGHTS
+MULTICOLVARDENS without ATOMS or DATA: exit code 1
+ERROR in input to action MULTICOLVARDENS with label @s : quantity to calculate the density for was not specified used DATA/ATOMS
+MULTICOLVARDENS with DIR=w: exit code 1
+ERROR in input to action MULTICOLVARDENS with label @s : w is invalid dir specification use x/y/z/xy/xz/yz/xyz
+FIND_GRID_MAXIMUM of a scalar: exit code 1
+ERROR in input to action FIND_GRID_MAXIMUM with label f : input action should be a grid

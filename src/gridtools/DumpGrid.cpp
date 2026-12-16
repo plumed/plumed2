@@ -335,9 +335,6 @@ DumpGrid::DumpGrid(const ActionOptions&ao):
     error("name out output file was not specified");
   }
   const GridOutput* ag=ActionWithGrid::getInputActionWithGrid( getPntrToArgument(0)->getPntrToAction() );
-  if( !ag ) {
-    error( getPntrToArgument(0)->getName() + " is not grid");
-  }
 
   log.printf("  outputting grid with label %s to file named %s",getPntrToArgument(0)->getName().c_str(), filename.c_str() );
   parse("FMT",fmt);
@@ -353,9 +350,6 @@ DumpGrid::DumpGrid(const ActionOptions&ao):
     parseFlag("PRINT_XYZ",xyzfile);
   }
   if( xyzfile ) {
-    if( getName()=="DUMPCUBE" ) {
-      error("PRINT_XYZ flag not compatible with DUMPCUBE");
-    }
     if( ag->getGridCoordinatesObject().getGridType()=="flat" ) {
       error("can only use PRINT_XYZ option for fibonacci grids");
     }

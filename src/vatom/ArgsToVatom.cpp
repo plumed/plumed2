@@ -294,6 +294,18 @@ void ArgsToVatom::apply() {
 
   unsigned start=0;
   addForcesOnArguments( 0, getForcesToApply(), start );
+  if( !fractional ) {
+    // The actions that use the virtual atom add to the virial the term of an atom that moves with the box
+    // (as in ActionWithVirtualAtom::setBoxDerivatives), and so do the actions that compute the arguments
+    // (for instance POSITION): the first term is removed here. In fractional coordinates the position moves with the box.
+    Value* box=pbc_action->copyOutput(0);
+    for(unsigned i=0; i<3; ++i) {
+      const double pos=getPntrToComponent(i)->get();
+      for(unsigned j=0; j<3; ++j) {
+        box->addForce( 3*i+j, getPntrToComponent(j)->getForce()*pos );
+      }
+    }
+  }
 }
 
 }

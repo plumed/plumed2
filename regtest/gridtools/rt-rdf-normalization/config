@@ -1,0 +1,32 @@
+type=driver
+plumed_modules=adjmat
+extra_files="../../trajectories/trajectory.xyz"
+arg="--plumed plumed.dat --ixyz trajectory.xyz"
+
+# compare name1 name2 k: the values (column k) of the grids are the same, nan included; for name1 only the
+# last grid of the file is read (the number of lines of the grid in name2)
+function compare() {
+  n=$(grep -vc "^#" $2)
+  if paste -d " " <(grep -v "^#" $1 | tail -n $n) <(grep -v "^#" $2) | awk -v k=$3 '{m=NF/2; a=$k; b=$(m+k); if(a=="nan" || b=="nan"){if(a!=b) bad++; next}; d=a-b; if(d<0) d=-d; if(d>1e-5*(1+(a<0?-a:a))) bad++} END{exit bad>0}' ; then
+    echo "$1 and $2: same values" >> comparison
+  else
+    echo "$1 and $2: DIFFERENT" >> comparison
+  fi
+}
+
+function plumed_regtest_after() {
+  rm -f comparison
+  compare r2.grid r2d.grid 2
+  # the first frame three times: the average RDF (CLEAR=0) is the same as the RDF of the last frame (CLEAR=1),
+  # but at r=0, where the average is nan (0/0)
+  head -n 110 trajectory.xyz > frame.xyz
+  cat frame.xyz frame.xyz frame.xyz > frames.xyz
+  $plumed driver --plumed average.dat --ixyz frames.xyz > average.out 2>&1
+  for g in a b c d e f ; do
+    # the point at r=0
+    awk 'NF>0 && $1!="#!" && $1+0==0{next} {print}' $g.grid > $g.nozero
+  done
+  compare a.nozero b.nozero 2
+  compare c.nozero d.nozero 2
+  compare e.nozero f.nozero 3
+}

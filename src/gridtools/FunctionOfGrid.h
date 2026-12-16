@@ -28,6 +28,7 @@
 #include "function/FunctionOfVector.h"
 #include "function/Custom.h"
 #include "EvaluateGridFunction.h"
+#include <algorithm>
 
 namespace PLMD {
 namespace gridtools {
@@ -129,6 +130,9 @@ FunctionOfGrid<T>::FunctionOfGrid(const ActionOptions&ao):
         error("mismatch between dimensionalities of input grids");
       } else if( nscalars>0 ) {
         error("scalars should be specified in argument list after all functions on grid");
+      } else if( std::find(shape.begin(),shape.end(),0)==shape.end() && std::find(s.begin(),s.end(),0)==s.end() && s!=shape ) {
+        // the grids whose size is not known yet are checked in calculate
+        error("mismatch between sizes of input grids");
       }
     } else {
       error("input arguments should be functions on grid or scalars");

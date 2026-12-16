@@ -84,19 +84,6 @@ void RDF::getDistanceMatrixShape( const std::string& lab, ActionShortcut* action
   Tools::convert( args[0]->getShape()[1], shape_str[1] );
 }
 
-void RDF::createX2ReferenceObject( const std::string& lab, const std::string& grid_setup, const bool& calc_dens, const bool& no_average, ActionShortcut* action ) {
-  // Create grid with normalizing function
-  if( no_average ) {
-    action->readInputLine( lab  + "_x2: REFERENCE_GRID PERIODIC=NO,NO FUNC=x*x+0*y " + grid_setup );
-  } else {
-    action->readInputLine( lab  + "_x2: REFERENCE_GRID PERIODIC=NO FUNC=x*x " + grid_setup );
-  }
-  // Compute density if required
-  if( calc_dens ) {
-    action->readInputLine( lab + "_vol: VOLUME" );
-  }
-}
-
 void RDF::registerKeywords( Keywords& keys ) {
   ActionShortcut::registerKeywords( keys );
   keys.add("atoms","GROUP","the atoms that are being used to calculate the RDF");
@@ -228,28 +215,34 @@ RDF::RDF(const ActionOptions&ao):
   }
   // Calculate weights of distances
   readInputLine( getShortcutLabel() + "_wmat: CUSTOM ARG=" + getShortcutLabel() + "_mat FUNC=step(" + cutoff + "-x) PERIODIC=NO");
+  // the kernels are normalized (VOLUMES), except the discrete ones (HEIGHTS), both for the instantaneous and the average RDF
+  const std::string weights = (kernel=="DISCRETE" ? " HEIGHTS=" : " VOLUMES=") + getShortcutLabel() + "_wmat ";
   // Now create a histogram from the contact matrix
   unsigned clear, stride;
   parse("CLEAR",clear);
   parse("STRIDE",stride);
   if( clear==1 ) {
     if( noaverage ) {
-      readInputLine( getShortcutLabel() + "_kde: KDE ARG=" + getShortcutLabel() + "_mat," + getShortcutLabel() + "_atno VOLUMES=" + getShortcutLabel() + "_wmat " + grid_setup + " " + kernel_data + " NO_EXTEND");
+      readInputLine( getShortcutLabel() + "_kde: KDE ARG=" + getShortcutLabel() + "_mat," + getShortcutLabel() + "_atno" + weights + grid_setup + " " + kernel_data + " NO_EXTEND");
     } else {
-      readInputLine( getShortcutLabel() + "_kde: KDE ARG=" + getShortcutLabel() + "_mat VOLUMES=" + getShortcutLabel() + "_wmat " + grid_setup + " " + kernel_data + " NO_EXTEND");
+      readInputLine( getShortcutLabel() + "_kde: KDE ARG=" + getShortcutLabel() + "_mat" + weights + grid_setup + " " + kernel_data + " NO_EXTEND");
     }
   } else {
     std::string stridestr, clearstr;
     Tools::convert( stride, stridestr );
     Tools::convert( clear, clearstr );
     if( noaverage ) {
-      readInputLine( getShortcutLabel() + "_okde: KDE ARG=" + getShortcutLabel() + "_mat," + getShortcutLabel() + "_atno HEIGHTS=" + getShortcutLabel() + "_wmat " + grid_setup + " " + kernel_data + " NO_EXTEND");
+      readInputLine( getShortcutLabel() + "_okde: KDE ARG=" + getShortcutLabel() + "_mat," + getShortcutLabel() + "_atno" + weights + grid_setup + " " + kernel_data + " NO_EXTEND");
     } else {
-      readInputLine( getShortcutLabel() + "_okde: KDE ARG=" + getShortcutLabel() + "_mat HEIGHTS=" + getShortcutLabel() + "_wmat " + grid_setup + " " + kernel_data + " NO_EXTEND");
+      readInputLine( getShortcutLabel() + "_okde: KDE ARG=" + getShortcutLabel() + "_mat" + weights + grid_setup + " " + kernel_data + " NO_EXTEND");
     }
     readInputLine( getShortcutLabel() + "_kde: ACCUMULATE ARG=" + getShortcutLabel() + "_okde STRIDE=" + stridestr + " CLEAR=" + clearstr );
     readInputLine( getShortcutLabel() + "_one: CONSTANT VALUE=1");
     readInputLine( getShortcutLabel() + "_norm: ACCUMULATE ARG=" + getShortcutLabel() + "_one STRIDE=" + stridestr + " CLEAR=" + clearstr );
+    if( dens.length()==0 ) {
+      // the average volume (the volume of the last step is not calculated when the RDF is written at the end of the run)
+      readInputLine( getShortcutLabel() + "_volsum: ACCUMULATE ARG=" + refstr + "_vol STRIDE=" + stridestr + " CLEAR=" + clearstr );
+    }
   }
   // Transform the histogram by normalizing factor for rdf
   readInputLine( getShortcutLabel() + "_vrdf: CUSTOM ARG=" + getShortcutLabel() + "_kde," + refstr + "_x2 FUNC=x/(4*pi*y) PERIODIC=NO");
@@ -265,7 +258,7 @@ RDF::RDF(const ActionOptions&ao):
     if( clear==1 ) {
       func_str += "," + refstr + "_vol FUNC=x*y/(" + shape_str[1] + "*" + shape_str[0] + ")";
     } else {
-      func_str += "," + refstr + "_vol," + getShortcutLabel() + "_norm FUNC=x*y/(z*" + shape_str[1] + "*" + shape_str[0] + ")";
+      func_str += "," + getShortcutLabel() + "_volsum," + getShortcutLabel() + "_norm FUNC=x*y/(z*z*" + shape_str[1] + "*" + shape_str[0] + ")";
     }
   }
   readInputLine( getShortcutLabel() + ": CUSTOM " + func_str);

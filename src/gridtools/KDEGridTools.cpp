@@ -77,6 +77,8 @@ void KDEGridTools<NonDiagonalKernelParams,RegularKernel<NonDiagonalKernelParams>
         action->plumed.readInputWords( Tools::getWords(action->getLabel() + "_scalar_bw" + str_i + "_" + str_j + ": SELECT_COMPONENTS ARG=" + bwargs[0]->getName() + " COMPONENTS=" + str_i + "." + str_j ), false );
         bw[i*nargs+j] = action->getLabel() + "_bw" + str_i + "_" + str_j;
         action->plumed.readInputWords( Tools::getWords( bw[i*nargs+j] + ": CUSTOM ARG=" + action->getLabel() + "_bwones," + action->getLabel() + "_scalar_bw" + str_i + "_" + str_j + " FUNC=x*y PERIODIC=NO"), false );
+        // the elements of the covariance matrix are arguments of the action, as when they are given as numbers
+        KDEHelper<NonDiagonalKernelParams,RegularKernel<NonDiagonalKernelParams>,KDEGridTools<NonDiagonalKernelParams,RegularKernel<NonDiagonalKernelParams>>>::addArgument( bw[i*nargs+j], action );
       }
     }
   } else if( bw.size()==nargs*nargs ) {

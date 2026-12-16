@@ -1,0 +1,6 @@
+x.grid and y.grid: same values
+x.grid and z.grid: same values
+xz.grid and yz.grid: same values
+xy.grid and xyb.grid: same values
+xyz.grid and xyzc.grid: same values
+u1.grid and u2.grid: same values
