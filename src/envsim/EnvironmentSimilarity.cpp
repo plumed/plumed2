@@ -18,6 +18,8 @@
    along with the envsim code module.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 // PLUMED_FILE_COPYRIGHT
+#include <cstdlib>
+
 #include "core/ActionShortcut.h"
 #include "core/ActionRegister.h"
 #include "core/ActionWithValue.h"
@@ -234,6 +236,7 @@ void EnvironmentSimilarity::registerKeywords( Keywords& keys ) {
   multicolvar::MultiColvarShortcuts::shortcutKeywords( keys );
   keys.needsAction("GROUP");
   keys.needsAction("DISTANCE_MATRIX");
+  keys.needsAction("CONTACT_MATRIX");
   keys.needsAction("ONES");
   keys.needsAction("CONSTANT");
   keys.needsAction("CUSTOM");
@@ -429,7 +432,19 @@ EnvironmentSimilarity::EnvironmentSimilarity(const ActionOptions&ao):
   Tools::convert( sig*sig, sig2 );
   std::vector<std::vector<std::string> > funcstr(environments.size());
   std::string str_cutoff;
-  Tools::convert( maxdist + cutoff*sig, str_cutoff );
+  const double upperRadius = maxdist + cutoff*sig;
+  Tools::convert( upperRadius, str_cutoff );
+  // CONTACT_MATRIX excludes squared separations below epsilon. Keep the
+  // distance matrix if the lower cutoff could admit one of those pairs.
+  const char* lowerText = lcutoff.c_str();
+  char* lowerEnd = nullptr;
+  const double lowerRadius = std::strtod( lowerText, &lowerEnd );
+  const bool useContact = lowerText!=lowerEnd && *lowerEnd=='\0' && std::isfinite(lowerRadius) &&
+                          lowerRadius>=std::sqrt(epsilon) && upperRadius>0 && std::isfinite(upperRadius);
+  const std::string distance = useContact ? "sqrt(x*x+y*y+z*z)" : "w";
+  const std::string radialGate = std::string(useContact ? "w*" : "") + "(step(" + distance + "-" + lcutoff +
+                                 ")*step(" + str_cutoff + "-" + distance + ")/";
+  const std::string matrixAction = useContact ? ": CONTACT_MATRIX COMPONENTS" : ": DISTANCE_MATRIX COMPONENTS";
   std::string str_natoms, xpos, ypos, zpos;
   Tools::convert( environments[0].size(), str_natoms );
   for(unsigned j=0; j<environments.size(); ++j) {
@@ -443,7 +458,7 @@ EnvironmentSimilarity::EnvironmentSimilarity(const ActionOptions&ao):
         Tools::convert( environments[j][i].second[1], ypos );
         Tools::convert( environments[j][i].second[2], zpos );
         if( i==0 ) {
-          funcstr[j][k] = "FUNC=(step(w-" + lcutoff + ")*step(" + str_cutoff + "-w)/" + str_natoms + ")*(exp(-((x-" + xpos + ")^2+(y-" + ypos + ")^2+(z-" + zpos + ")^2)/(4*" + sig2 + "))";
+          funcstr[j][k] = "FUNC=" + radialGate + str_natoms + ")*(exp(-((x-" + xpos + ")^2+(y-" + ypos + ")^2+(z-" + zpos + ")^2)/(4*" + sig2 + "))";
         } else {
           funcstr[j][k] += "+exp(-((x-" + xpos + ")^2+(y-" + ypos + ")^2+(z-" + zpos + ")^2)/(4*" + sig2 + "))";
         }
@@ -456,13 +471,17 @@ EnvironmentSimilarity::EnvironmentSimilarity(const ActionOptions&ao):
     }
   }
 
-  // Create the constact matrix
+  // Let the expression decide cutoff equality. Leave room for rounding in
+  // the contact matrix's neighbor search and distance test.
+  const std::string radialSwitch = useContact ?
+                                   " SWITCH={CUSTOM R_0=1 D_MAX=" + str_cutoff + "*(1+1e-12) NOSTRETCH FUNC=1}" :
+                                   " LINKCELL_CUTOFF=" + str_cutoff;
   std::string sp_str, specA, specB;
   parse("SPECIES",sp_str);
   parse("SPECIESA",specA);
   parse("SPECIESB",specB);
   if( sp_str.length()>0 ) {
-    readInputLine( matlab + ": DISTANCE_MATRIX COMPONENTS GROUP=" + sp_str + " LINKCELL_CUTOFF=" + str_cutoff );
+    readInputLine( matlab + matrixAction + " GROUP=" + sp_str + radialSwitch );
     readInputLine( getShortcutLabel() + "_grp: GROUP ATOMS=" + sp_str );
   } else {
     if( specA.length()==0 ) {
@@ -471,7 +490,7 @@ EnvironmentSimilarity::EnvironmentSimilarity(const ActionOptions&ao):
     if( specB.length()==0 ) {
       error("no atoms were specified for SPECIESB");
     }
-    readInputLine( matlab + ": DISTANCE_MATRIX COMPONENTS GROUPA=" + specA + " GROUPB=" + specB + " LINKCELL_CUTOFF=" + str_cutoff );
+    readInputLine( matlab + matrixAction + " GROUPA=" + specA + " GROUPB=" + specB + radialSwitch );
     readInputLine( getShortcutLabel() + "_grp: GROUP ATOMS=" + specA );
   }
 
