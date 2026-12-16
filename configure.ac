@@ -598,6 +598,12 @@ AC_ARG_ENABLE([cxx],
 )
 PLUMED_CONFIG_FEATURE([basic-warnings], [enable basic compiler warnings], [when the compiler accepts them])
 PLUMED_CONFIG_ENABLE([fussy],[fussy warnings, ignored if basic-warnings is disabled],[no])
+PLUMED_CONFIG_ENABLE([werror], [fatal C++ warnings in modules that opt in], [no])
+PLUMED_WERROR_CXXFLAGS=
+if test "$werror" = true; then
+  PLUMED_WERROR_CXXFLAGS=-Werror
+fi
+AC_SUBST([PLUMED_WERROR_CXXFLAGS])
 PLUMED_CONFIG_ENABLE([debug-glibcxx],[enable boundary check],[no])
 PLUMED_CONFIG_FEATURE([shared], [build shared libraries], [when supported by the platform and linker])
 PLUMED_CONFIG_FEATURE([dependency-tracking], [track header dependencies], [when the compiler supports it])

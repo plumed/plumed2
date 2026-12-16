@@ -775,7 +775,7 @@ jobs:
         - variant: clang-noopenmp
           cc: clang
           cxx: clang++
-          config: --disable-openmp CXXFLAGS="-O2 -Wall -Wextra -Wno-unused-parameter"
+          config: --disable-openmp --enable-werror CXXFLAGS="-O2 -Wall -Wextra -Wno-unused-parameter"
         - variant: nodlopen
           cc: gcc
           cxx: g++
