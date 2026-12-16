@@ -101,6 +101,8 @@ With [CHECKPOINT](CHECKPOINT.md) the restart is exact without STATE_RFILE: the f
 the KERNELS file is truncated at the checkpointing step and STATE_RFILE is not read.
 To save such checkpoints, define a STATE_WFILE and choose how often to print them with STATE_WSTRIDE.
 By default this file is overwritten, but you can instead append to it using the flag STORE_STATES.
+If no STATE file was written, the command line tool [opes_metad_state](opes_metad_state.md) can build one from the KERNELS file,
+but only for analysis: see its page for how it differs from a STATE file written during the simulation.
 
 Use `LEGACY_KERNEL` to continue a bias generated with the value-shifted kernels of PLUMED 2.9 or 2.10.
 Keep the flag on subsequent restarts, including restarts from a binary checkpoint.
