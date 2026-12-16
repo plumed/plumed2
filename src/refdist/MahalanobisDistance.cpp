@@ -25,6 +25,8 @@
 #include "core/ActionShortcut.h"
 #include "core/ActionWithValue.h"
 
+#include <cstdio>
+
 //+PLUMEDOC FUNCTION MAHALANOBIS_DISTANCE
 /*
 Calculate the mahalanobis distance between two points in CV space
@@ -36,6 +38,16 @@ Calculate the mahalanobis distance between two points in CV space
 
 namespace PLMD {
 namespace refdist {
+
+namespace {
+// the elements of the metric are passed to CONSTANT as text: they are written with all their digits,
+// so that they are read back exactly (Tools::convert would only keep 6 digits)
+std::string fullPrecision(double v) {
+  char buffer[32];
+  std::snprintf(buffer,sizeof(buffer),"%.17g",v);
+  return buffer;
+}
+}
 
 class MahalanobisDistance : public ActionShortcut {
 public:
@@ -92,13 +104,13 @@ MahalanobisDistance::MahalanobisDistance( const ActionOptions& ao):
     }
     // Create a matrix that can be used to compute the off diagonal elements
     std::string valstr, nrstr;
-    Tools::convert( mav->copyOutput(0)->get(0), valstr );
+    valstr = fullPrecision( mav->copyOutput(0)->get(0) );
     Tools::convert( nrows, nrstr );
     std::string diagmet = getShortcutLabel() + "_diagmet: CONSTANT VALUES=" + valstr;
     std::string offdiagmet = getShortcutLabel() + "_offdiagmet: CONSTANT NROWS=" + nrstr + " NCOLS=" + nrstr + " VALUES=0";
     for(unsigned i=0; i<nrows; ++i) {
       for(unsigned j=0; j<nrows; ++j) {
-        Tools::convert( mav->copyOutput(0)->get(i*nrows+j), valstr );
+        valstr = fullPrecision( mav->copyOutput(0)->get(i*nrows+j) );
         if( i==j && i>0 ) {
           offdiagmet += ",0";
           diagmet += "," + valstr;
@@ -123,7 +135,14 @@ MahalanobisDistance::MahalanobisDistance( const ActionOptions& ao):
     // Transpose sines to get a row vector
     readInputLine( getShortcutLabel() + "_sinediff: TRANSPOSE ARG=" + getShortcutLabel() + "_sinediffT");
     // Compute the off diagonal elements
-    readInputLine( getShortcutLabel() + "_matvec: MATRIX_PRODUCT ARG=" + getShortcutLabel() + "_offdiagmet," + getShortcutLabel() +"_sinediffT");
+    // with scalar arguments the sines are a vector: matrix times vector
+    ActionWithValue* avs=plumed.getActionSet().selectWithLabel<ActionWithValue*>( getShortcutLabel() + "_sinediffT" );
+    plumed_assert( avs && avs->getNumberOfComponents()==1 );
+    if( (avs->copyOutput(0))->getRank()==1 ) {
+      readInputLine( getShortcutLabel() + "_matvec: MATRIX_VECTOR_PRODUCT ARG=" + getShortcutLabel() + "_offdiagmet," + getShortcutLabel() +"_sinediffT");
+    } else {
+      readInputLine( getShortcutLabel() + "_matvec: MATRIX_PRODUCT ARG=" + getShortcutLabel() + "_offdiagmet," + getShortcutLabel() +"_sinediffT");
+    }
     readInputLine( getShortcutLabel() + "_offdiag: MATRIX_PRODUCT_DIAGONAL ARG=" + getShortcutLabel() + "_sinediff," + getShortcutLabel() +"_matvec");
     // Sort out the metric for the diagonal elements
     std::string metstr2 = getShortcutLabel() + "_diagmet";
