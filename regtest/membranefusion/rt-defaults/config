@@ -2,6 +2,8 @@ type=driver
 plumed_modules=membranefusion
 arg="--plumed plumed.dat --mf_xtc MemFusionP.xtc"
 extra_files="../rt-memfusionp/MemFusionP.xtc ../rt-fusionporeexpansionp/FusionPoreExpansionP.xtc ../rt-fusionporenucleationp/FusionPoreNucleationP.xtc"
+# the messages are read from the error output: no stack trace in it
+export PLUMED_STACK_TRACE=no
 
 # The three CVs with all the optional parameters left out must give the same values as
 # the inputs of rt-memfusionp, rt-fusionporeexpansionp and rt-fusionporenucleationp,

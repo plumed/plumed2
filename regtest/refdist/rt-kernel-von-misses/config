@@ -1,6 +1,8 @@
 type=driver
 plumed_modules=refdist
 arg="--plumed plumed.dat --ixyz traj.xyz"
+# the messages are read from the error output: no stack trace in it
+export PLUMED_STACK_TRACE=no
 
 function plumed_regtest_before() {
   # 10 frames of 8 atoms: two torsions that span a good part of the circle

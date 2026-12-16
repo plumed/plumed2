@@ -1,6 +1,8 @@
 plumed_modules=ves
 type=driver
 arg="--plumed plumed.dat --noatoms"
+# the messages are read from the error output: no stack trace in it
+export PLUMED_STACK_TRACE=no
 
 function expect_error(){
 # expect_error "description" "plumed input" : the input should fail with exit code 1
