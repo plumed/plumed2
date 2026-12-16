@@ -226,8 +226,8 @@ RDF::RDF(const ActionOptions&ao):
   if( dens.length()==0 ) {
     readInputLine( getShortcutLabel() + "_vol: VOLUME" );
   }
-  // Calculate weights of distances
-  readInputLine( getShortcutLabel() + "_wmat: CUSTOM ARG=" + getShortcutLabel() + "_mat FUNC=step(" + cutoff + "-x) PERIODIC=NO");
+  // Only calculate weights for pairs stored in the distance matrix.
+  readInputLine( getShortcutLabel() + "_wmat: CUSTOM ARG=" + getShortcutLabel() + "_mat MASK=" + getShortcutLabel() + "_mat FUNC=step(" + cutoff + "-x) PERIODIC=NO");
   // Now create a histogram from the contact matrix
   unsigned clear, stride;
   parse("CLEAR",clear);

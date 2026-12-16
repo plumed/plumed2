@@ -1,0 +1,8 @@
+# Only molecules 1 and 3 are neighbors. The orientational factor is unity.
+q: QUATERNION ATOMS1=1,2,3 ATOMS2=4,5,6 ATOMS3=7,8,9
+dops: DOPS SPECIES=1,4,7 CUTOFF=0.5 KERNELFILE=radial.dat
+bops: BOPS SPECIES=1,4,7 QUATERNIONS=q CUTOFF=2 KERNELFILE_DOPS=radial.dat KERNELFILE_BOPS=bond.dat
+ds: SUM ARG=dops PERIODIC=NO
+bs: SUM ARG=bops PERIODIC=NO
+BIASVALUE ARG=ds,bs
+PRINT ARG=ds,bs FILE=colvar FMT=%12.8f
