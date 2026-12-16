@@ -1,0 +1,52 @@
+type=driver
+plumed_modules=membranefusion
+arg="--plumed plumed.dat --mf_xtc MemFusionP.xtc"
+extra_files="../rt-memfusionp/MemFusionP.xtc ../rt-fusionporeexpansionp/FusionPoreExpansionP.xtc ../rt-fusionporenucleationp/FusionPoreNucleationP.xtc"
+
+# The three CVs with all the optional parameters left out must give the same values as
+# the inputs of rt-memfusionp, rt-fusionporeexpansionp and rt-fusionporenucleationp,
+# which give them the default values.
+groups="lMem: GROUP ATOMS=1-10752,21505-22728,23953-24420
+uMem: GROUP ATOMS=10753-21504,22729-23952,24421-24888
+tails: GROUP ATOMS=8-23948:12,12-23952:12,23966-24884:18,23970-24888:18
+po4: GROUP ATOMS=2-23942:12,23957-24875:18"
+
+function plumed_regtest_before() {
+  printf "%s\n%s\n%s\n%s\n%s\n" "$groups" "waters: GROUP ATOMS=24889-56687" \
+    "e1: FUSIONPOREEXPANSIONP UMEMBRANE=uMem LMEMBRANE=lMem TAILS=tails WATERS=waters PHOSPHATEOXYGENS=po4 NSMEM=85 DSMEM=0.1 HMEM=0.25 VO=0.076879 D=7.0 H=0.1 RMAX=2.5 R0=0.57" \
+    "e2: FUSIONPOREEXPANSIONP UMEMBRANE=uMem LMEMBRANE=lMem TAILS=tails WATERS=waters PHOSPHATEOXYGENS=po4 NSMEM=85 D=7.0 R0=0.57" \
+    "PRINT ARG=e1,e2 FILE=colvar-expansion" > plumed-expansion.dat
+  $plumed driver --plumed plumed-expansion.dat --mf_xtc FusionPoreExpansionP.xtc > out-expansion 2>&1
+  printf "%s\n%s\n%s\n%s\n%s\n" "$groups" "waters: GROUP ATOMS=24889-56490" \
+    "n1: FUSIONPORENUCLEATIONP UMEMBRANE=uMem LMEMBRANE=lMem TAILS=tails WATERS=waters PHOSPHATEOXYGENS=po4 NSMEM=85 DSMEM=0.1 HMEM=0.25 NS=45 DS=0.25 HCH=0.25 RCYL=0.8 ZETA=0.75 ONEOVERS2C2CUTOFF=500" \
+    "n2: FUSIONPORENUCLEATIONP UMEMBRANE=uMem LMEMBRANE=lMem TAILS=tails WATERS=waters PHOSPHATEOXYGENS=po4 NSMEM=85 NS=45" \
+    "PRINT ARG=n1,n2 FILE=colvar-nucleation" > plumed-nucleation.dat
+  $plumed driver --plumed plumed-nucleation.dat --mf_xtc FusionPoreNucleationP.xtc > out-nucleation 2>&1
+}
+
+# expect_error "description" "plumed input": the input should fail, the message is kept
+function expect_error() {
+  printf "%s\n%s\n" "$groups" "$2" > bad.dat
+  $plumed_nompi driver --plumed bad.dat --mf_xtc MemFusionP.xtc > bad.out 2>&1
+  echo "$1: exit code $?" >> errors
+  awk '/^ERROR : in input for command line tool driver/{getline; getline; print; exit}' bad.out >> errors
+}
+
+function plumed_regtest_after() {
+  for f in colvar colvar-expansion colvar-nucleation ; do
+    awk -v f=$f '!/^#/{n++; if($2!=$3) bad++} END{printf "%s: %d frames, defaults %s\n",f,n,(bad||n==0?"DIFFERENT":"IDENTICAL")}' $f
+  done > defaults_check
+  rm -f errors
+  m="UMEMBRANE=uMem LMEMBRANE=lMem TAILS=tails"
+  for k in NSMEM=70,70 DSMEM=0.1,0.1 HMEM=0.25,0.25 RCYLMEM=1.75,1.75 ZETAMEM=0.5,0.5 ONEOVERS2C2CUTOFF=500,500 XCYL=1,1 YCYL=1,1 ; do
+    expect_error "MEMFUSIONP with two ${k%%=*}" "c: MEMFUSIONP $m NSMEM=70 $k"
+  done
+  p="$m WATERS=po4 PHOSPHATEOXYGENS=po4 NSMEM=85"
+  for k in NSMEM=85,85 DSMEM=0.1,0.1 HMEM=0.25,0.25 VO=0.07,0.07 D=7,7 H=0.1,0.1 RMAX=2.5,2.5 R0=0.57,0.57 XCYL=1,1 YCYL=1,1 ; do
+    expect_error "FUSIONPOREEXPANSIONP with two ${k%%=*}" "c: FUSIONPOREEXPANSIONP $p D=7.0 R0=0.57 $k"
+  done
+  for k in NSMEM=85,85 DSMEM=0.1,0.1 HMEM=0.25,0.25 NS=45,45 DS=0.25,0.25 HCH=0.25,0.25 RCYL=0.8,0.8 ZETA=0.75,0.75 ONEOVERS2C2CUTOFF=500,500 XCYL=1,1 YCYL=1,1 ; do
+    expect_error "FUSIONPORENUCLEATIONP with two ${k%%=*}" "c: FUSIONPORENUCLEATIONP $p NS=45 $k"
+  done
+  rm -f bad.dat bad.out
+}

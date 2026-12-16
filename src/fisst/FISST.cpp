@@ -99,7 +99,7 @@ PRINT ARG=dend,f.dend_fbar,f.bias,f.force2 FILE=pull.colvar.txt STRIDE=1000
 
 ## Restart
 
-With [CHECKPOINT](CHECKPOINT.md) the force weights, the estimates of the partition function, the averaged forces and the number of samples are stored in the checkpoint, the `IN_RESTART` file is not read and the output files are trimmed, so that the restart is exact.
+With [CHECKPOINT](CHECKPOINT.md) the force weights, the estimates of the partition function, the averaged forces and the number of samples are stored in the checkpoint and the output files are trimmed, so that the restart is exact. An `IN_RESTART` file is still read for the parameters it holds (temperature, `PERIOD`, `NINTERPOLATE` and the range of forces), as in the run that wrote the checkpoint, but its weights are replaced by the ones in the checkpoint.
 
 */
 //+ENDPLUMEDOC
@@ -276,14 +276,15 @@ FISST::FISST(const ActionOptions&ao):
     error("Must have same number of CENTER arguments as ARG arguments");
   }
 
-  if(in_restart_name_ != "" && getRestart() && plumed.checkpointing.isRestartingFromCheckpoint()) {
-    // the weights, the partition estimate and the number of samples come from the checkpoint
-    log.printf("  restarting from the checkpoint: %s is not read\n",in_restart_name_.c_str());
-    in_restart_name_="";
-  }
   if(in_restart_name_ != "") {
     b_restart_ = true;
     log.printf("  reading simulation information from file: %s\n",in_restart_name_.c_str());
+    if(getRestart() && plumed.checkpointing.isRestartingFromCheckpoint()) {
+      // kBT, PERIOD, NINTERPOLATE and the force range come from this file, as in the run that
+      // wrote the checkpoint; the weights, the partition estimate and the number of samples
+      // read here are replaced by the ones in the checkpoint
+      log.printf("  restarting from the checkpoint: the weights of %s are replaced by the ones in the checkpoint\n",in_restart_name_.c_str());
+    }
     readInRestart();
   } else {
 

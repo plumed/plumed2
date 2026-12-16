@@ -9,7 +9,12 @@ function expect_error(){
   $plumed_nompi driver --plumed bad.dat --noatoms > bad.out 2>&1
   local rc=$?
   echo "$what: exit code $rc" >> errors
-  grep -m1 -A1 "^PLUMED: +++ assertion failed" bad.out | sed -e 's/^PLUMED: //' >> errors
+  if grep -q "^PLUMED: +++ assertion failed" bad.out ; then
+    grep -m1 -A1 "^PLUMED: +++ assertion failed" bad.out | sed -e 's/^PLUMED: //' >> errors
+  else
+    # an error: the message is the line after the location
+    awk '/^ERROR : in input for command line tool driver/{getline; getline; print; exit}' bad.out >> errors
+  fi
 }
 
 function plumed_regtest_after(){
@@ -31,5 +36,30 @@ VES_DELTA_F ARG=arg1 TEMP=300 FILE_F1=fes1.data LABEL=vdf"
 bf: BF_CHEBYSHEV ORDER=3 MINIMUM=-4.0 MAXIMUM=4.0
 VES_LINEAR_EXPANSION ARG=arg1 BASIS_FUNCTIONS=bf TEMP=300.0 GRID_BINS=20 LABEL=ves1
 OPT_AVERAGED_SGD BIAS=ves1 STRIDE=1000 STEPSIZE=0.1 LABEL=o1 COEFFS_FILE=coeffs.data MASK_FILE=mask.data"
+  # target distributions: invalid parameters
+  for td in TD_CHI TD_CHISQUARED ; do
+    expect_error "$td with a negative SIGMA" "td: $td MINIMUM=0.0 SIGMA=-2.0 KAPPA=3"
+    expect_error "$td with KAPPA=0" "td: $td MINIMUM=0.0 SIGMA=2.0 KAPPA=0"
+    expect_error "$td in two dimensions" "td: $td MINIMUM=0.0,0.0 SIGMA=2.0,2.0 KAPPA=3,3"
+    expect_error "$td with two SIGMA for one MINIMUM" "td: $td MINIMUM=0.0 SIGMA=2.0,2.0 KAPPA=3"
+    expect_error "$td with two KAPPA for one MINIMUM" "td: $td MINIMUM=0.0 SIGMA=2.0 KAPPA=3,3"
+  done
+  expect_error "TD_CHISQUARED with KAPPA=1" "td: TD_CHISQUARED MINIMUM=0.0 SIGMA=2.0 KAPPA=1"
+  expect_error "TD_EXPONENTIAL with a negative LAMBDA" "td: TD_EXPONENTIAL MINIMUM=0.0 LAMBDA=-1.0"
+  expect_error "TD_EXPONENTIAL in two dimensions" "td: TD_EXPONENTIAL MINIMUM=0.0,0.0 LAMBDA=1.0,1.0"
+  expect_error "TD_EXPONENTIAL with two LAMBDA for one MINIMUM" "td: TD_EXPONENTIAL MINIMUM=0.0 LAMBDA=1.0,1.0"
+  # target distributions made of other target distributions
+  td1="td1: TD_GAUSSIAN CENTER1=0.0 SIGMA1=0.5
+td2: TD_GAUSSIAN CENTER1=1.0 SIGMA1=0.5"
+  for td in TD_LINEAR_COMBINATION TD_PRODUCT_COMBINATION ; do
+    expect_error "$td with an undefined label" "$td1
+td: $td DISTRIBUTIONS=td1,tdx"
+    expect_error "$td with one distribution" "$td1
+td: $td DISTRIBUTIONS=td1"
+  done
+  expect_error "TD_LINEAR_COMBINATION with one weight for two distributions" "$td1
+td: TD_LINEAR_COMBINATION DISTRIBUTIONS=td1,td2 WEIGHTS=1.0"
+  expect_error "TD_PRODUCT_DISTRIBUTION with an undefined label" "$td1
+td: TD_PRODUCT_DISTRIBUTION DISTRIBUTIONS=td1,tdx"
   rm -f bad.dat bad.out coeffs.data gradient.data hessian.data mask.data
 }

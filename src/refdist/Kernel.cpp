@@ -291,7 +291,7 @@ Kernel::Kernel(const ActionOptions&ao):
       argstr = argnames[0];
       refpoint = getShortcutLabel() + "_" + fixArgumentDot(argnames[i]) + "_ref";
     } else {
-      argstr += "," + argnames[1];
+      argstr += "," + argnames[i];
       refpoint += "," + getShortcutLabel() + "_" + fixArgumentDot(argnames[i]) + "_ref";
     }
   }
@@ -356,9 +356,10 @@ Kernel::Kernel(const ActionOptions&ao):
   parse("WEIGHT",wstr);
   if( norm ) {
     if( ktype=="gaussian" ) {
-      std::string pstr;
-      Tools::convert( sqrt(pow(2*pi,nvals)), pstr );
-      readInputLine( getShortcutLabel() + "_vol: CUSTOM ARG=" + getShortcutLabel() + "_det FUNC=(sqrt(x)*" + pstr + ") PERIODIC=NO");
+      std::string nstr;
+      Tools::convert( nvals, nstr );
+      // (2 pi)^n computed by lepton: a number written here would have only 6 digits
+      readInputLine( getShortcutLabel() + "_vol: CUSTOM ARG=" + getShortcutLabel() + "_det FUNC=sqrt(x*(2*pi)^" + nstr + ") PERIODIC=NO");
     } else if( ktype=="von-misses" ) {
       std::string min;
       std::string max;

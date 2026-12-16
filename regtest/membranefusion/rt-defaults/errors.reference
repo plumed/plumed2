@@ -1,0 +1,58 @@
+MEMFUSIONP with two NSMEM: exit code 1
+ERROR in input to action MEMFUSIONP with label c : NSMEM cannot take more than one value.
+MEMFUSIONP with two DSMEM: exit code 1
+ERROR in input to action MEMFUSIONP with label c : DSMEM cannot take more than one value.
+MEMFUSIONP with two HMEM: exit code 1
+ERROR in input to action MEMFUSIONP with label c : HMEM cannot take more than one value.
+MEMFUSIONP with two RCYLMEM: exit code 1
+ERROR in input to action MEMFUSIONP with label c : RCYLMEM cannot take more than one value.
+MEMFUSIONP with two ZETAMEM: exit code 1
+ERROR in input to action MEMFUSIONP with label c : ZETA cannot take more than one value.
+MEMFUSIONP with two ONEOVERS2C2CUTOFF: exit code 1
+ERROR in input to action MEMFUSIONP with label c : ONEOVERS2C2CUTOFF cannot take more than one value.
+MEMFUSIONP with two XCYL: exit code 1
+ERROR in input to action MEMFUSIONP with label c : XCYL cannot take more than one value.
+MEMFUSIONP with two YCYL: exit code 1
+ERROR in input to action MEMFUSIONP with label c : YCYL cannot take more than one value.
+FUSIONPOREEXPANSIONP with two NSMEM: exit code 1
+ERROR in input to action FUSIONPOREEXPANSIONP with label c : NSMEM cannot take more than one value.
+FUSIONPOREEXPANSIONP with two DSMEM: exit code 1
+ERROR in input to action FUSIONPOREEXPANSIONP with label c : DSMEM cannot take more than one value.
+FUSIONPOREEXPANSIONP with two HMEM: exit code 1
+ERROR in input to action FUSIONPOREEXPANSIONP with label c : HMEM cannot take more than one value.
+FUSIONPOREEXPANSIONP with two VO: exit code 1
+ERROR in input to action FUSIONPOREEXPANSIONP with label c : VO cannot take more than one value.
+FUSIONPOREEXPANSIONP with two D: exit code 1
+ERROR in input to action FUSIONPOREEXPANSIONP with label c : D cannot take more than one value.
+FUSIONPOREEXPANSIONP with two H: exit code 1
+ERROR in input to action FUSIONPOREEXPANSIONP with label c : H cannot take more than one value.
+FUSIONPOREEXPANSIONP with two RMAX: exit code 1
+ERROR in input to action FUSIONPOREEXPANSIONP with label c : RMAX cannot take more than one value.
+FUSIONPOREEXPANSIONP with two R0: exit code 1
+ERROR in input to action FUSIONPOREEXPANSIONP with label c : R0 cannot take more than one value.
+FUSIONPOREEXPANSIONP with two XCYL: exit code 1
+ERROR in input to action FUSIONPOREEXPANSIONP with label c : XCYL cannot take more than one value.
+FUSIONPOREEXPANSIONP with two YCYL: exit code 1
+ERROR in input to action FUSIONPOREEXPANSIONP with label c : YCYL cannot take more than one value.
+FUSIONPORENUCLEATIONP with two NSMEM: exit code 1
+ERROR in input to action FUSIONPORENUCLEATIONP with label c : NSMEM cannot take more than one value.
+FUSIONPORENUCLEATIONP with two DSMEM: exit code 1
+ERROR in input to action FUSIONPORENUCLEATIONP with label c : DSMEM cannot take more than one value.
+FUSIONPORENUCLEATIONP with two HMEM: exit code 1
+ERROR in input to action FUSIONPORENUCLEATIONP with label c : HMEM cannot take more than one value.
+FUSIONPORENUCLEATIONP with two NS: exit code 1
+ERROR in input to action FUSIONPORENUCLEATIONP with label c : NS cannot take more than one value.
+FUSIONPORENUCLEATIONP with two DS: exit code 1
+ERROR in input to action FUSIONPORENUCLEATIONP with label c : DS cannot take more than one value.
+FUSIONPORENUCLEATIONP with two HCH: exit code 1
+ERROR in input to action FUSIONPORENUCLEATIONP with label c : H cannot take more than one value.
+FUSIONPORENUCLEATIONP with two RCYL: exit code 1
+ERROR in input to action FUSIONPORENUCLEATIONP with label c : RCYL cannot take more than one value.
+FUSIONPORENUCLEATIONP with two ZETA: exit code 1
+ERROR in input to action FUSIONPORENUCLEATIONP with label c : ZETA cannot take more than one value.
+FUSIONPORENUCLEATIONP with two ONEOVERS2C2CUTOFF: exit code 1
+ERROR in input to action FUSIONPORENUCLEATIONP with label c : ONEOVERS2C2CUTOFF cannot take more than one value.
+FUSIONPORENUCLEATIONP with two XCYL: exit code 1
+ERROR in input to action FUSIONPORENUCLEATIONP with label c : XCYL cannot take more than one value.
+FUSIONPORENUCLEATIONP with two YCYL: exit code 1
+ERROR in input to action FUSIONPORENUCLEATIONP with label c : YCYL cannot take more than one value.
