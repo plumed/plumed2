@@ -1,0 +1,24 @@
+type=driver
+plumed_modules=refdist
+arg="--plumed plumed.dat --ixyz traj.xyz"
+
+function plumed_regtest_before() {
+  # 10 frames of 8 atoms: two torsions that span a good part of the circle
+  awk 'BEGIN{for(f=0;f<10;f++){print 8; print "10 10 10"; for(i=0;i<8;i++){printf "X %f %f %f\n", i*0.8+0.2*sin(f+i), 1.0*sin(0.9*i+0.6*f), 1.0*cos(1.3*i+0.4*f)}}}' > traj.xyz
+}
+
+# expect_error "description" "plumed input": the input should fail, the message is kept
+function expect_error() {
+  echo "$2" > bad.dat
+  $plumed_nompi driver --plumed bad.dat --ixyz traj.xyz > bad.out 2>&1
+  echo "$1: exit code $?" >> errors
+  # the labels of the actions made by shortcuts (@s<n>) depend on the number of actions before
+  awk '/^ERROR : in input for command line tool driver/{getline; getline; print; exit}' bad.out | sed 's/@s[0-9]*/@s/' >> errors
+}
+
+function plumed_regtest_after() {
+  rm -f errors
+  expect_error "KERNEL TYPE=von-misses of a non periodic argument" "d: DISTANCE ATOMS=1,2
+k: KERNEL ARG=d TYPE=von-misses CENTER=1 SIGMA=0.2"
+  rm -f bad.dat bad.out
+}

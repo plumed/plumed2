@@ -27,6 +27,7 @@
 #include "tools/IFile.h"
 
 #include <cmath>
+#include <cstdio>
 
 namespace PLMD {
 namespace refdist {
@@ -55,7 +56,9 @@ specifies using the `FUNC` keyword or one of the Kernel functions options from t
 
 The `von-misses` options here is used if the input arguments have a periodic domain.  This instruction changes the way the
 [MAHALANOBIS_DISTANCE](MAHALANOBIS_DISTANCE.md) is computed so that the method that is appropriate for using with periodic
-variables is employed in place of the default method.
+variables is employed in place of the default method. When the widths are given with `SIGMA` (or there is a single argument)
+the covariance matrix is diagonal, with $\sigma_i^2$ on the diagonal, and the kernel is a product of von Mises functions,
+$\exp\left[-\sum_i \left(1-\cos\frac{2\pi(s_i-c_i)}{P_i}\right)/\sigma_i^2\right]$, where $P_i$ is the period of argument $i$.
 
 ## Examples
 
@@ -181,6 +184,30 @@ Kernel::Kernel(const ActionOptions&ao):
   if( argnames.size()==0 ) {
     error("no arguments were specified");
   }
+  // The type of kernel: a von Mises kernel always needs a covariance matrix (diagonal when the widths are given with SIGMA)
+  std::string ktype;
+  parse("TYPE",ktype);
+  const bool vonmises=(ktype=="von-misses");
+  // The variances of a kernel with a diagonal covariance, given as a vector or as a diagonal matrix
+  auto diagonalVariances = [&]( const std::vector<std::string>& vars ) {
+    std::string varstr=vars[0];
+    for(unsigned i=1; i<vars.size(); ++i) {
+      varstr += "," + vars[i];
+    }
+    if( !vonmises ) {
+      readInputLine( getShortcutLabel() + "_var: CONSTANT VALUES=" + varstr );
+      return false;
+    }
+    std::string nvals, covstr;
+    Tools::convert( vars.size(), nvals );
+    for(unsigned i=0; i<vars.size(); ++i) {
+      for(unsigned j=0; j<vars.size(); ++j) {
+        covstr += std::string( (i==0 && j==0) ? "" : "," ) + ( i==j ? vars[i] : "0" );
+      }
+    }
+    readInputLine( getShortcutLabel() + "_cov: CONSTANT NCOLS=" + nvals + " NROWS=" + nvals + " VALUES=" + covstr );
+    return true;
+  };
   // Now sort out the parameters
   std::string fname;
   parse("REFERENCE",fname);
@@ -202,18 +229,12 @@ Kernel::Kernel(const ActionOptions&ao):
         }
       }
       if( ifile.FieldExist("sigma_" + argnames[0]) ) {
-        std::string varstr;
+        std::vector<std::string> vars(argnames.size());
         for(unsigned i=0; i<argnames.size(); ++i) {
-          std::string val;
-          ifile.scanField("sigma_" + argnames[i], val);
-          if( i==0 ) {
-            varstr = val;
-          } else {
-            varstr += "," + val;
-          }
+          ifile.scanField("sigma_" + argnames[i], vars[i]);
         }
         if( line==number-1 ) {
-          readInputLine( getShortcutLabel() + "_var: CONSTANT VALUES=" + varstr );
+          usemahalanobis=diagonalVariances( vars );
         }
       } else {
         std::string varstr, nvals;
@@ -232,7 +253,7 @@ Kernel::Kernel(const ActionOptions&ao):
         }
         if( line==number-1 ) {
           if( !usemahalanobis ) {
-            readInputLine( getShortcutLabel() + "_var: CONSTANT VALUES=" + varstr );
+            usemahalanobis=diagonalVariances( std::vector<std::string>(1,varstr) );
           } else {
             readInputLine( getShortcutLabel() + "_cov: CONSTANT NCOLS=" + nvals + " NROWS=" + nvals + " VALUES=" + varstr );
           }
@@ -264,7 +285,7 @@ Kernel::Kernel(const ActionOptions&ao):
       parse("COVAR",cov);
       usemahalanobis=(argnames.size()>1);
       if( !usemahalanobis ) {
-        readInputLine( getShortcutLabel() + "_var: CONSTANT VALUES=" + cov );
+        usemahalanobis=diagonalVariances( std::vector<std::string>(1,cov) );
       } else {
         std::string nvals;
         Tools::convert( argnames.size(), nvals );
@@ -276,8 +297,23 @@ Kernel::Kernel(const ActionOptions&ao):
       for(unsigned i=1; i<sig.size(); ++i) {
         valstr += "," + sig[i];
       }
-      readInputLine( getShortcutLabel() + "_sigma: CONSTANT VALUES=" + valstr );
-      readInputLine( getShortcutLabel() + "_var: CUSTOM ARG=" + getShortcutLabel() + "_sigma FUNC=x*x PERIODIC=NO");
+      if( vonmises ) {
+        // the variances on the diagonal of the covariance matrix
+        std::vector<std::string> vars(sig.size());
+        for(unsigned i=0; i<sig.size(); ++i) {
+          double s;
+          if( !Tools::convertNoexcept( sig[i], s ) ) {
+            error("cannot read the value " + sig[i] + " given to SIGMA");
+          }
+          char buf[32];
+          std::snprintf( buf, sizeof(buf), "%.17g", s*s );
+          vars[i]=buf;
+        }
+        usemahalanobis=diagonalVariances( vars );
+      } else {
+        readInputLine( getShortcutLabel() + "_sigma: CONSTANT VALUES=" + valstr );
+        readInputLine( getShortcutLabel() + "_var: CUSTOM ARG=" + getShortcutLabel() + "_sigma FUNC=x*x PERIODIC=NO");
+      }
     } else {
       error("sigma has wrong length");
     }
@@ -298,9 +334,7 @@ Kernel::Kernel(const ActionOptions&ao):
 
   // Get the information on the kernel type
   std::string func_str;
-  std::string ktype;
-  parse("TYPE",ktype);
-  if( ktype=="gaussian" || ktype=="von-misses" ) {
+  if( ktype=="gaussian" || vonmises ) {
     func_str = "exp(-x/2)";
   } else if( ktype=="triangular" ) {
     func_str = "step(1.-sqrt(x))*(1.-sqrt(x))";
@@ -308,7 +342,9 @@ Kernel::Kernel(const ActionOptions&ao):
     func_str = ktype;
   }
   std::string vm_str="";
-  if(  ktype=="von-misses" ) {
+  if( vonmises ) {
+    // a von Mises kernel always goes through MAHALANOBIS_DISTANCE (see the parameters above)
+    plumed_assert( usemahalanobis );
     vm_str=" VON_MISSES";
   }
 
@@ -319,14 +355,10 @@ Kernel::Kernel(const ActionOptions&ao):
     // Invert the variance
     readInputLine( getShortcutLabel() + "_icov: CUSTOM ARG=" + getShortcutLabel() + "_var FUNC=1/x PERIODIC=NO");
     // Compute the distance between the center of the basin and the current configuration
-    readInputLine( getShortcutLabel() + "_dist_2: NORMALIZED_EUCLIDEAN_DISTANCE SQUARED" + vm_str +" ARG1=" + argstr + " ARG2=" + refpoint + " METRIC=" + getShortcutLabel() + "_icov");
+    readInputLine( getShortcutLabel() + "_dist_2: NORMALIZED_EUCLIDEAN_DISTANCE SQUARED ARG1=" + argstr + " ARG2=" + refpoint + " METRIC=" + getShortcutLabel() + "_icov");
     // And compute a determinent for the input covariance matrix if it is required
     if( norm ) {
-      if( ktype=="von-misses" ) {
-        readInputLine( getShortcutLabel() + "_vec: CUSTOM ARG=" + getShortcutLabel() + "_icov FUNC=x PERIODIC=NO" );
-      } else {
-        readInputLine( getShortcutLabel() + "_det: PRODUCT ARG=" + getShortcutLabel() + "_var");
-      }
+      readInputLine( getShortcutLabel() + "_det: PRODUCT ARG=" + getShortcutLabel() + "_var");
     }
   } else {
     // Invert the input covariance matrix
@@ -335,7 +367,7 @@ Kernel::Kernel(const ActionOptions&ao):
     readInputLine( getShortcutLabel() + "_dist_2: MAHALANOBIS_DISTANCE SQUARED ARG1=" + argstr + " ARG2=" + refpoint + " METRIC=" + getShortcutLabel() + "_icov " + vm_str );
     // And compute a determinent for the input covariance matrix if it is required
     if( norm ) {
-      if( ktype=="von-misses" ) {
+      if( vonmises ) {
         readInputLine( getShortcutLabel() + "_det: DIAGONALIZE ARG=" + getShortcutLabel() + "_cov VECTORS=all" );
         std::string num;
         std::string thisargname= getShortcutLabel() + "_det.vals-1";
@@ -360,7 +392,7 @@ Kernel::Kernel(const ActionOptions&ao):
       Tools::convert( nvals, nstr );
       // (2 pi)^n computed by lepton: a number written here would have only 6 digits
       readInputLine( getShortcutLabel() + "_vol: CUSTOM ARG=" + getShortcutLabel() + "_det FUNC=sqrt(x*(2*pi)^" + nstr + ") PERIODIC=NO");
-    } else if( ktype=="von-misses" ) {
+    } else if( vonmises ) {
       std::string min;
       std::string max;
       ActionWithValue* av=plumed.getActionSet().selectWithLabel<ActionWithValue*>( getShortcutLabel() + "_dist_2_diff" );
