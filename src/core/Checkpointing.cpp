@@ -620,14 +620,14 @@ void Checkpointing::readOutputFiles(CheckpointReader& r) {
 
 void Checkpointing::trimFiles() {
   for(const auto& [f,size] : pendingTruncations) {
-    const auto path=pathFromUTF8(f);
+    const auto outputPath=pathFromUTF8(f);
     std::error_code ec;
-    const auto current=std::filesystem::file_size(path,ec);
+    const auto current=std::filesystem::file_size(outputPath,ec);
     if(ec || current<size) {
       plumed_merror("checkpoint: file "+f+" became unavailable or shorter after checkpoint validation");
     }
     if(current>size) {
-      std::filesystem::resize_file(path,size,ec);
+      std::filesystem::resize_file(outputPath,size,ec);
       if(ec) {
         plumed_merror("checkpoint: cannot truncate "+f+" to "+std::to_string(size)+" bytes: "+ec.message());
       }
