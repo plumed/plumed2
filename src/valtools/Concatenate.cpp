@@ -208,7 +208,7 @@ Concatenate::Concatenate(const ActionOptions& ao):
           if( nr!=1 ) {
             error("mismatched matrix sizes");
           }
-        } else if( nrows>1 && arglist[k]->getShape()[0]!=nr ) {
+        } else if( arglist[k]->getShape()[0]!=nr ) {
           error("mismatched matrix sizes");
         }
         row_starts[k] = shape[0];

@@ -1,0 +1,48 @@
+CONCATENATE of periodic and non periodic vectors: exit code 1
+ERROR in input to action CONCATENATE with label cc : periods of input arguments should match
+CONCATENATE of periodic vectors with different domains: exit code 1
+ERROR in input to action CONCATENATE with label cc : domains of input arguments should match
+CONCATENATE with two values in a MATRIX keyword: exit code 1
+ERROR in input to action CONCATENATE with label cc : should only be one argument to each matrix keyword
+CONCATENATE with a vector in a MATRIX keyword: exit code 1
+ERROR in input to action CONCATENATE with label cc : input arguments for this action should be matrices
+CONCATENATE with rows of different lengths: exit code 1
+ERROR in input to action CONCATENATE with label cc : should be joining same number of matrices in each row
+CONCATENATE of blocks with different numbers of rows: exit code 1
+ERROR in input to action CONCATENATE with label cc : mismatched matrix sizes
+CONCATENATE of blocks with different numbers of columns: exit code 1
+ERROR in input to action CONCATENATE with label cc : mismatched matrix sizes
+SELECT_WITH_MASK of two values: exit code 1
+ERROR in input to action SELECT_WITH_MASK with label sel : should only be one argument for this action
+SELECT_WITH_MASK with two masks: exit code 1
+ERROR in input to action SELECT_WITH_MASK with label sel : should only be one input for mask
+SELECT_WITH_MASK with a mask of the wrong size: exit code 1
+ERROR in input to action SELECT_WITH_MASK with label sel : mismatch between size of mask and input vector
+SELECT_WITH_MASK of a matrix without ROW_MASK and COLUMN_MASK: exit code 1
+ERROR in input to action SELECT_WITH_MASK with label sel : no mask elements have been specified
+SELECT_WITH_MASK of a scalar: exit code 1
+ERROR in input to action SELECT_WITH_MASK with label sel : input should be vector or matrix
+VSTACK of a matrix: exit code 1
+ERROR in input to action VSTACK with label vs : argument a is a matrix, which is not accepted by VSTACK. Accepted types: ARG (scalar/vector)
+VSTACK of a vector and a matrix: exit code 1
+ERROR in input to action VSTACK with label vs : argument a is a matrix, which is not accepted by VSTACK. Accepted types: ARG (scalar/vector)
+VSTACK of vectors of different sizes: exit code 1
+ERROR in input to action VSTACK with label vs : all input vector should have same number of elements
+VSTACK of a non periodic and a periodic vector: exit code 1
+ERROR in input to action VSTACK with label vs : one argument is not periodic but t is periodic
+VSTACK of a periodic and a non periodic vector: exit code 1
+ERROR in input to action VSTACK with label vs : one argument is periodic but w is not periodic
+VSTACK of periodic vectors with different domains: exit code 1
+ERROR in input to action VSTACK with label vs : domain of argument p is different from domain for all other arguments
+SELECT_COMPONENTS of two values: exit code 1
+ERROR in input to action SELECT_COMPONENTS with label @s : should only be one argument input to this action
+SELECT_COMPONENTS of a matrix element without a dot: exit code 1
+ERROR in input to action SELECT_COMPONENTS with label @s : found no dot in specification of required matrix element
+SELECT_COMPONENTS of a scalar: exit code 1
+ERROR in input to action SELECT_COMPONENTS with label @s : argument s is a scalar, which is not accepted by SELECT_COMPONENTS. Accepted types: ARG (vector/matrix)
+SELECT_COMPONENTS with a repeated index: exit code 1
+ERROR in input to action SELECT_COMPONENTS with label @s : found repeated indexes in COMPONENTS
+FLATTEN of two matrices: exit code 1
+ERROR in input to action FLATTEN with label f : should only be one argument for this action
+FLATTEN of a vector: exit code 1
+ERROR in input to action FLATTEN with label f : argument v is a vector, which is not accepted by FLATTEN. Accepted types: ARG (matrix)

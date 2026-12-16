@@ -1,0 +1,4 @@
+# HEXACTIC_PARAMETER in the three planes (see config) and the norms of the mean and of the sum of the vectors
+hex: HEXACTIC_PARAMETER SPECIES=1-400 PLANE=xy SWITCH={RATIONAL D_0=1.4 R_0=0.2} MEAN VMEAN VSUM
+bb: BIASVALUE ARG=hex.mean,hex_vmean,hex_vsum
+PRINT ARG=hex.mean,hex_vmean,hex_vsum FILE=colvar FMT=%.15g
