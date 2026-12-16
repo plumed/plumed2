@@ -171,6 +171,19 @@ Read::Read(const ActionOptions&ao):
   }
 
   std::size_t dot=valread[0].find_first_of('.');
+  // The domain of a periodic column is given in the header of the file (the lines "#! SET min_name" and "#! SET max_name")
+  std::string min, max;
+  auto readDomain = [&]( const std::string& name, std::string& mn, std::string& mx ) {
+    if( !ifile->FieldExist("min_" + name) ) {
+      return false;
+    }
+    if( !ifile->FieldExist("max_" + name) ) {
+      error("the file gives the minimum of the domain of " + name + " but not its maximum");
+    }
+    ifile->scanField( "min_" + name, mn );
+    ifile->scanField( "max_" + name, mx );
+    return true;
+  };
   if( valread[0].find(".")!=std::string::npos ) {
     std::string label=valread[0].substr(0,dot);
     std::string name=valread[0].substr(dot+1);
@@ -184,8 +197,8 @@ Read::Read(const ActionOptions&ao):
         if( fieldnames[i].substr(0,dot)==label ) {
           readvals.emplace_back(Tools::make_unique<Value>(this, fieldnames[i], false) );
           addComponentWithDerivatives( fieldnames[i].substr(dot+1) );
-          if( ifile->FieldExist("min_" + fieldnames[i]) ) {
-            componentIsPeriodic( fieldnames[i].substr(dot+1), "-pi","pi" );
+          if( readDomain( fieldnames[i], min, max ) ) {
+            componentIsPeriodic( fieldnames[i].substr(dot+1), min, max );
           } else {
             componentIsNotPeriodic( fieldnames[i].substr(dot+1) );
           }
@@ -194,8 +207,8 @@ Read::Read(const ActionOptions&ao):
     } else {
       readvals.emplace_back(Tools::make_unique<Value>(this, valread[0], false) );
       addComponentWithDerivatives( name );
-      if( ifile->FieldExist("min_" + valread[0]) ) {
-        componentIsPeriodic( valread[0].substr(dot+1), "-pi", "pi" );
+      if( readDomain( valread[0], min, max ) ) {
+        componentIsPeriodic( valread[0].substr(dot+1), min, max );
       } else {
         componentIsNotPeriodic( valread[0].substr(dot+1) );
       }
@@ -205,8 +218,8 @@ Read::Read(const ActionOptions&ao):
         };
         readvals.emplace_back(Tools::make_unique<Value>(this, valread[i], false) );
         addComponentWithDerivatives( valread[i].substr(dot+1) );
-        if( ifile->FieldExist("min_" + valread[i]) ) {
-          componentIsPeriodic( valread[i].substr(dot+1), "-pi", "pi" );
+        if( readDomain( valread[i], min, max ) ) {
+          componentIsPeriodic( valread[i].substr(dot+1), min, max );
         } else {
           componentIsNotPeriodic( valread[i].substr(dot+1) );
         }
@@ -218,8 +231,8 @@ Read::Read(const ActionOptions&ao):
     }
     readvals.emplace_back(Tools::make_unique<Value>(this, valread[0], false) );
     addValueWithDerivatives();
-    if( ifile->FieldExist("min_" + valread[0]) ) {
-      setPeriodic( "-pi", "pi" );
+    if( readDomain( valread[0], min, max ) ) {
+      setPeriodic( min, max );
     } else {
       setNotPeriodic();
     }
