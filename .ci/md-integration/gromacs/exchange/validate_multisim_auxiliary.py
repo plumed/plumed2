@@ -165,13 +165,13 @@ def main():
                 if len(rows) != 2:
                     raise AssertionError("ordinary control did not finish both steps")
         else:
+            mode = 2 if case == "mcmc" else 1
             required = (
-                "synchronized conditional trial energies"
-                if case == "mcmc"
-                else "shell iteration counts"
+                "action e (ENSEMBLE) communicates between replicas and cannot "
+                f"be evaluated in local auxiliary mode {mode} (shell forces/lambda trials)"
             )
             if code == 0 or required not in " ".join(log.split()):
-                raise AssertionError(f"{case}: missing feature-specific rejection")
+                raise AssertionError(f"{case}: missing action-specific rejection")
         results.append({"case": case, "status": "pass", "returncode": code})
         print(f"{case}: PASS", flush=True)
     (root / "results.json").write_text(json.dumps(results, indent=2) + "\n")
