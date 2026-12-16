@@ -410,3 +410,11 @@ LOAD MODULE=gpu_voronoi
 v: VORONOI_GROUP CENTERS=1-6 ASSIGNED=7,8 GROUPS=1,1,2,2,3,3 KAPPA=50 REFERENCE=1,0,1 ORDER=2 BACKEND=CUDA
 PRINT ARG=v.defect,v.sharing,v.between FILE=COLVAR
 ```
+
+With LOCAL the group monitor retains the scalar defect and returns one
+entry per assigned atom for the other observables. The environment uses
+the same complete group pool and excludes the current atom from the
+occupancies. CUDA reuses the device mass buffer and uploads reference
+counts once. Only the per-atom results and group totals are returned.
+The CPU path stores one probability per assigned atom and group in this
+mode. LOCAL does not enable derivatives.

@@ -93,7 +93,7 @@ __global__ void groupRows(Settings s,Box box,const int* off,const double* direct
       mass[static_cast<size_t>(h)*s.groups+t]=0;
     }
     if(!t)
-      out[h]= {0,-1,0,0,0,0,0};
+      out[h]= {0,-1,0,0,0,0,0,0};
     return;
   }
   for(int stride=lanes/2; stride; stride/=2) {
@@ -129,7 +129,7 @@ __global__ void groupRows(Settings s,Box box,const int* off,const double* direct
     const double q=s.order==1 ? a.q.one : (s.order==2 ? a.q.two : a.q.three);
     if(invalid || !(p>1e-135)) {
       invalid=1;
-      out[h]= {0,-1,0,0,0,0,0};
+      out[h]= {0,-1,0,0,0,0,0,0};
     } else {
       summarize(logs,s.groups,result);
       result.between=s.order==1 ? result.sharing : fmax(0.,1-q/(p*p));
@@ -202,16 +202,37 @@ __global__ void occupancy(int n,int m,const double* mass,double* counts) {
   }
 }
 
+// Read the existing query-by-group masses on device, one warp per query.
+// Only one additional scalar per query leaves the device.
+__global__ void environments(int n,int m,const double* mass,const double* counts,
+                             const double* reference,Row* rows) {
+  const int lane=threadIdx.x%warpSize;
+  const int h=blockIdx.x*(blockDim.x/warpSize)+threadIdx.x/warpSize;
+  if(h>=n) {
+    return;
+  }
+  double sum=0;
+  for(int g=lane; g<m; g+=warpSize) {
+    sum+=environmentTerm(mass[static_cast<size_t>(h)*m+g],counts[g],reference[g]);
+  }
+  for(int d=warpSize/2; d>0; d/=2) {
+    sum+=__shfl_down_sync(0xffffffff,sum,d);
+  }
+  if(lane==0) {
+    rows[h].environment=sum;
+  }
+}
+
 class GroupDevice final: public Backend {
   CUDAHELPERS::deviceGuard release;
   int device;
   Settings s;
   deviceBuffer<int> offsets;
-  deviceBuffer<double> labels,positions,mass,counts;
+  deviceBuffer<double> labels,positions,mass,counts,reference;
   deviceBuffer<Row> rows;
   cudaStream_t stream=nullptr;
 public:
-  GroupDevice(Settings cfg,const std::vector<int>& off,const std::vector<double>& v,int id):
+  GroupDevice(Settings cfg,const std::vector<int>& off,const std::vector<double>& v,const std::vector<double>& ref,int id):
     device(CUDAHELPERS::chooseGPU(id).id),s(cfg) {
     if(device<0) {
       throw std::runtime_error("no CUDA device available");
@@ -223,10 +244,16 @@ public:
       positions.resize(3*(s.centers+s.queries));
       mass.resize(static_cast<size_t>(s.queries)*s.groups);
       rows.resize(s.queries);
+      if(s.local) {
+        reference.resize(s.groups);
+      }
       counts.resize(s.groups);
       cudaCheck(cudaStreamCreateWithFlags(&stream,cudaStreamNonBlocking),"create group stream");
       cudaCheck(cudaMemcpyAsync(offsets.data(),off.data(),off.size()*sizeof(int),cudaMemcpyHostToDevice,stream),"copy group offsets");
       cudaCheck(cudaMemcpyAsync(labels.data(),v.data(),v.size()*sizeof(double),cudaMemcpyHostToDevice,stream),"copy group labels");
+      if(s.local) {
+        cudaCheck(cudaMemcpyAsync(reference.data(),ref.data(),ref.size()*sizeof(double),cudaMemcpyHostToDevice,stream),"copy group references");
+      }
       cudaCheck(cudaStreamSynchronize(stream),"initialize groups");
     } catch(...) {
       release.enter(device);
@@ -249,6 +276,11 @@ public:
     cudaCheck(cudaGetLastError(),"group rows");
     occupancy<<<1,lanes,0,stream>>>(s.queries,s.groups,mass.data(),counts.data());
     cudaCheck(cudaGetLastError(),"group occupancy");
+    if(s.local) {
+      constexpr int warps=lanes/32;
+      environments<<<(s.queries+warps-1)/warps,lanes,0,stream>>>(s.queries,s.groups,mass.data(),counts.data(),reference.data(),rows.data());
+      cudaCheck(cudaGetLastError(),"local group environments");
+    }
     cudaCheck(cudaMemcpyAsync(y,rows.data(),rows.size()*sizeof(Row),cudaMemcpyDeviceToHost,stream),"read group rows");
     cudaCheck(cudaMemcpyAsync(c,counts.data(),counts.size()*sizeof(double),cudaMemcpyDeviceToHost,stream),"read group counts");
     cudaCheck(cudaStreamSynchronize(stream),"finish group monitor");
@@ -260,14 +292,14 @@ public:
   }
 };
 
-std::unique_ptr<Backend> make(const Settings& s,const std::vector<int>& off,const std::vector<double>& v,int device) {
-  return std::make_unique<GroupDevice>(s,off,v,device);
+std::unique_ptr<Backend> make(const Settings& s,const std::vector<int>& off,const std::vector<double>& v,const std::vector<double>& ref,int device) {
+  return std::make_unique<GroupDevice>(s,off,v,ref,device);
 }
 struct Registration {
   Registry::ID id;
-  Registration():id(registry().add("CUDA",make,this)) {}
+  Registration():id(groupRegistry().add("CUDA",make,this)) {}
   ~Registration() {
-    registry().remove(id);
+    groupRegistry().remove(id);
   }
 } registration;
 

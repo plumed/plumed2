@@ -33,13 +33,13 @@
 namespace PLMD {
 namespace colvar {
 namespace group_monitor {
-Registry& registry() {
+Registry& groupRegistry() {
   static Registry r;
   return r;
 }
 namespace {
 // Construct the register before the LOAD registration lock is acquired.
-[[maybe_unused]] const auto& initializer=registry();
+[[maybe_unused]] const auto& initializer=groupRegistry();
 }
 }
 
@@ -59,6 +59,16 @@ Sharing sums powers of the probability that two independent draws give different
 group labels. Between instead draws two independent sets of ORDER distinct centers.
 A set has weight equal to the product of its center weights. Compare group
 multiplicities, including repeated groups. Between and sharing agree at order one.
+
+With LOCAL, defect remains a scalar. The other outputs are vectors in the
+input order of ASSIGNED. Each entry is the contribution before summation,
+including POWER where applicable. The additional environment vector gives
+the expected occupancy defect in the query's group after removing that
+query. Write p_gh for its group probability and n_g for the sum over all
+queries. Entry h is the sum over g of p_gh (n_g - p_gh - REFERENCE_g).
+This signed count describes the other assigned atoms. Its value depends
+on the pool of queries, so keep the complete pool when tracking one atom.
+No previous frame, selected donor or event identity is required.
 
 An optional CONTACT defines a soft donor and a directed external partner.
 Each radial weight is exp(rate (reference-r)) times a falling quintic from on to off.
@@ -85,6 +95,14 @@ g: VORONOI_GROUP CENTERS=1-6 ASSIGNED=7,8 GROUPS=1,1,2,2,3,3 REFERENCE=1,1,0 KAP
 PRINT ARG=g.defect,g.sharing,g.loss,g.between,g.projection,g.mass FILE=COLVAR
 ```
 
+To resolve two queries separately while retaining a common occupancy pool:
+
+```plumed
+UNITS LENGTH=A
+v: VORONOI_GROUP CENTERS=1-6 ASSIGNED=7,8 GROUPS=1,1,2,2,3,3 REFERENCE=1,1,0 KAPPA=8 ORDER=2 LOCAL
+PRINT ARG=v.sharing,v.environment,v.between,v.defect FILE=LOCAL_VALUES
+```
+
 The CPU handles arbitrary valid orders. The optional CUDA extension supports
 orders through three with at most 1024 centers and 256 groups for orthorhombic
 cells or NOPBC. AUTO can fall back to CPU. Extreme score ranges are retried
@@ -97,7 +115,7 @@ class VoronoiGroup : public Colvar {
   using Core=ReactiveVoronoiOrderK;
   group_monitor::Settings cfg{};
   std::vector<int> off;
-  std::vector<double> ref,direction,counts,logMass,score,r;
+  std::vector<double> ref,direction,counts,logMass,score,r,probabilities;
   std::vector<Vector> unit;
   std::vector<Row> rows;
   std::vector<std::size_t> sizes;
@@ -141,15 +159,17 @@ void VoronoiGroup::registerKeywords(Keywords& k) {
   k.add("compulsory","ANGULAR","0","Nonnegative angular exponent for CONTACT");
   k.add("optional","DIRECTION","One coefficient in [-1,1] per group for signed and absolute partner projections");
   k.add("compulsory","BACKEND","CPU","CPU, CUDA or AUTO for the optional accelerator");
+  k.addFlag("LOCAL",false,"return contributions in ASSIGNED order and the environment of each query, keeping defect scalar");
+  k.addOutputComponent("environment","LOCAL","vector","mean group defect excluding this query");
   k.addOutputComponent("defect","default","scalar","sum of squared group occupancy defects");
-  k.addOutputComponent("sharing","default","scalar","sum of powered single-center group uncertainties");
-  k.addOutputComponent("between","default","scalar","sum of powered subset group uncertainties");
-  k.addOutputComponent("external","default","scalar","sum of smooth external group competitions");
-  k.addOutputComponent("loss","CONTACT","scalar","sum of powered null weights");
-  k.addOutputComponent("competition","CONTACT","scalar","sum of directed partner competitions");
-  k.addOutputComponent("product","CONTACT","scalar","sum of external competition times null weight");
-  k.addOutputComponent("projection","DIRECTION","scalar","signed partner projection");
-  k.addOutputComponent("mass","DIRECTION","scalar","partner projection onto absolute coefficients");
+  k.addOutputComponent("sharing","default","scalar/vector","powered single-center group uncertainties");
+  k.addOutputComponent("between","default","scalar/vector","powered subset group uncertainties");
+  k.addOutputComponent("external","default","scalar/vector","smooth external group competitions");
+  k.addOutputComponent("loss","CONTACT","scalar/vector","powered null weights");
+  k.addOutputComponent("competition","CONTACT","scalar/vector","directed partner competitions");
+  k.addOutputComponent("product","CONTACT","scalar/vector","external competition times null weight");
+  k.addOutputComponent("projection","DIRECTION","scalar/vector","signed partner projection");
+  k.addOutputComponent("mass","DIRECTION","scalar/vector","partner projection onto absolute coefficients");
 }
 
 VoronoiGroup::VoronoiGroup(const ActionOptions& ao): Action(ao),Colvar(ao) {
@@ -168,6 +188,7 @@ VoronoiGroup::VoronoiGroup(const ActionOptions& ao): Action(ao),Colvar(ao) {
   parse("POWER",power);
   parse("BACKEND",backend);
   parseFlag("NOPBC",nopbc);
+  parseFlag("LOCAL",cfg.local);
   checkRead();
   if(centers.empty() || queries.empty() || centers.size()+queries.size()>static_cast<std::size_t>(std::numeric_limits<int>::max()/3)) {
     error("CENTERS and ASSIGNED must be nonempty and fit atom indices");
@@ -248,12 +269,18 @@ VoronoiGroup::VoronoiGroup(const ActionOptions& ao): Action(ao),Colvar(ao) {
     if(!seen.insert(a.index()).second) {
       error("repeated or overlapping atoms");
     }
-  auto output=[this](const std::string& name) {
-    addComponent(name);
+  addComponent("defect");
+  componentIsNotPeriodic("defect");
+  std::vector<std::size_t> shape;
+  if(cfg.local) {
+    shape.push_back(cfg.queries);
+  }
+  auto output=[this,&shape](const std::string& name) {
+    addComponent(name,shape);
     componentIsNotPeriodic(name);
   };
   for(auto name: {
-        "defect","sharing","between","external"
+        "sharing","between","external"
       })
     output(name);
   if(cfg.contacts())
@@ -266,6 +293,9 @@ VoronoiGroup::VoronoiGroup(const ActionOptions& ao): Action(ao),Colvar(ao) {
           "projection","mass"
         })
       output(name);
+  if(cfg.local) {
+    output("environment");
+  }
   ActionAtomistic::requestAtoms(atoms);
   rows.resize(cfg.queries);
   counts.resize(cfg.groups);
@@ -293,6 +323,9 @@ void VoronoiGroup::evaluateCPU() {
   using namespace group_monitor;
   if(cfg.order>1 && !core) {
     core=std::make_unique<Core>(cfg.order,sizes);
+  }
+  if(cfg.local) {
+    probabilities.resize(static_cast<std::size_t>(cfg.queries)*cfg.groups);
   }
   const bool rectangular=!nopbc && hasDiagonalBox();
   for(int h=0; h<cfg.queries; h++) {
@@ -338,6 +371,9 @@ void VoronoiGroup::evaluateCPU() {
     for(int g=0; g<cfg.groups; g++) {
       counts[g]+=logMass[g];
     }
+    if(cfg.local) {
+      std::copy(logMass.begin(),logMass.end(),probabilities.data()+static_cast<std::size_t>(h)*cfg.groups);
+    }
     a.between=a.sharing;
     if(cfg.order>1) {
       // Center distances before scaling. For widely separated shells the
@@ -380,6 +416,14 @@ void VoronoiGroup::evaluateCPU() {
     }
     rows[h]=a;
   }
+  if(cfg.local) {
+    for(int h=0; h<cfg.queries; h++) {
+      const auto* p=probabilities.data()+static_cast<std::size_t>(h)*cfg.groups;
+      for(int g=0; g<cfg.groups; g++) {
+        rows[h].environment+=environmentTerm(p[g],counts[g],ref[g]);
+      }
+    }
+  }
 }
 
 bool VoronoiGroup::evaluateGPU() {
@@ -404,11 +448,11 @@ bool VoronoiGroup::evaluateGPU() {
         throw std::runtime_error("CUDA group or order capacity exceeded");
       }
       const auto& images=plumed.getLoadedLibraryHandles();
-      const auto& reg=group_monitor::registry();
+      const auto& reg=group_monitor::groupRegistry();
       if(!reg.check(images,"CUDA")) {
         throw std::runtime_error("load the gpu_voronoi extension");
       }
-      gpu=reg.get(images,"CUDA")(cfg,off,direction,plumed.getGpuDeviceId());
+      gpu=reg.get(images,"CUDA")(cfg,off,direction,ref,plumed.getGpuDeviceId());
       log.printf("  VORONOI_GROUP backend CUDA\n");
     } catch(const std::exception& ex) {
       if(backend=="CUDA") {
@@ -438,22 +482,36 @@ void VoronoiGroup::calculate() {
     std::fill(counts.begin(),counts.end(),0);
     evaluateCPU();
   }
+  const unsigned end=getNumberOfComponents()-(cfg.local ? 1 : 0);
   double value[9]= {};
   for(int g=0; g<cfg.groups; g++) {
     const double d=counts[g]-ref[g];
     value[0]+=d*d;
   }
-  for(const auto& a:rows) {
-    value[1]+=std::pow(a.sharing,power);
-    value[2]+=std::pow(a.between,power);
-    value[3]+=a.external;
-    value[4]+=std::pow(a.loss,power);
-    value[5]+=a.competition;
-    value[6]+=a.external*a.loss;
-    value[7]+=a.projection;
-    value[8]+=a.mass;
+  for(int h=0; h<cfg.queries; h++) {
+    const auto& a=rows[h];
+    const double terms[]= {0,std::pow(a.sharing,power),std::pow(a.between,power),a.external,
+                           std::pow(a.loss,power),a.competition,a.external*a.loss,a.projection,a.mass
+                          };
+    if(cfg.local) {
+      for(unsigned i=1; i<end; i++) {
+        if(!std::isfinite(terms[i])) {
+          error("nonfinite local group observable");
+        }
+        getPntrToComponent(i)->set(h,terms[i]);
+      }
+      if(!std::isfinite(a.environment)) {
+        error("nonfinite local environment");
+      }
+      getPntrToComponent(end)->set(h,a.environment);
+    } else {
+      for(unsigned i=1; i<end; i++) {
+        value[i]+=terms[i];
+      }
+    }
   }
-  for(unsigned i=0; i<getNumberOfComponents(); i++) {
+  const unsigned scalars=cfg.local ? 1 : end;
+  for(unsigned i=0; i<scalars; i++) {
     if(!std::isfinite(value[i])) {
       error("nonfinite group observable");
     }

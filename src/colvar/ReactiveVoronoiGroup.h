@@ -65,13 +65,19 @@ struct Settings {
   int centers,queries,groups,order,angular;
   double kappa;
   Range donor,partner;
+  bool local;
   PLUMED_RVG_HD bool contacts() const {
     return donor.off>0;
   }
 };
 struct Row {
-  double sharing,between,loss,competition,external,projection,mass;
+  double sharing,between,loss,competition,external,projection,mass,environment;
 };
+
+/// Expected defect of the chosen group after removing this query's own mass.
+PLUMED_RVG_HD inline double environmentTerm(double p,double count,double reference) {
+  return p*((count-p)-reference);
+}
 
 PLUMED_RVG_HD inline double angularWeight(double cosine,int power) {
   double x=cosine>1 ? 0 : (cosine < -1 ? 1 : (1-cosine)*0.5);
@@ -160,9 +166,9 @@ public:
   virtual ~Backend()=default;
   virtual bool run(const double* xyz,const double* box,Row* rows,double* counts)=0;
 };
-using Factory=std::unique_ptr<Backend>(*)(const Settings&,const std::vector<int>&,const std::vector<double>&,int);
+using Factory=std::unique_ptr<Backend>(*)(const Settings&,const std::vector<int>&,const std::vector<double>&,const std::vector<double>&,int);
 using Registry=RegisterBase<Factory>;
-Registry& registry();
+Registry& groupRegistry();
 
 }
 }
