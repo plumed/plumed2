@@ -49,7 +49,11 @@ PRINT ARG=v FILE=constant_vector
 The PRINT action will now output a file with 6 columns.  The first of these columns will be the time.
 Every element of the second column will be 1, every element of the second column will be 2 and so on.
 
-Notice that can generate 5 scalar constant rather than a vector using an input like this:
+To port an older `CONSTANT VALUES=... NODERIV` input, use `SCALARS` if downstream actions expect
+one scalar per value. The generated component names are `v-0`, `v-1` and so on. When a downstream action
+expects a vector, use `VALUES` on its own. A single `VALUE` already defines a scalar without derivatives.
+
+The following input creates five scalar constants:
 
 ```plumed
 c: CONSTANT VALUES=1,2,3,4,5 SCALARS

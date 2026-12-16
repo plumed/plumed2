@@ -87,6 +87,24 @@ The same keywords can be used in the ISDB collective variables (e.g. [NOE](NOE.m
 together with DOSCORE: in this case the score is calculated directly by the collective variable,
 which is faster with many data.
 
+## Migrating the AlphaFold metainference tutorial
+
+The [AlphaFold metainference tutorial](https://www.plumed-tutorials.org/lessons/24/014/data/NAVIGATION.html)
+was written for PLUMED 2.8.2. Its completed TDP-43 input uses `CONSTANT VALUES=... NODERIV` to supply the
+reference distances. In current PLUMED, you can copy the numbers from `VALUES` to `PARAMETERS` in
+METAINFERENCE and remove `PARARG` and the unused legacy constants. Keep the references in the order of the
+corresponding observations in `ARG`. With `REWEIGHT`, the last argument is the bias and has no reference
+value. Run the reweighted input with at least two replicas.
+
+To keep the reference values in a separate [CONSTANT](CONSTANT.md) action, replace `NODERIV` with `SCALARS`.
+List its components explicitly in `PARARG` from `label.v-0` onwards in reference order.
+PLUMED 2.11 accepts the tutorial's [CONTACTMAP](CONTACTMAP.md) switch `SWITCH={CUSTOM FUNC=x R_0=1}`.
+If you are using 2.10 and get an unknown-variable error with this switch, use `SWITCH={CUSTOM FUNC=sqrt(x2) R_0=1}`.
+
+If [RMSD](RMSD.md) reports a mismatch between the sizes of reference configurations for `struct1.pdb`,
+`struct2.pdb` or `struct3.pdb`, remove the trailing `END` after the single `ENDMDL` in each file.
+Keep the atom records, atom numbers and weights as supplied.
+
 ## Examples
 
 In the following example we calculate a set of [RDC](RDC.md), take the replica-average of

@@ -188,6 +188,17 @@ To make the calculation cheaper, a pair list containing the SIZE+BUFFER shortest
 Pairs that should never be included in a block can be listed in EXCLUDE_PAIRS. When analyzing a trajectory with [driver](driver.md) the
 DRIVERMODE flag should be used so that the pair list is rebuilt at every frame.
 
+## Migrating inputs from the PINES fork
+
+The [PINES tutorial](https://www.plumed-tutorials.org/lessons/24/013/data/NAVIGATION.html) originally used
+a PLUMED 2.8.3 fork. To port its featurization input, use one `BLOCKn` for each desired pair of atom groups.
+Map the atom selections to `G1` and `G2`, the number of retained pairs to `SIZE`, and the switching function
+to the corresponding `SWITCHn`. Set `N_BLOCKS` to the number of blocks and use `DRIVERMODE` when replaying an
+existing trajectory. Reference the new output components as `label.ELEMENT-0`, `label.ELEMENT-1` and so on.
+Before reusing a trained network, compare the values and order of its input features on the same frames.
+
+## Example
+
 The following input computes the PINES features for a solution of NaCl in water, using as features the closest Na-Cl distance,
 the closest Na-water oxygen distance and the two closest Cl-water hydrogen distances.
 
