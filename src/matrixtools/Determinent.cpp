@@ -46,6 +46,8 @@ void Determinant::registerKeywords( Keywords& keys ) {
   ActionShortcut::registerKeywords(keys);
   keys.add("compulsory","ARG","The matrix that we are calculating the determinant for");
   keys.setValueDescription("the determinant of the matrix");
+  keys.needsAction("DIAGONALIZE");
+  keys.needsAction("PRODUCT");
 }
 
 Determinant::Determinant( const ActionOptions& ao):
