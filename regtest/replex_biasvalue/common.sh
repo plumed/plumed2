@@ -39,21 +39,33 @@ compare() {
 # with an error containing TEXT. A timeout means that some replicas did not
 # stop (deadlock), which is what these tests are meant to catch.
 expect_error() {
-  local name=$1 text=$2 code limit=
+  local name=$1 text=$2 code=0 file
+  local -a limit=()
   shift 2
-  if command -v timeout > /dev/null; then limit="timeout 120"; fi
+  if command -v timeout > /dev/null; then
+    limit=(timeout --verbose --kill-after=10s 120s)
+  elif command -v gtimeout > /dev/null; then
+    limit=(gtimeout --verbose --kill-after=10s 120s)
+  fi
   (
     cd "$name" || exit
-    $limit $mpi $plumed driver --plumed plumed.dat --multi "$NREP" "$@" \
-      --log-file log > out 2> err
-    code=$?
-    if ((code == 124)); then
-      echo "$name: TIMEOUT (some replicas did not stop)"
-    elif ((code != 0)) && cat out err log.* 2> /dev/null | grep -q -F "$text"; then
+    printf 'REPLEX_BIASVALUE %s: starting MPI error case\n' "$name" >&2
+    "${limit[@]}" $mpi $plumed driver --plumed plumed.dat --multi "$NREP" "$@" \
+      --log-file log > out 2> err || code=$?
+    printf 'REPLEX_BIASVALUE %s: launcher exit %s\n' "$name" "$code" >&2
+    if ((code == 124 || code == 137)); then
+      echo "$name: launcher timed out or was killed (exit code $code)"
+    elif ((code != 0)) && grep -q -F -- "$text" out err log.* 2> /dev/null; then
       echo "$name: rejected"
+      exit 0
     else
       echo "$name: NOT REJECTED PROPERLY (exit code $code)"
     fi
+    for file in out err log.*; do
+      [[ -s "$file" ]] || continue
+      printf '\n%s/%s (last 40 lines)\n' "$name" "$file" >&2
+      tail -n 40 "$file" >&2
+    done
   )
 }
 

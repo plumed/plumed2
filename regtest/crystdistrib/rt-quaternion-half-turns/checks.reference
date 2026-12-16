@@ -1,0 +1,24 @@
+molecule 1 (axis 1 0 0, 180 degrees): value ok
+molecule 2 (axis 0 1 0, 180 degrees): value ok
+molecule 3 (axis 0 0 1, 180 degrees): value ok
+molecule 4 (axis 0.8 0.6 0, 180 degrees): value ok
+molecule 5 (axis 0.6 0 0.8, 180 degrees): value ok
+molecule 6 (axis 0 0.6 0.8, 180 degrees): value ok
+molecule 7 (axis 0.48 0.6 0.64, 180 degrees): value ok
+molecule 8 (axis 1 0 0, 179 degrees): value ok
+molecule 1: derivatives sum to zero over the atoms: ok
+molecule 2: derivatives sum to zero over the atoms: ok
+molecule 3: derivatives sum to zero over the atoms: ok
+molecule 4: derivatives sum to zero over the atoms: ok
+molecule 5: derivatives sum to zero over the atoms: ok
+molecule 6: derivatives sum to zero over the atoms: ok
+molecule 7: derivatives sum to zero over the atoms: ok
+molecule 8: derivatives sum to zero over the atoms: ok
+molecule 1: derivatives keep |q|=1: ok
+molecule 2: derivatives keep |q|=1: ok
+molecule 3: derivatives keep |q|=1: ok
+molecule 4: derivatives keep |q|=1: ok
+molecule 5: derivatives keep |q|=1: ok
+molecule 6: derivatives keep |q|=1: ok
+molecule 7: derivatives keep |q|=1: ok
+molecule 8: derivatives keep |q|=1: ok
