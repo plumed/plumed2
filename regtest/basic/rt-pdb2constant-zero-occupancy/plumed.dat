@@ -1,0 +1,4 @@
+# the same structure with all occupancies 0 and with all occupancies 1 (see config)
+r0: PDB2CONSTANT REFERENCE=occ0.pdb
+r1: PDB2CONSTANT REFERENCE=occ1.pdb
+PRINT ARG=r0,r1 FILE=constants FMT=%.15g
