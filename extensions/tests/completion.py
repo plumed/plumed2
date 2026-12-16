@@ -160,32 +160,41 @@ def check_bash_readline(shell, program, root, env):
         os.environ.update(env, TERM="dumb")
         os.execv(shell, [shell, "--noprofile", "--norc", "-i"])
 
-    def drain():
-        result = b""
-        deadline = time.monotonic() + 2
-        quiet = time.monotonic() + 0.4
-        while time.monotonic() < deadline:
-            if select.select([descriptor], [], [], 0.05)[0]:
-                result += os.read(descriptor, 65536)
-                quiet = time.monotonic() + 0.4
-            elif time.monotonic() > quiet:
+    def read_until(marker):
+        result = bytearray()
+        deadline = time.monotonic() + 30
+        line = re.compile(rb"(?:^|\n)" + re.escape(marker) + rb"\r?\n")
+        while (remaining := deadline - time.monotonic()) > 0:
+            if not select.select([descriptor], [], [], remaining)[0]:
                 break
-        return result.decode(errors="replace")
+            try:
+                chunk = os.read(descriptor, 65536)
+            except OSError as error:
+                raise RuntimeError(
+                    f"{shell} PTY failed while waiting for {marker!r}: {result!r}"
+                ) from error
+            if not chunk:
+                raise EOFError(f"{shell} exited before {marker!r}: {result!r}")
+            result.extend(chunk)
+            if line.search(result):
+                return result.decode(errors="replace")
+        raise TimeoutError(f"{shell} did not emit {marker!r}: {result!r}")
 
     try:
         fcntl.ioctl(descriptor, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 4096, 0, 0))
-        drain()
         setup = (
             '_plumed() { eval "$("${COMP_WORDS[0]}" --no-mpi completion 2>/dev/null)"; }; '
             "complete -F _plumed -o default "
             + shlex.quote(program)
             + "; PS1='TEST>'; "
-            # Turn the edited line into printf arguments without running PLUMED.
-            + r"""bind '"\C-x\C-t": "\C-aprintf \"<%s>\\n\" \C-e\C-m"'"""
+            # Bash runs this function on the edited line after Readline handles Tab.
+            + r"""report_args() { printf '<%s>\n' "$@"; printf '%s\n' PLUMED_ARGS_DONE; }; """
+            # Use a key sequence the tty does not interpret while completion runs.
+            + r"""bind '"\C-x\C-a": "\C-areport_args \C-e\C-m"' && printf '%s\n' PLUMED_SHELL_READY"""
             + "\n"
         )
         os.write(descriptor, setup.encode())
-        drain()
+        read_until(b"PLUMED_SHELL_READY")
         for suffix, expected in (
             (" --load library\t", ["--load", "library = quoted $literal.so"]),
             (" --load lib-d\tchild\t", ["--load", "lib-dir/child.so"]),
@@ -203,10 +212,8 @@ def check_bash_readline(shell, program, root, env):
                 ["--load-module=feature_b", "metadata_tool", "--mode", "address@host"],
             ),
         ):
-            os.write(descriptor, (shlex.quote(program) + suffix).encode())
-            output = drain()
-            os.write(descriptor, b"\x18\x14")
-            output += drain()
+            os.write(descriptor, (shlex.quote(program) + suffix).encode() + b"\x18\x01")
+            output = read_until(b"PLUMED_ARGS_DONE")
             actual = re.findall(r"(?:^|\r?\n)<([^\r\n]*)>", output)
             assert actual == [program, *expected], (shell, suffix, actual, output)
     finally:
