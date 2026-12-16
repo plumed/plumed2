@@ -151,7 +151,7 @@ memFusionP::memFusionP(const ActionOptions &ao) : PLUMED_COLVAR_INIT(ao) {
 
   parseVector("ZETAMEM", ZETAMEM);
   if (ZETAMEM.size() > 1) {
-    error("ZETA cannot take more than one value.");
+    error("ZETAMEM cannot take more than one value.");
   }
   if (ZETAMEM.size() == 0) {
     ZETAMEM.push_back(0.5);

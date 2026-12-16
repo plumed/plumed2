@@ -7,7 +7,7 @@ ERROR in input to action MEMFUSIONP with label c : HMEM cannot take more than on
 MEMFUSIONP with two RCYLMEM: exit code 1
 ERROR in input to action MEMFUSIONP with label c : RCYLMEM cannot take more than one value.
 MEMFUSIONP with two ZETAMEM: exit code 1
-ERROR in input to action MEMFUSIONP with label c : ZETA cannot take more than one value.
+ERROR in input to action MEMFUSIONP with label c : ZETAMEM cannot take more than one value.
 MEMFUSIONP with two ONEOVERS2C2CUTOFF: exit code 1
 ERROR in input to action MEMFUSIONP with label c : ONEOVERS2C2CUTOFF cannot take more than one value.
 MEMFUSIONP with two XCYL: exit code 1
@@ -45,7 +45,7 @@ ERROR in input to action FUSIONPORENUCLEATIONP with label c : NS cannot take mor
 FUSIONPORENUCLEATIONP with two DS: exit code 1
 ERROR in input to action FUSIONPORENUCLEATIONP with label c : DS cannot take more than one value.
 FUSIONPORENUCLEATIONP with two HCH: exit code 1
-ERROR in input to action FUSIONPORENUCLEATIONP with label c : H cannot take more than one value.
+ERROR in input to action FUSIONPORENUCLEATIONP with label c : HCH cannot take more than one value.
 FUSIONPORENUCLEATIONP with two RCYL: exit code 1
 ERROR in input to action FUSIONPORENUCLEATIONP with label c : RCYL cannot take more than one value.
 FUSIONPORENUCLEATIONP with two ZETA: exit code 1
