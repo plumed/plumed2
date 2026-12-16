@@ -1,0 +1,33 @@
+# von Mises kernels and the periodic MAHALANOBIS_DISTANCE, compared with CUSTOM:
+# the columns of diff must be zero
+psi: TORSION ATOMS=1,2,3,4
+phi: TORSION ATOMS=5,6,7,8
+
+# MAHALANOBIS_DISTANCE VON_MISSES with scalar arguments, metric M = [0.6 -0.2; -0.2 0.4]:
+# d^2 = 2 sum_i M_ii (1-cos t_i) + sum_{i!=j} M_ij sin t_i sin t_j
+rpsi: CONSTANT VALUE=-1.0
+rphi: CONSTANT VALUE=0.5
+m: CONSTANT VALUES=0.6,-0.2,-0.2,0.4 NROWS=2 NCOLS=2
+dd: MAHALANOBIS_DISTANCE ARG1=psi,phi ARG2=rpsi,rphi METRIC=m VON_MISSES SQUARED
+cdd: CUSTOM ARG=psi,phi VAR=x,y FUNC=1.2*(1-cos(x+1.0))+0.8*(1-cos(y-0.5))-0.4*sin(x+1.0)*sin(y-0.5) PERIODIC=NO
+
+# TYPE=von-misses with SIGMA: a product of von Mises functions with kappa = 1/sigma^2
+k1: KERNEL ARG=psi TYPE=von-misses CENTER=-1.0 SIGMA=0.8
+c1: CUSTOM ARG=psi FUNC=exp(-(1-cos(x+1.0))/0.64) PERIODIC=NO
+k2: KERNEL ARG=psi,phi TYPE=von-misses CENTER=-1.0,0.5 SIGMA=0.8,0.5 WEIGHT=0.3
+c2: CUSTOM ARG=psi,phi VAR=x,y FUNC=0.3*exp(-(1-cos(x+1.0))/0.64-(1-cos(y-0.5))/0.25) PERIODIC=NO
+# normalized: divided by 2 pi exp(-kappa) I0(kappa) for each argument (values from the power series of I0)
+k3: KERNEL ARG=psi TYPE=von-misses CENTER=-1.0 SIGMA=0.8 NORMALIZED
+c3: CUSTOM ARG=psi FUNC=exp(-(1-cos(x+1.0))/0.64)/2.2521779601898846 PERIODIC=NO
+k4: KERNEL ARG=psi,phi TYPE=von-misses CENTER=-1.0,0.5 SIGMA=0.8,0.5 NORMALIZED
+c4: CUSTOM ARG=psi,phi VAR=x,y FUNC=exp(-(1-cos(x+1.0))/0.64-(1-cos(y-0.5))/0.25)/(2.2521779601898846*1.3006314299924993) PERIODIC=NO
+# one argument with COVAR
+k5: KERNEL ARG=phi TYPE=von-misses CENTER=0.5 COVAR=0.25
+c5: CUSTOM ARG=phi FUNC=exp(-(1-cos(x-0.5))/0.25) PERIODIC=NO
+# two arguments with a full covariance C = [0.5 0.1; 0.1 0.3]: M = C^-1 = [0.3 -0.1; -0.1 0.5]/0.14
+k6: KERNEL ARG=psi,phi TYPE=von-misses CENTER=-1.0,0.5 COVAR=0.5,0.1,0.1,0.3
+c6: CUSTOM ARG=psi,phi VAR=x,y FUNC=exp(-(0.3*(1-cos(x+1.0))+0.5*(1-cos(y-0.5))-0.1*sin(x+1.0)*sin(y-0.5))/0.14) PERIODIC=NO
+
+diff: CUSTOM ARG=dd,cdd,k1,c1,k2,c2,k3,c3,k4,c4,k5,c5,k6,c6 VAR=a0,b0,a1,b1,a2,b2,a3,b3,a4,b4,a5,b5,a6,b6 FUNC=abs(a0-b0)+abs(a1-b1)+abs(a2-b2)+abs(a3-b3)+abs(a4-b4)+abs(a5-b5)+abs(a6-b6) PERIODIC=NO
+PRINT ARG=psi,phi,dd,k1,k2,k3,k4,k5,k6 FILE=colvar FMT=%8.4f
+PRINT ARG=diff FILE=diff FMT=%10.8f
