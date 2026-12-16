@@ -177,10 +177,9 @@ The small test-only `lammps/injection.patch` changes `fix_plumed.cpp` to include
 that copy, enables `__PLUMED_WRAPPER_MPI_HOST_ADAPTER`, and calls `injectMPIImplementation`
 after creating the PLUMED object and querying its API. Older kernels receive
 one main-rank warning to use the same MPI library as LAMMPS or upgrade PLUMED;
-their original communicator setup continues. The patch also raises the tested
-API upper bound from 11 to 13 and adds PLUMED 2.11 to the supported-version
-message, retaining LAMMPS's rejection of newer, untested APIs. No other LAMMPS
-logic is changed.
+their original communicator setup continues. The patch keeps the minimum
+requirement of API version 5 (PLUMED 2.4) and removes the upper bound so the
+workflow can test the current kernel as its API advances.
 CI verifies that reversing the patch restores all tracked sources. CMake uses
 the installed PLUMED runtime wrapper (`PLUMED_MODE=runtime`), disables downloading
 another PLUMED, and enables LAMMPS's `OPENMP` and `PLUMED` packages.

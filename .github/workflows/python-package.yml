@@ -134,7 +134,11 @@ jobs:
 
   publish:
     name: Publish to PyPI
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    # Beta tags such as v2.11b still build and validate the Python artifacts.
+    if: >-
+      github.event_name == 'push'
+      && startsWith(github.ref, 'refs/tags/v')
+      && !contains(github.ref_name, 'b')
     needs: [sdist, wheels]
     runs-on: ubuntu-24.04
     timeout-minutes: 180
