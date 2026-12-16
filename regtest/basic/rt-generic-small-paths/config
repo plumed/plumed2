@@ -1,0 +1,10 @@
+type=driver
+arg="--plumed plumed.dat --ixyz traj.xyz"
+
+function plumed_regtest_before() {
+  awk 'BEGIN{for(f=0;f<4;f++){print 3; print "10 10 10"; for(i=0;i<3;i++) printf "X %f %f %f\n", i+0.2*sin(f+i), 0.3*cos(f*i), 0.1*f}}' > traj.xyz
+}
+
+function plumed_regtest_after() {
+  grep "^#!" vector > header
+}

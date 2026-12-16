@@ -1,0 +1,6 @@
+# Euler angles of the cubic and tetrahedral functions (see config, which sets PHI, THETA and PSI for the rotated crystal)
+fcc: FCCUBIC SPECIES=1-64 SWITCH={RATIONAL D_0=3.0 R_0=1.5} PHI=0.0 THETA=0.0 PSI=0.0 SUM MEAN
+tet: TETRAHEDRAL SPECIES=1-64 SWITCH={RATIONAL D_0=3.0 R_0=1.5} PHI=0.0 THETA=0.0 PSI=0.0 SUM
+sc: SIMPLECUBIC SPECIES=1-64 SWITCH={RATIONAL D_0=3.0 R_0=1.5} PHI=0.0 THETA=0.0 PSI=0.0 MEAN
+PRINT ARG=fcc_sum,fcc_mean,tet_sum,sc_mean FILE=colvar FMT=%.10f
+bias: BIASVALUE ARG=fcc_sum,tet_sum,sc_mean
