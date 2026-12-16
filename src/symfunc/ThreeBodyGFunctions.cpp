@@ -119,7 +119,8 @@ ThreeBodyGFunctions::ThreeBodyGFunctions(const ActionOptions&ao):
       argnames.push_back("rik");
     }
     if( myfunc.find("rjk")!=std::string::npos ) {
-      if( argnames.size()<2 ) {
+      // the arguments are passed in the order ajik, rij, rik, rjk: rjk needs both rij and rik
+      if( argnames.size()<3 ) {
         error("if you have a function of rjk it must also be a function of rij and rik -- email gareth.tribello@gmail.com if this is a problem");
       }
       argnames.push_back("rjk");

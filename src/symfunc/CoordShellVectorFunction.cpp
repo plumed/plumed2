@@ -29,6 +29,7 @@
 
 #include <string>
 #include <cmath>
+#include <cstdio>
 
 namespace PLMD {
 namespace symfunc {
@@ -181,23 +182,36 @@ CoordShellVectorFunction::CoordShellVectorFunction(const ActionOptions& ao):
   parse("PHI",phi);
   parse("THETA",theta);
   parse("PSI",psi);
-  std::vector<std::string> rotelements(9);
   std::string xvec = matlab + ".x", yvec = matlab + ".y", zvec = matlab + ".z";
   if( phi!=0 || theta!=0 || psi!=0 ) {
-    Tools::convert( std::cos(psi)*std::cos(phi)-std::cos(theta)*std::sin(phi)*std::sin(psi), rotelements[0] );
-    Tools::convert( std::cos(psi)*std::sin(phi)+std::cos(theta)*std::cos(phi)*std::sin(psi), rotelements[1] );
-    Tools::convert( std::sin(psi)*std::sin(theta), rotelements[2] );
-
-    Tools::convert( -std::sin(psi)*std::cos(phi)-std::cos(theta)*std::sin(phi)*std::cos(psi), rotelements[3] );
-    Tools::convert( -std::sin(psi)*std::sin(phi)+std::cos(theta)*std::cos(phi)*std::cos(psi), rotelements[4] );
-    Tools::convert( std::cos(psi)*std::sin(theta), rotelements[5] );
-
-    Tools::convert( std::sin(theta)*std::sin(phi), rotelements[6] );
-    Tools::convert( -std::sin(theta)*std::cos(phi), rotelements[7] );
-    Tools::convert( std::cos(theta), rotelements[8] );
-    readInputLine( getShortcutLabel() + "_xrot: CUSTOM ARG=" + matlab + ".x," + matlab + ".y," + matlab + ".z FUNC=" + rotelements[0] + "*x+" + rotelements[1] + "*y+" + rotelements[2] + "*z PERIODIC=NO");
-    readInputLine( getShortcutLabel() + "_yrot: CUSTOM ARG=" + matlab + ".x," + matlab + ".y," + matlab + ".z FUNC=" + rotelements[3] + "*x+" + rotelements[4] + "*y+" + rotelements[5] + "*z PERIODIC=NO");
-    readInputLine( getShortcutLabel() + "_zrot: CUSTOM ARG=" + matlab + ".x," + matlab + ".y," + matlab + ".z FUNC=" + rotelements[6] + "*x+" + rotelements[7] + "*y+" + rotelements[8] + "*z PERIODIC=NO");
+    // The rotation matrix, from the Euler angles (http://mathworld.wolfram.com/EulerAngles.html), is applied to the
+    // bond vectors. Its elements are passed to CUSTOM as text: they are written with all their digits.
+    const double rot[9] = {
+      std::cos(psi)*std::cos(phi) - std::cos(theta)*std::sin(phi)*std::sin(psi),
+      std::cos(psi)*std::sin(phi) + std::cos(theta)*std::cos(phi)*std::sin(psi),
+      std::sin(psi)*std::sin(theta),
+      -std::sin(psi)*std::cos(phi) - std::cos(theta)*std::sin(phi)*std::cos(psi),
+      -std::sin(psi)*std::sin(phi) + std::cos(theta)*std::cos(phi)*std::cos(psi),
+      std::cos(psi)*std::sin(theta),
+      std::sin(theta)*std::sin(phi),
+      -std::sin(theta)*std::cos(phi),
+      std::cos(theta)
+    };
+    std::string rotelements[9];
+    for(unsigned i=0; i<9; ++i) {
+      char buffer[32];
+      std::snprintf(buffer,sizeof(buffer),"(%.17g)",rot[i]);
+      rotelements[i]=buffer;
+    }
+    const std::string rotlabs[3] = { getShortcutLabel() + "_xrot", getShortcutLabel() + "_yrot", getShortcutLabel() + "_zrot" };
+    for(unsigned i=0; i<3; ++i) {
+      readInputLine( rotlabs[i] + ": CUSTOM ARG=" + matlab + ".x," + matlab + ".y," + matlab + ".z VAR=x,y,z "
+                     "FUNC=" + rotelements[3*i] + "*x+" + rotelements[3*i+1] + "*y+" + rotelements[3*i+2] + "*z PERIODIC=NO");
+    }
+    // the functions below are computed from the rotated vectors
+    xvec = rotlabs[0];
+    yvec = rotlabs[1];
+    zvec = rotlabs[2];
   }
   // Calculate FCC cubic function from bond vectors
   if( getName()=="FCCUBIC" ) {
