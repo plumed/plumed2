@@ -24,6 +24,8 @@
 #include "core/ActionRegister.h"
 #include "tools/Torsion.h"
 
+#include <array>
+
 namespace PLMD {
 namespace colvar {
 
@@ -257,12 +259,12 @@ void Puckering::calculate5m() {
 
 void Puckering::calculate6m() {
 
-  std::vector<Vector> r(6);
+  std::array<Vector,6> r;
   for(unsigned i=0; i<6; i++) {
     r[i]=getPosition(i);
   }
 
-  std::vector<Vector> R(6);
+  std::array<Vector,6> R;
   Vector center;
   for(unsigned j=0; j<6; j++) {
     center+=r[j]/6.0;
@@ -289,15 +291,12 @@ void Puckering::calculate6m() {
   Tensor dnhat_dRp=matmul(dnhat_dn,dn_dRp);
   Tensor dnhat_dRpp=matmul(dnhat_dn,dn_dRpp);
 
-  std::vector<double> z(6);
+  std::array<double,6> z;
   for(unsigned j=0; j<6; j++) {
     z[j]=dotProduct(R[j],nhat);
   }
 
-  std::vector<std::vector<Vector> > dz_dR(6);
-  for(unsigned j=0; j<6; j++) {
-    dz_dR[j].resize(6);
-  }
+  std::array<std::array<Vector,6>,6> dz_dR;
 
   for(unsigned i=0; i<6; i++)
     for(unsigned j=0; j<6; j++) {
@@ -313,7 +312,7 @@ void Puckering::calculate6m() {
     B+=z[j]*std::cos(4.0/6.0*pi*j);
   }
 
-  std::vector<Vector> dB_dR(6);
+  std::array<Vector,6> dB_dR;
   for(unsigned i=0; i<6; i++)
     for(unsigned j=0; j<6; j++) {
       dB_dR[i]+=dz_dR[j][i]*std::cos(4.0/6.0*pi*j);
@@ -331,7 +330,7 @@ void Puckering::calculate6m() {
     A+=z[j]*std::sin(4.0/6.0*pi*j);
   }
 
-  std::vector<Vector> dA_dR(6);
+  std::array<Vector,6> dA_dR;
   for(unsigned i=0; i<6; i++)
     for(unsigned j=0; j<6; j++) {
       dA_dR[i]+=dz_dR[j][i]*std::sin(4.0/6.0*pi*j);
@@ -349,7 +348,7 @@ void Puckering::calculate6m() {
     C+=z[j]*Tools::fastpow(-1.0,(j));
   }
 
-  std::vector<Vector> dC_dR(6);
+  std::array<Vector,6> dC_dR;
   for(unsigned i=0; i<6; i++)
     for(unsigned j=0; j<6; j++) {
       dC_dR[i]+=dz_dR[j][i]*Tools::fastpow(-1.0,(j));
@@ -368,7 +367,7 @@ void Puckering::calculate6m() {
   double qx = -A/std::sqrt(3);
 
 // qx derivaties
-  std::vector<Vector> dqx_dR(6);
+  std::array<Vector,6> dqx_dR;
   for(unsigned j=0; j<6; j++) {
     dqx_dR[j]=-1/std::sqrt(3) * dA_dR[j];
   }
@@ -387,7 +386,7 @@ void Puckering::calculate6m() {
   double qy = B/std::sqrt(3);
 
 // qy derivatives
-  std::vector<Vector> dqy_dR(6);
+  std::array<Vector,6> dqy_dR;
   for(unsigned j=0; j<6; j++) {
     dqy_dR[j]=1/std::sqrt(3) * dB_dR[j];
   }
@@ -406,7 +405,7 @@ void Puckering::calculate6m() {
   double qz = C/std::sqrt(6);
 
 // qz derivatives
-  std::vector<Vector> dqz_dR(6);
+  std::array<Vector,6> dqz_dR;
   for(unsigned j=0; j<6; j++) {
     dqz_dR[j]=1/std::sqrt(6) * dC_dR[j];
   }
@@ -426,7 +425,7 @@ void Puckering::calculate6m() {
   double phi=std::atan2(-A,B);
 
 // PHASE DERIVATIVES
-  std::vector<Vector> dphi_dR(6);
+  std::array<Vector,6> dphi_dR;
   for(unsigned j=0; j<6; j++) {
     dphi_dR[j]=1.0/(A*A+B*B) * (-B*dA_dR[j] + A*dB_dR[j]);
   }
@@ -445,7 +444,7 @@ void Puckering::calculate6m() {
   double amplitude=std::sqrt((2*(A*A+B*B)+C*C)/6);
 
 //  AMPLITUDE DERIVATIES
-  std::vector<Vector> damplitude_dR(6);
+  std::array<Vector,6> damplitude_dR;
   for (unsigned j=0; j<6; j++) {
     damplitude_dR[j]=0.5*std::sqrt(2.0/6.0)/(std::sqrt(A*A+B*B+0.5*C*C)) * (2*A*dA_dR[j] + 2*B*dB_dR[j] + C*dC_dR[j]);
   }
@@ -464,7 +463,7 @@ void Puckering::calculate6m() {
   double theta=std::acos( C / std::sqrt(2.*(A*A+B*B) +C*C ) );
 
 //  THETA DERIVATIVES
-  std::vector<Vector> dtheta_dR(6);
+  std::array<Vector,6> dtheta_dR;
   for(unsigned j=0; j<6; j++) {
     dtheta_dR[j]=1.0/(3.0*std::sqrt(2)*amplitude*amplitude) * (C/(std::sqrt(A*A+B*B)) * (A*dA_dR[j] + B*dB_dR[j]) - std::sqrt(A*A+B*B)*dC_dR[j]);
   }
