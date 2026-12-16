@@ -1,0 +1,28 @@
+# KERNEL with the parameters in the input (CENTER with SIGMA or COVAR), compared with CUSTOM:
+# the columns of diff must be zero
+d1: DISTANCE ATOMS=1,2
+d2: DISTANCE ATOMS=2,3
+d3: DISTANCE ATOMS=3,4
+
+# one argument: SIGMA, SIGMA with NORMALIZED, COVAR
+k1: KERNEL ARG=d1 CENTER=1.0 SIGMA=0.2
+c1: CUSTOM ARG=d1 FUNC=exp(-0.5*((x-1.0)/0.2)^2) PERIODIC=NO
+k2: KERNEL ARG=d1 CENTER=1.0 SIGMA=0.2 NORMALIZED WEIGHT=0.5
+c2: CUSTOM ARG=d1 FUNC=0.5*exp(-0.5*((x-1.0)/0.2)^2)/(0.2*sqrt(2*pi)) PERIODIC=NO
+k3: KERNEL ARG=d1 CENTER=1.0 COVAR=0.04
+c3: CUSTOM ARG=d1 FUNC=exp(-0.5*(x-1.0)^2/0.04) PERIODIC=NO
+
+# three arguments: SIGMA, and TYPE=triangular
+k4: KERNEL ARG=d1,d2,d3 CENTER=1.0,0.8,1.1 SIGMA=0.2,0.3,0.25
+c4: CUSTOM ARG=d1,d2,d3 VAR=x,y,z FUNC=exp(-0.5*(((x-1.0)/0.2)^2+((y-0.8)/0.3)^2+((z-1.1)/0.25)^2)) PERIODIC=NO
+k5: KERNEL ARG=d1,d2,d3 TYPE=triangular CENTER=1.0,0.8,1.1 SIGMA=0.4,0.6,0.5
+c5: CUSTOM ARG=d1,d2,d3 VAR=x,y,z FUNC=step(1-sqrt(((x-1.0)/0.4)^2+((y-0.8)/0.6)^2+((z-1.1)/0.5)^2))*(1-sqrt(((x-1.0)/0.4)^2+((y-0.8)/0.6)^2+((z-1.1)/0.5)^2)) PERIODIC=NO
+
+# two arguments with a covariance matrix, normalized: (2 pi)^-1 det(C)^-1/2 exp(-dx C^-1 dx/2)
+# C = [0.04 0.01; 0.01 0.09], det(C) = 0.0035, C^-1 = [0.09 -0.01; -0.01 0.04]/0.0035
+k6: KERNEL ARG=d1,d2 CENTER=1.0,0.8 COVAR=0.04,0.01,0.01,0.09 NORMALIZED
+c6: CUSTOM ARG=d1,d2 VAR=x,y FUNC=exp(-0.5*(0.09*(x-1.0)^2-0.02*(x-1.0)*(y-0.8)+0.04*(y-0.8)^2)/0.0035)/(2*pi*sqrt(0.0035)) PERIODIC=NO
+
+diff: CUSTOM ARG=k1,c1,k2,c2,k3,c3,k4,c4,k5,c5,k6,c6 VAR=a1,b1,a2,b2,a3,b3,a4,b4,a5,b5,a6,b6 FUNC=abs(a1-b1)+abs(a2-b2)+abs(a3-b3)+abs(a4-b4)+abs(a5-b5)+abs(a6-b6) PERIODIC=NO
+PRINT ARG=d1,d2,d3,k1,k2,k3,k4,k5,k6 FILE=colvar FMT=%8.4f
+PRINT ARG=diff FILE=diff FMT=%10.8f
