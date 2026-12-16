@@ -1,0 +1,25 @@
+type=driver
+plumed_modules=fisst
+arg="--plumed plumed.dat --ixyz trajectory.xyz --kt 0.593"
+extra_files="../../trajectories/trajectory.xyz"
+
+# An even NINTERPOLATE takes the branch of legendre_compute_glr that finds the
+# first root with legendre_compute_glr2. The forces f_i and weights g_i written
+# in the first line of the restart file are the Gauss-Legendre rule rescaled to
+# [MIN_FORCE,MAX_FORCE]: with n points it integrates F^k exactly for k<2n.
+function plumed_regtest_after() {
+  awk -v a=-0.5 -v b=1.44 '
+    !/^#/ && !done {
+      n=(NF-3)/4
+      for(i=0;i<n;i++){f[i]=$(4+4*i); g[i]=$(5+4*i)}
+      for(k=0;k<2*n;k++){
+        s=0; for(i=0;i<n;i++) s+=g[i]*f[i]^k
+        exact=(b^(k+1)-a^(k+1))/(k+1)
+        err=(s-exact)/exact; if(err<0) err=-err
+        if(err>maxerr) maxerr=err
+        if(err>1e-10) printf "moment %d WRONG: %.17g instead of %.17g\n",k,s,exact
+      }
+      printf "%d points: moments 0..%d exact to 1e-10: %s\n",n,2*n-1,(maxerr<=1e-10?"yes":"no")
+      done=1
+    }' restart.out > quadrature
+}
