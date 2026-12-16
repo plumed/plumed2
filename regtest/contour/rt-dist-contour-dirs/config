@@ -1,0 +1,32 @@
+type=driver
+plumed_modules=contour
+# the input of rt-dist-contour (contour normal to z)
+arg="--plumed plumed.dat --ixyz trajectory.xyz --dump-forces forces --dump-forces-fmt %8.4f"
+extra_files="../rt-dist-contour/trajectory.xyz"
+
+# The same system with z swapped with x (DIR=x) and with y (DIR=y) must give the same
+# distances, and the same forces once their components are swapped back.
+# swap c : swaps component c (1 or 2) with component 3 in the lines with a vector
+# (3 fields: box or virial; 4 fields: atom name and vector), as in the xyz and forces files
+function swap() {
+  awk -v c=$1 '{o=NF-3; if(o==0 || o==1){t=$(o+c); $(o+c)=$(o+3); $(o+3)=t}} {print}'
+}
+
+function plumed_regtest_before() {
+  for d in x y ; do
+    if [ $d = x ] ; then c=1 ; else c=2 ; fi
+    swap $c < trajectory.xyz > traj-$d.xyz
+    sed "s/DIR=z/DIR=$d/;s/FILE=colvar/FILE=colvar-$d/;s/FILE=deriv/FILE=deriv-$d/" plumed.dat > plumed-$d.dat
+    $plumed driver --plumed plumed-$d.dat --ixyz traj-$d.xyz --dump-forces forces-$d --dump-forces-fmt %8.4f > out-$d 2>&1
+    swap $c < forces-$d > forces-$d.back
+  done
+}
+
+function plumed_regtest_after() {
+  for d in x y ; do
+    if cmp -s colvar colvar-$d ; then echo "DIR=$d: colvar IDENTICAL" ; else echo "DIR=$d: colvar DIFFERENT" ; fi
+    # numerical comparison (0.0000 and -0.0000 are the same)
+    if awk 'NR==FNR{a[FNR]=$0; next} {n=split(a[FNR],x," "); m=split($0,y," "); if(n!=m) bad=1; for(i=1;i<=n;i++) if(x[i]!=y[i] && (x[i]+0)!=(y[i]+0)) bad=1} END{exit bad}' forces forces-$d.back ; then
+      echo "DIR=$d: forces IDENTICAL" ; else echo "DIR=$d: forces DIFFERENT" ; fi
+  done > dirs_check
+}

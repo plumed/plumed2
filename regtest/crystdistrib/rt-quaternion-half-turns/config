@@ -1,0 +1,77 @@
+type=driver
+plumed_modules=crystdistrib
+arg="--plumed plumed.dat --ixyz frame.xyz"
+
+# QUATERNION converts the rotation matrix with trace(R)+1 > 1e-8; a half turn has
+# trace(R) = -1 and goes through one of the other three branches, chosen by the
+# largest diagonal element of R, that is by the largest component of the axis.
+# Molecules 1-7 are frames turned by 180 degrees about the axes in axes.dat, molecule 8
+# by 179 degrees about the first axis (first branch, for comparison).
+function plumed_regtest_before() {
+  cat > axes.dat << AXES
+1 0 0 180
+0 1 0 180
+0 0 1 180
+0.8 0.6 0 180
+0.6 0 0.8 180
+0 0.6 0.8 180
+0.48 0.6 0.64 180
+1 0 0 179
+AXES
+  awk '{
+    nx=$1; ny=$2; nz=$3; t=$4*atan2(0,-1)/180; c=cos(t); s=sin(t)
+    # rotation matrix about the unit axis n (Rodrigues)
+    R[0,0]=c+nx*nx*(1-c);    R[0,1]=nx*ny*(1-c)-nz*s; R[0,2]=nx*nz*(1-c)+ny*s
+    R[1,0]=ny*nx*(1-c)+nz*s; R[1,1]=c+ny*ny*(1-c);    R[1,2]=ny*nz*(1-c)-nx*s
+    R[2,0]=nz*nx*(1-c)-ny*s; R[2,1]=nz*ny*(1-c)+nx*s; R[2,2]=c+nz*nz*(1-c)
+    # atom 1 at an offset, atom 2 along R e_x, atom 3 in the plane of R e_x and R e_y
+    ox=3*NR; oy=1+0.5*NR; oz=2
+    a[NR,0]=sprintf("X %.12f %.12f %.12f",ox,oy,oz)
+    a[NR,1]=sprintf("X %.12f %.12f %.12f",ox+1.2*R[0,0],oy+1.2*R[1,0],oz+1.2*R[2,0])
+    a[NR,2]=sprintf("X %.12f %.12f %.12f",ox+0.4*R[0,0]+1.1*R[0,1],oy+0.4*R[1,0]+1.1*R[1,1],oz+0.4*R[2,0]+1.1*R[2,1])
+    n=NR
+  } END {
+    print 3*n; print "50 50 50"
+    for(m=1;m<=n;m++) for(k=0;k<3;k++) print a[m,k]
+  }' axes.dat > frame.xyz
+}
+
+# Checks that do not depend on the reference files:
+# - half turn: q = +/-(0,n); the 179 degree turn: w = cos(89.5 deg), (i,j,k) = sin(89.5 deg) n
+# - derivatives: a translation does not change q (the derivatives of each component sum
+#   to zero over the three atoms) and |q| = 1 (sum_c q_c dq_c = 0 for each coordinate)
+function plumed_regtest_after() {
+  awk 'NR==FNR{n[FNR]=$1" "$2" "$3; t[FNR]=$4; next}
+    FILENAME=="colvar" && !/^#/{
+      for(m=1;m<=8;m++){
+        split(n[m],ax," "); w=$(4*m-2); i=$(4*m-1); j=$(4*m); k=$(4*m+1)
+        h=t[m]*atan2(0,-1)/360
+        dot=i*ax[1]+j*ax[2]+k*ax[3]; if(dot<0){dot=-dot; w=-w}
+        norm=w*w+i*i+j*j+k*k
+        ok=(abs(w-cos(h))<1e-8 && abs(dot-sin(h))<1e-8 && abs(norm-1)<1e-10)
+        printf "molecule %d (axis %s, %d degrees): value %s\n",m,n[m],t[m],(ok?"ok":"WRONG")
+      }
+    }
+    function abs(x){return x<0?-x:x}' axes.dat colvar > checks
+  awk '!/^#/ && $2<9 {for(c=3;c<=NF;c++) d[$2,c]=$c}
+    END{
+      for(m=0;m<8;m++){
+        tr=0
+        for(x=0;x<3;x++) for(c=0;c<4;c++){
+          s=0; for(a=0;a<3;a++) s+=d[3*a+x,3+4*m+c]; if(abs(s)>tr) tr=abs(s)
+        }
+        printf "molecule %d: derivatives sum to zero over the atoms: %s\n",m+1,(tr<1e-8?"ok":"WRONG")
+      }
+    }
+    function abs(x){return x<0?-x:x}' deriv >> checks
+  awk '!/^#/ && FILENAME=="colvar"{for(c=2;c<=NF;c++) v[c-2]=$c; next}
+    !/^#/ && $2<9 {for(c=3;c<=NF;c++) d[$2,c-3]=$c}
+    END{
+      for(m=0;m<8;m++){
+        mx=0
+        for(p=0;p<9;p++){s=0; for(c=0;c<4;c++) s+=v[4*m+c]*d[p,4*m+c]; if(abs(s)>mx) mx=abs(s)}
+        printf "molecule %d: derivatives keep |q|=1: %s\n",m+1,(mx<1e-8?"ok":"WRONG")
+      }
+    }
+    function abs(x){return x<0?-x:x}' colvar deriv >> checks
+}
