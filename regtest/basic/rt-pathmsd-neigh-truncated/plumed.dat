@@ -1,0 +1,9 @@
+p: PATHMSD REFERENCE=all.pdb LAMBDA=69087
+pn: PATHMSD REFERENCE=all.pdb LAMBDA=69087 NEIGH_SIZE=4 NEIGH_STRIDE=3
+pall: PATHMSD REFERENCE=all.pdb LAMBDA=69087 NEIGH_SIZE=100 NEIGH_STRIDE=3
+m: PROPERTYMAP REFERENCE=allv.pdb PROPERTY=X,Y LAMBDA=69087 NEIGH_SIZE=4 NEIGH_STRIDE=3
+# 1 if pall is the same as p
+same: CUSTOM ARG=p.sss,pall.sss,p.zzz,pall.zzz FUNC=step(1e-9-abs(x-y))*step(1e-9-abs(z-w)) VAR=x,y,z,w PERIODIC=NO
+PRINT ARG=p.sss,p.zzz,pn.sss,pn.zzz,m.X,m.Y,m.zzz FILE=colvar FMT=%8.4f
+PRINT ARG=same FILE=same FMT=%4.1f
+DUMPDERIVATIVES ARG=pn.sss,pn.zzz FILE=deriv FMT=%8.4f STRIDE=2500
