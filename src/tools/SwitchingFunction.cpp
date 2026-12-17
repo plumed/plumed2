@@ -674,7 +674,7 @@ class leptonSwitch: public baseSwitch {
       lepton::ParsedExpression ped=lepton::Parser::parse(func).differentiate(arg).optimize(lepton::Constants());
       deriv=ped.createCompiledExpression();
       {
-        auto vars=expression.getVariables();
+        auto vars=deriv.getVariables();
         if (vars.size()==0) {
           varDevRef=nullptr;
         } else {
@@ -704,7 +704,7 @@ class leptonSwitch: public baseSwitch {
       }
 
       {
-        auto vars=expression.getVariables();
+        auto vars=deriv.getVariables();
         if (vars.size()==0) {
           varDevRef=nullptr;
         } else {
@@ -735,7 +735,7 @@ class leptonSwitch: public baseSwitch {
         }
 
         {
-          auto vars=expression.getVariables();
+          auto vars=deriv.getVariables();
           if (vars.size()==0) {
             varDevRef=nullptr;
           } else {
