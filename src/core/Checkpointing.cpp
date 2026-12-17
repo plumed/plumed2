@@ -111,7 +111,7 @@ void Checkpointing::registerOutputFile(OFile& f) {
     // The action backed up its old output and is writing a new file.
     pendingTruncations.erase(std::remove_if(pendingTruncations.begin(),pendingTruncations.end(),
     [&](const auto& entry) {
-      return entry.first==fileName;
+      return entry.fileName==fileName;
     }),pendingTruncations.end());
   }
   restoreLastFields(f);
@@ -603,7 +603,7 @@ void Checkpointing::readOutputFiles(CheckpointReader& r) {
         plumed_merror("checkpoint: the content of "+f+" differs from the one recorded in the checkpoint");
       }
       if(current>size) {
-        pendingTruncations.emplace_back(f,size);
+        pendingTruncations.push_back({f,size,current});
       }
     }
   }
@@ -619,20 +619,24 @@ void Checkpointing::readOutputFiles(CheckpointReader& r) {
 }
 
 void Checkpointing::trimFiles() {
-  for(const auto& [f,size] : pendingTruncations) {
-    const auto outputPath=pathFromUTF8(f);
+  // Check all files before removing any tails, in case a file was written to during setup.
+  for(const auto& [f,checkpointSize,validatedSize] : pendingTruncations) {
     std::error_code ec;
-    const auto current=std::filesystem::file_size(outputPath,ec);
-    if(ec || current<size) {
-      plumed_merror("checkpoint: file "+f+" became unavailable or shorter after checkpoint validation");
+    const auto current=std::filesystem::file_size(pathFromUTF8(f),ec);
+    if(ec) {
+      plumed_merror("checkpoint: cannot get the size of "+f+" after checkpoint validation: "+ec.message());
     }
-    if(current>size) {
-      std::filesystem::resize_file(outputPath,size,ec);
-      if(ec) {
-        plumed_merror("checkpoint: cannot truncate "+f+" to "+std::to_string(size)+" bytes: "+ec.message());
-      }
-      plumed.getLog()<<"  file "<<f<<" truncated from "<<current<<" to "<<size<<" bytes\n";
+    if(current!=validatedSize) {
+      plumed_merror("checkpoint: file "+f+" changed size after checkpoint validation (from "+std::to_string(validatedSize)+" to "+std::to_string(current)+" bytes)");
     }
+  }
+  for(const auto& [f,checkpointSize,validatedSize] : pendingTruncations) {
+    std::error_code ec;
+    std::filesystem::resize_file(pathFromUTF8(f),checkpointSize,ec);
+    if(ec) {
+      plumed_merror("checkpoint: cannot truncate "+f+" to "+std::to_string(checkpointSize)+" bytes: "+ec.message());
+    }
+    plumed.getLog()<<"  file "<<f<<" truncated from "<<validatedSize<<" to "<<checkpointSize<<" bytes\n";
   }
   pendingTruncations.clear();
   plumed.comm.Barrier();

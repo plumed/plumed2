@@ -79,7 +79,12 @@ class Checkpointing {
 /// trimming a file at the restart step, by path
   std::map<std::string,std::string> lastFields;
 /// Output tails to remove after the restart step has been validated
-  std::vector<std::pair<std::string,unsigned long long>> pendingTruncations;
+  struct PendingTruncation {
+    std::string fileName;
+    unsigned long long checkpointSize=0;
+    unsigned long long validatedSize=0;
+  };
+  std::vector<PendingTruncation> pendingTruncations;
 /// Checkpoint being restored, consumed at the first step
   std::unique_ptr<CheckpointReader> pending;
 /// Step stored in the checkpoint being restored (-1: no restart)

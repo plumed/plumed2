@@ -92,9 +92,9 @@ new segment. To resume an interrupted segment, use the matching MD and
 PLUMED checkpoints and keep the original output files.
 
 An action with the per-action keyword `RESTART=NO` starts from scratch at the
-restart step: its state is not restored from the checkpoint and its files,
-trimmed at the checkpoint like all the others, are backed up and rewritten
-instead of being appended. This is the way to add a new action with an
+restart step. PLUMED skips restoring its state, backs up its complete output
+files (including any rows written after the checkpoint), and writes new files.
+This is the way to add a new action with an
 internal state to a continuation, or to reset one (e.g. a [METAD](METAD.md)
 that starts depositing again from zero while everything else continues
 exactly). The global `RESTART NO` directive after CHECKPOINT is an error,
