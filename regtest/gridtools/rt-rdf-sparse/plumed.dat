@@ -1,4 +1,4 @@
-# Atoms 1 and 3 contribute and atom 2 has no neighbors.
+# Atoms 1 and 3 are the only pair in neighboring link cells.
 rdf: RDF GROUP=1-3 MAXR=2 GRID_BIN=8 KERNEL=DISCRETE DENSITY=1 CLEAR=0
 per_atom: RDF GROUPA=1-2 GROUPB=3-4 MAXR=2 GRID_BIN=8 KERNEL=DISCRETE DENSITY=1 CLEAR=0 NO_AVERAGE
 DUMPGRID ARG=rdf FILE=rdf.dat FMT=%12.8f
