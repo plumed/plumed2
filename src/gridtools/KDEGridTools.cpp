@@ -78,7 +78,7 @@ void KDEGridTools<NonDiagonalKernelParams,RegularKernel<NonDiagonalKernelParams>
         // the selected element is a vector with one element: SUM makes it a scalar
         action->plumed.readInputWords( Tools::getWords(action->getLabel() + "_scalar_bw" + str_i + "_" + str_j + ": SUM ARG=" + action->getLabel() + "_sel_bw" + str_i + "_" + str_j + " PERIODIC=NO" ), false );
         bw[i*nargs+j] = action->getLabel() + "_bw" + str_i + "_" + str_j;
-        action->plumed.readInputWords( Tools::getWords( bw[i*nargs+j] + ": CUSTOM ARG=" + action->getLabel() + "_bwones," + action->getLabel() + "_scalar_bw" + str_i + "_" + str_j + " FUNC=x*y PERIODIC=NO"), false );
+        action->plumed.readInputWords( Tools::getWords( bw[i*nargs+j] + ": CUSTOM " + getBandwidthInput( action, action->getLabel() + "_scalar_bw" + str_i + "_" + str_j ) ), false );
         // the elements of the covariance matrix are arguments of the action, as when they are given as numbers
         KDEHelper<NonDiagonalKernelParams,RegularKernel<NonDiagonalKernelParams>,KDEGridTools<NonDiagonalKernelParams,RegularKernel<NonDiagonalKernelParams>>>::addArgument( bw[i*nargs+j], action );
       }

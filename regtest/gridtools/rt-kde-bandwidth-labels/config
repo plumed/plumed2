@@ -4,6 +4,9 @@ extra_files="../rt-kde-fullcovar/trajectory.xyz"
 arg="--plumed plumed.dat --ixyz trajectory.xyz"
 
 function plumed_regtest_after() {
+  # two atoms closer than the LINKCELL_CUTOFF of sparse.dat and one farther
+  printf "3\n24 5 5\nX 3 3 3\nX 13 3 3\nX 3 3.5 3\n" > sparse.xyz
+  $plumed driver --plumed sparse.dat --ixyz sparse.xyz > sparse.out 2>&1
   # forces with matrix arguments and constant heights (checked against numerical derivatives, on the first frame)
   head -n 203 trajectory.xyz > frame.xyz
   $plumed driver --plumed forces.dat --ixyz frame.xyz --debug-forces debug > forces.out 2>&1

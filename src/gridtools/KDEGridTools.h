@@ -140,18 +140,23 @@ void KDEGridTools<K, P>::readBandwidthKeyword( std::size_t nargs, ActionWithArgu
     if( bwargs.size()!=1 ) {
       action->error("invalid bandwidth found");
     }
-    // Create a vector of ones with the right size
-    std::string nvals;
-    if( (action->getPntrToArgument(0))->getRank()==2 ) {
-      std::string nr, nc;
-      Tools::convert( (action->getPntrToArgument(0))->getShape()[0], nr );
-      Tools::convert( (action->getPntrToArgument(0))->getShape()[1], nc );
-      nvals = nr + "," + nc;
-    } else {
+    // Create a vector of ones with the right size (for matrices the bandwidths take the pattern of the first argument, see getBandwidthInput)
+    if( (action->getPntrToArgument(0))->getRank()!=2 ) {
+      std::string nvals;
       Tools::convert( (action->getPntrToArgument(0))->getNumberOfValues(), nvals );
+      action->plumed.readInputWords( Tools::getWords(action->getLabel() + "_bwones: ONES SIZE=" + nvals ), false );
     }
-    action->plumed.readInputWords( Tools::getWords(action->getLabel() + "_bwones: ONES SIZE=" + nvals ), false );
   }
+}
+
+/// The input of the CUSTOM that gives the bandwidth (the scalar with label scalar) of each kernel. The arguments
+/// of KDE must have the same pattern: for matrices, which may store only some elements, it is that of the first argument.
+inline std::string getBandwidthInput( ActionWithArguments* action, const std::string& scalar ) {
+  if( (action->getPntrToArgument(0))->getRank()==2 ) {
+    const std::string arg0 = (action->getPntrToArgument(0))->getName();
+    return "ARG=" + arg0 + "," + scalar + " MASK=" + arg0 + " FUNC=0*x+y PERIODIC=NO";
+  }
+  return "ARG=" + action->getLabel() + "_bwones," + scalar + " FUNC=x*y PERIODIC=NO";
 }
 
 template <class K, class P>
@@ -184,7 +189,7 @@ void KDEGridTools<K,P>::readBandwidth( std::size_t nargs, ActionWithArguments* a
       // the selected element is a vector with one element: SUM makes it a scalar
       action->plumed.readInputWords( Tools::getWords(action->getLabel() + "_scalar_bw" + str_i + ": SUM ARG=" + action->getLabel() + "_sel_bw" + str_i + " PERIODIC=NO" ), false );
       bw[i] = action->getLabel() + "_bw" + str_i;
-      action->plumed.readInputWords( Tools::getWords( bw[i] + ": CUSTOM ARG=" + action->getLabel() + "_bwones," + action->getLabel() + "_scalar_bw" + str_i + " FUNC=x*y PERIODIC=NO"), false );
+      action->plumed.readInputWords( Tools::getWords( bw[i] + ": CUSTOM " + getBandwidthInput( action, action->getLabel() + "_scalar_bw" + str_i ) ), false );
       // the bandwidths are arguments of the action, as when they are given as numbers
       KDEHelper<K,P,KDEGridTools<K,P>>::addArgument( bw[i], action );
     }
@@ -232,7 +237,16 @@ void KDEGridTools<K, P>::convertHeightsToVolumes( const std::size_t& nargs, cons
     if( (action->getPntrToArgument(0))->getNumberOfValues()==1 ) {
       action->plumed.readInputWords( Tools::getWords(action->getLabel() + "_heights: CUSTOM PERIODIC=NO " + argstr + " " + varstr + " " + funcstr), false );
     } else {
-      action->plumed.readInputWords( Tools::getWords(action->getLabel() + "_heights: CUSTOM PERIODIC=NO " + argstr + " " + varstr + " " + funcstr + " MASK=" + volstr), false );
+      // The heights are computed for the elements of the volumes.  Constant volumes store all the elements of a matrix:
+      // the heights then take the pattern of the first argument (the bandwidths may not be constant)
+      std::string maskstr = volstr;
+      std::vector<std::string> vlab(1,volstr);
+      std::vector<Value*> vval;
+      ActionWithArguments::interpretArgumentList( vlab, action->plumed.getActionSet(), action, vval );
+      if( vval.size()==1 && vval[0]->isConstant() && (action->getPntrToArgument(0))->getRank()==2 ) {
+        maskstr = (action->getPntrToArgument(0))->getName();
+      }
+      action->plumed.readInputWords( Tools::getWords(action->getLabel() + "_heights: CUSTOM PERIODIC=NO " + argstr + " " + varstr + " " + funcstr + " MASK=" + maskstr), false );
     }
     KDEHelper<K,P,KDEGridTools<K,P>>::addArgument( action->getLabel() + "_heights", action );
   } else if( bw.size()==nargs*nargs ) {
