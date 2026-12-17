@@ -13,3 +13,10 @@ DUMPFORCES ARG=b.lessthan,brf.lessthan,br.lessthan,p.lessthan,prf.lessthan,pr.le
 
 PRINT ARG=b.*,brf.*,br.*,p.*,prf.*,pr.*,sum STRIDE=1 FILE=colvar FMT=%8.4f
 
+# The 2.11 default is 1 nm. The tutorial's legacy DRMSD counts need an explicit zero cutoff.
+bdefault: ANTIBETARMSD RESIDUES=all TYPE=DRMSD LESS_THAN={RATIONAL R_0=0.1 NN=8 MM=12 NOSTRETCH}
+pdefault: PARABETARMSD RESIDUES=all TYPE=DRMSD LESS_THAN={RATIONAL R_0=0.1 NN=8 MM=12 NOSTRETCH} STYLE=inter
+bfull: ANTIBETARMSD RESIDUES=all TYPE=DRMSD STRANDS_CUTOFF=0 LESS_THAN={RATIONAL R_0=0.1 NN=8 MM=12 NOSTRETCH}
+pfull: PARABETARMSD RESIDUES=all TYPE=DRMSD STRANDS_CUTOFF=0 LESS_THAN={RATIONAL R_0=0.1 NN=8 MM=12 NOSTRETCH} STYLE=inter
+PRINT ARG=bdefault.lessthan,pdefault.lessthan,bfull.lessthan,pfull.lessthan STRIDE=1 FILE=cutoff FMT=%8.4f
+
