@@ -417,7 +417,8 @@ EnvironmentSimilarity::EnvironmentSimilarity(const ActionOptions&ao):
         Tools::convert( environments[j][i].second[1], ypos );
         Tools::convert( environments[j][i].second[2], zpos );
         if( i==0 ) {
-          funcstr[j][k] = "FUNC=(w/" + str_natoms + ")*(exp(-((x-" + xpos + ")^2+(y-" + ypos + ")^2+(z-" + zpos + ")^2)/(4*" + sig2 + "))";
+          // Keep the weight before the first parenthesis so CUSTOM can skip zero-weight pairs.
+          funcstr[j][k] = "FUNC=w/" + str_natoms + "*(exp(-((x-" + xpos + ")^2+(y-" + ypos + ")^2+(z-" + zpos + ")^2)/(4*" + sig2 + "))";
         } else {
           funcstr[j][k] += "+exp(-((x-" + xpos + ")^2+(y-" + ypos + ")^2+(z-" + zpos + ")^2)/(4*" + sig2 + "))";
         }
