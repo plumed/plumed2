@@ -1,0 +1,13 @@
+type=driver
+plumed_modules=adjmat
+extra_files="../../trajectories/trajectory.xyz"
+arg="--plumed plumed.dat --ixyz frame.xyz --debug-forces debug"
+
+function plumed_regtest_before() {
+  head -n 110 trajectory.xyz > frame.xyz
+}
+
+function plumed_regtest_after() {
+  # columns of debug: parameter, analytical and numerical derivative; the tolerance is relative to the largest derivative
+  awk 'NF==3 && $1!="#!"{n++; p[n]=$2; q[n]=$3; s=$3; if(s<0) s=-s; if(s>m) m=s} END{if(n==0){print "no derivatives were written"; exit} for(i=1;i<=n;i++){d=p[i]-q[i]; if(d<0) d=-d; if(d>1e-4*m) bad++}; if(bad>0) print bad " analytical derivatives differ from the numerical ones"; else print "the analytical derivatives are equal to the numerical ones"}' debug > derivatives
+}

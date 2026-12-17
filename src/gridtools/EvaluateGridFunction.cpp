@@ -120,11 +120,7 @@ void EvaluateGridFunction::calc( const ActionWithArguments* action, const std::v
       for(unsigned j=0; j<args.size(); ++j) {
         ind[j] = indices[j];
       }
-      if( gridobject.isPeriodic(i) && (ind[i]+1)==gridobject.getNbin(false)[i] ) {
-        ind[i]=0;
-      } else {
-        ind[i] = ind[i] + 1;
-      }
+      ind[i] = getNextIndex( gridobject, i, ind[i] );
       vals[0] += ( values->get( gridobject.getIndex(ind) ) - y1 )*X;
       derivatives(0,i) = ( values->get( gridobject.getIndex(ind) ) - y1 ) / ddx;
     }
@@ -143,11 +139,7 @@ void EvaluateGridFunction::calc( const ActionWithArguments* action, const std::v
     std::vector<unsigned> indices(dimension);
     gridobject.getIndices( args, indices );
     for(unsigned i=0; i<indices.size(); ++i) {
-      if( gridobject.isPeriodic(i) && (indices[i]+1)==gridobject.getNbin(false)[i] ) {
-        indices[i]=0;
-      } else {
-        indices[i] = indices[i] + 1;
-      }
+      indices[i] = getNextIndex( gridobject, i, indices[i] );
     }
     unsigned nn = gridobject.getIndex(indices);
     vals[0] = values->get( nn );
@@ -180,14 +172,12 @@ void EvaluateGridFunction::applyForce( const ActionWithArguments* action, const 
       for(unsigned j=0; j<args.size(); ++j) {
         ind[j] = indices[j];
       }
-      if( gridobject.isPeriodic(i) && (ind[i]+1)==gridobject.getNbin(false)[i] ) {
-        ind[i]=0;
-      } else {
-        ind[i] = ind[i] + 1;
-      }
-      forcesToApply[nn] += force*(1-X);
+      ind[i] = getNextIndex( gridobject, i, ind[i] );
+      // the value is y0 + sum_i (y_i - y0) X_i
+      forcesToApply[nn] -= X*force;
       forcesToApply[gridobject.getIndex(ind)] += X*force;
     }
+    forcesToApply[nn] += force;
   } else if( interpolation_type==floor ) {
     Value* values=action->getPntrToArgument(0);
     std::vector<unsigned> indices(dimension);
@@ -199,11 +189,7 @@ void EvaluateGridFunction::applyForce( const ActionWithArguments* action, const 
     std::vector<unsigned> indices(dimension);
     gridobject.getIndices( args, indices );
     for(unsigned i=0; i<indices.size(); ++i) {
-      if( gridobject.isPeriodic(i) && (indices[i]+1)==gridobject.getNbin(false)[i] ) {
-        indices[i]=0;
-      } else {
-        indices[i] = indices[i] + 1;
-      }
+      indices[i] = getNextIndex( gridobject, i, indices[i] );
     }
     unsigned nn = gridobject.getIndex(indices);
     forcesToApply[nn] += force;

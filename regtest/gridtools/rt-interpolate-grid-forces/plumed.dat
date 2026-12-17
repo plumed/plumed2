@@ -1,0 +1,25 @@
+# Forces through INTERPOLATE_GRID (checked against numerical derivatives).
+# The last point of the output grid is the last point of the input grid: the next point was looked for outside the grid
+# (with ceiling, and with linear for the forces)
+d: DISTANCES ATOMS1=1,3 ATOMS2=1,4 ATOMS3=1,5 ATOMS4=1,6 ATOMS5=2,7
+k: KDE ARG=d BANDWIDTH=0.5 GRID_BIN=40 GRID_MIN=0 GRID_MAX=10
+il: INTERPOLATE_GRID ARG=k GRID_BIN=55 INTERPOLATION_TYPE=linear
+if: INTERPOLATE_GRID ARG=k GRID_SPACING=0.3 INTERPOLATION_TYPE=floor
+ic: INTERPOLATE_GRID ARG=k GRID_BIN=55 INTERPOLATION_TYPE=ceiling
+sl: CUSTOM ARG=il FUNC=x*x PERIODIC=NO
+sf: CUSTOM ARG=if FUNC=x*x PERIODIC=NO
+sc: CUSTOM ARG=ic FUNC=x*x PERIODIC=NO
+jl: INTEGRATE_GRID ARG=sl PERIODIC=NO
+jf: INTEGRATE_GRID ARG=sf PERIODIC=NO
+jc: INTEGRATE_GRID ARG=sc PERIODIC=NO
+
+# In two dimensions the derivative of the linear interpolation with respect to the value at the lower corner was wrong;
+# the first dimension is periodic
+t: TORSIONS ATOMS1=1,2,3,4 ATOMS2=2,3,4,5 ATOMS3=3,4,5,6 ATOMS4=1,3,5,7 ATOMS5=2,4,6,7
+k2: KDE ARG=t,d BANDWIDTH=0.4,0.5 GRID_BIN=30,30 GRID_MIN=-pi,0 GRID_MAX=pi,8
+i2: INTERPOLATE_GRID ARG=k2 GRID_BIN=47,43 INTERPOLATION_TYPE=linear
+s2: CUSTOM ARG=i2 FUNC=x*x PERIODIC=NO
+j2: INTEGRATE_GRID ARG=s2 PERIODIC=NO
+
+RESTRAINT ARG=jl,jf,jc,j2 AT=0,0,0,0 KAPPA=1,2,3,40
+PRINT ARG=jl,jf,jc,j2 FILE=colvar FMT=%.4f

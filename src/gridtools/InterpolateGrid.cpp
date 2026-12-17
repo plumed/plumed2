@@ -69,6 +69,7 @@ public:
   void gatherStoredValue( const unsigned& valindex, const unsigned& code, const MultiValue& myvals,
                           const unsigned& bufstart, std::vector<double>& buffer ) const ;
   void gatherForcesOnStoredValue( const Value* myval, const unsigned& itask, const MultiValue& myvals, std::vector<double>& forces ) const override ;
+  void apply() override ;
 };
 
 PLUMED_REGISTER_ACTION(InterpolateGrid,"INTERPOLATE_GRID")
@@ -165,14 +166,14 @@ void InterpolateGrid::setupOnFirstStep( const bool incalc ) {
         Tools::convert( max, str_max[i] );
       }
     }
-    output_grid.setBounds( str_min, str_max, nbin,  gspacing );
+    // setBounds changes the spacing: the spacing in input is used at every step (the size of the input grid can change)
+    std::vector<double> spacing( gspacing );
+    output_grid.setBounds( str_min, str_max, nbin, spacing );
   } else {
-    output_grid.setBounds( mygrid.getMin(), mygrid.getMax(), nbin, gspacing );
+    std::vector<double> spacing( gspacing );
+    output_grid.setBounds( mygrid.getMin(), mygrid.getMax(), nbin, spacing );
   }
   getPntrToComponent(0)->setShape( output_grid.getNbin(true) );
-  if( !incalc ) {
-    gspacing.resize(0);
-  }
 }
 
 unsigned InterpolateGrid::getNumberOfDerivatives() {
@@ -212,6 +213,14 @@ void InterpolateGrid::gatherStoredValue( const unsigned& valindex, const unsigne
   for(unsigned i=0; i<output_grid.getDimension(); ++i) {
     buffer[istart+1+i] += myvals.getDerivative( ostrn, i );
   }
+}
+
+void InterpolateGrid::apply() {
+  // the error cannot be raised while the forces are gathered (in a parallel loop)
+  if( input_grid.usesSplines() && getPntrToComponent(0)->forcesWereAdded() ) {
+    error("forces cannot be applied through INTERPOLATE_GRID with INTERPOLATION_TYPE=spline: use linear, floor or ceiling");
+  }
+  ActionWithGrid::apply();
 }
 
 void InterpolateGrid::gatherForcesOnStoredValue( const Value* myval, const unsigned& itask, const MultiValue& myvals, std::vector<double>& forces ) const {
