@@ -73,7 +73,7 @@ By default, the kernels SIGMA is adaptive, estimated from the fluctuations over 
 However, notice that depending on the system this might not be the optimal choice for SIGMA.
 
 The kernels are Gaussians truncated at KERNEL_CUTOFF, in units of SIGMA.
-They are force-shifted, so that both their value and their derivative go to zero at the cutoff.
+By default they are force-shifted, so that both their value and their derivative go to zero at the cutoff.
 At a distance $r$ from its center, in units of SIGMA, a kernel is proportional to $e^{-r^2/2}-c\,\big(1+(r_c^2-r^2)/2\big)$, where $r_c$ is the cutoff and $c=e^{-r_c^2/2}$, and it is zero beyond the cutoff.
 The default cutoff is set from BARRIER, and the kernels then differ from Gaussians only in their far tails.
 
@@ -100,6 +100,15 @@ With [CHECKPOINT](CHECKPOINT.md) the restart is exact without STATE_RFILE: the f
 the KERNELS file is truncated at the checkpointing step and STATE_RFILE is not read.
 To save such checkpoints, define a STATE_WFILE and choose how often to print them with STATE_WSTRIDE.
 By default this file is overwritten, but you can instead append to it using the flag STORE_STATES.
+
+When restarting from `KERNELS` or `STATE` produced by PLUMED 2.9 or 2.10, use `LEGACY_KERNEL`
+to recover the original kernel convention. Inside the cutoff the kernel is then proportional to
+$e^{-r^2/2}-c$, and its derivative is discontinuous at the cutoff. The legacy convention applies
+both to the reconstructed bias and to any new depositions. Keep the flag on subsequent restarts.
+Older text files do not record which convention was used. Add the flag only if the history was
+generated with the legacy kernel. New legacy text output records the convention and requires the
+flag on restart. A binary checkpoint requires the same setting as the original run. Binary
+checkpoints written before this option use the force-shifted kernel.
 
 To continue a simulation with a static bias, for example once the bias has converged, restart from the STATE file and add UPDATE_UNTIL=0.
 No new kernels are then deposited, and the bias remains the one read from STATE_RFILE (no STATE_WFILE is needed).
@@ -233,7 +242,7 @@ private:
 
   double threshold2_;
   bool recursive_merge_;
-//kernels are truncated diagonal Gaussians, force-shifted so that their value and derivative go to zero at the cutoff
+//kernels are truncated diagonal Gaussians
   struct kernel {
     double height;
     std::vector<double> center;
@@ -243,6 +252,9 @@ private:
   };
   double cutoff2_;
   double val_at_cutoff_;
+  bool legacy_kernel_=false;
+  void checkKernelConvention(IFile&) const;
+  void writeKernelConvention(OFile&) const;
   void mergeKernels(kernel&,const kernel&); //merge the second one into the first one
   double evaluateKernel(const kernel&,const std::vector<double>&) const;
   double shiftedGaussian(const double) const; //for a squared distance within the cutoff
@@ -393,6 +405,7 @@ void OPESmetad<mode>::registerKeywords(Keywords& keys) {
   keys.add("optional","BIASFACTOR",info_biasfactor);
   keys.add("optional","EPSILON","the value of the regularization constant for the probability");
   keys.add("optional","KERNEL_CUTOFF","truncate kernels at this distance, in units of sigma. The truncated kernels are force-shifted, see above");
+  keys.addFlag("LEGACY_KERNEL",false,"use the value-shifted kernel of PLUMED 2.9 and 2.10, for continuing a bias generated with that convention");
   keys.add("optional","NLIST_PARAMETERS","( default=3.0 ) the kernels within sqrt(NLIST_PARAMETERS)*KERNEL_CUTOFF are in the neighbor list. "
            "Larger values give a larger list, rebuilt less often. A second value is accepted for backward compatibility, but is not used");
   keys.addFlag("NLIST_OFF",false,"do not use the neighbor list for the kernels summation. The result is the same, but it can be slower when there are many kernels");
@@ -538,6 +551,7 @@ OPESmetad<mode>::OPESmetad(const ActionOptions& ao)
   plumed_massert(cutoff>0,"you must choose a value for KERNEL_CUTOFF greater than zero");
   cutoff2_=cutoff*cutoff;
   val_at_cutoff_=std::exp(-0.5*cutoff2_);
+  parseFlag("LEGACY_KERNEL",legacy_kernel_);
 
   threshold2_=1;
   parse("COMPRESSION_THRESHOLD",threshold2_);
@@ -855,6 +869,7 @@ OPESmetad<mode>::OPESmetad(const ActionOptions& ao)
       if(stateRestart) {
         double time;
         while(ifile.scanField("time",time)) {
+          checkKernelConvention(ifile);
           std::vector<double> center(ncv_);
           std::vector<double> sigma(ncv_);
           double height;
@@ -873,6 +888,7 @@ OPESmetad<mode>::OPESmetad(const ActionOptions& ao)
         ifile.allowIgnoredFields(); //this allows for multiple restart, but without checking for consistency between them!
         double time;
         while(ifile.scanField("time",time)) {
+          checkKernelConvention(ifile);
           std::vector<double> center(ncv_);
           std::vector<double> sigma(ncv_);
           double height;
@@ -992,6 +1008,7 @@ OPESmetad<mode>::OPESmetad(const ActionOptions& ao)
   kernelsOfile_.printField("epsilon",epsilon_);
   kernelsOfile_.printField("kernel_cutoff",sqrt(cutoff2_));
   kernelsOfile_.printField("compression_threshold",sqrt(threshold2_));
+  writeKernelConvention(kernelsOfile_);
 
 //open file for storing state
   if(wStateStride_!=0) {
@@ -1080,6 +1097,7 @@ OPESmetad<mode>::OPESmetad(const ActionOptions& ao)
     log.printf(" -- FIXED_SIGMA: sigma will not decrease as the simulation proceeds\n");
   }
   log.printf("  kernels are truncated with KERNELS_CUTOFF = %g\n",cutoff);
+  log.printf("  kernel convention: %s\n",legacy_kernel_ ? "value-shifted (LEGACY_KERNEL)" : "force-shifted");
   if(cutoff<3.5) {
     log.printf(" +++ WARNING +++ probably kernels are truncated too much\n");
   }
@@ -1587,11 +1605,16 @@ void OPESmetad<mode>::sumKernels(const std::vector<double>& cv,const unsigned be
       if(norm2[k]>=cutoff2_) {
         continue;
       }
-      //force-shifted kernel: with c=exp(-rc2/2), its value is G*(exp(-r2/2)-c*(1+(rc2-r2)/2))
-      //and its derivative -G*(exp(-r2/2)-c)*dr2/2, both going to zero at the cutoff
       const double height=sum_height_[b+k];
-      const double der_val=height*(std::exp(-0.5*norm2[k])-val_at_cutoff_);
-      prob+=der_val-height*val_at_cutoff_*0.5*(cutoff2_-norm2[k]);
+      const double gaussian=std::exp(-0.5*norm2[k]);
+      double der_val;
+      if(legacy_kernel_) {
+        der_val=height*gaussian;
+        prob+=der_val-height*val_at_cutoff_;
+      } else {
+        der_val=height*(gaussian-val_at_cutoff_);
+        prob+=der_val-height*val_at_cutoff_*0.5*(cutoff2_-norm2[k]);
+      }
       for(unsigned i=0; i<ncv_; i++) {
         double diff=cv[i]-sum_center_[i*size+b+k];
         if(period_[i]>0) {
@@ -1922,6 +1945,9 @@ void OPESmetad<mode>::listKernels(const unsigned begin,const unsigned end,std::v
 //the state at the start of a step (see CHECKPOINT)
 template <class mode>
 void OPESmetad<mode>::writeCheckpoint(CheckpointWriter& w) {
+  if(legacy_kernel_) {
+    w.write("legacy_kernel",legacy_kernel_);
+  }
   w.write("isFirstStep",isFirstStep_);
   w.write("counter",counter_);
   if(adaptive_sigma_) {
@@ -1957,6 +1983,11 @@ void OPESmetad<mode>::writeCheckpoint(CheckpointWriter& w) {
 
 template <class mode>
 void OPESmetad<mode>::readCheckpoint(CheckpointReader& r) {
+  bool old_legacy_kernel=false;
+  if(r.has("legacy_kernel")) {
+    r.read("legacy_kernel",old_legacy_kernel);
+  }
+  plumed_massert(legacy_kernel_==old_legacy_kernel,"checkpoint: LEGACY_KERNEL must match the saved OPES kernel convention");
   r.read("isFirstStep",isFirstStep_);
   r.read("counter",counter_);
   if(adaptive_sigma_) {
@@ -2073,6 +2104,7 @@ void OPESmetad<mode>::dumpStateToFile() {
   stateOfile_.printField("biasfactor",biasfactor_);
   stateOfile_.printField("epsilon",epsilon_);
   stateOfile_.printField("kernel_cutoff",sqrt(cutoff2_));
+  writeKernelConvention(stateOfile_);
   stateOfile_.printField("compression_threshold",sqrt(threshold2_));
   stateOfile_.printField("zed",Zed_);
   stateOfile_.printField("sum_weights",sum_weights_);
@@ -2130,8 +2162,27 @@ inline double OPESmetad<mode>::evaluateKernel(const kernel& G,const std::vector<
 
 template <class mode>
 inline double OPESmetad<mode>::shiftedGaussian(const double norm2) const {
-  //force-shifted Gaussian at a squared distance norm2 within the cutoff
-  return std::exp(-0.5*norm2)-val_at_cutoff_*(1+0.5*(cutoff2_-norm2));
+  const double shift=legacy_kernel_ ? val_at_cutoff_ : val_at_cutoff_*(1+0.5*(cutoff2_-norm2));
+  return std::exp(-0.5*norm2)-shift;
+}
+
+template <class mode>
+void OPESmetad<mode>::checkKernelConvention(IFile& file) const {
+  // An old KERNELS file can start without this field and have it in an appended header.
+  if(file.FieldExist("kernel_convention")) {
+    std::string convention;
+    file.scanField("kernel_convention",convention);
+    plumed_massert(convention=="value_shifted","RESTART - unknown OPES kernel convention '"+convention+"'");
+    plumed_massert(legacy_kernel_,"RESTART - the saved OPES kernel convention requires LEGACY_KERNEL");
+  }
+}
+
+template <class mode>
+void OPESmetad<mode>::writeKernelConvention(OFile& file) const {
+  if(legacy_kernel_) {
+    file.addConstantField("kernel_convention");
+    file.printField("kernel_convention","value_shifted");
+  }
 }
 
 template <class mode>
