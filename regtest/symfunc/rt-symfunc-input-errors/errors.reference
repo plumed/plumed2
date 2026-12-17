@@ -1,0 +1,36 @@
+TETRA_ANGULAR with SPECIESB but not SPECIESA: exit code 1
+ERROR in input to action TETRA_ANGULAR with label @s : missing input atoms
+TETRA_ANGULAR with SPECIESA but not SPECIESB: exit code 1
+ERROR in input to action TETRA_ANGULAR with label @s : missing SPECIESB keyword
+TETRA_RADIAL with SPECIESB but not SPECIESA: exit code 1
+ERROR in input to action TETRA_RADIAL with label @s : missing input atoms
+TETRA_RADIAL with SPECIESA but not SPECIESB: exit code 1
+ERROR in input to action TETRA_RADIAL with label @s : missing SPECIESB keyword
+HEXACTIC_PARAMETER with an unknown plane: exit code 1
+ERROR in input to action HEXACTIC_PARAMETER with label @s : invalid input for plane -- should be xy, xz or yz
+FCCUBIC without atoms: exit code 1
+ERROR in input to action FCCUBIC with label @s : found no input atoms use SPECIES/SPECIESA
+LOCAL_Q6 with SPECIESA but not SPECIESB: exit code 1
+need both SPECIESA and SPECIESB in input
+COORDINATIONNUMBER without atoms: exit code 1
+ERROR in input to action COORDINATIONNUMBER with label @s : missing atoms input use SPECIES or SPECIESA/SPECIESB
+COORDINATIONNUMBER without a switching function: exit code 1
+ERROR in input to action COORDINATIONNUMBER with label @s : keyword R_0 is compulsory for this action
+ATOMIC_SMAC with an unknown kernel: exit code 1
+ERROR in input to action ATOMIC_SMAC with label @s : unknown kernel type
+SPHERICAL_HARMONIC with L=7: exit code 1
+ERROR in input to action SPHERICAL_HARMONIC_MATRIX with label sh : Insert Legendre polynomial coefficients into SphericalHarmonics code
+GSYMFUNC_THREEBODY without the angles: exit code 1
+ERROR in input to action GSYMFUNC_THREEBODY with label g : found wrong number of arguments in input
+GSYMFUNC_THREEBODY with two WEIGHT: exit code 1
+ERROR in input to action GSYMFUNC_THREEBODY with label g : keyword WEIGHT should be provided with the label of a single action
+GSYMFUNC_THREEBODY of a vector: exit code 1
+ERROR in input to action GSYMFUNC_THREEBODY with label g : input argument should be a matrix
+GSYMFUNC_THREEBODY with a function without LABEL: exit code 1
+ERROR in input to action GSYMFUNC_THREEBODY with label g : found no LABEL in FUNCTION1 specification
+GSYMFUNC_THREEBODY with a function without FUNC: exit code 1
+ERROR in input to action GSYMFUNC_THREEBODY with label g : found no FUNC in FUNCTION1 specification
+GSYMFUNC_THREEBODY with a function of rik but not of rij: exit code 1
+ERROR in input to action GSYMFUNC_THREEBODY with label g : if you have a function of rik it must also be a function of rij -- email gareth.tribello@gmail.com if this is a problem
+GSYMFUNC_THREEBODY with a function of rjk but not of rij and rik: exit code 1
+ERROR in input to action GSYMFUNC_THREEBODY with label g : if you have a function of rjk it must also be a function of rij and rik -- email gareth.tribello@gmail.com if this is a problem

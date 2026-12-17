@@ -1,0 +1,9 @@
+#! FIELDS time p.a p.b q.a q.b c d
+#! SET min_p.a 0
+#! SET max_p.a 10
+#! SET min_q.a 0
+#! SET max_q.a 10
+#! SET min_c -pi
+#! SET max_c pi
+#! SET min_d 0
+#! SET max_d 6.5
