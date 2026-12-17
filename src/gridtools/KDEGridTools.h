@@ -24,6 +24,7 @@
 
 #include "KDE.h"
 #include "tools/GridExtension.h"
+#include <cstdio>
 
 namespace PLMD {
 namespace gridtools {
@@ -158,15 +159,30 @@ void KDEGridTools<K,P>::readBandwidth( std::size_t nargs, ActionWithArguments* a
   plumed_assert( typeid(K)==typeid(DiagonalKernelParams) );
   std::vector<Value*> bwargs;
   readBandwidthKeyword( nargs, action, bw, bwargs );
+  bool fromlabel=false;
   if( nargs>1 && bw.size()==1 ) {
     if( bwargs[0]->getRank()!=1 || bwargs[0]->getNumberOfValues()!=nargs ) {
       action->error("invalid input for bandwidth parameter");
     }
+    fromlabel = !bwargs[0]->isConstant();
+  }
+  if( nargs>1 && bw.size()==1 && !fromlabel ) {
+    // a constant vector: the bandwidths are read as if they were given as numbers (so that zero bandwidths are recognised)
+    bw.resize( nargs );
+    for(unsigned i=0; i<nargs; ++i) {
+      char buffer[32];
+      std::snprintf( buffer, sizeof(buffer), "%.17g", bwargs[0]->get(i) );
+      bw[i] = buffer;
+    }
+  }
+  if( fromlabel ) {
     std::string str_i;
     bw.resize( nargs );
     for(unsigned i=0; i<nargs; ++i) {
       Tools::convert( i+1, str_i );
-      action->plumed.readInputWords( Tools::getWords(action->getLabel() + "_scalar_bw" + str_i + ": SELECT_COMPONENTS ARG=" + bwargs[0]->getName() + " COMPONENTS=" + str_i ), false );
+      action->plumed.readInputWords( Tools::getWords(action->getLabel() + "_sel_bw" + str_i + ": SELECT_COMPONENTS ARG=" + bwargs[0]->getName() + " COMPONENTS=" + str_i ), false );
+      // the selected element is a vector with one element: SUM makes it a scalar
+      action->plumed.readInputWords( Tools::getWords(action->getLabel() + "_scalar_bw" + str_i + ": SUM ARG=" + action->getLabel() + "_sel_bw" + str_i + " PERIODIC=NO" ), false );
       bw[i] = action->getLabel() + "_bw" + str_i;
       action->plumed.readInputWords( Tools::getWords( bw[i] + ": CUSTOM ARG=" + action->getLabel() + "_bwones," + action->getLabel() + "_scalar_bw" + str_i + " FUNC=x*y PERIODIC=NO"), false );
       // the bandwidths are arguments of the action, as when they are given as numbers

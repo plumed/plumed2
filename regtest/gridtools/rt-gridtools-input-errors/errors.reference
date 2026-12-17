@@ -16,6 +16,8 @@ CUSTOM of grids with different dimensions: exit code 1
 ERROR in input to action CUSTOM_GRID with label c : mismatch between dimensionalities of input grids
 CUSTOM of grids with different sizes: exit code 1
 ERROR in input to action CUSTOM_GRID with label c : mismatch between sizes of input grids
+CUSTOM of grids of different sizes, one of them known only when it is calculated: exit code 1
+ERROR in input to action CUSTOM_GRID with label c : mismatch between sizes of input grids
 CUSTOM of a scalar between two grids: exit code 1
 ERROR in input to action CUSTOM_GRID with label c : scalars should be specified in argument list after all functions on grid
 DUMPGRID of two grids: exit code 1

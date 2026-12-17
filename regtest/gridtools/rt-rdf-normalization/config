@@ -29,4 +29,14 @@ function plumed_regtest_after() {
   compare a.nozero b.nozero 2
   compare c.nozero d.nozero 2
   compare e.nozero f.nozero 3
+  # a box that changes: the average RDF is the average of the RDFs of the frames (ACCUMULATE skips the first step)
+  printf "2\n4 4 4\nX 1 1 1\nX 1.5 1 1\n2\n4 4 4\nX 1 1 1\nX 1.5 1 1\n2\n6 6 6\nX 1 1 1\nX 2.5 1 1\n" > volumes.xyz
+  $plumed driver --plumed volumes.dat --ixyz volumes.xyz > volumes.out 2>&1
+  # the average of the instantaneous RDFs of the frames after the first, as a grid with the same lines as averaged.grid
+  awk '/^#! FIELDS/{f++} $1!="#!" && NF==3 && f>1{s[$1]+=$2; n[$1]++} END{for(x in s) printf "%.8f %.8f\n", x, s[x]/n[x]}' instant.grid | sort -g > mean.dat
+  if awk 'FNR==NR{v[$1+0]=$2; next} $1!="#!" && NF==3 && $2!="nan"{d=$2-v[$1+0]; if(d<0) d=-d; if(d>1e-6) bad++} END{exit bad>0}' mean.dat averaged.grid ; then
+    echo "averaged.grid and the average of instant.grid: same values" >> comparison
+  else
+    echo "averaged.grid and the average of instant.grid: DIFFERENT" >> comparison
+  fi
 }

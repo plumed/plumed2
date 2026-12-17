@@ -46,6 +46,10 @@ t: INTEGRATE_GRID ARG=i PERIODIC=NO
 BIASVALUE ARG=t"
   expect_error "CUSTOM of grids with different dimensions" "c: CUSTOM ARG=k1,k2 FUNC=x*y PERIODIC=NO"
   expect_error "CUSTOM of grids with different sizes" "c: CUSTOM ARG=k2,k3 FUNC=x*y PERIODIC=NO"
+  expect_error "CUSTOM of grids of different sizes, one of them known only when it is calculated" "fixed: REFERENCE_GRID PERIODIC=NO FUNC=x GRID_MIN=0 GRID_MAX=2 GRID_BIN=2
+dynamic: KDE ARG=s BANDWIDTH=0.1 GRID_SPACING=0.1 GRID_MIN=auto GRID_MAX=auto
+c: CUSTOM ARG=fixed,dynamic FUNC=x+y PERIODIC=NO
+DUMPGRID ARG=c FILE=g STRIDE=1"
   expect_error "CUSTOM of a scalar between two grids" "c: CUSTOM ARG=k1,s,k1 FUNC=x*y*z PERIODIC=NO"
   expect_error "DUMPGRID of two grids" "DUMPGRID ARG=k1,k1 FILE=g STRIDE=1"
   expect_error "DUMPCUBE of a two-dimensional grid" "DUMPCUBE ARG=k2 FILE=g STRIDE=1"

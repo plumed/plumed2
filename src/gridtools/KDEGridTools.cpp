@@ -74,7 +74,9 @@ void KDEGridTools<NonDiagonalKernelParams,RegularKernel<NonDiagonalKernelParams>
       Tools::convert( i+1, str_i );
       for(unsigned j=0; j<nargs; ++j) {
         Tools::convert( j+1, str_j );
-        action->plumed.readInputWords( Tools::getWords(action->getLabel() + "_scalar_bw" + str_i + "_" + str_j + ": SELECT_COMPONENTS ARG=" + bwargs[0]->getName() + " COMPONENTS=" + str_i + "." + str_j ), false );
+        action->plumed.readInputWords( Tools::getWords(action->getLabel() + "_sel_bw" + str_i + "_" + str_j + ": SELECT_COMPONENTS ARG=" + bwargs[0]->getName() + " COMPONENTS=" + str_i + "." + str_j ), false );
+        // the selected element is a vector with one element: SUM makes it a scalar
+        action->plumed.readInputWords( Tools::getWords(action->getLabel() + "_scalar_bw" + str_i + "_" + str_j + ": SUM ARG=" + action->getLabel() + "_sel_bw" + str_i + "_" + str_j + " PERIODIC=NO" ), false );
         bw[i*nargs+j] = action->getLabel() + "_bw" + str_i + "_" + str_j;
         action->plumed.readInputWords( Tools::getWords( bw[i*nargs+j] + ": CUSTOM ARG=" + action->getLabel() + "_bwones," + action->getLabel() + "_scalar_bw" + str_i + "_" + str_j + " FUNC=x*y PERIODIC=NO"), false );
         // the elements of the covariance matrix are arguments of the action, as when they are given as numbers

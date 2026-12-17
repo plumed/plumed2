@@ -54,7 +54,8 @@ DUMPGRID ARG=rdf FILE=rdf.dat
 
 We have also used the `DENSITY` keyword to set the background density that is used when normalizing the radial distribution function explicity to 1 atom$/nm^{3}$.
 When this keyword is not used, this density is calculated by dividing the number of atoms by the volume of the box as you can see if you expand the shortcut in the
-first input above.
+first input above.  The average radial distribution function (`CLEAR` different from 1) is then the average of the radial distribution
+functions of the frames, each normalized with the volume of its box.
 
 Notice that you can also use the `NO_AVERAGE` keyword as shown below to calculate an independent RDF around each of the atoms:
 
@@ -236,13 +237,16 @@ RDF::RDF(const ActionOptions&ao):
     } else {
       readInputLine( getShortcutLabel() + "_okde: KDE ARG=" + getShortcutLabel() + "_mat" + weights + grid_setup + " " + kernel_data + " NO_EXTEND");
     }
-    readInputLine( getShortcutLabel() + "_kde: ACCUMULATE ARG=" + getShortcutLabel() + "_okde STRIDE=" + stridestr + " CLEAR=" + clearstr );
+    if( dens.length()==0 ) {
+      // The average RDF is the average of the RDF of each frame: the histogram of each frame is multiplied by the volume of the frame
+      // (the volume of the last step is not even calculated when the RDF is written at the end of the run)
+      readInputLine( getShortcutLabel() + "_okdev: CUSTOM ARG=" + getShortcutLabel() + "_okde," + refstr + "_vol FUNC=x*y PERIODIC=NO");
+      readInputLine( getShortcutLabel() + "_kde: ACCUMULATE ARG=" + getShortcutLabel() + "_okdev STRIDE=" + stridestr + " CLEAR=" + clearstr );
+    } else {
+      readInputLine( getShortcutLabel() + "_kde: ACCUMULATE ARG=" + getShortcutLabel() + "_okde STRIDE=" + stridestr + " CLEAR=" + clearstr );
+    }
     readInputLine( getShortcutLabel() + "_one: CONSTANT VALUE=1");
     readInputLine( getShortcutLabel() + "_norm: ACCUMULATE ARG=" + getShortcutLabel() + "_one STRIDE=" + stridestr + " CLEAR=" + clearstr );
-    if( dens.length()==0 ) {
-      // the average volume (the volume of the last step is not calculated when the RDF is written at the end of the run)
-      readInputLine( getShortcutLabel() + "_volsum: ACCUMULATE ARG=" + refstr + "_vol STRIDE=" + stridestr + " CLEAR=" + clearstr );
-    }
   }
   // Transform the histogram by normalizing factor for rdf
   readInputLine( getShortcutLabel() + "_vrdf: CUSTOM ARG=" + getShortcutLabel() + "_kde," + refstr + "_x2 FUNC=x/(4*pi*y) PERIODIC=NO");
@@ -258,7 +262,7 @@ RDF::RDF(const ActionOptions&ao):
     if( clear==1 ) {
       func_str += "," + refstr + "_vol FUNC=x*y/(" + shape_str[1] + "*" + shape_str[0] + ")";
     } else {
-      func_str += "," + getShortcutLabel() + "_volsum," + getShortcutLabel() + "_norm FUNC=x*y/(z*z*" + shape_str[1] + "*" + shape_str[0] + ")";
+      func_str += "," + getShortcutLabel() + "_norm FUNC=x/(y*" + shape_str[1] + "*" + shape_str[0] + ")";
     }
   }
   readInputLine( getShortcutLabel() + ": CUSTOM " + func_str);
