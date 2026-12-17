@@ -98,6 +98,11 @@ These inputs provide very slow ways of computing a center of mass - PLUMED conta
 This type of input is nevertheless useful if you are using arbitary weights when computing the sums in the numerator
 and denominator of the expression for the center as is detailed in the documentation for the [CENTER](CENTER.md) command.
 
+The components `x`, `y` and `z` of the virtual atom are the coordinates of an atom, as they are for the virtual atoms made by [CENTER](CENTER.md) or [COM](COM.md):
+their contribution to the virial is that of an atom that moves with the box.  A bias that acts directly on one of the components
+(e.g. `BIASVALUE ARG=p.x`) thus gives no virial from the position of the atom, as for the components of [CENTER](CENTER.md).  To bias the absolute
+position of an atom, use [POSITION](POSITION.md).
+
 */
 //+ENDPLUMEDOC
 
@@ -294,6 +299,18 @@ void ArgsToVatom::apply() {
 
   unsigned start=0;
   addForcesOnArguments( 0, getForcesToApply(), start );
+  if( !fractional ) {
+    // The actions that use the virtual atom add to the virial the term of an atom that moves with the box
+    // (as in ActionWithVirtualAtom::setBoxDerivatives), and so do the actions that compute the arguments
+    // (for instance POSITION): the first term is removed here. In fractional coordinates the position moves with the box.
+    Value* box=pbc_action->copyOutput(0);
+    for(unsigned i=0; i<3; ++i) {
+      const double pos=getPntrToComponent(i)->get();
+      for(unsigned j=0; j<3; ++j) {
+        box->addForce( 3*i+j, getPntrToComponent(j)->getForce()*pos );
+      }
+    }
+  }
 }
 
 }

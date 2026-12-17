@@ -1,9 +1,9 @@
 type=driver
-plumed_modules="bias function symfunc adjmat"
+plumed_modules="bias function symfunc adjmat matrixtools secondarystructure"
 # input errors detected by the core classes (labels, arguments, atoms, groups, keywords):
 # each case is run separately and the first error message is compared (errors, not crashes or assertions)
 arg="--plumed plumed.dat --ixyz trajectory.xyz"
-extra_files="../rt1/trajectory.xyz"
+extra_files="../rt1/trajectory.xyz ../rt-contactmap-pdb/native.pdb"
 export PLUMED_STACK_TRACE=no
 
 COMMON="d: DISTANCE ATOMS=1,8
@@ -59,6 +59,12 @@ function plumed_regtest_after(){
   check "GET of derivatives" "g: GET ARG=d TYPE=derivatives"
   check "GET of an unknown type" "g: GET ARG=d TYPE=nothing"
   check "GET of two values" "g: GET ARG=d,e"
+  # selections, MOLINFO and matrices
+  check "@ndx with three words" "d2: DISTANCE ATOMS={@ndx:{index.ndx first second}}"
+  check "special group that is not in the structure" "MOLINFO STRUCTURE=native.pdb\ng: GROUP ATOMS=@ions"
+  check "residues other than all with CHAIN" "MOLINFO CHAIN=1-8\na: ALPHARMSD RESIDUES=1-5"
+  check "ELEMENTS_ON_DIAGONAL_ARE_ZERO with a sparse matrix" "mp: MATRIX_PRODUCT ARG=cm,cm ELEMENTS_ON_DIAGONAL_ARE_ZERO\nPRINT ARG=mp FILE=mp"
+  check "argument with elements that are not computed" "m: CUSTOM ARG=cm MASK=cm FUNC=x PERIODIC=NO\nPRINT ARG=m FILE=m"
   # environment variables
   printf "d: DISTANCE ATOMS=1,2\nPRINT ARG=d FILE=/dev/null\n" > ok.dat
   PLUMED_FORCE_UNIQUE=maybe $plumed_nompi driver --plumed ok.dat --ixyz trajectory.xyz > bad.out 2>&1

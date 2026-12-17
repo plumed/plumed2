@@ -70,6 +70,15 @@ The noise model is set with the `model` field in the header, which can be `gauss
 2 1 29 0.81512 0.10485
 ````
 
+## Migrating inputs from PLUMED 2.10
+
+`TEMP` takes the temperature in kelvin in PLUMED 2.11. PLUMED 2.10 used this keyword for the thermal energy
+$k_B T$ in the active [UNITS](UNITS.md) energy units. To keep the same bias energy and forces, divide the old
+`TEMP` value by $k_B$ in those units. With the default energy units of kJ/mol, $k_B$ is approximately
+0.00831446 kJ/mol/K. For example, the [bAIes tutorial](https://www.plumed-tutorials.org/lessons/25/002/data/NAVIGATION.html)
+uses `TEMP=2.478541306`, which becomes approximately `TEMP=298.1` in 2.11. You can omit `TEMP` when the MD engine
+supplies the intended temperature.
+
 ## Examples
 
 The following input restrains the distances between the atoms listed in DATA_FILE and applies the resulting energy as a bias.

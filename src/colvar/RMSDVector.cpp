@@ -58,9 +58,6 @@ RMSDVector::RMSDVector(const ActionOptions&ao):
   if( getPntrToArgument(0)->getRank()!=1 ) {
     error("first argument should be vector");
   }
-  if( getPntrToArgument(1)->getRank()<1 ) {
-    error("second argument should be matrix or a vector");
-  }
   if( getPntrToArgument(1)->getRank()==1 ) {
     if( getPntrToArgument(0)->getNumberOfValues()!=getPntrToArgument(1)->getNumberOfValues() ) {
       error("mismatch between sizes of input vectors");
@@ -140,7 +137,8 @@ RMSDVector::RMSDVector(const ActionOptions&ao):
     getPntrToComponent(1)->reshapeMatrixStore( shape[1] );
     componentIsNotPeriodic("disp");
   } else if( (getPntrToArgument(1)->getRank()==1 || getPntrToArgument(1)->getShape()[0]==1) ) {
-    addValue();
+    // a scalar: its derivatives are set in calculate()
+    addValueWithDerivatives();
     setNotPeriodic();
   } else {
     std::vector<std::size_t> shape( 1, getPntrToArgument(1)->getShape()[0] );
@@ -258,6 +256,14 @@ void RMSDVector::apply() {
   if( doNotCalculateDerivatives() ) {
     return;
   }
+  // the derivatives with respect to the reference positions are not computed
+  if( !getPntrToArgument(1)->isConstant() ) {
+    for(unsigned i=0; i<getNumberOfComponents(); ++i) {
+      if( getConstPntrToComponent(i)->forcesWereAdded() ) {
+        error("forces cannot be applied when the reference positions (the second argument) are not constant: the forces on them are not implemented");
+      }
+    }
+  }
 
   if( getPntrToComponent(0)->getRank()==0 ) {
     Value* myval = getPntrToComponent(0);
@@ -266,11 +272,14 @@ void RMSDVector::apply() {
       deriv[i] = myval->getDerivative( i );
     }
 
-    std::vector<double> f( input.nscalars );
-    const Value* disp = getConstPntrToComponent(1);
+    std::vector<double> f( input.nscalars, 0.0 );
     f[0] = getConstPntrToComponent(0)->getForce(0);
-    for(unsigned i=0; i<disp->getNumberOfStoredValues(); ++i) {
-      f[i+1] = disp->getForce( i );
+    // the displacements are there only with DISPLACEMENT
+    if( getNumberOfComponents()>1 ) {
+      const Value* disp = getConstPntrToComponent(1);
+      for(unsigned i=0; i<disp->getNumberOfStoredValues(); ++i) {
+        f[i+1] = disp->getForce( i );
+      }
     }
 
     std::vector<double> newForces( getNumberOfDerivatives(), 0 );

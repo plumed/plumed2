@@ -334,7 +334,7 @@ void ActionAtomistic::interpretAtomList(std::vector<std::string>& strings, const
           ndxfile=words[0];
           ndxgroup=words[1];
         } else {
-          plumed_error()<<"Cannot intepret selection "<<symbol;
+          plumed_error()<<"Cannot interpret selection "<<symbol;
         }
 
         if(ndxgroup.size()>0) {

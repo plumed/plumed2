@@ -371,7 +371,7 @@ void VolumeTetrapore::setupRegions( ActionVolume<VolumeTetrapore>* action, const
       dperp[i]*=-1.0;
     }
   }
-  if( len_bi<=0 || len_cross<=0 || len_bi<=0 ) {
+  if( len_bi<=0 || len_cross<=0 || len_perp<=0 ) {
     plumed_merror("Invalid box coordinates");
   }
 
