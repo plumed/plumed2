@@ -140,7 +140,8 @@ RMSDVector::RMSDVector(const ActionOptions&ao):
     getPntrToComponent(1)->reshapeMatrixStore( shape[1] );
     componentIsNotPeriodic("disp");
   } else if( (getPntrToArgument(1)->getRank()==1 || getPntrToArgument(1)->getShape()[0]==1) ) {
-    addValue();
+    // a scalar: its derivatives are set in calculate()
+    addValueWithDerivatives();
     setNotPeriodic();
   } else {
     std::vector<std::size_t> shape( 1, getPntrToArgument(1)->getShape()[0] );
@@ -266,11 +267,14 @@ void RMSDVector::apply() {
       deriv[i] = myval->getDerivative( i );
     }
 
-    std::vector<double> f( input.nscalars );
-    const Value* disp = getConstPntrToComponent(1);
+    std::vector<double> f( input.nscalars, 0.0 );
     f[0] = getConstPntrToComponent(0)->getForce(0);
-    for(unsigned i=0; i<disp->getNumberOfStoredValues(); ++i) {
-      f[i+1] = disp->getForce( i );
+    // the displacements are there only with DISPLACEMENT
+    if( getNumberOfComponents()>1 ) {
+      const Value* disp = getConstPntrToComponent(1);
+      for(unsigned i=0; i<disp->getNumberOfStoredValues(); ++i) {
+        f[i+1] = disp->getForce( i );
+      }
     }
 
     std::vector<double> newForces( getNumberOfDerivatives(), 0 );

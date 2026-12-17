@@ -1,0 +1,4 @@
+type=driver
+# RMSD between a vector of positions and a vector of reference positions (one frame), as MULTI_RMSD does:
+# a bias on it crashed (the value had no storage for the derivatives)
+arg="--plumed plumed.dat --ixyz traj.xyz --dump-forces forces --dump-forces-fmt=%10.5f"
