@@ -58,9 +58,6 @@ RMSDVector::RMSDVector(const ActionOptions&ao):
   if( getPntrToArgument(0)->getRank()!=1 ) {
     error("first argument should be vector");
   }
-  if( getPntrToArgument(1)->getRank()<1 ) {
-    error("second argument should be matrix or a vector");
-  }
   if( getPntrToArgument(1)->getRank()==1 ) {
     if( getPntrToArgument(0)->getNumberOfValues()!=getPntrToArgument(1)->getNumberOfValues() ) {
       error("mismatch between sizes of input vectors");
