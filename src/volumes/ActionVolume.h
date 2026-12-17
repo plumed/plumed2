@@ -238,8 +238,11 @@ void ActionVolume<CV, myPTM>::calculate() {
     }
     Value* v = getPntrToComponent(0);
     v->set( val[0] );
-    for(unsigned i=0; i<deriv.size(); ++i) {
-      v->addDerivative( i, deriv[i] );
+    // the value has no space for the derivatives when nothing needs them
+    if( !doNotCalculateDerivatives() ) {
+      for(unsigned i=0; i<deriv.size(); ++i) {
+        v->addDerivative( i, deriv[i] );
+      }
     }
   } else {
     taskmanager.runAllTasks();

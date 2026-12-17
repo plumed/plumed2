@@ -1,0 +1,7 @@
+# The 2.10 histories each contain a single kernel deposited at step 2 with d=1.
+# At step 3 the distance is just inside the METAD cutoff. Steps 4 and 6
+# exercise compression and normalization after continuing from each history.
+d: DISTANCE ATOMS=1,2
+m: OPES_METAD ARG=d PACE=2 BARRIER=8 BIASFACTOR=2 TEMP=300 SIGMA=0.1 FIXED_SIGMA KERNEL_CUTOFF=3 FILE=m.kernels FMT=%.16e LEGACY_KERNEL
+e: OPES_METAD_EXPLORE ARG=d PACE=2 BARRIER=8 BIASFACTOR=2 TEMP=300 SIGMA=0.1 FIXED_SIGMA KERNEL_CUTOFF=3 FILE=e.kernels FMT=%.16e STATE_RFILE=e.seed LEGACY_KERNEL NLIST_OFF
+PRINT ARG=d,m.bias,m.zed,m.nker,e.bias,e.zed,e.nker FILE=colvar FMT=%.16e

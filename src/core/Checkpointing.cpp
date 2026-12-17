@@ -107,6 +107,13 @@ void Checkpointing::restoreLastFields(OFile& f) const {
 
 void Checkpointing::registerOutputFile(OFile& f) {
   const std::string fileName=f.getPath();
+  if(pending && f.getMode()=="w") {
+    // The action backed up its old output and is writing a new file.
+    pendingTruncations.erase(std::remove_if(pendingTruncations.begin(),pendingTruncations.end(),
+    [&](const auto& entry) {
+      return entry.fileName==fileName;
+    }),pendingTruncations.end());
+  }
   restoreLastFields(f);
   if(std::find(outputFiles.begin(),outputFiles.end(),fileName)!=outputFiles.end()) {
     return;
@@ -555,11 +562,14 @@ void Checkpointing::restartFrom(const std::string& fileName) {
     }
   }
   log<<"Restarting from checkpoint "<<fname<<" written at step "<<restartStep<<" by PLUMED "<<pending->getPlumedVersion()<<"\n";
-  trimFiles(*pending);
+  if(engineRestartStep>=0) {
+    checkRestartStep(engineRestartStep);
+  }
+  readOutputFiles(*pending);
   plumed.setRestart(true);
 }
 
-void Checkpointing::trimFiles(CheckpointReader& r) {
+void Checkpointing::readOutputFiles(CheckpointReader& r) {
   auto& log=plumed.getLog();
   auto& comm=plumed.comm;
   r.beginSection("files");
@@ -589,15 +599,11 @@ void Checkpointing::trimFiles(CheckpointReader& r) {
       if(current<size) {
         plumed_merror("checkpoint: file "+f+" has "+std::to_string(current)+" bytes, fewer than the "+std::to_string(size)+" it had when the checkpoint was written");
       }
-      if(current>size) {
-        std::filesystem::resize_file(pathFromUTF8(f),size,ec);
-        if(ec) {
-          plumed_merror("checkpoint: cannot truncate "+f+" to "+std::to_string(size)+" bytes: "+ec.message());
-        }
-        log<<"  file "<<f<<" truncated from "<<current<<" to "<<size<<" bytes\n";
-      }
       if(size>0 && crcOfTail(f,size)!=crc) {
         plumed_merror("checkpoint: the content of "+f+" differs from the one recorded in the checkpoint");
+      }
+      if(current>size) {
+        pendingTruncations.push_back({f,size,current});
       }
     }
   }
@@ -612,12 +618,40 @@ void Checkpointing::trimFiles(CheckpointReader& r) {
   comm.Barrier();
 }
 
+void Checkpointing::trimFiles() {
+  // Check all files before removing any tails, in case a file was written to during setup.
+  for(const auto& [f,checkpointSize,validatedSize] : pendingTruncations) {
+    std::error_code ec;
+    const auto current=std::filesystem::file_size(pathFromUTF8(f),ec);
+    if(ec) {
+      plumed_merror("checkpoint: cannot get the size of "+f+" after checkpoint validation: "+ec.message());
+    }
+    if(current!=validatedSize) {
+      plumed_merror("checkpoint: file "+f+" changed size after checkpoint validation (from "+std::to_string(validatedSize)+" to "+std::to_string(current)+" bytes)");
+    }
+  }
+  for(const auto& [f,checkpointSize,validatedSize] : pendingTruncations) {
+    std::error_code ec;
+    std::filesystem::resize_file(pathFromUTF8(f),checkpointSize,ec);
+    if(ec) {
+      plumed_merror("checkpoint: cannot truncate "+f+" to "+std::to_string(checkpointSize)+" bytes: "+ec.message());
+    }
+    plumed.getLog()<<"  file "<<f<<" truncated from "<<validatedSize<<" to "<<checkpointSize<<" bytes\n";
+  }
+  pendingTruncations.clear();
+  plumed.comm.Barrier();
+}
+
+void Checkpointing::checkRestartStep(long long int step) const {
+  if(step!=restartStep) {
+    plumed_merror("the checkpoint was written at step "+std::to_string(restartStep)+" but the MD engine restarted at step "+std::to_string(step)+": the PLUMED checkpoint and the restart file of the MD engine do not refer to the same step");
+  }
+}
+
 void Checkpointing::restore() {
   auto& log=plumed.getLog();
   plumed_assert(pending);
-  if(plumed.getStep()!=restartStep) {
-    plumed_merror("the checkpoint was written at step "+std::to_string(restartStep)+" but the MD engine restarted at step "+std::to_string(plumed.getStep())+": the PLUMED checkpoint and the restart file of the MD engine do not refer to the same step");
-  }
+  checkRestartStep(plumed.getStep());
   if(!plumed.getRestart()) {
     plumed_merror("restarting from a checkpoint, but restart has been switched off (RESTART NO after CHECKPOINT?)");
   }
@@ -654,6 +688,7 @@ void Checkpointing::restore() {
       log<<"WARNING: the checkpoint has a section for action "<<label<<", which is not in the input\n";
     }
   }
+  trimFiles();
   pending.reset();
   log<<"Checkpoint state restored at step "<<restartStep<<"\n";
   // the final checkpoint of the previous run is out of date once the run continues
