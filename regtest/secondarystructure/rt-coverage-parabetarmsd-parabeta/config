@@ -1,2 +1,22 @@
 type=driver
 arg="--plumed plumed.dat --trajectory-stride 10 --timestep 0.005 --ixyz amyloid.xyz --dump-forces forces --dump-forces-fmt=%10.6f"
+
+function plumed_regtest_after() {
+  local cutoff file
+  # Zero disables filtering. A 1000 nm cutoff also retains every pair in these frames.
+  for cutoff in 0 1000; do
+    mkdir "cutoff-$cutoff"
+    cp amyloid.pdb amyloid.xyz "cutoff-$cutoff"
+    sed "s/STRANDS_CUTOFF=1\.0/STRANDS_CUTOFF=$cutoff/g" plumed.dat > "cutoff-$cutoff/plumed.dat"
+    if ! (cd "cutoff-$cutoff"; $plumed_nompi driver $arg > out 2> err); then
+      cat "cutoff-$cutoff/out" "cutoff-$cutoff/err"
+      echo "FAILURE: STRANDS_CUTOFF=$cutoff did not finish"
+      return
+    fi
+  done
+  for file in colvar forces; do
+    if ! cmp -s "cutoff-0/$file" "cutoff-1000/$file"; then
+      echo "FAILURE: the zero strand cutoff changed $file compared with the all-pairs control"
+    fi
+  done
+}
