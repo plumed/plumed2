@@ -15,11 +15,8 @@
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "core/ActionRegister.h"
-#include "core/PlumedMain.h"
-#include "core/ActionSet.h"
-#include "core/Group.h"
-#include "core/ActionWithValue.h"
 #include "core/ActionShortcut.h"
+#include "tools/Tools.h"
 
 namespace PLMD {
 namespace vatom {
@@ -38,7 +35,7 @@ void CenterShortcut::registerKeywords( Keywords& keys ) {
   keys.add("compulsory","TYPE","RADIUS","The type of calculation relative to the Gyration Tensor you want to perform");
   keys.addFlag("NOPBC",false,"ignore the periodic boundary conditions when calculating distances");
   keys.add("optional","WEIGHTS","what weights should be used when calculating the center.  If this keyword is not present the geometric center is computed. "
-           "If WEIGHTS=@Masses is used the center of mass is computed.  If WEIGHTS=@charges the center of charge is computed.  If "
+           "If WEIGHTS=@Masses is used the center of mass is computed.  If WEIGHTS=@Charges the center of charge is computed.  If "
            "the label of an action is provided PLUMED assumes that that action calculates a list of symmetry functions that can be used "
            "as weights. Lastly, an explicit list of numbers to use as weights can be provided");
   keys.addFlag("PHASES",false,"use trigonometric phases when computing position of center");
@@ -50,7 +47,6 @@ void CenterShortcut::registerKeywords( Keywords& keys ) {
   keys.needsAction("MASS");
   keys.needsAction("SUM");
   keys.needsAction("CHARGE");
-  keys.needsAction("CONSTANT");
   keys.needsAction("CUSTOM");
   keys.needsAction("POSITION");
   keys.needsAction("ARGS2VATOM");
@@ -64,7 +60,9 @@ CenterShortcut::CenterShortcut(const ActionOptions& ao):
   parseFlag("MASS",usemass);
   std::vector<std::string> str_weights;
   parseVector("WEIGHTS",str_weights);
-  if( usemass || str_weights.size()==0 || str_weights.size()>1 || (str_weights.size()==1 && str_weights[0]=="@Masses") ) {
+  // a list of numbers (one number for one atom) or the masses: the weights are constant and CENTER_FAST computes the center
+  double numeric_weight;
+  if( usemass || str_weights.size()!=1 || str_weights[0]=="@Masses" || Tools::convertNoexcept( str_weights[0], numeric_weight ) ) {
     if( usemass && str_weights.size()!=0 ) {
       error("WEIGHTS and MASS keywords cannot not be used simultaneously");
     }
@@ -97,33 +95,10 @@ CenterShortcut::CenterShortcut(const ActionOptions& ao):
   // Calculate the charge of the vatom
   readInputLine( getShortcutLabel() + "_q: CHARGE ATOMS=" + atlist );
   readInputLine( getShortcutLabel() + "_charge: SUM PERIODIC=NO ARG=" + getShortcutLabel() + "_q" );
-  // Retrieve the number of atoms
-  ActionWithValue* am = plumed.getActionSet().selectWithLabel<ActionWithValue*>( getShortcutLabel() + "_m" );
-  unsigned nat=am->copyOutput(0)->getNumberOfValues();
-  // Get the weights to use for each atom
-  std::string wlab = getShortcutLabel() + "_w";
-  if( str_weights.size()>0 ) {
-    if( str_weights.size()==1 ) {
-      if( str_weights[0]=="@Charges" ) {
-        wlab = getShortcutLabel() + "_q";
-      } else {
-        wlab=str_weights[0];
-      }
-    } else if( str_weights.size()==nat ) {
-      std::string vals=str_weights[0];
-      for(unsigned i=1; i<str_weights.size(); ++i) {
-        vals += "," + str_weights[i];
-      }
-      readInputLine( getShortcutLabel() + "_w: CONSTANT VALUES=" + vals );
-    } else {
-      error("invalid input for WEIGHTS keyword " + str_weights[0] );
-    }
-  } else {
-    std::string ones="1";
-    for(unsigned i=1; i<nat; ++i) {
-      ones += ",1";
-    }
-    readInputLine( getShortcutLabel() + "_w: CONSTANT VALUES=" + ones );
+  // The weights are the charges or the values of an action (a single label: the other cases are dealt with by CENTER_FAST above)
+  std::string wlab = str_weights[0];
+  if( wlab=="@Charges" ) {
+    wlab = getShortcutLabel() + "_q";
   }
   // Read in the instructions on how to compute the center of mass
   bool safe_phases, phases, nopbc;

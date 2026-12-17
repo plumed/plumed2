@@ -122,25 +122,34 @@ RDF::RDF(const ActionOptions&ao):
     atom_str="GROUPA=" + groupa_str + " GROUPB=" + groupb_str;
     std::vector<std::string> bwords=Tools::getWords(groupa_str,"\t\n ,");
     Tools::interpretRanges( bwords );
-    Tools::convert( bwords.size()+1, str_norm_atoms );
+    Tools::convert( bwords.size(), str_norm_atoms );
   }
   // Retrieve the number of atoms
   readInputLine( getShortcutLabel() + "_mat: DISTANCE_MATRIX CUTOFF=" + cutoff + " " + atom_str);
 
   // Calculate weights of distances
   readInputLine( getShortcutLabel() + "_wmat: CUSTOM ARG=" + getShortcutLabel() + "_mat FUNC=step(" + cutoff + "-x) PERIODIC=NO");
+  // the kernels are normalized (VOLUMES), except the discrete ones (HEIGHTS), both for the instantaneous and the average RDF
+  const std::string weights = (kernel=="DISCRETE" ? " HEIGHTS=" : " VOLUMES=") + getShortcutLabel() + "_wmat ";
   // Now create a histogram from the contact matrix
   unsigned clear, stride;
   parse("CLEAR",clear);
   parse("STRIDE",stride);
   if( clear==1 ) {
-    readInputLine( getShortcutLabel() + "_kde: KDE ARG=" + getShortcutLabel() + "_mat VOLUMES=" + getShortcutLabel() + "_wmat " + grid_setup + " " + kernel_data);
+    readInputLine( getShortcutLabel() + "_kde: KDE ARG=" + getShortcutLabel() + "_mat" + weights + grid_setup + " " + kernel_data);
   } else {
     std::string stridestr, clearstr;
     Tools::convert( stride, stridestr );
     Tools::convert( clear, clearstr );
-    readInputLine( getShortcutLabel() + "_okde: KDE ARG=" + getShortcutLabel() + "_mat HEIGHTS=" + getShortcutLabel() + "_wmat " + grid_setup + " " + kernel_data);
-    readInputLine( getShortcutLabel() + "_kde: ACCUMULATE ARG=" + getShortcutLabel() + "_okde STRIDE=" + stridestr + " CLEAR=" + clearstr );
+    readInputLine( getShortcutLabel() + "_okde: KDE ARG=" + getShortcutLabel() + "_mat" + weights + grid_setup + " " + kernel_data);
+    if( dens.length()==0 ) {
+      // The average RDF is the average of the RDF of each frame: the histogram of each frame is multiplied by the volume of the frame
+      // (the volume of the last step is not even calculated when the RDF is written at the end of the run)
+      readInputLine( getShortcutLabel() + "_okdev: CUSTOM ARG=" + getShortcutLabel() + "_okde," + refstr + "_vol FUNC=x*y PERIODIC=NO");
+      readInputLine( getShortcutLabel() + "_kde: ACCUMULATE ARG=" + getShortcutLabel() + "_okdev STRIDE=" + stridestr + " CLEAR=" + clearstr );
+    } else {
+      readInputLine( getShortcutLabel() + "_kde: ACCUMULATE ARG=" + getShortcutLabel() + "_okde STRIDE=" + stridestr + " CLEAR=" + clearstr );
+    }
     readInputLine( getShortcutLabel() + "_one: CONSTANT VALUE=1");
     readInputLine( getShortcutLabel() + "_norm: ACCUMULATE ARG=" + getShortcutLabel() + "_one STRIDE=" + stridestr + " CLEAR=" + clearstr );
   }
@@ -158,7 +167,7 @@ RDF::RDF(const ActionOptions&ao):
     if( clear==1 ) {
       func_str += "," + refstr + "_vol FUNC=x*y/(" + natoms + "*" + str_norm_atoms + ")";
     } else {
-      func_str += "," + refstr + "_vol," + getShortcutLabel() + "_norm FUNC=x*y/(z*" + natoms + "*" + str_norm_atoms + ")";
+      func_str += "," + getShortcutLabel() + "_norm FUNC=x/(y*" + natoms + "*" + str_norm_atoms + ")";
     }
   }
   readInputLine( getShortcutLabel() + ": CUSTOM " + func_str);

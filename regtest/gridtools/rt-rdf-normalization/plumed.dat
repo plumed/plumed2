@@ -1,0 +1,23 @@
+# RDF with DENSITY: with the density of the atoms (the box does not change), the results are the same as
+# without DENSITY (the density is computed from the volume). The box is 5.0388 nm, with 108 atoms.
+r1: RDF GROUP=1-108 MAXR=2.5 GRID_BIN=25 BANDWIDTH=0.1 STRIDE=1 CLEAR=1
+r1d: RDF GROUP=1-108 MAXR=2.5 GRID_BIN=25 BANDWIDTH=0.1 STRIDE=1 CLEAR=1 DENSITY=0.8441942572
+d1: CUSTOM ARG=r1,r1d FUNC=abs(x-y)/(1+abs(x)) PERIODIC=NO
+s1: SUM ARG=d1 PERIODIC=NO
+PRINT ARG=s1 FILE=differences FMT=%.5f
+# with GROUPA and GROUPB, the RDF was normalized with the number of atoms in GROUPA plus one: the RDF around
+# three atoms is the average of the RDFs around each of them (the grids are compared in config)
+ra: RDF GROUPA=1-3 GROUPB=4-108 MAXR=2.5 GRID_BIN=25 BANDWIDTH=0.1 STRIDE=1 CLEAR=1
+ra1: RDF GROUPA=1 GROUPB=4-108 MAXR=2.5 GRID_BIN=25 BANDWIDTH=0.1 STRIDE=1 CLEAR=1
+ra2: RDF GROUPA=2 GROUPB=4-108 MAXR=2.5 GRID_BIN=25 BANDWIDTH=0.1 STRIDE=1 CLEAR=1
+ra3: RDF GROUPA=3 GROUPB=4-108 MAXR=2.5 GRID_BIN=25 BANDWIDTH=0.1 STRIDE=1 CLEAR=1
+ram: CUSTOM ARG=ra1,ra2,ra3 FUNC=(x+y+z)/3 PERIODIC=NO
+DUMPGRID ARG=ra FILE=ra.grid FMT=%.6f STRIDE=1
+DUMPGRID ARG=ram FILE=ram.grid FMT=%.6f STRIDE=1
+
+# The average RDF is written at the end of the run (STRIDE=0): without DENSITY it was zero, as the volume
+# of the last step was not calculated (the average volume is used now). The grids are compared in config.
+r2: RDF GROUPA=1-3 GROUPB=4-108 MAXR=2.5 GRID_BIN=25 BANDWIDTH=0.1 STRIDE=1 CLEAR=0
+r2d: RDF GROUPA=1-3 GROUPB=4-108 MAXR=2.5 GRID_BIN=25 BANDWIDTH=0.1 STRIDE=1 CLEAR=0 DENSITY=0.8207444167
+DUMPGRID ARG=r2 FILE=r2.grid FMT=%.6f
+DUMPGRID ARG=r2d FILE=r2d.grid FMT=%.6f

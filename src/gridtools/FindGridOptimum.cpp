@@ -97,6 +97,9 @@ FindGridOptimum::FindGridOptimum(const ActionOptions&ao):
   } else {
     plumed_error();
   }
+  if( getNumberOfArguments()!=1 || getPntrToArgument(0)->getRank()==0 || !getPntrToArgument(0)->hasDerivatives() ) {
+    error("input action should be a grid");
+  }
   // Create value for this function
   std::vector<std::string> argn( getGridCoordinateNames() );
   std::vector<unsigned> shape(0);
