@@ -1,0 +1,21 @@
+[ defaults ]
+1 2
+
+[ atomtypes ]
+Neg 1.0 0 A -0.25 1.0
+Pos 1.0 0 A  1.00 1.0
+Ovr 1.0 0 A  1.00 1.0
+
+[ nonbond_params ]
+Pos Ovr 1 -0.75 0.5
+
+[ moleculetype ]
+LJ 1
+
+[ atoms ]
+1 Neg 1 LJ A 1
+2 Pos 1 LJ B 2
+3 Ovr 1 LJ C 3
+
+[ molecules ]
+LJ 1
