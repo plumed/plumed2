@@ -166,16 +166,19 @@ SecondaryStructureRMSD::SecondaryStructureRMSD(const ActionOptions&ao):
     double s_cutoff = 0;
     parse("STRANDS_CUTOFF",s_cutoff);
     align_strands=true;
-    if( s_cutoff>0) {
-      log.printf("  ignoring contributions from strands that are more than %f apart\n",s_cutoff);
+    if( s_cutoff>=0 ) {
+      // The strand alignment still uses these atoms when the cutoff is disabled.
       std::vector<unsigned> cutatoms;
       parseVector("CUTOFF_ATOMS",cutatoms);
       if( cutatoms.size()==2 ) {
         align_atom_1=cutatoms[0];
         align_atom_2=cutatoms[1];
-      } else {
-        error("did not find CUTOFF_ATOMS in input");
+      } else if( s_cutoff>0 || !cutatoms.empty() ) {
+        error("CUTOFF_ATOMS must contain exactly two atoms");
       }
+    }
+    if( s_cutoff>0 ) {
+      log.printf("  ignoring contributions from strands that are more than %f apart\n",s_cutoff);
     }
     s_cutoff2=s_cutoff*s_cutoff;
   }
