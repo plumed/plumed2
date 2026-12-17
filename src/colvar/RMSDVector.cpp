@@ -145,7 +145,8 @@ RMSDVector::RMSDVector(const ActionOptions&ao):
     getPntrToComponent(1)->reshapeMatrixStore( shape[1] );
     componentIsNotPeriodic("disp");
   } else if( (getPntrToArgument(1)->getRank()==1 || getPntrToArgument(1)->getShape()[0]==1) ) {
-    addValue();
+    // a scalar: its derivatives are set in calculate()
+    addValueWithDerivatives();
     setNotPeriodic();
   } else {
     std::vector<unsigned> shape( 1, getPntrToArgument(1)->getShape()[0] );

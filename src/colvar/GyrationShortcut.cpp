@@ -89,25 +89,21 @@ GyrationShortcut::GyrationShortcut(const ActionOptions& ao):
   std::vector<std::string> str_weights;
   parseVector("WEIGHTS",str_weights);
   std::string wflab;
-  if( !phases ) {
+  // GYRATION_FAST computes only the gyration radius
+  if( !phases && getName()=="GYRATION" ) {
     if( usemass || str_weights.size()==0 || (str_weights.size()==1 && str_weights[0]=="@Masses") ) {
+      // here the weights are either the masses or all equal
       std::string wt_str;
-      if( str_weights.size()>0 ) {
-        wt_str="WEIGHTS=" + str_weights[0];
-        for(unsigned i=1; i<str_weights.size(); ++i) {
-          wt_str += "," + str_weights[i];
-        }
-      }
-      if( usemass || (str_weights.size()==1 && str_weights[0]=="@Masses") ) {
-        wt_str = "MASS";
+      if( str_weights.size()>0 || usemass ) {
+        wt_str = "MASS_WEIGHTED";
       }
       readInputLine( getShortcutLabel() + ": GYRATION_FAST " + wt_str + " " + convertInputLineToString() );
       return;
     }
   }
-  if( usemass ) {
-    str_weights.resize(1);
-    str_weights[0]="@Masses";
+  // the values of the MASS action are not set in this version: they would give zero weights
+  if( usemass || (str_weights.size()==1 && str_weights[0]=="@Masses") ) {
+    error("in PLUMED 2.10 the masses can be used as weights only by GYRATION without PHASES (MASS or WEIGHTS=@Masses); this is available in PLUMED 2.11");
   }
   log<<"  Bibliography "<<plumed.cite("Jirí Vymetal and Jirí Vondrasek, J. Phys. Chem. A 115, 11455 (2011)")<<"\n";
   // Read in the atoms involved
@@ -129,9 +125,12 @@ GyrationShortcut::GyrationShortcut(const ActionOptions& ao):
     phasestr = " PHASES";
   }
   // Create the geometric center of the molecule
-  std::string weights_str=" WEIGHTS=" + str_weights[0];
-  for(unsigned i=1; i<str_weights.size(); ++i) {
-    weights_str += "," + str_weights[i];
+  std::string weights_str="";
+  if( str_weights.size()>0 ) {
+    weights_str=" WEIGHTS=" + str_weights[0];
+    for(unsigned i=1; i<str_weights.size(); ++i) {
+      weights_str += "," + str_weights[i];
+    }
   }
   readInputLine( getShortcutLabel() + "_cent: CENTER ATOMS=" + atlist + pbcstr + phasestr + weights_str );
   if( str_weights.size()==0 ) {
