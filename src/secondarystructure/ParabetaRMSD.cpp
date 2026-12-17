@@ -95,30 +95,10 @@ zero to the number of segments that are similar to a beta sheet. The distance be
 CA atoms of their central residues. The default cutoff is 1 nm (the cutoff is in the length units of [UNITS](UNITS.md), the default
 is converted). This makes the calculation much faster, as the number of pairs of strands grows with the square of the number of residues.
 Use `STRANDS_CUTOFF=0` to compute all the pairs: the number of segments then also includes the small contributions of the many segments
-whose strands are far apart (with 18 peptides of 8 residues about 1 more segment). If you use LESS_THAN together with STRANDS_CUTOFF,
+whose strands are far apart (with 18 peptides of 8 residues about 1 more segment). Before PLUMED 2.11, omitting `STRANDS_CUTOFF`
+included all pairs. Set `STRANDS_CUTOFF=0` to reproduce that behavior. If you use LESS_THAN together with STRANDS_CUTOFF,
 notice that the distances of the skipped segments are zero in the vector that is the value of the action, so this vector
 should not be used to find the segment that is closest to a beta sheet.
-
-## Reproducing counts from older inputs
-
-Before PLUMED 2.11, omitting `STRANDS_CUTOFF` included all strand pairs. Add `STRANDS_CUTOFF=0` to reproduce
-that choice in 2.11. If your input already specifies a cutoff, keep that value. The keyword is spelled
-`STRANDS_CUTOFF` with an underscore.
-
-Some older inputs use the default unstretched rational switching function. To keep that function, use
-`LESS_THAN={RATIONAL ...}` with the old `R_0`, `D_0`, `NN` and `MM` values and omit `D_MAX`.
-The example below uses the older defaults in nm and prints the count from `pb.lessthan`. With
-`LESS_THAN`, the bare action label refers to the vector of segment distances.
-Use explicit length parameters if the older run used non-default units. These options preserve the
-cutoff and switching function. The corrected 2.11 handling of strands split across periodic boundaries
-still applies.
-
-```plumed
-#SETTINGS MOLFILE=regtest/basic/rt32/helix.pdb
-MOLINFO STRUCTURE=regtest/basic/rt32/helix.pdb
-pb: PARABETARMSD RESIDUES=all TYPE=DRMSD STRANDS_CUTOFF=0 LESS_THAN={RATIONAL R_0=0.08 D_0=0 NN=8 MM=12}
-PRINT ARG=pb.lessthan FILE=colvar
-```
 
 ## How the number of segments is computed
 

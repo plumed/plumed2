@@ -193,7 +193,6 @@ at the first step unless the hills file already contains it, i.e. unless the pre
 (some MD codes compute again the last step of the previous run when restarting, others do not).  When the bias is read
 from a grid, the hills file (FILE) is still read, without adding its hills to the bias, to know the time of its last hill.
 
-Starting with PLUMED 2.11, a restart from HILLS stops if a required history file is missing.
 When starting a fresh run from a tutorial input with no HILLS, remove the global [RESTART](RESTART.md)
 directive, or set `RESTART=NO` on METAD if other actions need to restart. To continue an existing
 bias, provide its saved HILLS, bias grid or matching PLUMED checkpoint.

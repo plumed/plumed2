@@ -98,12 +98,6 @@ value. Run the reweighted input with at least two replicas.
 
 To keep the reference values in a separate [CONSTANT](CONSTANT.md) action, replace `NODERIV` with `SCALARS`.
 List its components explicitly in `PARARG` from `label.v-0` onwards in reference order.
-PLUMED 2.11 accepts the tutorial's [CONTACTMAP](CONTACTMAP.md) switch `SWITCH={CUSTOM FUNC=x R_0=1}`.
-If you are using 2.10 and get an unknown-variable error with this switch, use `SWITCH={CUSTOM FUNC=sqrt(x2) R_0=1}`.
-
-If [RMSD](RMSD.md) reports a mismatch between the sizes of reference configurations for `struct1.pdb`,
-`struct2.pdb` or `struct3.pdb`, remove the trailing `END` after the single `ENDMDL` in each file.
-Keep the atom records, atom numbers and weights as supplied.
 
 ## Examples
 
