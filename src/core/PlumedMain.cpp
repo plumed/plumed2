@@ -658,11 +658,18 @@ void PlumedMain::cmd(std::string_view word,const TypesafePtr & val) {
         CHECK_NOTNULL(val,word);
         passtools->MDUnits.setMass(passtools->MD2double(val));
         break;
-      case cmd_setMDEnergyUnits:
+      case cmd_setMDEnergyUnits: {
         CHECK_NOTINIT(initialized,word);
         CHECK_NOTNULL(val,word);
         passtools->MDUnits.setEnergy(passtools->MD2double(val));
-        break;
+        // Some engines set kBT before specifying their energy units.
+        // Actions can read it during construction, before init finishes.
+        ActionToPutData* kb = actionSet.selectWithLabel<ActionToPutData*>("kBT");
+        if( kb ) {
+          kb->updateUnits( passtools.get() );
+        }
+      }
+      break;
       case cmd_setMDTimeUnits:
         CHECK_NOTINIT(initialized,word);
         CHECK_NOTNULL(val,word);
