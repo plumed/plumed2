@@ -14,4 +14,10 @@ function plumed_regtest_after(){
       echo "$inp: NO ERROR"
     fi
   done > errors
+  printf "g: GYRATION_TENSOR\nPRINT ARG=g FILE=bad.out\n" > bad.dat
+  if $plumed_nompi driver --plumed bad.dat --ixyz trajectory.xyz --mc mc.dat 2>&1 | grep -q "no atoms were specified" ; then
+    echo "GYRATION_TENSOR without ATOMS: error"
+  else
+    echo "GYRATION_TENSOR without ATOMS: NO ERROR"
+  fi >> errors
 }

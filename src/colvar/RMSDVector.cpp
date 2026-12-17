@@ -330,6 +330,14 @@ void RMSDVector::apply() {
   if( doNotCalculateDerivatives() ) {
     return;
   }
+  // the derivatives with respect to the reference positions are not computed
+  if( !getPntrToArgument(1)->isConstant() ) {
+    for(unsigned i=0; i<getNumberOfComponents(); ++i) {
+      if( getPntrToComponent(i)->forcesWereAdded() ) {
+        error("forces cannot be applied when the reference positions (the second argument) are not constant: the forces on them are not implemented");
+      }
+    }
+  }
 
   if( getPntrToComponent(0)->getRank()==0 ) {
     std::vector<double> forces( getNumberOfDerivatives(), 0 );

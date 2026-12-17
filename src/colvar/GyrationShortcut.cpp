@@ -109,6 +109,9 @@ GyrationShortcut::GyrationShortcut(const ActionOptions& ao):
   // Read in the atoms involved
   std::vector<std::string> atoms;
   parseAtomList("ATOMS",atoms);
+  if( atoms.empty() ) {
+    error("no atoms were specified, use the ATOMS keyword");
+  }
 
   std::string gtype, atlist=atoms[0];
   for(unsigned i=1; i<atoms.size(); ++i) {
