@@ -174,7 +174,7 @@ SecondaryStructureRMSD::SecondaryStructureRMSD(const ActionOptions&ao):
         align_atom_1=cutatoms[0];
         align_atom_2=cutatoms[1];
       } else if( s_cutoff>0 || !cutatoms.empty() ) {
-        error("did not find CUTOFF_ATOMS in input");
+        error("CUTOFF_ATOMS must contain exactly two atoms");
       }
     }
     if( s_cutoff>0 ) {
