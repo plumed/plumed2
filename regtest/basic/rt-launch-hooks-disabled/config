@@ -1,0 +1,6 @@
+type=driver
+plumed_needs="tools:dlopen"
+# rt-launch-hooks with PLUMED_LAUNCH=no: launch() is never called, the results are the same
+export PLUMED_LAUNCH=no
+extra_files="../rt-launch-hooks/LaunchTest.cpp ../rt-launch-hooks/align.pdb ../rt-launch-hooks/helix.input.gro ../rt-launch-hooks/plumed.dat ../rt-launch-hooks/colvar.reference ../rt-launch-hooks/ff.reference"
+arg="--plumed plumed.dat --trajectory-stride 10 --timestep 0.005 --igro helix.input.gro --dump-forces ff --dump-full-virial"

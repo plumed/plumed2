@@ -1,0 +1,23 @@
+type=driver
+# GYRATION with MASS or WEIGHTS=@Masses stopped with an error (GYRATION_FAST has MASS_WEIGHTED);
+# GYRATION_TENSOR without PHASES stopped with an error (it was sent to GYRATION_FAST),
+# and with PHASES and without WEIGHTS it crashed
+arg="--plumed plumed.dat --ixyz trajectory.xyz --mc mc.dat"
+extra_files="../../trajectories/trajectory.xyz"
+# the masses as weights of GYRATION_TENSOR, and of GYRATION with PHASES: in 2.10 an error (they gave zero), in 2.11 they work
+function plumed_regtest_after(){
+  for inp in "GYRATION_TENSOR ATOMS=1-30 MASS" "GYRATION_TENSOR ATOMS=1-30 WEIGHTS=@Masses" "GYRATION ATOMS=1-30 MASS PHASES" ; do
+    printf "g: $inp\nPRINT ARG=g FILE=bad.out\n" > bad.dat
+    if $plumed_nompi driver --plumed bad.dat --ixyz trajectory.xyz --mc mc.dat 2>&1 | grep -q "the masses can be used as weights only by GYRATION without PHASES" ; then
+      echo "$inp: error"
+    else
+      echo "$inp: NO ERROR"
+    fi
+  done > errors
+  printf "g: GYRATION_TENSOR\nPRINT ARG=g FILE=bad.out\n" > bad.dat
+  if $plumed_nompi driver --plumed bad.dat --ixyz trajectory.xyz --mc mc.dat 2>&1 | grep -q "no atoms were specified" ; then
+    echo "GYRATION_TENSOR without ATOMS: error"
+  else
+    echo "GYRATION_TENSOR without ATOMS: NO ERROR"
+  fi >> errors
+}

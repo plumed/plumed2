@@ -30,6 +30,7 @@
 #include "ActionSet.h"
 #include <iostream>
 #include <regex>
+#include <unordered_set>
 
 namespace PLMD {
 
@@ -448,25 +449,52 @@ void ActionWithArguments::setGradients( Value* myval, unsigned& start ) const {
   }
 }
 
+namespace {
+/// True if a constant value is calculated from data of the atoms (e.g. the masses), that
+/// are known only from the first step: by the action that calculates it, or by any of the
+/// actions it takes its arguments from. visited holds the values already checked (with
+/// result false), so that each value is checked once also when arguments are shared
+bool constantDependsOnAtoms( Value* value, std::unordered_set<const Value*>& visited ) {
+  if( !visited.insert( value ).second ) {
+    return false;
+  }
+  auto * ptr=value->getPntrToAction();
+  plumed_assert(ptr); // needed for following calls, see #1046
+  ActionAtomistic* aa=ptr->castToActionAtomistic();
+  if( aa ) {
+    ActionWithVector* awvec=dynamic_cast<ActionWithVector*>( ptr );
+    if( !awvec || aa->getNumberOfAtoms()>0 ) {
+      return true;
+    }
+  }
+  ActionWithArguments* awa=ptr->castToActionWithArguments();
+  if( awa ) {
+    for(unsigned i=0; i<awa->getNumberOfArguments(); ++i) {
+      Value* arg=awa->getPntrToArgument(i);
+      if( arg->isConstant() && constantDependsOnAtoms( arg, visited ) ) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+}
+
 bool ActionWithArguments::calculateConstantValues( const bool& haveatoms ) {
   ActionWithValue* awval = castToActionWithValue();
   if( !awval || arguments.size()==0 ) {
     return false;
   }
   bool constant = true, atoms=false;
+  std::unordered_set<const Value*> visited;
   for(unsigned i=0; i<arguments.size(); ++i) {
-    auto * ptr=arguments[i]->getPntrToAction();
-    plumed_assert(ptr); // needed for following calls, see #1046
-    ActionAtomistic* aa=ptr->castToActionAtomistic();
-    if( aa ) {
-      ActionWithVector* awvec=dynamic_cast<ActionWithVector*>( arguments[i]->getPntrToAction() );
-      if( !awvec || aa->getNumberOfAtoms()>0 ) {
-        atoms=true;
-      }
-    }
     if( !arguments[i]->isConstant() ) {
       constant=false;
       break;
+    }
+    // the values of the atoms are not known at startup: also when they are used through other actions
+    if( !atoms && constantDependsOnAtoms( arguments[i], visited ) ) {
+      atoms=true;
     }
   }
   if( constant ) {

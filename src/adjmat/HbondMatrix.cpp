@@ -48,6 +48,9 @@ is a switching function that acts on the modulus of the vector connecting atom $
 is a switching function that acts on the angle between the vector connecting atoms $i$ and $j$ and the vector connecting atoms $i$ and
 $k$.
 
+`SWITCH` controls the donor–acceptor distance and `HSWITCH` controls the donor–hydrogen distance.
+The `D_MAX` of `HSWITCH` sets the hydrogen search radius. A larger radius can make the search more expensive.
+
 It is important to note that hydrogen bonds, unlike regular bonds, are asymmetric. In other words, the hydrogen atom does not sit at the
 mid point between the two other atoms in this three-center bond.  As a result of this adjacency matrices calculated using HBOND_MATRIX are not
 symmetric like those calculated by [CONTACT_MATRIX](CONTACT_MATRIX.md).
