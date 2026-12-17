@@ -18,8 +18,6 @@
    along with the envsim code module.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 // PLUMED_FILE_COPYRIGHT
-#include <cstdlib>
-
 #include "core/ActionShortcut.h"
 #include "core/ActionRegister.h"
 #include "core/ActionWithValue.h"
@@ -216,7 +214,8 @@ void EnvironmentSimilarity::registerKeywords( Keywords& keys ) {
   keys.add("compulsory","LATTICE_CONSTANTS","Lattice constants. Two comma separated values for HCP, "
            "one value for all other CRYSTAL_STRUCTURES.");
   keys.add("compulsory","SIGMA","0.1","the width to use for the gaussian kernels");
-  keys.add("compulsory","LCUTOFF","0.0001","any atoms separated by less than this tolerance should be ignored");
+  keys.add("compulsory","LCUTOFF","0.0001","ignore pairs separated by less than this tolerance. "
+           "Pairs whose squared separation is below machine epsilon are always ignored (about 1.5e-8 in the active length unit).");
   keys.add("optional","REFERENCE","PDB files with relative distances from central atom.  Use this keyword if you are targeting a single reference environment.");
   keys.add("numbered","REFERENCE_","PDB files with relative distances from central atom. Each file corresponds to one template. Use these keywords if you are targeting more than one reference environment.");
   keys.add("compulsory","LAMBDA","100","Lambda parameter.  This is only used if you have more than one reference environment");
@@ -224,7 +223,6 @@ void EnvironmentSimilarity::registerKeywords( Keywords& keys ) {
   keys.add("optional","ATOM_NAMES_FILE","PDB file with atom names for all atoms in SPECIES. Atoms in reference environments will be compared only if atom names match.");
   multicolvar::MultiColvarShortcuts::shortcutKeywords( keys );
   keys.needsAction("GROUP");
-  keys.needsAction("DISTANCE_MATRIX");
   keys.needsAction("CONTACT_MATRIX");
   keys.needsAction("ONES");
   keys.needsAction("CONSTANT");
@@ -406,17 +404,6 @@ EnvironmentSimilarity::EnvironmentSimilarity(const ActionOptions&ao):
   std::string str_cutoff;
   const double upperRadius = maxdist + cutoff*sig;
   Tools::convert( upperRadius, str_cutoff );
-  // CONTACT_MATRIX excludes squared separations below epsilon. Keep the
-  // distance matrix if the lower cutoff could admit one of those pairs.
-  const char* lowerText = lcutoff.c_str();
-  char* lowerEnd = nullptr;
-  const double lowerRadius = std::strtod( lowerText, &lowerEnd );
-  const bool useContact = lowerText!=lowerEnd && *lowerEnd=='\0' && std::isfinite(lowerRadius) &&
-                          lowerRadius>=std::sqrt(epsilon) && upperRadius>0 && std::isfinite(upperRadius);
-  const std::string distance = useContact ? "sqrt(x*x+y*y+z*z)" : "w";
-  const std::string radialGate = std::string(useContact ? "w*" : "") + "(step(" + distance + "-" + lcutoff +
-                                 ")*step(" + str_cutoff + "-" + distance + ")/";
-  const std::string matrixAction = useContact ? ": CONTACT_MATRIX COMPONENTS" : ": DISTANCE_MATRIX COMPONENTS";
   std::string str_natoms, xpos, ypos, zpos;
   Tools::convert( environments[0].size(), str_natoms );
   for(unsigned j=0; j<environments.size(); ++j) {
@@ -430,7 +417,7 @@ EnvironmentSimilarity::EnvironmentSimilarity(const ActionOptions&ao):
         Tools::convert( environments[j][i].second[1], ypos );
         Tools::convert( environments[j][i].second[2], zpos );
         if( i==0 ) {
-          funcstr[j][k] = "FUNC=" + radialGate + str_natoms + ")*(exp(-((x-" + xpos + ")^2+(y-" + ypos + ")^2+(z-" + zpos + ")^2)/(4*" + sig2 + "))";
+          funcstr[j][k] = "FUNC=(w/" + str_natoms + ")*(exp(-((x-" + xpos + ")^2+(y-" + ypos + ")^2+(z-" + zpos + ")^2)/(4*" + sig2 + "))";
         } else {
           funcstr[j][k] += "+exp(-((x-" + xpos + ")^2+(y-" + ypos + ")^2+(z-" + zpos + ")^2)/(4*" + sig2 + "))";
         }
@@ -443,17 +430,18 @@ EnvironmentSimilarity::EnvironmentSimilarity(const ActionOptions&ao):
     }
   }
 
-  // Let the expression decide cutoff equality. Leave room for rounding in
-  // the contact matrix's neighbor search and distance test.
-  const std::string radialSwitch = useContact ?
-                                   " SWITCH={CUSTOM R_0=1 D_MAX=" + str_cutoff + "*(1+1e-12) NOSTRETCH FUNC=1}" :
-                                   " CUTOFF=" + str_cutoff;
+  // Keep the contact weights binary. Stretching can divide by zero when
+  // the switch has the same value at zero and at D_MAX.
+  // A nonpositive upper radius admits no contacts, so no link-cell cutoff is needed.
+  const std::string radialSwitch = upperRadius<=0 ? " SWITCH={CUSTOM R_0=1 NOSTRETCH FUNC=0}" :
+                                   " SWITCH={CUSTOM R_0=1 D_MAX=" + str_cutoff + " NOSTRETCH FUNC=step(x-" + lcutoff + ")}";
+  const std::string matrixAction = matlab + ": CONTACT_MATRIX COMPONENTS";
   std::string sp_str, specA, specB;
   parse("SPECIES",sp_str);
   parse("SPECIESA",specA);
   parse("SPECIESB",specB);
   if( sp_str.length()>0 ) {
-    readInputLine( matlab + matrixAction + " GROUP=" + sp_str + radialSwitch );
+    readInputLine( matrixAction + " GROUP=" + sp_str + radialSwitch );
     readInputLine( getShortcutLabel() + "_grp: GROUP ATOMS=" + sp_str );
   } else {
     if( specA.length()==0 ) {
@@ -462,7 +450,7 @@ EnvironmentSimilarity::EnvironmentSimilarity(const ActionOptions&ao):
     if( specB.length()==0 ) {
       error("no atoms were specified for SPECIESB");
     }
-    readInputLine( matlab + matrixAction + " GROUPA=" + specA + " GROUPB=" + specB + radialSwitch );
+    readInputLine( matrixAction + " GROUPA=" + specA + " GROUPB=" + specB + radialSwitch );
     readInputLine( getShortcutLabel() + "_grp: GROUP ATOMS=" + specA );
   }
 
