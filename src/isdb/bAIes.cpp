@@ -51,6 +51,10 @@ Bayesian refinement of AF models.
 This action implements the Bayesian approach to refine AF models introduced here and here.
 It can be used to generate conformational ensembles of IDPs or refine AF models prior to small-molecule virtual screening.
 
+In PLUMED 2.10, `TEMP` is the thermal energy `k_B T` in the active PLUMED energy units.
+For example, `TEMP=2.478541306` represents about 298.1 K with the default energy units of kJ/mol.
+If the MD engine supplies the temperature, you can omit `TEMP`.
+
 \par Examples
 ## Examples
 
@@ -107,7 +111,7 @@ void BAIES::registerKeywords( Keywords& keys ) {
   keys.add("atoms","ATOMS","atoms used in the calculation of bAIes energy");
   keys.add("compulsory","DATA_FILE","file with AF2 fit parameters");
   keys.add("compulsory","PRIOR", "type of prior to use (NONE, JEFFREYS, CAUCHY");
-  keys.add("optional","TEMP", "temperature in kBt units");
+  keys.add("optional","TEMP", "thermal energy k_B T in PLUMED energy units");
   keys.add("optional","SIGMA_MIN", "minimum value of sigma");
   keys.addOutputComponent("ene","default","Bayesian bAIes energy");
 }

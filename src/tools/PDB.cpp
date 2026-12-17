@@ -350,7 +350,8 @@ bool PDB::readFromFilepointer(FILE *fp,bool naturalUnits,double scale) {
       block_ends.push_back( positions.size() );
     }
     if(record=="END") {
-      file_is_alive=true;
+      // Older PLUMED PDB files also use END to terminate populated frames.
+      file_is_alive=!positions.empty() || !arg_data.empty();
       break;
     }
     if(record=="ENDMDL") {
