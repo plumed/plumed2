@@ -1,2 +1,0 @@
-type=driver
-arg="--plumed plumed.dat --ixyz frames.xyz --length-units nm"

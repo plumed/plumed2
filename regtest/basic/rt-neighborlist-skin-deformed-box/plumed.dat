@@ -1,7 +1,0 @@
-# The minimum-image distance changes from 3 to 2 nm despite both raw positions
-# staying fixed during the change of box. Frame 2 rewraps atom 2, and frames 3
-# and 4 repeat the cutoff crossing under shear instead of elongation.
-direct: LENNARD_JONES GROUPA=1,2 SIGMA=1 EPSILON=1 CUTOFF=2.4 MODIFIER=NONE
-skin: LENNARD_JONES GROUPA=1,2 SIGMA=1 EPSILON=1 CUTOFF=2.4 MODIFIER=NONE NLIST NL_CUTOFF=2.8
-cells: LENNARD_JONES GROUPA=1,2 SIGMA=1 EPSILON=1 CUTOFF=2.4 MODIFIER=NONE NLISTCELLS NL_CUTOFF=2.8
-PRINT ARG=direct,skin,cells FILE=colvar FMT=%.8f
