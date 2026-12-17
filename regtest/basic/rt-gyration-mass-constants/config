@@ -1,0 +1,6 @@
+type=driver
+# GYRATION_TENSOR with MASS and GYRATION with MASS and PHASES were zero: the weights are computed
+# from the masses (MASS action), that are known only from the first step, but the actions that use
+# them through another action (OUTER_PRODUCT) were treated as constants computed at startup
+arg="--plumed plumed.dat --ixyz traj.xyz --mc mc.dat"
+extra_files="../rt-contactmap-pdb/traj.xyz"

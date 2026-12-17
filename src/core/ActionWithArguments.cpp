@@ -448,6 +448,33 @@ void ActionWithArguments::setGradients( Value* myval, unsigned& start ) const {
   }
 }
 
+namespace {
+/// True if a constant value is calculated from data of the atoms (e.g. the masses), that
+/// are known only from the first step: by the action that calculates it, or by any of the
+/// actions it takes its arguments from
+bool constantDependsOnAtoms( Value* value ) {
+  auto * ptr=value->getPntrToAction();
+  plumed_assert(ptr); // needed for following calls, see #1046
+  ActionAtomistic* aa=ptr->castToActionAtomistic();
+  if( aa ) {
+    ActionWithVector* awvec=dynamic_cast<ActionWithVector*>( ptr );
+    if( !awvec || aa->getNumberOfAtoms()>0 ) {
+      return true;
+    }
+  }
+  ActionWithArguments* awa=ptr->castToActionWithArguments();
+  if( awa ) {
+    for(unsigned i=0; i<awa->getNumberOfArguments(); ++i) {
+      Value* arg=awa->getPntrToArgument(i);
+      if( arg->isConstant() && constantDependsOnAtoms( arg ) ) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+}
+
 bool ActionWithArguments::calculateConstantValues( const bool& haveatoms ) {
   ActionWithValue* awval = castToActionWithValue();
   if( !awval || arguments.size()==0 ) {
@@ -455,18 +482,13 @@ bool ActionWithArguments::calculateConstantValues( const bool& haveatoms ) {
   }
   bool constant = true, atoms=false;
   for(unsigned i=0; i<arguments.size(); ++i) {
-    auto * ptr=arguments[i]->getPntrToAction();
-    plumed_assert(ptr); // needed for following calls, see #1046
-    ActionAtomistic* aa=ptr->castToActionAtomistic();
-    if( aa ) {
-      ActionWithVector* awvec=dynamic_cast<ActionWithVector*>( arguments[i]->getPntrToAction() );
-      if( !awvec || aa->getNumberOfAtoms()>0 ) {
-        atoms=true;
-      }
-    }
     if( !arguments[i]->isConstant() ) {
       constant=false;
       break;
+    }
+    // the values of the atoms are not known at startup: also when they are used through other actions
+    if( !atoms && constantDependsOnAtoms( arguments[i] ) ) {
+      atoms=true;
     }
   }
   if( constant ) {
