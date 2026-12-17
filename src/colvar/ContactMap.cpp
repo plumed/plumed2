@@ -209,7 +209,6 @@ public:
   explicit ContactMap(const ActionOptions&);
 // active methods:
   void calculate() override;
-  void checkFieldsAllowed() override {}
 };
 
 PLUMED_REGISTER_ACTION(ContactMap,"CONTACTMAP")
@@ -491,10 +490,7 @@ ContactMap::ContactMap(const ActionOptions&ao):
   }
   if( nswitch==0 ) {
     std::string sw;
-    parse("SWITCH",sw);
-    if(sw.length()==0) {
-      error("no switching function specified use SWITCH keyword");
-    }
+    parse("SWITCH",sw); // an error if it is missing
     swdef.assign(ncontacts,sw);
   } else if( nswitch!=ncontacts ) {
     std::string num;
