@@ -51,6 +51,11 @@ can be given either from fixed components of other actions using PARARG or as nu
 PARAMETERS. The default behavior is that of averaging the data over the available replicas,
 if this is not wanted the keyword NOENSEMBLE prevent this averaging.
 
+Older inputs such as the [AlphaFold metainference tutorial](https://www.plumed-tutorials.org/lessons/24/014/data/NAVIGATION.html) use
+`CONSTANT VALUES=... NODERIV` for the reference distances. In 2.10, put the same numbers directly in
+`PARAMETERS` and remove `PARARG`. To keep a separate \ref CONSTANT action for the reference values, use
+`CONSTANT VALUES=... SCALARS` and list the resulting scalar components in `PARARG` in the same order.
+
 Metadynamics Metainference \cite Bonomi:2016ge or more in general biased Metainference requires the knowledge of
 biasing potential in order to calculate the weighted average. In this case the value of the bias
 can be provided as the last argument in ARG and adding the keyword REWEIGHT. To avoid the noise
