@@ -43,6 +43,20 @@ def source_line(root, uri, line):
     return lines[line - 1].strip() if 0 < line <= len(lines) else None
 
 
+# Headers that are meant to be included more than once say so with this marker in the
+# comments before the code (see src/maketools/plumedcheck and normalize_headers.py).
+NO_HEADER_GUARD = "// PLUMED_NO_HEADER_GUARD"
+
+
+def no_header_guard(root, uri):
+    try:
+        text = (root / uri).read_text()
+    except OSError:
+        return False
+    preamble = re.match(r"(?:\s|//[^\n]*|/\*[\s\S]*?\*/)*", text)[0]
+    return any(line.strip() == NO_HEADER_GUARD for line in preamble.splitlines())
+
+
 def excluded(result, root, quality=frozenset()):
     locations = result.get("locations", [])
     if len(locations) != 1:
@@ -53,6 +67,10 @@ def excluded(result, root, quality=frozenset()):
     rule = result.get("ruleId", "")
     if uri.startswith(IMPORTED) and uri.endswith(SOURCES):
         return rule in quality
+    if rule == "cpp/missing-header-guard":
+        # Plumed.h declares the interface, then its implementation is gated separately
+        # after the guard is closed, so that it can be included again to define it.
+        return no_header_guard(root, uri)
     if rule == "cpp/commented-out-code":
         if uri == "src/wrapper/Plumed.h":
             text = source_line(root, uri, line)

@@ -339,6 +339,7 @@ DumpGrid::DumpGrid(const ActionOptions&ao):
     error("name out output file was not specified");
   }
   const GridOutput* ag=ActionWithGrid::getInputActionWithGrid( getPntrToArgument(0)->getPntrToAction() );
+  plumed_assert( ag );
 
   log.printf("  outputting grid with label %s to file named %s",getPntrToArgument(0)->getName().c_str(), filename.c_str() );
   parse("FMT",fmt);
