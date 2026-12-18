@@ -393,17 +393,30 @@ including for complete-support fallback. The first invalid column is reported
 in input order. Thread settings apply to other PLUMED work as well; benchmark
 whole MD steps within the CPUs allocated to the process before increasing them.
 
-## Group monitors
+## Group competition and scalar derivatives
 
-[VORONOI_GROUP](VORONOI_GROUP.md) has a separate value-only backend for
-disjoint groups and full linear scores. Use it with PRINT for analysis.
-It accepts orders 1 to 3, up to 1024 centers and up to 256 groups on the
+[VORONOI_GROUP](VORONOI_GROUP.md) has a separate backend for
+disjoint groups and full linear scores. Its default outputs are for analysis.
+It accepts orders 1 to 4, up to 1024 centers and up to 256 groups on the
 device. For periodic distances use an axis-aligned orthorhombic box.
-The device workspace contains one scalar per query and group, with no
+The monitor workspace contains one scalar per query and group, with no
 center-by-query gradient array. The backend reuses its buffers across frames.
 AUTO uses CPU for larger pools, unsupported orders or unsupported cells.
+Use the matching kernel and plugin from the same build. The private
+group-row layout includes results for multiple orders. For a triclinic
+cell use AUTO or CPU to retain the full minimum-image search.
 If positive scaling cannot resolve the partition, the whole frame is retried
 on CPU even with explicit CUDA. The log identifies this retry.
+For very small subset mismatch probabilities, individual queries use
+the positive CPU recurrence after device readback to avoid cancellation.
+
+Monitor actions through order four can reuse a single calculation when their
+ordered group and query pools, score parameter, references, contact
+settings, direction weights, LOCAL mode, periodicity and backend match.
+They may request different orders and powers. The highest order also
+provides the lower coefficients. Each action applies its own power before
+any sum. Reuse is confined to the current geometry evaluation. No extra
+input keyword is needed. Larger orders retain the general CPU path.
 
 ```text
 LOAD MODULE=gpu_voronoi
@@ -418,3 +431,77 @@ occupancies. CUDA reuses the device mass buffer and uploads reference
 counts once. Only the per-atom results and group totals are returned.
 The CPU path stores one probability per assigned atom and group in this
 mode. LOCAL does not enable derivatives.
+
+### Applying a bias to group competition
+
+Use `BIASABLE` to request a single differentiable scalar. Its value is the
+sum of the `between` contributions after applying `POWER` separately to
+each query. A separate monitor can print the individual contributions.
+Use the following input with the two frames in
+`regtest/basic/rt-reactive-voronoi-recipes/trajectory.xyz` and
+`plumed driver --ixyz trajectory.xyz --length-units A`.
+
+```plumed
+UNITS LENGTH=A
+d: VORONOI_GROUP CENTERS=1-5 ASSIGNED=6,7 GROUPS=1,1,2,3,3 KAPPA=2 REFERENCE=0 ORDER=4 POWER=2 BIASABLE
+r: RESTRAINT ARG=d AT=0 KAPPA=2
+PRINT ARG=d,r.bias FILE=COLVAR
+```
+
+The scalar is dimensionless. Swapping the two queries leaves it invariant.
+Use only the desired query to follow one tagged site. `REFERENCE` is
+validated but has no effect on this scalar. Omit `LOCAL`, `CONTACT` and
+`DIRECTION` in the differentiable action. Ordinary monitor outputs still
+reject force consumers. Do not bias an angular or contact monitor indirectly.
+
+The CPU supports all valid orders. For small orders, both backends
+differentiate the group polynomial using products outside each group
+and a reverse sweep within each group. The CUDA path stores one score
+derivative per center and query, with four additional prefix coefficients
+per pair when groups contain multiple sites. It returns the scalar,
+Cartesian derivatives and nine box derivatives in one transfer.
+A very small mismatch or unsafe normalization retries the differentiable
+frame on CPU using a stable positive recurrence for sensitive queries.
+The scalar path evaluates each requested order independently.
+
+At periodic image switches the radial derivative can jump. Test the weight
+and force at these surfaces for your geometry. Avoid biasing through a
+switch with appreciable force. With NOPBC use consistent coordinate images.
+An instantaneous competition is not a record of past or future exchange.
+
+### Keeping the identity of each assigned atom
+
+Consider five centers in three groups and two assigned atoms, 6 and 7.
+With `ORDER=4`, `between` compares the group counts of two independently
+drawn sets of four distinct centers. Subtract the single-center result
+`sharing` for each atom before summing the differences. Keep the complete
+`ASSIGNED` list for `environment`. These group outputs are for analysis only.
+
+To measure how much one assigned atom weights distinct centers near
+anchors 8 and 9, use [VORONOI_ROLE](VORONOI_ROLE.md) with zero references.
+For atom 6, let $p_i$ be its assignment probability and $a_i,b_i$ the two
+switch values at center $i$. The two-anchor term subtracts the contribution
+from choosing the same center twice, even if both roles overlap there.
+
+```plumed
+UNITS LENGTH=A
+g: VORONOI_GROUP CENTERS=1-5 ASSIGNED=6,7 GROUPS=1,1,2,3,3 KAPPA=2 REFERENCE=1,0,0 ORDER=4 LOCAL
+delta: CUSTOM ARG=g.between,g.sharing FUNC=x-y PERIODIC=NO
+change: SUM ARG=delta PERIODIC=NO
+a6: VORONOI_ROLE CENTERS=1-5 ASSIGNED=6 KAPPA=2 REFERENCE=0 ANCHORS=8 SWITCH={RATIONAL R_0=2}
+b6: VORONOI_ROLE CENTERS=1-5 ASSIGNED=6 KAPPA=2 REFERENCE=0 ANCHORS=9 SWITCH={RATIONAL R_0=2}
+ab6: VORONOI_ROLE CENTERS=1-5 ASSIGNED=6 KAPPA=2 REFERENCE=0 ANCHORS=8,9 POWER=2 SWITCH={RATIONAL R_0=2}
+x6: CUSTOM ARG=a6,b6,ab6 FUNC=x*y-z PERIODIC=NO
+PRINT ARG=g.between,g.environment,change,x6 FILE=COLVAR
+```
+
+Thus `x6` is $\sum_{i\ne j}p_i p_j a_i b_j$ for two independent draws.
+It can lose precision when nearly all weight is on one center.
+Repeat the role calculation for atom 7 and add the results. Using
+`ASSIGNED=6,7` in all three roles instead includes terms pairing different
+assigned atoms. Compare `separate` and `pooled` in the supplied CPU example:
+
+```sh
+cd regtest/basic/rt-reactive-voronoi-recipes
+plumed driver --plumed plumed.dat --ixyz trajectory.xyz --length-units A
+```

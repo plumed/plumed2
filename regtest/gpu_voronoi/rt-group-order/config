@@ -1,0 +1,13 @@
+type=driver
+plumed_modules="colvar function generic gpu_voronoi gpu_cuda_hip"
+plumed_load_modules=gpu_voronoi
+PLUMED_ALLOW_SKIP_ON_CI=yes
+plumed_needs_device=cuda
+arg="--plumed plumed.dat --ixyz trajectory.xyz --length-units A"
+extra_files="../../basic/rt-reactive-voronoi-recipes/trajectory.xyz"
+
+plumed_regtest_after() {
+  if test "$(grep -c 'VORONOI_GROUP backend CUDA' out)" = 4 && ! grep -q 'Retrying unsafe' out; then
+    echo 'CUDA' > backend
+  fi
+}

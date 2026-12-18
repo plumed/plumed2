@@ -1,0 +1,13 @@
+type=driver
+arg="--plumed plumed.dat --ixyz trajectory.xyz --length-units A"
+plumed_modules="colvar function bias"
+
+# A scalar derived from a group monitor must still reject a bias.
+function plumed_regtest_after(){
+  sed '/^PRINT/d' plumed.dat > bias.dat
+  echo "RESTRAINT ARG=change AT=0 KAPPA=1" >> bias.dat
+  if ! $plumed driver --plumed bias.dat --ixyz trajectory.xyz --length-units A > bias.log 2>&1 &&
+     grep -Fq "monitoring action and cannot be used for biasing" bias.log ; then
+    echo "bias rejected" > bias
+  fi
+}

@@ -23,6 +23,11 @@
 #include "ReactiveVoronoiGroup.h"
 #include "ReactiveVoronoiOrderK.h"
 #include "core/ActionRegister.h"
+#include "core/ActionSet.h"
+#include <cstring>
+#include <cstdint>
+#include <map>
+#include <utility>
 #include "core/PlumedMain.h"
 #include <algorithm>
 #include <limits>
@@ -33,20 +38,25 @@
 namespace PLMD {
 namespace colvar {
 namespace group_monitor {
-Registry& groupRegistry() {
+Registry& scalarRegistry() {
   static Registry r;
   return r;
 }
 namespace {
 // Construct the register before the LOAD registration lock is acquired.
-[[maybe_unused]] const auto& initializer=groupRegistry();
+[[maybe_unused]] const auto& initializer=scalarRegistry();
 }
 }
 
 //+PLUMEDOC COLVAR VORONOI_GROUP
 /*
 Monitor the distribution of mobile atoms among fixed, disjoint groups of centers.
-These dimensionless outputs are for analysis with PRINT. They cannot be biased.
+By default these dimensionless outputs are monitors for PRINT. BIASABLE
+instead returns one scalar, the sum of powered between probabilities, with
+analytic derivatives. Use its label without a component suffix. Omit LOCAL,
+CONTACT and DIRECTION. REFERENCE is validated but does not enter between.
+At a periodic image switch the distance is continuous but its gradient
+can jump. Check that these surfaces carry negligible weight before biasing.
 
 For an axis-aligned periodic box, half-box ties use the negative image.
 Angular signals can jump when a contact crosses an image boundary. Choose a
@@ -103,10 +113,28 @@ v: VORONOI_GROUP CENTERS=1-6 ASSIGNED=7,8 GROUPS=1,1,2,2,3,3 REFERENCE=1,1,0 KAP
 PRINT ARG=v.sharing,v.environment,v.between,v.defect FILE=LOCAL_VALUES
 ```
 
+To bias only the sum of the squared between probabilities, use:
+
+```plumed
+UNITS LENGTH=A
+d: VORONOI_GROUP CENTERS=1-5 ASSIGNED=6,7 GROUPS=1,1,2,3,3 KAPPA=2 REFERENCE=0 ORDER=4 POWER=2 BIASABLE
+r: RESTRAINT ARG=d AT=0 KAPPA=2
+PRINT ARG=d,r.bias FILE=COLVAR
+```
+
+For each query, let P(c) be the normalized subset weight of group
+multiplicity pattern c. Its contribution is (1 - sum_c P(c)^2)^POWER.
+The derivative follows the group polynomials in reverse. Coincident centers
+and queries are invalid. One group or a single possible set gives zero.
+Choose the full pool carefully. Summing can hide local changes at one site.
+
 The CPU handles arbitrary valid orders. The optional CUDA extension supports
-orders through three with at most 1024 centers and 256 groups for orthorhombic
+orders through four with at most 1024 centers and 256 groups for orthorhombic
 cells or NOPBC. AUTO can fall back to CPU. Extreme score ranges are retried
-on CPU as a whole. Each rank evaluates the complete pool independently.
+on CPU as a whole. Small mismatch probabilities use the positive CPU
+recurrence for affected monitor queries or for the full BIASABLE frame.
+Matching monitor actions through order four reuse group rows within a single geometry evaluation. Each rank evaluates
+the complete pool independently.
 */
 //+ENDPLUMEDOC
 
@@ -115,16 +143,38 @@ class VoronoiGroup : public Colvar {
   using Core=ReactiveVoronoiOrderK;
   group_monitor::Settings cfg{};
   std::vector<int> off;
-  std::vector<double> ref,direction,counts,logMass,score,r,probabilities;
+  std::vector<double> ref,direction,logMass,score,r,probabilities;
   std::vector<Vector> unit;
-  std::vector<Row> rows;
+  // Any active consumer can fill the common rows. Only immutable input
+  // definitions are compared during setup. POWER is a per-action reduction.
+  struct Evaluation {
+    group_monitor::Settings plan{};
+    std::vector<Row> rows;
+    std::vector<double> counts;
+    std::unique_ptr<group_monitor::Backend> gpu;
+    std::vector<Vector> positions;
+    Tensor box;
+    std::uint64_t version=0;
+    bool cpuOnly=false,warned=false;
+  };
+  std::shared_ptr<Evaluation> shared;
   std::vector<std::size_t> sizes;
-  std::unique_ptr<Core> core;
-  std::unique_ptr<group_monitor::Backend> gpu;
+  std::map<int,std::unique_ptr<Core>> cores;
   std::string backend;
-  bool nopbc=false,tagged=false,warned=false;
+  bool nopbc=false,tagged=false;
+  static constexpr double threshold=group_monitor::Settings::threshold;
+  std::vector<double> ds,result;
+  std::vector<group_monitor::Polynomial<4>> before;
+  std::vector<group_monitor::GroupMoments<4>> prefix,groupTerms;
+  double scoreGradient(double first);
+  void calculateBias();
   int power=1;
   bool hasDiagonalBox() const;
+  bool sameInput(const VoronoiGroup&) const;
+  bool current() const;
+  double stableBetween(int);
+  std::pair<double,double> prepareDistances(int h,bool rectangular);
+  void refineDeviceRows();
   void evaluateCPU();
   bool evaluateGPU();
 public:
@@ -132,6 +182,10 @@ public:
   explicit VoronoiGroup(const ActionOptions&);
   void calculate() override;
   void apply() override {
+    if(cfg.power) {
+      Colvar::apply();
+      return;
+    }
     for(unsigned i=0; i<getNumberOfComponents(); i++) {
       if(getPntrToComponent(i)->forcesWereAdded()) {
         error("forces on VORONOI_GROUP monitors are unsupported");
@@ -139,6 +193,10 @@ public:
     }
   }
   void turnOnDerivatives() override {
+    if(cfg.power) {
+      Colvar::turnOnDerivatives();
+      return;
+    }
     error("VORONOI_GROUP is a monitoring action and cannot be used for biasing");
   }
 };
@@ -159,6 +217,8 @@ void VoronoiGroup::registerKeywords(Keywords& k) {
   k.add("compulsory","ANGULAR","0","Nonnegative angular exponent for CONTACT");
   k.add("optional","DIRECTION","One coefficient in [-1,1] per group for signed and absolute partner projections");
   k.add("compulsory","BACKEND","CPU","CPU, CUDA or AUTO for the optional accelerator");
+  k.addFlag("BIASABLE",false,"return only the sum of powered between probabilities with analytic derivatives");
+  k.setValueDescription("scalar","sum of per-query between probabilities raised to POWER when BIASABLE is used");
   k.addFlag("LOCAL",false,"return contributions in ASSIGNED order and the environment of each query, keeping defect scalar");
   k.addOutputComponent("environment","LOCAL","vector","mean group defect excluding this query");
   k.addOutputComponent("defect","default","scalar","sum of squared group occupancy defects");
@@ -189,6 +249,9 @@ VoronoiGroup::VoronoiGroup(const ActionOptions& ao): Action(ao),Colvar(ao) {
   parse("BACKEND",backend);
   parseFlag("NOPBC",nopbc);
   parseFlag("LOCAL",cfg.local);
+  bool biasable=false;
+  parseFlag("BIASABLE",biasable);
+  cfg.power=biasable ? power : 0;
   checkRead();
   if(centers.empty() || queries.empty() || centers.size()+queries.size()>static_cast<std::size_t>(std::numeric_limits<int>::max()/3)) {
     error("CENTERS and ASSIGNED must be nonempty and fit atom indices");
@@ -269,40 +332,89 @@ VoronoiGroup::VoronoiGroup(const ActionOptions& ao): Action(ao),Colvar(ao) {
     if(!seen.insert(a.index()).second) {
       error("repeated or overlapping atoms");
     }
-  addComponent("defect");
-  componentIsNotPeriodic("defect");
-  std::vector<std::size_t> shape;
-  if(cfg.local) {
-    shape.push_back(cfg.queries);
-  }
-  auto output=[this,&shape](const std::string& name) {
-    addComponent(name,shape);
-    componentIsNotPeriodic(name);
-  };
-  for(auto name: {
-        "sharing","between","external"
-      })
-    output(name);
-  if(cfg.contacts())
+  if(biasable) {
+    if(cfg.local || cfg.contacts() || tagged) {
+      error("BIASABLE returns only scalar between and cannot use LOCAL, CONTACT or DIRECTION");
+    }
+    addValueWithDerivatives();
+    setNotPeriodic();
+    requestAtoms(atoms);
+    ds.resize(cfg.centers);
+    if(cfg.order<=4) {
+      prefix.resize(cfg.groups);
+      groupTerms.resize(cfg.groups);
+      before.resize(cfg.centers);
+    }
+  } else {
+    addComponent("defect");
+    componentIsNotPeriodic("defect");
+    std::vector<std::size_t> shape;
+    if(cfg.local) {
+      shape.push_back(cfg.queries);
+    }
+    auto output=[this,&shape](const std::string& name) {
+      addComponent(name,shape);
+      componentIsNotPeriodic(name);
+    };
     for(auto name: {
-          "loss","competition","product"
+          "sharing","between","external"
         })
       output(name);
-  if(tagged)
-    for(auto name: {
-          "projection","mass"
-        })
-      output(name);
-  if(cfg.local) {
-    output("environment");
+    if(cfg.contacts())
+      for(auto name: {
+            "loss","competition","product"
+          })
+        output(name);
+    if(tagged)
+      for(auto name: {
+            "projection","mass"
+          })
+        output(name);
+    if(cfg.local) {
+      output("environment");
+    }
+    ActionAtomistic::requestAtoms(atoms);
   }
-  ActionAtomistic::requestAtoms(atoms);
-  rows.resize(cfg.queries);
-  counts.resize(cfg.groups);
+  if(!biasable && cfg.order<=4) {
+    for(auto* other:plumed.getActionSet().select<VoronoiGroup*>()) {
+      if(!other->cfg.power && other->cfg.order<=4 && sameInput(*other)) {
+        shared=other->shared;
+        shared->plan.order=std::max(shared->plan.order,cfg.order);
+        shared->positions.clear();
+        shared->gpu.reset();
+        log.printf("  sharing VORONOI_GROUP rows with %s\n",other->getLabel().c_str());
+        break;
+      }
+    }
+  }
+  if(!shared) {
+    shared=std::make_shared<Evaluation>();
+    shared->plan=cfg;
+    shared->rows.resize(cfg.queries);
+    shared->counts.resize(cfg.groups);
+  }
+  if(cfg.order<=4) {
+    shared->plan.orders|=1u<<cfg.order;
+  }
   logMass.resize(cfg.groups);
   score.resize(cfg.centers);
   r.resize(cfg.centers);
   unit.resize(cfg.centers);
+}
+
+bool VoronoiGroup::sameInput(const VoronoiGroup& b) const {
+  return cfg.kappa==b.cfg.kappa && cfg.local==b.cfg.local &&
+         cfg.angular==b.cfg.angular && cfg.donor==b.cfg.donor && cfg.partner==b.cfg.partner &&
+         nopbc==b.nopbc && backend==b.backend && off==b.off &&
+         direction==b.direction && ref==b.ref && getAbsoluteIndexes()==b.getAbsoluteIndexes();
+}
+
+bool VoronoiGroup::current() const {
+  const auto& v=getPositions();
+  // Also check snapshots for same-step transforms when launch is disabled.
+  return shared->version==getEvaluationId() && v.size()==shared->positions.size() &&
+         std::memcmp(v.data(),shared->positions.data(),v.size()*sizeof(Vector))==0 &&
+         (nopbc || std::memcmp(&getPbc().getBox(),&shared->box,sizeof(Tensor))==0);
 }
 
 bool VoronoiGroup::hasDiagonalBox() const {
@@ -319,73 +431,178 @@ bool VoronoiGroup::hasDiagonalBox() const {
   return true;
 }
 
+double VoronoiGroup::stableBetween(int k) {
+  if(k==cfg.centers || cfg.groups==1) {
+    return 0;
+  }
+  auto& core=cores[k];
+  if(!core) {
+    core=std::make_unique<Core>(k,sizes);
+  }
+  // Center scores at the kth distance for widely separated shells.
+  score=r;
+  const auto kth=score.begin()+(k-1);
+  std::nth_element(score.begin(),kth,score.end());
+  const double pivot=*kth;
+  for(int i=0; i<cfg.centers; i++) {
+    score[i]=cfg.kappa*(pivot-r[i]);
+  }
+  return core->evaluate(score, {},Core::Method::Bernoulli).between;
+}
+
+// Collect per-group minima together with all distances in one pass.
+std::pair<double,double> VoronoiGroup::prepareDistances(int h,bool rectangular) {
+  using group_monitor::imageComponent;
+  const auto& box=getBox();
+  const Vector& x=getPosition(cfg.centers+h);
+  const bool skew=!rectangular && !nopbc;
+  if(skew) {
+    for(int i=0; i<cfg.centers; ++i) {
+      unit[i]=getPosition(i)-x;
+    }
+    getPbc().apply(unit);
+  }
+  double first=std::numeric_limits<double>::infinity(),second=first;
+  for(int g=0; g<cfg.groups; g++) {
+    double nearest=std::numeric_limits<double>::infinity();
+    for(int i=off[g]; i<off[g+1]; i++) {
+      Vector d=skew ? unit[i] : getPosition(i)-x;
+      if(rectangular) {
+        for(int j=0; j<3; j++) {
+          d[j]=imageComponent(d[j],box(j,j));
+        }
+      }
+
+      r[i]=d.modulo();
+      if(!(r[i]>0 && std::isfinite(cfg.kappa*r[i]))) {
+        error("invalid center-query distance or score");
+      }
+      nearest=std::min(nearest,r[i]);
+      if(cfg.power) {
+        unit[i]=d;
+      } else if(cfg.contacts() && r[i]<cfg.partner.off) {
+        unit[i]=d/r[i];
+      }
+    }
+    logMass[g]=nearest;
+    second=std::min(second,std::max(first,nearest));
+    first=std::min(first,nearest);
+  }
+  return {first,second};
+}
+
+// A device frame already has its distances reduced. Only revisit the rows
+// with a small mismatch. A device box is always diagonal or nonperiodic.
+void VoronoiGroup::refineDeviceRows() {
+  const auto& plan=shared->plan;
+  auto& rows=shared->rows;
+  if(plan.order==1) {
+    return;
+  }
+  for(int h=0; h<cfg.queries; h++) {
+    bool ready=false;
+    for(int k=2; k<=plan.order; k++) {
+      if(!plan.wants(k)) {
+        continue;
+      }
+      double& b=rows[h].subset(k,plan.order);
+      if(k==cfg.centers || cfg.groups==1) {
+        b=0;
+      } else if(b<threshold) {
+        if(!ready) {
+          prepareDistances(h,!nopbc);
+          ready=true;
+        }
+        b=stableBetween(k);
+      }
+    }
+  }
+}
+
 void VoronoiGroup::evaluateCPU() {
   using namespace group_monitor;
-  if(cfg.order>1 && !core) {
-    core=std::make_unique<Core>(cfg.order,sizes);
-  }
+  const auto& plan=shared->plan;
+  auto& rows=shared->rows;
+  auto& counts=shared->counts;
+  std::fill(counts.begin(),counts.end(),0);
   if(cfg.local) {
     probabilities.resize(static_cast<std::size_t>(cfg.queries)*cfg.groups);
   }
   const bool rectangular=!nopbc && hasDiagonalBox();
   for(int h=0; h<cfg.queries; h++) {
     Row a{};
-    const Vector& x=getPosition(cfg.centers+h);
-    double first=std::numeric_limits<double>::infinity(),second=first;
-    for(int g=0; g<cfg.groups; g++) {
-      double nearest=std::numeric_limits<double>::infinity();
-      for(int i=off[g]; i<off[g+1]; i++) {
-        Vector d=getPosition(i)-x;
-        if(rectangular) {
-          for(int j=0; j<3; j++) {
-            d[j]=imageComponent(d[j],getBox()(j,j));
-          }
-        } else if(!nopbc) {
-          d=pbcDistance(x,getPosition(i));
-        }
-        r[i]=d.modulo();
-        if(!(r[i]>0 && std::isfinite(cfg.kappa*r[i]))) {
-          error("invalid center-query distance or score");
-        }
-        nearest=std::min(nearest,r[i]);
-        if(cfg.contacts() && r[i]<cfg.partner.off) {
-          unit[i]=d/r[i];
-        }
-      }
-      logMass[g]=nearest;
-      second=std::min(second,std::max(first,nearest));
-      first=std::min(first,nearest);
-    }
+    const auto [first,second]=prepareDistances(h,rectangular);
     // Retain group multiplicities even after excluding a dominant donor.
     // A common offset cancels. Center on the nearest remaining group.
     const double origin=cfg.groups>1 ? second : first;
-    for(int g=0; g<cfg.groups; g++) {
-      const double nearest=logMass[g];
-      double sum=0;
-      for(int i=off[g]; i<off[g+1]; i++) {
-        sum+=std::exp(cfg.kappa*(nearest-r[i]));
+    // Reuse the local exponentials for small orders. The shift used for
+    // exclusions need not be safe for products, so scale those to first.
+    constexpr int degree=4;
+    const bool compact=plan.order>1 && plan.order<=degree;
+    GroupMoments<degree> total{};
+    // A singleton group contributes (1+w*t) and (1+w*w*t). Avoid
+    // extra log/exp round trips and general polynomial convolutions.
+    // Excluding the leading site multiplies two remaining weights.
+    // Keep even the smallest pair above exp(-600) on this path.
+    const bool scaled=cfg.kappa*(*std::max_element(r.begin(),r.end())-first)<300;
+    if(scaled && cfg.groups==cfg.centers) {
+      for(int i=0; i<cfg.centers; ++i) {
+        const double w=std::exp(cfg.kappa*(first-r[i]));
+        logMass[i]=w;
+        if(compact) {
+          total.z.append(w);
+          total.q.append(w*w);
+        }
       }
-      logMass[g]=cfg.kappa*(origin-nearest)+std::log(sum);
+    } else {
+      for(int g=0; g<cfg.groups; g++) {
+        const double shift=scaled ? first : logMass[g];
+        double sum=0;
+        if(compact) {
+          Polynomial<degree> group{};
+          for(int i=off[g]; i<off[g+1]; i++) {
+            group.append(std::exp(cfg.kappa*(shift-r[i])));
+          }
+          sum=group.coefficient[0];
+          if(!scaled) {
+            const double scale=std::exp(cfg.kappa*(first-shift));
+            double factor=scale;
+            for(double& v:group.coefficient) {
+              v*=factor;
+              factor*=scale;
+            }
+          }
+          GroupMoments<degree> term;
+          term.set(group);
+          total.merge(term);
+        } else {
+          for(int i=off[g]; i<off[g+1]; i++) {
+            sum+=std::exp(cfg.kappa*(shift-r[i]));
+          }
+        }
+        logMass[g]=scaled ? sum : cfg.kappa*(origin-shift)+std::log(sum);
+      }
     }
-    summarize(logMass.data(),cfg.groups,a);
+    if(scaled) {
+      summarize<true>(logMass.data(),cfg.groups,a);
+    } else {
+      summarize(logMass.data(),cfg.groups,a);
+    }
     for(int g=0; g<cfg.groups; g++) {
       counts[g]+=logMass[g];
     }
     if(cfg.local) {
       std::copy(logMass.begin(),logMass.end(),probabilities.data()+static_cast<std::size_t>(h)*cfg.groups);
     }
-    a.between=a.sharing;
-    if(cfg.order>1) {
-      // Center distances before scaling. For widely separated shells the
-      // ordering near the kth center matters even when the first is certain.
-      score=r;
-      const auto kth=score.begin()+(cfg.order-1);
-      std::nth_element(score.begin(),kth,score.end());
-      const double pivot=*kth;
-      for(int i=0; i<cfg.centers; i++) {
-        score[i]=cfg.kappa*(pivot-r[i]);
+    if(plan.order>degree) {
+      a.between=stableBetween(plan.order);
+    } else {
+      for(int k=2; k<=plan.order; k++) {
+        if(plan.wants(k)) {
+          const double b=total.between(k);
+          a.subset(k,plan.order)=b<threshold ? stableBetween(k) : b;
+        }
       }
-      a.between=core->evaluate(score, {},Core::Method::Bernoulli).between;
     }
     if(cfg.contacts()) {
       double z=1;
@@ -427,7 +644,9 @@ void VoronoiGroup::evaluateCPU() {
 }
 
 bool VoronoiGroup::evaluateGPU() {
-  if(backend=="CPU") {
+  auto& gpu=shared->gpu;
+  const auto& plan=shared->plan;
+  if(backend=="CPU" || shared->cpuOnly) {
     return false;
   }
   double box[3]= {};
@@ -444,44 +663,146 @@ bool VoronoiGroup::evaluateGPU() {
   }
   if(!gpu) {
     try {
-      if(cfg.order>3 || cfg.centers>1024 || cfg.groups>256) {
+      if(plan.order>4 || cfg.centers>1024 || cfg.groups>256) {
         throw std::runtime_error("CUDA group or order capacity exceeded");
       }
       const auto& images=plumed.getLoadedLibraryHandles();
-      const auto& reg=group_monitor::groupRegistry();
-      if(!reg.check(images,"CUDA")) {
+      const auto& reg=group_monitor::scalarRegistry();
+      const std::string key=plan.order==4 ? "CUDA_K4" : "CUDA";
+      if(!reg.check(images,key)) {
+        if(plan.order==4) {
+          throw std::runtime_error("load a gpu_voronoi extension with ORDER=4 support");
+        }
         throw std::runtime_error("load the gpu_voronoi extension");
       }
-      gpu=reg.get(images,"CUDA")(cfg,off,direction,ref,plumed.getGpuDeviceId());
+      gpu=reg.get(images,key)(plan,off,direction,ref,plumed.getGpuDeviceId());
       log.printf("  VORONOI_GROUP backend CUDA\n");
     } catch(const std::exception& ex) {
       if(backend=="CUDA") {
         error(ex.what());
       }
       log.printf("  VORONOI_GROUP AUTO fallback to CPU: %s\n",ex.what());
-      backend="CPU";
+      shared->cpuOnly=true;
       return false;
     }
   }
   static_assert(sizeof(Vector)==3*sizeof(double),"packed atomic positions required");
-  if(gpu->run(&getPositions()[0][0],box,rows.data(),counts.data())) {
+  if(gpu->run(&getPositions()[0][0],box,cfg.power ? nullptr : shared->rows.data(),cfg.power ? result.data() : shared->counts.data())) {
     return true;
   }
-  if(!warned) {
+  if(!shared->warned) {
     log.printf("  Retrying unsafe group scores on CPU\n");
-    warned=true;
+    shared->warned=true;
   }
   return false;
+}
+
+// Small orders use the same polynomial adjoint as the accelerator.
+// For high degrees or small mismatch use the positive general recurrence.
+double VoronoiGroup::scoreGradient(double first) {
+  using namespace group_monitor;
+  const int k=cfg.order;
+  if(k==cfg.centers || cfg.groups==1) {
+    std::fill(ds.begin(),ds.end(),0.);
+    return 0;
+  }
+  if(k<=4) {
+    for(int i=0; i<cfg.centers; i++) {
+      score[i]=std::exp(cfg.kappa*(first-r[i]));
+    }
+    GroupMoments<4> total{};
+    for(int g=0; g<cfg.groups; ++g) {
+      prefix[g]=total;
+      groupTerms[g].set(groupPrefix(score.data(),off[g],off[g+1],before.data()));
+      total.merge(groupTerms[g]);
+    }
+    const double z=total.z.coefficient[k-1];
+    const double b=total.between(k);
+    if(b>=threshold && z>1.e-70) {
+      const double scale=power*std::pow(b,power-1);
+      GroupMoments<4> suffix{};
+      for(int g=cfg.groups-1; g>=0; --g) {
+        auto outside=prefix[g];
+        outside.merge(suffix);
+        groupReverse(k,z,total.q.coefficient[k-1]/(z*z),scale,groupTerms[g].z,outside,
+                     score.data(),off[g],off[g+1],before.data(),ds.data());
+        suffix.merge(groupTerms[g]);
+      }
+      return std::pow(b,power);
+    }
+  }
+  const double b=stableBetween(k);
+  Core::Weights weights;
+  weights.between=power*std::pow(b,power-1);
+  cores.at(k)->pullback(weights,ds);
+  return std::pow(b,power);
+}
+
+void VoronoiGroup::calculateBias() {
+  const int n=cfg.centers+cfg.queries;
+  // Both backends return one contracted gradient followed by box and value.
+  result.assign(3*std::size_t(n)+10,0.);
+  double* cell=result.data()+3*std::size_t(n);
+  if(!evaluateGPU()) {
+    // A failed device reduction may have written a partial answer.
+    std::fill(result.begin(),result.end(),0.);
+    const bool rectangular=!nopbc && hasDiagonalBox();
+    for(int h=0; h<cfg.queries; ++h) {
+      const double first=prepareDistances(h,rectangular).first;
+      cell[9]+=scoreGradient(first);
+      for(int i=0; i<cfg.centers; ++i) {
+        const Vector grad=(-cfg.kappa*ds[i]/r[i])*unit[i];
+        for(int j=0; j<3; ++j) {
+          result[3*i+j]+=grad[j];
+          result[3*(cfg.centers+h)+j]-=grad[j];
+          for(int l=0; l<3; ++l) {
+            cell[3*l+j]-=unit[i][l]*grad[j];
+          }
+        }
+      }
+    }
+  }
+  for(double x:result) {
+    if(!std::isfinite(x)) {
+      error("nonfinite group derivative or value");
+    }
+  }
+  setValue(cell[9]);
+  for(int i=0; i<n; ++i) {
+    setAtomsDerivatives(i,Vector(result[3*i],result[3*i+1],result[3*i+2]));
+  }
+  Tensor virial;
+  for(int j=0; j<9; ++j) {
+    virial(j/3,j%3)=cell[j];
+  }
+  setBoxDerivatives(virial);
 }
 
 void VoronoiGroup::calculate() {
   if(!nopbc && (!getPbc().isSet() || !std::isfinite(getBox().determinant()) || std::abs(getBox().determinant())<=1e-14)) {
     error("invalid periodic box");
   }
-  if(!evaluateGPU()) {
-    std::fill(counts.begin(),counts.end(),0);
-    evaluateCPU();
+  if(cfg.power) {
+    calculateBias();
+    return;
   }
+  const bool reuse=shared.use_count()>1;
+  if(!reuse || !current()) {
+    if(reuse) {
+      shared->positions.clear();
+    }
+    if(evaluateGPU()) {
+      refineDeviceRows();
+    } else {
+      evaluateCPU();
+    }
+    if(reuse) {
+      shared->positions=getPositions();
+      shared->box=getPbc().getBox();
+      shared->version=getEvaluationId();
+    }
+  }
+  const auto& counts=shared->counts;
   const unsigned end=getNumberOfComponents()-(cfg.local ? 1 : 0);
   double value[9]= {};
   for(int g=0; g<cfg.groups; g++) {
@@ -489,8 +810,9 @@ void VoronoiGroup::calculate() {
     value[0]+=d*d;
   }
   for(int h=0; h<cfg.queries; h++) {
-    const auto& a=rows[h];
-    const double terms[]= {0,std::pow(a.sharing,power),std::pow(a.between,power),a.external,
+    auto& a=shared->rows[h];
+    const double between=cfg.order==1 ? a.sharing : a.subset(cfg.order,shared->plan.order);
+    const double terms[]= {0,std::pow(a.sharing,power),std::pow(between,power),a.external,
                            std::pow(a.loss,power),a.competition,a.external*a.loss,a.projection,a.mass
                           };
     if(cfg.local) {
