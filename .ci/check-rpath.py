@@ -37,7 +37,7 @@ def make_variable(name):
         "-f",
         "-",
         "print",
-        input=f"print:\n\t@printf '%s\\n' '$({name})'\n",
+        input=f"$(info $({name}))\nprint:\n\t@:\n",
     )
 
 
@@ -53,7 +53,7 @@ def check_tags(path, expected):
     assert all(actual[0][1].split(":")), actual
 
 
-def check_runtime_wrapper(prefix, scratch, env):
+def check_runtime_wrapper(prefix, scratch, env, cc):
     # Link only the installed wrapper and look for a kernel-only symbol.
     probe = scratch / "runtime-wrapper.c"
     probe.write_text("""
@@ -73,7 +73,7 @@ int main(int argc, char **argv) {
 """)
     executable = scratch / "runtime-wrapper"
     run(
-        *shlex.split(make_variable("CC")),
+        *cc,
         f"-I{prefix / 'include'}",
         probe,
         prefix / "lib/libplumedWrapper.a",
@@ -87,6 +87,56 @@ int main(int argc, char **argv) {
     )
     run(executable, "0", env=probe_env)
     run(executable, "1", env=dict(probe_env, PLUMED_LOAD_NAMESPACE="GLOBAL"))
+
+
+def check_shared_wrapper_lifetime(prefix, scratch, env, cc, directory):
+    probe = scratch / "shared-wrapper-lifetime.c"
+    probe.write_text("""
+#include <assert.h>
+#include <dlfcn.h>
+#include <stdlib.h>
+#include <plumed/wrapper/Plumed.h>
+
+static plumed client;
+static void (*finalize)(plumed);
+
+static void finalize_client(void) {
+    finalize(client);
+}
+
+static void *load_client(const char *path) {
+    void *wrapper = dlopen(path, RTLD_NOW | RTLD_LOCAL);
+    assert(wrapper);
+    plumed (*create)(void) = dlsym(wrapper, "plumed_create");
+    int (*valid)(plumed) = dlsym(wrapper, "plumed_valid");
+    finalize = dlsym(wrapper, "plumed_finalize");
+    assert(create && valid && finalize);
+    client = create();
+    assert(valid(client));
+    return wrapper;
+}
+
+int main(int argc, char **argv) {
+    assert(argc == 3);
+    void *wrapper = load_client(argv[1]);
+    finalize_client();
+    assert(dlclose(wrapper) == 0);
+    assert(!dlopen(argv[2], RTLD_NOW | RTLD_NOLOAD));
+
+    // At exit, finalize the client after the wrapper's static destructor runs.
+    assert(atexit(finalize_client) == 0);
+    load_client(argv[1]);
+    return 0;
+}
+""")
+    executable = scratch / "shared-wrapper-lifetime"
+    run(*cc, f"-I{prefix / 'include'}", probe, "-ldl", "-o", executable, env=env)
+    run(
+        executable,
+        directory / "libplumed.so",
+        directory / "libplumedKernel.so",
+        env=dict(env, PLUMED_AUTOLOAD="0"),
+    )
 
 
 if os.uname().sysname != "Linux":
@@ -138,6 +188,9 @@ with tempfile.TemporaryDirectory(prefix="plumed-rpath-") as temporary:
         command = shlex.split(make_variable("LDSHARED"))
         run(*command, "-fPIC", str(probe), "-o", str(library), env=case_env)
         check_tags(library, f"{prefix}/lib{suffix}")
+        wrapper_command = shlex.split(make_variable("LDSHARED_WRAPPER"))
+        run(*wrapper_command, "-fPIC", probe, "-o", library, env=case_env)
+        check_tags(library, f"$ORIGIN:{prefix}/lib{suffix}")
 
     # A linker defaulting to legacy dtags must still be upgraded to RUNPATH.
     legacy_cxx = scratch / "legacy-cxx"
@@ -164,6 +217,15 @@ with tempfile.TemporaryDirectory(prefix="plumed-rpath-") as temporary:
         env=env,
     )
     check_tags(library, f"{prefix}/lib")
+    run(
+        *shlex.split(make_variable("LDSHARED_WRAPPER")),
+        "-fPIC",
+        probe,
+        "-o",
+        library,
+        env=env,
+    )
+    check_tags(library, f"$ORIGIN:{prefix}/lib")
 
     run("./configure", f"--prefix={prefix}", *options, "--disable-rpath", env=env)
     assert not make_variable("LD_MAIN_RUNPATH")
@@ -173,6 +235,15 @@ with tempfile.TemporaryDirectory(prefix="plumed-rpath-") as temporary:
         str(probe),
         "-o",
         str(library),
+        env=env,
+    )
+    assert not tags(library)
+    run(
+        *shlex.split(make_variable("LDSHARED_WRAPPER")),
+        "-fPIC",
+        probe,
+        "-o",
+        library,
         env=env,
     )
     assert not tags(library)
@@ -217,14 +288,15 @@ with tempfile.TemporaryDirectory(prefix="plumed-rpath-") as temporary:
     )
     assert version == current_version, version
     run("make", "install", env=env)
-    check_runtime_wrapper(prefix, scratch, env)
+    cc = shlex.split(make_variable("CC"))
+    check_runtime_wrapper(prefix, scratch, env, cc)
     for relative in (
         "bin/plumed",
         "lib/plumed/plumed-runtime",
         "lib/libplumedKernel.so",
     ):
         check_tags(prefix / relative, f"{prefix}/lib")
-    check_tags(prefix / "lib/libplumed.so", "$ORIGIN")
+    check_tags(prefix / "lib/libplumed.so", f"$ORIGIN:{prefix}/lib")
     assert "libplumedKernel" not in run(
         "readelf", "-d", str(prefix / "lib/libplumed.so")
     )
@@ -288,7 +360,7 @@ struct {
     for directory, value in ((a, 101), (b, 202)):
         shutil.copy2(wrapper, directory)
         run(
-            *shlex.split(env.get("CC", "cc")),
+            *cc,
             "-shared",
             "-fPIC",
             "-Wl,-soname,libplumedKernel.so",
@@ -298,6 +370,7 @@ struct {
             directory / "libplumedKernel.so",
             env=env,
         )
+    check_shared_wrapper_lifetime(prefix, scratch, env, cc, a)
     pair_probe = """
 import ctypes as c
 from pathlib import Path

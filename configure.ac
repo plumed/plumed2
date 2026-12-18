@@ -2204,8 +2204,13 @@ if test -n "$SOEXT" && test "$rpath" = true && test "$(uname)" = Linux; then
     rm -f conftest.*
     if test -n "$LD_MAIN_RUNPATH" ; then
       # The wrapper and kernel live together in both the build tree and the install.
+      # Keep the configured paths for dependencies of the wrapper, such as libstdc++.
       # Make reduces the doubled dollar before the shell sees the quoted token.
-      LDSHARED_WRAPPER="$LDSHARED_WRAPPER ${wrapper_dtags}-Wl,-R,'\$\$ORIGIN'"
+      wrapper_runpath="'\$\$ORIGIN'"
+      if test -n "$runtime_path"; then
+        wrapper_runpath="$wrapper_runpath:\"$runtime_path\""
+      fi
+      LDSHARED_WRAPPER="$LDSHARED_WRAPPER ${wrapper_dtags}-Wl,-R,$wrapper_runpath"
     fi
 fi
 PLUMED_REQUIRE_FEATURE([rpath], [test -n "$LD_MAIN_RUNPATH"], [requires Linux shared libraries and linker support for runtime paths])

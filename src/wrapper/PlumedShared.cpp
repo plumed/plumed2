@@ -66,17 +66,20 @@ struct Kernel {
   void* handle=nullptr;
   plumed_symbol_table_type* table=nullptr;
   const char* error=nullptr;
+  const char* path=__PLUMED_SHARED_KERNEL_PATH;
 
   Kernel() {
     const int scope=plumed_load_global() ? RTLD_GLOBAL : RTLD_LOCAL;
-    const char* path=__PLUMED_SHARED_KERNEL_PATH;
 #if defined(__linux__) && defined(__PLUMED_HAS_DLADDR)
     // A concrete filename prevents glibc from reusing a matching SONAME first.
-    char sibling[PATH_MAX];
     if(siblingKernelPath(path,sibling)) {
       path=sibling;
     }
 #endif
+    if(__PLUMED_GETENV("PLUMED_LOAD_DEBUG")) {
+      __PLUMED_FPRINTF(stderr,"+++ Loading PLUMED kernel \"%s\" with RTLD_NOW|%s +++\n",
+                       path,scope==RTLD_GLOBAL ? "RTLD_GLOBAL" : "RTLD_LOCAL");
+    }
     handle=dlopen(path,RTLD_NOW|scope);
     if(!handle) {
       saveError("Cannot load " __PLUMED_SHARED_KERNEL_PATH);
@@ -105,13 +108,17 @@ struct Kernel {
   }
 
 private:
+#if defined(__linux__) && defined(__PLUMED_HAS_DLADDR)
+  char sibling[PATH_MAX];
+#endif
   char* savedError=nullptr;
 
   void saveError(const char* fallback) {
     error=fallback;
     if(const char* message=dlerror()) {
       const auto size=std::strlen(message)+1;
-      // Link the C++ runtime before opening the kernel, even in a pure C host.
+      // The C++ allocation keeps the C++ runtime as a direct wrapper dependency.
+      // The loader then initializes that runtime before this constructor opens the kernel.
       savedError=new(std::nothrow) char[size];
       if(savedError) {
         std::memcpy(savedError,message,size);
@@ -124,14 +131,40 @@ private:
 Kernel kernel;
 }
 
-static plumed_symbol_table_type* plumed_shared_symbol_table(void) {
+static plumed_symbol_table_type* plumed_shared_symbol_table(void** handle) {
+  if(handle) {
+    *handle=nullptr;
+    if(kernel.table) {
+      // Clients can outlive the wrapper's static destructor during process shutdown.
+      // Take a reference to the same image until plumed_finalize releases it.
+      int mode=RTLD_NOW|RTLD_LOCAL;
+#ifdef RTLD_NOLOAD
+      mode|=RTLD_NOLOAD;
+#endif
+      dlerror();
+      void* clientHandle=dlopen(kernel.path,mode);
+      if(clientHandle!=kernel.handle) {
+        if(clientHandle) {
+          dlclose(clientHandle);
+        }
+        return nullptr;
+      }
+      *handle=clientHandle;
+    }
+  }
   return kernel.table;
 }
 
 plumed_symbol_table_type* plumed_symbol_table_reexport(void) {
-  return plumed_shared_symbol_table();
+  return plumed_shared_symbol_table(nullptr);
 }
 
 static const char* plumed_shared_load_error(void) {
-  return kernel.error;
+  if(kernel.error) {
+    return kernel.error;
+  }
+  if(const char* message=dlerror()) {
+    return message;
+  }
+  return "Cannot retain the PLUMED kernel loaded by the shared wrapper";
 }

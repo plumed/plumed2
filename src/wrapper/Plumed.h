@@ -4533,7 +4533,7 @@ __PLUMED_WRAPPER_INTERNALS_END
 
 #endif /*}*/
 
-#if __PLUMED_WRAPPER_LINK_RUNTIME || defined(__PLUMED_WRAPPER_SHARED_DLOPEN)
+#if defined(__PLUMED_HAS_DLOPEN) && (__PLUMED_WRAPPER_LINK_RUNTIME || defined(__PLUMED_WRAPPER_SHARED_DLOPEN))
 /* Both wrappers default to local visibility. */
 __PLUMED_WRAPPER_INTERNALS_BEGIN
 int plumed_load_global(void) {
@@ -4756,7 +4756,7 @@ __PLUMED_WRAPPER_EXTERN_C_END
 #endif
 
 #ifdef __PLUMED_WRAPPER_SHARED_DLOPEN
-static plumed_symbol_table_type* plumed_shared_symbol_table(void);
+static plumed_symbol_table_type* plumed_shared_symbol_table(void** handle);
 static const char* plumed_shared_load_error(void);
 #endif
 
@@ -4777,15 +4777,15 @@ void plumed_retrieve_functions(plumed_plumedmain_function_holder* functions, plu
     independent of the PLUMED_KERNEL environment variable.
   */
 #ifdef __PLUMED_WRAPPER_SHARED_DLOPEN
-  plumed_symbol_table_type* ptr=plumed_shared_symbol_table();
+  plumed_symbol_table_type* ptr=plumed_shared_symbol_table(handle);
 #else
   plumed_symbol_table_type* ptr=plumed_symbol_table_reexport();
+  if(handle) {
+    *handle=__PLUMED_WRAPPER_CXX_NULLPTR;
+  }
 #endif
   if(plumed_symbol_table_ptr) {
     *plumed_symbol_table_ptr=ptr;
-  }
-  if(handle) {
-    *handle=__PLUMED_WRAPPER_CXX_NULLPTR;
   }
   if(functions) {
     plumed_plumedmain_function_holder empty= {__PLUMED_WRAPPER_CXX_NULLPTR,__PLUMED_WRAPPER_CXX_NULLPTR,__PLUMED_WRAPPER_CXX_NULLPTR};
@@ -5036,8 +5036,10 @@ plumed plumed_create(void) {
   plumed p;
   /* pointer to implementation */
   plumed_implementation* pimpl;
+#ifndef __PLUMED_WRAPPER_SHARED_DLOPEN
   /* possible value of PLUMED_LOAD_DLCLOSE environment variable */
   char *load_dlclose;
+#endif
   /* allocate space for implementation object. this is free-ed in plumed_finalize(). */
   pimpl=plumed_malloc_pimpl();
   /* store pointers in pimpl */
@@ -5053,10 +5055,12 @@ plumed plumed_create(void) {
 #endif
   /* note if handle should not be dlclosed */
   pimpl->dlclose=1;
+#ifndef __PLUMED_WRAPPER_SHARED_DLOPEN
   load_dlclose = __PLUMED_GETENV("PLUMED_LOAD_DLCLOSE");
   if(load_dlclose && !__PLUMED_WRAPPER_STD strcmp(load_dlclose,"no")) {
     pimpl->dlclose=0;
   }
+#endif
   plumed_create_object(pimpl);
   /* store pimpl in returned object */
   p.p=pimpl;
@@ -5413,6 +5417,9 @@ __PLUMED_WRAPPER_C_END
 
 __PLUMED_WRAPPER_C_BEGIN
 int plumed_installed(void) {
+#ifdef __PLUMED_WRAPPER_SHARED_DLOPEN
+  return plumed_shared_symbol_table(__PLUMED_WRAPPER_CXX_NULLPTR)!=__PLUMED_WRAPPER_CXX_NULLPTR;
+#else
   plumed_plumedmain_function_holder functions;
   void* handle;
   int result;
@@ -5430,6 +5437,7 @@ int plumed_installed(void) {
   }
 #endif
   return result;
+#endif
 }
 __PLUMED_WRAPPER_C_END
 

@@ -94,10 +94,15 @@ directly to `libplumedKernel.so`. Commands implemented as Bash scripts, such as
 - `libplumedKernel.so` contains the kernel and the configured modules placed in it.
 - `libplumed.so` supplies the general wrapper ABI for applications including
   MD codes. With `dlopen` enabled, it opens its configured kernel when the
-  wrapper loads and releases it when the wrapper unloads. On Linux with
-  `dladdr` enabled, it resolves the sibling kernel by its concrete filename so
-  that two installations can load their own kernels. With `--disable-rpath`,
-  the loader can search for the kernel by name if the sibling is absent.
+  wrapper loads and releases its reference when the wrapper unloads. Each
+  client holds a kernel reference until it is finalized. On Linux with
+  `dladdr` enabled, the wrapper resolves the sibling kernel by its concrete filename so
+  that two installations can load their own kernels. Plugins and extensions
+  that link to the kernel by SONAME still use the loader's dependency search.
+  With `--disable-rpath`, the loader can search for the kernel by name if the
+  sibling is absent. Otherwise keep the wrapper and kernel together when
+  relocating them. The Linux wrapper's runpath starts with `$ORIGIN` and
+  retains the configured paths for its own dependencies.
   The kernel defaults to local visibility. Setting `PLUMED_LOAD_NAMESPACE=GLOBAL` before the
   wrapper loads makes the kernel symbols globally visible. When configured
   with `--disable-dlopen`, the wrapper links the kernel directly. Applications
@@ -112,6 +117,10 @@ directly to `libplumedKernel.so`. Commands implemented as Bash scripts, such as
   archive. Calling a wrapper function pulls in the kernel and its registration
   objects. Individual kernel objects stay in the build tree. Configure with
   `--disable-static-archive` to omit the archive.
+
+This layout describes the native `configure`/Make build. The current CMake
+build uses the direct-link wrapper in its kernel target. The separate shared
+wrapper can be added when porting this installation layout to CMake.
 
 The installed and build-tree kernels use different configuration objects.
 The installed kernel links `ConfigInstall.o` for the configured installation
