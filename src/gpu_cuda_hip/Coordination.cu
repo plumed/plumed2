@@ -1756,7 +1756,7 @@ CudaCoordination<calculateFloat>::CudaCoordination (const ActionOptions &ao)
     //since the last update (less if the box changed, see needsListUpdate()):
     //we check that, so that the lists are always valid
     checkDisplacement = true;
-    skinCheck.setSkin(skin);
+    skinCheck.setSkin(skin,dmax);
     if (NL.stride < 0) {
       NL.stride = std::numeric_limits<int>::max();
       log << "  (the neighbor list will be updated only when an atom moves more than half the skin, "
