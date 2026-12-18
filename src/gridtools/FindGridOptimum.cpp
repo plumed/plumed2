@@ -162,6 +162,7 @@ FindGridOptimum::FindGridOptimum(const ActionOptions&ao):
     error("input action should be a grid");
   }
   const GridOutput* ag=ActionWithGrid::getInputActionWithGrid( getPntrToArgument(0)->getPntrToAction() );
+  plumed_assert( ag );
   std::vector<std::string> argn( ag->getGridCoordinateNames() );
   std::vector<std::size_t> shape(0);
   for(unsigned i=0; i<argn.size(); ++i) {
