@@ -584,27 +584,28 @@ __global__ void distanceRowsKernel(Data data, const unsigned* selection, int fir
       }
       continue;
     }
-    if(first) {
-      sum.value-=length*defects[i]*defects[k];
-    }
-    if constexpr(readout) {
-      continue;
-    }
-    sum.sensitivity-=length*defects[partner];
-    const double factor=-defects[i]*defects[k]/length;
-    double opposite[3];
-    for(int a=0; a<3; ++a) {
-      const double gradient=factor*displacement[a];
-      opposite[a]=gradient;
-      sum.gradient[a]+=first ? -gradient : gradient;
-      if(first) {
-        for(int b=0; b<3; ++b) {
-          sum.virial[3*a+b]-=gradient*displacement[b];
+    // Keep the differentiated path in its original order. Moving the
+    // value product ahead of the sensitivity can change FP64 contraction.
+    if constexpr(!readout) {
+      sum.sensitivity-=length*defects[partner];
+      const double factor=-defects[i]*defects[k]/length;
+      double opposite[3];
+      for(int a=0; a<3; ++a) {
+        const double gradient=factor*displacement[a];
+        opposite[a]=gradient;
+        sum.gradient[a]+=first ? -gradient : gradient;
+        if(first) {
+          for(int b=0; b<3; ++b) {
+            sum.virial[3*a+b]-=gradient*displacement[b];
+          }
         }
       }
+      if(save) {
+        stripe.pairs[index]=make_double4(length,opposite[0],opposite[1],opposite[2]);
+      }
     }
-    if(save) {
-      stripe.pairs[index]=make_double4(length,opposite[0],opposite[1],opposite[2]);
+    if(first) {
+      sum.value-=length*defects[i]*defects[k];
     }
   }
   // The single-warp specialization needs no shared scratch memory.
