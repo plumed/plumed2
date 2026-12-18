@@ -1,4 +1,5 @@
--include ../Makefile.conf
+# Read the configured interpreter when invoking this Makefile directly.
+python_bin ?= $(shell if [ -r ../Makefile.conf ]; then sed -n 's/^python_bin=//p' ../Makefile.conf; fi)
 
 SUBDIRS := $(subst /,,$(dir $(shell ls */Makefile)))
 

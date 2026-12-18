@@ -323,7 +323,7 @@ done
 
 for input in "${plumed_gzip_inputs[@]}"; do
   if [[ -e "$input" || -L "$input" ]]; then
-    echo "FAILURE: both $input and $input.gz are present"
+    echo "FAILURE: input $input already exists before gzip extraction"
     exit 1
   fi
   if ! gzip -d -- "$input.gz"; then

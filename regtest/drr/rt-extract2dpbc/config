@@ -7,3 +7,4 @@ plumed_custom_skip() {
   [ "$GITHUB_ACTIONS" = true ] &&
   $plumed_nompi info --configuration | grep -q '^CXX=.*icp[cx]'
 }
+extra_files="../rt-divergence/eabf2dpbc.drrstate"

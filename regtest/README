@@ -134,7 +134,16 @@ LARGE REFERENCE OUTPUTS
 Use `gzip -n -9` to store a large, compressible `name.reference` as
 `name.reference.gz`. The runner decompresses it inside `tmp/` and compares
 the original bytes using the usual rules. Keep only one representation in
-the test directory. `make reset` preserves the stored representation.
+the test directory. Use gzip for references that change infrequently.
+`make reset` preserves the stored representation.
+
+When tests share an identical reference through `extra_files`, run
+`make reset` in the test directory that stores the reference.
+
+To see changes in compressed text fixtures with local `git diff` and
+`git log -p`, configure the checkout's gzip diff driver.
+
+> git config diff.gzip.textconv "gzip -dc"
 
 LARGE INPUT FILES
 
@@ -146,11 +155,11 @@ discards the staged archive. The test can use its usual input name. Use
 
 CHECKOUT SIZE LIMIT
 
-The first CI round and the full local regtest suite check that files in a Git
-checkout are at most 2 MiB. The checker includes tracked files and new,
-unignored files and skips `.gz` files. The local suite uses the configured
-Python 3 interpreter when available and falls back to `python3` on PATH. It
-skips the size check if neither interpreter is available. Run it on its own with
+The first CI round and the full local regtest suite check that tracked files
+in a Git checkout are at most 2 MiB. The checker skips `.gz` files. The local
+suite uses the configured Python 3 interpreter when available and falls back
+to `python3` on PATH. It skips the size check if neither interpreter is
+available. Run it on its own with
 `python3 regtest/scripts/check-file-sizes.py` from the repository root.
 
 Compress fixtures, share identical copies, or trim unused data first. As a

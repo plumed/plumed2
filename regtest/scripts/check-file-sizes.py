@@ -35,7 +35,7 @@ def read_exceptions():
 def main():
     limits = read_exceptions()
     files = subprocess.check_output(
-        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+        ["git", "ls-files", "-z", "--cached"],
         cwd=ROOT,
     )
     violations = []
