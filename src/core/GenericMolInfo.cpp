@@ -143,7 +143,7 @@ GenericMolInfo::GenericMolInfo( const ActionOptions&ao ):
 
   std::vector<AtomNumber> backbone;
   parseAtomList("CHAIN",backbone);
-  if( read_backbone.size()==0 ) {
+  if( backbone.empty() ) {
     for(unsigned i=1;; ++i) {
       parseAtomList("CHAIN",i,backbone);
       if( backbone.size()==0 ) {

@@ -1,0 +1,58 @@
+type=driver
+arg="--plumed plumed.dat --ixyz traj.xyz"
+# the messages are read from the error output: no stack trace in it
+export PLUMED_STACK_TRACE=no
+
+function plumed_regtest_before() {
+  # atoms 1, 2 and 3 are on a line
+  awk 'BEGIN{print 6; print "10 10 10"; for(i=0;i<3;i++) printf "X %f 1.0 2.0\n", 1.0+i; printf "X 1 3 2\nX 2 3 4\nX 4 1 5\n"}' > traj.xyz
+  awk 'NR==2{print "0 0 0"; next}{print}' traj.xyz > nobox.xyz
+  printf "#! FIELDS index mass charge\n0 0.0 0\n1 0.0 0\n2 1.0 0\n3 1.0 0\n4 1.0 0\n5 1.0 0\n" > zeromass
+}
+
+# expect_error "description" "plumed input" [trajectory] [other arguments of the driver]:
+# the input should fail; the message is kept (the line after an assertion, or the line after the location of an error)
+function expect_error() {
+  printf "%s\n%s\n" "$defs" "$2" > bad.dat
+  $plumed_nompi driver --plumed bad.dat --ixyz ${3:-traj.xyz} $4 > bad.out 2>&1
+  echo "$1: exit code $?" >> errors
+  if grep -q "^PLUMED: +++ assertion failed" bad.out ; then
+    grep -m1 -A1 "^PLUMED: +++ assertion failed" bad.out | sed -e 's/^PLUMED: //' >> errors
+  else
+    # the labels of the actions made by shortcuts (@s<n>) and of the actions without a label (@<n>)
+    # depend on the number of actions before
+    awk '/^ERROR : in input for command line tool driver/{getline; getline; print; exit}' bad.out | sed -e 's/@s[0-9]*/@s/' -e 's/label @[0-9]* /label @ /' >> errors
+  fi
+}
+
+defs="d: DISTANCE ATOMS=1,4
+e: DISTANCE ATOMS=2,5
+f: DISTANCE ATOMS=3,6
+v: CONSTANT VALUES=1,2
+w: CONSTANT VALUES=2,1"
+
+function plumed_regtest_after() {
+  rm -f errors
+  expect_error "CENTER without atoms" "c: CENTER WEIGHTS=1"
+  expect_error "CENTER with SET_MASS=0" "c: CENTER ATOMS=1,2 SET_MASS=0"
+  expect_error "CENTER_FAST with MASS and WEIGHTS" "c: CENTER_FAST ATOMS=1,2 WEIGHTS=1,2 MASS"
+  expect_error "CENTER with weights that sum to zero" "c: CENTER ATOMS=1,2 WEIGHTS=1,-1"
+  expect_error "COM without the masses" "c: COM ATOMS=1,2
+DUMPATOMS ATOMS=c FILE=c.xyz"
+  expect_error "COM of atoms with zero mass" "c: COM ATOMS=1,2
+DUMPATOMS ATOMS=c FILE=c.xyz" traj.xyz "--mc zeromass"
+  expect_error "CENTER with PHASES without the box" "c: CENTER ATOMS=1,2 WEIGHTS=w PHASES
+DUMPATOMS ATOMS=c FILE=c.xyz" nobox.xyz
+  expect_error "ARGS2VATOM with two values as CHARGE" "a: ARGS2VATOM XPOS=d YPOS=e ZPOS=f MASS=d CHARGE=d,e"
+  expect_error "ARGS2VATOM with two values as XBKP" "a: ARGS2VATOM XPOS=d YPOS=e ZPOS=f MASS=d CHARGE=d FRACTIONAL XBKP=d,e YBKP=d ZBKP=d"
+  expect_error "ARGS2VATOM with two values as YBKP" "a: ARGS2VATOM XPOS=d YPOS=e ZPOS=f MASS=d CHARGE=d FRACTIONAL XBKP=d YBKP=d,e ZBKP=d"
+  expect_error "ARGS2VATOM with two values as ZBKP" "a: ARGS2VATOM XPOS=d YPOS=e ZPOS=f MASS=d CHARGE=d FRACTIONAL XBKP=d YBKP=d ZBKP=d,e"
+  expect_error "FIXEDATOM with ATOMS" "a: FIXEDATOM AT=1,2,3 ATOMS=1"
+  expect_error "FIXEDATOM with two numbers in AT" "a: FIXEDATOM AT=1,2"
+  expect_error "GHOST with two atoms" "g: GHOST ATOMS=1,2 COORDINATES=1,0,0"
+  expect_error "GHOST with two coordinates" "g: GHOST ATOMS=1,2,4 COORDINATES=1,0"
+  expect_error "GHOST with the same atom twice" "g: GHOST ATOMS=1,1,4 COORDINATES=1,0,0
+DUMPATOMS ATOMS=g FILE=g.xyz"
+  expect_error "GHOST with three atoms on a line" "g: GHOST ATOMS=1,2,3 COORDINATES=1,0,0
+DUMPATOMS ATOMS=g FILE=g.xyz"
+}

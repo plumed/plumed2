@@ -258,11 +258,31 @@ void KDEHelper<K,P,G>::transferParamsToKernel( const std::vector<double>& argval
   func.kernel_id.push_back( kval );
 }
 
+/// The matrix whose sparsity pattern gives the kernels when the arguments are matrices: the last argument
+/// that is not constant, i.e. the heights unless they are constant (a constant matrix stores all its elements)
+inline const Value* getKernelPattern( const std::vector<Value*>& args ) {
+  for(std::size_t k=args.size(); k>0; --k) {
+    if( !args[k-1]->isConstant() ) {
+      return args[k-1];
+    }
+  }
+  return args.back();
+}
+
+/// The value of a matrix argument for the kernel of row i and column jind, the element j of row i of the pattern
+inline double getKernelArgument( const Value* arg, std::size_t i, std::size_t j, std::size_t jind ) {
+  if( j<arg->getRowLength(i) && arg->getRowIndex( i, j )==jind ) {
+    return arg->get( i*arg->getNumberOfColumns() + j, false );
+  }
+  return arg->get( i*arg->getShape()[1] + jind );
+}
+
 template <class K, class P, class G>
 void KDEHelper<K,P,G>::transferKernels( KDEHelper<K,P,G>& func, const std::vector<Value*>& args, GridCoordinatesObject& gridobject ) {
   // Resize the kernel sum if we need to
   // Number of kernels is determined based on sparsity pattern of matrix input as matrix of heights
-  std::size_t nkernels = args[args.size()-1]->getNumberOfStoredValues();
+  const Value* pattern = getKernelPattern( args );
+  std::size_t nkernels = pattern->getNumberOfStoredValues();
   // And resize the grid counters if we need to
   std::size_t ngp = gridobject.getNumberOfPoints();
   if( func.nkernels_per_point_v.size()!=ngp ) {
@@ -284,23 +304,18 @@ void KDEHelper<K,P,G>::transferKernels( KDEHelper<K,P,G>& func, const std::vecto
   if( updateNeighborsOnEachKernel ) {
     bandwidthsAllSame = K::bandwidthsAllSame( ndim, args );
   }
-  if( args[args.size()-1]->getRank()==2 ) {
-    const unsigned nc    = args[args.size()-1]->getShape()[1];
-    const unsigned nrows = args[args.size()-1]->getShape()[0];
-    const unsigned ncs   = args[args.size()-1]->getNumberOfColumns();
+  if( pattern->getRank()==2 ) {
+    const unsigned nrows = pattern->getShape()[0];
+    const unsigned ncs   = pattern->getNumberOfColumns();
     for(unsigned i=0; i<nrows; ++i) {
-      unsigned ncols = args[args.size()-1]->getRowLength(i);
+      unsigned ncols = pattern->getRowLength(i);
       for(unsigned k=0; k<args.size(); ++k) {
         plumed_massert( args[k]->isConstant() || ncols==args[k]->getRowLength(i), "all input matrices must have same sparsity pattern" );
       }
       for(unsigned j=0; j<ncols; ++j) {
-        unsigned jind = args[args.size()-1]->getRowIndex( i, j );
+        unsigned jind = pattern->getRowIndex( i, j );
         for(unsigned k=0; k<args.size(); ++k) {
-          if( jind==args[k]->getRowIndex( i, j ) ) {
-            argval[k] = args[k]->get( i*ncs+ j, false );
-          } else {
-            argval[k] = args[k]->get( i*nc + jind );
-          }
+          argval[k] = getKernelArgument( args[k], i, j, jind );
         }
         View<double> myparams( func.kernelsum.kernelParams_v.data() + nparams_per_kernel*(i*ncs+j), nparams_per_kernel );
         KDEHelper<K,P,G>::transferParamsToKernel( argval, func, gridobject, updateNeighborsOnEachKernel, i*ncs+j, myparams );

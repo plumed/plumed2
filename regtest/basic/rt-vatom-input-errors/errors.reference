@@ -1,0 +1,34 @@
+CENTER without atoms: exit code 1
+ERROR in input to action CENTER_FAST with label c : at least one atom should be specified
+CENTER with SET_MASS=0: exit code 1
+ERROR in input to action CENTER_FAST with label c : SET_MASS must be greater than 0
+CENTER_FAST with MASS and WEIGHTS: exit code 1
+ERROR in input to action CENTER_FAST with label c : WEIGHTS and MASS keywords cannot not be used simultaneously
+CENTER with weights that sum to zero: exit code 1
+ERROR in input to action CENTER_FAST with label c : the sum of the weights is zero
+COM without the masses: exit code 1
+ERROR in input to action COM with label c : You are trying to compute a CENTER or COM but masses are not known.
+COM of atoms with zero mass: exit code 1
+ERROR in input to action COM with label c : You are trying to compute a CENTER or COM but the total mass of the atoms is zero
+CENTER with PHASES without the box: exit code 1
+ERROR in input to action ARGS2VATOM with label c : cannot use PHASES option if box is not set
+ARGS2VATOM with two values as CHARGE: exit code 1
+ERROR in input to action ARGS2VATOM with label a : invalid input argument for CHARGE
+ARGS2VATOM with two values as XBKP: exit code 1
+ERROR in input to action ARGS2VATOM with label a : invalid input argument for XBKP
+ARGS2VATOM with two values as YBKP: exit code 1
+ERROR in input to action ARGS2VATOM with label a : invalid input argument for YBKP
+ARGS2VATOM with two values as ZBKP: exit code 1
+ERROR in input to action ARGS2VATOM with label a : invalid input argument for ZBKP
+FIXEDATOM with ATOMS: exit code 1
+ERROR in input to action FIXEDATOM with label a : ATOMS should be empty
+FIXEDATOM with two numbers in AT: exit code 1
+ERROR in input to action FIXEDATOM with label a : AT should be a list of three real numbers
+GHOST with two atoms: exit code 1
+ERROR in input to action GHOST with label g : ATOMS should contain a list of three atoms
+GHOST with two coordinates: exit code 1
+ERROR in input to action GHOST with label g : COORDINATES should be a list of three real numbers
+GHOST with the same atom twice: exit code 1
+ERROR in input to action GHOST with label g : the first two atoms of GHOST coincide (or have invalid positions): the local reference frame is not defined
+GHOST with three atoms on a line: exit code 1
+ERROR in input to action GHOST with label g : the three atoms of GHOST are collinear (or have invalid positions): the local reference frame is not defined
