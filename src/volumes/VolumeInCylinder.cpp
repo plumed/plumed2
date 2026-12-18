@@ -123,20 +123,20 @@ VolumeInCylinder::VolumeInCylinder(const ActionOptions& ao):
 
   std::string sdir;
   parse("DIRECTION",sdir);
-  if( sdir=="X") {
+  if( sdir=="X" || sdir=="x" ) {
     dir.push_back(1);
     dir.push_back(2);
     dir.push_back(0);
-  } else if( sdir=="Y") {
+  } else if( sdir=="Y" || sdir=="y" ) {
     dir.push_back(0);
     dir.push_back(2);
     dir.push_back(1);
-  } else if( sdir=="Z") {
+  } else if( sdir=="Z" || sdir=="z" ) {
     dir.push_back(0);
     dir.push_back(1);
     dir.push_back(2);
   } else {
-    error(sdir + "is not a valid direction.  Should be X, Y or Z");
+    error(sdir + " is not a valid direction.  Should be X, Y or Z");
   }
   log.printf("  cylinder's long axis is along %s axis\n",sdir.c_str() );
 

@@ -61,7 +61,22 @@ public:
   void applyForce( const ActionWithArguments* action, const std::vector<double>& args, const double& force, std::vector<double>& forcesToApply ) const ;
 /// This gets the grid object
   const GridCoordinatesObject & getGridObject() const ;
+/// Is the function interpolated with splines (forces cannot be applied on the grid)
+  bool usesSplines() const {
+    return interpolation_type==spline;
+  }
+/// The index of the next grid point along direction i (the first point for the last one of a periodic grid,
+/// the same point for the last one of a grid that is not periodic)
+  static unsigned getNextIndex( const GridCoordinatesObject& gridobject, unsigned i, unsigned index );
 };
+
+inline
+unsigned EvaluateGridFunction::getNextIndex( const GridCoordinatesObject& gridobject, unsigned i, unsigned index ) {
+  if( gridobject.isPeriodic(i) ) {
+    return (index+1)==gridobject.getNbin(false)[i] ? 0 : index+1;
+  }
+  return (index+1)<gridobject.getNbin(true)[i] ? index+1 : index;
+}
 
 inline
 std::vector<std::string> EvaluateGridFunction::getMin() const {

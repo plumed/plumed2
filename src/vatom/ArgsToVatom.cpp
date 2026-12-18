@@ -31,6 +31,11 @@
 /*
 Create a virtual atom from the input scalars
 
+The components x, y and z of the virtual atom are the coordinates of an atom, as they are for the virtual atoms made by \ref CENTER or \ref COM:
+their contribution to the virial is that of an atom that moves with the box.  A bias that acts directly on one of the components
+(e.g. `BIASVALUE ARG=p.x`) thus gives no virial from the position of the atom, as for the components of \ref CENTER.  To bias the absolute
+position of an atom, use \ref POSITION.
+
 \par Examples
 
 */
@@ -224,6 +229,18 @@ void ArgsToVatom::apply() {
 
   unsigned start=0;
   addForcesOnArguments( 0, getForcesToApply(), start, getLabel() );
+  if( !fractional ) {
+    // The actions that use the virtual atom add to the virial the term of an atom that moves with the box
+    // (as in ActionWithVirtualAtom::setBoxDerivatives), and so do the actions that compute the arguments
+    // (for instance POSITION): the first term is removed here. In fractional coordinates the position moves with the box.
+    Value* box=pbc_action->copyOutput(0);
+    for(unsigned i=0; i<3; ++i) {
+      const double pos=getPntrToComponent(i)->get();
+      for(unsigned j=0; j<3; ++j) {
+        box->addForce( 3*i+j, getPntrToComponent(j)->getForce()*pos );
+      }
+    }
+  }
 }
 
 }

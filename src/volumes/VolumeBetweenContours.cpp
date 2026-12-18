@@ -125,7 +125,7 @@ VolumeInEnvelope::VolumeInEnvelope(const ActionOptions& ao):
   }
   sfunc.set(sw,errors);
   if( errors.length()!=0 ) {
-    error("problem reading RADIUS keyword : " + errors );
+    error("problem reading CONTOUR keyword : " + errors );
   }
   log.printf("  density at atom must be larger than %s \n", ( sfunc.description() ).c_str() );
 
@@ -196,7 +196,8 @@ double VolumeInEnvelope::calculateNumberInside( const Vector& cpos, Vector& deri
       refders[ indices[i] ][j] += tmp*der[j];
       tder[j]=tmp*der[j];
     }
-    vir -= Tensor( tder, dist );
+    // virial: minus the position (dist) times the derivative (the two are not parallel when the bandwidths differ)
+    vir -= Tensor( dist, tder );
   }
   double deriv, fval = sfunc.calculate( value, deriv );
   derivatives *= -deriv*value;

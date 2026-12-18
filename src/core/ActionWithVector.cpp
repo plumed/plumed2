@@ -299,6 +299,10 @@ unsigned ActionWithVector::buildArgumentStore( const unsigned& argstart ) {
             if( j==0 && getName().find("EVALUATE_FUNCTION_FROM_GRID")!=std::string::npos ) {
               continue ;
             }
+            // Constant arguments are computed during setup and are not part of any chain
+            if( getPntrToArgument(j)->isConstant() ) {
+              continue ;
+            }
             ActionWithVector* jaction=dynamic_cast<ActionWithVector*>(getPntrToArgument(j)->getPntrToAction());
             if( jaction->getActionWithDerivatives(jaction)==ider_action || jaction->checkForDependency(ider_action) ) {
               k=j;

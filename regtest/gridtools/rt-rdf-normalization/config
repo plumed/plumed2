@@ -1,0 +1,42 @@
+type=driver
+plumed_modules=adjmat
+extra_files="../../trajectories/trajectory.xyz"
+arg="--plumed plumed.dat --ixyz trajectory.xyz"
+
+# compare name1 name2 k: the values (column k) of the grids are the same, nan included; for name1 only the
+# last grid of the file is read (the number of lines of the grid in name2)
+function compare() {
+  n=$(grep -vc "^#" $2)
+  if paste -d " " <(grep -v "^#" $1 | tail -n $n) <(grep -v "^#" $2) | awk -v k=$3 '{m=NF/2; a=$k; b=$(m+k); if(a=="nan" || b=="nan"){if(a!=b) bad++; next}; d=a-b; if(d<0) d=-d; if(d>1e-5*(1+(a<0?-a:a))) bad++} END{exit bad>0}' ; then
+    echo "$1 and $2: same values" >> comparison
+  else
+    echo "$1 and $2: DIFFERENT" >> comparison
+  fi
+}
+
+function plumed_regtest_after() {
+  rm -f comparison
+  compare r2.grid r2d.grid 2
+  compare ra.grid ram.grid 2
+  # the first frame three times: the average RDF (CLEAR=0) is the same as the RDF of the last frame (CLEAR=1),
+  # but at r=0, where the average is nan (0/0)
+  head -n 110 trajectory.xyz > frame.xyz
+  cat frame.xyz frame.xyz frame.xyz > frames.xyz
+  $plumed driver --plumed average.dat --ixyz frames.xyz > average.out 2>&1
+  for g in a b c d ; do
+    # the point at r=0
+    awk 'NF>0 && $1!="#!" && $1+0==0{next} {print}' $g.grid > $g.nozero
+  done
+  compare a.nozero b.nozero 2
+  compare c.nozero d.nozero 2
+  # a box that changes: the average RDF is the average of the RDFs of the frames (ACCUMULATE skips the first step)
+  printf "2\n4 4 4\nX 1 1 1\nX 1.5 1 1\n2\n4 4 4\nX 1 1 1\nX 1.5 1 1\n2\n6 6 6\nX 1 1 1\nX 2.5 1 1\n" > volumes.xyz
+  $plumed driver --plumed volumes.dat --ixyz volumes.xyz > volumes.out 2>&1
+  # the average of the instantaneous RDFs of the frames after the first, as a grid with the same lines as averaged.grid
+  awk '/^#! FIELDS/{f++} $1!="#!" && NF==3 && f>1{s[$1]+=$2; n[$1]++} END{for(x in s) printf "%.8f %.8f\n", x, s[x]/n[x]}' instant.grid | sort -g > mean.dat
+  if awk 'FNR==NR{v[$1+0]=$2; next} $1!="#!" && NF==3 && $2!="nan"{d=$2-v[$1+0]; if(d<0) d=-d; if(d>1e-6) bad++} END{exit bad>0}' mean.dat averaged.grid ; then
+    echo "averaged.grid and the average of instant.grid: same values" >> comparison
+  else
+    echo "averaged.grid and the average of instant.grid: DIFFERENT" >> comparison
+  fi
+}
