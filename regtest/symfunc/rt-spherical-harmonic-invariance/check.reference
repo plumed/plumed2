@@ -1,0 +1,13 @@
+l=1: sum_m |Y_lm|^2 the same along 7 directions: yes
+l=2: sum_m |Y_lm|^2 the same along 7 directions: yes
+l=3: sum_m |Y_lm|^2 the same along 7 directions: yes
+l=4: sum_m |Y_lm|^2 the same along 7 directions: yes
+l=5: sum_m |Y_lm|^2 the same along 7 directions: yes
+l=6: sum_m |Y_lm|^2 the same along 7 directions: yes
+atoms on top of each other: harmonics zero
+l=1: equal to (2l+1)/(4 pi) w^2: yes
+l=2: equal to (2l+1)/(4 pi) w^2: yes
+l=3: equal to (2l+1)/(4 pi) w^2: yes
+l=4: equal to (2l+1)/(4 pi) w^2: yes
+l=5: equal to (2l+1)/(4 pi) w^2: yes
+l=6: equal to (2l+1)/(4 pi) w^2: yes

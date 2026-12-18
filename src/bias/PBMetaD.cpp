@@ -127,6 +127,11 @@ without adding their hills to the bias, to know the time of their last hill.  Wi
 contain also the hills it has read from the files of the other walkers (their number is written in a comment line after
 the grid), and only the hills of the other walkers that are not in the grids are added.
 
+Starting with PLUMED 2.11, a restart from HILLS stops if any required history file is missing.
+When starting a fresh run from a tutorial input with no HILLS, remove the global [RESTART](RESTART.md)
+directive, or set `RESTART=NO` on PBMETAD if other actions need to restart. To continue an existing
+bias, provide the history files for all biased families, the saved bias grids or a matching PLUMED checkpoint.
+
 With [CHECKPOINT](CHECKPOINT.md) the restart is exact: the bias of each family (grid or hills), the steps when the hills
 are added, the statistics of the adaptive hills and the number of hills already read from the files of the other walkers
 are restored from the checkpoint, and the hills files are truncated at the checkpointing step instead of being read

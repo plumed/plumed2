@@ -1,0 +1,6 @@
+values: largest difference below 1e-8
+forces: largest difference below 1e-6
+second input has SPECIES=q6a,q6b
+second input has SPECIESA=q6a,q6b SPECIESB=q6
+second input has TETRA_RADIAL SPECIESA=1-64 SPECIESB=1-64
+second input has ATOMIC_SMAC SPECIESA=1-64 SPECIESB=1-64

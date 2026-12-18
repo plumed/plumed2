@@ -170,7 +170,7 @@ fusionPoreNucleationP::fusionPoreNucleationP(const ActionOptions &ao) : PLUMED_C
 
   parseVector("HCH", HCH);
   if (HCH.size() > 1) {
-    error("H cannot take more than one value.");
+    error("HCH cannot take more than one value.");
   }
   if (HCH.size() == 0) {
     HCH.push_back(0.25);

@@ -1,0 +1,52 @@
+mpiprocs=2
+type=driver
+plumed_needs="isdb-pytorch:libtorch"
+extra_files="../rt-checkpoint-emmivox/structure.pdb ../rt-checkpoint-emmivox/map.dat ../rt-checkpoint-emmivox/traj.pdb"
+driver_args="--plumed plumed.dat --multi 2 --checkpoint-stride 4"
+force_args="--dump-forces forces --dump-forces-fmt=%.17g"
+arg="$driver_args --ipdb traj.pdb --log-file driver.log $force_args"
+export PLUMED_NUM_THREADS=1
+
+function plumed_regtest_before() {
+  # Eight frames. Displace every fifth atom in replica 1 so the densities differ.
+  cp traj.pdb traj.0.pdb
+  head -n 470 traj.pdb >> traj.0.pdb
+  awk '/^ATOM/ && substr($0,7,5)%5==0 {
+    printf "%s%8.3f%s\n",substr($0,1,30),substr($0,31,8)+0.25,substr($0,39)
+    next
+  } {print}' traj.0.pdb > traj.1.pdb
+  # Six frames leave output beyond the step-4 checkpoint to be trimmed.
+  head -n 1410 traj.0.pdb > part.0.pdb
+  head -n 1410 traj.1.pdb > part.1.pdb
+  mkdir restart
+  cp plumed.dat map.dat structure.pdb restart
+  if ! (cd restart; $mpi $plumed driver $driver_args --ipdb ../part.pdb --log-file part.log > out1 2> err1 &&
+       $mpi $plumed driver $driver_args --ipdb ../traj.pdb --log-file restart.log --restart-from-checkpoint plumed.cpt $force_args > out2 2> err2); then
+    cat restart/out1 restart/err1
+    test ! -f restart/out2 || cat restart/out2 restart/err2
+    echo "FAILURE: EMMIVOX ensemble restart did not finish"
+  fi
+}
+
+function plumed_regtest_after() {
+  if ! cmp -s COLVAR.0 COLVAR.1 || cmp -s forces.0 forces.1; then
+    echo "FAILURE: the replicas should share an ensemble score and have different forces"
+  fi
+  local rank file natoms
+  for rank in 0 1; do
+    for file in COLVAR emvstatus model.dat-0 model.dat-4; do
+      if ! cmp -s "$file.$rank" "restart/$file.$rank"; then
+        echo "FAILURE: restarting changed $file.$rank"
+      fi
+    done
+    # Driver force dumps have two header lines per frame and are opened afresh.
+    read -r natoms < "forces.$rank"
+    if ! cmp -s <(tail -n "+$((4*(natoms+2)+1))" "forces.$rank") "restart/forces.$rank"; then
+      echo "FAILURE: restarting changed the forces on replica $rank"
+    fi
+    if ! grep -Fq "Checkpoint state restored at step 4" "restart/restart.$rank.log"; then
+      echo "FAILURE: no checkpoint was restored for replica $rank"
+    fi
+  done
+  grep -h "number of replicas for averaging:" driver.0.log driver.1.log > ensemble
+}

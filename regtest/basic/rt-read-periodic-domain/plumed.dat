@@ -1,0 +1,6 @@
+# periodic columns with different domains, read as components and as single values (see config)
+p: READ FILE=data VALUES=p.a,p.b IGNORE_FORCES
+q: READ FILE=data VALUES=p.* IGNORE_FORCES
+c: READ FILE=data VALUES=c IGNORE_FORCES
+d: READ FILE=data VALUES=d IGNORE_FORCES
+PRINT ARG=p.a,p.b,q.a,q.b,c,d FILE=out FMT=%.2f

@@ -90,6 +90,7 @@ ascending order. Any mismatch is reported as an error. If the names needed here 
 the other actions, MOLINFO can be repeated: each action uses the latest MOLINFO defined before it.
 The TEMPLATE keyword of the previous versions was removed: replace TEMPLATE=file.pdb with a
 MOLINFO STRUCTURE=file.pdb placed before this action.
+If that structure is already supplied by an earlier MOLINFO, remove only `TEMPLATE`.
 The AMBER OL3 (RNA) and OL15 (DNA) naming is required for nucleic acids.
 Three additional bead types are available for DNA and RNA besides phosphate group, pentose sugar, and nucleobase:
 - 5'-end pentose sugar capped with an hydroxyl moiety at C5' (the residue name in the PDB must be followed by
@@ -210,6 +211,7 @@ ascending order. Any mismatch is reported as an error. If the names needed here 
 the other actions, MOLINFO can be repeated: each action uses the latest MOLINFO defined before it.
 The TEMPLATE keyword of the previous versions was removed: replace TEMPLATE=file.pdb with a
 MOLINFO STRUCTURE=file.pdb placed before this action.
+If that structure is already supplied by an earlier MOLINFO, remove only `TEMPLATE`.
 The AMBER OL3 (RNA) and OL15 (DNA) naming is required for nucleic acids.
 Three additional bead types are available for DNA and RNA besides phosphate group, pentose sugar, and nucleobase:
 - 5'-end pentose sugar capped with an hydroxyl moiety at C5' (the residue name in the PDB must be followed by "5",

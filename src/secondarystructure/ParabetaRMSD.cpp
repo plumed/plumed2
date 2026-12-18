@@ -95,7 +95,8 @@ zero to the number of segments that are similar to a beta sheet. The distance be
 CA atoms of their central residues. The default cutoff is 1 nm (the cutoff is in the length units of [UNITS](UNITS.md), the default
 is converted). This makes the calculation much faster, as the number of pairs of strands grows with the square of the number of residues.
 Use `STRANDS_CUTOFF=0` to compute all the pairs: the number of segments then also includes the small contributions of the many segments
-whose strands are far apart (with 18 peptides of 8 residues about 1 more segment). If you use LESS_THAN together with STRANDS_CUTOFF,
+whose strands are far apart (with 18 peptides of 8 residues about 1 more segment). Before PLUMED 2.11, omitting `STRANDS_CUTOFF`
+included all pairs. Set `STRANDS_CUTOFF=0` to reproduce that behavior. If you use LESS_THAN together with STRANDS_CUTOFF,
 notice that the distances of the skipped segments are zero in the vector that is the value of the action, so this vector
 should not be used to find the segment that is closest to a beta sheet.
 

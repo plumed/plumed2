@@ -1,0 +1,2 @@
+KERNEL TYPE=von-misses of a non periodic argument: exit code 1
+ERROR in input to action MAHALANOBIS_DISTANCE with label @s : VON_MISSES only works with periodic variables

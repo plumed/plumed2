@@ -22,3 +22,43 @@ FILE_F0 is missing: the free energy surfaces of the basins are given with FILE_F
 OPT_AVERAGED_SGD with a MASK_FILE for more basis functions: exit code 1
 +++ assertion failed: idx_tmp>=0 && static_cast<unsigned int>(idx_tmp)<shapeOfIndices(k)
 the index idx_arg1=10 read from file mask.data is out of range: the file does not match the basis functions
+TD_CHI with a negative SIGMA: exit code 1
+TD_CHI: the value given in SIGMA should be positive.
+TD_CHI with KAPPA=0: exit code 1
+TD_CHI: KAPPA should be an integer 1 or higher
+TD_CHI in two dimensions: exit code 1
+TD_CHI: only defined for one dimension, for multiple dimensions it should be used in combination with the TD_PRODUCT_DISTRIBUTION action.
+TD_CHI with two SIGMA for one MINIMUM: exit code 1
+TD_CHI: the SIGMA keyword does not match the given dimension in MINIMUM
+TD_CHI with two KAPPA for one MINIMUM: exit code 1
+TD_CHI: the KAPPA keyword does not match the given dimension in MINIMUM
+TD_CHISQUARED with a negative SIGMA: exit code 1
+TD_CHISQUARED: the value given in SIGMA should be positive.
+TD_CHISQUARED with KAPPA=0: exit code 1
+TD_CHISQUARED: KAPPA should be an integer 2 or higher
+TD_CHISQUARED in two dimensions: exit code 1
+TD_CHISQUARED: only defined for one dimension, for multiple dimensions it should be used in combination with the TD_PRODUCT_DISTRIBUTION action.
+TD_CHISQUARED with two SIGMA for one MINIMUM: exit code 1
+TD_CHISQUARED: the SIGMA keyword does not match the given dimension in MINIMUM
+TD_CHISQUARED with two KAPPA for one MINIMUM: exit code 1
+TD_CHISQUARED: the KAPPA keyword does not match the given dimension in MINIMUM
+TD_CHISQUARED with KAPPA=1: exit code 1
+TD_CHISQUARED: KAPPA should be an integer 2 or higher
+TD_EXPONENTIAL with a negative LAMBDA: exit code 1
+TD_EXPONENTIAL: the value given in LAMBDA should be positive.
+TD_EXPONENTIAL in two dimensions: exit code 1
+TD_EXPONENTIAL: only defined for one dimension, for multiple dimensions it should be used in combination with the TD_PRODUCT_DISTRIBUTION action.
+TD_EXPONENTIAL with two LAMBDA for one MINIMUM: exit code 1
+TD_EXPONENTIAL: the LAMBDA keyword does not match the given dimension in MINIMUM
+TD_LINEAR_COMBINATION with an undefined label: exit code 1
+Error in keyword DISTRIBUTIONS of TD_LINEAR_COMBINATION: label tdx does not exist
+TD_LINEAR_COMBINATION with one distribution: exit code 1
+TD_LINEAR_COMBINATION: giving only one distribution does not make sense.
+TD_PRODUCT_COMBINATION with an undefined label: exit code 1
+Error in keyword DISTRIBUTIONS of TD_PRODUCT_COMBINATION: label tdx does not exist
+TD_PRODUCT_COMBINATION with one distribution: exit code 1
+TD_PRODUCT_COMBINATION: giving only one distribution does not make sense.
+TD_LINEAR_COMBINATION with one weight for two distributions: exit code 1
+TD_LINEAR_COMBINATION: there has to be as many weights given in WEIGHTS as the number of target distribution labels given in DISTRIBUTIONS
+TD_PRODUCT_DISTRIBUTION with an undefined label: exit code 1
+Error in keyword DISTRIBUTIONS of TD_PRODUCT_DISTRIBUTION: label tdx does not exist

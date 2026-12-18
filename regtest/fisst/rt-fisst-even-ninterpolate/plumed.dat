@@ -1,0 +1,6 @@
+UNITS LENGTH=A TIME=fs ENERGY=kcal/mol
+d1: DISTANCE ATOMS=1,2
+
+# even number of interpolation points (all the other tests use an odd number)
+f: FISST ARG=d1 PERIOD=1 MIN_FORCE=-0.5 MAX_FORCE=1.44 NINTERPOLATE=32 OUT_RESTART=restart.out OUT_OBSERVABLE=observable.out RESTART_FMT=%.17g
+PRINT ARG=d1,f.* FILE=colvar FMT=%8.4f

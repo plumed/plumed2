@@ -1,0 +1,4 @@
+DIR=x: colvar IDENTICAL
+DIR=x: forces IDENTICAL
+DIR=y: colvar IDENTICAL
+DIR=y: forces IDENTICAL

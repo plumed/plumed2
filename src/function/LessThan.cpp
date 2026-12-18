@@ -161,9 +161,9 @@ $
 The various expressions that are used for $s'(r)$ in the above expression are described in the following sections.
 Scaling the switching function so that it is exactly zero at $d_{max}$ using the transformation described above
 has been the default behaviour within PLUMED since version 2.2.
-If you wish to use a D_MAX parameter and the $s'(r)$ functions described in the following sections directly you can use the
-keyword `NOSTRETCH`. However, the advangage of performing the stretching and scaling in this way is that the function has
-no discontinuities.  If you use the `NOSTRETCH` option the switching function may have a discontinuity at $d_{max}$.
+Use `NOSTRETCH` to keep the original function values up to the cutoff, for example when a CUSTOM switch supplies binary contact weights.
+`NOSTRETCH` is required when the values at zero and at the cutoff are equal, because stretching would divide by zero.
+With `NOSTRETCH`, the switching function may have a discontinuity at $d_{max}$.
 
 ### Rational switching function
 

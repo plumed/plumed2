@@ -1,0 +1,67 @@
+# Atoms 1-8 are the corners of boxes, atoms 9-16 are around the cube between (1,1,1) and (2,2,2).
+# CAVITY of the same cube described by different corners: the vectors that are found pointing outside
+# the box are turned (cross in b, the first vector in c, the perpendicular vector and cross in d)
+a: CAVITY ATOMS=9-16 BOX=1,2,3,4 SIGMA=0.1
+b: CAVITY ATOMS=9-16 BOX=1,3,2,4 SIGMA=0.1
+c: CAVITY ATOMS=9-16 BOX=2,5,6,7 SIGMA=0.1
+d: CAVITY ATOMS=9-16 BOX=1,2,8,4 SIGMA=0.1
+sa: SUM ARG=a PERIODIC=NO
+sb: SUM ARG=b PERIODIC=NO
+sc: SUM ARG=c PERIODIC=NO
+sd: SUM ARG=d PERIODIC=NO
+# TETRAHEDRALPORE with the second and third atoms swapped
+ta: TETRAHEDRALPORE ATOMS=9-16 BOX=1,2,3,4 SIGMA=0.1
+tb: TETRAHEDRALPORE ATOMS=9-16 BOX=1,3,2,4 SIGMA=0.1
+sta: SUM ARG=ta PERIODIC=NO
+stb: SUM ARG=tb PERIODIC=NO
+PRINT ARG=sa,sb,sc,sd,sta,stb FILE=boxes FMT=%.6f
+
+# OUTSIDE for a single atom (a scalar), and the deprecated keyword ATOM
+iv: INSPHERE ATOMS=9 CENTER=1 RADIUS={RATIONAL R_0=0.8}
+io: INSPHERE ATOMS=9 CENTER=1 RADIUS={RATIONAL R_0=0.8} OUTSIDE
+ia: INSPHERE ATOMS=9 ATOM=1 RADIUS={RATIONAL R_0=0.8}
+ar: AROUND ATOMS=9-16 ORIGIN=1 XLOWER=0 XUPPER=1 SIGMA=0.1
+aa: AROUND ATOMS=9-16 ATOM=1 XLOWER=0 XUPPER=1 SIGMA=0.1
+chk_out: CUSTOM ARG=iv,io FUNC=x+y-1 PERIODIC=NO
+chk_atom: CUSTOM ARG=iv,ia FUNC=x-y PERIODIC=NO
+dar: CUSTOM ARG=ar,aa FUNC=abs(x-y) PERIODIC=NO
+chk_around: SUM ARG=dar PERIODIC=NO
+
+# the deprecated DENSITY is a group of atoms
+dd: DENSITY SPECIES=9-16
+vd: INSPHERE ATOMS=dd CENTER=1 RADIUS={RATIONAL R_0=0.8}
+vn: INSPHERE ATOMS=9-16 CENTER=1 RADIUS={RATIONAL R_0=0.8}
+dvd: CUSTOM ARG=vd,vn FUNC=abs(x-y) PERIODIC=NO
+chk_density: SUM ARG=dvd PERIODIC=NO
+PRINT ARG=chk_out,chk_atom,chk_around,chk_density FILE=checks FMT=%.6f
+
+# the shortcut with DATA: MORE_THAN, BETWEEN, SUM and MEAN, compared with the same quantities computed explicitly
+cn: COORDINATIONNUMBER SPECIES=9-16 SWITCH={RATIONAL R_0=0.5}
+v: INSPHERE DATA=cn CENTER=1 RADIUS={RATIONAL R_0=0.8} SUM MEAN MORE_THAN={RATIONAL R_0=1} BETWEEN={GAUSSIAN LOWER=0 UPPER=2 SMEAR=0.5}
+w: INSPHERE ATOMS=cn CENTER=1 RADIUS={RATIONAL R_0=0.8}
+mt: MORE_THAN ARG=cn SWITCH={RATIONAL R_0=1}
+bt: BETWEEN ARG=cn SWITCH={GAUSSIAN LOWER=0 UPPER=2 SMEAR=0.5}
+pmt: CUSTOM ARG=mt,w FUNC=x*y PERIODIC=NO
+pbt: CUSTOM ARG=bt,w FUNC=x*y PERIODIC=NO
+pcn: CUSTOM ARG=cn,w FUNC=x*y PERIODIC=NO
+smt: SUM ARG=pmt PERIODIC=NO
+sbt: SUM ARG=pbt PERIODIC=NO
+scn: SUM ARG=pcn PERIODIC=NO
+sw: SUM ARG=w PERIODIC=NO
+dshort: CUSTOM ARG=v_morethan,smt,v_between,sbt,v_sum,scn,v_mean,sw VAR=a,b,c,d,s,t,m,n FUNC=abs(a-b)+abs(c-d)+abs(s-t)+abs(m-t/n) PERIODIC=NO
+PRINT ARG=v_morethan,v_between,v_sum,v_mean,dshort FILE=shortcut FMT=%.6f
+
+# INENVELOPE with different bandwidths along the three directions
+e: INENVELOPE ATOMS=9-16 FIELD_ATOMS=1-8 CONTOUR={RATIONAL D_0=2.0 R_0=1.0} BANDWIDTH=0.1,0.2,0.3
+se: SUM ARG=e PERIODIC=NO
+PRINT ARG=se FILE=envelope FMT=%.6f
+
+# INCYLINDER without LOWER and UPPER (an infinite cylinder), along z (compared with x and y in config)
+cz: INCYLINDER ATOMS=9-16 CENTER=1 DIRECTION=Z RADIUS={RATIONAL R_0=0.8}
+cl: INCYLINDER ATOMS=9-16 CENTER=1 DIRECTION=Z RADIUS={RATIONAL R_0=0.8} SIGMA=0.1 LOWER=0 UPPER=1
+scz: SUM ARG=cz PERIODIC=NO
+scl: SUM ARG=cl PERIODIC=NO
+PRINT ARG=scz,scl FILE=cylz FMT=%.6f
+
+# forces (checked against numerical derivatives)
+RESTRAINT ARG=sa,sb,sc,sd,sta,stb,iv,io,se,scz,scl,v_sum AT=0,0,0,0,0,0,0,0,0,0,0,0 KAPPA=1,1,1,1,1,1,1,1,1,1,1,1

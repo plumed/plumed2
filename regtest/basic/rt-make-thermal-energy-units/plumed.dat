@@ -1,0 +1,3 @@
+bias: CONSTANT VALUE=8.368
+weight: REWEIGHT_BIAS ARG=bias
+PRINT ARG=weight FILE=weights RESTART=YES

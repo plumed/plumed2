@@ -28,8 +28,18 @@ if command -v apt-get >/dev/null ; then
   sudo apt-get install -y libcapture-tiny-perl libdatetime-perl libdevel-stacktrace-perl libtimedate-perl
 fi
 
-#cloning ONLY the code we need
-git clone "$repo" --branch "$version" --depth 1
+# A transient network failure should not require repeating the coverage job.
+for attempt in 1 2 3; do
+  if git -c http.lowSpeedLimit=1 -c http.lowSpeedTime=30 \
+    clone "$repo" --branch "$version" --depth 1 lcov; then
+    break
+  fi
+  if ((attempt == 3)); then
+    exit 1
+  fi
+  rm -rf lcov
+  sleep "$((5 * attempt))"
+done
 cd lcov
 
 make install PREFIX="$HOME/opt" LCOV_NO_DOC=1 LCOV_NO_XS=1

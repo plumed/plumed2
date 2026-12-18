@@ -1,0 +1,21 @@
+# sum_m |Y_lm|^2 for l=1..6 (see config)
+d: DISTANCE_MATRIX GROUPA=1 GROUPB=2 COMPONENTS
+sh1: SPHERICAL_HARMONIC L=1 ARG=d.x,d.y,d.z,d.w
+n1_mat: CUSTOM ARG=sh1.rm-n1,sh1.im-n1,sh1.rm-0,sh1.im-0,sh1.rm-p1,sh1.im-p1 VAR=a0,b0,a1,b1,a2,b2 FUNC=a0^2+b0^2+a1^2+b1^2+a2^2+b2^2 PERIODIC=NO
+n1: SUM ARG=n1_mat PERIODIC=NO
+sh2: SPHERICAL_HARMONIC L=2 ARG=d.x,d.y,d.z,d.w
+n2_mat: CUSTOM ARG=sh2.rm-n2,sh2.im-n2,sh2.rm-n1,sh2.im-n1,sh2.rm-0,sh2.im-0,sh2.rm-p1,sh2.im-p1,sh2.rm-p2,sh2.im-p2 VAR=a0,b0,a1,b1,a2,b2,a3,b3,a4,b4 FUNC=a0^2+b0^2+a1^2+b1^2+a2^2+b2^2+a3^2+b3^2+a4^2+b4^2 PERIODIC=NO
+n2: SUM ARG=n2_mat PERIODIC=NO
+sh3: SPHERICAL_HARMONIC L=3 ARG=d.x,d.y,d.z,d.w
+n3_mat: CUSTOM ARG=sh3.rm-n3,sh3.im-n3,sh3.rm-n2,sh3.im-n2,sh3.rm-n1,sh3.im-n1,sh3.rm-0,sh3.im-0,sh3.rm-p1,sh3.im-p1,sh3.rm-p2,sh3.im-p2,sh3.rm-p3,sh3.im-p3 VAR=a0,b0,a1,b1,a2,b2,a3,b3,a4,b4,a5,b5,a6,b6 FUNC=a0^2+b0^2+a1^2+b1^2+a2^2+b2^2+a3^2+b3^2+a4^2+b4^2+a5^2+b5^2+a6^2+b6^2 PERIODIC=NO
+n3: SUM ARG=n3_mat PERIODIC=NO
+sh4: SPHERICAL_HARMONIC L=4 ARG=d.x,d.y,d.z,d.w
+n4_mat: CUSTOM ARG=sh4.rm-n4,sh4.im-n4,sh4.rm-n3,sh4.im-n3,sh4.rm-n2,sh4.im-n2,sh4.rm-n1,sh4.im-n1,sh4.rm-0,sh4.im-0,sh4.rm-p1,sh4.im-p1,sh4.rm-p2,sh4.im-p2,sh4.rm-p3,sh4.im-p3,sh4.rm-p4,sh4.im-p4 VAR=a0,b0,a1,b1,a2,b2,a3,b3,a4,b4,a5,b5,a6,b6,a7,b7,a8,b8 FUNC=a0^2+b0^2+a1^2+b1^2+a2^2+b2^2+a3^2+b3^2+a4^2+b4^2+a5^2+b5^2+a6^2+b6^2+a7^2+b7^2+a8^2+b8^2 PERIODIC=NO
+n4: SUM ARG=n4_mat PERIODIC=NO
+sh5: SPHERICAL_HARMONIC L=5 ARG=d.x,d.y,d.z,d.w
+n5_mat: CUSTOM ARG=sh5.rm-n5,sh5.im-n5,sh5.rm-n4,sh5.im-n4,sh5.rm-n3,sh5.im-n3,sh5.rm-n2,sh5.im-n2,sh5.rm-n1,sh5.im-n1,sh5.rm-0,sh5.im-0,sh5.rm-p1,sh5.im-p1,sh5.rm-p2,sh5.im-p2,sh5.rm-p3,sh5.im-p3,sh5.rm-p4,sh5.im-p4,sh5.rm-p5,sh5.im-p5 VAR=a0,b0,a1,b1,a2,b2,a3,b3,a4,b4,a5,b5,a6,b6,a7,b7,a8,b8,a9,b9,a10,b10 FUNC=a0^2+b0^2+a1^2+b1^2+a2^2+b2^2+a3^2+b3^2+a4^2+b4^2+a5^2+b5^2+a6^2+b6^2+a7^2+b7^2+a8^2+b8^2+a9^2+b9^2+a10^2+b10^2 PERIODIC=NO
+n5: SUM ARG=n5_mat PERIODIC=NO
+sh6: SPHERICAL_HARMONIC L=6 ARG=d.x,d.y,d.z,d.w
+n6_mat: CUSTOM ARG=sh6.rm-n6,sh6.im-n6,sh6.rm-n5,sh6.im-n5,sh6.rm-n4,sh6.im-n4,sh6.rm-n3,sh6.im-n3,sh6.rm-n2,sh6.im-n2,sh6.rm-n1,sh6.im-n1,sh6.rm-0,sh6.im-0,sh6.rm-p1,sh6.im-p1,sh6.rm-p2,sh6.im-p2,sh6.rm-p3,sh6.im-p3,sh6.rm-p4,sh6.im-p4,sh6.rm-p5,sh6.im-p5,sh6.rm-p6,sh6.im-p6 VAR=a0,b0,a1,b1,a2,b2,a3,b3,a4,b4,a5,b5,a6,b6,a7,b7,a8,b8,a9,b9,a10,b10,a11,b11,a12,b12 FUNC=a0^2+b0^2+a1^2+b1^2+a2^2+b2^2+a3^2+b3^2+a4^2+b4^2+a5^2+b5^2+a6^2+b6^2+a7^2+b7^2+a8^2+b8^2+a9^2+b9^2+a10^2+b10^2+a11^2+b11^2+a12^2+b12^2 PERIODIC=NO
+n6: SUM ARG=n6_mat PERIODIC=NO
+PRINT ARG=n1,n2,n3,n4,n5,n6 FILE=norms FMT=%.15g

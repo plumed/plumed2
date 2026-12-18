@@ -11,4 +11,4 @@ completion.h: completion.sh
 completion-scripts.h: ../maketools/make-scripts-options.sh ../../scripts/*.sh ../../patches/*.sh
 	../maketools/make-scripts-options.sh | ../maketools/xxd > completion-scripts.h
 
-CXXFLAGS:= $(CXXFLAGS) -Wshadow -Werror
+CXXFLAGS:= $(CXXFLAGS) -Wshadow $(PLUMED_WERROR_CXXFLAGS)

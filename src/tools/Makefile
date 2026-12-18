@@ -1,7 +1,5 @@
 # generic makefile
 include ../maketools/make.module
 
-# -Wshadows helps to find slips in the code, 
-# -Werror makes fixing warnings mandatory
-CXXFLAGS:= $(CXXFLAGS) -Wshadow -Werror
+CXXFLAGS:= $(CXXFLAGS) -Wshadow $(PLUMED_WERROR_CXXFLAGS)
 

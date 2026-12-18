@@ -43,8 +43,6 @@ class PathMSDBase : public Colvar {
     double distance{0.0};
     // similarity (exp - lambda distance) or other
     double similarity{0.0};
-    // derivatives of the distance
-    std::vector<Vector> distder;
     // here one can add a pointer to a value (hypothetically providing a distance from a point)
   };
   struct imgOrderByDist {

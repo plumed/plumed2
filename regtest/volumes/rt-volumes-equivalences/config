@@ -1,0 +1,21 @@
+plumed_modules=volumes
+type=driver
+arg="--plumed plumed.dat --ixyz cube.xyz --debug-forces debug"
+
+function plumed_regtest_after() {
+  # columns of debug: parameter, analytical and numerical derivative; the tolerance is relative to the largest derivative
+  awk 'NF==3 && $1!="#!"{n++; p[n]=$2; q[n]=$3; s=$3; if(s<0) s=-s; if(s>m) m=s} END{for(i=1;i<=n;i++){d=p[i]-q[i]; if(d<0) d=-d; if(d>1e-4*m) bad++}; if(n==0) print "no derivatives were written"; else if(bad>0) print bad " analytical derivatives differ from the numerical ones"; else print "the analytical derivatives are equal to the numerical ones"}' debug > derivatives
+  # INCYLINDER along x and y: the same as along z with the coordinates swapped (x and z in xz.xyz, y and z in yz.xyz)
+  awk 'NF==4{print $1, $4, $3, $2; next}{print}' cube.xyz > xz.xyz
+  awk 'NF==4{print $1, $2, $4, $3; next}{print}' cube.xyz > yz.xyz
+  $plumed driver --plumed cylx.dat --ixyz xz.xyz > cylx.out 2>&1
+  $plumed driver --plumed cyly.dat --ixyz yz.xyz > cyly.out 2>&1
+  rm -f comparison
+  for d in x y ; do
+    if paste -d " " <(grep -v "^#" cylz) <(grep -v "^#" cyl$d) | awk '{for(i=2;i<=3;i++){d=$i-$(i+3); if(d<0) d=-d; if(d>1e-6) bad++}} END{exit bad>0}' ; then
+      echo "INCYLINDER along $d and along z: same values" >> comparison
+    else
+      echo "INCYLINDER along $d and along z: DIFFERENT" >> comparison
+    fi
+  done
+}

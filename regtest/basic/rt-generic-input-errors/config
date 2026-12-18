@@ -1,0 +1,67 @@
+type=driver
+arg="--plumed plumed.dat --ixyz traj.xyz"
+# the messages are read from the error output: no stack trace in it
+export PLUMED_STACK_TRACE=no
+
+function plumed_regtest_before() {
+  awk 'BEGIN{print 8; print "10 10 10"; for(i=0;i<8;i++) printf "X %f %f %f\n", i*0.9, 0.3*sin(i), 0.2*cos(i)}' > traj.xyz
+}
+
+# expect_error "description" "plumed input": the input should fail; the message is kept
+# (the line after an assertion, or the line after the location of an error)
+function expect_error() {
+  printf "%s\n%s\n" "$defs" "$2" > bad.dat
+  $plumed_nompi driver --plumed bad.dat --ixyz traj.xyz > bad.out 2>&1
+  echo "$1: exit code $?" >> errors
+  if grep -q "^PLUMED: +++ assertion failed" bad.out ; then
+    grep -m1 -A1 "^PLUMED: +++ assertion failed" bad.out | sed -e 's/^PLUMED: //' >> errors
+  else
+    # the labels of the actions made by shortcuts (@s<n>) and of the actions without a label (@<n>)
+    # depend on the number of actions before
+    awk '/^ERROR : in input for command line tool driver/{getline; getline; print; exit}' bad.out | sed -e 's/@s[0-9]*/@s/' -e 's/label @[0-9]* /label @ /' >> errors
+  fi
+}
+
+
+defs="d: DISTANCE ATOMS=1,2
+e: DISTANCE ATOMS=3,4
+v: DISTANCE ATOMS1=1,2 ATOMS2=3,4
+t: TORSION ATOMS=1,2,3,4"
+
+function plumed_regtest_after() {
+  rm -f errors
+  printf "#! FIELDS time x.a x.b y\n#! SET min_y -pi\n 0 1 2 3\n" > colv
+  printf "ATOM      1  CA  ALA A   1       0.000   0.000   0.000  1.00  0.00\nEND\n" > one.pdb
+  expect_error "ONES with three numbers" "o: ONES SIZE=1,2,3"
+  expect_error "ONES with size 0" "o: ONES SIZE=0"
+  expect_error "READ of a missing file" "r: READ FILE=nofile VALUES=x.a"
+  expect_error "READ of the same file twice with EVERY" "r: READ FILE=colv VALUES=x.a EVERY=2
+s: READ FILE=colv VALUES=x.b EVERY=2"
+  expect_error "READ of a wildcard and another value" "r: READ FILE=colv VALUES=x.*,y"
+  expect_error "READ of components of different actions" "r: READ FILE=colv VALUES=x.a,y.b"
+  expect_error "READ of several values that are not components" "r: READ FILE=colv VALUES=y,x"
+  expect_error "READ of a wildcard with IGNORE_COMPONENT" "r: READ FILE=colv VALUES=x.* IGNORE_COMPONENT"
+  expect_error "READ of a periodic value with a minimum but no maximum" "r: READ FILE=colv VALUES=y"
+  expect_error "DUMPDERIVATIVES without FILE" "DUMPDERIVATIVES ARG=d"
+  expect_error "DUMPDERIVATIVES of a vector" "DUMPDERIVATIVES ARG=v FILE=der"
+  expect_error "DUMPDERIVATIVES of values with different numbers of derivatives" "DUMPDERIVATIVES ARG=d,t FILE=der"
+  expect_error "AVERAGE of two values" "a: AVERAGE ARG=d,e"
+  expect_error "AVERAGE with NORMALIZATION=maybe" "a: AVERAGE ARG=d NORMALIZATION=maybe"
+  expect_error "ACCUMULATE of two values" "a: ACCUMULATE ARG=d,e"
+  expect_error "ACCUMULATE of a vector" "a: ACCUMULATE ARG=v"
+  expect_error "ACCUMULATE with CLEAR not a multiple of STRIDE" "a: ACCUMULATE ARG=d STRIDE=2 CLEAR=3"
+  expect_error "ACCUMULATE of a periodic value" "a: ACCUMULATE ARG=t"
+  expect_error "CONSTANT with NROWS but not NCOLS" "c: CONSTANT VALUES=1,2 NROWS=2"
+  expect_error "CONSTANT with two numbers in VALUE" "c: CONSTANT VALUE=1,2"
+  expect_error "CONSTANT scalars with a periodic domain" "c: CONSTANT VALUE=1 PERIODIC=-pi,pi SCALARS"
+  expect_error "WHOLEMOLECULES with RESIDUES and no MOLTYPE" "WHOLEMOLECULES RESIDUES=all"
+  expect_error "WHOLEMOLECULES with RESIDUES and no MOLINFO" "WHOLEMOLECULES RESIDUES=all MOLTYPE=protein"
+  expect_error "WHOLEMOLECULES without atoms" "WHOLEMOLECULES"
+  expect_error "WHOLEMOLECULES with EMST and no MOLINFO" "WHOLEMOLECULES ENTITY0=1-4 EMST"
+  expect_error "WHOLEMOLECULES with ADDREFERENCE and no MOLINFO" "WHOLEMOLECULES ENTITY0=1-4 ADDREFERENCE"
+  expect_error "PRINT_NDX of a scalar" "PRINT_NDX ATOMS=1-4 ARG=d FILE=n.ndx"
+  expect_error "PRINT_NDX with more atoms than elements" "PRINT_NDX ATOMS=1-4 ARG=v FILE=n.ndx"
+  expect_error "PDB2CONSTANT of two arguments" "c: PDB2CONSTANT REFERENCE=one.pdb ARG=d,e"
+  expect_error "PDB2CONSTANT of a missing file" "c: PDB2CONSTANT REFERENCE=nofile.pdb"
+  rm -f bad.dat bad.out colv one.pdb
+}

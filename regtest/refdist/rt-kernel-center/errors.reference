@@ -1,0 +1,6 @@
+KERNEL without ARG: exit code 1
+ERROR in input to action KERNEL with label @s : no arguments were specified
+KERNEL with two SIGMA for three arguments: exit code 1
+ERROR in input to action KERNEL with label @s : sigma has wrong length
+KERNEL TYPE=triangular NORMALIZED: exit code 1
+ERROR in input to action KERNEL with label @s : only gaussian and von-misses kernels are normalizable

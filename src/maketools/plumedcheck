@@ -30,7 +30,7 @@ for arg in "$@"; do
   case $arg in
     -h|--help) header_files=(); check_args=("$arg"); break ;;
     -*) check_args+=("$arg") ;;
-    *.c|*.inc.in) header_files+=("$arg") ;;
+    *.inc.in) header_files+=("$arg") ;;
     *) header_files+=("$arg"); check_args+=("$arg") ;;
   esac
 done
@@ -41,7 +41,7 @@ if ((${#header_files[@]})); then
   if ((header_status > 1)); then exit "$header_status"; fi
 fi
 
-# A file list containing only C sources/templates needs only the header check.
+# A file list containing only templates needs only the header check.
 if ((${#check_args[@]} == 0 && ${#header_files[@]} != 0)); then exit 0; fi
 
 TEMP=$(mktemp -t plumed.XXXXXX) || exit 2
@@ -353,6 +353,35 @@ BEGINFILE{
   }
 }
 
+# Remove comments before checking source lines and preprocessor directives.
+filetype=="source" || filetype=="header" || FILENAME ~ /\.(c|cu|cuh)$/ {
+  code_line=$0;
+  if(in_block_comment){
+    if(match(code_line,/\*\//)){
+      code_line=substr(code_line,RSTART+RLENGTH);
+      in_block_comment=0;
+    } else code_line="";
+  }
+  while(match(code_line,/\/\/|\/\*/)){
+    prefix=substr(code_line,1,RSTART-1);
+    if(substr(code_line,RSTART,RLENGTH)=="//"){
+      code_line=prefix;
+      break;
+    }
+    tail=substr(code_line,RSTART+RLENGTH);
+    if(match(tail,/\*\//)) code_line=prefix " " substr(tail,RSTART+RLENGTH);
+    else { code_line=prefix; in_block_comment=1; break; }
+  }
+
+# DOC: :omp_critical:
+# DOC: OpenMP `critical` directives can serialize independent teams even when they update separate PLUMED instances.
+# DOC: Use an invocation-local `OpenMPLock` to protect invocation-local data.
+# DOC: See [PR #1811](https://github.com/plumed/plumed2/pull/1811) for the rationale and examples.
+  if(code_line ~ /^[[:space:]]*#[[:space:]]*pragma[[:space:]]+omp[[:space:]]+critical([^[:alnum:]_]|$)/){
+    error("omp_critical","OpenMP critical sections can serialize independent PLUMED calculations. See https://github.com/plumed/plumed2/pull/1811");
+  }
+}
+
 # line by line analysis
 {
   if(filetype=="source" || filetype=="header"){
@@ -414,20 +443,6 @@ BEGINFILE{
     # particular a comment must not make a macro-only header need a namespace.
     # A fully qualified using-declaration only re-exports an existing entity;
     # an interface containing only these and macros defines no new symbols.
-    code_line=$0;
-    if(in_block_comment){
-      if(match(code_line,"\\*/")){
-        code_line=substr(code_line,RSTART+RLENGTH);
-        in_block_comment=0;
-      } else code_line="";
-    }
-    while(match(code_line,"/\\*")){
-      prefix=substr(code_line,1,RSTART-1);
-      tail=substr(code_line,RSTART+RLENGTH);
-      if(match(tail,"\\*/")) code_line=prefix substr(tail,RSTART+RLENGTH);
-      else { code_line=prefix; in_block_comment=1; break; }
-    }
-    sub("//.*$","",code_line);
     if(!in_copyright && !match(code_line,"^[[:space:]]*(#|$)") &&
        !match(code_line,"^[[:space:]]*using[[:space:]]+::[A-Za-z_][A-Za-z_0-9:]*[[:space:]]*;[[:space:]]*$")) found_non_preprocessor_lines=1;
 

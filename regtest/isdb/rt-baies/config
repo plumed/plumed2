@@ -1,2 +1,19 @@
 type=driver
 arg="--plumed plumed.dat --trajectory-stride 2 --timestep 0.002 --mf_xtc trajectory.xtc"
+
+function plumed_regtest_after() {
+  # 300 K corresponds to an engine-supplied thermal energy of 2.49433863 kJ/mol.
+  mkdir engine-temperature
+  cp peptide.pdb gauss.dat logn.dat trajectory.xtc engine-temperature
+  sed 's/ TEMP=300//' plumed.dat > engine-temperature/plumed.dat
+  if ! (cd engine-temperature; $plumed_nompi driver $arg --kt 2.49433863 > out 2> err); then
+    cat engine-temperature/out engine-temperature/err
+    echo "FAILURE: BAIES with an engine-supplied temperature did not finish"
+    return
+  fi
+  for file in colvar deriv; do
+    if ! cmp -s "$file" "engine-temperature/$file"; then
+      echo "FAILURE: the engine-supplied temperature changed BAIES $file"
+    fi
+  done
+}

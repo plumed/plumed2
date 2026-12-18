@@ -25,6 +25,8 @@
 #include "core/ActionShortcut.h"
 #include "core/ActionWithValue.h"
 
+#include <cstdio>
+
 //+PLUMEDOC FUNCTION MAHALANOBIS_DISTANCE
 /*
 Calculate the Mahalanobis distance between two points in CV space
@@ -189,6 +191,16 @@ PRINT ARG=dd FILE=colvar
 namespace PLMD {
 namespace refdist {
 
+namespace {
+// the elements of the metric are passed to CONSTANT as text: they are written with all their digits,
+// so that they are read back exactly (Tools::convert would only keep 6 digits)
+std::string fullPrecision(double v) {
+  char buffer[32];
+  std::snprintf(buffer,sizeof(buffer),"%.17g",v);
+  return buffer;
+}
+}
+
 class MahalanobisDistance : public ActionShortcut {
 public:
   static void registerKeywords( Keywords& keys );
@@ -246,13 +258,13 @@ MahalanobisDistance::MahalanobisDistance( const ActionOptions& ao):
     }
     // Create a matrix that can be used to compute the off diagonal elements
     std::string valstr, nrstr;
-    Tools::convert( mav->copyOutput(0)->get(0), valstr );
+    valstr = fullPrecision( mav->copyOutput(0)->get(0) );
     Tools::convert( nrows, nrstr );
     std::string diagmet = getShortcutLabel() + "_diagmet: CONSTANT VALUES=" + valstr;
     std::string offdiagmet = getShortcutLabel() + "_offdiagmet: CONSTANT NROWS=" + nrstr + " NCOLS=" + nrstr + " VALUES=0";
     for(unsigned i=0; i<nrows; ++i) {
       for(unsigned j=0; j<nrows; ++j) {
-        Tools::convert( mav->copyOutput(0)->get(i*nrows+j), valstr );
+        valstr = fullPrecision( mav->copyOutput(0)->get(i*nrows+j) );
         if( i==j && i>0 ) {
           offdiagmet += ",0";
           diagmet += "," + valstr;
@@ -280,7 +292,7 @@ MahalanobisDistance::MahalanobisDistance( const ActionOptions& ao):
     ActionWithValue* avs=plumed.getActionSet().selectWithLabel<ActionWithValue*>( getShortcutLabel() + "_sinediffT" );
     plumed_assert( avs && avs->getNumberOfComponents()==1 );
     if( (avs->copyOutput(0))->getRank()==1 ) {
-      readInputLine( getShortcutLabel() + "_matvec: MATRIX_VECTOR_PRODUCT ARG=" + metstr + "," + getShortcutLabel() +"_sinediffT");
+      readInputLine( getShortcutLabel() + "_matvec: MATRIX_VECTOR_PRODUCT ARG=" + getShortcutLabel() + "_offdiagmet," + getShortcutLabel() +"_sinediffT");
     } else {
       readInputLine( getShortcutLabel() + "_matvec: MATRIX_PRODUCT ARG=" + getShortcutLabel() + "_offdiagmet," + getShortcutLabel() +"_sinediffT");
     }

@@ -13,9 +13,7 @@ needs more. ENSEMBLE remains active even with a zero-strength restraint, so an
 extra force call makes a collective that the converged simulation will not make.
 The aligned-iteration control completes on the old host; unequal counts hang.
 
-The validator checks clear rejection of both unsupported multi-simulation paths
-and successful ordinary replica-coupled MD. Single-simulation MCMC and shell
-support, including multiple ranks and nested forces, have separate controls.
-The host conservatively rejects independent multi-simulation use too because
-custom bias couplings cannot be inferred reliably; separate mdrun invocations
-are the supported alternative.
+The validator checks that the PLUMED kernel rejects ENSEMBLE when it attempts
+replica communication during the local MCMC and shell evaluations, and that
+ordinary replica-coupled MD completes. Single-simulation MCMC and shell support,
+including multiple ranks and nested forces, have separate controls.

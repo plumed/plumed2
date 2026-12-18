@@ -1,0 +1,60 @@
+ONES with three numbers: exit code 1
+ERROR in input to action ONES with label @s : size should be one or two values
+ONES with size 0: exit code 1
+ERROR in input to action ONES with label @s : size should be greater than 0
+READ of a missing file: exit code 1
+ERROR in input to action READ with label r : could not find file named nofile
+READ of the same file twice with EVERY: exit code 1
+ERROR in input to action READ with label s : Opening a file multiple times and using EVERY is not allowed
+READ of a wildcard and another value: exit code 1
+ERROR in input to action READ with label r : all values must be from the same Action when using READ
+READ of components of different actions: exit code 1
+ERROR in input to action READ with label r : all values must be from the same Action when using READ
+READ of several values that are not components: exit code 1
+ERROR in input to action READ with label r : multiple VALUES can only be read if they are components of the same action
+READ of a wildcard with IGNORE_COMPONENT: exit code 1
+ERROR in input to action READ with label r : IGNORE_COMPONENT flag is not compatible with wildcards
+READ of a periodic value with a minimum but no maximum: exit code 1
+ERROR in input to action READ with label r : the file gives the minimum of the domain of y but not its maximum
+DUMPDERIVATIVES without FILE: exit code 1
+ERROR in input to action DUMPDERIVATIVES with label @ : keyword FILE is compulsory for this action
+DUMPDERIVATIVES of a vector: exit code 1
+ERROR in input to action DUMPDERIVATIVES with label @ : argument v is a vector, which is not accepted by DUMPDERIVATIVES. Accepted types: ARG (scalar)
+DUMPDERIVATIVES of values with different numbers of derivatives: exit code 1
+ERROR in input to action DUMPDERIVATIVES with label @ : the number of derivatives must be the same in all values being dumped
+AVERAGE of two values: exit code 1
+ERROR in input to action AVERAGE with label @s : should only be one argument to this action
+AVERAGE with NORMALIZATION=maybe: exit code 1
+ERROR in input to action AVERAGE with label @s : NORMALIZATION=maybe is not valid PLUMED input.  If you want an unormalised 'average' use ACCUMULATE
+ACCUMULATE of two values: exit code 1
+ERROR in input to action ACCUMULATE with label a : there should only be one argument to this action
+ACCUMULATE of a vector: exit code 1
+ERROR in input to action ACCUMULATE with label a : argument v is a vector, which is not accepted by ACCUMULATE. Accepted types: ARG (scalar/grid)
+ACCUMULATE with CLEAR not a multiple of STRIDE: exit code 1
+ERROR in input to action ACCUMULATE with label a : CLEAR parameter must be a multiple of STRIDE
+ACCUMULATE of a periodic value: exit code 1
+ERROR in input to action ACCUMULATE with label a : you cannot accumulate a periodic quantity
+CONSTANT with NROWS but not NCOLS: exit code 1
+ERROR in input to action CONSTANT with label c : makes no sense to set only one of NROWS and NCOLS to a non-zero value
+CONSTANT with two numbers in VALUE: exit code 1
+ERROR in input to action CONSTANT with label c : VALUE keyword should take a single scalar
+CONSTANT scalars with a periodic domain: exit code 1
+ERROR in input to action CONSTANT with label c : use multiple CONSTANT commands to create scalar constants with a periodic domain
+WHOLEMOLECULES with RESIDUES and no MOLTYPE: exit code 1
+ERROR in input to action WHOLEMOLECULES with label @ : Found RESIDUES keyword without specification of the molecule - use MOLTYPE
+WHOLEMOLECULES with RESIDUES and no MOLINFO: exit code 1
+ERROR in input to action WHOLEMOLECULES with label @ : MOLINFO is required to use RESIDUES
+WHOLEMOLECULES without atoms: exit code 1
+ERROR in input to action WHOLEMOLECULES with label @ : no atoms found for WHOLEMOLECULES!
+WHOLEMOLECULES with EMST and no MOLINFO: exit code 1
+ERROR in input to action WHOLEMOLECULES with label @ : cannot enable EMST if MOLINFO is not WHOLE
+WHOLEMOLECULES with ADDREFERENCE and no MOLINFO: exit code 1
+ERROR in input to action WHOLEMOLECULES with label @ : MOLINFO is required to use ADDREFERENCE
+PRINT_NDX of a scalar: exit code 1
+ERROR in input to action PRINT_NDX with label @ : argument d is a scalar, which is not accepted by PRINT_NDX. Accepted types: ARG (vector)
+PRINT_NDX with more atoms than elements: exit code 1
+ERROR in input to action PRINT_NDX with label @ : mismatch between number of arguments and number of input atoms
+PDB2CONSTANT of two arguments: exit code 1
+ERROR in input to action PDB2CONSTANT with label @s : can only read one argument at a time from input pdb file
+PDB2CONSTANT of a missing file: exit code 1
+could not open reference file nofile.pdb

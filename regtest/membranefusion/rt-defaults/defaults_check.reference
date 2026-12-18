@@ -1,0 +1,3 @@
+colvar: 3 frames, defaults IDENTICAL
+colvar-expansion: 4 frames, defaults IDENTICAL
+colvar-nucleation: 4 frames, defaults IDENTICAL

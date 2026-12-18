@@ -1,0 +1,7 @@
+MODEL        1
+REMARK target=2
+ENDMDL
+MODEL        2
+REMARK target=3
+ENDMDL
+END

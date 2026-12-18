@@ -53,8 +53,12 @@ $n=8$, $m=12$, $d_0=0$ and $r_0=0.08$ nm. The value of R_0 is given in the lengt
 the default is converted, so it is always 0.08 nm. As in the other actions that take R_0, NN, MM and D_0, the function above, $f(r)$,
 is stretched so that it goes to zero at $d_{max}=d_0+r_0\,10^{5/(m-n)}$, where $f(d_{max})=10^{-5}$ (1.42 nm with the default
 parameters): each segment contributes $\left(f(r_i)-f(d_{max})\right)/\left(1-f(d_{max})\right)$ if $r_i<d_{max}$ and zero otherwise.
-The value of $d_{max}$ is the D_MAX of the switching function in the expanded input. To use the function without stretching,
-use LESS_THAN={RATIONAL R_0=0.08 NN=8 MM=12}.
+The value of $d_{max}$ is the D_MAX of the switching function in the expanded input.
+
+To reproduce the unstretched default from older PLUMED versions, use
+`LESS_THAN={RATIONAL R_0=0.08 D_0=0 NN=8 MM=12}` in default length units.
+If your old input used different switching parameters, copy them into the braces and omit `D_MAX`.
+With `LESS_THAN`, read the count from `label.lessthan`.
 
 If you would like to use a different switching function you can use the LESS_THAN keyword, as in the second example below,
 where D_MAX is given as for the default function.

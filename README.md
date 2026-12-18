@@ -110,6 +110,10 @@ Required software on Linux and macOS:
 * C/c++ compiler (c++17 support is required as of version 2.10).
 * A modern version of the `patch` command line tool.
 
+Compiler warnings are nonfatal by default. Use `./configure --enable-werror`
+to make C++ warnings fatal in the modules that opt in, or `--disable-werror`
+to select the default explicitly.
+
 Required software on Windows (experimental CMake build):
 
 * [CMake](https://cmake.org) 3.18 or later.

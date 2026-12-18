@@ -1,0 +1,51 @@
+type=driver
+plumed_modules=symfunc
+# the 64-atom crystal in a box large enough that there are no periodic images within the cutoff
+arg="--plumed plumed.dat --ixyz crystal.xyz --dump-forces forces --dump-forces-fmt %10.6f"
+extra_files="../../trajectories/64.xyz"
+
+# With PHI, THETA and PSI the bond vectors are rotated by the Euler matrix R before the
+# function is computed. The crystal turned by R^T, with the same angles, must give the same
+# values as the crystal as it is without angles, and the forces turned by R^T.
+phi=0.3
+theta=0.7
+psi=1.1
+
+# rotate a b c d e f g h i : applies the matrix with rows (a b c) (d e f) (g h i) to the
+# vectors in the lines with 3 numbers (the box is not touched) or a name and 3 numbers
+function rotate() {
+  awk -v m="$*" 'BEGIN{split(m,r," ")} NR==2 && FILENAME ~ /xyz/ {print; next}
+    NF==4{printf "%s %.12f %.12f %.12f\n",$1,r[1]*$2+r[2]*$3+r[3]*$4,r[4]*$2+r[5]*$3+r[6]*$4,r[7]*$2+r[8]*$3+r[9]*$4; next}
+    NF==3 && FILENAME !~ /xyz/ {printf "%.12f %.12f %.12f\n",r[1]*$1+r[2]*$2+r[3]*$3,r[4]*$1+r[5]*$2+r[6]*$3,r[7]*$1+r[8]*$2+r[9]*$3; next}
+    {print}' $FILES
+}
+
+function euler() {
+  # the elements of R, row by row, as in CoordShellVectorFunction.cpp
+  awk -v f=$phi -v t=$theta -v p=$psi 'BEGIN{
+    printf "%.17g %.17g %.17g ", cos(p)*cos(f)-cos(t)*sin(f)*sin(p), cos(p)*sin(f)+cos(t)*cos(f)*sin(p), sin(p)*sin(t)
+    printf "%.17g %.17g %.17g ", -sin(p)*cos(f)-cos(t)*sin(f)*cos(p), -sin(p)*sin(f)+cos(t)*cos(f)*cos(p), cos(p)*sin(t)
+    printf "%.17g %.17g %.17g\n", sin(t)*sin(f), -sin(t)*cos(f), cos(t)}'
+}
+
+function plumed_regtest_before() {
+  awk 'NR==2{print "100 100 100"; next} {print}' 64.xyz > crystal.xyz
+  # R^T
+  set -- $(euler)
+  RT="$1 $4 $7 $2 $5 $8 $3 $6 $9"
+  FILES=crystal.xyz rotate $RT > rotated.xyz
+  sed "s/PSI=0.0/PSI=$psi/;s/THETA=0.0/THETA=$theta/;s/PHI=0.0/PHI=$phi/;s/FILE=colvar/FILE=colvar-rotated/" plumed.dat > plumed-rotated.dat
+  $plumed driver --plumed plumed-rotated.dat --ixyz rotated.xyz --dump-forces forces-rotated --dump-forces-fmt %10.6f > out-rotated 2>&1
+}
+
+function plumed_regtest_after() {
+  set -- $(euler)
+  # the forces of the rotated crystal, turned back by R
+  FILES=forces-rotated rotate "$@" > forces-rotated-back
+  awk 'NR==FNR{for(i=1;i<=NF;i++) a[FNR,i]=$i; n=FNR; next}
+       !/^#/{for(i=2;i<=NF;i++){d=a[FNR,i]-$i; if(d<0) d=-d; if(d>m) m=d}}
+       END{printf "values: largest difference %s\n",(m<1e-5?"below 1e-5":m)}' colvar colvar-rotated > check
+  awk 'NR==FNR{for(i=2;i<=NF;i++) a[FNR,i]=$i; next}
+       FNR>2 && NF==4{for(i=2;i<=4;i++){d=a[FNR,i]-$i; if(d<0) d=-d; if(d>m) m=d}}
+       END{printf "forces: largest difference %s\n",(m<1e-5?"below 1e-5":m)}' forces forces-rotated-back >> check
+}

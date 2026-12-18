@@ -1,0 +1,32 @@
+INSPHERE without ATOMS: exit code 1
+ERROR in input to action INSPHERE_CALC with label v : no atoms were specified
+INSPHERE without RADIUS: exit code 1
+ERROR in input to action INSPHERE_CALC with label v : keyword RADIUS is compulsory for this action
+INSPHERE with a wrong RADIUS: exit code 1
+ERROR in input to action INSPHERE_CALC with label v : problem reading RADIUS keyword : cannot understand switching function type 'WRONG'
+INSPHERE with two atoms as CENTER: exit code 1
+ERROR in input to action INSPHERE_CALC with label v : should only be one atom specified
+AROUND without a region: exit code 1
+ERROR in input to action AROUND_CALC with label v : no subregion defined use XLOWER, XUPPER, YLOWER, YUPPER, ZLOWER, ZUPPER
+AROUND with two atoms as ORIGIN: exit code 1
+ERROR in input to action AROUND_CALC with label v : should only be one atom specified
+INCYLINDER with DIRECTION=W: exit code 1
+ERROR in input to action INCYLINDER_CALC with label v : W is not a valid direction.  Should be X, Y or Z
+INCYLINDER without RADIUS: exit code 1
+ERROR in input to action INCYLINDER_CALC with label v : keyword RADIUS is compulsory for this action
+INCYLINDER with a wrong RADIUS: exit code 1
+ERROR in input to action INCYLINDER_CALC with label v : problem reading RADIUS keyword : cannot understand switching function type 'WRONG'
+INCYLINDER with LOWER larger than UPPER: exit code 1
+ERROR in input to action INCYLINDER_CALC with label v : minimum of cylinder should be less than maximum
+INCYLINDER with two atoms as CENTER: exit code 1
+ERROR in input to action INCYLINDER_CALC with label v : should only be one atom specified
+CAVITY with three atoms in BOX: exit code 1
+ERROR in input to action CAVITY_CALC with label v : number of atoms in box should be equal to four
+TETRAHEDRALPORE with three atoms in BOX: exit code 1
+ERROR in input to action TETRAHEDRALPORE_CALC with label v : number of atoms should be equal to four
+INENVELOPE without CONTOUR: exit code 1
+ERROR in input to action INENVELOPE_CALC with label v : keyword CONTOUR is compulsory for this action
+INENVELOPE with a wrong CONTOUR: exit code 1
+ERROR in input to action INENVELOPE_CALC with label v : problem reading CONTOUR keyword : cannot understand switching function type 'WRONG'
+INENVELOPE with a kernel that is not gaussian: exit code 1
+ERROR in input to action INENVELOPE_CALC with label v : cannot use kernel other than gaussian

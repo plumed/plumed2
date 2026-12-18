@@ -1,0 +1,5 @@
+PLANE=xz values: largest difference below 1e-8
+PLANE=xz forces: largest difference below 1e-6
+PLANE=yz values: largest difference below 1e-8
+PLANE=yz forces: largest difference below 1e-6
+vsum = 400 vmean in 5 frames: yes

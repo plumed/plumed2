@@ -1,0 +1,3 @@
+# the inputs that fail are in config
+d: DISTANCE ATOMS=1,2
+PRINT ARG=d FILE=colvar

@@ -1,0 +1,10 @@
+# There are more stored kernels than active grid points even after the last atom moves away.
+c: CONTACT_MATRIX GROUP=1-8 COMPONENTS SWITCH={RATIONAL R_0=0.7 D_MAX=1.1}
+d: CUSTOM ARG=c.x,c.y,c.z FUNC=sqrt(x*x+y*y+z*z) PERIODIC=NO
+ux: CUSTOM ARG=c.x,d FUNC=x/y PERIODIC=NO
+uy: CUSTOM ARG=c.y,d FUNC=x/y PERIODIC=NO
+uz: CUSTOM ARG=c.z,d FUNC=x/y PERIODIC=NO
+kde: SPHERICAL_KDE ARG=ux,uy,uz HEIGHTS=c.w CONCENTRATION=4 GRID_BIN=13
+h: CUSTOM ARG=kde FUNC=x*x PERIODIC=NO
+int: INTEGRATE_GRID ARG=h PERIODIC=NO
+BIASVALUE ARG=int

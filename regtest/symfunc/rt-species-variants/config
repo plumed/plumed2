@@ -1,0 +1,31 @@
+type=driver
+plumed_modules="symfunc adjmat"
+arg="--plumed plumed.dat --ixyz 64.xyz --dump-forces forces --dump-forces-fmt %12.8f"
+extra_files="../../trajectories/64.xyz"
+
+# The same quantities with the atoms given in two ways must give the same values and forces:
+# - LOCAL_Q6 of one Q6 of all the atoms, and of two Q6 of the halves (SPECIES=a,b),
+#   or with SPECIESA=a,b and SPECIESB=all;
+# - TETRA_RADIAL, TETRA_ANGULAR and ATOMIC_SMAC with SPECIES, and with SPECIESA and
+#   SPECIESB both equal to all the atoms (the pairs of an atom with itself are skipped).
+# plumed.dat uses the first way, plumed-ab.dat (made here) the second.
+function plumed_regtest_before() {
+  sed -e 's/^lq: LOCAL_Q6 SPECIES=q6 /lq: LOCAL_Q6 SPECIES=q6a,q6b /' \
+      -e 's/^lqb: LOCAL_Q6 SPECIES=q6 /lqb: LOCAL_Q6 SPECIESA=q6a,q6b SPECIESB=q6 /' \
+      -e 's/SPECIES=1-64/SPECIESA=1-64 SPECIESB=1-64/' \
+      -e 's/FILE=colvar/FILE=colvar-ab/' plumed.dat > plumed-ab.dat
+  $plumed driver --plumed plumed-ab.dat --ixyz 64.xyz --dump-forces forces-ab --dump-forces-fmt %12.8f > out-ab 2>&1
+}
+
+function plumed_regtest_after() {
+  awk 'NR==FNR{for(i=1;i<=NF;i++) a[FNR,i]=$i; next}
+    !/^#/{for(i=2;i<=NF;i++){d=a[FNR,i]-$i; if(d<0) d=-d; if(d>m) m=d}}
+    END{printf "values: largest difference %s\n",(m<1e-8?"below 1e-8":m)}' colvar colvar-ab > check
+  awk 'NR==FNR{for(i=1;i<=NF;i++) a[FNR,i]=$i; next}
+    FNR>2 && NF>=3{for(i=NF-2;i<=NF;i++){d=a[FNR,i]-$i; if(d<0) d=-d; if(d>m) m=d}}
+    END{printf "forces: largest difference %s\n",(m<1e-6?"below 1e-6":m)}' forces forces-ab >> check
+  # check that the second input really used the other keywords
+  for k in "SPECIES=q6a,q6b" "SPECIESA=q6a,q6b SPECIESB=q6" "TETRA_RADIAL SPECIESA=1-64 SPECIESB=1-64" "ATOMIC_SMAC SPECIESA=1-64 SPECIESB=1-64" ; do
+    grep -q "$k" plumed-ab.dat && echo "second input has $k" >> check
+  done
+}

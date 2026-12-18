@@ -145,12 +145,9 @@ void VolumeInEnvelope::parseInput( ActionVolume<VolumeInEnvelope>* action ) {
 
   std::string errors;
   action->parse("CONTOUR",sfunc_str);
-  if(sfunc_str.length()==0) {
-    action->error("missing CONTOUR keyword");
-  }
   sfunc.set(sfunc_str,errors);
   if( errors.length()!=0 ) {
-    action->error("problem reading RADIUS keyword : " + errors );
+    action->error("problem reading CONTOUR keyword : " + errors );
   }
   action->log.printf("  density at atom must be larger than %s \n", ( sfunc.description() ).c_str() );
 
@@ -160,9 +157,7 @@ void VolumeInEnvelope::parseInput( ActionVolume<VolumeInEnvelope>* action ) {
   action->log.printf("  using %s kernel with bandwidths %f %f %f \n",kerneltype.c_str(),bandwidth[0],bandwidth[1],bandwidth[2] );
   std::string errors2;
   switchingFunction.set("GAUSSIAN R_0=1.0 NOSTRETCH", errors2 );
-  if( errors2.length()!=0 ) {
-    action->error("problem reading switching function description " + errors2);
-  }
+  plumed_assert( errors2.length()==0 );
   double det=1;
   for(unsigned i=0; i<bandwidth.size(); ++i) {
     det*=bandwidth[i]*bandwidth[i];
@@ -244,7 +239,8 @@ void VolumeInEnvelope::calculateNumberInside( const VolumeInput& input, const Vo
       output.refders[atno][j] = tmp*der[j];
       tder[j]=tmp*der[j];
     }
-    vir -= Tensor( tder, dist );
+    // virial: minus the position (dist) times the derivative (the two are not parallel when the bandwidths differ)
+    vir -= Tensor( dist, tder );
   }
   double deriv;
   output.values[0] = 1 - actioninput.sfunc.calculate( value, deriv );

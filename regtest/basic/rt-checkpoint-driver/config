@@ -34,11 +34,18 @@ function plumed_regtest_before() {
   cp ../plumed-metad.dat plumed.dat
   $plumed driver --plumed plumed.dat --ixyz ../part.xyz --checkpoint-stride 10 > out1 2> err1
   $plumed driver --plumed plumed.dat --ixyz ../traj.xyz --checkpoint-stride 10 --restart-from-checkpoint plumed.cpt > out2 2> err2
-  # the global RESTART NO contradicts the restart from the checkpoint (error; the files are already trimmed by CHECKPOINT)
+  # Global RESTART NO conflicts with checkpoint recovery and must preserve the history.
+  cp HILLS HILLS.before
+  cp COLVAR_METAD COLVAR_METAD.before
   sed 's/^CHECKPOINT.*/&\nRESTART NO/' plumed.dat > plumed-global-no.dat
   $plumed driver --plumed plumed-global-no.dat --ixyz ../traj.xyz --checkpoint-stride 10 --restart-from-checkpoint plumed.cpt > out4 2> err4
+  if cmp -s HILLS HILLS.before && cmp -s COLVAR_METAD COLVAR_METAD.before ; then
+    echo "global RESTART NO: output unchanged" > file_check
+  else
+    echo "global RESTART NO: output changed" > file_check
+  fi
   # E) per-action RESTART=NO at a checkpoint restart: METAD starts from scratch at
-  # the restart step (its files are trimmed, then backed up), the rest continues
+  # the restart step with a complete backup of its old HILLS, and PRINT continues.
   sed 's/FILE=HILLS/FILE=HILLS RESTART=NO/' plumed.dat > plumed-no.dat
   $plumed driver --plumed plumed-no.dat --ixyz ../traj.xyz --checkpoint-stride 10 --restart-from-checkpoint plumed.cpt > out3 2> err3
   cd ..
@@ -63,14 +70,47 @@ function plumed_regtest_before() {
   mkdir wrong-step
   cd wrong-step
   cp ../restart/plumed.cpt ../restart/COLVAR ../restart/COLVAR2 .
+  cp COLVAR COLVAR.before
+  cp COLVAR2 COLVAR2.before
   sed 's/^CHECKPOINT.*/CHECKPOINT FILE=plumed.cpt RESTART_FROM=plumed.cpt/' ../plumed.dat > plumed.dat
   $plumed driver --plumed plumed.dat --ixyz ../traj.xyz --restart > out1 2> err1
+  local status=$?
+  check_rejected_restart "first step differs" "$status" > file_check
+  cp COLVAR.before COLVAR
+  cp COLVAR2.before COLVAR2
+  $plumed driver --plumed plumed.dat --ixyz ../traj.xyz --restart --initial-step 0 > out4 2> err4
+  status=$?
+  check_rejected_restart "reported step differs" "$status" >> file_check
+  cp COLVAR.before COLVAR
+  cp COLVAR2.before COLVAR2
   # the checkpoint step is not in the trajectory
   $plumed driver --plumed plumed.dat --ixyz ../traj.xyz --restart-from-checkpoint plumed.cpt --initial-step 100 > out2 2> err2
-  # a file was modified after the checkpoint (same size, different content)
+  status=$?
+  check_rejected_restart "checkpoint step absent from trajectory" "$status" >> file_check
+  # a saved row was modified, while the file still contains rows after the checkpoint
   sed 's/ 49.000000/ 49.100000/' COLVAR > COLVAR.tmp && mv COLVAR.tmp COLVAR
+  cp COLVAR COLVAR.before
   $plumed driver --plumed plumed.dat --ixyz ../traj.xyz --restart-from-checkpoint plumed.cpt > out3 2> err3
+  status=$?
+  check_rejected_restart "output checksum differs" "$status" >> file_check
   cd ..
+
+  # A host that only supplies its step when dynamics start can still resume
+  # from a matching checkpoint and trim the histories at that point.
+  mkdir first-step
+  cd first-step
+  cp ../restart/plumed.cpt ../restart/COLVAR ../restart/COLVAR2 .
+  tail -n 60 ../traj.xyz > tail.xyz
+  $plumed driver --plumed ../wrong-step/plumed.dat --ixyz tail.xyz --initial-step 50 > out 2> err
+  cd ..
+}
+
+function check_rejected_restart() {
+  if [ "$2" -eq 1 ] && cmp -s COLVAR.before COLVAR && cmp -s COLVAR2.before COLVAR2 ; then
+    echo "$1: restart failed and both files are unchanged"
+  else
+    echo "$1: unexpected status $2 or output changed"
+  fi
 }
 
 function plumed_regtest_after() {
@@ -92,15 +132,24 @@ function plumed_regtest_after() {
   grep -h "Checkpoint state restored\|^PLUMED: Restarting from checkpoint\|reading the checkpoint" final/out2 | sed 's/by PLUMED.*//' >> restart_check
   grep -h "truncated\|not truncated\|Checkpoint state restored" metad/out2 | sed 's/ from [0-9]* to [0-9]* bytes//' >> restart_check
   grep -h "truncated\|RESTART=NO\|Checkpoint state restored" metad/out3 | sed 's/ from [0-9]* to [0-9]* bytes//' >> restart_check
-  # HILLS was backed up (trimmed at the checkpoint) and the new one starts at the restart step
+  # The complete HILLS history was backed up and the new file starts from scratch.
   ls metad/bck.*.HILLS >> restart_check
   tail -n 1 metad/bck.0.HILLS | awk '{print "last hill of the backup at time",$1}' >> restart_check
   grep -v "^#" metad/HILLS | head -n 1 | awk '{print "first hill of the new file at time",$1}' >> restart_check
   grep -h "cannot be used when restarting from a checkpoint" metad/err4 | head -n 1 | sed 's/^ERROR : in input for command line tool driver : //' >> restart_check
+  cat metad/file_check >> restart_check
   # the error messages (the lines around them depend on PLUMED_STACK_TRACE)
   for i in 1 2 3 ; do
     grep -h "do not refer to the same step\|not in the trajectory\|differs from the one recorded" wrong-step/err$i | head -n 1 | sed 's/^ERROR : in input for command line tool driver : //' >> restart_check
   done
+  cat wrong-step/file_check >> restart_check
+  for f in COLVAR COLVAR2 ; do
+    if cmp -s "$f" "first-step/$f" ; then
+      echo "first-step/$f IDENTICAL"
+    else
+      echo "first-step/$f DIFFERENT"
+    fi
+  done >> restart_check
   # content of the last checkpoint of A (the state of mr is left out: its last digits depend on the platform)
   $plumed checkpoint --dump restart/plumed.cpt | grep -v "written by\|^actions/mr/" > cpt_dump
 }

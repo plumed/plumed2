@@ -75,9 +75,6 @@ void VolumeInSphere::parseInput( ActionVolume<VolumeInSphere, TPM>* action ) {
   std::string errors;
   std::string swinput;
   action->parse("RADIUS",swinput);
-  if(swinput.length()==0) {
-    action->error("missing RADIUS keyword");
-  }
 
   switchingFunction.set(swinput,errors);
   if( errors.length()!=0 ) {
