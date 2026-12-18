@@ -13,6 +13,7 @@ plumed_regtest_after() {
   {
     bash compare.sh values 2
     bash compare.sh derivatives 3
-    echo "actions on the CPU: $(grep -c "requested AUTO; selected CPU (triclinic PBC requires the CPU backend)" out)"
+    echo "actions on the CPU: $(grep -c "requested AUTO; selected CPU (triclinic PBC or nonpositive box lengths)" out)"
+    echo "group fallback: $(grep -c "VORONOI_GROUP AUTO fallback to CPU: periodic box" out)"
   } > comparison
 }

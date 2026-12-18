@@ -24,6 +24,7 @@
 
 #include "core/RegisterBase.h"
 #include "tools/Vector.h"
+#include "tools/Tensor.h"
 
 #include <memory>
 #include <stdexcept>
@@ -33,6 +34,22 @@
 namespace PLMD {
 class Pbc;
 namespace colvar {
+
+/// The fast kernels store just three lengths. Even small tilt terms must
+/// not be discarded. Generic host distances use PLUMED's Pbc instead.
+inline bool voronoiDiagonalBox(const Tensor& box) {
+  for(unsigned i=0; i<3; ++i) {
+    if(!(box(i,i)>0.0)) {
+      return false;
+    }
+    for(unsigned j=0; j<3; ++j) {
+      if(i!=j && box(i,j)!=0.0) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
 
 /// Optional backend for the soft assignment and its contracted derivatives.
 class ReactiveVoronoiBackend {

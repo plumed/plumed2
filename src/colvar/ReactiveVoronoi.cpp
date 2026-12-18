@@ -1009,20 +1009,13 @@ std::shared_ptr<ReactiveVoronoiBackend> SoftVoronoiBase::cudaContext() {
     if(!getPbc().isSet() || !std::isfinite(determinant) || std::fabs(determinant)<=1.0e-14) {
       error("non-finite or degenerate periodic box at step="+std::to_string(getStep()));
     }
-    for(unsigned i=0; i<3; ++i) {
-      if(!std::isfinite(box(i,i)) || box(i,i)<=0) {
-        unsupported="PBC requires a finite positive orthorhombic box";
-      }
-      for(unsigned j=0; j<3; ++j) {
-        if(i!=j && box(i,j)!=0) {
-          unsupported="triclinic PBC requires the CPU backend";
-        }
-      }
+    if(!voronoiDiagonalBox(box)) {
+      unsupported="triclinic PBC or nonpositive box lengths";
     }
   }
   if(!unsupported.empty()) {
     if(backend_=="CUDA") {
-      error("CUDA backend does not support "+unsupported);
+      error("CUDA backend does not support "+unsupported+". Check BACKEND and the requested assignment settings.");
     }
     logBackend("CPU",unsupported);
     return nullptr;
@@ -1141,16 +1134,11 @@ SoftVoronoiBase::Assignment SoftVoronoiBase::computeCertifiedAssignment() {
     if(!getPbc().isSet() || !finiteTensor(box)) {
       error("CERTIFIED requires a finite periodic box");
     }
+    if(!voronoiDiagonalBox(box)) {
+      error("CERTIFIED currently requires orthorhombic PBC or NOPBC on both CPU and CUDA");
+    }
     for(unsigned axis=0; axis<3; ++axis) {
-      if(box(axis,axis)<=0.0) {
-        error("CERTIFIED requires positive orthorhombic box lengths");
-      }
       numericalScale=std::max(numericalScale,box(axis,axis));
-      for(unsigned other=0; other<3; ++other) {
-        if(axis!=other && box(axis,other)!=0.0) {
-          error("CERTIFIED currently requires orthorhombic PBC or NOPBC");
-        }
-      }
     }
   }
   const double guard=128*std::numeric_limits<double>::epsilon()*numericalScale;

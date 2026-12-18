@@ -22,6 +22,23 @@ ranks or a triclinic box. Entmax15 always requires one rank and excludes
 on the CPU as on the GPU. An AUTO fallback keeps the requested certificate
 settings. Individual distance reductions can impose further restrictions.
 
+### Periodic geometry and backend selection
+
+| Definition | Tilted periodic cell | Explicit CUDA request |
+|---|---|---|
+| Dense linear Softmax, including ordinary PAIR | CPU, or AUTO with CPU fallback | Rejected |
+| GROUP monitor or BIASABLE scalar | CPU, or AUTO with CPU fallback | Rejected |
+| Certified Entmax15 (including KSV) | Unsupported on both backends | Rejected |
+
+Host calculations on a tilted cell use the PLUMED minimum-image search.
+Rounding the three fractional components independently is insufficient
+for global assignments. Unlike a finite-range coordination function, the
+weights of distant centers can still affect the normalization. Do not use
+NOPBC to bypass a backend restriction. It changes the observable.
+The choice of Voronoi backend is independent of the MD force provider.
+The regression in `regtest/gpu_voronoi/rt-auto-triclinic` checks scalar
+values, Cartesian and box derivatives, and the fallback diagnostic.
+
 ## Installation
 
 Configure selects this module as a separate library when CUDA or HIP is usable.

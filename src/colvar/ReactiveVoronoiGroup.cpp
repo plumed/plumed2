@@ -21,6 +21,7 @@
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "Colvar.h"
 #include "ReactiveVoronoiGroup.h"
+#include "ReactiveVoronoiBackend.h"
 #include "ReactiveVoronoiOrderK.h"
 #include "core/ActionRegister.h"
 #include "core/ActionSet.h"
@@ -155,7 +156,7 @@ class VoronoiGroup : public Colvar {
     std::vector<Vector> positions;
     Tensor box;
     std::uint64_t version=0;
-    bool cpuOnly=false,warned=false;
+    bool cpuOnly=false,warned=false,boxFallback=false;
   };
   std::shared_ptr<Evaluation> shared;
   std::vector<std::size_t> sizes;
@@ -169,7 +170,6 @@ class VoronoiGroup : public Colvar {
   double scoreGradient(double first);
   void calculateBias();
   int power=1;
-  bool hasDiagonalBox() const;
   bool sameInput(const VoronoiGroup&) const;
   bool current() const;
   double stableBetween(int);
@@ -417,20 +417,6 @@ bool VoronoiGroup::current() const {
          (nopbc || std::memcmp(&getPbc().getBox(),&shared->box,sizeof(Tensor))==0);
 }
 
-bool VoronoiGroup::hasDiagonalBox() const {
-  for(int i=0; i<3; i++) {
-    if(getBox()(i,i)<=0) {
-      return false;
-    }
-    for(int j=0; j<3; j++) {
-      if(i!=j && getBox()(i,j)!=0) {
-        return false;
-      }
-    }
-  }
-  return true;
-}
-
 double VoronoiGroup::stableBetween(int k) {
   if(k==cfg.centers || cfg.groups==1) {
     return 0;
@@ -528,7 +514,7 @@ void VoronoiGroup::evaluateCPU() {
   if(cfg.local) {
     probabilities.resize(static_cast<std::size_t>(cfg.queries)*cfg.groups);
   }
-  const bool rectangular=!nopbc && hasDiagonalBox();
+  const bool rectangular=!nopbc && voronoiDiagonalBox(getBox());
   for(int h=0; h<cfg.queries; h++) {
     Row a{};
     const auto [first,second]=prepareDistances(h,rectangular);
@@ -651,12 +637,17 @@ bool VoronoiGroup::evaluateGPU() {
   }
   double box[3]= {};
   if(!nopbc) {
-    if(!hasDiagonalBox()) {
+    if(!voronoiDiagonalBox(getBox())) {
       if(backend=="CUDA") {
-        error("CUDA requires an orthorhombic box with positive diagonal lengths");
+        error("CUDA backend does not support triclinic PBC or nonpositive box lengths. Use BACKEND=AUTO or CPU for a tilted cell.");
+      }
+      if(!shared->boxFallback) {
+        log.printf("  VORONOI_GROUP AUTO fallback to CPU: periodic box is not positive diagonal\n");
+        shared->boxFallback=true;
       }
       return false;
     }
+    shared->boxFallback=false;
     for(int i=0; i<3; i++) {
       box[i]=getBox()(i,i);
     }
@@ -746,7 +737,7 @@ void VoronoiGroup::calculateBias() {
   if(!evaluateGPU()) {
     // A failed device reduction may have written a partial answer.
     std::fill(result.begin(),result.end(),0.);
-    const bool rectangular=!nopbc && hasDiagonalBox();
+    const bool rectangular=!nopbc && voronoiDiagonalBox(getBox());
     for(int h=0; h<cfg.queries; ++h) {
       const double first=prepareDistances(h,rectangular).first;
       cell[9]+=scoreGradient(first);
