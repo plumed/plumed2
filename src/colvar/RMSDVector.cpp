@@ -145,7 +145,8 @@ RMSDVector::RMSDVector(const ActionOptions&ao):
     getPntrToComponent(1)->reshapeMatrixStore( shape[1] );
     componentIsNotPeriodic("disp");
   } else if( (getPntrToArgument(1)->getRank()==1 || getPntrToArgument(1)->getShape()[0]==1) ) {
-    addValue();
+    // a scalar: its derivatives are set in calculate()
+    addValueWithDerivatives();
     setNotPeriodic();
   } else {
     std::vector<unsigned> shape( 1, getPntrToArgument(1)->getShape()[0] );
@@ -323,6 +324,15 @@ bool RMSDVector::checkForTaskForce( const unsigned& itask, const Value* myval ) 
     }
   }
   return false;
+}
+
+void RMSDVector::turnOnDerivatives() {
+  // the derivatives with respect to the reference positions are not computed: a bias on this value
+  // (also through other actions) would miss the forces on them
+  if( !getPntrToArgument(1)->isConstant() ) {
+    error("derivatives cannot be computed when the reference positions (the second argument) are not constant: the derivatives with respect to them are not implemented");
+  }
+  ActionWithVector::turnOnDerivatives();
 }
 
 void RMSDVector::apply() {

@@ -50,6 +50,8 @@ public:
   void calculate() override ;
   bool checkForTaskForce( const unsigned& itask, const Value* myval ) const override ;
   void apply() override ;
+/// the derivatives with respect to the reference positions are not computed
+  void turnOnDerivatives() override ;
 };
 
 }
