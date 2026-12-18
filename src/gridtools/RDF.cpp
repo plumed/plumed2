@@ -214,8 +214,8 @@ RDF::RDF(const ActionOptions&ao):
   if( dens.length()==0 ) {
     readInputLine( getShortcutLabel() + "_vol: VOLUME" );
   }
-  // Calculate weights of distances
-  readInputLine( getShortcutLabel() + "_wmat: CUSTOM ARG=" + getShortcutLabel() + "_mat FUNC=step(" + cutoff + "-x) PERIODIC=NO");
+  // Only calculate weights for pairs stored in the distance matrix.
+  readInputLine( getShortcutLabel() + "_wmat: CUSTOM ARG=" + getShortcutLabel() + "_mat MASK=" + getShortcutLabel() + "_mat FUNC=step(" + cutoff + "-x) PERIODIC=NO");
   // the kernels are normalized (VOLUMES), except the discrete ones (HEIGHTS), both for the instantaneous and the average RDF
   const std::string weights = (kernel=="DISCRETE" ? " HEIGHTS=" : " VOLUMES=") + getShortcutLabel() + "_wmat ";
   // Now create a histogram from the contact matrix
