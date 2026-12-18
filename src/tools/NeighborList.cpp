@@ -513,7 +513,7 @@ double NeighborList::distance() const {
 void NeighborList::setSkin(const double skin) {
   plumed_assert(stride_>0) << "a neighbor list with a skin must be active (positive stride)";
   useSkin_=true;
-  skin_.setSkin(skin);
+  skin_.setSkin(skin,distance_-skin);
 }
 
 bool NeighborList::needsUpdate(const std::vector<Vector>& positions, const Pbc& pbc) const {
