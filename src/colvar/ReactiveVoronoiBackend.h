@@ -132,6 +132,15 @@ public:
                          const std::vector<double>& defects, double epsilon, std::vector<Row>& rows) = 0;
 };
 
+/// Optional readout using the same ordered pairs as the derivative path.
+/// Zero epsilon selects the radial metric, positive epsilon the chord.
+/// Older extensions continue to return complete rows.
+class ReactiveVoronoiReadoutBackend : public ReactiveVoronoiChordBackend {
+public:
+  virtual double distanceValue(const std::vector<unsigned>& selection, unsigned firstSize,
+                               const std::vector<double>& defects, double epsilon) = 0;
+};
+
 using ReactiveVoronoiBackendFactory = std::unique_ptr<ReactiveVoronoiBackend>(*)(int centers,
                                       int assigned, int device);
 using ReactiveVoronoiBackendRegister = RegisterBase<ReactiveVoronoiBackendFactory>;

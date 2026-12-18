@@ -95,7 +95,17 @@ workspace leaves the single-row calculation available.
 For large PAIR, SPARSE_PAIR and CHORD_PAIR groups, one warp per selected center evaluates its pair contributions to the value, defect
 sensitivities, coordinate derivatives and virial. Small groups use the host pair loop.
 
-For a single group, CUDA can reuse the length and opposite gradient across
+For a distance used only as an observable, each pair contributes once.
+The device returns one FP64 value per selected first-group center instead
+of a full row of fourteen doubles per selected center. The kernel keeps
+the lane order and image convention of the derivative calculation.
+Readout requires no stripe workspace. The selection still includes sites
+with derivative support so that geometry checks agree in both modes.
+Small host reductions skip sensitivity, force and strain accumulation.
+A downstream bias, a gradient request or numerical differentiation retains
+the full calculation. Older plugins can still supply complete rows.
+
+For a single group requiring derivatives, CUDA can reuse the length and opposite gradient across
 stripes of 384 rows. Each lane accumulates its partners in the same order
 as the direct kernel, including minimum-image ties. This changes neither
 the selected sites nor the distance definition. It trades FP64 arithmetic

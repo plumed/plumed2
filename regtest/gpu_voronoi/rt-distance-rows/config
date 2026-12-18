@@ -13,6 +13,13 @@ plumed_regtest_before() {
 }
 plumed_regtest_after() {
   { bash compare.sh values 2; bash compare.sh derivatives 3; } > comparison
+  # Repeat the same within-group and cross-group reductions as readouts.
+  # Compare every printed CPU and GPU value with the derivative-enabled run.
+  sed '/^DUMPDERIVATIVES/d;s/FILE=values /FILE=observed /' plumed.dat > observe.dat
+  $plumed driver --plumed observe.dat --ixyz groups.xyz --box 16,8,4 > observe.log 2>&1 || return 1
+  if cmp -s values observed; then
+    echo "readout agrees with differentiated values" >> comparison
+  fi
   # Centers 1 and 3 are a selected pair. Coincident centers leave the
   # CENTER-ASSIGNED weights well defined but the direct radial term undefined.
   awk 'NR==3{first=$0} NR==5{$0=first} {print}' groups.xyz > coincident.xyz
@@ -31,6 +38,11 @@ plumed_regtest_after() {
   }}' > large.xyz
   $plumed driver --plumed large.dat --ixyz large.xyz --box 16,16,16 > large.log 2>&1 || return 1
   { bash compare.sh large-values 2; bash compare.sh large-derivatives 3; } >> comparison
+  sed '/^DUMPDERIVATIVES/d;s/FILE=large-values /FILE=observed-large /' large.dat > observe-large.dat
+  $plumed driver --plumed observe-large.dat --ixyz large.xyz --box 16,16,16 > observe-large.log 2>&1 || return 1
+  if cmp -s large-values observed-large; then
+    echo "large readout agrees with differentiated values" >> comparison
+  fi
   # The last center coincides with the first, in a different stripe.
   awk 'NR==3{first=$0} NR==2053{$0=first} NR<=2055{print}' large.xyz > overlap.xyz
   sed -n '/^pool:/p; /^gpu:/p' large.dat > overlap.dat

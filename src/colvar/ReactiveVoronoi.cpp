@@ -3308,6 +3308,32 @@ PRINT ARG=solvation,solution_ion_distance,site_ion_distance FILE=COLVAR
 - A periodic trajectory jumps: inspect minimum-image branch crossings and
   whether an unwrapped or externally referenced coordinate is actually needed.
 
+## Monitoring a distance while biasing defect activity
+
+In this short driver exercise four mobile atoms compete for two sites.
+Bias the sum of squared occupancy deviations and record their separation
+signal. Both actions use the same ordered lists and assignment parameters.
+The restraint is a derivative probe. Replace it with a calibrated bias
+only after checking that the measured coordinates resolve the states.
+
+```plumed
+UNITS LENGTH=A
+a: VORONOI_COORDINATION CENTERS=1,4 ASSIGNED=2,3,5,6 REFERENCE=2 KSV POWER=2
+d: VORONOI_DISTANCE CENTERS=1,4 ASSIGNED=2,3,5,6 REFERENCE=2 KSV GROUP1=1,4
+probe: RESTRAINT ARG=a AT=0.5 KAPPA=1
+PRINT ARG=a,d,probe.bias FILE=COLVAR STRIDE=1
+```
+
+Use the five frames in `regtest/opes/rt-voronoi-water/transfer.xyz`
+with a cubic 20 angstrom box. At equal sharing, the two defects are
+-0.5 and +0.5 and the signed distance sum is 1 angstrom. Change
+`ARG=a` in the restraint to `ARG=d` to exercise distance derivatives
+and choose a target and spring constant in the corresponding units.
+Printing alone needs no distance derivatives. A bias or a derivative
+consumer enables them automatically. For a device run load the module
+and select the same supported backend on both actions. The pair sum
+cannot by itself distinguish a return hop from a lasting transfer.
+
 ## Experimental distance reductions
 
 `REDUCTION=PAIR` preserves the original distance sum. `SPARSE_PAIR` requires
@@ -3621,8 +3647,21 @@ void VoronoiDistance::calculate() {
       return;
     }
   }
-  std::vector<double> derivativeByDefect(centers_.size(),0.0);
-  std::vector<Vector> derivatives(getNumberOfAtoms());
+  const bool derive=needsReductionDerivatives();
+  if(useDevice && !derive) {
+    if(auto* readout=dynamic_cast<ReactiveVoronoiReadoutBackend*>(reducer)) {
+      double result=0.0;
+      try {
+        result=readout->distanceValue(selected,first,defect,chord ? chordEpsilon_ : 0.0);
+      } catch(const std::exception& failure) {
+        error(std::string(failure.what())+" step="+std::to_string(getStep()));
+      }
+      setCheckedValue(result);
+      return;
+    }
+  }
+  std::vector<double> derivativeByDefect(derive ? centers_.size() : 0,0.0);
+  std::vector<Vector> derivatives(derive ? getNumberOfAtoms() : 0);
   Tensor virial;
   double value=0.0;
 
@@ -3640,6 +3679,9 @@ void VoronoiDistance::calculate() {
       const auto& partial=rows_[row];
       const unsigned center=selected[row];
       value+=partial.value;
+      if(!derive) {
+        continue;
+      }
       derivativeByDefect[center]=partial.sensitivity;
       for(unsigned i=0; i<3; ++i) {
         derivatives[center][i]=partial.gradient[i];
@@ -3664,6 +3706,9 @@ void VoronoiDistance::calculate() {
         }
 
         value-=length*defect[i]*defect[k];
+        if(!derive) {
+          continue;
+        }
         derivativeByDefect[i]-=length*defect[k];
         derivativeByDefect[k]-=length*defect[i];
         if(directOwner) {
@@ -3718,12 +3763,13 @@ void VoronoiDistance::calculateChordPair(const Assignment& assignment,
       error("REDUCTION=CHORD_PAIR requires nonzero cell vectors");
     }
   }
-  std::vector<double> sensitivity(centers_.size(),0.0);
-  std::vector<Vector> derivatives(getNumberOfAtoms());
+  const bool derive=needsReductionDerivatives();
+  std::vector<double> sensitivity(derive ? centers_.size() : 0,0.0);
+  std::vector<Vector> derivatives(derive ? getNumberOfAtoms() : 0);
   Tensor virial;
   double value=0.0;
   const bool within=firstSize_==selection_.size();
-  const bool directOwner=ownsDirectDerivatives();
+  const bool directOwner=derive && ownsDirectDerivatives();
   Vector cellWeights;
   for(unsigned row=0; row<first; ++row) {
     const unsigned i=selected[row];
@@ -3736,13 +3782,18 @@ void VoronoiDistance::calculateChordPair(const Assignment& assignment,
         // Only trigonometric phases use the representative; sin^2 is periodic.
         fractional[axis]-=std::nearbyint(fractional[axis]);
         sine[axis]=std::sin(pi*fractional[axis]);
-        cosine[axis]=std::cos(pi*fractional[axis]);
+        if(directOwner) {
+          cosine[axis]=std::cos(pi*fractional[axis]);
+        }
         squared+=lengthSquared[axis]*sine[axis]*sine[axis]/(pi*pi);
       }
       const double norm=periodicNorm(squared,chordEpsilon_);
       const double distance=periodicDistance(squared,norm,chordEpsilon_);
       const double product=defect[i]*defect[k];
       value-=product*distance;
+      if(!derive) {
+        continue;
+      }
       sensitivity[i]-=defect[k]*distance;
       sensitivity[k]-=defect[i]*distance;
       if(directOwner) {

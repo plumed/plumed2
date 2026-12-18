@@ -1,6 +1,8 @@
 values: 1 rows, CPU and GPU agree
 derivatives: 783 rows, CPU and GPU agree
+readout agrees with differentiated values
 coincident centers: rejected
 large-values: 2 rows, CPU and GPU agree
 large-derivatives: 12336 rows, CPU and GPU agree
+large readout agrees with differentiated values
 distant rows with coincident centers: rejected

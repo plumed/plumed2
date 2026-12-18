@@ -497,7 +497,7 @@ __global__ void accumulateStripe(const unsigned* selection, const double* defect
 // Each warp owns one center. Only the first endpoint tallies the value and
 // virial. Keep the input orientation even at a half-box tie. Direct rows and
 // pairs within a stripe visit both endpoints without floating-point atomics.
-template<bool chord, bool reuse=false>
+template<bool chord, bool reuse=false, bool readout=false>
 __global__ void distanceRowsKernel(Data data, const unsigned* selection, int firstSize,
                                    int count, const double* defects, DistanceRow* rows, double epsilon,
                                    RowStripe stripe) {
@@ -515,8 +515,11 @@ __global__ void distanceRowsKernel(Data data, const unsigned* selection, int fir
     sum.gradient[1]=partial.z;
     sum.gradient[2]=partial.w;
   }
-  for(int other=begin+start+threadIdx.x; other<end; other+=blockDim.x) {
-    if(other==row) {
+  // Readout needs only the upper triangle. Skip whole warp cycles so
+  // every contribution still reaches the same lane, in the same order.
+  const int skip=readout && within ? row/neighborThreads*neighborThreads : 0;
+  for(int other=begin+start+skip+threadIdx.x; other<end; other+=blockDim.x) {
+    if(other==row || (readout && other<row)) {
       continue;
     }
     const bool first=row<other;
@@ -542,11 +545,14 @@ __global__ void distanceRowsKernel(Data data, const unsigned* selection, int fir
       const double norm=sqrt(squared+epsilon*epsilon);
       const double length=squared/(norm+epsilon);
       const double product=defects[i]*defects[k];
-      double opposite[3];
-      sum.sensitivity-=length*defects[partner];
       if(first) {
         sum.value-=product*length;
       }
+      if constexpr(readout) {
+        continue;
+      }
+      double opposite[3];
+      sum.sensitivity-=length*defects[partner];
       for(int axis=0; axis<3; ++axis) {
         const double scaled=product*arc[axis]/norm;
         const double gradient=scaled*cosine[axis];
@@ -578,6 +584,12 @@ __global__ void distanceRowsKernel(Data data, const unsigned* selection, int fir
       }
       continue;
     }
+    if(first) {
+      sum.value-=length*defects[i]*defects[k];
+    }
+    if constexpr(readout) {
+      continue;
+    }
     sum.sensitivity-=length*defects[partner];
     const double factor=-defects[i]*defects[k]/length;
     double opposite[3];
@@ -594,12 +606,15 @@ __global__ void distanceRowsKernel(Data data, const unsigned* selection, int fir
     if(save) {
       stripe.pairs[index]=make_double4(length,opposite[0],opposite[1],opposite[2]);
     }
-    if(first) {
-      sum.value-=length*defects[i]*defects[k];
-    }
   }
   // The single-warp specialization needs no shared scratch memory.
   sum.value=reduce<neighborThreads>(sum.value,false,nullptr);
+  if constexpr(readout) {
+    if(threadIdx.x==0) {
+      data.derivatives[row]=sum.value;
+    }
+    return;
+  }
   sum.sensitivity=reduce<neighborThreads>(sum.sensitivity,false,nullptr);
   for(double& x : sum.gradient) {
     x=reduce<neighborThreads>(x,false,nullptr);
@@ -613,7 +628,7 @@ __global__ void distanceRowsKernel(Data data, const unsigned* selection, int fir
 }
 
 class ReactiveVoronoiCuda : public colvar::ReactiveVoronoiAccumulatingBackend,
-  public colvar::ReactiveVoronoiChordBackend, public colvar::ReactiveVoronoiBatchBackend {
+  public colvar::ReactiveVoronoiReadoutBackend, public colvar::ReactiveVoronoiBatchBackend {
 protected:
   /// Declared first, so that it is destroyed last: the destructor enters it, so
   /// that the buffers are freed on their GPU, and the GPU of the caller is given
@@ -878,13 +893,7 @@ public:
     evaluateRows<true>(selection,firstSize,defects,epsilon,rows);
   }
 
-  template<bool chord>
-  void evaluateRows(const std::vector<unsigned>& selection, unsigned firstSize,
-                    const std::vector<double>& defects, double epsilon, std::vector<DistanceRow>& rows) {
-    HostWallTimer timer(distanceSeconds_);
-    CUDAHELPERS::deviceGuard guard(device_);
-    distanceRows_.resize(selection.size());
-    rows.resize(selection.size());
+  bool uploadPairs(const std::vector<unsigned>& selection, const std::vector<double>& defects) {
     const bool selectionChanged=uploadedSelection_!=selection;
     if(selectionChanged) {
       // Growing the device buffer can discard the previous selection.
@@ -896,6 +905,52 @@ public:
     // The backward pass uploads its own sensitivity before it reads this buffer.
     cudaCheck(cudaMemcpyAsync(sensitivity_.data(),defects.data(),defects.size()*sizeof(double),
                               cudaMemcpyHostToDevice,stream_),"copy defects");
+    return selectionChanged;
+  }
+
+  void finishPairs(const std::vector<unsigned>& selection, bool selectionChanged) {
+    cudaCheck(cudaMemcpyAsync(hostInvalid_.data(),invalid_.data(),sizeof(unsigned long long),
+                              cudaMemcpyDeviceToHost,stream_),"copy distance status");
+    cudaCheck(cudaStreamSynchronize(stream_),"cudaStreamSynchronize");
+    if(selectionChanged) {
+      uploadedSelection_=selection;
+    }
+    if(hostInvalid_[0]!=noFailure) {
+      throw std::runtime_error("a GROUP1-GROUP2 center distance is zero or non-finite");
+    }
+  }
+
+  double distanceValue(const std::vector<unsigned>& selection, unsigned firstSize,
+                       const std::vector<double>& defects, double epsilon) override {
+    HostWallTimer timer(distanceSeconds_);
+    CUDAHELPERS::deviceGuard guard(device_);
+    const bool changed=uploadPairs(selection,defects);
+    // The gradient staging arrays are idle between synchronous contractions.
+    // Each has space for at least one scalar per selected center. A later
+    // backward pass writes every gradient it consumes, including shared CVs.
+    if(epsilon>0.0) {
+      distanceRowsKernel<true,false,true><<<firstSize,neighborThreads,0,stream_>>>(
+        data_,distanceSelection_.data(),firstSize,selection.size(),sensitivity_.data(),nullptr,epsilon,RowStripe{});
+    } else {
+      distanceRowsKernel<false,false,true><<<firstSize,neighborThreads,0,stream_>>>(
+        data_,distanceSelection_.data(),firstSize,selection.size(),sensitivity_.data(),nullptr,epsilon,RowStripe{});
+    }
+    cudaCheck(cudaGetLastError(),"distance readout kernel");
+    double* values=hostGradientAndVirial_.data();
+    cudaCheck(cudaMemcpyAsync(values,derivatives_.data(),firstSize*sizeof(double),
+                              cudaMemcpyDeviceToHost,stream_),"copy distance values");
+    finishPairs(selection,changed);
+    return std::accumulate(values,values+firstSize,0.0);
+  }
+
+  template<bool chord>
+  void evaluateRows(const std::vector<unsigned>& selection, unsigned firstSize,
+                    const std::vector<double>& defects, double epsilon, std::vector<DistanceRow>& rows) {
+    HostWallTimer timer(distanceSeconds_);
+    CUDAHELPERS::deviceGuard guard(device_);
+    distanceRows_.resize(selection.size());
+    rows.resize(selection.size());
+    const bool changed=uploadPairs(selection,defects);
     const int count=selection.size();
     double4* buffer=firstSize==selection.size() ? rowWorkspace_.acquire(device_,selection.size()) : nullptr;
     if(buffer) {
@@ -918,15 +973,7 @@ public:
     }
     cudaCheck(cudaMemcpyAsync(rows.data(),distanceRows_.data(),rows.size()*sizeof(DistanceRow),
                               cudaMemcpyDeviceToHost,stream_),"copy distance rows");
-    cudaCheck(cudaMemcpyAsync(hostInvalid_.data(),invalid_.data(),sizeof(unsigned long long),
-                              cudaMemcpyDeviceToHost,stream_),"copy distance status");
-    cudaCheck(cudaStreamSynchronize(stream_),"cudaStreamSynchronize");
-    if(selectionChanged) {
-      uploadedSelection_=selection;
-    }
-    if(hostInvalid_[0]!=noFailure) {
-      throw std::runtime_error("a GROUP1-GROUP2 center distance is zero or non-finite");
-    }
+    finishPairs(selection,changed);
   }
 
   unsigned batchCapacity() override {
