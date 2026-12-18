@@ -19,8 +19,9 @@ ifeq ($(make_doc),yes)
 	rm -rf docs site
 	mkdir docs
 	ln -s ../../regtest/ docs/regtest
+	gzip -dc ../regtest/funnel/rt-funnel/BIAS.reference.gz > docs/funnel.BIAS
 	PLUMED_MAXBACKUP=0 python build_manual.py
-	rm docs/regtest
+	rm docs/regtest docs/funnel.BIAS
 	mkdocs build
 endif
 endif

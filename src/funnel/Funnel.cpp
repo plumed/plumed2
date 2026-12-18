@@ -55,7 +55,7 @@ The following is an input for a calculation with a funnel potential that is defi
 and that acts on the collective variables defined by FUNNEL_PS.
 
 ```plumed
-#SETTINGS INPUTFILES=regtest/funnel/rt-funnel/BIAS.reference INPUTFILELINES=1-15
+#SETTINGS INPUTFILES=funnel.BIAS INPUTFILELINES=1-15
 
 lig: COM ATOMS=3221,3224,3225,3228,3229,3231,3233,3235,3237
 fps: FUNNEL_PS LIGAND=lig REFERENCE=start.pdb ANCHOR=2472 POINTS=4.724,5.369,4.069,4.597,5.721,4.343
@@ -64,7 +64,7 @@ funnel: FUNNEL ...
    ARG=fps.lp,fps.ld ZCC=1.8 ALPHA=0.55
    RCYL=0.1 MINS=-0.5 MAXS=3.7 KAPPA=35100
    NBINS=500 NBINZ=500
-   FILE=regtest/funnel/rt-funnel/BIAS.reference
+   FILE=funnel.BIAS
 ...
 ```
 
@@ -80,7 +80,7 @@ block of data where fps.lp is fixed at $3.7$.
 It is possible to switch the shape of the cone region, transforming it in a sphere, with the flag SPHERE.
 
 ```plumed
-#SETTINGS INPUTFILES=regtest/funnel/rt-funnel/BIAS.reference INPUTFILELINES=1-15
+#SETTINGS INPUTFILES=funnel.BIAS INPUTFILELINES=1-15
 
 lig: COM ATOMS=545,546,547,548,549,550,551,552,553
 fps: FUNNEL_PS LIGAND=lig REFERENCE=ref.pdb ANCHOR=52 POINTS=2.793,3.696,3.942,3.607,4.298,3.452
@@ -89,7 +89,7 @@ funnel: FUNNEL ...
    ARG=fps.lp,fps.ld ZCC=4.0 RCYL=0.1 MINS=0.2
    MAXS=4.9 KAPPA=100000 NBINS=500
    NBINZ=500 SPHERE SAFETY=1.0
-   FILE=regtest/funnel/rt-funnel/BIAS.reference
+   FILE=funnel.BIAS
 ...
 ```
 

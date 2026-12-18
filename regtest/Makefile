@@ -1,3 +1,5 @@
+-include ../Makefile.conf
+
 SUBDIRS := $(subst /,,$(dir $(shell ls */Makefile)))
 
 SUBDIRSCLEAN := $(addsuffix .clean,$(SUBDIRS))
@@ -9,6 +11,14 @@ SUBDIRSTESTCLEAN := $(addsuffix .testclean,$(SUBDIRS))
 all: $(SUBDIRS)
 	scripts/check
 	scripts/what
+	@if [ -e ../.git ]; then \
+	  for python in "$(python_bin)" python3; do \
+	    if [ -n "$$python" ] && "$$python" -c 'import sys; sys.exit(sys.version_info.major != 3)' >/dev/null 2>&1; then \
+	      "$$python" scripts/check-file-sizes.py; exit $$?; \
+	    fi; \
+	  done; \
+	  echo "Skipping checkout file-size check because Python 3 is unavailable."; \
+	fi
 
 checkfail:
 	scripts/check --fail
