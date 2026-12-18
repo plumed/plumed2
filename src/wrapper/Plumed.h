@@ -461,10 +461,10 @@
 
   Some additional features can be enabled using suitable environment variables. In particular:
   - `PLUMED_LOAD_DEBUG` can be set to report more information about the loading process.
-  - `PLUMED_LOAD_NAMESPACE` can be set to choose in which namespace PLUMED is loaded when using runtime
-    loading. As of version 2.10, PLUMED is loaded with RTLD_LOCAL by default. The behavior can be reverted
-    by exporting `PLUMED_LOAD_NAMESPACE=GLOBAL`. The default setting facilitates loading multiple
-    versions of PLUMED simultaneously.
+  - Since version 2.10, the runtime wrapper (including `libplumedWrapper.a`) opens
+    the kernel with `RTLD_LOCAL` by default so multiple PLUMED versions can coexist
+    in one process. Set `PLUMED_LOAD_NAMESPACE=GLOBAL` before creating a runtime
+    wrapper client if the kernel's symbols need to be globally visible.
   - `PLUMED_LOAD_NODEEPBIND` can be set to load the PLUMED kernel in not-deepbind mode. Deepbind
     mode implies that the symbols defined in the library are preferred to other symbols with the same name.
     Only works on systems supporting `RTLD_DEEPBIND` and is mostly for debugging purposes.
@@ -4839,6 +4839,7 @@ void plumed_retrieve_functions(plumed_plumedmain_function_holder* functions, plu
       __PLUMED_FPRINTF(stderr,"+++ Loading with mode RTLD_NOW");
     }
     dlopenmode=__PLUMED_WRAPPER_RTLD_NOW;
+    /* Global visibility is opt-in. */
     load_namespace = __PLUMED_GETENV("PLUMED_LOAD_NAMESPACE");
     if(load_namespace && !__PLUMED_WRAPPER_STD strcmp(load_namespace,"GLOBAL")) {
       dlopenmode=dlopenmode|__PLUMED_WRAPPER_RTLD_GLOBAL;

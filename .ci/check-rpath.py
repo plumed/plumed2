@@ -51,12 +51,54 @@ def check_tags(path, expected):
     assert all(actual[0][1].split(":")), actual
 
 
+def check_runtime_wrapper(prefix, scratch, env):
+    # Link only the installed wrapper and look for a kernel-only symbol.
+    probe = scratch / "runtime-wrapper.c"
+    probe.write_text("""
+#include <assert.h>
+#include <dlfcn.h>
+#include <stddef.h>
+#include <plumed/wrapper/Plumed.h>
+
+int main(int argc, char **argv) {
+    assert(argc == 2);
+    plumed client = plumed_create();
+    assert(plumed_valid(client));
+    assert((dlsym(RTLD_DEFAULT, "plumed_symbol_table") != NULL) == (argv[1][0] == '1'));
+    plumed_finalize(client);
+    return 0;
+}
+""")
+    executable = scratch / "runtime-wrapper"
+    run(
+        *shlex.split(make_variable("CC")),
+        f"-I{prefix / 'include'}",
+        probe,
+        prefix / "lib/libplumedWrapper.a",
+        "-ldl",
+        "-o",
+        executable,
+        env=env,
+    )
+    probe_env = dict(
+        env, PLUMED_AUTOLOAD="0", PLUMED_KERNEL=str(prefix / "lib/libplumedKernel.so")
+    )
+    run(executable, "0", env=probe_env)
+    run(executable, "1", env=dict(probe_env, PLUMED_LOAD_NAMESPACE="GLOBAL"))
+
+
 if os.uname().sysname != "Linux":
     raise SystemExit("This check requires Linux and readelf")
 
 # Do not inherit a build tree or a loader override from the calling environment.
 env = os.environ.copy()
-for name in ("LD_LIBRARY_PATH", "LIBRARY_PATH", "PLUMED_KERNEL", "LDFLAGS"):
+for name in (
+    "LD_LIBRARY_PATH",
+    "LIBRARY_PATH",
+    "PLUMED_KERNEL",
+    "PLUMED_LOAD_NAMESPACE",
+    "LDFLAGS",
+):
     env.pop(name, None)
 options = [
     "--enable-modules=none:+cltools",
@@ -173,6 +215,7 @@ with tempfile.TemporaryDirectory(prefix="plumed-rpath-") as temporary:
     )
     assert version == current_version, version
     run("make", "install", env=env)
+    check_runtime_wrapper(prefix, scratch, env)
     for relative in (
         "bin/plumed",
         "lib/plumed/plumed-runtime",
