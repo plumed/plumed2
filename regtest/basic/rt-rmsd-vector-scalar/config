@@ -1,9 +1,10 @@
 type=driver
+plumed_modules=matrixtools
 # RMSD between a vector of positions and a vector of reference positions (one frame), as MULTI_RMSD does:
 # a bias on it crashed (the value had no storage for the derivatives)
 arg="--plumed plumed.dat --ixyz traj.xyz --dump-forces forces --dump-forces-fmt=%10.5f"
 # RMSD between two groups of atoms that both move: the forces on the reference positions are not
-# implemented, so a bias stops with an error; without a bias the value is computed
+# implemented, so a bias (also through other actions) stops with an error; without a bias the value is computed
 function plumed_regtest_after(){
   printf '4\n10 10 10\nC 0 0 0\nC 2 0 0\nC 0 1 0\nC 1 1 0\n' > moving.xyz
   printf 'p: POSITION ATOMS=1,2 NOPBC\nq: POSITION ATOMS=3,4 NOPBC\na: CONCATENATE ARG=p.x,p.y,p.z\nb: CONCATENATE ARG=q.x,q.y,q.z\nr: RMSD_VECTOR ARG=a,b TYPE=SIMPLE SQUARED\nPRINT ARG=r FILE=moving FMT=%%8.4f\n' > moving.dat
@@ -14,5 +15,12 @@ function plumed_regtest_after(){
     echo "bias with a moving reference: error" > errors
   else
     echo "bias with a moving reference: NO ERROR" > errors
+  fi
+  # the same with two reference configurations and a bias through a SUM (the derivatives go through the SUM)
+  printf 'p: POSITION ATOMS=1,2 NOPBC\nq: POSITION ATOMS=3,4 NOPBC\na: CONCATENATE ARG=p.x,p.y,p.z\nb: CONCATENATE ARG=q.x,q.y,q.z\nraw: VSTACK ARG=b,b\nm: TRANSPOSE ARG=raw\nr: RMSD_VECTOR ARG=a,m TYPE=SIMPLE SQUARED\ns: SUM ARG=r PERIODIC=NO\nrest: RESTRAINT ARG=s AT=1 KAPPA=2\n' > moving_sum.dat
+  if $plumed_nompi driver --plumed moving_sum.dat --ixyz moving.xyz 2>&1 | grep -q "the reference positions (the second argument) are not constant" ; then
+    echo "bias on the sum of RMSDs from moving references: error" >> errors
+  else
+    echo "bias on the sum of RMSDs from moving references: NO ERROR" >> errors
   fi
 }
