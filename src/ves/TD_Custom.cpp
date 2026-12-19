@@ -242,7 +242,7 @@ TD_Custom::TD_Custom(const ActionOptions& ao):
 
 
 void TD_Custom::setupAdditionalGrids(const std::vector<Value*>& arguments, const std::vector<std::string>& min, const std::vector<std::string>& max, const std::vector<unsigned int>& nbins) {
-  if(cv_var_idx_.size()>0 && cv_var_idx_[cv_var_idx_.size()-1]>getDimension()) {
+  if(cv_var_idx_.size()>0 && cv_var_idx_[cv_var_idx_.size()-1]>=getDimension()) {
     plumed_merror(getName()+": mismatch between CVs given in FUNC and the dimension of the target distribution");
   }
 }

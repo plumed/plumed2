@@ -46,7 +46,14 @@ double GridLinearInterpolation::getGridValueWithLinearInterpolation_1D(GridBase*
   i1[0] = unsigned( std::ceil(  (x-grid_min)/grid_dx ) );
   //
   double x0 = grid_pntr->getPoint(i0)[0];
-  double x1 = grid_pntr->getPoint(i1)[0];
+  double x1;
+  // on a periodic grid the point after the last one is the first one (at the maximum)
+  if(grid_pntr->getIsPeriodic()[0] && i1[0]==grid_pntr->getNbin()[0]) {
+    i1[0] = 0;
+    x1 = x0 + grid_dx;
+  } else {
+    x1 = grid_pntr->getPoint(i1)[0];
+  }
   double y0 = grid_pntr->getValue(i0);
   double y1 = grid_pntr->getValue(i1);
   //
@@ -78,10 +85,22 @@ double GridLinearInterpolation::getGridValueWithLinearInterpolation_2D(GridBase*
   double x = arg[0];
   double y = arg[1];
 
+  // on a periodic grid the point after the last one is the first one (at the maximum)
+  const std::vector<bool> periodic = grid_pntr->getIsPeriodic();
+  const std::vector<unsigned> nbin = grid_pntr->getNbin();
+  const bool x_wraps = periodic[0] && i10[0]==nbin[0];
+  const bool y_wraps = periodic[1] && i01[1]==nbin[1];
+  if(x_wraps) {
+    i10[0] = i11[0] = 0;
+  }
+  if(y_wraps) {
+    i01[1] = i11[1] = 0;
+  }
+
   double x0 = grid_pntr->getPoint(i00)[0];
-  double x1 = grid_pntr->getPoint(i10)[0];
+  double x1 = x_wraps ? x0 + grid_delta[0] : grid_pntr->getPoint(i10)[0];
   double y0 = grid_pntr->getPoint(i00)[1];
-  double y1 = grid_pntr->getPoint(i11)[1];
+  double y1 = y_wraps ? y0 + grid_delta[1] : grid_pntr->getPoint(i11)[1];
 
   double f00 = grid_pntr->getValue(i00);
   double f01 = grid_pntr->getValue(i01);

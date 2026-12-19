@@ -1,0 +1,18 @@
+plumed_modules=ves
+type=driver
+arg="--plumed plumed.dat --trajectory-stride 500 --timestep 0.002 --igro traj.gro"
+
+# c(t) = kT log( sum p exp(V/kT) / sum p ) over the grid (periodic: equal weights), computed from
+# the files written every 2 iterations, is compared with the rct component printed at the same time
+function plumed_regtest_after(){
+  rm -f check
+  for k in 0 2 4 6 8 10 ; do
+    rct=$(awk -v t=$((2*k)) '!/^#/ && $1+0==t {print $2}' rct-full.data)
+    paste bias.ves1.iter-$k.data targetdist.ves1.iter-$k.data | awk -v k=$k -v rct=$rct '
+      BEGIN{kT=0.0083144621*300}
+      !/^#/ {n++; v[n]=$2/kT; p[n]=$5; if(n==1 || v[n]>m) m=v[n]}
+      END{for(i=1;i<=n;i++){s+=p[i]*exp(v[i]-m); z+=p[i]}
+        c=kT*(m+log(s/z)); d=c-rct; if(d<0) d=-d
+        if(d<1e-9) print "iteration " k ": rct agrees"; else print "iteration " k ": rct " rct " expected " c}' >> check
+  done
+}

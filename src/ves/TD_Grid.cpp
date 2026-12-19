@@ -194,11 +194,15 @@ double TD_Grid::getValue(const std::vector<double>& argument) const {
   double outside = 0.0;
   std::vector<double> arg = argument;
   for(unsigned int k=0; k<getDimension(); k++) {
-    if(zero_outside_ && (argument[k] < minima_[k] || argument[k] > maxima_[k])) {
+    // for a periodic grid maxima_ is the last grid point, and the interval between it and the
+    // maximum of the grid is inside: there the interpolation goes across the periodic boundary
+    const bool below = argument[k] < minima_[k];
+    const bool above = periodic_[k] ? argument[k] >= maxima_[k]+distGrid_->getDx()[k] : argument[k] > maxima_[k];
+    if(zero_outside_ && (below || above)) {
       return outside;
-    } else if(argument[k] < minima_[k]) {
+    } else if(below) {
       arg[k] = minima_[k];
-    } else if(argument[k] > maxima_[k]) {
+    } else if(above) {
       arg[k] =maxima_[k];
     }
   }

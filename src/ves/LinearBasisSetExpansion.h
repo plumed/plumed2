@@ -247,6 +247,7 @@ private:
   std::unique_ptr<Grid> setupGeneralGrid(const std::string&, const bool usederiv=false);
   //
   void calculateTargetDistAveragesFromGrid(const Grid*);
+  void calculateBiasOnGrid(Grid*, const bool apply_bias_cutoff);
   //
   bool isStaticTargetDistFileOutputActive() const;
 };

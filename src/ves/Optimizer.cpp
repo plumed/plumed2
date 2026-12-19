@@ -257,7 +257,9 @@ Optimizer::Optimizer(const ActionOptions&ao):
   if(keywords.exists("REWEIGHT_FACTOR_STRIDE")) {
     bool reweightfactor_calculated = false;
     for(unsigned int i=0; i<nbiases_; i++) {
-      reweightfactor_calculated = bias_pntrs_[i]->isReweightFactorCalculated();
+      if(bias_pntrs_[i]->isReweightFactorCalculated()) {
+        reweightfactor_calculated = true;
+      }
     }
     parse("REWEIGHT_FACTOR_STRIDE",ustride_reweightfactor_);
     if(ustride_reweightfactor_==0 && reweightfactor_calculated) {
@@ -754,6 +756,14 @@ Optimizer::Optimizer(const ActionOptions&ao):
     }
   }
 
+  // the first value of the reweight factor c(t), from the coefficients set up above
+  // (e.g. read at a restart): the bias grid is recalculated
+  if(ustride_reweightfactor_>0) {
+    for(unsigned int i=0; i<nbiases_; i++) {
+      bias_pntrs_[i]->resetBiasFileOutput();
+      bias_pntrs_[i]->updateReweightFactor();
+    }
+  }
 }
 
 

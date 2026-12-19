@@ -33,7 +33,7 @@ namespace ves {
 
 //+PLUMEDOC VES_TARGETDIST TD_PRODUCT_DISTRIBUTION
 /*
-Target distribution given by a separable product of one-dimensional distributions (static or dynamic).
+Target distribution given by a separable product of one-dimensional static distributions.
 
 Employ a target distribution that is a separable product
 of one-dimensional distributions, defined as
@@ -60,9 +60,11 @@ normalize the distributions by using the NORMALIZE keyword.
 Here it does not matter if you normalize each distribution separately
 or the overall product, it will give the same results.
 
-The product distribution will be a dynamic target distribution if one or more
-of the distributions used is a dynamic distribution. Otherwise it will be a
-static distribution.
+Only static distributions can be used. Dynamic distributions, such as
+[TD_WELLTEMPERED](TD_WELLTEMPERED.md), are not allowed: they would need the free energy
+or the bias as a function of their own argument only, while the code has them as a function
+of all the arguments. A well-tempered distribution can instead be used for all the arguments,
+or combined with others by [TD_PRODUCT_COMBINATION](TD_PRODUCT_COMBINATION.md).
 
 ## Examples
 
@@ -130,15 +132,16 @@ TD_ProductDistribution::TD_ProductDistribution(const ActionOptions& ao):
     plumed_merror("Error in keyword DISTRIBUTIONS of "+getName()+": "+error_msg);
   }
 
+  // Dynamic distributions are not supported. Each distribution of the product is set up on a
+  // one-dimensional grid of its own argument, while the FES and bias grids that a dynamic
+  // distribution reads (e.g. TD_WELLTEMPERED) are those of the VES bias, on all the arguments.
+  // The distribution would read the first values of the multidimensional grid as if they
+  // were its own, i.e. a slice of the FES at the lowest values of the other arguments instead
+  // of the FES of its argument (the projection, which would be needed, is not implemented).
+  // This was the behavior of earlier versions: it is now an error.
   for(unsigned int i=0; i<distribution_pntrs_.size(); i++) {
-    if(distribution_pntrs_[i]->isDynamic()) {
-      setDynamic();
-    }
-    if(distribution_pntrs_[i]->fesGridNeeded()) {
-      setFesGridNeeded();
-    }
-    if(distribution_pntrs_[i]->biasGridNeeded()) {
-      setBiasGridNeeded();
+    if(distribution_pntrs_[i]->isDynamic() || distribution_pntrs_[i]->fesGridNeeded() || distribution_pntrs_[i]->biasGridNeeded()) {
+      plumed_merror(getName()+" with label "+getLabel()+": the distribution "+distribution_pntrs_[i]->getLabel()+" is dynamic (it depends on the bias or the free energy), only static distributions can be used in a product distribution");
     }
   }
 

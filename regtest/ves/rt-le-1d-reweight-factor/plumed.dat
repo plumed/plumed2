@@ -1,0 +1,30 @@
+# The reweight factor c(t) with the uniform target distribution (no TARGET_DISTRIBUTION),
+# computed at each iteration although the bias is never written to a file
+
+phi:   TORSION ATOMS=5,7,9,15     NOPBC
+
+bf1: BF_FOURIER ORDER=5 MINIMUM=-pi MAXIMUM=pi
+
+VES_LINEAR_EXPANSION ...
+ ARG=phi
+ BASIS_FUNCTIONS=bf1
+ LABEL=ves1
+ TEMP=300.0
+ GRID_BINS=100
+ CALC_REWEIGHT_FACTOR
+... VES_LINEAR_EXPANSION
+
+OPT_AVERAGED_SGD ...
+  BIAS=ves1
+  STRIDE=1000
+  LABEL=o1
+  STEPSIZE=1.0
+  COEFFS_FILE=coeffs.data
+  COEFFS_OUTPUT=1
+  COEFFS_FMT=%12.6f
+  REWEIGHT_FACTOR_STRIDE=1
+... OPT_AVERAGED_SGD
+
+PRINT STRIDE=1000 ARG=ves1.rct FILE=rct.data FMT=%12.6f
+
+ENDPLUMED

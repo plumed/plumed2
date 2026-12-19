@@ -1,0 +1,51 @@
+# Two VES biases with a different number of coefficients (phi and psi) and well-tempered target
+# distributions, optimized together by OPT_ROBBINS_MONRO_SGD (a step size for each coefficient set)
+# with a separate mask file for each bias, separate output files and a coefficient set prefix.
+
+phi:   TORSION ATOMS=5,7,9,15     NOPBC
+psi:   TORSION ATOMS=7,9,15,17    NOPBC
+
+bf1: BF_FOURIER ORDER=5 MINIMUM=-pi MAXIMUM=pi
+bf2: BF_FOURIER ORDER=3 MINIMUM=-pi MAXIMUM=pi
+td1: TD_WELLTEMPERED BIASFACTOR=10
+td2: TD_WELLTEMPERED BIASFACTOR=5
+
+VES_LINEAR_EXPANSION ...
+ ARG=phi
+ BASIS_FUNCTIONS=bf1
+ LABEL=ves1
+ TEMP=300.0
+ GRID_BINS=100
+ TARGET_DISTRIBUTION=td1
+... VES_LINEAR_EXPANSION
+
+VES_LINEAR_EXPANSION ...
+ ARG=psi
+ BASIS_FUNCTIONS=bf2
+ LABEL=ves2
+ TEMP=300.0
+ GRID_BINS=100
+ TARGET_DISTRIBUTION=td2
+... VES_LINEAR_EXPANSION
+
+OPT_ROBBINS_MONRO_SGD ...
+  BIAS=ves1,ves2
+  STRIDE=1000
+  LABEL=o1
+  INITIAL_STEPSIZE=0.5
+  DECAY_CONSTANT=2.0
+  COEFFS_FILE=coeffs1.data,coeffs2.data
+  COEFFS_OUTPUT=1
+  COEFFS_FMT=%12.6f
+  COEFFS_SET_ID_PREFIX=b
+  MASK_FILE=mask-phi.data,mask-psi.data
+  TARGETDIST_STRIDE=1
+  TARGETDIST_AVERAGES_FILE=targetdist-averages1.data,targetdist-averages2.data
+  TARGETDIST_AVERAGES_OUTPUT=2
+  TARGETDIST_AVERAGES_FMT=%12.6f
+  MONITOR_INSTANTANEOUS_GRADIENT
+... OPT_ROBBINS_MONRO_SGD
+
+PRINT STRIDE=1000 ARG=ves1.bias,ves2.bias,o1.* FILE=colvar.data FMT=%10.6f
+
+ENDPLUMED
