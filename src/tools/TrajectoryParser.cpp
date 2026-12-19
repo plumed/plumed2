@@ -135,8 +135,8 @@ public:
     if(!Tools::getline(fp,line)) {
       return "EOF";
     }
-    std::sscanf(line.c_str(),"%100d",&natoms);
-    if(natoms<0) {
+    // a line that is not a number must not keep the number of atoms of the previous frame
+    if(std::sscanf(line.c_str(),"%100d",&natoms)!=1 || natoms<0) {
       return "cannot read the number of atoms of the xyz file from the line "+line;
     }
     return std::nullopt;
@@ -308,8 +308,8 @@ public:
     if(!Tools::getline(fp,line)) {
       return "premature end of trajectory file";
     }
-    std::sscanf(line.c_str(),"%100d",&natoms);
-    if(natoms<0) {
+    // a line that is not a number must not keep the number of atoms of the previous frame
+    if(std::sscanf(line.c_str(),"%100d",&natoms)!=1 || natoms<0) {
       return "cannot read the number of atoms of the gro file from the line "+line;
     }
     return std::nullopt;
