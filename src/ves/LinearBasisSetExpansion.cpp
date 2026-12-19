@@ -37,6 +37,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <numeric>
 
 namespace PLMD {
 namespace ves {
@@ -656,21 +657,34 @@ bool LinearBasisSetExpansion::biasCutoffActive() const {
 }
 
 
+// c(t) = (1/beta) log int ds p(s) exp(beta V(s)) / int ds p(s), with p(s) uniform over the grid
+// when there is no target distribution grid (no TARGET_DISTRIBUTION). Dividing by the integral of p(s)
+// on the grid makes c(t) zero for a zero bias, also when p(s) is not exactly normalized on the grid.
 double LinearBasisSetExpansion::calculateReweightFactor() const {
-  plumed_massert(targetdist_grid_pntr_!=NULL,"calculateReweightFactor only be used if the target distribution grid is defined");
   plumed_massert(bias_grid_pntr_,"calculateReweightFactor only be used if the bias grid is defined");
+  const Grid::index_t npoints=bias_grid_pntr_->getSize();
+  std::vector<double> integration_weights = GridIntegrationWeights::getIntegrationWeights(bias_grid_pntr_.get());
+  if(targetdist_grid_pntr_!=NULL) {
+    for(Grid::index_t l=0; l<npoints; l++) {
+      integration_weights[l] *= targetdist_grid_pntr_->getValue(l);
+    }
+  }
+  const double norm=std::accumulate(integration_weights.begin(),integration_weights.end(),0.0);
+  // the exponentials are shifted by the largest one, so that large biases do not overflow
+  double shift=-std::numeric_limits<double>::infinity();
+  for(Grid::index_t l=0; l<npoints; l++) {
+    if(integration_weights[l]>0.0) {
+      shift=std::max(shift,beta_*bias_grid_pntr_->getValue(l));
+    }
+  }
+  plumed_massert(shift>-std::numeric_limits<double>::infinity(),"the target distribution is zero everywhere");
   double sum = 0.0;
-  std::vector<double> integration_weights = GridIntegrationWeights::getIntegrationWeights(targetdist_grid_pntr_);
-  //
-  for(Grid::index_t l=0; l<targetdist_grid_pntr_->getSize(); l++) {
-    sum += integration_weights[l] * targetdist_grid_pntr_->getValue(l) * exp(+beta_*bias_grid_pntr_->getValue(l));
+  for(Grid::index_t l=0; l<npoints; l++) {
+    if(integration_weights[l]>0.0) {
+      sum += integration_weights[l] * std::exp(beta_*bias_grid_pntr_->getValue(l)-shift);
+    }
   }
-  if(sum==0.0) {
-    sum=std::numeric_limits<double>::min();
-  }
-  // Cppcheck treats the positive normal fallback above as zero.
-  // cppcheck-suppress invalidFunctionArg
-  return (1.0/beta_)*std::log(sum);
+  return (shift+std::log(sum/norm))/beta_;
 }
 
 

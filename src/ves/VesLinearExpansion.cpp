@@ -158,6 +158,47 @@ where the parameter $\lambda$ controls how sharply the switchingfunction goes to
 The default value is $\lambda=10$ but this can be changed by using the
 BIAS_CUTOFF_FERMI_LAMBDA keyword.
 
+## Reweight factor
+
+With the CALC_REWEIGHT_FACTOR flag the bias also calculates the reweight factor
+
+$$
+c(t) = \frac{1}{\beta} \log \frac{\int d\mathbf{s}\, p(\mathbf{s})\, e^{\beta V(\mathbf{s},t)}}{\int d\mathbf{s}\, p(\mathbf{s})},
+$$
+
+where $p(\mathbf{s})$ is the target distribution (uniform if none is given), on the grid of the bias,
+and outputs it as the component `rct`. The optimizer updates it every REWEIGHT_FACTOR_STRIDE coefficient
+iterations, after updating the coefficients and the target distribution (the keyword is required
+with CALC_REWEIGHT_FACTOR). After a restart its first value is that of the coefficients read.
+A configuration sampled at time $t$ can then be reweighted with $e^{\beta [V(\mathbf{s},t)-c(t)]}$.
+
+```plumed
+phi: TORSION ATOMS=5,7,9,15
+bf1: BF_FOURIER ORDER=5 MINIMUM=-pi MAXIMUM=pi
+td1: TD_WELLTEMPERED BIASFACTOR=10
+
+VES_LINEAR_EXPANSION ...
+ ARG=phi
+ BASIS_FUNCTIONS=bf1
+ TEMP=300.0
+ GRID_BINS=100
+ TARGET_DISTRIBUTION=td1
+ CALC_REWEIGHT_FACTOR
+ LABEL=b1
+... VES_LINEAR_EXPANSION
+
+OPT_AVERAGED_SGD ...
+ BIAS=b1
+ STRIDE=1000
+ STEPSIZE=1.0
+ TARGETDIST_STRIDE=100
+ REWEIGHT_FACTOR_STRIDE=100
+ LABEL=o1
+... OPT_AVERAGED_SGD
+
+PRINT ARG=phi,b1.bias,b1.rct STRIDE=100 FILE=colvar.data
+```
+
 ## Examples
 
 In the following example we run a VES_LINEAR_EXPANSION for one CV using
@@ -329,6 +370,7 @@ void VesLinearExpansion::registerKeywords( Keywords& keys ) {
   VesBias::useBiasCutoffKeywords(keys);
   VesBias::useGridBinKeywords(keys);
   VesBias::useProjectionArgKeywords(keys);
+  VesBias::useReweightFactorKeywords(keys);
   //
   keys.add("compulsory","BASIS_FUNCTIONS","the label of the one dimensional basis functions that should be used.");
   keys.add("compulsory","GRID_FMT","%14.9f","the format to use when outputting the numbers in the grids");
@@ -396,6 +438,10 @@ VesLinearExpansion::VesLinearExpansion(const ActionOptions&ao):
     plumed_merror("problem with the TARGET_DISTRIBUTION keyword, either give no label or just one label.");
   }
   setTargetDistAverages(bias_expansion_pntr_->TargetDistAverages());
+  // the reweight factor is computed from the bias grid
+  if(isReweightFactorCalculated()) {
+    bias_expansion_pntr_->setupBiasGrid(true);
+  }
   //
   if(coeffs_read && biasCutoffActive()) {
     VesLinearExpansion::updateTargetDistributions();
@@ -555,6 +601,8 @@ void VesLinearExpansion::writeTargetDistProjToFile() {
 
 
 double VesLinearExpansion::calculateReweightFactor() const {
+  // the bias grid is recalculated only if it was not already updated at this step
+  bias_expansion_pntr_->updateBiasGrid();
   return bias_expansion_pntr_->calculateReweightFactor();
 }
 

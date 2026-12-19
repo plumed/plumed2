@@ -62,3 +62,7 @@ TD_LINEAR_COMBINATION with one weight for two distributions: exit code 1
 TD_LINEAR_COMBINATION: there has to be as many weights given in WEIGHTS as the number of target distribution labels given in DISTRIBUTIONS
 TD_PRODUCT_DISTRIBUTION with an undefined label: exit code 1
 Error in keyword DISTRIBUTIONS of TD_PRODUCT_DISTRIBUTION: label tdx does not exist
+CALC_REWEIGHT_FACTOR without REWEIGHT_FACTOR_STRIDE: exit code 1
+the calculation of the reweight factor is enabled, You need to use the REWEIGHT_FACTOR_STRIDE keyword to specfiy how often it should be updated.
+REWEIGHT_FACTOR_STRIDE without CALC_REWEIGHT_FACTOR: exit code 1
+In order to use the REWEIGHT_FACTOR_STRIDE keyword you need to enable the calculation of the reweight factor in the VES bias by using the CALC_REWEIGHT_FACTOR flag.

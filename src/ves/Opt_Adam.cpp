@@ -127,6 +127,7 @@ void Opt_Adam::registerKeywords(Keywords& keys) {
   Optimizer::registerKeywords(keys);
   Optimizer::useFixedStepSizeKeywords(keys);
   Optimizer::useMultipleWalkersKeywords(keys);
+  Optimizer::useReweightFactorKeywords(keys);
   Optimizer::useMaskKeywords(keys);
   Optimizer::useDynamicTargetDistributionKeywords(keys);
   keys.add("optional","BETA_1","Parameter for the first moment estimate. Defaults to 0.9");
