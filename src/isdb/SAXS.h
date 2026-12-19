@@ -117,6 +117,15 @@ private:
   bool chi2ensemble;
   int chi2ensemble_replicas;
   bool isFirstStep;
+  // ONEBEAD: the state of each bead at the last solvation update, B buried, H exposed,
+  // D exposed and deuterated (SANS), stored in the checkpoint; the one computed in launch()
+  // becomes the state at the end of a regular (not trial, not calculation-only) step
+  std::string solventState_;
+  std::string launchSolventState_;
+  // true when the form factors depend on the solvent exposure or on the deuteration
+  bool solventCheckpoint() const;
+  // form factors, signs and normalisation of the beads from their state
+  void updateOnebeadFactors(const std::string& state);
   unsigned nres;
   std::vector<unsigned> atoi;
   std::vector<double>   q_list;
@@ -286,6 +295,9 @@ private:
 public:
   static void registerKeywords( Keywords& keys );
   explicit SAXS(const ActionOptions&);
+  bool hasCheckpointState() const override;
+  void writeCheckpoint(CheckpointWriter& w) override;
+  void readCheckpoint(CheckpointReader& r) override;
   // makeWhole, positions of the beads, form factors and, with USEGPU, the Debye sum is queued on the GPU
   void launch() override;
   void cancelLaunch() override;

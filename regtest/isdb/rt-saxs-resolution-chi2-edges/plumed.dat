@@ -1,0 +1,30 @@
+# One scatterer with a constant form factor: its intensity is 1 at every q.
+# a) The smearing with the resolution function keeps a constant intensity,
+#    also when q is comparable to or smaller than SIGMARES (q/sigma from 0.2 to 30)
+SAXS ...
+  LABEL=smear
+  ATOMS=1
+  NOPBC
+  PARAMETERS1=1
+  QVALUE1=0.001 SIGMARES1=0.005
+  QVALUE2=0.005 SIGMARES2=0.005
+  QVALUE3=0.010 SIGMARES3=0.005
+  QVALUE4=0.050 SIGMARES4=0.005
+  QVALUE5=0.150 SIGMARES5=0.005
+... SAXS
+
+# b) CHI2 of data much more precise than their deviation from the model:
+#    1-e, 1, 1+e with errors e=1e-8, the optimal scale is 1, CHI2=2 and CHI2RED=1
+SAXS ...
+  LABEL=fit
+  ATOMS=1
+  NOPBC
+  PARAMETERS1=1
+  QVALUE1=0.02 EXPINT1=0.99999999 EXPERR1=1e-8
+  QVALUE2=0.05 EXPINT2=1.00000000 EXPERR2=1e-8
+  QVALUE3=0.08 EXPINT3=1.00000001 EXPERR3=1e-8
+  CHI2 CHI2ENSEMBLE
+... SAXS
+
+PRINT ARG=(smear\.q-.*) FILE=smear FMT=%.10f
+PRINT ARG=fit.chi2,fit.chi2red,fit.chi2scale,fit.chi2ensemble,fit.chi2ensemblered FILE=chi2 FMT=%.6f

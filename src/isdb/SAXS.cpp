@@ -35,6 +35,7 @@
 #include "core/PlumedMain.h"
 #include "tools/MolDataClass.h"
 #include "tools/Communicator.h"
+#include "tools/Checkpoint.h"
 #include "tools/Pbc.h"
 #include "tools/Tools.h"
 #include "tools/IFile.h"
@@ -1448,6 +1449,154 @@ void SAXS::calculate_cpu(std::vector<Vector> &pos, std::vector<Vector> &deriv, c
   }
 }
 
+bool SAXS::solventCheckpoint() const {
+  return onebead && (rho_corr!=rho || (!saxs && deuter_conc!=0.));
+}
+
+bool SAXS::hasCheckpointState() const {
+  return solventCheckpoint() || MetainferenceBase::hasCheckpointState();
+}
+
+// ONEBEAD: the state of the beads at the last solvation update and, in SANS, the random
+// generator of the deuteration, so that a restart between two updates uses the same form factors
+void SAXS::writeCheckpoint(CheckpointWriter& w) {
+  if(getDoScore()) {
+    MetainferenceBase::writeCheckpoint(w);
+  }
+  if(!solventCheckpoint()) {
+    return;
+  }
+  w.write("onebead_version",1);
+  w.write("onebead_mode",saxs ? "SAXS" : "SANS");
+  w.write("onebead_stride",solv_stride);
+  w.write("onebead_trial",trialGeometry_ ? 1 : 0);
+  w.write("onebead_settings",std::vector<double> {rho,rho_corr,sasa_cutoff,deuter_conc});
+  w.write("onebead_q",q_list);
+  w.write("onebead_types",atoi);
+  w.write("onebead_state",solventState_);
+  if(!saxs) {
+    w.write("deuteration_next",random_deut_.stateToString());
+    if(formFactorRandomValid_) {
+      w.write("deuteration_last",formFactorRandom_.stateToString());
+    }
+  }
+}
+
+void SAXS::readCheckpoint(CheckpointReader& r) {
+  if(r.has("onebead_version")!=solventCheckpoint()) {
+    error("the checkpoint has no ONEBEAD solvent state for this action, or has one that is not used with this input "
+          "(a checkpoint written by PLUMED 2.11b or with a different input?): use RESTART=NO on the action to start it from scratch");
+  }
+  if(getDoScore()) {
+    MetainferenceBase::readCheckpoint(r);
+  }
+  if(!solventCheckpoint()) {
+    return;
+  }
+  if(r.get<int>("onebead_version")!=1 ||
+      r.get<std::string>("onebead_mode")!=(saxs ? "SAXS" : "SANS") ||
+      r.get<unsigned>("onebead_stride")!=solv_stride ||
+      r.get<std::vector<double>>("onebead_settings")!=std::vector<double> {rho,rho_corr,sasa_cutoff,deuter_conc} ||
+      r.get<std::vector<double>>("onebead_q")!=q_list ||
+      r.get<std::vector<unsigned>>("onebead_types")!=atoi) {
+    error("ONEBEAD checkpoint does not match the scattering model");
+  }
+  trialGeometry_=r.get<int>("onebead_trial")!=0;
+  r.read("onebead_state",solventState_);
+  isFirstStep=solventState_.empty();
+  if(!isFirstStep) {
+    if(solventState_.size()!=nres || solventState_.find_first_not_of(saxs ? "BH" : "BHD")!=std::string::npos) {
+      error("Invalid ONEBEAD solvent state in checkpoint");
+    }
+    updateOnebeadFactors(solventState_);
+  }
+  if(!saxs) {
+    random_deut_.stateFromString(r.get<std::string>("deuteration_next"));
+    formFactorRandomValid_=r.has("deuteration_last");
+    if(!isFirstStep && !formFactorRandomValid_) {
+      error("Missing ONEBEAD deuteration state in checkpoint");
+    }
+    if(formFactorRandomValid_) {
+      formFactorRandom_.stateFromString(r.get<std::string>("deuteration_last"));
+    }
+  }
+}
+
+void SAXS::updateOnebeadFactors(const std::string& state) {
+  const size_t numq=q_list.size();
+  if(saxs) {
+    Iq0=0.;
+    for(unsigned i=0; i<nres; ++i) {
+      // Iq0 accumulates the MAGNITUDE of each bead amplitude and is left as
+      // sum |A| on purpose: it stays well conditioned near a match point,
+      // where sum A passes through zero, and it equals |sum A| whenever
+      // every bead shares a sign, which is always the case in SAXS.
+      const double rho_i = (state[i]!='B') ? rho_corr : rho;
+      bead_sign[i] = beadSign(Iq0_solv[i], Iq0_mix[i], rho_i);
+      Iq0 += std::sqrt(std::fabs(Iq0_vac[i] + rho_i*rho_i*Iq0_solv[i] - rho_i*Iq0_mix[i]));
+    }
+    // Form Factors
+    for(unsigned k=0; k<numq; ++k) {
+      for(unsigned i=0; i<nres; ++i) {
+        if(state[i]=='B') { // buried
+          FF_value[i][k] = bead_sign[i]*std::sqrt(std::fabs(FF_value_vacuum[atoi[i]][k] + rho*rho*FF_value_solv[atoi[i]][k] - rho*FF_value_mixed[atoi[i]][k]))/Iq0;
+        } else { // surface
+          FF_value[i][k] = bead_sign[i]*std::sqrt(std::fabs(FF_value_vacuum[atoi[i]][k] + rho_corr*rho_corr*FF_value_solv[atoi[i]][k] - rho_corr*FF_value_mixed[atoi[i]][k]))/Iq0;
+        }
+
+      }
+    }
+  } else {
+    double solv_sc_length = 0.1*(0.580 + 2.*((1. - deuter_conc) * (-0.374) + deuter_conc * 0.667)); // per water electron (10 electrons)
+    double rho_sans = rho * solv_sc_length;
+    double rho_sans_corr = rho_corr * solv_sc_length;
+    Iq0=0.;
+    for(unsigned i=0; i<nres; ++i) {
+      // The density and the H/D term set are selected once and used for both
+      // the sign and the magnitude, so the two can never disagree. In SANS
+      // the sign genuinely varies between beads near a contrast-match point.
+      double vac_i, mix_i, rho_i;
+      if(state[i]!='B') {
+        rho_i = rho_sans_corr;
+        if(state[i]=='D') {
+          vac_i = Iq0_vac_D[i];
+          mix_i = Iq0_mix_D[i];
+        } else {
+          vac_i = Iq0_vac_H[i];
+          mix_i = Iq0_mix_H[i];
+        }
+      } else {
+        rho_i = rho_sans;
+        vac_i = Iq0_vac_H[i];
+        mix_i = Iq0_mix_H[i];
+      }
+      bead_sign[i] = beadSign(Iq0_solv_H[i], mix_i, rho_i);
+      Iq0 += std::sqrt(std::fabs(vac_i + rho_i*rho_i*Iq0_solv_H[i] - rho_i*mix_i));
+    }
+    // Form Factors
+    for(unsigned k=0; k<numq; ++k) {
+      for(unsigned i=0; i<nres; ++i) {
+        if(state[i]=='B') { // hydrogen
+          FF_value[i][k] = bead_sign[i]*std::sqrt(std::fabs(FF_value_vacuum_H[atoi[i]][k] + rho_sans*rho_sans*FF_value_solv_H[atoi[i]][k] - rho_sans*FF_value_mixed_H[atoi[i]][k]))/Iq0;
+        } else {
+          if(state[i]!='D') {
+            FF_value[i][k] = bead_sign[i]*std::sqrt(std::fabs(FF_value_vacuum_H[atoi[i]][k] + rho_sans_corr*rho_sans_corr*FF_value_solv_H[atoi[i]][k] - rho_sans_corr*FF_value_mixed_H[atoi[i]][k]))/Iq0;
+          } else {
+            FF_value[i][k] = bead_sign[i]*std::sqrt(std::fabs(FF_value_vacuum_D[atoi[i]][k] + rho_sans_corr*rho_sans_corr*FF_value_solv_H[atoi[i]][k] - rho_sans_corr*FF_value_mixed_D[atoi[i]][k]))/Iq0;
+          }
+        }
+
+      }
+    }
+  }
+  for(unsigned k=0; k<numq; ++k) {
+    FF_rank[k]=0.;
+    for(unsigned i=0; i<nres; ++i) {
+      FF_rank[k]+=FF_value[i][k]*FF_value[i][k];
+    }
+  }
+}
+
 void SAXS::launch() {
   // the state of the SANS deuteration, restored by cancelLaunch()
   launchFirstStep_=isFirstStep;
@@ -1482,112 +1631,34 @@ void SAXS::launch() {
     // to one of its atoms is the weight of the atom (mass of the atom / mass of the bead)
     mapping_->getBeadPositions(getPositions(), beads_pos);
     // SASA
-    std::vector<bool> solv_res(nres, 0);
-    if(saxs) {
-      if(getStep()%solv_stride == 0 || isFirstStep) {
-        isFirstStep = 0;
-        if(rho_corr!=rho) {
-          sasa_calculate(solv_res);
-        }
-        Iq0=0.;
-        for(unsigned i=0; i<nres; ++i) {
-          // Iq0 accumulates the MAGNITUDE of each bead amplitude and is left as
-          // sum |A| on purpose: it stays well conditioned near a match point,
-          // where sum A passes through zero, and it equals |sum A| whenever
-          // every bead shares a sign, which is always the case in SAXS.
-          const double rho_i = (solv_res[i] == 1) ? rho_corr : rho;
-          bead_sign[i] = beadSign(Iq0_solv[i], Iq0_mix[i], rho_i);
-          Iq0 += std::sqrt(std::fabs(Iq0_vac[i] + rho_i*rho_i*Iq0_solv[i] - rho_i*Iq0_mix[i]));
-        }
-        // Form Factors
-        for(unsigned k=0; k<numq; ++k) {
-          for(unsigned i=0; i<nres; ++i) {
-            if(solv_res[i] == 0) { // buried
-              FF_value[i][k] = bead_sign[i]*std::sqrt(std::fabs(FF_value_vacuum[atoi[i]][k] + rho*rho*FF_value_solv[atoi[i]][k] - rho*FF_value_mixed[atoi[i]][k]))/Iq0;
-            } else { // surface
-              FF_value[i][k] = bead_sign[i]*std::sqrt(std::fabs(FF_value_vacuum[atoi[i]][k] + rho_corr*rho_corr*FF_value_solv[atoi[i]][k] - rho_corr*FF_value_mixed[atoi[i]][k]))/Iq0;
-            }
-
-          }
-        }
-        for(unsigned k=0; k<numq; ++k) {
-          FF_rank[k]=0.;
-          for(unsigned i=0; i<nres; ++i) {
-            FF_rank[k]+=FF_value[i][k]*FF_value[i][k];
-          }
-        }
-
+    launchSolventState_.clear();
+    if(getStep()%solv_stride==0 || isFirstStep) {
+      isFirstStep=false;
+      std::vector<bool> exposed(nres,false);
+      if(solventCheckpoint()) {
+        sasa_calculate(exposed);
       }
-    } else { // SANS
-      std::vector<bool> deut_res(nres, 0);
-      double solv_sc_length = 0.1*(0.580 + 2.*((1. - deuter_conc) * (-0.374) + deuter_conc * 0.667)); // per water electron (10 electrons)
-      double rho_sans = rho * solv_sc_length;
-      double rho_sans_corr = rho_corr * solv_sc_length;
-      if(getStep()%solv_stride == 0 || isFirstStep) {
-        isFirstStep = 0;
-        if(deuter_conc!=0.||rho != rho_corr) {
-          sasa_calculate(solv_res);
+      launchSolventState_.assign(nres,'B');
+      for(unsigned i=0; i<nres; ++i) {
+        if(exposed[i]) {
+          launchSolventState_[i]='H';
         }
+      }
+      if(!saxs) {
         // the exposed residues are deuterated with probability deuter_conc: the random
         // numbers are drawn by the first rank (same sequence as before on every rank)
-        std::vector<int> deut_draw(nres,0);
         if(comm.Get_rank()==0) {
           for(unsigned i=0; i<nres; ++i) {
-            if(solv_res[i] == 1) {
-              deut_draw[i] = (random_deut_.RandU01()<deuter_conc) ? 1 : 0;
+            if(exposed[i] && random_deut_.RandU01()<deuter_conc) {
+              launchSolventState_[i]='D';
             }
           }
         }
         if(comm.Get_size()>1) {
-          comm.Bcast(deut_draw,0);
+          comm.Bcast(launchSolventState_.data(),nres,0);
         }
-        Iq0=0.;
-        for(unsigned i=0; i<nres; ++i) {
-          // The density and the H/D term set are selected once and used for both
-          // the sign and the magnitude, so the two can never disagree. In SANS
-          // the sign genuinely varies between beads near a contrast-match point.
-          double vac_i, mix_i, rho_i;
-          if(solv_res[i] == 1) {
-            rho_i = rho_sans_corr;
-            if(deut_draw[i]) {
-              deut_res[i] = 1;
-              vac_i = Iq0_vac_D[i];
-              mix_i = Iq0_mix_D[i];
-            } else {
-              vac_i = Iq0_vac_H[i];
-              mix_i = Iq0_mix_H[i];
-            }
-          } else {
-            rho_i = rho_sans;
-            vac_i = Iq0_vac_H[i];
-            mix_i = Iq0_mix_H[i];
-          }
-          bead_sign[i] = beadSign(Iq0_solv_H[i], mix_i, rho_i);
-          Iq0 += std::sqrt(std::fabs(vac_i + rho_i*rho_i*Iq0_solv_H[i] - rho_i*mix_i));
-        }
-        // Form Factors
-        for(unsigned k=0; k<numq; ++k) {
-          for(unsigned i=0; i<nres; ++i) {
-            if(solv_res[i] == 0) { // hydrogen
-              FF_value[i][k] = bead_sign[i]*std::sqrt(std::fabs(FF_value_vacuum_H[atoi[i]][k] + rho_sans*rho_sans*FF_value_solv_H[atoi[i]][k] - rho_sans*FF_value_mixed_H[atoi[i]][k]))/Iq0;
-            } else {
-              if(deut_res[i] == 0) {
-                FF_value[i][k] = bead_sign[i]*std::sqrt(std::fabs(FF_value_vacuum_H[atoi[i]][k] + rho_sans_corr*rho_sans_corr*FF_value_solv_H[atoi[i]][k] - rho_sans_corr*FF_value_mixed_H[atoi[i]][k]))/Iq0;
-              } else {
-                FF_value[i][k] = bead_sign[i]*std::sqrt(std::fabs(FF_value_vacuum_D[atoi[i]][k] + rho_sans_corr*rho_sans_corr*FF_value_solv_H[atoi[i]][k] - rho_sans_corr*FF_value_mixed_D[atoi[i]][k]))/Iq0;
-              }
-            }
-
-          }
-        }
-        for(unsigned k=0; k<numq; ++k) {
-          FF_rank[k]=0.;
-          for(unsigned i=0; i<nres; ++i) {
-            FF_rank[k]+=FF_value[i][k]*FF_value[i][k];
-          }
-        }
-
       }
+      updateOnebeadFactors(launchSolventState_);
     }
     // not ONEBEAD
   } else {
@@ -1648,7 +1719,6 @@ void SAXS::calculate() {
   if(chi2) {
     double sum_xy=0.;
     double sum_xx=0.;
-    double sum_yy=0.;
     std::vector<double> calcint(numq,0.);
     for(unsigned k=0; k<numq; ++k) {
       std::string num;
@@ -1660,19 +1730,20 @@ void SAXS::calculate() {
       const double weight=1./(experr[k]*experr[k]);
       sum_xy += weight*calcint[k]*expint[k];
       sum_xx += weight*calcint[k]*calcint[k];
-      sum_yy += weight*expint[k]*expint[k];
     }
     if(!std::isfinite(sum_xx) || sum_xx<=0.) {
       error("Cannot evaluate CHI2 because the weighted calculated-intensity norm is not positive and finite");
     }
     chi2_scale=sum_xy/sum_xx;
-    chi2_raw=sum_yy-sum_xy*sum_xy/sum_xx;
-    const double roundoff_tol=1.e-12*std::max(1.,std::fabs(sum_yy));
-    if(chi2_raw<0. && chi2_raw>=-roundoff_tol) {
-      chi2_raw=0.;
+    // sum of the squared residuals, not sum_yy-sum_xy^2/sum_xx, which loses the
+    // residual by cancellation when the fit is much better than the precision of the data
+    chi2_raw=0.;
+    for(unsigned k=0; k<numq; ++k) {
+      const double res=(expint[k]-chi2_scale*calcint[k])/experr[k];
+      chi2_raw+=res*res;
     }
-    if(!std::isfinite(chi2_scale) || !std::isfinite(chi2_raw) || chi2_raw<0.) {
-      error("Non-finite or negative CHI2 encountered after scale optimization");
+    if(!std::isfinite(chi2_scale) || !std::isfinite(chi2_raw)) {
+      error("Non-finite CHI2 encountered after scale optimization");
     }
     chi2_reduced=chi2_raw/static_cast<double>(numq-1);
     if(!getDoScore()) {
@@ -1712,7 +1783,6 @@ void SAXS::calculate() {
       comm.Sum(&ensemble[0],numq);
       double sum_xy=0.;
       double sum_xx=0.;
-      double sum_yy=0.;
       for(unsigned k=0; k<numq; ++k) {
         if(!std::isfinite(ensemble[k])) {
           error("Non-finite ensemble intensity encountered while evaluating CHI2ENSEMBLE");
@@ -1720,19 +1790,19 @@ void SAXS::calculate() {
         const double weight=1./(experr[k]*experr[k]);
         sum_xy += weight*ensemble[k]*expint[k];
         sum_xx += weight*ensemble[k]*ensemble[k];
-        sum_yy += weight*expint[k]*expint[k];
       }
       if(!std::isfinite(sum_xx) || sum_xx<=0.) {
         error("Cannot evaluate CHI2ENSEMBLE because the weighted calculated-intensity norm is not positive and finite");
       }
       ensemble_scale=sum_xy/sum_xx;
-      ensemble_raw=sum_yy-sum_xy*sum_xy/sum_xx;
-      const double roundoff_tol=1.e-12*std::max(1.,std::fabs(sum_yy));
-      if(ensemble_raw<0. && ensemble_raw>=-roundoff_tol) {
-        ensemble_raw=0.;
+      // sum of the squared residuals, as for CHI2
+      ensemble_raw=0.;
+      for(unsigned k=0; k<numq; ++k) {
+        const double res=(expint[k]-ensemble_scale*ensemble[k])/experr[k];
+        ensemble_raw+=res*res;
       }
-      if(!std::isfinite(ensemble_scale) || !std::isfinite(ensemble_raw) || ensemble_raw<0.) {
-        error("Non-finite or negative CHI2ENSEMBLE encountered after scale optimization");
+      if(!std::isfinite(ensemble_scale) || !std::isfinite(ensemble_raw)) {
+        error("Non-finite CHI2ENSEMBLE encountered after scale optimization");
       }
       ensemble_reduced=ensemble_raw/static_cast<double>(numq-1);
     }
@@ -1859,6 +1929,8 @@ void SAXS::calculate() {
   if(onebead) {
     if(isCalculationOnly()) {
       isFirstStep=launchFirstStep_;
+    } else if(!isGeometryTrial() && !launchSolventState_.empty()) {
+      solventState_.swap(launchSolventState_);
     }
     trialGeometry_=isGeometryTrial();
   }
@@ -2244,17 +2316,23 @@ void SAXS::resolution_function() {
   const unsigned numq = q_list.size();
 
   // only OpenMP because numq might be smaller than the number of ranks
+  // The resolution function (Pedersen et al.) is a distribution of q' on [0,inf):
+  // it is integrated on [max(0,q-5 sigma), q+5 sigma] and the weights are normalised,
+  // so that a constant intensity stays constant also when q is comparable to sigma
   OpenMP::parallelFor(numq,OpenMP::getNumThreads(),[&](unsigned i) {
-    double qi = q_list[i];
-    double dq = 6*sigma_res[i]/(Nj-1);
-    double sigma_sq = sigma_res[i]*sigma_res[i];
-    double qstart = qi - 3*sigma_res[i];
+    const double qi = q_list[i];
+    const double sigma_sq = sigma_res[i]*sigma_res[i];
+    const double qstart = std::max(0., qi - 5*sigma_res[i]);
+    const double dq = (qi + 5*sigma_res[i] - qstart)/(Nj-1);
+    double norm = 0.;
     for (unsigned j=0; j<Nj; j++) {
-      double qj = qstart + j*dq;
-      double I0exp = i0e(qj*qi/sigma_sq);
-
+      const double qj = qstart + j*dq;
       qj_list[i][j] = qj;
-      Rij[i][j] = (qj/sigma_sq)*std::exp(-0.5*(qj - qi)*(qj - qi)/sigma_sq)*I0exp;
+      Rij[i][j] = (qj/sigma_sq)*std::exp(-0.5*(qj - qi)*(qj - qi)/sigma_sq)*i0e(qj*qi/sigma_sq);
+      norm += Rij[i][j]*dq;
+    }
+    for (unsigned j=0; j<Nj; j++) {
+      Rij[i][j] /= norm;
     }
   });
 }
