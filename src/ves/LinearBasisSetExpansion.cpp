@@ -35,6 +35,7 @@
 
 #include "GridProjWeights.h"
 
+#include <algorithm>
 #include <limits>
 
 namespace PLMD {
@@ -182,28 +183,57 @@ void LinearBasisSetExpansion::updateBiasGrid() {
   if(action_pntr_!=NULL &&  getStepOfLastBiasGridUpdate()==action_pntr_->getStep()) {
     return;
   }
-  for(Grid::index_t l=0; l<bias_grid_pntr_->getSize(); l++) {
-    std::vector<double> forces(nargs_);
-    std::vector<double> args = bias_grid_pntr_->getPoint(l);
-    bool all_inside=true;
-    double bias=getBiasAndForces(args,all_inside,forces);
-    //
-    if(biasCutoffActive()) {
-      vesbias_pntr_->applyBiasCutoff(bias,forces);
-    }
-    //
-    if(bias_grid_pntr_->hasDerivatives()) {
-      bias_grid_pntr_->setValueAndDerivatives(l,bias,forces);
-    } else {
-      bias_grid_pntr_->setValue(l,bias);
-    }
-    //
-  }
+  calculateBiasOnGrid(bias_grid_pntr_.get(),biasCutoffActive());
   if(vesbias_pntr_!=NULL) {
     vesbias_pntr_->setCurrentBiasMaxValue(bias_grid_pntr_->getMaxValue());
   }
   if(action_pntr_!=NULL) {
     setStepOfLastBiasGridUpdate(action_pntr_->getStep());
+  }
+}
+
+
+// The grid points are divided among the ranks of mycomm_, each point is calculated by one rank
+// with all the coefficients, and the grid is summed once at the end
+// (a Sum for each point is very slow with many ranks, and with thread-MPI when ranks share cores).
+void LinearBasisSetExpansion::calculateBiasOnGrid(Grid* grid_pntr, const bool apply_bias_cutoff) {
+  const Grid::index_t npoints=grid_pntr->getSize();
+  const unsigned stride=mycomm_.Get_size();
+  const unsigned rank=mycomm_.Get_rank();
+  const bool derivs=grid_pntr->hasDerivatives();
+  // bias and forces of each point, only needed to sum over the ranks
+  std::vector<double> values;
+  if(stride>1) {
+    values.assign(npoints*(nargs_+1),0.0);
+  }
+  std::vector<double> forces(nargs_);
+  std::vector<double> coeffsderivs_dummy(ncoeffs_);
+  for(Grid::index_t l=rank; l<npoints; l+=stride) {
+    std::vector<double> args = grid_pntr->getPoint(l);
+    bool all_inside=true;
+    double bias=getBiasAndForces(args,all_inside,forces,coeffsderivs_dummy,basisf_pntrs_,bias_coeffs_pntr_,NULL);
+    if(apply_bias_cutoff) {
+      vesbias_pntr_->applyBiasCutoff(bias,forces);
+    }
+    if(stride>1) {
+      values[l*(nargs_+1)]=bias;
+      std::copy(forces.begin(),forces.end(),values.begin()+l*(nargs_+1)+1);
+    } else if(derivs) {
+      grid_pntr->setValueAndDerivatives(l,bias,forces);
+    } else {
+      grid_pntr->setValue(l,bias);
+    }
+  }
+  if(stride>1) {
+    mycomm_.Sum(values);
+    for(Grid::index_t l=0; l<npoints; l++) {
+      if(derivs) {
+        std::copy(values.begin()+l*(nargs_+1)+1,values.begin()+(l+1)*(nargs_+1),forces.begin());
+        grid_pntr->setValueAndDerivatives(l,values[l*(nargs_+1)],forces);
+      } else {
+        grid_pntr->setValue(l,values[l*(nargs_+1)]);
+      }
+    }
   }
 }
 
@@ -216,17 +246,7 @@ void LinearBasisSetExpansion::updateBiasWithoutCutoffGrid() {
     return;
   }
   //
-  for(Grid::index_t l=0; l<bias_withoutcutoff_grid_pntr_->getSize(); l++) {
-    std::vector<double> forces(nargs_);
-    std::vector<double> args = bias_withoutcutoff_grid_pntr_->getPoint(l);
-    bool all_inside=true;
-    double bias=getBiasAndForces(args,all_inside,forces);
-    if(bias_withoutcutoff_grid_pntr_->hasDerivatives()) {
-      bias_withoutcutoff_grid_pntr_->setValueAndDerivatives(l,bias,forces);
-    } else {
-      bias_withoutcutoff_grid_pntr_->setValue(l,bias);
-    }
-  }
+  calculateBiasOnGrid(bias_withoutcutoff_grid_pntr_.get(),false);
   //
   double bias_max = bias_withoutcutoff_grid_pntr_->getMaxValue();
   double bias_min = bias_withoutcutoff_grid_pntr_->getMinValue();
