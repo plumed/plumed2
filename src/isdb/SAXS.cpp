@@ -1719,7 +1719,6 @@ void SAXS::calculate() {
   if(chi2) {
     double sum_xy=0.;
     double sum_xx=0.;
-    double sum_yy=0.;
     std::vector<double> calcint(numq,0.);
     for(unsigned k=0; k<numq; ++k) {
       std::string num;
@@ -1731,19 +1730,20 @@ void SAXS::calculate() {
       const double weight=1./(experr[k]*experr[k]);
       sum_xy += weight*calcint[k]*expint[k];
       sum_xx += weight*calcint[k]*calcint[k];
-      sum_yy += weight*expint[k]*expint[k];
     }
     if(!std::isfinite(sum_xx) || sum_xx<=0.) {
       error("Cannot evaluate CHI2 because the weighted calculated-intensity norm is not positive and finite");
     }
     chi2_scale=sum_xy/sum_xx;
-    chi2_raw=sum_yy-sum_xy*sum_xy/sum_xx;
-    const double roundoff_tol=1.e-12*std::max(1.,std::fabs(sum_yy));
-    if(chi2_raw<0. && chi2_raw>=-roundoff_tol) {
-      chi2_raw=0.;
+    // sum of the squared residuals, not sum_yy-sum_xy^2/sum_xx, which loses the
+    // residual by cancellation when the fit is much better than the precision of the data
+    chi2_raw=0.;
+    for(unsigned k=0; k<numq; ++k) {
+      const double res=(expint[k]-chi2_scale*calcint[k])/experr[k];
+      chi2_raw+=res*res;
     }
-    if(!std::isfinite(chi2_scale) || !std::isfinite(chi2_raw) || chi2_raw<0.) {
-      error("Non-finite or negative CHI2 encountered after scale optimization");
+    if(!std::isfinite(chi2_scale) || !std::isfinite(chi2_raw)) {
+      error("Non-finite CHI2 encountered after scale optimization");
     }
     chi2_reduced=chi2_raw/static_cast<double>(numq-1);
     if(!getDoScore()) {
@@ -1783,7 +1783,6 @@ void SAXS::calculate() {
       comm.Sum(&ensemble[0],numq);
       double sum_xy=0.;
       double sum_xx=0.;
-      double sum_yy=0.;
       for(unsigned k=0; k<numq; ++k) {
         if(!std::isfinite(ensemble[k])) {
           error("Non-finite ensemble intensity encountered while evaluating CHI2ENSEMBLE");
@@ -1791,19 +1790,19 @@ void SAXS::calculate() {
         const double weight=1./(experr[k]*experr[k]);
         sum_xy += weight*ensemble[k]*expint[k];
         sum_xx += weight*ensemble[k]*ensemble[k];
-        sum_yy += weight*expint[k]*expint[k];
       }
       if(!std::isfinite(sum_xx) || sum_xx<=0.) {
         error("Cannot evaluate CHI2ENSEMBLE because the weighted calculated-intensity norm is not positive and finite");
       }
       ensemble_scale=sum_xy/sum_xx;
-      ensemble_raw=sum_yy-sum_xy*sum_xy/sum_xx;
-      const double roundoff_tol=1.e-12*std::max(1.,std::fabs(sum_yy));
-      if(ensemble_raw<0. && ensemble_raw>=-roundoff_tol) {
-        ensemble_raw=0.;
+      // sum of the squared residuals, as for CHI2
+      ensemble_raw=0.;
+      for(unsigned k=0; k<numq; ++k) {
+        const double res=(expint[k]-ensemble_scale*ensemble[k])/experr[k];
+        ensemble_raw+=res*res;
       }
-      if(!std::isfinite(ensemble_scale) || !std::isfinite(ensemble_raw) || ensemble_raw<0.) {
-        error("Non-finite or negative CHI2ENSEMBLE encountered after scale optimization");
+      if(!std::isfinite(ensemble_scale) || !std::isfinite(ensemble_raw)) {
+        error("Non-finite CHI2ENSEMBLE encountered after scale optimization");
       }
       ensemble_reduced=ensemble_raw/static_cast<double>(numq-1);
     }
@@ -2317,17 +2316,23 @@ void SAXS::resolution_function() {
   const unsigned numq = q_list.size();
 
   // only OpenMP because numq might be smaller than the number of ranks
+  // The resolution function (Pedersen et al.) is a distribution of q' on [0,inf):
+  // it is integrated on [max(0,q-5 sigma), q+5 sigma] and the weights are normalised,
+  // so that a constant intensity stays constant also when q is comparable to sigma
   OpenMP::parallelFor(numq,OpenMP::getNumThreads(),[&](unsigned i) {
-    double qi = q_list[i];
-    double dq = 6*sigma_res[i]/(Nj-1);
-    double sigma_sq = sigma_res[i]*sigma_res[i];
-    double qstart = qi - 3*sigma_res[i];
+    const double qi = q_list[i];
+    const double sigma_sq = sigma_res[i]*sigma_res[i];
+    const double qstart = std::max(0., qi - 5*sigma_res[i]);
+    const double dq = (qi + 5*sigma_res[i] - qstart)/(Nj-1);
+    double norm = 0.;
     for (unsigned j=0; j<Nj; j++) {
-      double qj = qstart + j*dq;
-      double I0exp = i0e(qj*qi/sigma_sq);
-
+      const double qj = qstart + j*dq;
       qj_list[i][j] = qj;
-      Rij[i][j] = (qj/sigma_sq)*std::exp(-0.5*(qj - qi)*(qj - qi)/sigma_sq)*I0exp;
+      Rij[i][j] = (qj/sigma_sq)*std::exp(-0.5*(qj - qi)*(qj - qi)/sigma_sq)*i0e(qj*qi/sigma_sq);
+      norm += Rij[i][j]*dq;
+    }
+    for (unsigned j=0; j<Nj; j++) {
+      Rij[i][j] /= norm;
     }
   });
 }
