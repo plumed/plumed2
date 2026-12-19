@@ -230,7 +230,7 @@ void Driver<real>::registerKeywords( Keywords& keys ) {
   keys.addFlag("--noatoms",false,"don't read in a trajectory.  Just use colvar files as specified in plumed.dat");
   keys.addFlag("--parse-only",false,"read the plumed input file and stop");
   keys.addFlag("--restart",false,"makes driver behave as if restarting");
-  keys.add("optional","--checkpoint-stride","send the checkpointing signal to PLUMED every this many steps, as an MD engine writing its checkpoint would do (see CHECKPOINT)");
+  keys.add("optional","--checkpoint-stride","send the checkpointing signal to PLUMED every this many steps, as an MD engine writing its checkpoint would do (see CHECKPOINT); as in GROMACS, not at the first step presented (the initial step or, with --restart-from-checkpoint, the checkpointing step presented again)");
   keys.add("optional","--restart-from-checkpoint","restart from this PLUMED checkpoint file (see CHECKPOINT): the trajectory frames before the checkpointing step are skipped and that step is presented again, as GROMACS does after -cpi; implies --restart");
   TrajectoryParser::registerKeywords(keys);
   keys.add("optional","--shortcut-ofile","the name of the file to output info on the way shortcuts have been expanded.  If there are no shortcuts in your input file nothing is output");
@@ -296,6 +296,7 @@ int Driver<real>::main(FILE* in,FILE*out,Communicator& pc) {
   bool restart;
   parseFlag("--restart",restart);
   long long int checkpointStride=0;
+  bool firstCheckpointStep=true;
   parse("--checkpoint-stride",checkpointStride);
   std::string restartFromCheckpoint;
   parse("--restart-from-checkpoint",restartFromCheckpoint);
@@ -1108,7 +1109,9 @@ int Driver<real>::main(FILE* in,FILE*out,Communicator& pc) {
         restartStep=-1;
       }
       if(checkpointStride>0) {
-        int checkp=(step%checkpointStride==0) ? 1 : 0;
+        // as in GROMACS, no checkpoint at the first step of a run (also the step presented again at a restart)
+        int checkp=(!firstCheckpointStep && step%checkpointStride==0) ? 1 : 0;
+        firstCheckpointStep=false;
         p.cmd("doCheckPoint",checkp);
       }
       if(!noatoms) {

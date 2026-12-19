@@ -8,17 +8,17 @@ function plumed_regtest_before() {
   # the 8 frames of traj.xyz forward and backward (16 frames): the exposed residues change
   awk -v n=794 '{l[NR]=$0} END{f=NR/n; for(k=0;k<2*f;k++){j=(k<f)?k:2*f-1-k; for(i=1;i<=n;i++) print l[j*n+i]}}' traj.xyz > long.xyz
   # A) restart from step 5 (between two solvation updates), then again from step 10.
-  #    The second segment sends the signal every 10 steps: as in GROMACS, the restart step
-  #    is not a checkpointing step, so the status file (a snapshot written at every signal)
-  #    is not written again before the checkpoint at step 10, and is rewritten just after it
+  #    As in GROMACS, the restart step is not a checkpointing step, so the status file
+  #    (a snapshot written at every signal) is not written again before the checkpoint
+  #    at step 10, and is rewritten just after it
   mkdir restart
   cd restart
   cp ../plumed.dat ../protein.pdb .
   head -n $((7*794)) ../long.xyz > part1.xyz
   head -n $((12*794)) ../long.xyz > part2.xyz
   $plumed driver --plumed plumed.dat --ixyz part1.xyz --length-units A --checkpoint-stride 5 > out1 2> err1
-  $plumed driver --plumed plumed.dat --ixyz part2.xyz --length-units A --checkpoint-stride 10 --restart-from-checkpoint plumed.cpt > out2 2> err2
-  $plumed driver --plumed plumed.dat --ixyz ../long.xyz --length-units A --checkpoint-stride 10 --restart-from-checkpoint plumed.cpt > out3 2> err3
+  $plumed driver --plumed plumed.dat --ixyz part2.xyz --length-units A --checkpoint-stride 5 --restart-from-checkpoint plumed.cpt > out2 2> err2
+  $plumed driver --plumed plumed.dat --ixyz ../long.xyz --length-units A --checkpoint-stride 5 --restart-from-checkpoint plumed.cpt > out3 2> err3
   cd ..
   # B) restart from step 8 (at a solvation update: SANS draws new deuterated residues)
   mkdir restart-update
