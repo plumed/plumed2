@@ -26,7 +26,6 @@
 #include "PlumedMain.h"
 #include "ActionSet.h"
 
-#include "small_vector/small_vector.h"
 #include "tools/MergeVectorTools.h"
 
 //+PLUMEDOC ANALYSIS DOMAIN_DECOMPOSITION
@@ -500,25 +499,23 @@ bool DomainDecomposition::updateUniqueLists() {
   if( !changed ) {
     return false;
   }
-  gch::small_vector<const std::vector<AtomNumber>*,32> forced_vectors;
-  gch::small_vector<const std::vector<AtomNumber>*,32> nonforced_vectors;
-  forced_vectors.reserve(actions.size());
-  nonforced_vectors.reserve(actions.size()+1);
+  forcedVectors.clear();
+  nonforcedVectors.clear();
   for(unsigned i=0; i<actions.size(); i++) {
     // unique_local are the local atoms
     if( actionState[i]==2 ) {
-      forced_vectors.push_back(&actions[i]->getUniqueLocal());
+      forcedVectors.push_back(&actions[i]->getUniqueLocal());
     } else if( actionState[i]==1 ) {
-      nonforced_vectors.push_back(&actions[i]->getUniqueLocal());
+      nonforcedVectors.push_back(&actions[i]->getUniqueLocal());
     }
   }
   // Merge the atoms from the atoms that have a force on
   unique.clear();
   forced_unique.clear();
-  mergeVectorTools::mergeSortedVectors(forced_vectors,forced_unique);
+  mergeVectorTools::mergeSortedVectors(forcedVectors,forced_unique);
   // Merge all the atoms
-  nonforced_vectors.push_back( &forced_unique );
-  mergeVectorTools::mergeSortedVectors(nonforced_vectors,unique);
+  nonforcedVectors.push_back( &forced_unique );
+  mergeVectorTools::mergeSortedVectors(nonforcedVectors,unique);
   setIndexesInMDArrays();
   allActiveValid=false;
   uniqueListsValid=true;
@@ -840,18 +837,17 @@ const std::vector<int>& DomainDecomposition::getGatindex() const {
 }
 
 void DomainDecomposition::getAllActiveAtoms( std::vector<AtomNumber>& u ) {
-  gch::small_vector<const std::vector<AtomNumber>*,32> vectors;
-  vectors.reserve(actions.size());
+  allActiveVectors.clear();
   for(unsigned i=0; i<actions.size(); i++) {
     if(actions[i]->isActive()) {
       if(!actions[i]->getUnique().empty()) {
         // unique are the local atoms
-        vectors.push_back(&actions[i]->getUnique());
+        allActiveVectors.push_back(&actions[i]->getUnique());
       }
     }
   }
   u.clear();
-  mergeVectorTools::mergeSortedVectors(vectors,u);
+  mergeVectorTools::mergeSortedVectors(allActiveVectors,u);
 }
 
 void DomainDecomposition::createFullList(const TypesafePtr & n) {

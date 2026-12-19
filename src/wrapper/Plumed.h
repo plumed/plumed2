@@ -3583,7 +3583,7 @@ private:
     cmd_helper_with_shape(std::forward<Key>(key),shape[0] ? ptr : decltype(ptr)(),shape, std::is_rvalue_reference<T&&>::value);
   }
 
-/// cmd_helper with size/data val (typically, std::vector, std::string, small_vector, etc)
+/// cmd_helper with size/data val (typically, std::vector, std::string, etc)
 /// temporaries are detected and the information is propragated
   template<typename Key,typename T, typename std::enable_if<!wrapper::is_custom_array<typename std::remove_reference<T>::type>::value && wrapper::has_size_and_data<T>::value, int>::type = 0>
   void cmd_helper(Key && key,T&& val) {
