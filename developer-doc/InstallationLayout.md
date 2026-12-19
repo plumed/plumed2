@@ -21,14 +21,15 @@ As a result, plumed routines and scripts can be entered in three ways:
 - entering the shared library from another code (typically an MD code).
 
 This is achieved in the following way:
-- `plumed-*` scripts contains hardcoded environment variables pointing at the correct paths when they are launched.
-- `plumed` executable and `libplumed.so` have access to methods (in the config namespace)
-  to access to the paths and locate resources.
+- The `plumed-*` scripts set environment variables for their resource paths.
+- The kernel uses the `config` namespace to locate resources for both the
+  `plumed` executable and callers of the shared wrapper.
 
 \warning
-Since paths are hardcoded, plumed executable and library are de facto not relocatable.
-It is however possible to use them after relocation provided that some environment
-variables are set as discussed below.
+Relocating the wrapper and its sibling kernel preserves kernel lookup in the
+default layout described below. An entire relocated installation can also
+need resource path overrides, since its compiled defaults refer to the
+original locations.
 
 As an example, the `PLUMED_ROOT` variable is defined to tell to the plumed scripts where to find
 most of the plumed-related files. Similarly, from C++ you can use \ref config::getPlumedRoot() to retrieve
@@ -95,10 +96,14 @@ directly to `libplumedKernel.so`. Commands implemented as Bash scripts, such as
 - `libplumed.so` supplies the general wrapper ABI for applications including
   MD codes. With `dlopen` enabled, it opens its configured kernel when the
   wrapper loads and releases its reference when the wrapper unloads. Each
-  client holds a kernel reference until it is finalized. On Linux with
-  `dladdr` enabled, the wrapper resolves the sibling kernel by its concrete filename so
-  that two installations can load their own kernels. Plugins and extensions
-  that link to the kernel by SONAME still use the loader's dependency search.
+  client holds a kernel reference until it is finalized. Hosts that open
+  `libplumed` with `dlopen` must finalize their clients before closing the
+  wrapper handle. A failed kernel load produces an invalid client. Use
+  `plumed_check_valid_nothrow()` to retrieve the load error.
+  On Linux with `dladdr` enabled, the wrapper resolves the sibling kernel by
+  its concrete filename so that two installations can load their own kernels.
+  Plugins and extensions that link to the kernel by SONAME still use the
+  loader's dependency search.
   With `--disable-rpath`, the loader can search for the kernel by name if the
   sibling is absent. Otherwise keep the wrapper and kernel together when
   relocating them. The Linux wrapper's runpath starts with `$ORIGIN` and

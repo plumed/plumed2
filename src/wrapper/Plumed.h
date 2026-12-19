@@ -4761,8 +4761,8 @@ static const char* plumed_shared_load_error(void);
 #endif
 
 /*
-  Returns the global pointers, either those available at link time or those
-  found in the library loaded at PLUMED_KERNEL env var.
+  Returns the functions from the linked kernel, the shared wrapper's kernel,
+  or the kernel selected by the runtime wrapper.
   If plumed_symbol_table_ptr is not NULL, it is used to return a pointer to the symbol table
   (if available).
   Notice that problems can be detected checking if the functions have a NULL ptr.
@@ -4771,64 +4771,29 @@ static const char* plumed_shared_load_error(void);
 */
 __PLUMED_WRAPPER_INTERNALS_BEGIN
 void plumed_retrieve_functions(plumed_plumedmain_function_holder* functions, plumed_symbol_table_type** plumed_symbol_table_ptr,void** handle) {
+  plumed_plumedmain_function_holder g= {__PLUMED_WRAPPER_CXX_NULLPTR,__PLUMED_WRAPPER_CXX_NULLPTR,__PLUMED_WRAPPER_CXX_NULLPTR};
+  plumed_symbol_table_type* table=__PLUMED_WRAPPER_CXX_NULLPTR;
+  void* loaded=__PLUMED_WRAPPER_CXX_NULLPTR;
 #if ! __PLUMED_WRAPPER_LINK_RUNTIME
   /*
     The linked interface uses the symbol table supplied by its wrapper,
     independent of the PLUMED_KERNEL environment variable.
   */
 #ifdef __PLUMED_WRAPPER_SHARED_DLOPEN
-  plumed_symbol_table_type* ptr=plumed_shared_symbol_table(handle);
+  table=plumed_shared_symbol_table(handle ? &loaded : __PLUMED_WRAPPER_CXX_NULLPTR);
 #else
-  plumed_symbol_table_type* ptr=plumed_symbol_table_reexport();
-  if(handle) {
-    *handle=__PLUMED_WRAPPER_CXX_NULLPTR;
-  }
+  table=plumed_symbol_table_reexport();
 #endif
-  if(plumed_symbol_table_ptr) {
-    *plumed_symbol_table_ptr=ptr;
-  }
-  if(functions) {
-    plumed_plumedmain_function_holder empty= {__PLUMED_WRAPPER_CXX_NULLPTR,__PLUMED_WRAPPER_CXX_NULLPTR,__PLUMED_WRAPPER_CXX_NULLPTR};
-    *functions=ptr ? ptr->functions : empty;
+  if(table) {
+    g=table->functions;
   }
 #elif ! defined(__PLUMED_HAS_DLOPEN)
-  /*
-    When dlopen is not available, we hard code them to NULL
-  */
-  plumed_plumedmain_function_holder g= {__PLUMED_WRAPPER_CXX_NULLPTR,__PLUMED_WRAPPER_CXX_NULLPTR,__PLUMED_WRAPPER_CXX_NULLPTR};
   __PLUMED_FPRINTF(stderr,"+++ PLUMED has been compiled without dlopen and without a static kernel +++\n");
-  if(plumed_symbol_table_ptr) {
-    *plumed_symbol_table_ptr=__PLUMED_WRAPPER_CXX_NULLPTR;
-  }
-  if(handle) {
-    *handle=__PLUMED_WRAPPER_CXX_NULLPTR;
-  }
-  if(functions) {
-    *functions=g;
-  }
 #else
   /*
     On the other hand, for runtime binding, we use dlsym to find the relevant functions.
   */
-  plumed_plumedmain_function_holder g;
-  /* search is done once and only once */
-  const char* path;
-  void* p;
-  char* debug;
-  int dlopenmode;
-  g.create=__PLUMED_WRAPPER_CXX_NULLPTR;
-  g.cmd=__PLUMED_WRAPPER_CXX_NULLPTR;
-  g.finalize=__PLUMED_WRAPPER_CXX_NULLPTR;
-  path=__PLUMED_GETENV("PLUMED_KERNEL");
-  p=__PLUMED_WRAPPER_CXX_NULLPTR;
-  debug=__PLUMED_GETENV("PLUMED_LOAD_DEBUG");
-  dlopenmode=0;
-  if(plumed_symbol_table_ptr) {
-    *plumed_symbol_table_ptr=__PLUMED_WRAPPER_CXX_NULLPTR;
-  }
-  if(handle) {
-    *handle=__PLUMED_WRAPPER_CXX_NULLPTR;
-  }
+  const char* path=__PLUMED_GETENV("PLUMED_KERNEL");
 #ifdef __PLUMED_DEFAULT_KERNEL
   /*
     This variable allows a default path for the kernel to be hardcoded.
@@ -4850,12 +4815,13 @@ void plumed_retrieve_functions(plumed_plumedmain_function_holder* functions, plu
   }
 #endif
   if(path && (*path)) {
+    const char* debug=__PLUMED_GETENV("PLUMED_LOAD_DEBUG");
+    int dlopenmode=__PLUMED_WRAPPER_RTLD_NOW;
     __PLUMED_FPRINTF(stderr,"+++ Loading the PLUMED kernel runtime +++\n");
     __PLUMED_FPRINTF(stderr,"+++ PLUMED_KERNEL=\"%s\" +++\n",path);
     if(debug) {
       __PLUMED_FPRINTF(stderr,"+++ Loading with mode RTLD_NOW");
     }
-    dlopenmode=__PLUMED_WRAPPER_RTLD_NOW;
     if(plumed_load_global()) {
       dlopenmode=dlopenmode|__PLUMED_WRAPPER_RTLD_GLOBAL;
       if(debug) {
@@ -4880,18 +4846,21 @@ void plumed_retrieve_functions(plumed_plumedmain_function_holder* functions, plu
     if(debug) {
       __PLUMED_FPRINTF(stderr," +++\n");
     }
-    p=plumed_attempt_dlopen(path,dlopenmode);
-    if(p) {
-      plumed_search_symbols(p,&g,plumed_symbol_table_ptr);
+    loaded=plumed_attempt_dlopen(path,dlopenmode);
+    if(loaded) {
+      plumed_search_symbols(loaded,&g,&table);
     }
   }
+#endif
+  if(plumed_symbol_table_ptr) {
+    *plumed_symbol_table_ptr=table;
+  }
   if(handle) {
-    *handle=p;
+    *handle=loaded;
   }
   if(functions) {
     *functions=g;
   }
-#endif
 }
 __PLUMED_WRAPPER_INTERNALS_END
 
@@ -5417,15 +5386,16 @@ __PLUMED_WRAPPER_C_END
 
 __PLUMED_WRAPPER_C_BEGIN
 int plumed_installed(void) {
-#ifdef __PLUMED_WRAPPER_SHARED_DLOPEN
-  return plumed_shared_symbol_table(__PLUMED_WRAPPER_CXX_NULLPTR)!=__PLUMED_WRAPPER_CXX_NULLPTR;
-#else
   plumed_plumedmain_function_holder functions;
-  void* handle;
   int result;
+#if __PLUMED_WRAPPER_LINK_RUNTIME && defined(__PLUMED_HAS_DLOPEN)
+  void* handle;
   plumed_retrieve_functions(&functions,__PLUMED_WRAPPER_CXX_NULLPTR,&handle);
+#else
+  plumed_retrieve_functions(&functions,__PLUMED_WRAPPER_CXX_NULLPTR,__PLUMED_WRAPPER_CXX_NULLPTR);
+#endif
   result=functions.create && functions.cmd && functions.finalize;
-#ifdef __PLUMED_HAS_DLOPEN
+#if __PLUMED_WRAPPER_LINK_RUNTIME && defined(__PLUMED_HAS_DLOPEN)
   if(handle) {
     const char* load_dlclose=__PLUMED_GETENV("PLUMED_LOAD_DLCLOSE");
     if(!load_dlclose || __PLUMED_WRAPPER_STD strcmp(load_dlclose,"no")) {
@@ -5437,7 +5407,6 @@ int plumed_installed(void) {
   }
 #endif
   return result;
-#endif
 }
 __PLUMED_WRAPPER_C_END
 
