@@ -134,7 +134,37 @@ LARGE REFERENCE OUTPUTS
 Use `gzip -n -9` to store a large, compressible `name.reference` as
 `name.reference.gz`. The runner decompresses it inside `tmp/` and compares
 the original bytes using the usual rules. Keep only one representation in
-the test directory. `make reset` preserves the stored representation.
+the test directory. Use gzip for references that change infrequently.
+`make reset` preserves the stored representation.
+
+When tests share an identical reference through `extra_files`, run
+`make reset` in the test directory that stores the reference.
+
+To see changes in compressed text fixtures with local `git diff` and
+`git log -p`, configure the checkout's gzip diff driver.
+
+> git config diff.gzip.textconv "gzip -dc"
+
+LARGE INPUT FILES
+
+Store large, compressible inputs with `gzip -n -9` and name the original
+basenames in the test config. For example, `plumed_gzip_inputs=(trajectory.xyz)`
+unpacks `trajectory.xyz.gz` in the test's `tmp/` before the test runs and
+discards the staged archive. The test can use its usual input name. Use
+`extra_files` to stage a shared archive from another directory.
+
+CHECKOUT SIZE LIMIT
+
+The first CI round and the full local regtest suite check that tracked files
+in a Git checkout are at most 2 MiB. The checker skips `.gz` files. The local
+suite uses the configured Python 3 interpreter when available and falls back
+to `python3` on PATH. It skips the size check if neither interpreter is
+available. Run it on its own with
+`python3 regtest/scripts/check-file-sizes.py` from the repository root.
+
+Compress fixtures, share identical copies, or trim unused data first. As a
+last resort, add an exact repository-relative path, a maximum byte count and
+a justification to `regtest/scripts/file-size-exceptions.tsv`, separated by tabs.
 
 HOW TO RESET A TEST
 If you get an error from a test but you think that the new

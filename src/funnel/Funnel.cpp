@@ -58,38 +58,34 @@ and that acts on the collective variables defined by FUNNEL_PS.
 #SETTINGS INPUTFILES=regtest/funnel/rt-funnel/BIAS.reference INPUTFILELINES=1-15
 
 lig: COM ATOMS=3221,3224,3225,3228,3229,3231,3233,3235,3237
-fps: FUNNEL_PS LIGAND=lig REFERENCE=start.pdb ANCHOR=2472 POINTS=4.724,5.369,4.069,4.597,5.721,4.343
+fps: FUNNEL_PS LIGAND=lig REFERENCE=regtest/funnel/rt-funnel/start.pdb ANCHOR=2472 POINTS=4.724,5.369,4.069,4.597,5.721,4.343
 
 funnel: FUNNEL ...
    ARG=fps.lp,fps.ld ZCC=1.8 ALPHA=0.55
    RCYL=0.1 MINS=-0.5 MAXS=3.7 KAPPA=35100
-   NBINS=500 NBINZ=500
+   NBINS=100 NBINZ=100
    FILE=regtest/funnel/rt-funnel/BIAS.reference
 ...
 ```
 
-The Funnel potential should always be used in combination with the collective variable  [FUNNEL_PS](FUNNEL_PS.md), since it
-is constructed to take as inputs fps.lp and fps.ld (the former linepos and linedist of Funnel-Metadynamics FM).
- In the first block of data the value of fps.lp (the value in the first column) is kept fixed
-and the value of the function is given at 500 equally spaced values for fps.ld between 0 and 1.51. In
-the second block of data fps.lp is fixed at $-0.5 + \frac{4.2}{500}$ and the value of the function
-is given at 500 equally spaced values for fps.ld between 0 and 1.51. In the third block of data the same
-is done but fps.lp is fixed at $-0.5 + \frac{8.4}{100}$ and so on until you get to the five hundredth
-block of data where fps.lp is fixed at $3.7$.
+Use the funnel potential with [FUNNEL_PS](FUNNEL_PS.md), which supplies fps.lp
+and fps.ld (linepos and linedist in Funnel-Metadynamics FM). Each grid block
+holds fps.lp fixed and tabulates the potential along fps.ld from 0 to about 1.51.
+The blocks advance along fps.lp from -0.5 to 3.7 with a spacing of $4.2/100$.
 
 It is possible to switch the shape of the cone region, transforming it in a sphere, with the flag SPHERE.
 
 ```plumed
-#SETTINGS INPUTFILES=regtest/funnel/rt-funnel/BIAS.reference INPUTFILELINES=1-15
+#SETTINGS INPUTFILES=regtest/funnel/rt-sphere/BIAS.reference INPUTFILELINES=1-15
 
-lig: COM ATOMS=545,546,547,548,549,550,551,552,553
-fps: FUNNEL_PS LIGAND=lig REFERENCE=ref.pdb ANCHOR=52 POINTS=2.793,3.696,3.942,3.607,4.298,3.452
+lig: COM ATOMS=3221,3224,3225,3228,3229,3231,3233,3235,3237
+fps: FUNNEL_PS LIGAND=lig REFERENCE=regtest/funnel/rt-funnel/start.pdb ANCHOR=2472 POINTS=4.724,5.369,4.069,4.597,5.721,4.343
 
 funnel: FUNNEL ...
-   ARG=fps.lp,fps.ld ZCC=4.0 RCYL=0.1 MINS=0.2
-   MAXS=4.9 KAPPA=100000 NBINS=500
-   NBINZ=500 SPHERE SAFETY=1.0
-   FILE=regtest/funnel/rt-funnel/BIAS.reference
+   ARG=fps.lp,fps.ld ZCC=1.8 RCYL=0.1 MINS=-0.5
+   MAXS=3.7 KAPPA=35100 NBINS=100
+   NBINZ=100 SPHERE SAFETY=1.0
+   FILE=regtest/funnel/rt-sphere/BIAS.reference
 ...
 ```
 

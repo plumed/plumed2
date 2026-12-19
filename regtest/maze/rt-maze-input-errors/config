@@ -2,7 +2,8 @@ plumed_modules=maze
 type=driver
 export PLUMED_STACK_TRACE=no
 arg="--plumed plumed.dat --timestep 1 --igro trajectory.gro"
-extra_files="../traj/trajectory.gro"
+extra_files="../traj/trajectory.gro.gz"
+plumed_gzip_inputs=(trajectory.gro)
 driver_args="--timestep 1 --igro trajectory.gro"
 
 # inputs found by .ci/audit-inputs.py: they crashed (segmentation fault or floating point exception)
