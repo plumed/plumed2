@@ -1,0 +1,15 @@
+restart/SAXS IDENTICAL
+restart/SANS IDENTICAL
+restart/SCORE IDENTICAL
+Restarting from checkpoint plumed.cpt written at step 5
+PLUMED: Restarting from checkpoint plumed.cpt written at step 5 
+PLUMED: Checkpoint state restored at step 5
+Restarting from checkpoint plumed.cpt written at step 10
+PLUMED: Restarting from checkpoint plumed.cpt written at step 10 
+PLUMED: Checkpoint state restored at step 10
+restart-update/SAXS IDENTICAL
+restart-update/SANS IDENTICAL
+restart-update/SCORE IDENTICAL
+Restarting from checkpoint plumed.cpt written at step 8
+PLUMED: Restarting from checkpoint plumed.cpt written at step 8 
+PLUMED: Checkpoint state restored at step 8
