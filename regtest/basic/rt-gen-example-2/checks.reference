@@ -1,0 +1,14 @@
+working: exit code 0
+example.html id="eglongdd_lt": ok
+example.html ={RATIONAL R_0=0.3}: ok
+example.html R_0=0.3}: ok
+example.html id="egshortuw": ok
+example.html _u_p_p_e_r__w_a_l_l_s.html: ok
+example.html passing-green: ok
+incomplete.html incomplete-yellow: ok
+incomplete.html <span style="background-color:yellow">__FILL__</span>: ok
+incomplete.html =<span style="background-color:yellow">__FILL__</span>: ok
+incomplete.html _q6.html: ok
+incomplete.html _l_o_c_a_l__q6.html: ok
+broken.html failed-red: ok
+loads.html with-LOAD-yellow: ok
