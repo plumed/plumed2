@@ -169,6 +169,9 @@ VesBias::VesBias(const ActionOptions&ao):
     if(cutoff_value>0.0) {
       double fermi_lambda=10.0;
       parse("BIAS_CUTOFF_FERMI_LAMBDA",fermi_lambda);
+      if(fermi_lambda<=0.0) {
+        plumed_merror("the value given in BIAS_CUTOFF_FERMI_LAMBDA doesn't make sense, it should be larger than 0.0");
+      }
       setupBiasCutoff(cutoff_value,fermi_lambda);
       log.printf("  Employing a bias cutoff of %f (the lambda value for the Fermi switching function is %f), see and cite ",cutoff_value,fermi_lambda);
       log << plumed.cite("McCarty, Valsson, Tiwary, and Parrinello, Phys. Rev. Lett. 115, 070601 (2015)");

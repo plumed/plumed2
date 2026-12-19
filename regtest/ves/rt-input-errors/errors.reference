@@ -66,3 +66,190 @@ CALC_REWEIGHT_FACTOR without REWEIGHT_FACTOR_STRIDE: exit code 1
 the calculation of the reweight factor is enabled, You need to use the REWEIGHT_FACTOR_STRIDE keyword to specfiy how often it should be updated.
 REWEIGHT_FACTOR_STRIDE without CALC_REWEIGHT_FACTOR: exit code 1
 In order to use the REWEIGHT_FACTOR_STRIDE keyword you need to enable the calculation of the reweight factor in the VES bias by using the CALC_REWEIGHT_FACTOR flag.
+VES_LINEAR_EXPANSION with two TARGET_DISTRIBUTION labels: exit code 1
+VES_LINEAR_EXPANSION with label ves1: multiple target distribution labels not allowed
+VES_LINEAR_EXPANSION with an undefined TARGET_DISTRIBUTION: exit code 1
+Problem with target distribution in VES_LINEAR_EXPANSION: label tdx does not exist
+VES_LINEAR_EXPANSION with a negative BIAS_CUTOFF: exit code 1
+the value given in BIAS_CUTOFF doesn't make sense, it should be larger than 0.0
+VES_LINEAR_EXPANSION with a negative BIAS_CUTOFF_FERMI_LAMBDA: exit code 1
+the value given in BIAS_CUTOFF_FERMI_LAMBDA doesn't make sense, it should be larger than 0.0
+VES_LINEAR_EXPANSION with a PROJ_ARG that is not in ARG: exit code 1
+PROJ_ARG must be a subset of ARG
+VES_LINEAR_EXPANSION with a negative OPTIMIZATION_THRESHOLD: exit code 1
+OPTIMIZATION_THRESHOLD should be a postive value
+VES_LINEAR_EXPANSION without TEMP: exit code 1
+VES bias ves1 of type VES_LINEAR_EXPANSION: the temperature is needed so you need to give it using the TEMP keyword as the MD engine does not pass it to PLUMED.
+VES_LINEAR_EXPANSION with a COEFFS file without the coefficients: exit code 1
+Problem with reading coefficients from file nofield.data: no field with name ves1.coeffs
+a VES bias in two optimizers: exit code 1
+VES bias ves1 of type VES_LINEAR_EXPANSION has already been linked with optimizer o1 of type OPT_AVERAGED_SGD. You cannot link two optimizer to the same VES bias.
+an optimizer with an undefined BIAS: exit code 1
+Error in keyword BIAS of OPT_AVERAGED_SGD: label vesx does not exist
+MULTIPLE_WALKERS with a single simulation: exit code 1
+using the MULTIPLE_WALKERS keyword does not make sense if running the MD code with a single replica
+a dynamic target distribution without TARGETDIST_STRIDE: exit code 1
+one of the biases has a dynamic target distribution so you need to give stride for updating it by using the TARGETDIST_STRIDE keyword
+TARGETDIST_STRIDE without a dynamic target distribution: exit code 1
+using the TARGETDIST_STRIDE keyword doesn't make sense as there is no dynamic target distribution to update
+COEFFS_SET_ID_PREFIX with one coefficient set: exit code 1
+COEFFS_SET_ID_PREFIX should only be given if optimizing multiple coefficient sets
+START_OPTIMIZATION_AFRESH without a restart: exit code 1
+the START_OPTIMIZATION_AFRESH keyword should only be used when a restart has been triggered by the RESTART keyword or the MD code
+a restart without the coefficients file: exit code 1
+Cannot find coefficient file missing.data when trying to restart an optimization. If you don't want to restart the optimization please remove the RESTART keyword or use the RESTART=NO within the OPT_AVERAGED_SGD action to locally disable the restart.
+three MASK_FILE for two biases: exit code 1
+Error in MASK_FILE keyword: either give one value for all biases or a separate value for each coefficient set
+one MASK_FILE for two biases with different numbers of coefficients: exit code 1
+the coefficients indices shape differs between biases so you need to give a separate file for each coefficient set
+TARGETDIST_OUTPUT without a dynamic target distribution: exit code 1
+it doesn't make sense to use the TARGETDIST_OUTPUT keyword if you don't have a target distribution that needs to be updated
+TARGETDIST_OUTPUT not a multiple of TARGETDIST_STRIDE: exit code 1
+the value given in TARGETDIST_OUTPUT doesn't make sense, it should be multiple of TARGETDIST_STRIDE
+TARGETDIST_PROJ_OUTPUT without a dynamic target distribution: exit code 1
+it doesn't make sense to use the TARGETDIST_PROJ_OUTPUT keyword if you don't have a target distribution that needs to be updated
+TARGETDIST_PROJ_OUTPUT not a multiple of TARGETDIST_STRIDE: exit code 1
+the value given in TARGETDIST_PROJ_OUTPUT doesn't make sense, it should be multiple of TARGETDIST_STRIDE
+INITIAL_COEFFS of an optimizer without the coefficients: exit code 1
+Problem with reading coefficients from file nofield.data: no field with name ves1.coeffs
+a negative WELLTEMPERED_FACTOR: exit code 1
+TD_GAUSSIAN: negative value in WELLTEMPERED_FACTOR does not make sense
+NORMALIZE with SHIFT_TO_ZERO: exit code 1
+TD_GAUSSIAN with label td: using NORMALIZE with SHIFT_TO_ZERO is not needed, the target distribution will be automatically normalized.
+a bias cutoff with a WELLTEMPERED_FACTOR: exit code 1
+TD_GAUSSIAN with label td: using a bias cutoff with a target distribution modifer like WELLTEMPERED_FACTOR is not allowed
+TD_PRODUCT_DISTRIBUTION of a two-dimensional distribution: exit code 1
++++ assertion failed: arguments.size()==dimension
+TargetDistribution::setupGrids: mismatch between number of values given for grid parameters
+TD_PRODUCT_COMBINATION with negative values: exit code 1
+TD_CUSTOM: The target distribution function gives negative values. You should change the definition of the function used for the target distribution to avoid this. You can also use the SHIFT_TO_ZERO keyword to avoid this problem.
+TD_PRODUCT_COMBINATION that cannot be normalized: exit code 1
+TD_CUSTOM: The target distribution function cannot be normalized properly. You should change the definition of the function used for the target distribution to avoid this. You can also use the SHIFT_TO_ZERO keyword to avoid this problem.
+basis functions with a MINIMUM that is not a number: exit code 1
+BF_CHEBYSHEV: cannot convert the value given in MINIMUM to a double
+basis functions with MINIMUM larger than MAXIMUM: exit code 1
+BF_CHEBYSHEV: MINIMUM and MAXIMUM are not correctly defined
+BF_CUSTOM without FUNC: exit code 1
+BF_CUSTOM with label bf: No FUNC keywords given
+BF_CUSTOM with a FUNC1 that cannot be parsed: exit code 1
+There was some problem in parsing the function x*(2 given in FUNC1 with lepton
+BF_CUSTOM with a FUNC1 of two variables: exit code 1
+Problem with function x*y given in FUNC1: there should only be one variable
+BF_CUSTOM with a FUNC1 of another variable: exit code 1
+Problem with function y^2 given in FUNC1: you should use x as a variable
+BF_CUSTOM with CHECK_NAN_INF and a FUNC1 that is nan: exit code 1
+BF_CUSTOM with label bf: problem with the basis function given in FUNC1, it gives nan
+BF_CUSTOM with CHECK_NAN_INF and a FUNC1 with an infinite derivative: exit code 1
+BF_CUSTOM with label bf: problem with derivative of the basis function given in FUNC1, it gives inf
+BF_CUSTOM with a TRANSFORM that cannot be parsed: exit code 1
+There was some problem in parsing the function t*(2 given in TRANSFORM with lepton
+BF_CUSTOM with a TRANSFORM of two variables: exit code 1
+Problem with function t*y given in TRANSFORM: there should only be one variable
+BF_CUSTOM with a TRANSFORM of another variable: exit code 1
+Problem with function y^2 given in TRANSFORM: you should use t as a variable
+BF_CUSTOM with CHECK_NAN_INF and a TRANSFORM that is nan: exit code 1
+BF_CUSTOM with label bf: problem with the transform function, it gives nan
+BF_CUSTOM with CHECK_NAN_INF and a TRANSFORM with an infinite derivative: exit code 1
+BF_CUSTOM with label bf: problem with the transform function, its derivative gives inf
+TD_GAUSSIAN without CENTER: exit code 1
+TD_GAUSSIAN: CENTER keywords seem to be missing. Note that numbered keywords start at CENTER1.
+TD_GAUSSIAN with more SIGMA than CENTER: exit code 1
+TD_GAUSSIAN: there has to be an equal amount of CENTER and SIGMA keywords
+TD_GAUSSIAN with a CENTER of another dimension: exit code 1
+TD_GAUSSIAN: one of the CENTER keyword does not match the given dimension
+TD_GAUSSIAN with a SIGMA of another dimension: exit code 1
+TD_GAUSSIAN: one of the SIGMA keyword does not match the given dimension
+TD_GAUSSIAN with CORRELATION in one dimension: exit code 1
+TD_GAUSSIAN: CORRELATION is only defined for two-dimensional Gaussians for now.
+TD_GAUSSIAN with two values in CORRELATION: exit code 1
+TD_GAUSSIAN: only one value should be given in CORRELATION
+TD_GAUSSIAN with CORRELATION larger than 1: exit code 1
+TD_GAUSSIAN: values given in CORRELATION should be between -1.0 and 1.0
+TD_GAUSSIAN with fewer WEIGHTS than CENTER: exit code 1
+TD_GAUSSIAN: there has to be as many weights given in WEIGHTS as numbered CENTER keywords
+TD_GENERALIZED_NORMAL with a negative ALPHA: exit code 1
+TD_GENERALIZED_NORMAL: the values given in ALPHA should be positive
+TD_GENERALIZED_NORMAL with a negative BETA: exit code 1
+TD_GENERALIZED_NORMAL: the values given in BETA should be positive
+TD_GENERALIZED_NORMAL without CENTER: exit code 1
+TD_GENERALIZED_NORMAL: CENTER keywords seem to be missing. Note that numbered keywords start at CENTER1.
+TD_GENERALIZED_NORMAL with more BETA than CENTER: exit code 1
+TD_GENERALIZED_NORMAL: there has to be an equal amount of CENTER, ALPHA, and BETA keywords
+TD_GENERALIZED_NORMAL with a CENTER of another dimension: exit code 1
+TD_GENERALIZED_NORMAL: one of the CENTER keyword does not match the given dimension
+TD_GENERALIZED_NORMAL with a ALPHA of another dimension: exit code 1
+TD_GENERALIZED_NORMAL: one of the ALPHA keyword does not match the given dimension
+TD_GENERALIZED_NORMAL with a BETA of another dimension: exit code 1
+TD_GENERALIZED_NORMAL: one of the BETA keyword does not match the given dimension
+TD_GENERALIZED_NORMAL with fewer WEIGHTS than CENTER: exit code 1
+TD_GENERALIZED_NORMAL: there has to be as many weights given in WEIGHTS as numbered CENTER keywords
+TD_EXPONENTIALLY_MODIFIED_GAUSSIAN with a negative SIGMA: exit code 1
+TD_EXPONENTIALLY_MODIFIED_GAUSSIAN: the values given in SIGMA should be positive
+TD_EXPONENTIALLY_MODIFIED_GAUSSIAN with a negative LAMBDA: exit code 1
+TD_EXPONENTIALLY_MODIFIED_GAUSSIAN: the values given in LAMBDA should be positive
+TD_EXPONENTIALLY_MODIFIED_GAUSSIAN without CENTER: exit code 1
+TD_EXPONENTIALLY_MODIFIED_GAUSSIAN: CENTER keywords seem to be missing. Note that numbered keywords start at CENTER1.
+TD_EXPONENTIALLY_MODIFIED_GAUSSIAN with more LAMBDA than CENTER: exit code 1
+TD_EXPONENTIALLY_MODIFIED_GAUSSIAN: there has to be an equal amount of CENTER, SIGMA, and LAMBDA keywords
+TD_EXPONENTIALLY_MODIFIED_GAUSSIAN with a CENTER of another dimension: exit code 1
+TD_EXPONENTIALLY_MODIFIED_GAUSSIAN: one of the CENTER keyword does not match the given dimension
+TD_EXPONENTIALLY_MODIFIED_GAUSSIAN with a SIGMA of another dimension: exit code 1
+TD_EXPONENTIALLY_MODIFIED_GAUSSIAN: one of the SIGMA keyword does not match the given dimension
+TD_EXPONENTIALLY_MODIFIED_GAUSSIAN with a LAMBDA of another dimension: exit code 1
+TD_EXPONENTIALLY_MODIFIED_GAUSSIAN: one of the LAMBDA keyword does not match the given dimension
+TD_EXPONENTIALLY_MODIFIED_GAUSSIAN with fewer WEIGHTS than CENTER: exit code 1
+TD_EXPONENTIALLY_MODIFIED_GAUSSIAN: there has to be as many weights given in WEIGHTS as numbered CENTER keywords
+TD_MULTICANONICAL with a negative THRESHOLD: exit code 1
+TD_MULTICANONICAL: the value of the threshold should be positive.
+TD_MULTICANONICAL with three values in SIGMA: exit code 1
+TD_MULTICANONICAL: SIGMA takes 1 or 2 values as input.
+TD_MULTICANONICAL with EPSILON smaller than 1: exit code 1
+TD_MULTICANONICAL: the value of epsilon should be greater than 1.
+TD_MULTICANONICAL with three arguments: exit code 1
+TD_MULTICANONICAL works only with 1 or 2 arguments, i.e. energy, or energy and CV
+TD_MULTICANONICAL with two SIGMA for one argument: exit code 1
+TD_MULTICANONICAL: mismatch between SIGMA dimension and number of arguments
+TD_GRID with SHIFT and SHIFT_TO_ZERO: exit code 1
+TD_GRID: using both SHIFT and SHIFT_TO_ZERO is not allowed.
+TD_GRID with SHIFT and DO_NOT_NORMALIZE: exit code 1
+TD_GRID: using both SHIFT and DO_NOT_NORMALIZE is not allowed.
+TD_GRID with a file that is not a grid: exit code 1
+TD_GRID: problem in parsing information from grid file
+TD_CUSTOM with a FUNCTION that cannot be parsed: exit code 1
+There was some problem in parsing the function s1*(2 given in FUNCTION with lepton
+TD_CUSTOM with a FUNCTION of another variable: exit code 1
+TD_CUSTOM: problem with parsing formula with lepton, cannot recognise the variable y
+TD_CUSTOM with a FUNCTION of s2 for one argument: exit code 1
+TD_CUSTOM: mismatch between CVs given in FUNC and the dimension of the target distribution
+VES_OUTPUT_FES with two biases: exit code 1
+VES_OUTPUT_FES only support one VES bias
+VES_OUTPUT_FES with an undefined BIAS: exit code 1
+Error in keyword BIAS of VES_OUTPUT_FES: label vesx does not exist
+VES_OUTPUT_FES with two COEFFS_INPUT files for one bias: exit code 1
+VES_OUTPUT_FES: there have to be as many coefficient file given in COEFFS_INPUT as VES biases given in BIAS
+VES_OUTPUT_FES without any output: exit code 1
+VES_OUTPUT_FES: you are not telling the action to do anything, you need to use one of the keywords BIAS_OUTPUT, FES_OUTPUT, or FES_PROJ_OUTPUT
+VES_OUTPUT_FES with a dynamic target distribution: exit code 1
+VES_OUTPUT_FES does not support dynamic target distributions at the moment
+VES_OUTPUT_TARGET_DISTRIBUTION with the same file twice: exit code 1
+error in VES_OUTPUT_TARGET_DISTRIBUTION:TARGETDIST_FILE and LOG_TARGETDIST_FILE cannot be the same
+VES_OUTPUT_TARGET_DISTRIBUTION with DO_1D_PROJECTIONS in one dimension: exit code 1
+doesn't make sense to use the DO_1D_PROJECTIONS keyword for a one-dimensional distribution
+VES_OUTPUT_TARGET_DISTRIBUTION with a wrong GRID_PERIODICITY: exit code 1
+wrong value given in GRID_PERIODICITY, either specify YES or NO
+VES_OUTPUT_TARGET_DISTRIBUTION with an undefined TARGET_DISTRIBUTION: exit code 1
+Error in keyword TARGET_DISTRIBUTION of VES_OUTPUT_TARGET_DISTRIBUTION: label tdx does not exist
+VES_OUTPUT_TARGET_DISTRIBUTION with a dynamic target distribution: exit code 1
+VES_OUTPUT_TARGET_DISTRIBUTION only works for static target distributions
+ves_md_linearexpansion with two replicas on one process: exit code 1
+the number of MPI processes is not a multiple of the number of replicas.
+ves_md_linearexpansion with two temperatures for one replica: exit code 1
+problem with temperature keyword, you need to give either one value or a value for each replica.
+ves_md_linearexpansion with two frictions for one replica: exit code 1
+problem with friction keyword, you need to give either one value or a value for each replica.
+ves_md_linearexpansion with two random seeds for one replica: exit code 1
+problem with random_seed keyword, for a single replica you should only give one value
+ves_md_linearexpansion with two plumed inputs for one replica: exit code 1
+in plumed_input you should either give one file or separate files for each replica.
+ves_md_linearexpansion with two initial positions in one dimension: exit code 1
+problem with initial_position keyword, you need to give either one value or a value for each replica.

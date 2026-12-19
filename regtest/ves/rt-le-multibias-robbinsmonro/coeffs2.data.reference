@@ -1,0 +1,187 @@
+#! FIELDS idx_psi ves2.coeffs ves2.aux_coeffs index
+#! SET time 0.000000
+#! SET iteration  0
+#! SET type LinearBasisSet
+#! SET ndimensions  1
+#! SET ncoeffs_total  7
+#! SET shape_psi  7
+       0     0.000000     0.000000       0
+       1     0.000000     0.000000       1
+       2     0.000000     0.000000       2
+       3     0.000000     0.000000       3
+       4     0.000000     0.000000       4
+       5     0.000000     0.000000       5
+       6     0.000000     0.000000       6
+#!-------------------
+
+
+#! FIELDS idx_psi ves2.coeffs ves2.aux_coeffs index
+#! SET time 2.000000
+#! SET iteration  1
+#! SET type LinearBasisSet
+#! SET ndimensions  1
+#! SET ncoeffs_total  7
+#! SET shape_psi  7
+       0     0.000000     0.000000       0
+       1     0.324585     0.324585       1
+       2     0.369230     0.369230       2
+       3    -0.060912    -0.060912       3
+       4     0.000000     0.000000       4
+       5    -0.356606    -0.356606       5
+       6     0.235008     0.235008       6
+#!-------------------
+
+
+#! FIELDS idx_psi ves2.coeffs ves2.aux_coeffs index
+#! SET time 4.000000
+#! SET iteration  2
+#! SET type LinearBasisSet
+#! SET ndimensions  1
+#! SET ncoeffs_total  7
+#! SET shape_psi  7
+       0     0.000000     0.000000       0
+       1     0.479390     0.401988       1
+       2     0.633205     0.501217       2
+       3    -0.181591    -0.121252       3
+       4     0.000000     0.000000       4
+       5    -0.512692    -0.434649       5
+       6     0.237079     0.236044       6
+#!-------------------
+
+
+#! FIELDS idx_psi ves2.coeffs ves2.aux_coeffs index
+#! SET time 6.000000
+#! SET iteration  3
+#! SET type LinearBasisSet
+#! SET ndimensions  1
+#! SET ncoeffs_total  7
+#! SET shape_psi  7
+       0     0.000000     0.000000       0
+       1     0.629649     0.477875       1
+       2     0.819849     0.607428       2
+       3    -0.232137    -0.158213       3
+       4     0.000000     0.000000       4
+       5    -0.719424    -0.529574       5
+       6     0.339656     0.270581       6
+#!-------------------
+
+
+#! FIELDS idx_psi ves2.coeffs ves2.aux_coeffs index
+#! SET time 8.000000
+#! SET iteration  4
+#! SET type LinearBasisSet
+#! SET ndimensions  1
+#! SET ncoeffs_total  7
+#! SET shape_psi  7
+       0     0.000000     0.000000       0
+       1     0.669987     0.525903       1
+       2     1.006663     0.707237       2
+       3    -0.408402    -0.220761       3
+       4     0.000000     0.000000       4
+       5    -0.841519    -0.607560       5
+       6     0.183685     0.248857       6
+#!-------------------
+
+
+#! FIELDS idx_psi ves2.coeffs ves2.aux_coeffs index
+#! SET time 10.000000
+#! SET iteration  5
+#! SET type LinearBasisSet
+#! SET ndimensions  1
+#! SET ncoeffs_total  7
+#! SET shape_psi  7
+       0     0.000000     0.000000       0
+       1     0.664531     0.553628       1
+       2     1.083562     0.782502       2
+       3    -0.325156    -0.241640       3
+       4     0.000000     0.000000       4
+       5    -0.834520    -0.652952       5
+       6     0.348641     0.268814       6
+#!-------------------
+
+
+#! FIELDS idx_psi ves2.coeffs ves2.aux_coeffs index
+#! SET time 12.000000
+#! SET iteration  6
+#! SET type LinearBasisSet
+#! SET ndimensions  1
+#! SET ncoeffs_total  7
+#! SET shape_psi  7
+       0     0.000000     0.000000       0
+       1     0.553886     0.553671       1
+       2     1.141429     0.842323       2
+       3    -0.289463    -0.249610       3
+       4     0.000000     0.000000       4
+       5    -0.828062    -0.682137       5
+       6     0.351307     0.282563       6
+#!-------------------
+
+
+#! FIELDS idx_psi ves2.coeffs ves2.aux_coeffs index
+#! SET time 14.000000
+#! SET iteration  7
+#! SET type LinearBasisSet
+#! SET ndimensions  1
+#! SET ncoeffs_total  7
+#! SET shape_psi  7
+       0     0.000000     0.000000       0
+       1     0.552084     0.553445       1
+       2     1.149502     0.886206       2
+       3    -0.169634    -0.238185       3
+       4     0.000000     0.000000       4
+       5    -0.806996    -0.699974       5
+       6     0.391340     0.298102       6
+#!-------------------
+
+
+#! FIELDS idx_psi ves2.coeffs ves2.aux_coeffs index
+#! SET time 16.000000
+#! SET iteration  8
+#! SET type LinearBasisSet
+#! SET ndimensions  1
+#! SET ncoeffs_total  7
+#! SET shape_psi  7
+       0     0.000000     0.000000       0
+       1     0.553178     0.553411       1
+       2     1.182820     0.923282       2
+       3    -0.087847    -0.219393       3
+       4     0.000000     0.000000       4
+       5    -0.771554    -0.708921       5
+       6     0.483530     0.321281       6
+#!-------------------
+
+
+#! FIELDS idx_psi ves2.coeffs ves2.aux_coeffs index
+#! SET time 18.000000
+#! SET iteration  9
+#! SET type LinearBasisSet
+#! SET ndimensions  1
+#! SET ncoeffs_total  7
+#! SET shape_psi  7
+       0     0.000000     0.000000       0
+       1     0.601243     0.558726       1
+       2     1.262120     0.960931       2
+       3    -0.133190    -0.209815       3
+       4     0.000000     0.000000       4
+       5    -0.860608    -0.725776       5
+       6     0.485290     0.339504       6
+#!-------------------
+
+
+#! FIELDS idx_psi ves2.coeffs ves2.aux_coeffs index
+#! SET time 20.000000
+#! SET iteration  10
+#! SET type LinearBasisSet
+#! SET ndimensions  1
+#! SET ncoeffs_total  7
+#! SET shape_psi  7
+       0     0.000000     0.000000       0
+       1     0.638669     0.566720       1
+       2     1.336796     0.998518       2
+       3    -0.184513    -0.207285       3
+       4     0.000000     0.000000       4
+       5    -0.936704    -0.746868       5
+       6     0.468484     0.352402       6
+#!-------------------
+
+
