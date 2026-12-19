@@ -35,6 +35,32 @@ namespace mergeVectorTools {
 
 namespace detail {
 
+/// The unconsumed portion of one input range.
+template<class C>
+class HeapEntry {
+  typename C::const_iterator fwdIt,endIt;
+
+public:
+  HeapEntry()=default;
+  explicit HeapEntry(C const& v) : fwdIt(v.begin()), endIt(v.end()) {}
+  /// check if this vector still contains something to be pushed
+  bool empty() const {
+    return fwdIt == endIt;
+  }
+  // TODO: revert "typename C::value_type" to "auto": nvc++ and icpc seems to do not deduce automatically the return type
+  const typename C::value_type & top() const {
+    return *fwdIt;
+  }
+  /// The heap selects the highest element.
+  /// we here (counterintuitively) define < as >
+  bool operator< (HeapEntry const& rhs) const {
+    return top() > rhs.top();
+  }
+  void next() {
+    ++fwdIt;
+  }
+};
+
 template<class Entry, class AddEntries, class Merge>
 static bool mergeOnStack(std::size_t size, AddEntries addEntries, Merge merge, std::true_type) {
   constexpr std::size_t capacity=32;
@@ -66,30 +92,7 @@ static bool mergeOnStack(std::size_t, AddEntries, Merge, std::false_type) {
 template<class C>
 static void mergeSortedVectors(const C* const* vecs, std::size_t size, std::vector<typename C::value_type> & result) {
 
-  /// local class storing the range of remaining objects to be pushed
-  class Entry {
-    typename C::const_iterator fwdIt,endIt;
-
-  public:
-    Entry()=default;
-    explicit Entry(C const& v) : fwdIt(v.begin()), endIt(v.end()) {}
-    /// check if this vector still contains something to be pushed
-    bool empty() const {
-      return fwdIt == endIt;
-    }
-    // TODO: revert "typename C::value_type" to "auto": nvc++ and icpc seems to do not deduce automatically the return type
-    const typename C::value_type & top() const {
-      return *fwdIt;
-    }
-    /// The heap selects the highest element.
-    /// we here (counterintuitively) define < as >
-    bool operator< (Entry const& rhs) const {
-      return top() > rhs.top();
-    }
-    void next() {
-      ++fwdIt;
-    }
-  };
+  using Entry=detail::HeapEntry<C>;
 
   // preprocessing
   {
