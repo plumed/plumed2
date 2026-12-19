@@ -110,9 +110,9 @@ check: python
 	LD_LIBRARY_PATH="$(realpath .)/src/lib":${LD_LIBRARY_PATH} PLUMED_PREPEND_PATH="$(realpath .)/src/lib" $(MAKE) -C regtest
 	$(MAKE) -C regtest checkfail
 
+# run again only the regtests that failed in the last run
 check_failed: python
-	LD_LIBRARY_PATH="$(realpath .)/src/lib":${LD_LIBRARY_PATH} PLUMED_PREPEND_PATH="$(realpath .)/src/lib" $(MAKE) -C regtest
-	$(MAKE) -C regtest checkfail_onlyfailed
+	LD_LIBRARY_PATH="$(realpath .)/src/lib":${LD_LIBRARY_PATH} PLUMED_PREPEND_PATH="$(realpath .)/src/lib" $(MAKE) -C regtest failed
 
 # perform tests using the installed version of plumed
 installcheck:
