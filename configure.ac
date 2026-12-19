@@ -1122,7 +1122,10 @@ if test $dlopen = true ; then
   PLUMED_CHECK_PACKAGE([dlfcn.h],[dlopen],[__PLUMED_HAS_DLOPEN], [], [quiet])
 fi
 PLUMED_REQUIRE_FEATURE([dlopen], [test "$__PLUMED_HAS_DLOPEN" = yes], [requires a usable dlopen function])
+AC_SUBST([SHARED_WRAPPER_DLOPEN], ["$__PLUMED_HAS_DLOPEN"])
 
+PTHREAD_STARTUP_LIBS=
+AC_SUBST(PTHREAD_STARTUP_LIBS)
 if test "$libsearch" = true && test "$shared" = true && test "$__PLUMED_HAS_DLOPEN" = yes; then
   # On older glibc, libstdc++ can resolve weak pthread references before the
   # launcher or host engine loads the kernel. Retain libpthread at startup.
@@ -1137,7 +1140,9 @@ if test "$libsearch" = true && test "$shared" = true && test "$__PLUMED_HAS_DLOP
 #elif __GLIBC_PREREQ(2, 34)
 #error No separate pthread implementation
 #endif
-  ]])], [STATIC_LIBS="$plumed_pthread_flag $STATIC_LIBS"; AC_MSG_RESULT([yes])],
+  ]])], [PTHREAD_STARTUP_LIBS="$plumed_pthread_flag"
+        STATIC_LIBS="$PTHREAD_STARTUP_LIBS $STATIC_LIBS"
+        AC_MSG_RESULT([yes])],
         [AC_MSG_RESULT([no])])
   LIBS="$plumed_save_LIBS"
 fi
@@ -2137,6 +2142,7 @@ esac
 #### Options for dynamic library to work properly ####
 AC_SUBST(SOEXT)
 AC_SUBST(LDSHARED)
+AC_SUBST(LDSHARED_WRAPPER)
 AC_SUBST(LD_MAIN_RUNPATH)
 # these are libraries that should be linked also to MD engines
 AC_SUBST(STATIC_LIBS)
@@ -2145,6 +2151,16 @@ AC_SUBST(MPIEXEC)
 AC_SUBST([EXTENSION_RPATH], ["$rpath"])
 
 LD_MAIN_RUNPATH=
+LDSHARED_WRAPPER=$LDSHARED
+if test "$SOEXT" = so && test "$__PLUMED_HAS_DLOPEN" = yes; then
+    # Keep calls between wrapper entry points within that wrapper on ELF.
+    plumed_save_LDFLAGS="$LDFLAGS"
+    LDFLAGS="$LDFLAGS -Wl,-Bsymbolic-functions"
+    AC_LINK_IFELSE([AC_LANG_PROGRAM([])],
+        [LDSHARED_WRAPPER="$LDSHARED_WRAPPER -Wl,-Bsymbolic-functions"])
+    LDFLAGS="$plumed_save_LDFLAGS"
+fi
+wrapper_dtags=
 if test -n "$SOEXT" && test "$rpath" = true && test "$(uname)" = Linux; then
     rm -f conftest.*
     echo "void f(void){ return;}" > conftest.cpp
@@ -2166,6 +2182,7 @@ if test -n "$SOEXT" && test "$rpath" = true && test "$(uname)" = Linux; then
         $test_LDSHARED $LDFLAGS conftest.o -o conftest.$SOEXT 1>/dev/null 2>/dev/null
         if test -f conftest.$SOEXT && readelf -d conftest.$SOEXT | grep RUNPATH | grep -q /some/random/dir ; then
           LD_MAIN_RUNPATH="-Wl,--enable-new-dtags -Wl,-R -Wl,\"$runtime_path\""
+          wrapper_dtags="-Wl,--enable-new-dtags "
           LDSHARED="$LDSHARED $LD_MAIN_RUNPATH"
           AC_MSG_NOTICE([Enabling RUNPATH (with --enable-new-dtags)])
         else
@@ -2185,6 +2202,16 @@ if test -n "$SOEXT" && test "$rpath" = true && test "$(uname)" = Linux; then
       AC_MSG_WARN([readelf not available, no way to set rpath])
     fi
     rm -f conftest.*
+    if test -n "$LD_MAIN_RUNPATH" ; then
+      # The wrapper and kernel live together in both the build tree and the install.
+      # Keep the configured paths for dependencies of the wrapper, such as libstdc++.
+      # Make reduces the doubled dollar before the shell sees the quoted token.
+      wrapper_runpath="'\$\$ORIGIN'"
+      if test -n "$runtime_path"; then
+        wrapper_runpath="$wrapper_runpath:\"$runtime_path\""
+      fi
+      LDSHARED_WRAPPER="$LDSHARED_WRAPPER ${wrapper_dtags}-Wl,-R,$wrapper_runpath"
+    fi
 fi
 PLUMED_REQUIRE_FEATURE([rpath], [test -n "$LD_MAIN_RUNPATH"], [requires Linux shared libraries and linker support for runtime paths])
 #### Options for dynamic library to work properly ####

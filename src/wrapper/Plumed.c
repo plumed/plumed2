@@ -21,7 +21,7 @@
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 
 /*
-  Do not link plumed directly but rather do it at runtime
+  Load the kernel at runtime with local visibility by default.
 */
 #define __PLUMED_WRAPPER_LINK_RUNTIME 1
 
