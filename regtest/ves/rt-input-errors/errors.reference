@@ -151,6 +151,10 @@ BF_CUSTOM with CHECK_NAN_INF and a TRANSFORM that is nan: exit code 1
 BF_CUSTOM with label bf: problem with the transform function, it gives nan
 BF_CUSTOM with CHECK_NAN_INF and a TRANSFORM with an infinite derivative: exit code 1
 BF_CUSTOM with label bf: problem with the transform function, its derivative gives inf
+SHIFT_TO_ZERO with a bias cutoff: exit code 1
+TD_GAUSSIAN: using SHIFT_TO_ZERO with bias cutoff is not allowed.
+TD_PRODUCT_DISTRIBUTION with a dynamic distribution: exit code 1
+TD_PRODUCT_DISTRIBUTION with label td: the distribution wt is dynamic (it depends on the bias or the free energy), only static distributions can be used in a product distribution
 TD_GAUSSIAN without CENTER: exit code 1
 TD_GAUSSIAN: CENTER keywords seem to be missing. Note that numbered keywords start at CENTER1.
 TD_GAUSSIAN with more SIGMA than CENTER: exit code 1

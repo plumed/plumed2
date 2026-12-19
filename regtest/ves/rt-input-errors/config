@@ -198,6 +198,17 @@ VES_OUTPUT_BASISFUNCTIONS BASIS_FUNCTIONS=bf GRID_BINS=20"
     expect_error "BF_CUSTOM with CHECK_NAN_INF and a $k with an infinite derivative" "bf: BF_CUSTOM ${f:+FUNC1=$f} $k=sqrt($v+4) MINIMUM=-4.0 MAXIMUM=4.0 CHECK_NAN_INF
 VES_OUTPUT_BASISFUNCTIONS BASIS_FUNCTIONS=bf GRID_BINS=20"
   done
+  expect_error "SHIFT_TO_ZERO with a bias cutoff" "$A
+td: TD_GAUSSIAN CENTER1=0.0 SIGMA1=0.5 SHIFT_TO_ZERO
+$VES BIAS_CUTOFF=10.0 TARGET_DISTRIBUTION=td
+$OPT TARGETDIST_STRIDE=1"
+  expect_error "TD_PRODUCT_DISTRIBUTION with a dynamic distribution" "a1: READ FILE=arg.in VALUES=arg IGNORE_TIME IGNORE_FORCES
+a2: READ FILE=arg2.in VALUES=arg2 IGNORE_TIME IGNORE_FORCES
+bf: BF_CHEBYSHEV ORDER=3 MINIMUM=-4.0 MAXIMUM=4.0
+wt: TD_WELLTEMPERED BIASFACTOR=10
+g1: TD_GAUSSIAN CENTER1=0.0 SIGMA1=0.5
+td: TD_PRODUCT_DISTRIBUTION DISTRIBUTIONS=wt,g1
+VES_LINEAR_EXPANSION ARG=a1,a2 BASIS_FUNCTIONS=bf,bf TEMP=300.0 GRID_BINS=20 LABEL=ves1 TARGET_DISTRIBUTION=td"
   # parameters of the target distributions, the output actions
   printf "#! FIELDS phi tg\n#! SET min_phi -pi\n#! SET max_phi pi\n#! SET nbins_phi  4\n#! SET periodic_phi true\n -3.14159265 1.0\n -1.57079633 2.0\n 0.0 3.0\n 1.57079633 2.0\n" > grid-periodic.data
   printf "#! FIELDS a b\n 1 2\n" > notagrid.data
