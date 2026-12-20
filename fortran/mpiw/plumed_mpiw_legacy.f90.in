@@ -1,0 +1,85 @@
+! Optional injection helpers for the external PLUMED Fortran interfaces.
+module plumed_mpiw_legacy
+  use, intrinsic :: iso_c_binding
+  implicit none
+  private
+  public :: plumed_f_cmd, plumed_f_gcmd, plumed_f_valid, plumed_f_gvalid
+
+  interface
+    subroutine plumed_f_valid(handle, valid) bind(C)
+      import c_char, c_int
+      character(kind=c_char), intent(in) :: handle(32)
+      integer(c_int), intent(out) :: valid
+    end subroutine
+
+    subroutine plumed_f_gvalid(valid) bind(C)
+      import c_int
+      integer(c_int), intent(out) :: valid
+    end subroutine
+
+    subroutine plumed_f_cmd(handle, key, value) bind(C)
+      import c_char, c_ptr
+      character(kind=c_char), intent(in) :: handle(*), key(*)
+      type(c_ptr), value :: value
+    end subroutine
+
+    subroutine plumed_f_gcmd(key, value) bind(C)
+      import c_char, c_ptr
+      character(kind=c_char), intent(in) :: key(*)
+      type(c_ptr), value :: value
+    end subroutine
+  end interface
+end module plumed_mpiw_legacy
+
+! External routines for callers using the legacy PLUMED Fortran convention.
+! 1 on success, -1 for command APIs below 13, -2 for an invalid PLUMED
+! handle, and -3 if the provider could not be constructed. Command errors
+! use the same fatal error handling as the rest of the legacy interface.
+subroutine plumed_f_inject_mpi_provider(handle, status)
+  use, intrinsic :: iso_c_binding
+  use plumed_mpiw_legacy, only: plumed_f_cmd, plumed_f_valid
+  use plumed_mpiw_abi, only: plumed_mpi_provider_ptr
+  use plumed_mpiw_provider, only: plumed_f_mpi_implementation
+  implicit none
+  character(kind=c_char, len=32), intent(in) :: handle
+  integer, intent(out) :: status
+  integer(c_int), target :: api
+  integer(c_int) :: valid
+  type(plumed_mpi_provider_ptr) :: provider
+
+  call plumed_f_valid(handle, valid)
+  status = -2
+  if (valid == 0) return
+  call plumed_f_cmd(handle, 'getApiVersion'//c_null_char, c_loc(api))
+  status = -1
+  if (api < 13) return
+  provider = plumed_f_mpi_implementation()
+  status = -3
+  if (.not. c_associated(provider%ptr)) return
+  call plumed_f_cmd(handle, 'injectMPIImplementation'//c_null_char, provider%ptr)
+  status = 1
+end subroutine plumed_f_inject_mpi_provider
+
+subroutine plumed_f_ginject_mpi_provider(status)
+  use, intrinsic :: iso_c_binding
+  use plumed_mpiw_legacy, only: plumed_f_gcmd, plumed_f_gvalid
+  use plumed_mpiw_abi, only: plumed_mpi_provider_ptr
+  use plumed_mpiw_provider, only: plumed_f_mpi_implementation
+  implicit none
+  integer, intent(out) :: status
+  integer(c_int), target :: api
+  integer(c_int) :: valid
+  type(plumed_mpi_provider_ptr) :: provider
+
+  call plumed_f_gvalid(valid)
+  status = -2
+  if (valid == 0) return
+  call plumed_f_gcmd('getApiVersion'//c_null_char, c_loc(api))
+  status = -1
+  if (api < 13) return
+  provider = plumed_f_mpi_implementation()
+  status = -3
+  if (.not. c_associated(provider%ptr)) return
+  call plumed_f_gcmd('injectMPIImplementation'//c_null_char, provider%ptr)
+  status = 1
+end subroutine plumed_f_ginject_mpi_provider

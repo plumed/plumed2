@@ -3,6 +3,7 @@
 
 
 
+
 module plumed_module
   use iso_c_binding
   implicit none
@@ -27,6 +28,11 @@ module plumed_module
   public :: plumed_f_gfinalize
   public :: plumed_f_gvalid
 
+  ! Matches the interoperable pointer carrier in the MPI provider module.
+  type, bind(C), public :: plumed_mpi_provider_ptr
+    type(c_ptr) :: ptr
+  end type plumed_mpi_provider_ptr
+
   ! this type maps to the struct plumed defined in src/wrapper/Plumed.h
   type, bind(C) :: cplumed
     type(c_ptr) :: ptr
@@ -42,6 +48,7 @@ module plumed_module
   end type cplumed_safeptr
 
   integer(kind=c_size_t), parameter :: flags_ptr = 67108864 ! 0x2000000*2
+  integer(kind=c_size_t), parameter :: flags_const_mpi_provider = 101056512 ! const pointer, type code 6
 
   ! this function is used to translate 32-char to c identifiers, only used internally
   interface
@@ -294,6 +301,7 @@ module plumed_module
   ! here are the interfaces used for overloading
   interface plumed_f_cmd
     module procedure plumed_f_cmd_char
+    module procedure plumed_f_cmd_provider
     module procedure plumed_f_cmd_integer_0_0
     module procedure plumed_f_cmd_integer_0_1
     module procedure plumed_f_cmd_integer_0_2
@@ -323,6 +331,7 @@ module plumed_module
 
   interface plumed_f_gcmd
     module procedure plumed_f_gcmd_char
+    module procedure plumed_f_gcmd_provider
     module procedure plumed_f_gcmd_integer_0_0
     module procedure plumed_f_gcmd_integer_0_1
     module procedure plumed_f_gcmd_integer_0_2
@@ -351,6 +360,23 @@ module plumed_module
   end interface plumed_f_gcmd
 
   contains
+
+     subroutine plumed_f_cmd_provider(p,key,val)
+       character(kind=c_char,len=32), intent(in) :: p
+       character(kind=c_char,len=*), intent(in) :: key
+       type(plumed_mpi_provider_ptr), intent(in) :: val
+       type(cplumed_safeptr) :: safe
+       safe=cplumed_safeptr(val%ptr,0_c_size_t,c_null_ptr,flags_const_mpi_provider,c_null_ptr)
+       call plumed_cmd_safe(plumed_f2c(p),key,safe)
+     end subroutine plumed_f_cmd_provider
+
+     subroutine plumed_f_gcmd_provider(key,val)
+       character(kind=c_char,len=*), intent(in) :: key
+       type(plumed_mpi_provider_ptr), intent(in) :: val
+       character(kind=c_char,len=32) :: global
+       call plumed_f_global(global)
+       call plumed_f_cmd_provider(global,key,val)
+     end subroutine plumed_f_gcmd_provider
 
      ! we then define all the functions needed for overloading
 
