@@ -15,6 +15,8 @@ A run is reported when it ends in a way a user should never see:
   ASSERT     plumed_assert / plumed_massert ("+++ assertion failed")
   EXCEPTION  a std exception that is not a PLUMED error (map::at, vector::_M_range_check, stoi...)
   TIMEOUT    the run did not finish
+Each run gets at most --max-memory GiB of data and writes files of at most 1 GiB: a variant that asks
+for more fails with std::bad_alloc (EXCEPTION) or SIGXFSZ (CRASH) instead of exhausting the machine.
 Errors raised with error() or plumed_error() are the expected outcome and are not reported.
 
 Usage (from the root of a compiled source tree, after "source sourceme.sh"):
@@ -206,10 +208,21 @@ def run_one(lines, settings, args):
         ):
             cmd += ["--pdb", os.path.join(args.data, settings["MOLFILE"])]
         env = dict(os.environ, PLUMED_STACK_TRACE="no", PLUMED_MAXBACKUP="0")
+        # A variant (e.g. a size set to -1) can ask for unbounded memory or write without end:
+        # limit the data segment and the file size, so that the run fails (std::bad_alloc is
+        # an EXCEPTION) instead of exhausting the machine. Each run gets its own session, so
+        # nothing it does can signal the audit itself.
+        cmd = [
+            "bash",
+            "-c",
+            f'ulimit -d {args.max_memory * 1024 * 1024} -f {1024 * 1024} && exec "$@"',
+            "bash",
+        ] + cmd
         try:
             p = subprocess.run(
                 cmd,
                 cwd=d,
+                start_new_session=True,
                 env=env,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
@@ -299,6 +312,12 @@ def main():
     )
     parser.add_argument("--natoms", type=int, default=100000)
     parser.add_argument("--timeout", type=int, default=120)
+    parser.add_argument(
+        "--max-memory",
+        type=int,
+        default=4,
+        help="GiB of data segment for each run (the file size limit is 1 GiB)",
+    )
     parser.add_argument("--plumed", default="plumed")
     parser.add_argument("--out", default="audit")
     add_allowed_options(parser)
