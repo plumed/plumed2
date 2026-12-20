@@ -1,0 +1,15 @@
+CHECKPOINT FILE=plumed.cpt
+MOLINFO STRUCTURE=structure.pdb
+protein: GROUP NDX_FILE=index.ndx NDX_GROUP=Protein-H
+base: CONSTANT VALUE=@replicas:2.0,0.677
+shift: CONSTANT VALUE=@replicas:0,0
+tm: TIME
+perturbed: CUSTOM ARG=base,shift,tm FUNC=x+y*step(0.5-z) PERIODIC=NO
+EMMI ...
+  LABEL=gmm REWEIGHT ARG=perturbed TEMP=310 NOPBC
+  ATOMS=protein GMM_FILE=map.dat
+  AVERAGING=5 NL_STRIDE=1 NL_CUTOFF=0.1 WRITE_STRIDE=1
+  SIGMA0=0.5 SIGMA_MIN=0.2 DSIGMA=0.0 RESOLUTION=1.0 NOISETYPE=GAUSS
+...
+# Explicitly evaluate the input bias to isolate the averaging derivative.
+PRINT ARG=gmm.scoreb,gmm.biasDer,gmm.weight,perturbed FILE=COLVAR FMT=%.17g

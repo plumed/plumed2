@@ -304,6 +304,10 @@ public:
 // active methods:
   void prepare() override;
   void calculate() override;
+  bool calculateConstantValues(const bool&) override {
+    // The overlap still depends on the atoms when the bias argument is constant.
+    return false;
+  }
 };
 
 inline
@@ -873,7 +877,8 @@ EMMI::EMMI(const ActionOptions&ao):
   random_.setSeed(-static_cast<int>(iseed));
 
   // request the atoms
-  requestAtoms(atoms);
+  // Keep the reweighting argument as a dependency when requesting atoms.
+  requestAtoms(atoms, false);
   setDerivatives();
 
   // print bibliography
@@ -1800,6 +1805,9 @@ void EMMI::calculate() {
   double weight = 0.;
   double neff = 0.;
   double norm = 0.;
+  // The initial bias sets the average directly. Once initialized, new
+  // samples enter with the configured decay.
+  const double bias_decay = first_time_w_ && !isCalculationOnly() ? 1.0 : decay_w_;
   get_weights(weight, norm, neff);
 
   // in case of ensemble averaging, calculate average overlap
@@ -1960,7 +1968,7 @@ void EMMI::calculate() {
     for (unsigned i = 0; i < ovmd_.size(); ++i) {
       w_tmp += (ovmd_[i] - ovmd_ave_[i]) * GMMid_der_sum[i];
     }
-    w_tmp *= scale_ * dave / kbt_ * decay_w_ / anneal_;
+    w_tmp *= scale_ * dave / kbt_ * bias_decay / anneal_;
 
     setArgDerivatives(valueScore_, w_tmp);
     getPntrToComponent("biasDer")->set(w_tmp);

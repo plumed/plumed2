@@ -1,0 +1,4 @@
+mpiprocs=2
+type=driver
+plumed_modules=isdb
+arg="--plumed plumed.dat --ixyz traj.xyz --length-units nm --multi 2"

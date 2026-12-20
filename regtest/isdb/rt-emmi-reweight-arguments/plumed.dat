@@ -1,0 +1,18 @@
+MOLINFO STRUCTURE=../../rt-emmi-metad-mpi/structure.pdb
+protein: GROUP NDX_FILE=../../rt-emmi-metad-mpi/index.ndx NDX_GROUP=Protein-H
+fixed_bias: CONSTANT VALUE=@replicas:2.0,0.677
+distance: DISTANCE ATOMS=1,2 NOPBC
+dynamic_bias: CUSTOM ARG=distance FUNC=1000*x PERIODIC=NO
+EMMI ...
+  LABEL=fixed REWEIGHT ARG=fixed_bias TEMP=310 NOPBC
+  ATOMS=protein GMM_FILE=../../rt-emmi-metad-mpi/map.dat
+  NL_STRIDE=5 NL_CUTOFF=0.1 WRITE_STRIDE=1
+  SIGMA0=0.5 SIGMA_MIN=0.2 DSIGMA=0.0 RESOLUTION=1.0 NOISETYPE=GAUSS
+...
+EMMI ...
+  LABEL=dynamic REWEIGHT ARG=dynamic_bias TEMP=310 NOPBC
+  ATOMS=protein GMM_FILE=../../rt-emmi-metad-mpi/map.dat
+  NL_STRIDE=5 NL_CUTOFF=0.1 WRITE_STRIDE=1
+  SIGMA0=0.5 SIGMA_MIN=0.2 DSIGMA=0.0 RESOLUTION=1.0 NOISETYPE=GAUSS
+...
+PRINT ARG=fixed.weight,dynamic.weight FILE=COLVAR FMT=%14.8f

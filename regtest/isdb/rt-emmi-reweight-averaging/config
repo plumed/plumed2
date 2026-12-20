@@ -1,0 +1,63 @@
+mpiprocs=2
+type=driver
+plumed_modules=isdb
+arg="--plumed plumed.dat --ixyz full.xyz --length-units nm --timestep 1 --multi 2 --checkpoint-stride 1"
+extra_files="../rt-emmi-reweight-arguments/traj.0.xyz ../rt-emmi-reweight-arguments/traj.1.xyz ../rt-emmi-metad-mpi/index.ndx ../rt-emmi-metad-mpi/structure.pdb ../rt-emmi-metad-mpi/map.dat"
+
+function plumed_regtest_before() {
+  for replica in 0 1; do
+    cat traj.$replica.xyz traj.$replica.xyz > part.$replica.xyz
+    cat part.$replica.xyz traj.$replica.xyz > full.$replica.xyz
+  done
+}
+
+function plumed_regtest_after() (
+  set -e
+  local test_case step shift
+  for test_case in first later; do
+    # Perturb one replica and one sample, so the two later-frame runs have
+    # identical histories up to the sample being differentiated.
+    for shift in 0.001 -0.001; do
+      mkdir "$test_case-$shift"
+      (
+        cd "$test_case-$shift"
+        sed "s/VALUE=@replicas:0,0/VALUE=@replicas:$shift,0/" ../plumed.dat > plumed.dat
+        if [[ "$test_case" == later ]]; then
+          sed 's/step(0.5-z)/step(z-0.5)/' plumed.dat > changed.dat
+          mv changed.dat plumed.dat
+        fi
+        cp ../index.ndx ../structure.pdb ../map.dat .
+        $mpi $plumed driver --plumed plumed.dat --ixyz ../full.xyz --length-units nm --timestep 1 --multi 2 > driver.log 2>&1
+      )
+    done
+    step=0
+    if [[ "$test_case" == later ]]; then
+      step=1
+    fi
+    awk -v step="$step" -v label="$test_case" '
+      FNR==NR && $1==step { plus=$2; havePlus=1 }
+      FILENAME==ARGV[2] && $1==step { minus=$2; haveMinus=1 }
+      FILENAME==ARGV[3] && $1==step { analytical=$3; haveAnalytical=1 }
+      END {
+        numerical=(plus-minus)/0.002
+        difference=analytical-numerical
+        if (havePlus && haveMinus && haveAnalytical && numerical*numerical>1e-6 && difference*difference<1e-14)
+          print label " bias derivative matches central difference"
+        else
+          print label " bias derivative " analytical " differs from central difference " numerical
+      }' "$test_case-0.001/COLVAR.0" "$test_case--0.001/COLVAR.0" COLVAR.0 >> checks
+  done
+
+  mkdir restart
+  (
+    cd restart
+    cp ../plumed.dat ../index.ndx ../structure.pdb ../map.dat .
+    $mpi $plumed driver --plumed plumed.dat --ixyz ../part.xyz --length-units nm --timestep 1 --multi 2 --checkpoint-stride 1 > interrupted.log 2>&1
+    $mpi $plumed driver --plumed plumed.dat --ixyz ../full.xyz --length-units nm --timestep 1 --multi 2 --checkpoint-stride 1 --restart-from-checkpoint plumed.cpt --log-file resume.log > resumed.log 2>&1
+    for replica in 0 1; do
+      grep -q 'Checkpoint state restored at step 1' "resume.$replica.log"
+      cmp "COLVAR.$replica" "../COLVAR.$replica"
+    done
+  )
+  echo "restart reproduces the score, bias derivative and weight on both replicas" >> checks
+)
