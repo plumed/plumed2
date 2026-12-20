@@ -42,6 +42,12 @@ OK   2D grid with one argument -> "input value is of the wrong size"
 OK   3D grid with two arguments -> "do not match"
 OK   derivatives, 1D grid with two arguments -> "input value is of the wrong size"
 OK   derivatives, 3D grid with one argument -> "do not match"
+# GridLinearInterpolation on periodic grids
+OK   1D, between the last point and the maximum
+OK   1D, just below the maximum
+OK   2D, between the last points and the maxima
+OK   2D, just below both maxima
+OK   2D, just below the first maximum
 # FermiSwitchingFunction
 OK   registerKeywords
 OK   set from a string

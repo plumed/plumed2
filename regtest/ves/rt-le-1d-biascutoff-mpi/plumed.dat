@@ -15,7 +15,7 @@ VES_LINEAR_EXPANSION ...
  TARGET_DISTRIBUTION=td1
 ... VES_LINEAR_EXPANSION
 
-# NOTE: These parameters do not reflect parameters used in real simulations! 
+# NOTE: These parameters do not reflect parameters used in real simulations!
 #       This is only for testing!
 #
 
@@ -48,4 +48,3 @@ PRINT ...
 ... PRINT
 
 ENDPLUMED
-

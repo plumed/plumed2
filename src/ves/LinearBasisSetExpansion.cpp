@@ -185,7 +185,11 @@ void LinearBasisSetExpansion::updateBiasGrid() {
     return;
   }
   calculateBiasOnGrid(bias_grid_pntr_.get(),biasCutoffActive());
-  if(vesbias_pntr_!=NULL) {
+  // with a bias cutoff the reference of the switching function is the maximum of the bias
+  // without the cutoff, set by updateBiasWithoutCutoffGrid(): the maximum of this grid, where
+  // the cutoff is applied, would change the bias and forces applied after the update of this
+  // grid (e.g. when the reweight factor is computed or the bias is written to a file)
+  if(vesbias_pntr_!=NULL && !biasCutoffActive()) {
     vesbias_pntr_->setCurrentBiasMaxValue(bias_grid_pntr_->getMaxValue());
   }
   if(action_pntr_!=NULL) {

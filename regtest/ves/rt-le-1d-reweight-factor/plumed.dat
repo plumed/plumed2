@@ -25,6 +25,8 @@ OPT_AVERAGED_SGD ...
   REWEIGHT_FACTOR_STRIDE=1
 ... OPT_AVERAGED_SGD
 
-PRINT STRIDE=1000 ARG=ves1.rct FILE=rct.data FMT=%12.6f
+# at each step rct is that of the coefficients of the bias applied at that step: at time 2
+# (the first update of the coefficients, after the bias is calculated) the bias and rct are 0
+PRINT STRIDE=1000 ARG=ves1.bias,ves1.rct FILE=rct.data FMT=%12.6f
 
 ENDPLUMED

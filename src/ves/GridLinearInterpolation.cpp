@@ -40,6 +40,12 @@ double GridLinearInterpolation::getGridValueWithLinearInterpolation_1D(GridBase*
   double grid_dx = grid_pntr->getDx()[0];
   double grid_min;
   Tools::convert( grid_pntr->getMin()[0], grid_min);
+  const bool periodic = grid_pntr->getIsPeriodic()[0];
+  const unsigned nbin = grid_pntr->getNbin()[0];
+  // on a periodic grid an argument just below the maximum can round to it, which is the minimum
+  if(periodic && std::floor( (x-grid_min)/grid_dx ) >= nbin) {
+    x = grid_min;
+  }
   std::vector<unsigned int> i0(1);
   i0[0] = unsigned( std::floor( (x-grid_min)/grid_dx ) );
   std::vector<unsigned int> i1(1);
@@ -48,7 +54,7 @@ double GridLinearInterpolation::getGridValueWithLinearInterpolation_1D(GridBase*
   double x0 = grid_pntr->getPoint(i0)[0];
   double x1;
   // on a periodic grid the point after the last one is the first one (at the maximum)
-  if(grid_pntr->getIsPeriodic()[0] && i1[0]==grid_pntr->getNbin()[0]) {
+  if(periodic && i1[0]==nbin) {
     i1[0] = 0;
     x1 = x0 + grid_dx;
   } else {
@@ -70,24 +76,32 @@ double GridLinearInterpolation::getGridValueWithLinearInterpolation_2D(GridBase*
   Tools::convert( grid_pntr->getMin()[0], grid_min[0]);
   Tools::convert( grid_pntr->getMin()[1], grid_min[1]);
 
+  const std::vector<bool> periodic = grid_pntr->getIsPeriodic();
+  const std::vector<unsigned> nbin = grid_pntr->getNbin();
+  // on a periodic grid an argument just below the maximum can round to it, which is the minimum
+  std::vector<double> xy(arg);
+  for(unsigned k=0; k<2; k++) {
+    if(periodic[k] && std::floor( (xy[k]-grid_min[k])/grid_delta[k] ) >= nbin[k]) {
+      xy[k] = grid_min[k];
+    }
+  }
+
   std::vector<unsigned int> i00(2);
   std::vector<unsigned int> i01(2);
   std::vector<unsigned int> i10(2);
   std::vector<unsigned int> i11(2);
 
-  i00[0] = i01[0] = unsigned( std::floor( (arg[0]-grid_min[0])/grid_delta[0] ) );
-  i10[0] = i11[0] = unsigned( std::ceil(  (arg[0]-grid_min[0])/grid_delta[0] ) );
+  i00[0] = i01[0] = unsigned( std::floor( (xy[0]-grid_min[0])/grid_delta[0] ) );
+  i10[0] = i11[0] = unsigned( std::ceil(  (xy[0]-grid_min[0])/grid_delta[0] ) );
 
-  i00[1] = i10[1] = unsigned( std::floor( (arg[1]-grid_min[1])/grid_delta[1] ) );
-  i01[1] = i11[1] = unsigned( std::ceil(  (arg[1]-grid_min[1])/grid_delta[1] ) );
+  i00[1] = i10[1] = unsigned( std::floor( (xy[1]-grid_min[1])/grid_delta[1] ) );
+  i01[1] = i11[1] = unsigned( std::ceil(  (xy[1]-grid_min[1])/grid_delta[1] ) );
 
   // https://en.wikipedia.org/wiki/Bilinear_interpolation
-  double x = arg[0];
-  double y = arg[1];
+  double x = xy[0];
+  double y = xy[1];
 
   // on a periodic grid the point after the last one is the first one (at the maximum)
-  const std::vector<bool> periodic = grid_pntr->getIsPeriodic();
-  const std::vector<unsigned> nbin = grid_pntr->getNbin();
   const bool x_wraps = periodic[0] && i10[0]==nbin[0];
   const bool y_wraps = periodic[1] && i01[1]==nbin[1];
   if(x_wraps) {
