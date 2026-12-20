@@ -150,8 +150,17 @@ bundle_kernel = os.environ.get("PLUMED_BUILD_KERNEL", bundle_default).lower() no
     "false",
 }
 
-# try to import cython
-if not USE_CYTHON:
+if USE_CYTHON:
+    # without Cython, setuptools would silently compile plumed.c instead of plumed.pyx
+    try:
+        import Cython  # noqa: F401
+    except ImportError:
+        sys.exit(
+            "Cython is needed to compile plumed.pyx (plumed_force_cython=yes, or plumed.c missing): "
+            + sys.executable
+            + " -m pip install Cython"
+        )
+else:
     print("using available plumed.c file")
 
 ext_modules = [
