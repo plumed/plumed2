@@ -305,7 +305,7 @@ void SAXS::registerKeywords(Keywords& keys) {
   keys.addFlag("CHI2",false,"Calculate the scale-optimized chi-squared between calculated and experimental intensities using EXPERR");
   keys.addFlag("CHI2ENSEMBLE",false,"Calculate chi-squared from arithmetic replica-averaged intensities for monitoring");
   keys.add("numbered","SIGMARES","Standard deviation of the resolution function for each q value, in inverse angstroms");
-  keys.add("compulsory","N","10","Number of points in the resolution function integral");
+  keys.add("compulsory","N","20","Number of points in the resolution function integral");
   keys.add("compulsory","SOLVATION_STRIDE","10","Number of steps between every new residues solvation estimation via LCPO (ONEBEAD only)");
   keys.add("compulsory","SCALE_EXPINT","1.0","Scaling value for experimental data normalization");
   keys.addOutputComponent("q","default","scalar","The # SAXS of q");
@@ -1009,7 +1009,7 @@ SAXS::SAXS(const ActionOptions&ao):
     error("CHI2 with SIGMARES is not enabled in the first validation stage; resolution-smeared CHI2 will be tested separately");
   }
 
-  Nj = 10;
+  Nj = 20;
   parse("N", Nj);
   if (Nj < 2) {
     error("N should be larger than 1");
@@ -1157,9 +1157,9 @@ SAXS::SAXS(const ActionOptions&ao):
       unit[l] = 1.0;
       std::vector<SplineCoeffs> coeffs = spline_coeffs(q_list, unit);
       for(unsigned k=0; k<numq; ++k) {
-        const double dq = qj_list[k][1] - qj_list[k][0];
+        // Rij are the normalised weights of the quadrature
         for(unsigned j=0; j<Nj; ++j) {
-          smear_[k*numq+l] += Rij[k][j] * interpolation(coeffs, qj_list[k][j]) * dq;
+          smear_[k*numq+l] += Rij[k][j] * interpolation(coeffs, qj_list[k][j]);
         }
       }
     }
@@ -1469,7 +1469,7 @@ void SAXS::writeCheckpoint(CheckpointWriter& w) {
   w.write("onebead_version",1);
   w.write("onebead_mode",saxs ? "SAXS" : "SANS");
   w.write("onebead_stride",solv_stride);
-  w.write("onebead_trial",trialGeometry_ ? 1 : 0);
+  w.write("onebead_stale",staleFactors_ ? 1 : 0);
   w.write("onebead_settings",std::vector<double> {rho,rho_corr,sasa_cutoff,deuter_conc});
   w.write("onebead_q",q_list);
   w.write("onebead_types",atoi);
@@ -1501,7 +1501,7 @@ void SAXS::readCheckpoint(CheckpointReader& r) {
       r.get<std::vector<unsigned>>("onebead_types")!=atoi) {
     error("ONEBEAD checkpoint does not match the scattering model");
   }
-  trialGeometry_=r.get<int>("onebead_trial")!=0;
+  staleFactors_=r.get<int>("onebead_stale")!=0;
   r.read("onebead_state",solventState_);
   isFirstStep=solventState_.empty();
   if(!isFirstStep) {
@@ -1604,7 +1604,7 @@ void SAXS::launch() {
   launchFormFactorRandom_=formFactorRandom_;
   launchRandomValid_=formFactorRandomValid_;
   const bool scheduledRefresh=isFirstStep || getStep()%solv_stride==0;
-  launchPreserveRandom_=onebead && (isCalculationOnly() || (trialGeometry_ && !scheduledRefresh));
+  launchPreserveRandom_=onebead && (isCalculationOnly() || (staleFactors_ && !scheduledRefresh));
   if(onebead) {
     if(launchPreserveRandom_ && formFactorRandomValid_) {
       random_deut_=formFactorRandom_;
@@ -1612,8 +1612,16 @@ void SAXS::launch() {
       formFactorRandom_=random_deut_;
       formFactorRandomValid_=true;
     }
-    if(isGeometryTrial() || trialGeometry_) {
+    if(isGeometryTrial()) {
+      // the exposure of the trial geometry
       isFirstStep=true;
+    } else if(staleFactors_ && !scheduledRefresh) {
+      // back to the form factors of the last solvation update
+      if(solventState_.empty()) {
+        isFirstStep=true;
+      } else {
+        updateOnebeadFactors(solventState_);
+      }
     }
   }
   if(pbc) {
@@ -1688,7 +1696,7 @@ void SAXS::cancelLaunch() {
   formFactorRandom_=launchFormFactorRandom_;
   formFactorRandomValid_=launchRandomValid_;
   if(onebead) {
-    trialGeometry_=true;
+    staleFactors_=true;
   }
 }
 
@@ -1927,12 +1935,14 @@ void SAXS::calculate() {
     random_deut_=launchRandomDeut_;
   }
   if(onebead) {
+    // a solvation update is committed only by a regular evaluation: after any other
+    // (trials, repeated or calculation-only evaluations) the form factors are stale
+    staleFactors_=isCalculationOnly() && !launchSolventState_.empty();
     if(isCalculationOnly()) {
       isFirstStep=launchFirstStep_;
-    } else if(!isGeometryTrial() && !launchSolventState_.empty()) {
+    } else if(!launchSolventState_.empty()) {
       solventState_.swap(launchSolventState_);
     }
-    trialGeometry_=isGeometryTrial();
   }
 }
 
@@ -2317,22 +2327,24 @@ void SAXS::resolution_function() {
 
   // only OpenMP because numq might be smaller than the number of ranks
   // The resolution function (Pedersen et al.) is a distribution of q' on [0,inf):
-  // it is integrated on [max(0,q-5 sigma), q+5 sigma] and the weights are normalised,
-  // so that a constant intensity stays constant also when q is comparable to sigma
+  // it is integrated on [max(0,q-5 sigma), q+5 sigma] with the midpoint rule and the
+  // weights (the values times the spacing) are normalised to one, so that a constant
+  // intensity stays constant, also when q is comparable to sigma or sigma is so small
+  // that the interval cannot be resolved (all the nodes are then at q)
   OpenMP::parallelFor(numq,OpenMP::getNumThreads(),[&](unsigned i) {
     const double qi = q_list[i];
     const double sigma_sq = sigma_res[i]*sigma_res[i];
     const double qstart = std::max(0., qi - 5*sigma_res[i]);
-    const double dq = (qi + 5*sigma_res[i] - qstart)/(Nj-1);
+    const double dq = (qi + 5*sigma_res[i] - qstart)/Nj;
     double norm = 0.;
     for (unsigned j=0; j<Nj; j++) {
-      const double qj = qstart + j*dq;
+      const double qj = qstart + (j+0.5)*dq;
       qj_list[i][j] = qj;
       Rij[i][j] = (qj/sigma_sq)*std::exp(-0.5*(qj - qi)*(qj - qi)/sigma_sq)*i0e(qj*qi/sigma_sq);
-      norm += Rij[i][j]*dq;
+      norm += Rij[i][j];
     }
     for (unsigned j=0; j<Nj; j++) {
-      Rij[i][j] /= norm;
+      Rij[i][j] = (norm>0. && std::isfinite(norm)) ? Rij[i][j]/norm : 1./Nj;
     }
   });
 }

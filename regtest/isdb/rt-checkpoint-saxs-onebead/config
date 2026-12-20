@@ -28,6 +28,20 @@ function plumed_regtest_before() {
   $plumed driver --plumed plumed.dat --ixyz part1.xyz --length-units A --checkpoint-stride 8 > out1 2> err1
   $plumed driver --plumed plumed.dat --ixyz ../long.xyz --length-units A --checkpoint-stride 8 --restart-from-checkpoint plumed.cpt > out2 2> err2
   cd ..
+  # C) checkpoints that do not match the input are refused:
+  #    another SOLVATION_STRIDE, and a checkpoint without the solvent state (no SOLVATION_CORRECTION)
+  mkdir mismatch
+  cd mismatch
+  cp ../protein.pdb ../plumed-mi-dry.dat .
+  head -n $((10*794)) ../long.xyz > part1.xyz
+  sed 's/SOLVATION_STRIDE=4/SOLVATION_STRIDE=5/' ../plumed.dat > plumed-stride5.dat
+  sed 's/SASA_CUTOFF=1.15/SASA_CUTOFF=1.15 SOLVATION_CORRECTION=0.25/' plumed-mi-dry.dat > plumed-mi.dat
+  cp ../restart-update/plumed.cpt ../restart-update/SAXS ../restart-update/SANS ../restart-update/SCORE ../restart-update/STATUSsaxsmi .
+  $plumed driver --plumed plumed-stride5.dat --ixyz ../long.xyz --length-units A --restart-from-checkpoint plumed.cpt > out1 2> err1 || true
+  mkdir stride5 && mv plumed.cpt SAXS SANS SCORE STATUSsaxsmi stride5/
+  $plumed driver --plumed plumed-mi-dry.dat --ixyz part1.xyz --length-units A --checkpoint-stride 8 > out2 2> err2
+  $plumed driver --plumed plumed-mi.dat --ixyz ../long.xyz --length-units A --restart-from-checkpoint plumed.cpt > out3 2> err3 || true
+  cd ..
 }
 
 function plumed_regtest_after() {
@@ -36,6 +50,7 @@ function plumed_regtest_after() {
     for f in SAXS SANS SCORE ; do
       if cmp -s $f $d/$f ; then echo "$d/$f IDENTICAL" ; else echo "$d/$f DIFFERENT" ; fi
     done
-    grep -h "Restarting from checkpoint\|Checkpoint state restored\|WARNING: the following\|ERROR\|differs from" $d/out* | sed 's/by PLUMED.*//'
+    grep -h "Restarting from checkpoint\|Checkpoint state restored\|WARNING: the following\|ERROR\|differs from" $d/out* | sed 's/ *by PLUMED.*//'
   done > restart_check
+  grep -h "^ERROR in input to action" mismatch/err1 mismatch/err3 >> restart_check
 }

@@ -103,9 +103,10 @@ private:
   // isFirstStep and random_deut_ before launch(), restored by cancelLaunch()
   bool launchFirstStep_=true;
   Random launchRandomDeut_;
-  // Reevaluate geometry after trials, replaying the stochastic form-factor map
-  // from its committed random state rather than advancing it at each trial.
-  bool trialGeometry_=false;
+  // ONEBEAD: the form factors were computed by a launch that did not commit its state
+  // (a trial, a calculation-only evaluation or a cancelled launch): the next launch
+  // between two solvation updates rebuilds them from solventState_
+  bool staleFactors_=false;
   bool formFactorRandomValid_=false;
   bool launchRandomValid_=false;
   bool launchPreserveRandom_=false;
