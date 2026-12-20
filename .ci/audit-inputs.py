@@ -279,6 +279,16 @@ def check_allowed(found, path, write=None):
     return status
 
 
+def add_max_memory_option(parser):
+    """--max-memory, read by run_one (also in audit-keywords.py)."""
+    parser.add_argument(
+        "--max-memory",
+        type=int,
+        default=4,
+        help="GiB of data segment for each run (the file size limit is 1 GiB)",
+    )
+
+
 def add_allowed_options(parser):
     parser.add_argument(
         "--allowed",
@@ -312,12 +322,7 @@ def main():
     )
     parser.add_argument("--natoms", type=int, default=100000)
     parser.add_argument("--timeout", type=int, default=120)
-    parser.add_argument(
-        "--max-memory",
-        type=int,
-        default=4,
-        help="GiB of data segment for each run (the file size limit is 1 GiB)",
-    )
+    add_max_memory_option(parser)
     parser.add_argument("--plumed", default="plumed")
     parser.add_argument("--out", default="audit")
     add_allowed_options(parser)

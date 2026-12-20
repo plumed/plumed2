@@ -99,6 +99,7 @@ def main():
     parser.add_argument("--natoms", type=int, default=100000)
     parser.add_argument("--timeout", type=int, default=120)
     parser.add_argument("--plumed", default="plumed")
+    ai.add_max_memory_option(parser)
     ai.add_allowed_options(parser)
     args = parser.parse_args()
     args.run = False
