@@ -5,8 +5,9 @@ Longer guides are in `developer-doc/` (start from `DeveloperPitfalls.md`).
 
 ## Where the work goes
 
-- Bug fixes go to the oldest maintained release branch (`v2.x`) where the bug appears,
-  and are then merged into the newer branches. New features go to `master`.
+- Bug fixes go to the oldest maintained release branch (`v2.x`) where the bug appears.
+  Merge fixes forward so the newer branches retain the original fix commit in their history.
+  New features go to `master`.
   If unsure, ask.
 - Every change that a user can see gets a line in `CHANGES/v2.x.md` of the target release.
 - Every fix or feature comes with a regression test (`regtest/<module>/rt-*`).
@@ -37,6 +38,7 @@ It finds the changed files (committed or not) since the branch left its base, fo
 rebuilds, selects the regtests that use the changed actions and runs them in parallel.
 Passing tests leave nothing behind; failing tests keep `tmp/` and `report.txt`.
 The selection is a heuristic: run `make check` (or let the CI run) before asking for review.
+When citing CI, link to the job that ran the relevant tests and record the revision it tested.
 
 ## Regression tests by hand
 
@@ -52,7 +54,10 @@ make check_failed                           # run again only the tests that fail
 ```
 
 Run `source sourceme.sh` first when calling `make` inside `regtest/`.
-Tests with `mpiprocs` in their `config` run also without an MPI build (internal thread-MPI).
+After a focused run by hand, check the fresh `report.txt` for failures and skips.
+On a build without native MPI, eligible command-line tests and `type=make` tests
+with `plumed_mpi_harness=yes` can use internal thread-MPI. For changes to native MPI
+behavior, test with a native MPI build and confirm which backend ran.
 Tests with `plumed_long=yes` run only with `PLUMED_LONG_TESTS=yes`.
 `tmp/` directories of the whole suite take many GB: remove them (`make -C regtest clean`).
 See `developer-doc/AddingRegressionTests.md` for the `config` file.
