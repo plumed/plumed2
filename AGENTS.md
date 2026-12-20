@@ -72,6 +72,20 @@ The manual page of an action is the `//+PLUMEDOC` block in its `.cpp` file.
 After changing an example, check each keyword with `plumed manual --action NAME`.
 `.ci/audit-keywords.py` and `.ci/audit-inputs.py` check the keywords of the examples.
 
+## Practices
+
+- Read the issue and the discussion of related PRs before writing code, and look for an
+  existing mechanism (a function in `src/tools`, a keyword, a script) before adding one.
+- Results must not depend on the number of OpenMP threads or MPI processes. Tests of parallel
+  code `export PLUMED_NUM_THREADS=2` (without `export` the setting is lost) or set `mpiprocs`.
+- A speed-up of one case must not slow down the general case: time both, before and after,
+  on the same machine (best of a few runs), and put the numbers in the PR.
+- Tests of error messages run the bad inputs in `plumed_regtest_after` and compare a file of
+  results with its reference (see `regtest/basic/rt-colvar-input-errors`): a nonzero exit
+  of the main command fails the test.
+- Do not change the last digits of existing references without a reason given in the PR.
+- In the PR description, say what you ran (build, tests, machine) and what you did not run.
+
 ## Pitfalls
 
 `developer-doc/DeveloperPitfalls.md` has the full list. The ones agents hit most:

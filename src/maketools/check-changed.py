@@ -16,7 +16,7 @@ committed or not, plus untracked files that git does not ignore. Then:
    - tests whose own files changed;
    - tests that use an action or a command-line tool registered in a changed file,
      or in a file that includes a changed header;
-   - tests that copy a changed shared file (extra_files);
+   - tests whose config refers to a changed file (e.g. extra_files);
    - every test, when a file of a low-level module (core, tools, ...) or of the
      regtest scripts changed: the whole code depends on them.
 4. The selected tests run in parallel. A test that passes leaves nothing behind;
@@ -153,18 +153,20 @@ def format_python(files):
     return res.returncode == 0
 
 
-def build(files, jobs, logdir):
+def build(tests, jobs, logdir):
     """Rebuild what the tests need; print the end of the log if make fails."""
     if not (ROOT / "Makefile.conf").exists():
         sys.exit("the tree is not configured: run ./configure first")
-    targets = ["lib"]
+    # what make check needs (python does nothing without a python interface)
+    targets = ["lib", "python"]
     dry = subprocess.run(
         ["make", "-n", "native-extensions"], cwd=ROOT, capture_output=True, check=False
     )
     if dry.returncode == 0:
         targets.append("native-extensions")
-    if any(f.startswith("python/") for f in files):
-        targets.append("python")
+    # the vim syntax files take a few seconds: only for the tests that read them
+    if any("vim2html" in config_text(t) for t in tests):
+        targets.append("vim")
     log = logdir / "build.log"
     print(f"building {' '.join(targets)} (log in {log})")
     with log.open("w") as out:
@@ -205,6 +207,29 @@ def includers(header):
     return found
 
 
+def all_tests():
+    """Every regtest, found as the regtest Makefiles find them."""
+    return sorted(p.parent for p in (ROOT / "regtest").glob("*/rt*/Makefile"))
+
+
+def config_text(test):
+    try:
+        return (test / "config").read_text(errors="ignore")
+    except OSError:
+        return ""
+
+
+def copied_files(test, changed):
+    """The changed files that the config of a test refers to (e.g. extra_files)."""
+    found = []
+    for token in set(re.findall(r"[^\s\"'=;()]+", config_text(test))):
+        if "/" in token:
+            path = os.path.normpath(test / token)
+            if path in changed:
+                found.append(changed[path])
+    return found
+
+
 def test_text(test):
     """The text of the inputs of a test (not the references and trajectories)."""
     chunks = []
@@ -220,21 +245,19 @@ def test_text(test):
 
 def select_tests(files):
     """Map the changed files to regtests. Returns ({test: reason}, reason for all)."""
-    tests = sorted(p.parent for p in (ROOT / "regtest").glob("*/rt-*/Makefile"))
+    tests = all_tests()
     selected = {}
     names = {}  # registered name -> changed file that explains it
-    shared = []  # changed regtest files outside the test directories
+    changed = {}  # changed regtest files, by absolute path
     for f in files:
         parts = Path(f).parts
         if parts[0] == "regtest" and len(parts) > 2:
             if parts[1] == "scripts":
                 return selected, f"{f} changed"
-            if parts[2].startswith("rt-"):
-                test = ROOT / "regtest" / parts[1] / parts[2]
-                if (test / "Makefile").exists():
-                    selected[test] = f"{f} changed"
-            else:
-                shared.append(f)
+            changed[os.path.normpath(ROOT / f)] = f
+            test = ROOT / "regtest" / parts[1] / parts[2]
+            if parts[2].startswith("rt") and (test / "Makefile").exists():
+                selected[test] = f"{f} changed"
         elif parts[0] == "src" and len(parts) == 3:
             module = parts[1]
             if module in LOW_LEVEL:
@@ -250,35 +273,40 @@ def select_tests(files):
                 for test in tests:
                     if test.parent.name == module:
                         selected.setdefault(test, f"{f} changed, no action found")
-    if names or shared:
+    if names or changed:
         words = re.compile(r"\b(" + "|".join(map(re.escape, sorted(names))) + r")\b")
         for test in tests:
             if test in selected:
                 continue
-            text = test_text(test)
-            if names:
-                m = words.search(text)
+            copied = copied_files(test, changed)
+            if copied:
+                selected[test] = f"copies {copied[0]}"
+            elif names:
+                m = words.search(test_text(test))
                 if m:
                     selected[test] = f"uses {m.group(1)} ({names[m.group(1)]})"
-                    continue
-            config = (test / "config").read_text(errors="ignore")
-            for f in shared:
-                if Path(f).name in config:
-                    selected[test] = f"copies {f}"
-                    break
     return selected, None
 
 
-def run_test(test, env):
-    subprocess.run(
-        ["make", "-C", str(test), "test"],
-        env=env,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        check=False,
-    )
+def run_test(test, env, logdir):
+    """Run one test. Its result comes only from this run: a missing report or a
+    failing make is a failure, and the test keeps tmp/ and report.txt."""
     report = test / "report.txt"
-    text = report.read_text(errors="ignore") if report.exists() else "FAILURE"
+    if report.is_file():
+        report.unlink()
+    log = logdir / (test.parent.name + "_" + test.name + ".log")
+    with log.open("w") as out:
+        res = subprocess.run(
+            ["make", "-C", str(test), "test"],
+            env=env,
+            stdout=out,
+            stderr=subprocess.STDOUT,
+            check=False,
+        )
+    text = report.read_text(errors="ignore") if report.is_file() else ""
+    if res.returncode != 0 or not text:
+        tail = "".join(log.read_text(errors="ignore").splitlines(keepends=True)[-20:])
+        return "FAIL", f"make exited with {res.returncode} (log in {log})\n{tail}"
     if "FAILURE" in text:
         return "FAIL", text
     if "NOT_APPLICABLE" in text:
@@ -288,7 +316,7 @@ def run_test(test, env):
     else:
         status = "OK"
     shutil.rmtree(test / "tmp", ignore_errors=True)
-    report.unlink(missing_ok=True)
+    report.unlink()
     return status, text
 
 
@@ -310,10 +338,7 @@ def main():
     if args.all:
         everything = "--all"
     if everything:
-        selected = {
-            p.parent: everything
-            for p in sorted((ROOT / "regtest").glob("*/rt-*/Makefile"))
-        }
+        selected = dict.fromkeys(all_tests(), everything)
         print(f"running every test: {everything}")
     for test, reason in sorted(selected.items()):
         if args.list or not everything:
@@ -329,7 +354,7 @@ def main():
         ok = format_python(files)
     logdir = Path(tempfile.mkdtemp(prefix="plumed-check-changed."))
     if not args.no_build:
-        build(files, args.jobs, logdir)
+        build(sorted(selected), args.jobs, logdir)
 
     env = dict(os.environ)
     lib = str(ROOT / "src" / "lib")
@@ -344,7 +369,7 @@ def main():
 
     counts = {}
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
-        futures = {pool.submit(run_test, t, env): t for t in sorted(selected)}
+        futures = {pool.submit(run_test, t, env, logdir): t for t in sorted(selected)}
         for future in concurrent.futures.as_completed(futures):
             test = futures[future]
             status, text = future.result()

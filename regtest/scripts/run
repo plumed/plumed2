@@ -320,7 +320,10 @@ for archive in *.reference.gz ; do
 done
 
 if type -t plumed_regtest_before 1>/dev/null ; then
-  plumed_regtest_before || exit 1
+  plumed_regtest_before || {
+    echo "FAILURE: plumed_regtest_before failed"
+    exit 1
+  }
 fi
 
 case "$type" in
