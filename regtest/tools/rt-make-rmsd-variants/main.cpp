@@ -44,13 +44,18 @@ static void expectError(const std::string& what,const std::string& key,const std
   check(false,what+" (no error)");
 }
 
+// the largest of two errors; a NaN error stays NaN (std::fmax would drop it)
+static double worst(double a,double b) {
+  return (std::isnan(a) || std::isnan(b)) ? std::nan("") : std::fmax(a,b);
+}
+
 static double diff(const std::vector<Vector>& a,const std::vector<Vector>& b) {
   if(a.size()!=b.size()) {
     return 1e300;
   }
   double d=0.0;
   for(unsigned i=0; i<a.size(); i++) {
-    d=std::fmax(d,modulo(a[i]-b[i]));
+    d=worst(d,modulo(a[i]-b[i]));
   }
   return d;
 }
@@ -59,7 +64,7 @@ static double diff(const Tensor& a,const Tensor& b) {
   double d=0.0;
   for(unsigned i=0; i<3; i++)
     for(unsigned j=0; j<3; j++) {
-      d=std::fmax(d,std::fabs(a(i,j)-b(i,j)));
+      d=worst(d,std::fabs(a(i,j)-b(i,j)));
     }
   return d;
 }
@@ -68,7 +73,7 @@ static double diff(const Matrix<std::vector<Vector> >& a,const Matrix<std::vecto
   double d=0.0;
   for(unsigned i=0; i<3; i++)
     for(unsigned j=0; j<3; j++) {
-      d=std::fmax(d,diff(a(i,j),b(i,j)));
+      d=worst(d,diff(a(i,j),b(i,j)));
     }
   return d;
 }
@@ -77,7 +82,7 @@ static double diff(const std::array<std::array<Tensor,3>,3>& a,const std::array<
   double d=0.0;
   for(unsigned i=0; i<3; i++)
     for(unsigned j=0; j<3; j++) {
-      d=std::fmax(d,diff(a[i][j],b[i][j]));
+      d=worst(d,diff(a[i][j],b[i][j]));
     }
   return d;
 }
@@ -188,7 +193,7 @@ static void consistency(const std::string& what,const Results& a,double tol) {
   const double d[]= {a.ddistdref,a.rotdpos,a.rotdref,a.rr01,a.rot,a.close,a.pca,a.fit};
   double m=0.0;
   for(double x : d) {
-    m=std::fmax(m,std::fabs(x-a.calculate));
+    m=worst(m,std::fabs(x-a.calculate));
   }
   checkSmall(what+": all the methods give the same distance",m,tol);
   checkSmall(what+": same DDistDPos from calculate and calc_DDistDRef",diff(a.der,a.ddistdref_dpos),tol);
@@ -421,15 +426,36 @@ static void testCoreData() {
       double m=0.0;
       for(unsigned i=0; i<3; i++)
         for(unsigned j=0; j<3; j++) {
-          m=std::fmax(m,diff(direct(i,j),inverse(j,i)));
+          m=worst(m,diff(direct(i,j),inverse(j,i)));
         }
       checkSmall("RMSDCoreData: getDRotationDReference(inverseTransform)",m,1e-12);
     }
   }
 }
 
+// the comparisons fail when a single component is NaN
+static void testHelpers() {
+  const double nan=std::nan("");
+  Tensor t,tn;
+  tn(1,2)=nan;
+  std::vector<Vector> v(3),vn(3);
+  vn[1][2]=nan;
+  Matrix<std::vector<Vector> > m(3,3),mn(3,3);
+  for(unsigned i=0; i<3; i++)
+    for(unsigned j=0; j<3; j++) {
+      m(i,j)=v;
+      mn(i,j)=v;
+    }
+  mn(2,1)=vn;
+  std::array<std::array<Tensor,3>,3> a,an;
+  an[0][2]=tn;
+  check(std::isnan(diff(t,tn)) && std::isnan(diff(v,vn)) && std::isnan(diff(m,mn)) && std::isnan(diff(a,an)),
+        "comparison helpers: a NaN component gives a NaN difference");
+}
+
 int main() {
   ofs.open("logfile");
+  testHelpers();
   testVariants();
   testCollinear();
   testErrors();

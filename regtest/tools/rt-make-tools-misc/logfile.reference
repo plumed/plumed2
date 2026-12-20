@@ -65,6 +65,8 @@ OK   Grid path minimum from 5 to 0 (0.500000)
 OK   Grid path minimum from 0 to 5 (0.500000)
 OK   Grid path minimum from 9 to 2 (0.500000)
 OK   Grid path minimum from 4 to 4 (0.500000)
+OK   Grid path minimum from a zero source: one point read on each path
+OK   Grid path minimum with negative values from 4 to 1
 OK   Grid path minimum: grid size, periodic
 OK   Grid path minimum from 1 to 8, periodic (2.000000)
 OK   Grid path minimum from 8 to 1, periodic (2.000000)
@@ -72,3 +74,5 @@ OK   Grid path minimum from 5 to 0, periodic (0.500000)
 OK   Grid path minimum from 0 to 5, periodic (0.500000)
 OK   Grid path minimum from 9 to 2, periodic (2.000000)
 OK   Grid path minimum from 4 to 4, periodic (0.500000)
+OK   Grid path minimum from a zero source: one point read on each path, periodic
+OK   Grid path minimum with negative values from 4 to 1, periodic

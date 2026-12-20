@@ -1,3 +1,4 @@
+OK   comparison helpers: a NaN component gives a NaN difference
 OK   align==displace: getMethod
 OK   align==displace, OPTIMAL-FAST vs OPTIMAL: calculate
 OK   align==displace, OPTIMAL-FAST vs OPTIMAL: calculate derivatives

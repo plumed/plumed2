@@ -323,14 +323,26 @@ static void testSwitchingFunction() {
   }
 }
 
+// a grid that counts the values read
+class CountingGrid : public Grid {
+public:
+  mutable unsigned reads=0;
+  using Grid::Grid;
+  double getValue(index_t index) const override {
+    reads++;
+    return Grid::getValue(index);
+  }
+};
+
 // the largest minimum of the bias along the paths between two points of a one dimensional grid
 // (METAD CALC_TRANSITION_BIAS), against the minima over the ranges of grid points
 static void testGridPathMinimum() {
   const std::vector<double> values= {5.0,4.0,3.0,1.0,0.5,0.5,1.0,3.0,4.0,2.0};
   for(int periodic=0; periodic<2; periodic++) {
+    const std::string p=(periodic ? ", periodic" : "");
     // 10 points from 0 to 9 (non periodic, maximum 9) or from 0 to 10 (periodic)
-    Grid g("bias",{"x"},{"0"},{periodic ? "10" : "9"},{periodic ? 10u : 9u},false,false,{periodic==1},{"0"},{periodic ? "10" : "0"});
-    check(g.getSize()==values.size(),std::string("Grid path minimum: grid size")+(periodic ? ", periodic" : ""));
+    CountingGrid g("bias",{"x"},{"0"},{periodic ? "10" : "9"},{periodic ? 10u : 9u},false,false,{periodic==1},{"0"},{periodic ? "10" : "0"});
+    check(g.getSize()==values.size(),"Grid path minimum: grid size"+p);
     for(unsigned i=0; i<values.size(); i++) {
       g.setValue(i,values[i]);
     }
@@ -354,8 +366,21 @@ static void testGridPathMinimum() {
       }
       const double got=g.findMaximalPathMinimum({pr.first+0.2},{pr.second+0.2});
       check(got==expected,"Grid path minimum from "+std::to_string(pr.first)+" to "+std::to_string(pr.second)
-            +(periodic ? ", periodic" : "")+" ("+std::to_string(got)+")");
+            +p+" ("+std::to_string(got)+")");
     }
+    // the search starts from the source and stops at a zero value: a source that has not
+    // been visited yet is the only point read on each path
+    g.setValue(9,0.0);
+    g.reads=0;
+    const double got=g.findMaximalPathMinimum({9.2},{1.2});
+    check(got==0.0 && g.reads==(periodic ? 2u : 1u),"Grid path minimum from a zero source: one point read on each path"+p);
+    // negative values with no zero before them along the paths (the example of the review of #1867)
+    CountingGrid h("bias",{"x"},{"0"},{periodic ? "5" : "4"},{periodic ? 5u : 4u},false,false,{periodic==1},{"0"},{periodic ? "5" : "0"});
+    const std::vector<double> signedValues= {-4.0,0.0,3.0,-2.0,4.0};
+    for(unsigned i=0; i<signedValues.size(); i++) {
+      h.setValue(i,signedValues[i]);
+    }
+    check(h.findMaximalPathMinimum({4.2},{1.2})==-2.0,"Grid path minimum with negative values from 4 to 1"+p);
   }
 }
 
