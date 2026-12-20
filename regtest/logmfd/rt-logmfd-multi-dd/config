@@ -8,8 +8,16 @@ arg="--plumed plumed.dat --ixyz traj.xyz --multi 2 --debug-dd yes --dump-forces 
 # The expected output is the same run with one rank per replica, made here rather than stored.
 # Before #1480 the second rank of each replica stopped with "cannot understand ... WORK", and,
 # past that, it skipped the averages over the replicas and evolved different fictitious variables.
+# Two ranks in all, with the launcher of this build: the internal thread-MPI one (mpi=env and
+# plumed ending with --tmpi-threads 4) or the native one (mpi ending with -np 4).
 function plumed_regtest_before() {
-  ${mpi% -np *} -np 2 $valgrind $plumed driver --plumed plumed.dat --ixyz traj.xyz --multi 2 \
+  local launch
+  if [[ "$plumed_internal_launch" = yes ]]; then
+    launch="env $valgrind ${plumed% --tmpi-threads *} --tmpi-threads 2"
+  else
+    launch="${mpi% -np *} -np 2 $valgrind $plumed"
+  fi
+  $launch driver --plumed plumed.dat --ixyz traj.xyz --multi 2 \
     --dump-forces forces --dump-forces-fmt %10.5f > out_nodd 2> err_nodd || return 1
   mv logmfd.out nodd_logmfd.out || return 1
   for r in 0 1; do
