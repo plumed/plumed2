@@ -7,6 +7,11 @@ just try the tests with
 To do many tests in parallel, as usual
 > make -j 4
 
+To run again only the tests that failed in the last run
+> make failed
+(`make check_failed` from the root directory). Tests without a report.txt
+are counted as not run in the final report.
+
 Tests that request `mpiprocs` prefer a directly compiled native-MPI kernel
 and its configured MPI launcher. Otherwise a kernel with embedded thread-MPI
 uses the internal launcher for PLUMED command-line tools, including driver and

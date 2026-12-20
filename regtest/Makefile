@@ -4,7 +4,11 @@ SUBDIRSCLEAN := $(addsuffix .clean,$(SUBDIRS))
 SUBDIRSVALGRIND := $(addsuffix .valgrind,$(SUBDIRS))
 SUBDIRSTESTCLEAN := $(addsuffix .testclean,$(SUBDIRS))
 
-.PHONY: all checkfail clean valgrind $(SUBDIRS) $(SUBDIRSCLEAN) $(SUBDIRSVALGRIND) 
+# the tests whose last run failed (read before they run again)
+FAILED := $(patsubst %/report.txt,%,$(shell grep -l FAILURE */rt*/report.txt 2>/dev/null))
+FAILEDRERUN := $(addsuffix .rerun,$(FAILED))
+
+.PHONY: all checkfail failed clean valgrind $(SUBDIRS) $(SUBDIRSCLEAN) $(SUBDIRSVALGRIND) $(FAILEDRERUN)
 
 all: $(SUBDIRS)
 	scripts/check
@@ -12,6 +16,13 @@ all: $(SUBDIRS)
 
 checkfail:
 	scripts/check --fail
+
+# run again only the tests that failed in the last run
+failed: $(FAILEDRERUN)
+	scripts/check --fail
+
+$(FAILEDRERUN): %.rerun:
+	$(MAKE) -C $*
 
 clean: $(SUBDIRSCLEAN)
 
