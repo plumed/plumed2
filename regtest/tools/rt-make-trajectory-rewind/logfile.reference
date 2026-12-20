@@ -1,0 +1,90 @@
+OK   format name xyz
+OK   format name gro
+OK   format name dlp4
+OK   format name xtc
+OK   format name trr
+OK   format name pdb
+OK   format name dcd
+OK   format name traj
+OK   format name crd -> error
+OK   unknown format -> "wrong input format"
+OK   --traj-format without --itraj -> "can only be given with --itraj"
+OK   --itraj without chemfiles -> "compiled without chemfiles"
+OK   missing file, xyz -> "Error opening trajectory file missing.xyz"
+OK   missing file, gro -> "Error opening trajectory file missing.gro"
+OK   missing file, dlp4 -> "Error opening trajectory file missing.dlp4"
+OK   missing file, pdb -> "Error opening trajectory file missing.pdb"
+OK   missing file, dcd -> "Error opening trajectory file missing.dcd"
+OK   missing file, xtc -> "Error opening trajectory file missing.xtc"
+OK   missing file, trr -> "Error opening trajectory file missing.trr"
+OK   FILE*: unknown format -> "wrong input format"
+OK   FILE*: chemfiles -> "cannot be read from standard input"
+OK   FILE*: dcd -> "cannot be read from standard input"
+OK   FILE*: xtc -> "cannot be read from standard input"
+OK   FILE*: trr -> "cannot be read from standard input"
+OK   xyz: init from the file name
+OK   xyz: init from FILE*
+OK   xyz: same frames from FILE* (5 frames)
+OK   gro: init from the file name
+OK   gro: init from FILE*
+OK   gro: same frames from FILE* (51 frames)
+OK   dlp4: init from the file name
+OK   dlp4: init from FILE*
+OK   dlp4: same frames from FILE* (10 frames)
+OK   pdb: init from the file name
+OK   pdb: init from FILE*
+OK   pdb: same frames from FILE* (2 frames)
+OK   xyz trajectory.xyz: init
+OK   xyz trajectory.xyz: rewind
+OK   xyz trajectory.xyz: EOF after the last frame
+OK   xyz trajectory.xyz: same frames after the rewind (5 frames)
+OK   xyz trajectory.xyz: rewind at the end of the file
+OK   xyz trajectory.xyz: same frames after the second rewind
+OK   gro traj_10dec.gro: init
+OK   gro traj_10dec.gro: rewind
+OK   gro traj_10dec.gro: EOF after the last frame
+OK   gro traj_10dec.gro: same frames after the rewind (51 frames)
+OK   gro traj_10dec.gro: rewind at the end of the file
+OK   gro traj_10dec.gro: same frames after the second rewind
+OK   dlp4 HISTORY: init
+OK   dlp4 HISTORY: rewind
+OK   dlp4 HISTORY: EOF after the last frame
+OK   dlp4 HISTORY: same frames after the rewind (10 frames)
+OK   dlp4 HISTORY: rewind at the end of the file
+OK   dlp4 HISTORY: same frames after the second rewind
+OK   pdb two.pdb: init
+OK   pdb two.pdb: rewind
+OK   pdb two.pdb: EOF after the last frame
+OK   pdb two.pdb: same frames after the rewind (2 frames)
+OK   pdb two.pdb: rewind at the end of the file
+OK   pdb two.pdb: same frames after the second rewind
+OK   pdb test0.pdb: init
+OK   pdb test0.pdb: rewind
+OK   pdb test0.pdb: EOF after the last frame
+OK   pdb test0.pdb: same frames after the rewind (1 frames)
+OK   pdb test0.pdb: rewind at the end of the file
+OK   pdb test0.pdb: same frames after the second rewind
+OK   dcd traj.dcd: init
+OK   dcd traj.dcd: rewind
+OK   dcd traj.dcd: EOF after the last frame
+OK   dcd traj.dcd: same frames after the rewind (21 frames)
+OK   dcd traj.dcd: rewind at the end of the file
+OK   dcd traj.dcd: same frames after the second rewind
+OK   dcd fixed_le.dcd: init
+OK   dcd fixed_le.dcd: rewind
+OK   dcd fixed_le.dcd: EOF after the last frame
+OK   dcd fixed_le.dcd: same frames after the rewind (4 frames)
+OK   dcd fixed_le.dcd: rewind at the end of the file
+OK   dcd fixed_le.dcd: same frames after the second rewind
+OK   xyz: fileTraj number of atoms
+OK   xyz: fileTraj loops over the 5 frames
+OK   dlp4: fileTraj number of atoms
+OK   dlp4: fileTraj loops over the 10 frames
+OK   pdb: fileTraj number of atoms
+OK   pdb: fileTraj loops over the 2 frames
+OK   dcd: fileTraj number of atoms
+OK   dcd: fileTraj loops over the 4 frames
+OK   xtc: rewind -> "rewind not (yet) implemented"
+OK   xtc: fileTraj at the end of the file -> error
+OK   trr: rewind -> "rewind not (yet) implemented"
+OK   trr: fileTraj at the end of the file -> error

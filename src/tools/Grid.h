@@ -200,6 +200,7 @@ public:
 ///
 /// Find the maximum over paths of the minimum value of the gridded function along the paths
 /// for all paths of neighboring grid lattice points from a source point to a sink point.
+/// The search stops at a zero value, so the function should be non-negative (as a metadynamics bias).
   double findMaximalPathMinimum(const std::vector<double> &source, const std::vector<double> &sink);
 };
 
