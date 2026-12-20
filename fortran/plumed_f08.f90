@@ -56,7 +56,8 @@ module plumed_f08_module
   integer(kind=c_size_t), parameter :: flags_ptr = 67108864 ! 0x2000000*2
   integer(kind=c_size_t), parameter :: flags_const_ptr = 100663296 ! 0x2000000*3
   integer(kind=c_size_t), parameter :: flags_nocopy = 268435456 ! 0x10000000
-  integer(kind=c_size_t), parameter :: flags_mpi_provider = 393216 ! type code 6
+  ! Type code 6 is plumed_mpi_provider in src/wrapper/Plumed.h.
+  integer(kind=c_size_t), parameter :: flags_mpi_provider = 6*2_c_size_t**16
 
   ! this type is used to manipulate a plumed instance
   ! since it has a destructor, if contains a logical label to check if it has been initialized

@@ -4449,6 +4449,8 @@ end module plumed_mpiw_legacy
 ! 1 on success, -1 for command APIs below 13, -2 for an invalid PLUMED
 ! handle, and -3 if the provider could not be constructed. Command errors
 ! use the same fatal error handling as the rest of the legacy interface.
+! These routines send the descriptor through the legacy untyped command.
+! The module command overloads pass the MPI provider type to the kernel.
 subroutine plumed_f_inject_mpi_provider(handle, status)
   use, intrinsic :: iso_c_binding
   use plumed_mpiw_legacy, only: plumed_f_cmd, plumed_f_valid

@@ -14,13 +14,14 @@ Link that object with the application and its existing PLUMED wrapper. The
 provider uses Fortran 2008 with TS 29113, which is part of Fortran 2018, to
 pass MPI choice buffers and interoperate with the kernel. The source requires
 the usual 32-bit default integers and Fortran MPI handles supported by
-`setMPIFComm`. The application controls MPI initialization and finalization.
+`setMPIFComm`. Compile the provider with default integer kinds so the MPI
+module interfaces match. The application controls MPI initialization and finalization.
 Construct the provider on the application's initialization thread.
 Keep the provider code loaded throughout the lifetime of the PLUMED objects
 that use it.
 
-The descriptor exposes the native adapter's 113 MPIW function entries and
-85 constants for the full MPIW ABI 3 surface in PLUMED 2.11b. It translates
+The descriptor's MPIW functions and constants come from the same manifest as
+the native adapter. It translates
 MPI handles, statuses, and sentinels through `mpi_f08`. Pass application
 communicators with `setMPIFComm` using an integer handle from `use mpi` or
 `mpif.h`, or the `MPI_VAL` component of an `mpi_f08` communicator. Use the C
@@ -54,6 +55,9 @@ call pl%cmd('injectMPIImplementation', plumed_f_mpi_implementation())
 The F08 `cmd` accepts an optional `plumed_error`. To diagnose provider
 construction errors before calling PLUMED, pass a character argument to
 `plumed_f_mpi_implementation` and use `c_associated(provider%ptr)` on its result.
+The module overloads supply the provider type to the kernel's type check.
+When using both interface modules in one scope, import
+`plumed_mpi_provider_ptr` from only one of them with `use, only:`.
 The [Fortran interface reference](../README.md) covers object lifetime and
 retained arguments.
 
@@ -61,10 +65,12 @@ retained arguments.
 
 Use the kernel and `libplumedWrapper.a` from an MPI-independent PLUMED build.
 Set `MPIFC` and `MPIEXEC` to select the matching compiler and launcher if needed.
+Set `FCFLAGS` to choose compiler options. The default is `-O2`.
 Arguments after the wrapper archive are passed to the launcher.
 
 ```sh
-bash fortran/mpiw/check.sh /path/to/libplumedKernel.so /path/to/libplumedWrapper.a
+bash regtest/basic/rt-mpiwrap-api/check-fortran-provider.sh \
+  /path/to/libplumedKernel.so /path/to/libplumedWrapper.a
 ```
 
 The checks compile and link the provider and all hosts with `mpifort`, disable
@@ -76,8 +82,8 @@ the provider's `MPI_Sendrecv` and `MPI_Get_count` callbacks.
 
 ## AmberTools 26 rc7 example
 
-Apply [sander.patch](sander.patch) in place of the C injection patch in the
-[MD integration test](../../.ci/md-integration/README.md#ambertools-sander).
+Apply [sander.patch](sander.patch) as the typed Fortran alternative to the C
+injection patch used by the [MD integration test](../../.ci/md-integration/README.md#ambertools-sander).
 Prepare one Fortran source file containing both the typed `plumed_module` and
 the optional provider. Vendor that source along with the PLUMED `Plumed.h`
 as directed by the integration test. The bundle generation is only needed
@@ -94,9 +100,10 @@ positions and forces with their `3 × N` shape via Fortran sequence association,
 bounded mass and charge sections, and the scalar `ener%pot%tot`. The updated
 wrapper header supplies the safe-pointer entry points used by the typed module.
 Configure Amber with `-DPLUMED_MPIW_FORTRAN=ON` to enable provider injection just
-after `plumed_f_gcreate` in MPI builds. That option is off by default. Serial
-builds compile the typed interface alone. Amber's CMake configuration can use
-explicit MPI include and library paths with `MPI_SKIP_COMPILER_WRAPPER=TRUE`.
+after `plumed_f_gcreate` in MPI builds. With the option off, the patched code
+uses the typed PLUMED interface and the kernel's usual MPI selection. Amber's
+CMake configuration can use explicit MPI include and library paths with
+`MPI_SKIP_COMPILER_WRAPPER=TRUE`.
 
 ## Regenerate the provider
 
@@ -104,5 +111,5 @@ When changing the MPIW manifest or the Fortran template, regenerate the
 checked-in file from the PLUMED source tree.
 
 ```sh
-python3 fortran/mpiw/generate_fortran_provider.py fortran/mpiw/plumed_mpiw_provider.f90
+make -B -C fortran
 ```

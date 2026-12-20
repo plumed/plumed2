@@ -48,7 +48,8 @@ module plumed_module
   end type cplumed_safeptr
 
   integer(kind=c_size_t), parameter :: flags_ptr = 67108864 ! 0x2000000*2
-  integer(kind=c_size_t), parameter :: flags_const_mpi_provider = 101056512 ! const pointer, type code 6
+  ! Type code 6 is plumed_mpi_provider in src/wrapper/Plumed.h.
+  integer(kind=c_size_t), parameter :: flags_const_mpi_provider = 3*2_c_size_t**25 + 6*2_c_size_t**16
 
   ! this function is used to translate 32-char to c identifiers, only used internally
   interface

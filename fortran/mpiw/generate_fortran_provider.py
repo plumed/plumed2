@@ -250,6 +250,10 @@ def wrap_function(function):
                     "    end if",
                 ]
             if category == "integer_array":
+                if name not in SOME_COMPLETIONS or field != "array_of_indices":
+                    raise ValueError(
+                        f"{name} has an unrecognized integer array: {field}"
+                    )
                 after += [
                     "    if (ierr == MPI_SUCCESS .or. ierr == MPI_ERR_IN_STATUS) then",
                     f"      if (outcount > 0) {field}(:outcount) = {field}(:outcount) - 1",
