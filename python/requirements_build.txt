@@ -1,4 +1,4 @@
-build
+build>=0.4
 setuptools>=68
 wheel
 twine

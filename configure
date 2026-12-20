@@ -9502,8 +9502,8 @@ PYTHON_BUILD_FOUND=
 if test "$python" = true && test "$python_wrapper" = true && test -n "$PYTHON_BIN" ; then
   { $as_echo "$as_me:${as_lineno-$LINENO}: Python executable is $PYTHON_BIN" >&5
 $as_echo "$as_me: Python executable is $PYTHON_BIN" >&6;}
-  { $as_echo "$as_me:${as_lineno-$LINENO}: checking python wrapper: support for required python modules (build, setuptools>=68, wheel)" >&5
-$as_echo_n "checking python wrapper: support for required python modules (build, setuptools>=68, wheel)... " >&6; }
+  { $as_echo "$as_me:${as_lineno-$LINENO}: checking python wrapper: support for required python modules (build>=0.4, setuptools>=68, wheel)" >&5
+$as_echo_n "checking python wrapper: support for required python modules (build>=0.4, setuptools>=68, wheel)... " >&6; }
 # make builds the wrapper with "python -m build --no-isolation" (python/onlyBuild.sh):
 # check exactly what that needs, in this interpreter, so that make never needs the network.
 # The current directory is removed from sys.path, since make does not run from here:
@@ -9518,6 +9518,9 @@ if sys.version_info < (3,):
     sys.exit('PLUMED>= 2.6 only supports Python 3')
 import build.__main__
 from packaging.version import Version
+# --skip-dependency-check (used by python/onlyBuild.sh) is in build>=0.4.0
+if Version(build.__version__) < Version('0.4'):
+    sys.exit('build>=0.4 is required, found ' + build.__version__)
 import setuptools
 from setuptools import Extension
 if Version(setuptools.__version__) < Version('68'):
@@ -9535,13 +9538,13 @@ $as_echo "yes" >&6; }
   else
      { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
 $as_echo "no" >&6; }
-     { $as_echo "$as_me:${as_lineno-$LINENO}: WARNING: cannot build the Python wrapper: $PYTHON_BIN needs the packages build, setuptools>=68 and wheel (e.g. python -m pip install -U build setuptools wheel), see config.log" >&5
-$as_echo "$as_me: WARNING: cannot build the Python wrapper: $PYTHON_BIN needs the packages build, setuptools>=68 and wheel (e.g. python -m pip install -U build setuptools wheel), see config.log" >&2;}
+     { $as_echo "$as_me:${as_lineno-$LINENO}: WARNING: cannot build the Python wrapper: $PYTHON_BIN needs the packages build>=0.4, setuptools>=68 and wheel (e.g. python -m pip install -U build setuptools wheel), see config.log" >&5
+$as_echo "$as_me: WARNING: cannot build the Python wrapper: $PYTHON_BIN needs the packages build>=0.4, setuptools>=68 and wheel (e.g. python -m pip install -U build setuptools wheel), see config.log" >&2;}
   fi
 fi
 
 if test "$enable_python_wrapper" = yes && ! { test "$PYTHON_BUILD_FOUND" = yes; }; then
-  as_fn_error $? "--enable-python-wrapper=yes requires Python 3 with the packages build, setuptools>=68 and wheel. See config.log for probe details." "$LINENO" 5
+  as_fn_error $? "--enable-python-wrapper=yes requires Python 3 with the packages build>=0.4, setuptools>=68 and wheel. See config.log for probe details." "$LINENO" 5
 fi
 
 

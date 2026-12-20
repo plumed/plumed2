@@ -1272,7 +1272,7 @@ python_embed_bin="$PYTHON_BIN"
 PYTHON_BUILD_FOUND=
 if test "$python" = true && test "$python_wrapper" = true && test -n "$PYTHON_BIN" ; then
   AC_MSG_NOTICE([Python executable is $PYTHON_BIN])
-  AC_MSG_CHECKING([python wrapper: support for required python modules (build, setuptools>=68, wheel)])
+  AC_MSG_CHECKING([python wrapper: support for required python modules (build>=0.4, setuptools>=68, wheel)])
 # make builds the wrapper with "python -m build --no-isolation" (python/onlyBuild.sh):
 # check exactly what that needs, in this interpreter, so that make never needs the network.
 # The current directory is removed from sys.path, since make does not run from here:
@@ -1287,6 +1287,9 @@ if sys.version_info < (3,):
     sys.exit('PLUMED>= 2.6 only supports Python 3')
 import build.__main__
 from packaging.version import Version
+# --skip-dependency-check (used by python/onlyBuild.sh) is in build>=0.4.0
+if Version(build.__version__) < Version('0.4'):
+    sys.exit('build>=0.4 is required, found ' + build.__version__)
 import setuptools
 from setuptools import Extension
 if Version(setuptools.__version__) < Version('68'):
@@ -1301,10 +1304,10 @@ if Version(setuptools.__version__) < Version('70.1'):
      PYTHON_BUILD_FOUND=yes
   else
      AC_MSG_RESULT([no])
-     AC_MSG_WARN([cannot build the Python wrapper: $PYTHON_BIN needs the packages build, setuptools>=68 and wheel (e.g. python -m pip install -U build setuptools wheel), see config.log])
+     AC_MSG_WARN([cannot build the Python wrapper: $PYTHON_BIN needs the packages build>=0.4, setuptools>=68 and wheel (e.g. python -m pip install -U build setuptools wheel), see config.log])
   fi
 fi
-PLUMED_REQUIRE_FEATURE([python-wrapper], [test "$PYTHON_BUILD_FOUND" = yes], [requires Python 3 with the packages build, setuptools>=68 and wheel])
+PLUMED_REQUIRE_FEATURE([python-wrapper], [test "$PYTHON_BUILD_FOUND" = yes], [requires Python 3 with the packages build>=0.4, setuptools>=68 and wheel])
 
 if test "${PYTHON_BUILD_FOUND}" != yes; then
   #this deactivate python bin if no package was found
