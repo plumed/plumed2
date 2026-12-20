@@ -99,6 +99,7 @@ def main():
     parser.add_argument("--natoms", type=int, default=100000)
     parser.add_argument("--timeout", type=int, default=120)
     parser.add_argument("--plumed", default="plumed")
+    ai.add_allowed_options(parser)
     args = parser.parse_args()
     args.run = False
 
@@ -109,13 +110,21 @@ def main():
             if isinstance(v, dict) and "syntax" in v
         }
 
-    nfound = 0
+    files = []  # (kind, source file) of each finding
     for kind, fname, key, actions in static_check(syntax):
         if re.search(args.only, actions):
             print(f"{kind:30s} {fname}: {key} (actions {actions})")
-            nfound += 1
+            files.append((kind, fname))
+
+    def status():
+        print(f"{len(files)} findings")
+        if args.allowed or args.write_allowed:
+            path = args.allowed or args.write_allowed
+            return ai.check_allowed(files, path, args.write_allowed)
+        return 1 if files else 0
+
     if args.static_only:
-        return 1 if nfound else 0
+        return status()
 
     # candidate examples: single-line uses of each action
     candidates = {}
@@ -203,9 +212,8 @@ def main():
     shutil.rmtree(args.data, ignore_errors=True)
     for kind, action, key, name, message in sorted(results):
         print(f"{kind:30s} {action} {key} ({name}): {message}")
-    nfound += len(results)
-    print(f"{nfound} findings")
-    return 1 if nfound else 0
+        files.append((kind, name.split("#")[0]))
+    return status()
 
 
 if __name__ == "__main__":

@@ -223,6 +223,59 @@ def run_one(lines, settings, args):
         shutil.rmtree(d, ignore_errors=True)
 
 
+# the kinds of findings that --allowed counts; TIMEOUT depends on the machine and is only reported
+GATED = {"CRASH", "ASSERT", "EXCEPTION", "NOT READ", "NOT REGISTERED"}
+
+
+def check_allowed(found, path, write=None):
+    """Compare the number of findings of each source file with the list in path.
+
+    found holds (kind, file) for each finding. path has lines "file n" (# starts a comment),
+    as new-manual/broken-examples.allowed. Returns 1 if a file has more findings than allowed,
+    so that CI stops on new problems while the old ones are fixed. With write, the current
+    numbers are also written to that file.
+    """
+    counts = {}
+    for kind, fname in found:
+        if kind in GATED:
+            counts[fname] = counts.get(fname, 0) + 1
+    if write:
+        with open(write, "w") as f:
+            f.writelines(f"{k} {n}\n" for k, n in sorted(counts.items()))
+    allowed = {}
+    with open(path) as f:
+        for line in f:
+            words = line.split("#")[0].split()
+            if len(words) == 2:
+                allowed[words[0]] = int(words[1])
+    status = 0
+    for fname, n in sorted(counts.items()):
+        if n > allowed.get(fname, 0):
+            print(f"NEW: {fname} has {n} findings, {allowed.get(fname, 0)} allowed")
+            status = 1
+    for fname, n in sorted(allowed.items()):
+        if counts.get(fname, 0) < n:
+            print(
+                f"NOTE: {fname} has {counts.get(fname, 0)} findings, {n} allowed:"
+                f" lower its line in {os.path.relpath(path, ROOT)}"
+            )
+    if status:
+        print(f"Fix the new problems. Only if they are expected, update {path} with:")
+        for fname, n in sorted(counts.items()):
+            print(f"{fname} {n}")
+    return status
+
+
+def add_allowed_options(parser):
+    parser.add_argument(
+        "--allowed",
+        help="fail only when a file has more findings than this list allows (see check_allowed)",
+    )
+    parser.add_argument(
+        "--write-allowed", help="write the number of findings of each file here"
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -248,6 +301,7 @@ def main():
     parser.add_argument("--timeout", type=int, default=120)
     parser.add_argument("--plumed", default="plumed")
     parser.add_argument("--out", default="audit")
+    add_allowed_options(parser)
     args = parser.parse_args()
 
     examples = [e for e in extract_examples() if re.search(args.only, e[0])]
@@ -314,6 +368,11 @@ def main():
                 break
         print(f"{kind:9s} {name} ({what}): {message}")
     print(f"{len(found)} problems in {len(runs)} runs; details in {args.out}/")
+    if args.allowed or args.write_allowed:
+        files = [(kind, name.split("#")[0]) for kind, name, _, _, _ in found]
+        return check_allowed(
+            files, args.allowed or args.write_allowed, args.write_allowed
+        )
     return 1 if found else 0
 
 
