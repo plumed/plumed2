@@ -1,0 +1,215 @@
+OK   comparison helpers: a NaN component gives a NaN difference
+OK   align==displace: getMethod
+OK   align==displace, OPTIMAL-FAST vs OPTIMAL: calculate
+OK   align==displace, OPTIMAL-FAST vs OPTIMAL: calculate derivatives
+OK   align==displace, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef
+OK   align==displace, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef DDistDPos
+OK   align==displace, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef DDistDRef
+OK   align==displace, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef_Rot_DRotDPos
+OK   align==displace, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef_Rot_DRotDPos DDistDPos
+OK   align==displace, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef_Rot_DRotDPos DDistDRef
+OK   align==displace, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef_Rot_DRotDPos Rotation
+OK   align==displace, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef_Rot_DRotDPos DRotDPos
+OK   align==displace, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef_Rot_DRotDPos_DRotDRef
+OK   align==displace, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef_Rot_DRotDPos_DRotDRef DDistDPos
+OK   align==displace, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef_Rot_DRotDPos_DRotDRef DDistDRef
+OK   align==displace, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef_Rot_DRotDPos_DRotDRef Rotation
+OK   align==displace, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef_Rot_DRotDPos_DRotDRef DRotDPos
+OK   align==displace, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef_Rot_DRotDPos_DRotDRef DRotDRef
+OK   align==displace, OPTIMAL-FAST vs OPTIMAL: calc_Rot_DRotDRr01
+OK   align==displace, OPTIMAL-FAST vs OPTIMAL: calc_Rot_DRotDRr01 Rotation
+OK   align==displace, OPTIMAL-FAST vs OPTIMAL: calc_Rot_DRotDRr01 DRotDRr01
+OK   align==displace, OPTIMAL-FAST vs OPTIMAL: calc_Rot
+OK   align==displace, OPTIMAL-FAST vs OPTIMAL: calc_Rot DDistDPos
+OK   align==displace, OPTIMAL-FAST vs OPTIMAL: calc_Rot Rotation
+OK   align==displace, OPTIMAL-FAST vs OPTIMAL: calculateWithCloseStructure
+OK   align==displace, OPTIMAL-FAST vs OPTIMAL: calculateWithCloseStructure DDistDPos
+OK   align==displace, OPTIMAL-FAST vs OPTIMAL: calc_PCAelements
+OK   align==displace, OPTIMAL-FAST vs OPTIMAL: calc_PCAelements DDistDPos
+OK   align==displace, OPTIMAL-FAST vs OPTIMAL: calc_PCAelements Rotation
+OK   align==displace, OPTIMAL-FAST vs OPTIMAL: calc_PCAelements DRotDPos
+OK   align==displace, OPTIMAL-FAST vs OPTIMAL: calc_PCAelements aligned positions
+OK   align==displace, OPTIMAL-FAST vs OPTIMAL: calc_PCAelements centered positions
+OK   align==displace, OPTIMAL-FAST vs OPTIMAL: calc_PCAelements centered reference
+OK   align==displace, OPTIMAL-FAST vs OPTIMAL: calc_FitElements
+OK   align==displace, OPTIMAL-FAST vs OPTIMAL: calc_FitElements Rotation
+OK   align==displace, OPTIMAL-FAST vs OPTIMAL: calc_FitElements DRotDPos
+OK   align==displace, OPTIMAL-FAST vs OPTIMAL: calc_FitElements centered positions
+OK   align==displace, OPTIMAL-FAST vs OPTIMAL: calc_FitElements center
+OK   align==displace, OPTIMAL: all the methods give the same distance
+OK   align==displace, OPTIMAL: same DDistDPos from calculate and calc_DDistDRef
+OK   align==displace, OPTIMAL: same DDistDPos from calculate and calculateWithCloseStructure
+OK   align==displace, OPTIMAL: same rotation from calc_Rot and calc_FitElements
+OK   align==displace, OPTIMAL: rotation is orthogonal
+OK   align==displace, OPTIMAL: rotation has determinant one
+OK   align==displace: DDistDPos vs finite differences
+OK   align==displace: DDistDRef vs finite differences
+OK   align==displace: DRotDPos vs finite differences
+OK   align!=displace: getMethod
+OK   align!=displace, OPTIMAL-FAST vs OPTIMAL: calculate
+OK   align!=displace, OPTIMAL-FAST vs OPTIMAL: calculate derivatives
+OK   align!=displace, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef
+OK   align!=displace, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef DDistDPos
+OK   align!=displace, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef DDistDRef
+OK   align!=displace, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef_Rot_DRotDPos
+OK   align!=displace, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef_Rot_DRotDPos DDistDPos
+OK   align!=displace, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef_Rot_DRotDPos DDistDRef
+OK   align!=displace, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef_Rot_DRotDPos Rotation
+OK   align!=displace, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef_Rot_DRotDPos DRotDPos
+OK   align!=displace, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef_Rot_DRotDPos_DRotDRef
+OK   align!=displace, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef_Rot_DRotDPos_DRotDRef DDistDPos
+OK   align!=displace, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef_Rot_DRotDPos_DRotDRef DDistDRef
+OK   align!=displace, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef_Rot_DRotDPos_DRotDRef Rotation
+OK   align!=displace, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef_Rot_DRotDPos_DRotDRef DRotDPos
+OK   align!=displace, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef_Rot_DRotDPos_DRotDRef DRotDRef
+OK   align!=displace, OPTIMAL-FAST vs OPTIMAL: calc_Rot_DRotDRr01
+OK   align!=displace, OPTIMAL-FAST vs OPTIMAL: calc_Rot_DRotDRr01 Rotation
+OK   align!=displace, OPTIMAL-FAST vs OPTIMAL: calc_Rot_DRotDRr01 DRotDRr01
+OK   align!=displace, OPTIMAL-FAST vs OPTIMAL: calc_Rot
+OK   align!=displace, OPTIMAL-FAST vs OPTIMAL: calc_Rot DDistDPos
+OK   align!=displace, OPTIMAL-FAST vs OPTIMAL: calc_Rot Rotation
+OK   align!=displace, OPTIMAL-FAST vs OPTIMAL: calculateWithCloseStructure
+OK   align!=displace, OPTIMAL-FAST vs OPTIMAL: calculateWithCloseStructure DDistDPos
+OK   align!=displace, OPTIMAL-FAST vs OPTIMAL: calc_PCAelements
+OK   align!=displace, OPTIMAL-FAST vs OPTIMAL: calc_PCAelements DDistDPos
+OK   align!=displace, OPTIMAL-FAST vs OPTIMAL: calc_PCAelements Rotation
+OK   align!=displace, OPTIMAL-FAST vs OPTIMAL: calc_PCAelements DRotDPos
+OK   align!=displace, OPTIMAL-FAST vs OPTIMAL: calc_PCAelements aligned positions
+OK   align!=displace, OPTIMAL-FAST vs OPTIMAL: calc_PCAelements centered positions
+OK   align!=displace, OPTIMAL-FAST vs OPTIMAL: calc_PCAelements centered reference
+OK   align!=displace, OPTIMAL-FAST vs OPTIMAL: calc_FitElements
+OK   align!=displace, OPTIMAL-FAST vs OPTIMAL: calc_FitElements Rotation
+OK   align!=displace, OPTIMAL-FAST vs OPTIMAL: calc_FitElements DRotDPos
+OK   align!=displace, OPTIMAL-FAST vs OPTIMAL: calc_FitElements centered positions
+OK   align!=displace, OPTIMAL-FAST vs OPTIMAL: calc_FitElements center
+OK   align!=displace, OPTIMAL: all the methods give the same distance
+OK   align!=displace, OPTIMAL: same DDistDPos from calculate and calc_DDistDRef
+OK   align!=displace, OPTIMAL: same DDistDPos from calculate and calculateWithCloseStructure
+OK   align!=displace, OPTIMAL: same rotation from calc_Rot and calc_FitElements
+OK   align!=displace, OPTIMAL: rotation is orthogonal
+OK   align!=displace, OPTIMAL: rotation has determinant one
+OK   align!=displace: DDistDPos vs finite differences
+OK   align!=displace: DDistDRef vs finite differences
+OK   align!=displace: DRotDPos vs finite differences
+OK   align==displace, squared: getMethod
+OK   align==displace, squared, OPTIMAL-FAST vs OPTIMAL: calculate
+OK   align==displace, squared, OPTIMAL-FAST vs OPTIMAL: calculate derivatives
+OK   align==displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef
+OK   align==displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef DDistDPos
+OK   align==displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef DDistDRef
+OK   align==displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef_Rot_DRotDPos
+OK   align==displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef_Rot_DRotDPos DDistDPos
+OK   align==displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef_Rot_DRotDPos DDistDRef
+OK   align==displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef_Rot_DRotDPos Rotation
+OK   align==displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef_Rot_DRotDPos DRotDPos
+OK   align==displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef_Rot_DRotDPos_DRotDRef
+OK   align==displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef_Rot_DRotDPos_DRotDRef DDistDPos
+OK   align==displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef_Rot_DRotDPos_DRotDRef DDistDRef
+OK   align==displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef_Rot_DRotDPos_DRotDRef Rotation
+OK   align==displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef_Rot_DRotDPos_DRotDRef DRotDPos
+OK   align==displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef_Rot_DRotDPos_DRotDRef DRotDRef
+OK   align==displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_Rot_DRotDRr01
+OK   align==displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_Rot_DRotDRr01 Rotation
+OK   align==displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_Rot_DRotDRr01 DRotDRr01
+OK   align==displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_Rot
+OK   align==displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_Rot DDistDPos
+OK   align==displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_Rot Rotation
+OK   align==displace, squared, OPTIMAL-FAST vs OPTIMAL: calculateWithCloseStructure
+OK   align==displace, squared, OPTIMAL-FAST vs OPTIMAL: calculateWithCloseStructure DDistDPos
+OK   align==displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_PCAelements
+OK   align==displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_PCAelements DDistDPos
+OK   align==displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_PCAelements Rotation
+OK   align==displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_PCAelements DRotDPos
+OK   align==displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_PCAelements aligned positions
+OK   align==displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_PCAelements centered positions
+OK   align==displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_PCAelements centered reference
+OK   align==displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_FitElements
+OK   align==displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_FitElements Rotation
+OK   align==displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_FitElements DRotDPos
+OK   align==displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_FitElements centered positions
+OK   align==displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_FitElements center
+OK   align==displace, squared, OPTIMAL: all the methods give the same distance
+OK   align==displace, squared, OPTIMAL: same DDistDPos from calculate and calc_DDistDRef
+OK   align==displace, squared, OPTIMAL: same DDistDPos from calculate and calculateWithCloseStructure
+OK   align==displace, squared, OPTIMAL: same rotation from calc_Rot and calc_FitElements
+OK   align==displace, squared, OPTIMAL: rotation is orthogonal
+OK   align==displace, squared, OPTIMAL: rotation has determinant one
+OK   align==displace, squared: DDistDPos vs finite differences
+OK   align==displace, squared: DDistDRef vs finite differences
+OK   align==displace, squared: DRotDPos vs finite differences
+OK   align!=displace, squared: getMethod
+OK   align!=displace, squared, OPTIMAL-FAST vs OPTIMAL: calculate
+OK   align!=displace, squared, OPTIMAL-FAST vs OPTIMAL: calculate derivatives
+OK   align!=displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef
+OK   align!=displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef DDistDPos
+OK   align!=displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef DDistDRef
+OK   align!=displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef_Rot_DRotDPos
+OK   align!=displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef_Rot_DRotDPos DDistDPos
+OK   align!=displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef_Rot_DRotDPos DDistDRef
+OK   align!=displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef_Rot_DRotDPos Rotation
+OK   align!=displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef_Rot_DRotDPos DRotDPos
+OK   align!=displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef_Rot_DRotDPos_DRotDRef
+OK   align!=displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef_Rot_DRotDPos_DRotDRef DDistDPos
+OK   align!=displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef_Rot_DRotDPos_DRotDRef DDistDRef
+OK   align!=displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef_Rot_DRotDPos_DRotDRef Rotation
+OK   align!=displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef_Rot_DRotDPos_DRotDRef DRotDPos
+OK   align!=displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_DDistDRef_Rot_DRotDPos_DRotDRef DRotDRef
+OK   align!=displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_Rot_DRotDRr01
+OK   align!=displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_Rot_DRotDRr01 Rotation
+OK   align!=displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_Rot_DRotDRr01 DRotDRr01
+OK   align!=displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_Rot
+OK   align!=displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_Rot DDistDPos
+OK   align!=displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_Rot Rotation
+OK   align!=displace, squared, OPTIMAL-FAST vs OPTIMAL: calculateWithCloseStructure
+OK   align!=displace, squared, OPTIMAL-FAST vs OPTIMAL: calculateWithCloseStructure DDistDPos
+OK   align!=displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_PCAelements
+OK   align!=displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_PCAelements DDistDPos
+OK   align!=displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_PCAelements Rotation
+OK   align!=displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_PCAelements DRotDPos
+OK   align!=displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_PCAelements aligned positions
+OK   align!=displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_PCAelements centered positions
+OK   align!=displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_PCAelements centered reference
+OK   align!=displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_FitElements
+OK   align!=displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_FitElements Rotation
+OK   align!=displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_FitElements DRotDPos
+OK   align!=displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_FitElements centered positions
+OK   align!=displace, squared, OPTIMAL-FAST vs OPTIMAL: calc_FitElements center
+OK   align!=displace, squared, OPTIMAL: all the methods give the same distance
+OK   align!=displace, squared, OPTIMAL: same DDistDPos from calculate and calc_DDistDRef
+OK   align!=displace, squared, OPTIMAL: same DDistDPos from calculate and calculateWithCloseStructure
+OK   align!=displace, squared, OPTIMAL: same rotation from calc_Rot and calc_FitElements
+OK   align!=displace, squared, OPTIMAL: rotation is orthogonal
+OK   align!=displace, squared, OPTIMAL: rotation has determinant one
+OK   align!=displace, squared: DDistDPos vs finite differences
+OK   align!=displace, squared: DDistDRef vs finite differences
+OK   align!=displace, squared: DRotDPos vs finite differences
+OK   collinear atoms, OPTIMAL: distance
+OK   collinear atoms, OPTIMAL: derivatives sum to zero
+OK   collinear atoms, OPTIMAL-FAST: distance
+OK   collinear atoms, OPTIMAL-FAST: derivatives sum to zero
+OK   unknown type -> "unknown RMSD type"
+OK   SIMPLE: getMethod
+OK   SIMPLE: calc_DDistDRef -> "not implemented for SIMPLE"
+OK   SIMPLE: calc_DDistDRef_Rot_DRotDPos -> "not implemented for SIMPLE"
+OK   SIMPLE: calc_DDistDRef_Rot_DRotDPos_DRotDRef -> "not implemented for SIMPLE"
+OK   SIMPLE: calc_Rot_DRotDRr01 -> "not implemented for SIMPLE"
+OK   SIMPLE: calc_Rot -> "not implemented for SIMPLE"
+OK   SIMPLE: calculateWithCloseStructure -> "not implemented for SIMPLE"
+OK   SIMPLE: calc_PCAelements -> "not implemented for SIMPLE"
+OK   SIMPLE: calc_FitElements -> "not implemented for SIMPLE"
+OK   RMSDCoreData: getDistance before doCoreCalc -> "without being initialized"
+OK   RMSDCoreData: getDDistanceDPositions before getDistance -> "calculate the distance via getDistance first"
+OK   RMSDCoreData: getDDistanceDReference before getDistance -> "calculate the distance via getDistance first"
+OK   RMSDCoreData: getDRotationDPositions -> "initialize"
+OK   RMSDCoreData: getDRotationDReference -> "initialize"
+OK   RMSDCoreData: getAlignedPositionsToReference -> "initialize"
+OK   RMSDCoreData: getCenteredPositions -> "initialize"
+OK   RMSDCoreData: getCenteredReference -> "initialize"
+OK   RMSDCoreData: getPositionsCenter -> "initialize"
+OK   RMSDCoreData: getReferenceCenter -> "initialize"
+OK   RMSDCoreData: getRotationMatrixReferenceToPositions -> "initialize"
+OK   RMSDCoreData: getRotationMatrixPositionsToReference -> "initialize"
+OK   RMSDCoreData: getDRotationDRr01 -> "initialize"
+OK   RMSDCoreData: getReferenceCenter
+OK   RMSDCoreData: getCenteredReference
+OK   RMSDCoreData: getDRotationDReference(inverseTransform)

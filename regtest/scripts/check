@@ -4,6 +4,7 @@ nerror=0
 nok=0
 notapp=0
 deferred=0
+notrun=0
 html=
 fail=
 
@@ -26,6 +27,8 @@ dirs=$(
   for d in $ll ; do
     for file in $d/rt*/Makefile
     do
+      # a directory without tests (e.g. gpucheck) leaves the pattern unexpanded
+      test -f "$file" || continue
       echo ${file%Makefile}
     done
   done
@@ -37,6 +40,11 @@ file2=$(mktemp -t plumed.XXXXXX)
 for dir in $dirs
 do
   file=${dir}report.txt
+  # a test without a report did not run (e.g. only some directories were run)
+  if ! test -f "$file" ; then
+    ((notrun++))
+    continue
+  fi
   fullname="$file"
   if [ -n "$html" ] ; then
     fullname='<a href="'"$file"'">'"$file"'</a>'
@@ -61,6 +69,9 @@ cat $file2
 echo "+++++++++++++++++++++++++++++++++++++++++++++++++++++"
 echo "+ Final report:"
 echo "+ $((nok+nerror)) tests performed, $notapp tests not applicable"
+if ((notrun>0)) ; then
+echo "+ $notrun tests not run (no report.txt)"
+fi
 if ((deferred>0)) ; then
 echo "+ $deferred long tests not run (set PLUMED_LONG_TESTS=yes to run them)"
 fi

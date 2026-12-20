@@ -1277,25 +1277,42 @@ python_embed_bin="$PYTHON_BIN"
 PYTHON_BUILD_FOUND=
 if test "$python" = true && test "$python_wrapper" = true && test -n "$PYTHON_BIN" ; then
   AC_MSG_NOTICE([Python executable is $PYTHON_BIN])
-  AC_MSG_CHECKING([python wrapper: support for required python modules (python3, setuptools, build)])
+  AC_MSG_CHECKING([python wrapper: support for required python modules (build>=0.4, setuptools>=68, wheel)])
+# make builds the wrapper with "python -m build --no-isolation" (python/onlyBuild.sh):
+# check exactly what that needs, in this interpreter, so that make never needs the network.
+# The current directory is removed from sys.path, since make does not run from here:
+# a directory named build (e.g. a CMake build directory) would otherwise be imported
+# as an empty namespace package and pass the check.
+# "import build.__main__" fails on such a namespace package, as "python -m build" does.
   testimport="
-from setuptools import setup
-from setuptools import Extension
-import build
+import os
 import sys
+sys.path[[:]] = [[p for p in sys.path if p and os.path.abspath(p) != os.getcwd()]]
 if sys.version_info < (3,):
-    raise ImportError('PLUMED>= 2.6 only supports Python 3')
+    sys.exit('PLUMED>= 2.6 only supports Python 3')
+import build.__main__
+from packaging.version import Version
+# --skip-dependency-check (used by python/onlyBuild.sh) is in build>=0.4.0
+if Version(build.__version__) < Version('0.4'):
+    sys.exit('build>=0.4 is required, found ' + build.__version__)
+import setuptools
+from setuptools import Extension
+if Version(setuptools.__version__) < Version('68'):
+    sys.exit('setuptools>=68 is required, found ' + setuptools.__version__)
+# setuptools>=70.1 provides bdist_wheel by itself
+if Version(setuptools.__version__) < Version('70.1'):
+    import wheel
 "
-  if echo "$testimport" | "$PYTHON_BIN" 1>/dev/null 2>/dev/null;  then
+  if echo "$testimport" | "$PYTHON_BIN" >&AS_MESSAGE_LOG_FD 2>&1;  then
      AC_MSG_RESULT([yes])
      AC_DEFINE([__PLUMED_HAS_PYTHON])
      PYTHON_BUILD_FOUND=yes
   else
      AC_MSG_RESULT([no])
-     AC_MSG_WARN([cannot build the Python wrapper without setuptools and build])
+     AC_MSG_WARN([cannot build the Python wrapper: $PYTHON_BIN needs the packages build>=0.4, setuptools>=68 and wheel (e.g. python -m pip install -U build setuptools wheel), see config.log])
   fi
 fi
-PLUMED_REQUIRE_FEATURE([python-wrapper], [test "$PYTHON_BUILD_FOUND" = yes], [requires Python 3 with setuptools and build])
+PLUMED_REQUIRE_FEATURE([python-wrapper], [test "$PYTHON_BUILD_FOUND" = yes], [requires Python 3 with the packages build>=0.4, setuptools>=68 and wheel])
 
 if test "${PYTHON_BUILD_FOUND}" != yes; then
   #this deactivate python bin if no package was found
