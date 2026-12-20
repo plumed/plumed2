@@ -78,6 +78,11 @@ namespace xdrfile {
   extern int read_trr(XDRFILE *xd,int natoms,int *step,float *t,float *lambda,
 		      matrix box,rvec *x,rvec *v,rvec *f);
 
+  /* Read the next frame with coordinates, adding the number of skipped
+     positionless frames to *skipped. */
+  extern int read_trr_with_positions(XDRFILE *xd,int natoms,int *step,float *t,
+                                     matrix box,rvec *x,unsigned *skipped);
+
   /* Write a frame to xtc file */
   extern int write_trr(XDRFILE *xd,int natoms,int step,float t,float lambda,
 		       matrix box,rvec *x,rvec *v,rvec *f);

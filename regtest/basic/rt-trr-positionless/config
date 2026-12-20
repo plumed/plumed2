@@ -1,0 +1,28 @@
+type=driver
+arg="--plumed plumed.dat --itrr mixed.trr --timestep 1 --trajectory-stride 0"
+
+function plumed_regtest_after(){
+  # mixed.trr has a velocity-only frame before and after the coordinate frames,
+  # and a force-only frame between them. positionless.trr has only velocities.
+  echo "positionless: rejected" > checks
+  sed 's/FILE=colvar/FILE=colvar.positionless/' plumed.dat > plumed_positionless.dat
+  for reader in itrr mf_trr itraj ; do
+    if test "$reader" = itraj && ! $plumed config -q has libchemfiles ; then
+      continue
+    fi
+    $plumed driver --plumed plumed_positionless.dat "--$reader" positionless.trr > "positionless.$reader.out" 2>&1
+    local status=$?
+    if test "$status" -eq 0 || test "$status" -ge 128 ||
+       ! grep -q 'could not read any frame with positions' "positionless.$reader.out" ; then
+      echo "$reader: expected a missing positions error" >> checks
+    fi
+    if test "$reader" = itrr ; then
+      continue
+    fi
+    sed "s/FILE=colvar/FILE=colvar.$reader/" plumed.dat > "plumed.$reader.dat"
+    if ! $plumed driver --plumed "plumed.$reader.dat" "--$reader" mixed.trr --timestep 1 --trajectory-stride 0 > "mixed.$reader.out" 2>&1 ||
+       ! cmp -s colvar.reference "colvar.$reader" ; then
+      echo "$reader: expected only two coordinate frames at their stored steps" >> checks
+    fi
+  done
+}
