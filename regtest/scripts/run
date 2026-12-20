@@ -319,6 +319,19 @@ for archive in *.reference.gz ; do
   fi
 done
 
+# For the hooks of a test: run plumed on n ranks instead of mpiprocs, with the launcher
+# of this build (native MPI, or internal thread-MPI where mpi=env), e.g.
+#   plumed_with_ranks 2 driver --plumed plumed.dat --multi 2 ...
+function plumed_with_ranks() {
+  local n=$1
+  shift
+  if [[ "$plumed_internal_launch" = yes ]]; then
+    $valgrind ${plumed% --tmpi-threads *} --tmpi-threads $n "$@"
+  else
+    ${mpi% -np *} -np $n $valgrind $plumed "$@"
+  fi
+}
+
 if type -t plumed_regtest_before 1>/dev/null ; then
   plumed_regtest_before || {
     echo "FAILURE: plumed_regtest_before failed"

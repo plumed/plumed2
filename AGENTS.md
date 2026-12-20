@@ -104,6 +104,9 @@ After changing an example, check each keyword with `plumed manual --action NAME`
 - Do not compare the labels of the actions created by shortcuts (`@sNN`) in references.
 - A test of the default build uses only default modules; otherwise set `plumed_modules=`.
 - `config` files run on Linux and macOS: no GNU-only tools (`tac`, `sed -i`, `grep -P`, `readlink -f`).
+- In the hooks of a test, run plumed on another number of ranks with `plumed_with_ranks N ...`,
+  not by editing `$mpi`: with the internal thread-MPI launcher `$mpi` is `env`. A hook that
+  fails writes FAILURE in the report.
 - `Action::keywords` is valid only in the constructor.
 - `type=make` tests use functions of `src/tools` that no action calls: run them before
   removing or changing a tool.
