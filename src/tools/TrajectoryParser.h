@@ -73,8 +73,8 @@ struct TrajectoryFrame {
   std::optional<double> time;
   /// output of readAtoms(): true if masses and charges were read from the file (dlp4, and TPR and LAMMPS Data with chemfiles)
   bool hasMassesAndCharges=false;
-  /// output of readAtoms(): set together with "EOF" when the last frame of the file is incomplete
-  /// (a truncated xtc, trr or dcd file, as written by a simulation that stopped while writing)
+  /// output of readHeader() or readAtoms(): warning to report at EOF,
+  /// for example after skipping TRR frames without positions or an incomplete last frame
   std::optional<std::string> warning;
 };
 
