@@ -283,8 +283,8 @@ unsigned getGoodNumThreads(const std::vector<T> & v) {
 /// The chunks are filled by any thread in any order. The total depends neither on the number of
 /// threads nor on the order in which they finish, and with one chunk (n<=chunkSize) it is the plain
 /// serial sum (unless the compiler reassociates floating-point sums, as with -ffast-math or the default
-/// floating-point model of icpx). Each chunk holds width values of type T (e.g. a bias and its derivatives), zeroed
-/// at construction. The chunk size must not depend on the number of threads.
+/// floating-point model of icpx). Each chunk holds width values of type T (e.g. a bias and its
+/// derivatives), zeroed at construction. The chunk size must not depend on the number of threads.
 template<typename T>
 class ChunkedSum {
   std::size_t n_;
