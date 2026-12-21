@@ -126,11 +126,15 @@ double GridBase::getValue(const std::vector<unsigned> & indices) const {
 }
 
 double GridBase::getValue(const std::vector<double> & x) const {
+  return getValue(make_const_view(x));
+}
+
+double GridBase::getValue(View<const double> x) const {
   if(!dospline_) {
     return getValue(getIndex(x));
   } else {
-    std::vector<double> der(dimension_);
-    return getValueAndDerivatives(x,der);
+    std::array<double,maxdim> der;
+    return getValueAndDerivatives(x, {der.data(),dimension_});
   }
 }
 
@@ -146,13 +150,22 @@ double GridBase::getValueAndDerivatives(const std::vector<unsigned> & indices, s
 
 double GridBase::getValueAndDerivatives(const std::vector<double> & x, std::vector<double>& der) const {
   plumed_dbg_assert(der.size()==dimension_ && usederiv_);
+  if(!dospline_) {
+    // Keep the release-build derivative resize provided by the vector overload.
+    return getValueAndDerivatives(getIndex(x),der);
+  }
+  return getValueAndDerivatives(make_const_view(x),make_view(der));
+}
+
+double GridBase::getValueAndDerivatives(View<const double> x, View<double> der) const {
+  plumed_dbg_assert(x.size()==dimension_ && der.size()==dimension_ && usederiv_);
 
   if(dospline_) {
     return splineInterpolation(x.data(),der.data(),[this](index_t index,double* d) {
       return getValueAndDerivatives(index,d,dimension_);
     });
   } else {
-    return getValueAndDerivatives(getIndex(x),der);
+    return getValueAndDerivatives(getIndex(x),der.data(),der.size());
   }
 }
 

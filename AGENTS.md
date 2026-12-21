@@ -68,6 +68,22 @@ a test that passes removes its `tmp/` (`make reset` and `make valgrind` keep it)
 `make -C regtest clean` removes them all.
 See `developer-doc/AddingRegressionTests.md` for the `config` file.
 
+## Disk space: worktrees, clones and sparse checkouts
+
+A checkout takes about 420 MB on disk, and the full history about 210 MB more.
+
+- One worktree per branch, not one clone: `git worktree add ../wt-name -b name origin/v2.11`
+  shares the history of the clone.
+- A clone that does not download the history of all the files
+  (`.git` is about 15 MB, files are fetched when they are checked out or diffed):
+  `git clone --filter=blob:none https://github.com/plumed/plumed2.git`.
+- Leave out the regtest directories you do not need, e.g. `regtest/ves` (about 75 MB):
+  `git sparse-checkout set --no-cone '/*' '!/regtest/ves/'`.
+  In a new worktree: `git worktree add --no-checkout ...`, then `git sparse-checkout set ...`
+  and `git checkout`. `make check` and `check-changed.py` run only the tests that are
+  checked out. Tests may copy files from other directories (`../../isdb/...`): before
+  leaving out `regtest/X`, check `grep -l '\.\./\.\./X/' regtest/*/rt*/config`.
+
 ## Format and lint
 
 - C++: astyle with `.astyle.options` (version in `astyle/`). `check-changed.py` formats
@@ -77,11 +93,24 @@ See `developer-doc/AddingRegressionTests.md` for the `config` file.
 - `make codecheck-local` runs cppcheck and plumedcheck on the files that differ from master
   (`PLMD_CODECHECK_REV=origin/v2.11` for another base); needs cppcheck and gawk.
 
-## Documentation
+## Documentation and input syntax
 
 The manual page of an action is the `//+PLUMEDOC` block in its `.cpp` file.
-After changing an example, check each keyword with `plumed manual --action NAME`.
-`.ci/audit-keywords.py` and `.ci/audit-inputs.py` check the keywords of the examples.
+The keywords of an action, without reading the C++ (after `source sourceme.sh`):
+
+```bash
+plumed manual --action METAD                     # the registered keywords, with their description
+python3 -c 'import json; print(*json.load(open("json/syntax.json"))["METAD"]["syntax"])'
+plumed driver --plumed plumed.dat --natoms 100 --parse-only   # check an input, no trajectory needed
+```
+
+`json/syntax.json` is written by `make` (target `json`). Two audits run in the `-doc-` CI job:
+`.ci/audit-keywords.py` (keywords that are registered but never read, or read but not registered)
+and `.ci/audit-inputs.py` (examples of the manual, and broken variants of them, that crash or stop
+at an assertion instead of giving an error). A source file with more findings than its line in
+`.ci/audit-keywords.allowed` or `.ci/audit-inputs.allowed` stops CI: when you fix a finding, lower
+the line. Run them with `--only REGEX` (action or example names) and `--allowed` on those files;
+both together take a few minutes on 2 cores.
 
 ## Practices
 

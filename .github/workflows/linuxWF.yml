@@ -552,6 +552,24 @@ jobs:
       working-directory: ./new-manual
       run: |
          PLUMED_AUTOLOAD=1 python check_examples.py
+    # A source file with more findings than its line in the .allowed lists stops CI (TIMEOUT is only
+    # reported); the outputs of the reported inputs are uploaded below
+    - name: Audit the keywords and the inputs
+      if: contains( matrix.variant, '-doc-' )
+      run: |
+         export PLUMED_AUTOLOAD=1
+         python3 .ci/test-audits.py
+         status=0
+         python3 .ci/audit-keywords.py --jobs 4 --allowed .ci/audit-keywords.allowed || status=1
+         python3 .ci/audit-inputs.py --jobs 4 --out audit --allowed .ci/audit-inputs.allowed || status=1
+         exit $status
+    - name: Upload the audit outputs
+      if: ${{ always() && contains( matrix.variant, '-doc-' ) }}
+      uses: actions/upload-artifact@v6
+      with:
+        name: audit-inputs
+        path: audit/
+        if-no-files-found: ignore
     # pycv (toolchain python) is built as an extension against the installed base, for the Python
     # of this job (see the python workflow for the other versions), with MPI
     - name: Build pycv as an extension and run its tests

@@ -78,6 +78,10 @@ namespace xdrfile {
   extern int read_trr(XDRFILE *xd,int natoms,int *step,float *t,float *lambda,
 		      matrix box,rvec *x,rvec *v,rvec *f);
 
+  /* PLUMED: read one TRR record and report whether it contains coordinates. */
+  extern int read_trr_frame(XDRFILE *xd,int natoms,int *step,float *t,
+			   matrix box,rvec *x,bool &has_positions);
+
   /* Write a frame to xtc file */
   extern int write_trr(XDRFILE *xd,int natoms,int step,float t,float lambda,
 		       matrix box,rvec *x,rvec *v,rvec *f);

@@ -1076,15 +1076,12 @@ void PBMetaD::getBiases(const std::vector<double>& cv, std::vector<double>& bias
   if(der) {
     der->assign(nargs,0.0);
   }
-  std::vector<double> cvi(1);
-  std::vector<double> deri(1);
   if(grid_) {
     for(unsigned i=0; i<nargs; ++i) {
       const MetaDBiasGrid& grid=*families_[pfs_[i]].grid;
-      cvi[0]=cv[i];
+      const View<const double> cvi(cv.data()+i,1);
       if(der) {
-        bias[i]=grid.getBiasAndDerivatives(cvi,deri);
-        (*der)[i]=deri[0];
+        bias[i]=grid.getBiasAndDerivatives(cvi, {der->data()+i,1});
       } else {
         bias[i]=grid.getBias(cvi);
       }
@@ -1092,6 +1089,7 @@ void PBMetaD::getBiases(const std::vector<double>& cv, std::vector<double>& bias
     return;
   }
   // the hills are split among the MPI processes and the OpenMP threads
+  std::vector<double> cvi(1);
   const unsigned stride=comm.Get_size();
   const unsigned rank=comm.Get_rank();
   const unsigned nt=OpenMP::getNumThreads();

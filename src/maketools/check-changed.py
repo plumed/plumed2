@@ -330,6 +330,11 @@ def main():
     args = parser.parse_args()
 
     files = changed_files(find_base(args.base))
+    if (
+        git("config", "--bool", "--default", "false", "core.sparseCheckout").strip()
+        == "true"
+    ):
+        print("sparse checkout: only the tests that are checked out can be selected")
     print(f"{len(files)} changed files")
     selected, everything = select_tests(files)
     if args.all:

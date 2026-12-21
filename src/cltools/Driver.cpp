@@ -159,6 +159,8 @@ along x and the second one in the xy plane. This is true for many MD codes. Howe
 if you rotate the coordinates in your trajectory before reading them in the driver.
 If the last frame of an xtc, trr or dcd file is incomplete (for instance because the simulation stopped while writing it),
 the driver ignores it with a warning.
+When reading TRR, the driver skips frames without positions.
+Use `--trajectory-stride 0` to use the steps stored in the remaining frames.
 
 Up to version 2.10 the driver read some of these formats with the molfile plugins of VMD (options `--mf_xtc`, `--mf_dcd` ...).
 The molfile plugins were removed in version 2.11: the options `--mf_xtc`, `--mf_trr`, `--mf_gro`, `--mf_pdb` and `--mf_dcd`
@@ -724,6 +726,9 @@ int Driver<real>::main(FILE* in,FILE*out,Communicator& pc) {
 
         if (errormessage) {
           if (*errormessage =="EOF") {
+            if(trajFrame.warning && intracomm.Get_rank()==0) {
+              std::fprintf(stderr,"WARNING: %s\n",trajFrame.warning->c_str());
+            }
             break;
           } else {
             error(*errormessage);
