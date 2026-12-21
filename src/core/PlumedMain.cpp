@@ -2144,9 +2144,9 @@ double PlumedMain::getWork() const {
   return work;
 }
 
-bool PlumedMain::wereMDForcesRescaled() const {
+double PlumedMain::getMDForcesScale() const {
   const auto* positions=actionSet.selectWithLabel<ActionToPutData*>("posx");
-  return positions && positions->isActive() && positions->wasscaled;
+  return positions && positions->isActive() ? positions->forceScale : 1.0;
 }
 
 void PlumedMain::workNotComputedBy(const Action& action,const std::string& hint) {
