@@ -181,6 +181,9 @@ class WallsScalar : public Bias {
     }
   }
   inline double wallpow(double scale, double exponent) {
+    if(exponent==2.0) {
+      return scale*scale;
+    }
     if constexpr(W==WallType::UPPER) {
       return std::pow(scale,exponent);
     } else {
