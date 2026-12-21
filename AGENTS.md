@@ -189,7 +189,8 @@ We want the code faster, but not at all costs.
 - No measurable gain means no change, unless the code is simpler. Results stay the same (byte for
   byte, or within a tolerance given in the PR, forces included), do not depend on the number of
   threads, and are the same on CPU and GPU. A new special-case path or tuning option needs numbers
-  that justify it. See `DeveloperPitfalls.md` for what `plumed benchmark` does not model.
+  that justify it. See `DeveloperPitfalls.md` for how to make `plumed benchmark` closer to MD (density, precision,
+  a real trajectory) and what it does not model.
 
 ## Pitfalls
 

@@ -106,9 +106,13 @@ runtimes may impose additional, separately documented retention requirements.
 
 \section DeveloperPitfallsPerformance Performance measurements
 
-- `plumed benchmark` does not model everything that matters in MD: its atoms do not have the density and the motion
-  of a liquid (neighbor lists and Verlet skins behave differently), the caches stay hot between steps, and it passes
-  no energy to PLUMED. Confirm a change that depends on these with `plumed driver` on a real trajectory, or in the MD code.
+- `plumed benchmark` generates its atoms, by default much sparser than a liquid. Set the density with
+  `--atom-distribution 'sc|scale s|wiggle r'`: the simple cubic lattice has 1 atom/nm^3 and `scale s` gives 1/s^3
+  atoms/nm^3 (`s=0.22` gives about 94, close to water), while a small `wiggle` (e.g. 0.002 nm) keeps each atom near
+  its site. Use `--precision float` for a mixed-precision MD code (see the manual page of benchmark).
+- Each generated frame is independent of the previous one, so neighbor lists and Verlet skins do not behave as in MD:
+  replay a real trajectory for them (`--ixtc md.xtc`). The caches stay hot between steps and no energy is passed to
+  PLUMED: confirm a change that depends on these with `plumed driver` on a real trajectory, or in the MD code.
 - Examples where the time was not where expected: the setup of DISTANCES with many atoms was an O(n^2) copy of the
   input lines; offloading single matrix actions to the GPU could not beat the CPU, because the work around each kernel
   cost more than the whole CPU step; the place to save in a GPU run of SAXS was outside the part being optimized.
