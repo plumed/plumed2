@@ -1780,7 +1780,7 @@ unsigned OPESmetad<mode>::getMergeableKernel(const std::vector<double>& giver_ce
   OpenMPLock minimumLock;
   #pragma omp parallel num_threads(NumOMP_)
   {
-    unsigned min_k_omp = min_k;
+    unsigned min_k_omp = kernels_.size(); //not min_k: another thread may be writing it
     double min_norm2_omp = threshold2_;
     #pragma omp for nowait
     for(unsigned nk=rank_; nk<size; nk+=NumParallel_) {
@@ -1815,7 +1815,13 @@ unsigned OPESmetad<mode>::getMergeableKernel(const std::vector<double>& giver_ce
     std::vector<unsigned> all_min_k(NumParallel_);
     comm.Allgather(min_norm2,all_min_norm2);
     comm.Allgather(min_k,all_min_k);
-    const unsigned best=std::distance(std::begin(all_min_norm2),std::min_element(std::begin(all_min_norm2),std::end(all_min_norm2)));
+    //on a tie the smallest index wins, as with one process (the kernels are split cyclically among the processes)
+    unsigned best=0;
+    for(unsigned r=1; r<NumParallel_; r++) {
+      if(all_min_norm2[r]<all_min_norm2[best] || (all_min_norm2[r]==all_min_norm2[best] && all_min_k[r]<all_min_k[best])) {
+        best=r;
+      }
+    }
     min_k=all_min_k[best];
   }
   return min_k;
