@@ -35,6 +35,8 @@ protected:
   bool firststep;
 /// Have the forces in this action been scaled by another action
   bool wasscaled;
+/// Product of multipliers applied to the MD forces in the current calculation
+  double forceScale=1.0;
 /// Action has been set
   bool wasset;
 /// The role this plays
@@ -77,6 +79,7 @@ public:
   void calculate() override {
     firststep=false;
     wasscaled=false;
+    forceScale=1.0;
   }
   virtual void reset() {}
   virtual void Set_comm(Communicator& comm) = 0;
