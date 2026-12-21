@@ -335,15 +335,13 @@ double ERMSD::calculate(const std::vector<Vector>& positions, const Pbc&,
   }
   const unsigned stride=communicator->Get_size();
   const unsigned rank=communicator->Get_rank();
-  unsigned nt=OpenMP::getNumThreads();
-  // Divide the work count to avoid overflow in the thread/rank threshold.
-  if(nresidues/10/stride<nt) {
-    nt=1;
-  }
   // the sum is taken over fixed chunks of the residues of this rank, in chunk order, and the
-  // derivatives over the threads in thread order: the results do not change from run to run
-  constexpr std::size_t chunkSize=8;
+  // derivatives over the threads in thread order: the results do not change from run to run.
+  // Residues per chunk, for about 10 microseconds of work per chunk, the minimum for a thread
+  // (measured with one thread on an RNA, 2026, Apple silicon: about 0.9 microseconds per residue)
+  constexpr std::size_t chunkSize=12;
   const unsigned nlocal=rank<nresidues ? (nresidues-rank+stride-1)/stride : 0;
+  const unsigned nt=OpenMP::getGoodNumThreads(nlocal,chunkSize);
   OpenMP::ChunkedSum<double> sums(nlocal,chunkSize);
   std::vector<std::vector<Vector>> privateDerivatives(nt);
   OpenMP::parallel(nt,[&]() {

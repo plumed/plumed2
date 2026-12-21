@@ -265,7 +265,9 @@ void EEFSolv::calculate() {
 
   // the energy is summed over fixed chunks of the atoms of this rank, in chunk order, and the
   // derivatives over the threads in thread order: the results do not change from run to run
-  constexpr std::size_t chunkSize=16;
+  // atoms per chunk, for about 10 microseconds of work per chunk, the minimum for a thread
+  // (measured with one thread on a peptide, 2026, Apple silicon: about 0.33 microseconds per atom)
+  constexpr std::size_t chunkSize=32;
   const unsigned nlocal=rank<size ? (size-rank+stride-1)/stride : 0;
   const unsigned nt=OpenMP::getGoodNumThreads(nlocal,chunkSize);
   OpenMP::ChunkedSum<double> biasSum(nlocal,chunkSize);

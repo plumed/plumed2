@@ -43,9 +43,10 @@ namespace PLMD {
 namespace bias {
 
 namespace {
-/// hills per chunk in the sums over the hills without a grid (see OpenMP::ChunkedSum): a hill
-/// costs a few tens of nanoseconds, so about 10 microseconds of work per chunk
-constexpr std::size_t hillChunkSize=256;
+/// hills per chunk in the sums over the hills without a grid (see OpenMP::ChunkedSum), for about
+/// 10 microseconds of work per chunk, the minimum for a thread. Measured cost of a hill with one
+/// thread (2026, Apple silicon and Xeon): 6-8 ns with two CVs
+constexpr std::size_t hillChunkSize=2048;
 }
 
 //+PLUMEDOC BIAS METAD

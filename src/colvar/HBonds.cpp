@@ -386,6 +386,8 @@ void HBonds::calculate() {
   const unsigned end=std::min(start+perRank,nn);
   // the value and the virial are summed over fixed chunks of pairs, in chunk order, and the
   // derivatives over the threads in thread order: the results do not change from run to run
+  // pairs per chunk, for 10-35 microseconds of work per chunk (the minimum for a thread is about 10):
+  // a listed pair costs 5-35 ns with one thread (2026, Apple silicon), less when most are beyond D_MAX
   constexpr std::size_t chunkSize=1024;
   const unsigned nt=OpenMP::getGoodNumThreads(end-start,chunkSize);
 

@@ -39,9 +39,12 @@ namespace PLMD {
 namespace isdb {
 
 namespace {
-/// data per chunk in the sums over the data (see OpenMP::chunkedSum): a datum costs a few logarithms
-/// at most, so about 10 microseconds of work per chunk
-constexpr std::size_t dataChunkSize=256;
+/// data per chunk in the sums over the data (see OpenMP::chunkedSum), for about 10 microseconds of work
+/// per chunk, the minimum for a thread. Measured cost of a datum with one thread (2026, Apple silicon and Xeon):
+/// 1-2 ns for the Gaussian energy and the three sums of the forces, 4-5 ns for moveTilde, 7-33 ns for the
+/// energies with logarithms (MGAUSS, OUTLIERS, MOUTLIERS, GENERIC)
+constexpr std::size_t cheapDataChunkSize=8192;
+constexpr std::size_t dataChunkSize=1024;
 
 /// reflect a Monte Carlo move into [lo,hi]; the first two reflections are done as
 /// in the previous versions so that the results do not change when they suffice
@@ -1018,7 +1021,7 @@ double MetainferenceCore::getEnergyGJ(const std::vector<double> &mean, const std
   const double inv_sss = 1./(sigma[0]*sigma[0] + sigma_mean2_[0]);
 
   // summed over fixed chunks of the data, in chunk order: the result does not change from run to run
-  double ene = OpenMP::chunkedSum(narg,dataChunkSize,[&](const std::size_t i,double& omp_ene) {
+  double ene = OpenMP::chunkedSum(narg,cheapDataChunkSize,[&](const std::size_t i,double& omp_ene) {
     double dev = scale*mean[i]-parameters[i]+offset;
     omp_ene += 0.5*dev*dev*inv_s2;
   });
@@ -1149,7 +1152,7 @@ void MetainferenceCore::moveTilde(const std::vector<double> &mean_, double &old_
   // calculate new energy: the normalisations and the priors do not depend on ftilde,
   // so only the change of the deviations is needed
   // summed over fixed chunks of the data, in chunk order: the result does not change from run to run
-  double diff = OpenMP::chunkedSum(narg,dataChunkSize,[&](const std::size_t i,double& omp_diff) {
+  double diff = OpenMP::chunkedSum(narg,cheapDataChunkSize,[&](const std::size_t i,double& omp_diff) {
     const double inv_sb2  = 1./(sigma_[i]*sigma_[i]);
     const double inv_sm2  = 1./sigma_mean2_[i];
     double devb_new = 0;
@@ -1594,7 +1597,7 @@ void MetainferenceCore::getEnergyForceGJ(const std::vector<double> &mean, const 
   comm.Sum(inv_s2);
 
   // summed over fixed chunks of the data, in chunk order: the result does not change from run to run
-  double w_tmp = OpenMP::chunkedSum(narg,dataChunkSize,[&](const std::size_t i,double& omp_w_tmp) {
+  double w_tmp = OpenMP::chunkedSum(narg,cheapDataChunkSize,[&](const std::size_t i,double& omp_w_tmp) {
     const double dev = scale_*mean[i]-parameters[i]+offset_;
     const double mult = dev*scale_*inv_s2;
     metader_[i] = kbt_*dmean_x[i]*mult;
@@ -1623,7 +1626,7 @@ void MetainferenceCore::getEnergyForceGJE(const std::vector<double> &mean, const
   comm.Sum(&inv_s2[0],sigma_.size());
 
   // summed over fixed chunks of the data, in chunk order: the result does not change from run to run
-  double w_tmp = OpenMP::chunkedSum(narg,dataChunkSize,[&](const std::size_t i,double& omp_w_tmp) {
+  double w_tmp = OpenMP::chunkedSum(narg,cheapDataChunkSize,[&](const std::size_t i,double& omp_w_tmp) {
     const double dev  = scale_*mean[i]-parameters[i]+offset_;
     const double mult = dev*scale_*inv_s2[i];
     metader_[i] = kbt_*dmean_x[i]*mult;
@@ -1652,7 +1655,7 @@ void MetainferenceCore::getEnergyForceMIGEN(const std::vector<double> &mean, con
   comm.Sum(&dev[0],dev.size());
 
   // summed over fixed chunks of the data, in chunk order: the result does not change from run to run
-  double dene_b = OpenMP::chunkedSum(narg,dataChunkSize,[&](const std::size_t i,double& omp_dene_b) {
+  double dene_b = OpenMP::chunkedSum(narg,cheapDataChunkSize,[&](const std::size_t i,double& omp_dene_b) {
     const double dene_x  = kbt_*inv_s2[i]*dmean_x[i]*dev[i];
     omp_dene_b += kbt_*inv_s2[i]*dmean_b[i]*dev[i];
     metader_[i] = dene_x;
