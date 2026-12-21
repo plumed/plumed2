@@ -31,7 +31,8 @@ export PLUMED_KERNEL PLUMED_MPI_WRAPPER="$build/nonexistent-provider" PLUMED_MPI
 export MPICC=/usr/bin/false MPICXX=/usr/bin/false
 export LD_LIBRARY_PATH="$kernel_dir${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 
-"$cxx" -std=c++17 -D__PLUMED_MPIWRAP=1 -I"$include_dir" -c "$tests/fortran-completion.cpp"
+# Keep MPIW dispatch table references in the shared kernel when it uses -Bsymbolic.
+"$cxx" -std=c++17 -fPIC -D__PLUMED_MPIWRAP=1 -I"$include_dir" -c "$tests/fortran-completion.cpp"
 # Use the generated callbacks with a test-only MPI module that supplies defined error outputs.
 sed 's/^  use mpi_f08$/  use completion_mpi/' "$src/plumed_mpiw_provider.f90" > provider.f90
 "$fc" "${fcflags[@]}" -c "$src/tests/completion_mpi.f90" provider.f90
