@@ -310,15 +310,27 @@ def run_all(pool, run, items):
 GATED = {"CRASH", "ASSERT", "EXCEPTION", "NOT READ", "NOT REGISTERED"}
 
 
+def read_header(path):
+    """The comment lines at the top of a list of findings (none if the file does not exist)."""
+    header = []
+    if os.path.exists(path):
+        with open(path) as f:
+            for line in f:
+                if not line.startswith("#"):
+                    break
+                header.append(line)
+    return header
+
+
 def check_allowed(found, path=None, write=None, partial=False):
     """Compare the number of findings of each source file with the list in path.
 
     found holds (kind, file) for each finding. path has lines "file n" (# starts a comment),
     as new-manual/broken-examples.allowed. Returns 1 if a file has more findings than allowed,
     so that CI stops on new problems while the old ones are fixed. The list is read before
-    write (which may be the same file) gets the current numbers. partial (a run restricted with
-    --only or --static-only) gives no note for the files with fewer findings, as they did not
-    run. Without path, the numbers are only written and the return value is 0.
+    write (which may be the same file) gets the current numbers, after the comment lines at the top
+    of write (or of path, if write is new). partial (see is_partial) gives no note for the files
+    with fewer findings, as they did not run. Without path, the numbers are only written and the return value is 0.
     """
     counts = {}
     for kind, fname in found:
@@ -332,7 +344,9 @@ def check_allowed(found, path=None, write=None, partial=False):
                 if len(words) == 2:
                     allowed[words[0]] = int(words[1])
     if write:
+        header = read_header(write) or (read_header(path) if path else [])
         with open(write, "w") as f:
+            f.writelines(header)
             f.writelines(f"{k} {n}\n" for k, n in sorted(counts.items()))
     if not path:
         return 0

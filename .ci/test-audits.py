@@ -4,7 +4,8 @@
     python3 .ci/test-audits.py
 
 - check_allowed: more findings fail, fewer give a note, the list is read before it is written
-  (also when it is the same file), a partial run gives no notes, writing alone returns 0;
+  (also when it is the same file) and keeps its comments, a partial run gives no notes, writing
+  alone returns 0;
 - --only, --static-only and --no-variants make a partial run, which cannot write the list;
 - a plumed that cannot be started, or that does not run a valid input (e.g. the runtime loader
   cannot load the kernel), stops both audits with exit code 2, instead of a pass;
@@ -70,14 +71,22 @@ with tempfile.TemporaryDirectory() as tmp:
     with open(allowed) as f:
         written = f.read()
     check(
-        status == 1 and written == "a.cpp 2\nc.cpp 1\n",
-        "the same file is read before it is written",
+        status == 1 and written == "# comment\na.cpp 2\nc.cpp 1\n",
+        "the same file is read before it is written, and keeps its comments",
     )
 
     status, out = run_check([("CRASH", "d.cpp")], None, allowed)
     with open(allowed) as f:
         written = f.read()
-    check(status == 0 and written == "d.cpp 1\n", "writing alone returns 0")
+    check(status == 0 and written == "# comment\nd.cpp 1\n", "writing alone returns 0")
+
+    new_list = os.path.join(tmp, "new.allowed")
+    run_check([("CRASH", "e.cpp")], allowed, new_list)
+    with open(new_list) as f:
+        written = f.read()
+    check(
+        written == "# comment\ne.cpp 1\n", "a new list gets the comments of the old one"
+    )
 
     for options, partial in (
         ({}, False),
