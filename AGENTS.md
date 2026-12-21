@@ -166,13 +166,30 @@ both together take a few minutes on 2 cores.
   `regtest/basic/rt-neighbor-trials`); details in `developer-doc/explicit-auxiliary-context.md`.
 - Results must not depend on the number of OpenMP threads or MPI processes. Tests of parallel
   code `export PLUMED_NUM_THREADS=2` (without `export` the setting is lost) or set `mpiprocs`.
-- A speed-up of one case must not slow down the general case: time both, before and after,
-  on the same machine (best of a few runs), and put the numbers in the PR.
 - Tests of error messages run the bad inputs in `plumed_regtest_after` and compare a file of
   results with its reference (see `regtest/basic/rt-colvar-input-errors`): a nonzero exit
   of the main command fails the test.
 - Do not change the last digits of existing references without a reason given in the PR.
 - In the PR description, say what you ran (build, tests, machine) and what you did not run.
+
+## Performance
+
+We want the code faster, but not at all costs.
+
+- Profile before optimizing (`DEBUG DETAILED_TIMERS` in the input, or `perf`): the time often goes
+  somewhere else than expected, e.g. into the setup or into the work around a GPU kernel.
+- Compare the old and the new code in the same run, on the same machine:
+  `plumed benchmark --kernel old/libplumedKernel.so:new/libplumedKernel.so`. Runs in different
+  jobs differ by a few percent, and a small virtual machine is too noisy to decide gains below
+  about 10%. Put the absolute times, the number of runs and the noise in the PR.
+- Measure more than the case you optimize: 1 thread, a few and many, MPI ranks, small inputs
+  (where the overhead dominates) and large ones, and how the time grows with the size (10 times
+  more pairs taking 90 times longer was an O(n^2) loop). A speed-up of one case must not slow
+  down the general case. Look at the setup time too.
+- No measurable gain means no change, unless the code is simpler. Results stay the same (byte for
+  byte, or within a tolerance given in the PR, forces included), do not depend on the number of
+  threads, and are the same on CPU and GPU. A new special-case path or tuning option needs numbers
+  that justify it. See `DeveloperPitfalls.md` for what `plumed benchmark` does not model.
 
 ## Pitfalls
 

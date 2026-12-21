@@ -104,6 +104,18 @@ requires all PLUMED calls and clients to have finished. Optional third-party
 runtimes may impose additional, separately documented retention requirements.
 
 
+\section DeveloperPitfallsPerformance Performance measurements
+
+- `plumed benchmark` does not model everything that matters in MD: its atoms do not have the density and the motion
+  of a liquid (neighbor lists and Verlet skins behave differently), the caches stay hot between steps, and it passes
+  no energy to PLUMED. Confirm a change that depends on these with `plumed driver` on a real trajectory, or in the MD code.
+- Examples where the time was not where expected: the setup of DISTANCES with many atoms was an O(n^2) copy of the
+  input lines; offloading single matrix actions to the GPU could not beat the CPU, because the work around each kernel
+  cost more than the whole CPU step; the place to save in a GPU run of SAXS was outside the part being optimized.
+- Changes with no measurable gain were dropped (e.g. a vectorizable rounding in `Pbc::apply`), and a threshold was
+  kept when the measurements showed no better one (indexed versus whole copies of the atoms).
+- Last-digit changes of the results go in their own commit, with the reason in the PR.
+
 \section DeveloperPitfallsCI Continuous integration
 
 - Reproduce a failure with the toolchain of the CI job (compiler, flags, versions of ruff and cppcheck from
