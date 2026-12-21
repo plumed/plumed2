@@ -1,0 +1,51 @@
+driver, wrong --debug-float: exit code 1, message ok
+driver, wrong --debug-pd: exit code 1, message ok
+driver, wrong --debug-dd: exit code 1, message ok
+driver, --debug-pd without atoms: exit code 1, message ok
+driver, --multi not dividing the processes: exit code 1, message ok
+driver, --debug-grex without atoms: exit code 1, message ok
+driver, --debug-grex without --multi: exit code 1, message ok
+driver, --debug-forces with --debug-dd: exit code 1, message ok
+driver-float, --debug-forces: exit code 1, message ok
+driver, two trajectories: exit code 1, message ok
+driver, no trajectory: exit code 1, message ok
+driver, missing pdb file: exit code 1, message ok
+driver, --debug-dd with --debug-pd: exit code 1, message ok
+simplemd, temperature that is not a number: exit code 1, message ok
+simplemd, negative temperature: exit code 1, message ok
+simplemd, negative friction: exit code 1, message ok
+simplemd, zero sigma: exit code 1, message ok
+simplemd, zero nstat stride: exit code 1, message ok
+simplemd, nstat without file name: exit code 1, message ok
+simplemd, ndim 4: exit code 1, message ok
+simplemd, plumed without files: exit code 1, message ok
+simplemd, missing input file: exit code 1, message ok
+simplemd, wrong number of atoms: exit code 1, message ok
+simplemd, missing cell: exit code 1, message ok
+simplemd, missing atom: exit code 1, message ok
+pesmd, temperature that is not a number: exit code 1, message ok
+pesmd, thermostat without friction: exit code 1, message ok
+pesmd, periodic in four dimensions: exit code 1, message ok
+pesmd, max smaller than min: exit code 1, message ok
+pesmd, stats.out cannot be written: exit code 1, message ok
+plotswitch, unknown switching function: exit code 1, message ok
+gentemplate, unknown action: exit code 1, message ok
+manual, --vim and --spelling: exit code 1, message ok
+completion, unknown list: exit code 1, message ok
+benchmark, wrong precision: exit code 1, message ok
+benchmark, three inputs for two kernels: exit code 1, message ok
+benchmark, two trajectories: exit code 1, message ok
+benchmark, --traj-format without --itraj: exit code 1, message ok
+benchmark, removed option: exit code 1, message ok
+benchmark, empty atom distribution: exit code 1, message ok
+benchmark, timings file that cannot be written: exit code 1, message ok
+gen_example, unknown status: exit code 1, message ok
+gen_example, __FILL__ in a working input: exit code 1, message ok
+gen_example, keyword=__FILL__ in a broken input: exit code 1, message ok
+gen_example, --multi not dividing the processes: exit code 1, message ok
+gen_vim, no marker: exit code 1, message ok
+gen_vim, two markers: exit code 1, message ok
+gen_vim, text before the marker: exit code 1, message ok
+gen_vim, text after the marker: exit code 1, message ok
+gen_vim, missing template: exit code 1, message ok
+gen_vim, output directory after the failures: empty

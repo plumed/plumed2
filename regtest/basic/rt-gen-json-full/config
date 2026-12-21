@@ -1,0 +1,19 @@
+type=plumed
+# gen_json should stop with an error when its output cannot be written
+# (the test uses /dev/full, which not all the systems have)
+arg="kt --temp 300"
+
+function plumed_custom_skip(){
+  ! test -c /dev/full
+}
+
+function plumed_regtest_after(){
+  $plumed_nompi gen_json > /dev/full 2> err.txt
+  echo "gen_json, output that cannot be written: exit code $?" > checks
+  if grep -q "failed to write JSON metadata to the command output file" err.txt ; then
+    echo "gen_json, output that cannot be written: message ok" >> checks
+  else
+    echo "gen_json, output that cannot be written: message missing" >> checks
+  fi
+  rm -f err.txt
+}
