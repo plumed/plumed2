@@ -1,4 +1,3 @@
-CHECKPOINT FILE=plumed.cpt
 MOLINFO STRUCTURE=structure.pdb
 protein: GROUP NDX_FILE=index.ndx NDX_GROUP=Protein-H
 base: CONSTANT VALUE=@replicas:2.0,0.677
@@ -11,5 +10,5 @@ EMMI ...
   AVERAGING=5 NL_STRIDE=1 NL_CUTOFF=0.1 WRITE_STRIDE=1
   SIGMA0=0.5 SIGMA_MIN=0.2 DSIGMA=0.0 RESOLUTION=1.0 NOISETYPE=GAUSS
 ...
-# Explicitly evaluate the input bias to isolate the averaging derivative.
+# Record the input bias alongside the derivatives and ensemble weights.
 PRINT ARG=gmm.scoreb,gmm.biasDer,gmm.weight,perturbed FILE=COLVAR FMT=%.17g

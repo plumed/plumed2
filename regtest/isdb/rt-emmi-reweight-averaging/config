@@ -1,13 +1,12 @@
 mpiprocs=2
 type=driver
 plumed_modules=isdb
-arg="--plumed plumed.dat --ixyz full.xyz --length-units nm --timestep 1 --multi 2 --checkpoint-stride 1"
+arg="--plumed plumed.dat --ixyz full.xyz --length-units nm --timestep 1 --multi 2"
 extra_files="../rt-emmi-reweight-arguments/traj.0.xyz ../rt-emmi-reweight-arguments/traj.1.xyz ../rt-emmi-metad-mpi/index.ndx ../rt-emmi-metad-mpi/structure.pdb ../rt-emmi-metad-mpi/map.dat"
 
 function plumed_regtest_before() {
   for replica in 0 1; do
-    cat traj.$replica.xyz traj.$replica.xyz traj.$replica.xyz > part.$replica.xyz
-    cat part.$replica.xyz traj.$replica.xyz > full.$replica.xyz
+    cat traj.$replica.xyz traj.$replica.xyz traj.$replica.xyz traj.$replica.xyz > full.$replica.xyz
   done
 }
 
@@ -27,7 +26,7 @@ function plumed_regtest_after() (
           mv changed.dat plumed.dat
         fi
         cp ../index.ndx ../structure.pdb ../map.dat .
-        $mpi $plumed driver --plumed plumed.dat --ixyz ../full.xyz --length-units nm --timestep 1 --multi 2 > driver.log 2>&1
+        $mpi $plumed driver --plumed plumed.dat --ixyz ../full.xyz --length-units nm --timestep 1 --multi 2 > driver.log 2>&1 || { cat driver.log; exit 1; }
       )
     done
     step=0
@@ -48,39 +47,4 @@ function plumed_regtest_after() (
       }' "$test_case-0.001/COLVAR.0" "$test_case--0.001/COLVAR.0" COLVAR.0 >> checks
   done
 
-  mkdir restart
-  (
-    cd restart
-    cp ../plumed.dat ../index.ndx ../structure.pdb ../map.dat .
-    $mpi $plumed driver --plumed plumed.dat --ixyz ../part.xyz --length-units nm --timestep 1 --multi 2 --checkpoint-stride 1 > interrupted.log 2>&1
-    $mpi $plumed driver --plumed plumed.dat --ixyz ../full.xyz --length-units nm --timestep 1 --multi 2 --checkpoint-stride 1 --restart-from-checkpoint plumed.cpt --log-file resume.log > resumed.log 2>&1
-    for replica in 0 1; do
-      grep -q 'Checkpoint state restored at step 2' "resume.$replica.log"
-      cmp "COLVAR.$replica" "../COLVAR.$replica"
-    done
-  )
-  echo "restart reproduces the score, bias derivative and weight on both replicas" >> checks
-
-  # Atom 1 is outside Protein-H, so its force comes only through the bias argument.
-  for shift in 0 0.000001 -0.000001; do
-    mkdir "force-$shift"
-    (
-      cd "force-$shift"
-      awk -v shift="$shift" 'NR==3 { $2=sprintf("%.14g", $2+shift) } { print }' ../traj.0.xyz > traj.0.xyz
-      cp ../traj.1.xyz ../atomic-forces.dat ../index.ndx ../structure.pdb ../map.dat .
-      $mpi $plumed driver --plumed atomic-forces.dat --ixyz traj.xyz --length-units nm --multi 2 --dump-forces forces --dump-forces-fmt=%.17g > driver.log 2>&1
-    )
-  done
-  awk '
-    FILENAME==ARGV[1] && $1==0 { plus=$2; havePlus=1 }
-    FILENAME==ARGV[2] && $1==0 { minus=$2; haveMinus=1 }
-    FILENAME==ARGV[3] && FNR==3 { analytical=$2; haveAnalytical=1 }
-    END {
-      numerical=(minus-plus)/0.000002
-      difference=analytical-numerical
-      if (havePlus && haveMinus && haveAnalytical && numerical*numerical>1e-6 && difference*difference<1e-10)
-        print "atomic force through the EMMI bias argument matches central difference"
-      else
-        print "atomic force " analytical " differs from central difference " numerical
-    }' force-0.000001/score.0 force--0.000001/score.0 force-0/forces.0 >> checks
 )

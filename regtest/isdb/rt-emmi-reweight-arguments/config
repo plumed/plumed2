@@ -2,3 +2,4 @@ mpiprocs=2
 type=driver
 plumed_modules=isdb
 arg="--plumed plumed.dat --ixyz traj.xyz --length-units nm --multi 2"
+extra_files="../rt-emmi-metad-mpi/index.ndx ../rt-emmi-metad-mpi/structure.pdb ../rt-emmi-metad-mpi/map.dat"

@@ -485,6 +485,11 @@ bool ActionWithArguments::calculateConstantValues( const bool& haveatoms ) {
   if( !awval || arguments.size()==0 ) {
     return false;
   }
+  const auto* atomistic=castToActionAtomistic();
+  if( atomistic && atomistic->getNumberOfAtoms()>0 ) {
+    // The requested atom data can vary even when every argument is constant.
+    return false;
+  }
   bool constant = true, atoms=false;
   std::unordered_set<const Value*> visited;
   for(unsigned i=0; i<arguments.size(); ++i) {
