@@ -23,6 +23,10 @@ Read it before changing an action or a tool that other actions use.
   on a real trajectory through to the end (the jobs at the end of the calculation run there) and with an output at step 0.
 - **Memory errors.** `make valgrind` inside a regtest directory runs that test under valgrind (the summary is in `tmp/err`).
   Tests with `mpiprocs>1` are skipped without an MPI build.
+- **Coverage.** The coverage report of master is in https://github.com/plumed/coverage-master
+  (`git clone --depth 1`, an lcov html tree): use it to find the lines and the error branches that no test runs.
+- **More ranks.** Running the serial tests again with `mpiprocs=2` against their own references finds bugs that
+  appear only with MPI (it found one in PINES). Differences only in the names of per-rank files (`forces.0`) are expected.
 - **Unit tests that compile against the headers** (`type=make`, e.g. `regtest/basic/rt65-rmsd2` and `regtest/tools/rt-make-grid`)
   use functions of the tools that no action calls. Run them when changing the interface of a tool.
 
@@ -59,6 +63,14 @@ Read it before changing an action or a tool that other actions use.
 
 \section DeveloperPitfallsMisc Other limits
 
+- Random numbers come from `tools/Random`, so that runs are reproducible on every platform: do not use the
+  distributions of `<random>` or `std::shuffle` in results that a test compares, as they differ between standard libraries.
+- Third-party code copied into `src/` (lepton, asmjit, xdrfile, gemmi, blas, lapack) lives inside the `PLMD`
+  namespace, so that it cannot clash with the copy linked by an MD code. Large libraries (HDF5, libtorch...)
+  stay optional external dependencies found by configure, and are not copied into `src/`.
+- The patches for the MD codes (`patches/`) target the most recent bugfix release of each series;
+  critical fixes of a patch are applied to the maintained release branches too.
+
 - Restarting with RESTART is exact only for the actions that store their whole state in their output files.
   CHECKPOINT gives an exact restart.
 - The random number generator (`tools/Random.h`) has a period of about 2^31: the noise of `simplemd` or `pesmd`
@@ -84,3 +96,13 @@ explicitly owned object and restores/removes it at scope exit. It does not own
 calculation scratch or register thread-exit callbacks. Library unloading still
 requires all PLUMED calls and clients to have finished. Optional third-party
 runtimes may impose additional, separately documented retention requirements.
+
+
+\section DeveloperPitfallsCI Continuous integration
+
+- Reproduce a failure with the toolchain of the CI job (compiler, flags, versions of ruff and cppcheck from
+  `.ci/requirements-codecheck.txt` and the workflow files) before claiming that it is fixed.
+- The job page of GitHub Actions shows only the end of a long step. The whole log of a job is at
+  `https://github.com/plumed/plumed2/commit/<sha>/checks/<job id>/logs`.
+- A workflow step runs with `bash -e`, but a command written as `! cmd` never stops it: check the result explicitly.
+- A push to the base branch of a PR does not run the CI of the PR again: push the branch of the PR.

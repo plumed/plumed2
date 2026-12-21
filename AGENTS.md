@@ -23,6 +23,10 @@ make -j4                    # library, python interface, syntax files
 source sourceme.sh          # use the plumed of this tree (PATH, PLUMED_KERNEL, ...)
 ```
 
+Which modules are there: `plumed config module NAME` (compiled into the kernel) and `plumed modules`
+(available at run time, extensions included); `plumed config has NAME` is for features such as
+`mpi`, `dlopen` or `zlib`.
+
 `make lib` rebuilds only the library. A full build takes tens of minutes on a laptop:
 rebuild incrementally and never `make clean` without a reason.
 
@@ -40,6 +44,7 @@ Passing tests do not keep `tmp/`; for failing tests the differences are printed.
 All results are written as JSON (the path is printed at the end).
 The selection is a heuristic: run `make check` (or let the CI run) before asking for review.
 When citing CI, link to the job that ran the relevant tests and record the revision it tested.
+A push to the base branch of a PR does not run its CI again: push the PR's own branch (e.g. rebase it).
 
 ## Regression tests by hand
 
@@ -90,6 +95,8 @@ A checkout takes about 420 MB on disk, and the full history about 210 MB more.
   the changed files. `make astyle` formats the whole tree and `git add`s what it changes:
   check `git status` afterwards and revert files you did not mean to touch.
 - Python: `ruff format` and `ruff check` with `ruff.toml`.
+- Use the versions the CI uses, as other versions report other problems: ruff from
+  `.ci/requirements-codecheck.txt` (`pip install -r` it), cppcheck from `.github/workflows/codecheckWF.yml`.
 - `make codecheck-local` runs cppcheck and plumedcheck on the files that differ from master
   (`PLMD_CODECHECK_REV=origin/v2.11` for another base); needs cppcheck and gawk.
 
@@ -116,6 +123,16 @@ both together take a few minutes on 2 cores.
 
 - Read the issue and the discussion of related PRs before writing code, and look for an
   existing mechanism (a function in `src/tools`, a keyword, a script) before adding one.
+- Back compatibility: an input that ran with the last release must still run, or stop with a
+  message that says what to write instead. Register a renamed keyword with
+  `Keywords::addDeprecatedKeyword`. Error messages are part of the interface: tests, tutorials
+  and scripts look for them.
+- A wrong input stops with `error()` naming the action and the keyword, never at an assertion or
+  with an exception of the standard library. For an input that can only be a user error, prefer
+  a check of the input to a change of the formulas.
+- OpenMP: a parallel loop uses all the threads or one. Write it with `OpenMP::parallelFor` or
+  `OpenMP::parallel`, with the number of threads from `OpenMP::getGoodNumThreads`
+  (`src/tools/OpenMP.h`). Do not add `thread_local` (see `DeveloperPitfalls.md`).
 - Results must not depend on the number of OpenMP threads or MPI processes. Tests of parallel
   code `export PLUMED_NUM_THREADS=2` (without `export` the setting is lost) or set `mpiprocs`.
 - A speed-up of one case must not slow down the general case: time both, before and after,
