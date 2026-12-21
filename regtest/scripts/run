@@ -556,3 +556,17 @@ fi
 cd ../
 
 } | tee report.txt
+# the status of tee (e.g. report.txt cannot be written) is the status of the script
+status=$?
+
+# With PLUMED_REGTEST_CLEAN=yes a test that passed does not keep its tmp/ directory
+# (the tmp/ directories of the whole suite take many GB). Only a test that ran and
+# passed: the report was written and grep finds none of the markers (grep returns 1;
+# 2 is an error). Kept under valgrind, whose summary is in tmp/err.
+if [ "$PLUMED_REGTEST_CLEAN" = yes ] && [ "$valgrind" = env ] && [ $status -eq 0 ] && [ -f report.txt ] ; then
+  grep -qE 'FAILURE|NOT_APPLICABLE|DEFERRED|SKIP_ON_CI' report.txt
+  if [ $? -eq 1 ] ; then
+    rm -fr tmp
+  fi
+fi
+exit $status

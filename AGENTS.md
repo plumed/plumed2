@@ -36,7 +36,8 @@ src/maketools/check-changed.py --list              # only show which tests would
 
 It finds the changed files (committed or not) since the branch left its base, formats them,
 rebuilds, selects the regtests that use the changed actions and runs them in parallel.
-Passing tests leave nothing behind; failing tests keep `tmp/` and `report.txt`.
+Passing tests do not keep `tmp/`; for failing tests the differences are printed.
+All results are written as JSON (the path is printed at the end).
 The selection is a heuristic: run `make check` (or let the CI run) before asking for review.
 When citing CI, link to the job that ran the relevant tests and record the revision it tested.
 
@@ -50,8 +51,11 @@ make -C regtest/<module>/rt-name reset      # copy the new outputs onto the refe
 make -C regtest/<module>/rt-name testclean  # run, then remove tmp/
 make -C regtest/<module>/rt-name valgrind   # run under valgrind
 make -C regtest checkfail                   # summary of the last run
+regtest/scripts/summary.py                  # the same summary as JSON (failures with their diffs)
 make check_failed                           # run again only the tests that failed
 ```
+
+`make -C regtest` also writes the summary to `regtest/summary.json`.
 
 Run `source sourceme.sh` first when calling `make` inside `regtest/`.
 After a focused run by hand, check the fresh `report.txt` for failures and skips.
@@ -59,7 +63,9 @@ On a build without native MPI, eligible command-line tests and `type=make` tests
 with `plumed_mpi_harness=yes` can use internal thread-MPI. For changes to native MPI
 behavior, test with a native MPI build and confirm which backend ran.
 Tests with `plumed_long=yes` run only with `PLUMED_LONG_TESTS=yes`.
-`tmp/` directories of the whole suite take many GB: remove them (`make -C regtest clean`).
+The `tmp/` directories of the whole suite take many GB: with `PLUMED_REGTEST_CLEAN=yes`
+a test that passes removes its `tmp/` (`make reset` and `make valgrind` keep it);
+`make -C regtest clean` removes them all.
 See `developer-doc/AddingRegressionTests.md` for the `config` file.
 
 ## Format and lint

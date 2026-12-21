@@ -20,7 +20,8 @@ committed or not, plus untracked files that git does not ignore. Then:
    - every test, when a file of a low-level module (core, tools, ...) or of the
      regtest scripts changed: the whole code depends on them.
 4. The selected tests run in parallel. A test that passes leaves nothing behind;
-   a failing test keeps tmp/ and report.txt, whose end is printed.
+   a failing test keeps tmp/ and report.txt, and its differences are printed.
+   All the results are written as JSON (see regtest/scripts/summary.py).
 
 The selection is a heuristic (e.g. it does not follow shortcuts): before asking for a
 review, run the whole suite with `make check` or let the CI run.
@@ -28,6 +29,8 @@ review, run the whole suite with `make check` or let the CI run.
 
 import argparse
 import concurrent.futures
+import importlib.util
+import json
 import os
 import re
 import shutil
@@ -303,21 +306,15 @@ def run_test(test, env, logdir):
             stderr=subprocess.STDOUT,
             check=False,
         )
-    text = report.read_text(errors="ignore") if report.is_file() else ""
-    if res.returncode != 0 or not text:
+    result = SUMMARY.test_status(test)
+    if res.returncode != 0 or result is None:
         tail = "".join(log.read_text(errors="ignore").splitlines(keepends=True)[-20:])
-        return "FAIL", f"make exited with {res.returncode} (log in {log})\n{tail}"
-    if "FAILURE" in text:
-        return "FAIL", text
-    if "NOT_APPLICABLE" in text:
-        status = "NOT APPLICABLE"
-    elif "DEFERRED (long test" in text:
-        status = "DEFERRED (long test)"
-    else:
-        status = "OK"
-    shutil.rmtree(test / "tmp", ignore_errors=True)
-    report.unlink()
-    return status, text
+        details = f"make exited with {res.returncode} (log in {log})\n{tail}"
+        result = {"test": str(test.relative_to(ROOT / "regtest"))}
+        result.update(status="failure", details=details)
+    elif result["status"] == "ok":
+        report.unlink()  # tmp/ was removed by the test (PLUMED_REGTEST_CLEAN)
+    return result
 
 
 def main():
@@ -367,25 +364,28 @@ def main():
         env[var] = value + (":" + env[var] if env.get(var) else "")
     env["PLUMED_MAKE"] = "make"
 
-    counts = {}
+    env["PLUMED_REGTEST_CLEAN"] = "yes"
+    skipped = {}
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
-        futures = {pool.submit(run_test, t, env, logdir): t for t in sorted(selected)}
-        for future in concurrent.futures.as_completed(futures):
-            test = futures[future]
-            status, text = future.result()
-            counts[status] = counts.get(status, 0) + 1
-            if status == "NOT APPLICABLE":
-                reason = re.search(r"NOT_APPLICABLE \((.*)\)", text)
-                print(f"{status}: {test.relative_to(ROOT)}", end=" ")
-                print(f"({reason.group(1)})" if reason else "")
-            elif status != "OK":
-                print(f"{status}: {test.relative_to(ROOT)}")
-            if status == "FAIL":
-                ok = False
-                print("".join(text.splitlines(keepends=True)[-30:]))
-    print("tests: " + ", ".join(f"{n} {s}" for s, n in sorted(counts.items())))
-    if counts.get("DEFERRED (long test)"):
+        results = list(pool.map(lambda t: run_test(t, env, logdir), sorted(selected)))
+    for result in results:
+        if result["status"] == "failure":
+            print(f"FAILURE: {result['test']}\n{result['details']}\n")
+        elif result["status"] != "ok":
+            reason = f"{result['status']}: {result['reason']}"
+            skipped[reason] = skipped.get(reason, 0) + 1
+    for reason, n in sorted(skipped.items()):
+        print(f"{n} tests {reason}")
+    summary = SUMMARY.count(results)
+    (logdir / "summary.json").write_text(json.dumps(summary, indent=1) + "\n")
+    counts = summary["counts"]
+    print(
+        "tests: " + ", ".join(f"{n} {s}" for s, n in counts.items() if n),
+        f"(summary in {logdir / 'summary.json'})",
+    )
+    if counts["deferred"]:
         print("long tests run with PLUMED_LONG_TESTS=yes")
+    ok = ok and counts["failure"] == 0
     return 0 if ok else 1
 
 
@@ -397,6 +397,12 @@ ROOT = Path(
         capture_output=True,
     ).stdout.strip()
 )
+
+_spec = importlib.util.spec_from_file_location(
+    "summary", ROOT / "regtest" / "scripts" / "summary.py"
+)
+SUMMARY = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(SUMMARY)
 
 if __name__ == "__main__":
     sys.exit(main())

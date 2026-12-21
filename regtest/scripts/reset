@@ -1,6 +1,7 @@
 #! /usr/bin/env bash
 
-make || exit 1
+# on the command line: it overrides a PLUMED_REGTEST_CLEAN=yes given to make
+make PLUMED_REGTEST_CLEAN=no || exit 1
 if grep -Eq '^(FAILURE:|NOT_APPLICABLE|DEFERRED)' report.txt; then
   echo "Cannot reset references after an unsuccessful test run" >&2
   exit 1

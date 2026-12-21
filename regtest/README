@@ -148,3 +148,17 @@ result is the correct one, just go to its directory and type
 Then commit the modified references
 
 
+
+SUMMARY AND CLEANING
+
+After a run, `make` (in this directory) prints a summary and also writes it as
+JSON to summary.json (scripts/summary.py, which can also be run alone): the
+status of every test with a report.txt, the reason when it did not run, and the
+differences from the references when it failed. Tests without a report.txt are
+counted as not run. Both summaries count in the same way: a test skipped on
+the CI with PLUMED_ALLOW_SKIP_ON_CI counts as passed, with the reason in the
+JSON.
+
+With `PLUMED_REGTEST_CLEAN=yes` in the environment, a test that passes removes
+its tmp/ directory (the tmp/ directories of the whole suite take many GB).
+`make reset` and `make valgrind` keep it.
