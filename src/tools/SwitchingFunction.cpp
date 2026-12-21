@@ -992,10 +992,8 @@ SwitchingFunction& SwitchingFunction::operator=(SwitchingFunction&& other) {
   return *this;
 }
 
+// called by the copy constructor and by the copy assignment, which excludes self-assignment
 void SwitchingFunction::copyFunction(const SwitchingFunction& other) {
-  if (this == &other) {
-    return; // nothing to do
-  }
   function.reset();
   if (!other.function) {
     //now both have the function uninitialized
@@ -1288,7 +1286,7 @@ void SwitchingFunctionAccelerable::set(const std::string & definition,std::strin
     } else if((name=="MATHEVAL" || name=="CUSTOM")) {
       std::string func;
       Tools::parse(data,"FUNC",func);
-      errormsg="the custom switching function is not comatible with acceleration";
+      errormsg="the custom switching function is not compatible with acceleration";
     } else {
       errormsg="cannot understand switching function type '"+name+"'";
     }

@@ -461,10 +461,10 @@
 
   Some additional features can be enabled using suitable environment variables. In particular:
   - `PLUMED_LOAD_DEBUG` can be set to report more information about the loading process.
-  - `PLUMED_LOAD_NAMESPACE` can be set to choose in which namespace PLUMED is loaded when using runtime
-    loading. As of version 2.10, PLUMED is loaded with RTLD_LOCAL by default. The behavior can be reverted
-    by exporting `PLUMED_LOAD_NAMESPACE=GLOBAL`. The default setting facilitates loading multiple
-    versions of PLUMED simultaneously.
+  - Since version 2.10, the runtime wrapper (including `libplumedWrapper.a`) opens
+    the kernel with `RTLD_LOCAL` by default so multiple PLUMED versions can coexist
+    in one process. Set `PLUMED_LOAD_NAMESPACE=GLOBAL` before creating a runtime
+    wrapper client if the kernel's symbols need to be globally visible.
   - `PLUMED_LOAD_NODEEPBIND` can be set to load the PLUMED kernel in not-deepbind mode. Deepbind
     mode implies that the symbols defined in the library are preferred to other symbols with the same name.
     Only works on systems supporting `RTLD_DEEPBIND` and is mostly for debugging purposes.
@@ -3583,7 +3583,7 @@ private:
     cmd_helper_with_shape(std::forward<Key>(key),shape[0] ? ptr : decltype(ptr)(),shape, std::is_rvalue_reference<T&&>::value);
   }
 
-/// cmd_helper with size/data val (typically, std::vector, std::string, small_vector, etc)
+/// cmd_helper with size/data val (typically, std::vector, std::string, etc)
 /// temporaries are detected and the information is propragated
   template<typename Key,typename T, typename std::enable_if<!wrapper::is_custom_array<typename std::remove_reference<T>::type>::value && wrapper::has_size_and_data<T>::value, int>::type = 0>
   void cmd_helper(Key && key,T&& val) {
@@ -4533,6 +4533,16 @@ __PLUMED_WRAPPER_INTERNALS_END
 
 #endif /*}*/
 
+#if defined(__PLUMED_HAS_DLOPEN) && (__PLUMED_WRAPPER_LINK_RUNTIME || defined(__PLUMED_WRAPPER_SHARED_DLOPEN))
+/* Both wrappers default to local visibility. */
+__PLUMED_WRAPPER_INTERNALS_BEGIN
+int plumed_load_global(void) {
+  const char* load_namespace=__PLUMED_GETENV("PLUMED_LOAD_NAMESPACE");
+  return load_namespace && !__PLUMED_WRAPPER_STD strcmp(load_namespace,"GLOBAL");
+}
+__PLUMED_WRAPPER_INTERNALS_END
+#endif
+
 /**
 Try to dlopen a path with a given mode.
 If the dlopen command fails, it tries to strip the `Kernel` part of the name.
@@ -4745,10 +4755,14 @@ extern plumed_symbol_table_type* plumed_symbol_table_reexport(void);
 __PLUMED_WRAPPER_EXTERN_C_END
 #endif
 
+#ifdef __PLUMED_WRAPPER_SHARED_DLOPEN
+static plumed_symbol_table_type* plumed_shared_symbol_table(void** handle);
+static const char* plumed_shared_load_error(void);
+#endif
 
 /*
-  Returns the global pointers, either those available at link time or those
-  found in the library loaded at PLUMED_KERNEL env var.
+  Returns the functions from the linked kernel, the shared wrapper's kernel,
+  or the kernel selected by the runtime wrapper.
   If plumed_symbol_table_ptr is not NULL, it is used to return a pointer to the symbol table
   (if available).
   Notice that problems can be detected checking if the functions have a NULL ptr.
@@ -4757,61 +4771,29 @@ __PLUMED_WRAPPER_EXTERN_C_END
 */
 __PLUMED_WRAPPER_INTERNALS_BEGIN
 void plumed_retrieve_functions(plumed_plumedmain_function_holder* functions, plumed_symbol_table_type** plumed_symbol_table_ptr,void** handle) {
+  plumed_plumedmain_function_holder g= {__PLUMED_WRAPPER_CXX_NULLPTR,__PLUMED_WRAPPER_CXX_NULLPTR,__PLUMED_WRAPPER_CXX_NULLPTR};
+  plumed_symbol_table_type* table=__PLUMED_WRAPPER_CXX_NULLPTR;
+  void* loaded=__PLUMED_WRAPPER_CXX_NULLPTR;
 #if ! __PLUMED_WRAPPER_LINK_RUNTIME
   /*
-    Real interface, constructed using the symbol table obtained with plumed_symbol_table_reexport.
-    This makes the symbols hardcoded and independent of a mis-set PLUMED_KERNEL variable.
+    The linked interface uses the symbol table supplied by its wrapper,
+    independent of the PLUMED_KERNEL environment variable.
   */
-  plumed_symbol_table_type* ptr=plumed_symbol_table_reexport();
-  if(plumed_symbol_table_ptr) {
-    *plumed_symbol_table_ptr=ptr;
-  }
-  if(handle) {
-    *handle=__PLUMED_WRAPPER_CXX_NULLPTR;
-  }
-  if(functions) {
-    *functions=ptr->functions;
+#ifdef __PLUMED_WRAPPER_SHARED_DLOPEN
+  table=plumed_shared_symbol_table(handle ? &loaded : __PLUMED_WRAPPER_CXX_NULLPTR);
+#else
+  table=plumed_symbol_table_reexport();
+#endif
+  if(table) {
+    g=table->functions;
   }
 #elif ! defined(__PLUMED_HAS_DLOPEN)
-  /*
-    When dlopen is not available, we hard code them to NULL
-  */
-  plumed_plumedmain_function_holder g= {__PLUMED_WRAPPER_CXX_NULLPTR,__PLUMED_WRAPPER_CXX_NULLPTR,__PLUMED_WRAPPER_CXX_NULLPTR};
   __PLUMED_FPRINTF(stderr,"+++ PLUMED has been compiled without dlopen and without a static kernel +++\n");
-  if(plumed_symbol_table_ptr) {
-    *plumed_symbol_table_ptr=__PLUMED_WRAPPER_CXX_NULLPTR;
-  }
-  if(handle) {
-    *handle=__PLUMED_WRAPPER_CXX_NULLPTR;
-  }
-  if(functions) {
-    *functions=g;
-  }
 #else
   /*
     On the other hand, for runtime binding, we use dlsym to find the relevant functions.
   */
-  plumed_plumedmain_function_holder g;
-  /* search is done once and only once */
-  const char* path;
-  void* p;
-  char* debug;
-  int dlopenmode;
-  /* possible value of PLUMED_LOAD_NAMESPACE environment variable */
-  char *load_namespace;
-  g.create=__PLUMED_WRAPPER_CXX_NULLPTR;
-  g.cmd=__PLUMED_WRAPPER_CXX_NULLPTR;
-  g.finalize=__PLUMED_WRAPPER_CXX_NULLPTR;
-  path=__PLUMED_GETENV("PLUMED_KERNEL");
-  p=__PLUMED_WRAPPER_CXX_NULLPTR;
-  debug=__PLUMED_GETENV("PLUMED_LOAD_DEBUG");
-  dlopenmode=0;
-  if(plumed_symbol_table_ptr) {
-    *plumed_symbol_table_ptr=__PLUMED_WRAPPER_CXX_NULLPTR;
-  }
-  if(handle) {
-    *handle=__PLUMED_WRAPPER_CXX_NULLPTR;
-  }
+  const char* path=__PLUMED_GETENV("PLUMED_KERNEL");
 #ifdef __PLUMED_DEFAULT_KERNEL
   /*
     This variable allows a default path for the kernel to be hardcoded.
@@ -4833,14 +4815,14 @@ void plumed_retrieve_functions(plumed_plumedmain_function_holder* functions, plu
   }
 #endif
   if(path && (*path)) {
+    const char* debug=__PLUMED_GETENV("PLUMED_LOAD_DEBUG");
+    int dlopenmode=__PLUMED_WRAPPER_RTLD_NOW;
     __PLUMED_FPRINTF(stderr,"+++ Loading the PLUMED kernel runtime +++\n");
     __PLUMED_FPRINTF(stderr,"+++ PLUMED_KERNEL=\"%s\" +++\n",path);
     if(debug) {
       __PLUMED_FPRINTF(stderr,"+++ Loading with mode RTLD_NOW");
     }
-    dlopenmode=__PLUMED_WRAPPER_RTLD_NOW;
-    load_namespace = __PLUMED_GETENV("PLUMED_LOAD_NAMESPACE");
-    if(load_namespace && !__PLUMED_WRAPPER_STD strcmp(load_namespace,"GLOBAL")) {
+    if(plumed_load_global()) {
       dlopenmode=dlopenmode|__PLUMED_WRAPPER_RTLD_GLOBAL;
       if(debug) {
         __PLUMED_FPRINTF(stderr,"|RTLD_GLOBAL");
@@ -4864,18 +4846,21 @@ void plumed_retrieve_functions(plumed_plumedmain_function_holder* functions, plu
     if(debug) {
       __PLUMED_FPRINTF(stderr," +++\n");
     }
-    p=plumed_attempt_dlopen(path,dlopenmode);
-    if(p) {
-      plumed_search_symbols(p,&g,plumed_symbol_table_ptr);
+    loaded=plumed_attempt_dlopen(path,dlopenmode);
+    if(loaded) {
+      plumed_search_symbols(loaded,&g,&table);
     }
   }
+#endif
+  if(plumed_symbol_table_ptr) {
+    *plumed_symbol_table_ptr=table;
+  }
   if(handle) {
-    *handle=p;
+    *handle=loaded;
   }
   if(functions) {
     *functions=g;
   }
-#endif
 }
 __PLUMED_WRAPPER_INTERNALS_END
 
@@ -5020,22 +5005,31 @@ plumed plumed_create(void) {
   plumed p;
   /* pointer to implementation */
   plumed_implementation* pimpl;
+#ifndef __PLUMED_WRAPPER_SHARED_DLOPEN
   /* possible value of PLUMED_LOAD_DLCLOSE environment variable */
   char *load_dlclose;
+#endif
   /* allocate space for implementation object. this is free-ed in plumed_finalize(). */
   pimpl=plumed_malloc_pimpl();
   /* store pointers in pimpl */
   plumed_retrieve_functions(&pimpl->functions,&pimpl->table,&pimpl->dlhandle);
+#ifdef __PLUMED_WRAPPER_SHARED_DLOPEN
+  if(!pimpl->table) {
+    plumed_error_set(&pimpl->creation_error,1,plumed_shared_load_error(),__PLUMED_WRAPPER_CXX_NULLPTR);
+  }
+#endif
 #if __PLUMED_WRAPPER_LINK_RUNTIME
   /* note if PLUMED_KERNEL variable was used */
   pimpl->used_plumed_kernel=1;
 #endif
   /* note if handle should not be dlclosed */
   pimpl->dlclose=1;
+#ifndef __PLUMED_WRAPPER_SHARED_DLOPEN
   load_dlclose = __PLUMED_GETENV("PLUMED_LOAD_DLCLOSE");
   if(load_dlclose && !__PLUMED_WRAPPER_STD strcmp(load_dlclose,"no")) {
     pimpl->dlclose=0;
   }
+#endif
   plumed_create_object(pimpl);
   /* store pimpl in returned object */
   p.p=pimpl;
@@ -5393,11 +5387,15 @@ __PLUMED_WRAPPER_C_END
 __PLUMED_WRAPPER_C_BEGIN
 int plumed_installed(void) {
   plumed_plumedmain_function_holder functions;
-  void* handle;
   int result;
+#if __PLUMED_WRAPPER_LINK_RUNTIME && defined(__PLUMED_HAS_DLOPEN)
+  void* handle;
   plumed_retrieve_functions(&functions,__PLUMED_WRAPPER_CXX_NULLPTR,&handle);
+#else
+  plumed_retrieve_functions(&functions,__PLUMED_WRAPPER_CXX_NULLPTR,__PLUMED_WRAPPER_CXX_NULLPTR);
+#endif
   result=functions.create && functions.cmd && functions.finalize;
-#ifdef __PLUMED_HAS_DLOPEN
+#if __PLUMED_WRAPPER_LINK_RUNTIME && defined(__PLUMED_HAS_DLOPEN)
   if(handle) {
     const char* load_dlclose=__PLUMED_GETENV("PLUMED_LOAD_DLCLOSE");
     if(!load_dlclose || __PLUMED_WRAPPER_STD strcmp(load_dlclose,"no")) {

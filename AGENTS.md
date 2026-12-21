@@ -1,0 +1,119 @@
+# Notes for coding agents (and humans) working on PLUMED
+
+Read this before changing the code. `CLAUDE.md` imports it for Claude Code.
+Longer guides are in `developer-doc/` (start from `DeveloperPitfalls.md`).
+
+## Where the work goes
+
+- Bug fixes go to the oldest maintained release branch (`v2.x`) where the bug appears.
+  Merge fixes forward so the newer branches retain the original fix commit in their history.
+  New features go to `master`.
+  If unsure, ask.
+- Every change that a user can see gets a line in `CHANGES/v2.x.md` of the target release.
+- Every fix or feature comes with a regression test (`regtest/<module>/rt-*`).
+  A test for a fix must fail without the fix.
+- Keep changes small and the code simple. Contributed modules (with their own `COPYRIGHT`)
+  belong to their authors: change them as little as possible.
+
+## Build
+
+```bash
+./configure                 # every module whose libraries are available; CXXFLAGS=-O1 builds faster
+make -j4                    # library, python interface, syntax files
+source sourceme.sh          # use the plumed of this tree (PATH, PLUMED_KERNEL, ...)
+```
+
+`make lib` rebuilds only the library. A full build takes tens of minutes on a laptop:
+rebuild incrementally and never `make clean` without a reason.
+
+## Check your changes
+
+```bash
+src/maketools/check-changed.py                     # format, build, run the regtests the changes touch
+src/maketools/check-changed.py --base origin/v2.11 # if the base branch is not guessed right
+src/maketools/check-changed.py --list              # only show which tests would run
+```
+
+It finds the changed files (committed or not) since the branch left its base, formats them,
+rebuilds, selects the regtests that use the changed actions and runs them in parallel.
+Passing tests do not keep `tmp/`; for failing tests the differences are printed.
+All results are written as JSON (the path is printed at the end).
+The selection is a heuristic: run `make check` (or let the CI run) before asking for review.
+When citing CI, link to the job that ran the relevant tests and record the revision it tested.
+
+## Regression tests by hand
+
+```bash
+make check                          # every test (about 30 minutes on 2 cores), then a summary
+make -C regtest/<module>            # the tests of one directory
+make -C regtest/<module>/rt-name    # one test: outputs in tmp/, result in report.txt
+make -C regtest/<module>/rt-name reset      # copy the new outputs onto the references
+make -C regtest/<module>/rt-name testclean  # run, then remove tmp/
+make -C regtest/<module>/rt-name valgrind   # run under valgrind
+make -C regtest checkfail                   # summary of the last run
+regtest/scripts/summary.py                  # the same summary as JSON (failures with their diffs)
+make check_failed                           # run again only the tests that failed
+```
+
+`make -C regtest` also writes the summary to `regtest/summary.json`.
+
+Run `source sourceme.sh` first when calling `make` inside `regtest/`.
+After a focused run by hand, check the fresh `report.txt` for failures and skips.
+On a build without native MPI, eligible command-line tests and `type=make` tests
+with `plumed_mpi_harness=yes` can use internal thread-MPI. For changes to native MPI
+behavior, test with a native MPI build and confirm which backend ran.
+Tests with `plumed_long=yes` run only with `PLUMED_LONG_TESTS=yes`.
+The `tmp/` directories of the whole suite take many GB: with `PLUMED_REGTEST_CLEAN=yes`
+a test that passes removes its `tmp/` (`make reset` and `make valgrind` keep it);
+`make -C regtest clean` removes them all.
+See `developer-doc/AddingRegressionTests.md` for the `config` file.
+
+## Format and lint
+
+- C++: astyle with `.astyle.options` (version in `astyle/`). `check-changed.py` formats
+  the changed files. `make astyle` formats the whole tree and `git add`s what it changes:
+  check `git status` afterwards and revert files you did not mean to touch.
+- Python: `ruff format` and `ruff check` with `ruff.toml`.
+- `make codecheck-local` runs cppcheck and plumedcheck on the files that differ from master
+  (`PLMD_CODECHECK_REV=origin/v2.11` for another base); needs cppcheck and gawk.
+
+## Documentation
+
+The manual page of an action is the `//+PLUMEDOC` block in its `.cpp` file.
+After changing an example, check each keyword with `plumed manual --action NAME`.
+`.ci/audit-keywords.py` and `.ci/audit-inputs.py` check the keywords of the examples.
+
+## Practices
+
+- Read the issue and the discussion of related PRs before writing code, and look for an
+  existing mechanism (a function in `src/tools`, a keyword, a script) before adding one.
+- Results must not depend on the number of OpenMP threads or MPI processes. Tests of parallel
+  code `export PLUMED_NUM_THREADS=2` (without `export` the setting is lost) or set `mpiprocs`.
+- A speed-up of one case must not slow down the general case: time both, before and after,
+  on the same machine (best of a few runs), and put the numbers in the PR.
+- Tests of error messages run the bad inputs in `plumed_regtest_after` and compare a file of
+  results with its reference (see `regtest/basic/rt-colvar-input-errors`): a nonzero exit
+  of the main command fails the test.
+- Do not change the last digits of existing references without a reason given in the PR.
+- In the PR description, say what you ran (build, tests, machine) and what you did not run.
+
+## Pitfalls
+
+`developer-doc/DeveloperPitfalls.md` has the full list. The ones agents hit most:
+
+- Do not rebuild the library while regtests run: they use it. Do not edit sources or switch
+  branches while `make` runs: the dependency files break (`make` then fails with
+  "opening dependency file"); run `make` again.
+- Wrong-input tests set `export PLUMED_STACK_TRACE=no` in their `config`.
+- Do not print full precision in reference files (`FMT=%8.4f`): the last digits change
+  with compiler, flags and number of threads.
+- Do not compare the labels of the actions created by shortcuts (`@sNN`) in references.
+- A test of the default build uses only default modules; otherwise set `plumed_modules=`.
+- `config` files run on Linux and macOS: no GNU-only tools (`tac`, `sed -i`, `grep -P`, `readlink -f`).
+- In the hooks of a test, run plumed on another number of ranks with `plumed_with_ranks N ...`,
+  not by editing `$mpi`: with the internal thread-MPI launcher `$mpi` is `env`. A hook that
+  fails writes FAILURE in the report.
+- `Action::keywords` is valid only in the constructor.
+- `type=make` tests use functions of `src/tools` that no action calls: run them before
+  removing or changing a tool.
+- In shell loops over tests, give `make` its input from `/dev/null`: `mpirun` reads the loop's input.

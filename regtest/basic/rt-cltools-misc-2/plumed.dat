@@ -1,0 +1,4 @@
+d: DISTANCE ATOMS=1,2
+PRINT ARG=d FILE=colvar FMT=%8.4f
+# flushed at every step: the test waits for this file before sending the signal
+FLUSH STRIDE=1

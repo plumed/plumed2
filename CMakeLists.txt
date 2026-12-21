@@ -195,8 +195,9 @@ foreach(m ${MODULES} config wrapper main)
     list(APPEND PLUMED_SOURCES ${_srcs})
     list(APPEND PLUMED_INCLUDE_DIRS ${PLUMED_SRC}/src/${m})
 endforeach()
-# static wrapper only (no dlopen); drop the dynamic .c wrapper
-list(FILTER PLUMED_SOURCES EXCLUDE REGEX "wrapper/Plumed\\.c$")
+# The kernel target uses the static wrapper. The runtime wrappers are separate
+# entry points for external clients of the native Unix build.
+list(FILTER PLUMED_SOURCES EXCLUDE REGEX "wrapper/(Plumed\\.c|PlumedShared\\.cpp)$")
 # Upstream links EITHER Config.o (non-install build) OR ConfigInstall.o
 # (install build, see src/lib/Makefile: Config$(PLUMED_INSTALL).o). We build
 # the non-install kernel, so ConfigInstall.cpp must not be linked at all --

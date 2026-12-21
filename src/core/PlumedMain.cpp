@@ -20,6 +20,7 @@
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "PlumedMain.h"
+#include "CommandWords.h"
 #include "PlumedMainInitializer.h"
 #include "ActionAtomistic.h"
 #include "ActionPilot.h"
@@ -56,7 +57,7 @@
 #include "lepton/Exception.h"
 #include "DataPassingTools.h"
 #include "InputBuilderMetadata.h"
-#include "small_vector/small_vector.h"
+#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <cstdio>
@@ -560,10 +561,24 @@ void PlumedMain::cmdInternal(std::string_view word,const TypesafePtr & val) {
 
     auto ss=stopwatch.startPause();
 
-    gch::small_vector<std::string_view> words;
-    Tools::getWordsSimple(words,word);
-
-    unsigned nw=words.size();
+    std::array<std::string_view,3> words;
+    auto remaining=word;
+    words[0]=commandWords::next(remaining);
+    const auto arguments=remaining;
+    std::size_t nw=0;
+    if(!words[0].empty()) {
+      nw=1;
+      while(!remaining.empty()) {
+        const auto token=commandWords::next(remaining);
+        if(token.empty()) {
+          break;
+        }
+        if(nw<words.size()) {
+          words[nw]=token;
+        }
+        ++nw;
+      }
+    }
     if(nw==0) {
       // do nothing
     } else {
@@ -805,6 +820,7 @@ void PlumedMain::cmdInternal(std::string_view word,const TypesafePtr & val) {
       /* ADDED WITH API==6 */
       case cmd_getDataShape: {
         CHECK_INIT(initialized,std::string(words[0]));
+        plumed_assert(nw>=2);
         ActionToGetData* as1=actionSet.selectWithLabel<ActionToGetData*>("grab_"+std::string(words[1]));
         plumed_assert( as1 );
         as1->get_shape( val );
@@ -1247,32 +1263,21 @@ void PlumedMain::cmdInternal(std::string_view word,const TypesafePtr & val) {
           grex=Tools::make_unique<GREX>(*this);
         }
         plumed_massert(grex,"error allocating grex");
-        {
-          std::string kk=std::string(words[1]);
-          for(unsigned i=2; i<words.size(); i++) {
-            kk+=" "+std::string(words[i]);
-          }
-          grex->cmd(kk.c_str(),val);
-        }
+        plumed_assert(nw>=2);
+        grex->cmd(commandWords::normalize(arguments).c_str(),val);
         break;
       case cmd_CLTool:
         CHECK_NOTINIT(initialized,word);
         if(!cltool) {
           cltool=Tools::make_unique<CLToolMain>();
         }
-        {
-          std::string kk(words[1]);
-          for(unsigned i=2; i<words.size(); i++) {
-            kk+=" "+std::string(words[i]);
-          }
-          cltool->cmd(kk.c_str(),val);
-        }
-        break;
+        plumed_assert(nw>=2);
+        cltool->cmd(commandWords::normalize(arguments).c_str(),val);
         break;
       /* ADDED WITH API==7 */
       case cmd_convert: {
         double v;
-        plumed_assert(words.size()==2);
+        plumed_assert(nw==2);
         if(Tools::convertNoexcept(std::string(words[1]),v)) {
           passtools->double2MD(v,val);
         }

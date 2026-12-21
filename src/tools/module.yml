@@ -1,6 +1,6 @@
 name: tools
 type: always
-use: [core, lapack, lepton, small_vector, xdrfile, mpiwrap, gemmi]
+use: [core, lapack, lepton, xdrfile, mpiwrap, gemmi]
 
 # Packaging options: see conda/module-options.md.
 # Build against serial HDF5, but allow ABI-compatible MPI variants at runtime.

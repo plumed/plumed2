@@ -1,0 +1,121 @@
+type=plumed
+# more wrong inputs to command line tools: each should stop with exit code 1
+# and with the expected message (only a part of the message is checked)
+arg="kt --temp 300"
+
+function expect_error(){
+# expect_error "description" "part of the message" command... : the command should fail with exit code 1
+# and print the message (on the standard error or, for the log of benchmark, on the standard output)
+  local what="$1"
+  local message="$2"
+  shift 2
+  "$@" > expect_error.err 2>&1
+  local code=$?
+  if grep -q -F -e "$message" expect_error.err ; then
+    echo "$what: exit code $code, message ok" >> errors
+  else
+    echo "$what: exit code $code, message missing" >> errors
+  fi
+}
+
+function expect_error_in(){
+# expect_error_in "description" "part of the message" "input" command... : as expect_error,
+# with the input written to the file in, given on the standard input
+  local what="$1"
+  local message="$2"
+  printf "$3" > in
+  shift 3
+  expect_error "$what" "$message" "$@" < in
+}
+
+function plumed_regtest_after(){
+  rm -f errors
+  printf "1\n1 1 1\nX 0 0 0\n" > one.xyz
+  echo "d: DISTANCE ATOMS=1,1" > plumed.dat
+# driver
+  expect_error "driver, wrong --debug-float" "--debug-float should have argument yes or no" $plumed_nompi driver --plumed plumed.dat --ixyz one.xyz --debug-float maybe
+  expect_error "driver, wrong --debug-pd" "--debug-pd should have argument yes or no" $plumed_nompi driver --plumed plumed.dat --ixyz one.xyz --debug-pd maybe
+  expect_error "driver, wrong --debug-dd" "--debug-dd should have argument yes or no" $plumed_nompi driver --plumed plumed.dat --ixyz one.xyz --debug-dd maybe
+  expect_error "driver, --debug-pd without atoms" "cannot debug without atoms" $plumed_nompi driver --plumed plumed.dat --noatoms --debug-pd yes
+  expect_error "driver, --multi not dividing the processes" "invalid number of processes for multi environment" $plumed_nompi driver --plumed plumed.dat --ixyz one.xyz --multi 3
+  expect_error "driver, --debug-grex without atoms" "must have atoms to debug_grex" $plumed_nompi driver --plumed plumed.dat --noatoms --debug-grex 1
+  expect_error "driver, --debug-grex without --multi" "--debug_grex needs --multi with at least two replicas" $plumed_nompi driver --plumed plumed.dat --ixyz one.xyz --debug-grex 1
+  expect_error "driver, --debug-forces with --debug-dd" "cannot debug forces and domain/particle decomposition at same time" $plumed_nompi driver --plumed plumed.dat --ixyz one.xyz --debug-forces f.dat --debug-dd yes
+  expect_error "driver-float, --debug-forces" "cannot debug forces in single precision mode" $plumed_nompi driver-float --plumed plumed.dat --ixyz one.xyz --debug-forces f.dat
+  expect_error "driver, two trajectories" "cannot provide more than one trajectory file" $plumed_nompi driver --plumed plumed.dat --ixyz one.xyz --igro one.gro
+  expect_error "driver, no trajectory" "missing trajectory data" $plumed_nompi driver --plumed plumed.dat
+  expect_error "driver, missing pdb file" "error reading pdb file" $plumed_nompi driver --plumed plumed.dat --ixyz one.xyz --pdb missing.pdb
+  expect_error "driver, --debug-dd with --debug-pd" "cannot use debug-dd and debug-pd at the same time" $plumed_nompi driver --plumed plumed.dat --ixyz one.xyz --debug-dd yes --debug-pd yes
+# simplemd
+  local md="inputfile one.xyz\noutputfile out.xyz\nnstep 1\n"
+  expect_error_in "simplemd, temperature that is not a number" "temperature should be NVE or a non negative number" "${md}temperature abc\nfriction 1\n" $plumed_nompi simplemd
+  expect_error_in "simplemd, negative temperature" "temperature should be NVE or a non negative number" "${md}temperature -1\nfriction 1\n" $plumed_nompi simplemd
+  expect_error_in "simplemd, negative friction" "friction should be a non negative number" "${md}temperature 1\nfriction -1\n" $plumed_nompi simplemd
+  expect_error_in "simplemd, zero sigma" "sigma should be positive" "${md}sigma 0\n" $plumed_nompi simplemd
+  expect_error_in "simplemd, zero nstat stride" "nstat should be followed by a positive stride" "${md}nstat 0 stats.dat\n" $plumed_nompi simplemd
+  expect_error_in "simplemd, nstat without file name" "nstat should be followed by a positive stride" "${md}nstat 1\n" $plumed_nompi simplemd
+  expect_error_in "simplemd, ndim 4" "ndim should be 1,2 or 3" "${md}ndim 4\n" $plumed_nompi simplemd
+  expect_error_in "simplemd, plumed without files" "plumed should be followed by the names of the PLUMED input files" "${md}plumed\n" $plumed_nompi simplemd
+  expect_error_in "simplemd, missing input file" "file missing.xyz not found" "inputfile missing.xyz\noutputfile out.xyz\nnstep 1\n" $plumed_nompi simplemd
+  printf "x\n" > bad-natoms.xyz
+  expect_error_in "simplemd, wrong number of atoms" "Error reading number of atoms from file bad-natoms.xyz" "inputfile bad-natoms.xyz\noutputfile out.xyz\nnstep 1\n" $plumed_nompi simplemd
+  printf "2\n" > bad-cell.xyz
+  expect_error_in "simplemd, missing cell" "Error reading cell line from file bad-cell.xyz" "inputfile bad-cell.xyz\noutputfile out.xyz\nnstep 1\n" $plumed_nompi simplemd
+  printf "2\n1 1 1\nX 0 0 0\n" > bad-atoms.xyz
+  expect_error_in "simplemd, missing atom" "Error reading atom line from file bad-atoms.xyz" "inputfile bad-atoms.xyz\noutputfile out.xyz\nnstep 1\n" $plumed_nompi simplemd
+# pesmd
+  expect_error_in "pesmd, temperature that is not a number" "temperature should be NVE or a non negative number" "temperature abc\nfriction 1\ndimension 1\nnstep 1\n" $plumed_nompi pesmd
+  expect_error_in "pesmd, thermostat without friction" "Specify friction for thermostat" "temperature 1\ndimension 1\nnstep 1\n" $plumed_nompi pesmd
+  expect_error_in "pesmd, periodic in four dimensions" "can only do three dimensional periodic functions" "temperature 1\nfriction 1\ndimension 4\nnstep 1\nipos 0 0 0 0\nperiodic\nmin 0 0 0 0\nmax 1 1 1 1\n" $plumed_nompi pesmd
+  expect_error_in "pesmd, max smaller than min" "invalid periods specified max is less than min" "temperature 1\nfriction 1\ndimension 1\nnstep 1\nperiodic\nmin 1\nmax 0\n" $plumed_nompi pesmd
+  mkdir -p stats-dir/stats.out
+  echo "d: DISTANCE ATOMS=1,2" > stats-dir/plumed.dat
+  printf "temperature 1\nfriction 1\ndimension 1\nnstep 1\nplumed plumed.dat\n" > stats-dir/in
+  (cd stats-dir && expect_error "pesmd, stats.out cannot be written" "cannot open file stats.out for writing" $plumed_nompi pesmd < in && cat errors >> ../errors)
+  rm -fr stats-dir
+# plotswitch, gentemplate, manual, completion
+  expect_error "plotswitch, unknown switching function" "problem reading SWITCH keyword" $plumed_nompi plotswitch --switch "NOTAFUNCTION R_0=1"
+  expect_error "gentemplate, unknown action" "there is no registered action named NOTANACTION" $plumed_nompi gentemplate --action NOTANACTION
+  expect_error "manual, --vim and --spelling" "can only use one of --vim and --spelling at a time" $plumed_nompi manual --action DISTANCE --vim --spelling
+  expect_error "completion, unknown list" "Unknown completion list: foo" $plumed_nompi completion --list foo
+# benchmark
+  expect_error "benchmark, wrong precision" "--precision must be float or double" $plumed_nompi benchmark --precision quad
+  expect_error "benchmark, three inputs for two kernels" "--kernel and --plumed should have either one element or the same number of elements" $plumed_nompi benchmark --kernel this:this --plumed a.dat:b.dat:c.dat
+  expect_error "benchmark, two trajectories" "cannot provide more than one trajectory file" $plumed_nompi benchmark --ixyz one.xyz --igro one.gro
+  expect_error "benchmark, --traj-format without --itraj" "--traj-format can only be used with --itraj" $plumed_nompi benchmark --ixyz one.xyz --traj-format xyz
+  expect_error "benchmark, removed option" "the option --mf_crd was removed" $plumed_nompi benchmark --mf_crd x.crd
+  expect_error "benchmark, empty atom distribution" "problem with setting up the trajectory for the benchmark" $plumed_nompi benchmark --atom-distribution ""
+  mkdir -p csv-dir
+  expect_error "benchmark, timings file that cannot be written" "Could not write timing CSV" $plumed_nompi benchmark --plumed plumed.dat --natoms 8 --nsteps 4 --atom-distribution sc --timings-csv csv-dir
+  rm -fr csv-dir
+# gen_example
+  printf "d: DISTANCE ATOMS=1,2\nPRINT ARG=d __FILL__ FILE=colvar\n" > fill.dat
+  expect_error "gen_example, unknown status" "unknown status: foo" $plumed_nompi gen_example --plumed plumed.dat --out ex.html --status foo
+  expect_error "gen_example, __FILL__ in a working input" "found __FILL__ statement but status is working" $plumed_nompi gen_example --plumed fill.dat --out ex.html --status working
+  printf "d: DISTANCE ATOMS=1,2\nPRINT ARG=__FILL__ FILE=colvar\n" > fill.dat
+  expect_error "gen_example, keyword=__FILL__ in a broken input" "found __FILL__ statement but status is broken" $plumed_nompi gen_example --plumed fill.dat --out ex.html --status broken
+  expect_error "gen_example, --multi not dividing the processes" "invalid number of processes for multi environment" $plumed_nompi gen_example --plumed plumed.dat --out ex.html --multi 3
+# gen_vim: wrong templates
+  local t
+  for t in 1 2 3 4 ; do
+    mkdir -p templates$t
+    echo '" file syntax' > templates$t/plumedf.vim
+  done
+  printf 'a\nb\n' > templates1/plumed.vim.in
+  printf '@PLUMED_DICTIONARY@\n@PLUMED_DICTIONARY@\n' > templates2/plumed.vim.in
+  printf 'a @PLUMED_DICTIONARY@\n' > templates3/plumed.vim.in
+  printf '@PLUMED_DICTIONARY@ b\n' > templates4/plumed.vim.in
+  expect_error "gen_vim, no marker" "plumed.vim.in must contain exactly one @PLUMED_DICTIONARY@ marker" $plumed_nompi gen_vim --outdir vim --template-dir templates1
+  expect_error "gen_vim, two markers" "plumed.vim.in must contain exactly one @PLUMED_DICTIONARY@ marker" $plumed_nompi gen_vim --outdir vim --template-dir templates2
+  expect_error "gen_vim, text before the marker" "@PLUMED_DICTIONARY@ must be on its own line" $plumed_nompi gen_vim --outdir vim --template-dir templates3
+  expect_error "gen_vim, text after the marker" "@PLUMED_DICTIONARY@ must be on its own line" $plumed_nompi gen_vim --outdir vim --template-dir templates4
+  expect_error "gen_vim, missing template" "cannot open Vim template" $plumed_nompi gen_vim --outdir vim --template-dir missing-templates
+# nothing should be left in the output directory after a failure
+  if test -z "$(ls -A vim)" ; then
+    echo "gen_vim, output directory after the failures: empty" >> errors
+  else
+    echo "gen_vim, output directory after the failures: not empty" >> errors
+  fi
+  rm -fr templates1 templates2 templates3 templates4 vim
+  rm -f in out.xyz one.xyz one.gro ex.html fill.dat plumed.dat bad-*.xyz expect_error.err bck.*
+}

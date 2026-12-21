@@ -1,0 +1,7 @@
+plumed_modules=isdb
+type=driver
+arg="--plumed plumed.dat --ixyz two.xyz"
+
+function plumed_regtest_before() {
+  printf "2\n10 10 10\nX 1 1 1\nX 2 1 1\n" > two.xyz
+}

@@ -25,11 +25,11 @@
 #include "AtomNumber.h"
 #include "Vector.h"
 #include "Tensor.h"
-#include "small_vector/small_vector.h"
 #include <string_view>
 #include <vector>
 #include <string>
 #include <cctype>
+#include <cstring>
 #include <cstdio>
 #include <cmath>
 #include <limits>
@@ -114,10 +114,10 @@ public:
       const char* parenthesis="{",
       bool delete_parenthesis=true);
 /// Faster version
-/// This version does not parse parenthesis and operates on a preallocated small_vector of string_view's
-  static void getWordsSimple(gch::small_vector<std::string_view> & words,
+/// This version does not parse parenthesis and operates on a vector of string views
+  static void getWordsSimple(std::vector<std::string_view> & words,
                              std::string_view line);
-  static void getWordsSimple(gch::small_vector<std::string_view> & words,
+  static void getWordsSimple(std::vector<std::string_view> & words,
                              std::string_view line,
                              std::string_view sep);
 /// Get a line from the file pointer ifile
@@ -508,7 +508,7 @@ bool Tools::parseVector(
   int rep) {
 //NOTE: this expects the '@replica' on the argument of the whole vector to be resolved by the caller
   val.clear();
-  gch::small_vector<std::string_view> words;
+  std::vector<std::string_view> words;
   getWordsSimple(words,argument,"\t\n ,");
   val.reserve(words.size());
   for(unsigned i=0; i<words.size(); ++i) {

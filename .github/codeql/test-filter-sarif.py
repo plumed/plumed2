@@ -71,7 +71,6 @@ class FilterTests(unittest.TestCase):
         }
         for rule, path in [
             ("cpp/unused-static-variable", "src/gemmi/include/gemmi/util.hpp"),
-            ("cpp/fixme-comment", "src/small_vector/small_vector.h"),
             ("cpp/large-parameter", "src/metatomic/vesin.cpp"),
         ]:
             with self.subTest(rule=rule, path=path):
