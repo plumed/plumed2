@@ -1,0 +1,6 @@
+type=simplemd
+extra_files="../rt-simplemd-work/input.xyz ../rt-simplemd-work/plumed.dat"
+
+function plumed_regtest_after() {
+  grep '^WARNING: an ENERGY bias rescales forces' out > warnings
+}

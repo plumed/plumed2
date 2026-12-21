@@ -20,6 +20,8 @@
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "CLTool.h"
+#include "core/ActionSet.h"
+#include "core/ActionWithValue.h"
 #include "core/CLToolRegister.h"
 #include "core/PlumedMain.h"
 #include "tools/Exception.h"
@@ -33,6 +35,7 @@
 #include <vector>
 #include <memory>
 #include <algorithm>
+#include <limits>
 
 namespace PLMD {
 namespace cltools {
@@ -92,6 +95,9 @@ plumed lj.dat plumed.dat
 The statistics file contains the step, the time, the temperature, the configurational energy (the Lennard-Jones energy plus the biases of all the PLUMED objects),
 the total energy (the kinetic energy plus the configurational energy) and the conserved energy, that is
 the total energy plus the energy taken by the thermostat, minus the work done by the PLUMED objects (as given by the `work` components of the biases).
+If a later object biases [ENERGY](ENERGY.md) and rescales forces from an earlier object that reports work,
+simplemd warns and writes `nan` in the conserved-energy column from that step onward. The work reported by the earlier object
+does not account for the force rescaling.
 
 If you run the following command a description of all the directives that can be used in the input file will be output.
 
@@ -711,7 +717,8 @@ private:
       }
     }
 
-    for(unsigned k=0; k<plumedfiles.size(); k++) {
+    std::size_t firstWorkObject=plumedfiles.size();
+    for(std::size_t k=0; k<plumedfiles.size(); ++k) {
       auto plumed=Tools::make_unique<PLMD::PlumedMain>();
       plumed->cmd("setRealPrecision",int(sizeof(double)));
       plumed->cmd("setNatoms",natoms);
@@ -731,16 +738,27 @@ private:
         plumed->cmd("setKbT",temperature);
       }
       plumed->cmd("init");
+      if(firstWorkObject==plumedfiles.size() && k+1<plumedfiles.size()) {
+        for(const auto& action : plumed->getActionSet()) {
+          const auto* value=action->castToActionWithValue();
+          if(value && value->exists(action->getLabel()+".work")) {
+            firstWorkObject=k;
+            break;
+          }
+        }
+      }
       plumeds.push_back(std::move(plumed));
     }
 
     // the PLUMED objects are called one after the other: each one adds its forces,
     // and sees as energy the Lennard-Jones energy plus the biases of the objects before it
+    bool workUnavailable=false;
     auto callPlumed=[&](int step) {
       plumedWantsToStop=0;
       engbias=0.0;
       engwork=0.0;
-      for(auto & plumed : plumeds) {
+      for(std::size_t k=0; k<plumeds.size(); ++k) {
+        auto& plumed=plumeds[k];
         double energy=engconf+engbias;
         plumed->cmd("setStep",step);
         plumed->cmd("setMasses",&masses[0]);
@@ -756,6 +774,14 @@ private:
         plumed->cmd("getWork",&work);
         engbias+=bias;
         engwork+=work;
+        if(!workUnavailable && k>firstWorkObject && plumed->wereMDForcesRescaled()) {
+          std::fprintf(out,"WARNING: an ENERGY bias rescales forces from an earlier PLUMED input that reports work. "
+                       "The conserved energy is unavailable from step %d.\n",step);
+          workUnavailable=true;
+        }
+      }
+      if(workUnavailable) {
+        engwork=std::numeric_limits<double>::quiet_NaN();
       }
       return plumedWantsToStop!=0;
     };
