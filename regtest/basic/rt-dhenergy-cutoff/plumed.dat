@@ -1,0 +1,23 @@
+# 300 charged particles in a cubic box of 6 nm: at I=0.1 M the screening length is about 0.97 nm,
+# so the cutoff of 2.9 nm is about 3 screening lengths
+a: GROUP ATOMS=1-100
+b: GROUP ATOMS=101-300
+
+full: DHENERGY GROUPA=a GROUPB=b I=0.1
+shift: DHENERGY GROUPA=a GROUPB=b I=0.1 CUTOFF=2.9
+none: DHENERGY GROUPA=a GROUPB=b I=0.1 CUTOFF=2.9 MODIFIER=NONE
+# the same pairs as shift, with neighbor lists: updated when an atom moves by more than half the skin (0.15 nm),
+# and every 2 steps with link cells
+nl: DHENERGY GROUPA=a GROUPB=b I=0.1 CUTOFF=2.9 NLIST NL_CUTOFF=3.2
+nlc: DHENERGY GROUPA=a GROUPB=b I=0.1 CUTOFF=2.9 NLISTCELLS NL_CUTOFF=3.2 NL_STRIDE=2
+# a single group, with and without cutoff
+single: DHENERGY GROUPA=1-300 I=0.1 CUTOFF=2.9
+singlefull: DHENERGY GROUPA=1-300 I=0.1
+# the derivatives of the shifted pairs, against numerical derivatives
+num: DHENERGY GROUPA=a GROUPB=b I=0.1 CUTOFF=2.9 NUMERICAL_DERIVATIVES
+
+PRINT ARG=full,shift,none,nl,nlc,single,singlefull FILE=colvar FMT=%12.6f
+DUMPDERIVATIVES ARG=shift,num FILE=deriv FMT=%10.5f STRIDE=5
+# the forces on the atoms and the virial (from the neighbor list of a single group)
+nlsingle: DHENERGY GROUPA=1-300 I=0.1 CUTOFF=2.9 NLIST NL_CUTOFF=3.2
+bv: BIASVALUE ARG=nlsingle

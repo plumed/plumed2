@@ -24,6 +24,10 @@
 #include "core/ActionRegister.h"
 #include "core/PlumedMain.h"
 
+#include <cmath>
+#include <limits>
+#include <string>
+
 namespace PLMD {
 namespace colvar {
 
@@ -56,6 +60,36 @@ dh: DHENERGY GROUPA=1-10 GROUPB=11-20 EPSILON=80.0 I=0.1 TEMP=300.0
 PRINT ARG=dh
 ```
 
+## Cutoff
+
+By default all the pairs are computed (with periodic boundary conditions, each pair at its minimum image distance).
+The interactions are screened, and decay as $e^{-\kappa r}/r$ beyond the screening length $1/\kappa$, which is written in the log.
+With CUTOFF, the pairs farther than $r_c$ are ignored, and with the default MODIFIER=SHIFT each pair is shifted by its value at $r_c$,
+so that the energy goes to zero continuously at the cutoff:
+
+$$
+\frac{1}{4\pi\epsilon_r\epsilon_0}
+\sum_{i\in A} \sum_{j \in B} q_i q_j
+\left( \frac{e^{-\kappa |r_{ij}|}}{| r_{ij}|} - \frac{e^{-\kappa r_c}}{r_c} \right) \quad \textrm{for} \quad |r_{ij}| \le r_c
+$$
+
+The force does not go to zero at the cutoff: it has a jump, which becomes small as $\kappa r_c$ grows.
+With MODIFIER=NONE the pairs are not shifted, and also the energy has a jump at the cutoff.
+
+The cutoff is an approximation. For a uniform density of charges of the same sign, the part of the energy beyond the cutoff is
+a fraction $(1+\kappa r_c)e^{-\kappa r_c}$ of the total: about 20% for $\kappa r_c=3$, 4% for $\kappa r_c=5$ and less than 1% for $\kappa r_c=7$.
+With charges of both signs the error is usually much smaller. This fraction is written in the log: a cutoff of at least 5 screening lengths
+is a safe choice. The cutoff should be smaller than half the box. CUTOFF cannot be used with I=0, where the interactions are not screened.
+
+With a cutoff the neighbor lists can be used (see [COORDINATION](COORDINATION.md) for NLIST, NLISTCELLS, NL_CUTOFF and NL_STRIDE),
+which is much faster when the groups are large compared to the cutoff. Without NL_STRIDE, NL_CUTOFF should be larger than CUTOFF.
+
+```plumed
+# at I=0.1 M the screening length is about 0.97 nm: a cutoff of 5 nm (about 5 screening lengths)
+dh: DHENERGY GROUPA=1-1000 GROUPB=1001-5000 I=0.1 CUTOFF=5.0 NLISTCELLS NL_CUTOFF=5.3
+PRINT ARG=dh
+```
+
 */
 //+ENDPLUMEDOC
 
@@ -63,12 +97,22 @@ class DHEnergy : public CoordinationBase {
   double k; // Inverse Debye screening length
   double constant;
   double epsilon;
+/// constant/epsilon
+  double prefactor=0.0;
+/// The square of the cutoff, infinite without CUTOFF
+  double cutoff2=std::numeric_limits<double>::infinity();
+/// exp(-k*cutoff)/cutoff, subtracted from each pair (times prefactor and the charges) with MODIFIER=SHIFT
+  double shift=0.0;
+/// The charges of the atoms of this step
+  const double* charges=nullptr;
 
 public:
   explicit DHEnergy(const ActionOptions&);
 // active methods:
   static void registerKeywords( Keywords& keys );
+  void calculate() override;
   double pairing(double distance,double&dfunc,unsigned i,unsigned j)const override;
+  double pairCutoff2() const override;
 };
 
 PLUMED_REGISTER_ACTION(DHEnergy,"DHENERGY")
@@ -78,6 +122,8 @@ void DHEnergy::registerKeywords( Keywords& keys ) {
   keys.add("compulsory","I","1.0","Ionic strength (M)");
   keys.add("compulsory","TEMP","300.0","Simulation temperature (K)");
   keys.add("compulsory","EPSILON","80.0","Dielectric constant of solvent");
+  keys.add("optional","CUTOFF","The distance beyond which the pairs are ignored (by default all the pairs are computed)");
+  keys.add("optional","MODIFIER","With CUTOFF: SHIFT (the default) to shift each pair so that it is zero at the cutoff, NONE to leave it as it is");
   keys.setValueDescription("scalar","the value of the DHENERGY");
   keys.addDOI("10.1021/ct3009914");
 }
@@ -114,31 +160,69 @@ DHEnergy::DHEnergy(const ActionOptions&ao):
   parse("I",I);
   parse("TEMP",T);
   parse("EPSILON",epsilon);
+  // NaN marks a CUTOFF that is not given
+  double cutoff=std::numeric_limits<double>::quiet_NaN();
+  parse("CUTOFF",cutoff);
+  const bool withCutoff=!std::isnan(cutoff);
+  if(withCutoff && !(cutoff>0.0)) {
+    error("CUTOFF should be positive");
+  }
+  std::string modifier;
+  parse("MODIFIER",modifier);
   checkRead();
   if( usingNaturalUnits() ) {
     error("DHENERGY cannot be used for calculations performed with natural units");
   }
   constant=138.935458111/getUnits().getEnergy()/getUnits().getLength()*getUnits().getCharge()*getUnits().getCharge();
   k=std::sqrt(I/(epsilon*T))*502.903741125*getUnits().getLength();
-  checkRead();
+  prefactor=constant/epsilon;
   log<<"  with solvent dielectric constant "<<epsilon<<"\n";
   log<<"  at temperature "<<T<<" K\n";
   log<<"  at ionic strength "<<I<< "M\n";
   log<<"  these parameters correspond to a screening length of "<<(1.0/k)<<"\n";
+  if(withCutoff) {
+    if(!(k>0.0)) {
+      error("CUTOFF cannot be used with I=0: without screening the interactions are long ranged");
+    }
+    cutoff2=cutoff*cutoff;
+    if(modifier.empty() || modifier=="SHIFT") {
+      shift=std::exp(-k*cutoff)/cutoff;
+    } else if(modifier!="NONE") {
+      error("MODIFIER should be SHIFT or NONE");
+    }
+    const double kc=k*cutoff;
+    log<<"  with cutoff "<<cutoff<<" ("<<kc<<" screening lengths), ";
+    if(shift!=0.0) {
+      log<<"the pairs are shifted so that they are zero at the cutoff\n";
+    } else {
+      log<<"the pairs are not shifted\n";
+    }
+    log<<"  for a uniform density of charges of the same sign, the part of the energy beyond the cutoff would be "
+       <<(1.0+kc)*std::exp(-kc)<<" of the total\n";
+  } else if(!modifier.empty()) {
+    error("MODIFIER can only be used with CUTOFF");
+  }
   log<<"  Bibliography "<<plumed.cite("Do, Carloni, Varani and Bussi, J. Chem. Theory Comput. 9, 1720 (2013)")<<" \n";
 }
 
+void DHEnergy::calculate() {
+  // the charges of the atoms requested at this step (with a neighbor list they can change at each update)
+  charges=getCharges().data();
+  CoordinationBase::calculate();
+}
+
+double DHEnergy::pairCutoff2() const {
+  return cutoff2;
+}
+
 double DHEnergy::pairing(double distance2,double&dfunc,unsigned i,unsigned j)const {
-  double distance=std::sqrt(distance2);
-  if(getAbsoluteIndex(i)==getAbsoluteIndex(j)) {
-    dfunc=0.0;
-    return 0.0;
-  }
-  double invdistance=1.0/distance;
-  double tmp=std::exp(-k*distance)*invdistance*constant*getCharge(i)*getCharge(j)/epsilon;
-  double dtmp=-(k+invdistance)*tmp;
-  dfunc=dtmp*invdistance;
-  return tmp;
+  // the pairs made of the same atom twice are skipped by CoordinationBase
+  const double distance=std::sqrt(distance2);
+  const double invdistance=1.0/distance;
+  const double qq=prefactor*charges[i]*charges[j];
+  const double tmp=std::exp(-k*distance)*invdistance*qq;
+  dfunc=-(k+invdistance)*tmp*invdistance;
+  return tmp-shift*qq;
 }
 
 }

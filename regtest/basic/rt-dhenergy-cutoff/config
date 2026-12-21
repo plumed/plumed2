@@ -1,0 +1,29 @@
+type=driver
+# DHENERGY with CUTOFF and MODIFIER on 300 random charged particles (charges in dh.mc), with two OpenMP threads.
+# shift, nl and nlc have the same pairs; the derivatives of shift are compared with numerical derivatives in deriv.
+# The input errors are checked in plumed_regtest_after.
+arg="--plumed plumed.dat --ixyz dh.xyz --mc dh.mc --dump-forces forces --dump-forces-fmt %10.5f --dump-full-virial"
+export PLUMED_NUM_THREADS=2
+export PLUMED_STACK_TRACE=no
+
+function check(){
+# check "description" "plumed input": write the exit code and the first error
+  local what="$1"
+  printf "%b\n" "$2" > bad.dat
+  $plumed_nompi driver --plumed bad.dat --ixyz dh.xyz --mc dh.mc > bad.out 2>&1
+  local rc=$?
+  echo "== $what: exit code $rc" >> errors
+  grep -m1 "^PLUMED: ERROR in input" bad.out | sed -e 's/^PLUMED: //' -e 's/ *$//' >> errors
+}
+
+function plumed_regtest_after(){
+  rm -f errors
+  check "cutoff without screening" "dh: DHENERGY GROUPA=1-10 GROUPB=11-20 I=0.0 CUTOFF=2.0"
+  check "zero cutoff" "dh: DHENERGY GROUPA=1-10 GROUPB=11-20 I=0.1 CUTOFF=0.0"
+  check "negative cutoff" "dh: DHENERGY GROUPA=1-10 GROUPB=11-20 I=0.1 CUTOFF=-1.0"
+  check "modifier without cutoff" "dh: DHENERGY GROUPA=1-10 GROUPB=11-20 I=0.1 MODIFIER=NONE"
+  check "wrong modifier" "dh: DHENERGY GROUPA=1-10 GROUPB=11-20 I=0.1 CUTOFF=2.0 MODIFIER=SWITCH"
+  check "skin without cutoff" "dh: DHENERGY GROUPA=1-10 GROUPB=11-20 I=0.1 NLIST NL_CUTOFF=2.0\nPRINT ARG=dh FILE=colvar_bad"
+  check "skin smaller than the cutoff" "dh: DHENERGY GROUPA=1-10 GROUPB=11-20 I=0.1 CUTOFF=2.0 NLIST NL_CUTOFF=1.5\nPRINT ARG=dh FILE=colvar_bad"
+  rm -f bad.dat bad.out colvar_bad
+}
