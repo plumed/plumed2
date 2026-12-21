@@ -11,3 +11,9 @@ parallel with an atomic sum, barrier and single
 2 threads: right sum true, total seen by each thread true, one single true
 called with one thread by each thread of an active region of 2 threads
 each thread gets the whole sum: true
+ChunkedSum, chunkedSum and addThreadBuffers
+the same bits with 1, 2 and 3 threads: true
+one chunk is the serial sum: true
+chunkedSum is the same sum: true
+no element, no chunk: true
+addThreadBuffers adds the buffers, an empty one is skipped: true

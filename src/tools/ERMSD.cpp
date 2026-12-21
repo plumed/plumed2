@@ -340,56 +340,62 @@ double ERMSD::calculate(const std::vector<Vector>& positions, const Pbc&,
   if(nresidues/10/stride<nt) {
     nt=1;
   }
-  double sum=0.;
-  OpenMPLock derivativeLock;
+  // the sum is taken over fixed chunks of the residues of this rank, in chunk order, and the
+  // derivatives over the threads in thread order: the results do not change from run to run
+  constexpr std::size_t chunkSize=8;
+  const unsigned nlocal=rank<nresidues ? (nresidues-rank+stride-1)/stride : 0;
+  OpenMP::ChunkedSum<double> sums(nlocal,chunkSize);
+  std::vector<std::vector<Vector>> privateDerivatives(nt);
   OpenMP::parallel(nt,[&]() {
-    std::vector<Vector> privateDerivatives(nt>1 ? natoms : 0);
-    auto& output=nt>1 ? privateDerivatives : derivatives;
-    double omp_sum=0.0;
-    #pragma omp for schedule(static)
-    for(unsigned i=rank; i<nresidues; i+=stride) {
-      const auto& refs=referenceRows[i];
-      std::size_t ref=0;
-      const auto count=search==PairSearch::Direct ? nresidues : candidates[i].size();
-      for(std::size_t p=0; p<count; ++p) {
-        const unsigned j=search==PairSearch::Direct ? p : candidates[i][p];
-        if(i==j || !inPair(i,j)) {
-          continue;
-        }
-        while(ref<refs.size() && refs[ref].first<j) {
-          ++ref;
-        }
-        Vector4d reference;
-        if(ref<refs.size() && refs[ref].first==j) {
-          reference=refs[ref].second;
-        }
-        const Vector diff=delta(centers[i],centers[j]);
-        if(diff.modulo2()>=cutoff*cutoff/4.) {
-          omp_sum+=reference.modulo2();
-          continue;
-        }
-        std::array<TensorGeneric<4,3>,6> dg;
-        const Vector4d g=pairValue(i,diff,frames,&dg);
-        const Vector4d dd=delta(reference,g);
-        omp_sum+=dd.modulo2();
-        // Outside the ellipsoid dg is zero-initialized. Avoid its contraction.
-        if(g.modulo2()>0.) {
-          for(unsigned k=0; k<3; ++k) {
-            output[3*i+k]+=matmul(dd,dg[k]);
-            output[3*j+k]+=matmul(dd,dg[k+3]);
+    auto& output=nt>1 ? privateDerivatives[OpenMP::getThreadNum()] : derivatives;
+    if(nt>1) {
+      output.assign(natoms,Vector());
+    }
+    #pragma omp for schedule(static) nowait
+    for(std::size_t chunk=0; chunk<sums.chunks(); ++chunk) {
+      double omp_sum=0.0;
+      for(std::size_t r=sums.begin(chunk); r<sums.end(chunk); ++r) {
+        const unsigned i=rank+r*stride;
+        const auto& refs=referenceRows[i];
+        std::size_t ref=0;
+        const auto count=search==PairSearch::Direct ? nresidues : candidates[i].size();
+        for(std::size_t p=0; p<count; ++p) {
+          const unsigned j=search==PairSearch::Direct ? p : candidates[i][p];
+          if(i==j || !inPair(i,j)) {
+            continue;
+          }
+          while(ref<refs.size() && refs[ref].first<j) {
+            ++ref;
+          }
+          Vector4d reference;
+          if(ref<refs.size() && refs[ref].first==j) {
+            reference=refs[ref].second;
+          }
+          const Vector diff=delta(centers[i],centers[j]);
+          if(diff.modulo2()>=cutoff*cutoff/4.) {
+            omp_sum+=reference.modulo2();
+            continue;
+          }
+          std::array<TensorGeneric<4,3>,6> dg;
+          const Vector4d g=pairValue(i,diff,frames,&dg);
+          const Vector4d dd=delta(reference,g);
+          omp_sum+=dd.modulo2();
+          // Outside the ellipsoid dg is zero-initialized. Avoid its contraction.
+          if(g.modulo2()>0.) {
+            for(unsigned k=0; k<3; ++k) {
+              output[3*i+k]+=matmul(dd,dg[k]);
+              output[3*j+k]+=matmul(dd,dg[k+3]);
+            }
           }
         }
       }
+      sums[chunk]=omp_sum;
     }
-    #pragma omp atomic
-    sum+=omp_sum;
     if(nt>1) {
-      std::lock_guard<OpenMPLock> lock(derivativeLock);
-      for(unsigned k=0; k<natoms; ++k) {
-        derivatives[k]+=privateDerivatives[k];
-      }
+      OpenMP::addThreadBuffers(privateDerivatives,derivatives.data(),natoms);
     }
   });
+  double sum=sums.total();
   communicator->Sum(sum);
   communicator->Sum(&derivatives[0][0],3*natoms);
   const double ermsd=std::sqrt(sum/nresidues);

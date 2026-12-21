@@ -42,6 +42,12 @@
 namespace PLMD {
 namespace bias {
 
+namespace {
+/// hills per chunk in the sums over the hills without a grid (see OpenMP::ChunkedSum): a hill
+/// costs a few tens of nanoseconds, so about 10 microseconds of work per chunk
+constexpr std::size_t hillChunkSize=256;
+}
+
 //+PLUMEDOC BIAS METAD
 /*
 Used to perform metadynamics on one or more collective variables.
@@ -1888,20 +1894,16 @@ double MetaD::getBias(const std::vector<double>& cv) {
   if(grid_) {
     bias=BiasGrid_->getBias(cv);
   } else {
-    const unsigned nt=OpenMP::getNumThreads();
-    unsigned stride=comm.Get_size();
-    unsigned rank=comm.Get_rank();
+    const unsigned stride=comm.Get_size();
+    const unsigned rank=comm.Get_rank();
     // with the neighbor list only the listed hills are summed
     const unsigned nhills=(nlist_.enabled ? nlist_.index.size() : hills_.size());
-
-    OpenMP::parallel(nt,[&]() {
-      double omp_bias=0.0;
-      #pragma omp for nowait
-      for(unsigned i=rank; i<nhills; i+=stride) {
-        omp_bias+=evaluateHill(cv,nlist_.enabled ? nlist_.index[i] : i);
-      }
-      #pragma omp atomic
-      bias+=omp_bias;
+    const std::size_t nlocal=rank<nhills ? (nhills-rank+stride-1)/stride : 0;
+    // summed over fixed chunks of the hills of this rank, in chunk order: the result
+    // does not depend on the number of threads (see OpenMP.h)
+    bias=OpenMP::chunkedSum(nlocal,hillChunkSize,[&](const std::size_t k,double& b) {
+      const unsigned i=rank+k*stride;
+      b+=evaluateHill(cv,nlist_.enabled ? nlist_.index[i] : i);
     });
     comm.Sum(bias);
   }
@@ -1910,45 +1912,38 @@ double MetaD::getBias(const std::vector<double>& cv) {
 }
 
 double MetaD::getBiasAndDerivatives(const std::vector<double>& cv, std::vector<double>& der) {
-  unsigned ncv=getNumberOfArguments();
+  const unsigned ncv=getNumberOfArguments();
   double bias=0.0;
   if(grid_) {
     bias=BiasGrid_->getBiasAndDerivatives(cv,der);
   } else {
-    unsigned nt=OpenMP::getNumThreads();
-    unsigned stride=comm.Get_size();
-    unsigned rank=comm.Get_rank();
+    const unsigned stride=comm.Get_size();
+    const unsigned rank=comm.Get_rank();
     // with the neighbor list only the listed hills are summed
     const unsigned nhills=(nlist_.enabled ? nlist_.index.size() : hills_.size());
-
-    // NOTE: the choice between the serial and the parallel loop is based on the total
-    // number of hills also when the neighbor list is used
-    if(hills_.size()<2*static_cast<std::size_t>(nt)*stride||nt==1) {
-      // for performance reasons and thread safety
-      std::vector<double> dp(ncv);
-      for(unsigned i=rank; i<nhills; i+=stride) {
-        bias+=evaluateHillWithDerivatives(cv,nlist_.enabled ? nlist_.index[i] : i,der.data(),dp.data());
-      }
-    } else {
-      ThreadWorkArrays<double> derwork(nt,ncv);
-      ThreadWorkArrays<double> dpwork(nt,ncv);
-      OpenMPLock derivativeLock;
-      #pragma omp parallel num_threads(nt)
-      {
-        double* omp_deriv=derwork.get(OpenMP::getThreadNum());
-        // for performance reasons and thread safety
-        double* dp=dpwork.get(OpenMP::getThreadNum());
-        #pragma omp for reduction(+:bias) nowait
-        for(unsigned i=rank; i<nhills; i+=stride) {
-          bias+=evaluateHillWithDerivatives(cv,nlist_.enabled ? nlist_.index[i] : i,omp_deriv,dp);
-        }
-        {
-          std::lock_guard<OpenMPLock> lock(derivativeLock);
-          for(unsigned i=0; i<ncv; i++) {
-            der[i]+=omp_deriv[i];
-          }
+    const std::size_t nlocal=rank<nhills ? (nhills-rank+stride-1)/stride : 0;
+    // the bias and the derivatives are summed over fixed chunks of the hills of this rank,
+    // in chunk order: they do not depend on the number of threads (see OpenMP.h)
+    OpenMP::ChunkedSum<double> sums(nlocal,hillChunkSize,1+ncv);
+    const unsigned nt=OpenMP::getGoodNumThreads(nlocal,hillChunkSize);
+    // for performance reasons and thread safety
+    ThreadWorkArrays<double> dpwork(nt,ncv);
+    OpenMP::parallel(nt,[&]() {
+      double* dp=dpwork.get(OpenMP::getThreadNum());
+      #pragma omp for schedule(static)
+      for(std::size_t c=0; c<sums.chunks(); ++c) {
+        double* partial=sums.data(c);
+        for(std::size_t k=sums.begin(c); k<sums.end(c); ++k) {
+          const unsigned i=rank+k*stride;
+          partial[0]+=evaluateHillWithDerivatives(cv,nlist_.enabled ? nlist_.index[i] : i,partial+1,dp);
         }
       }
+    });
+    std::vector<double> total(1+ncv,0.0);
+    sums.addTotal(total.data());
+    bias=total[0];
+    for(unsigned i=0; i<ncv; i++) {
+      der[i]+=total[1+i];
     }
     if(stride>1) {
       // a single reduction for bias and derivatives

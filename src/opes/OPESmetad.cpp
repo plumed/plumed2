@@ -26,6 +26,7 @@
 #include "tools/Checkpoint.h"
 
 #include <algorithm>
+#include <numeric>
 
 namespace PLMD {
 namespace opes {
@@ -918,14 +919,18 @@ OPESmetad<mode>::OPESmetad(const ActionOptions& ao)
           const unsigned begin=std::min(rank_*share,size);
           const unsigned end=std::min(begin+share,size);
           double sum_uprob=0;
+          std::vector<double> thread_sum(NumOMP_,0.); //summed in thread order, to be reproducible
           #pragma omp parallel num_threads(NumOMP_)
           {
             std::vector<double> unused_der(ncv_); //derivatives are not needed
-            #pragma omp for reduction(+:sum_uprob) nowait
+            double omp_sum=0;
+            #pragma omp for schedule(static) nowait
             for(unsigned k=begin; k<end; k++) {
-              sumKernels(kernels_[k].center,0,size,sum_uprob,unused_der);
+              sumKernels(kernels_[k].center,0,size,omp_sum,unused_der);
             }
+            thread_sum[OpenMP::getThreadNum()]=omp_sum;
           }
+          sum_uprob=std::accumulate(thread_sum.begin(),thread_sum.end(),sum_uprob);
           if(NumParallel_>1) {
             comm.Sum(sum_uprob);
           }
@@ -1411,14 +1416,18 @@ void OPESmetad<mode>::update() {
       const double ds=delta_kernels_.size();
       const bool few_kernels=(ks*ks<(3*ks*ds+2*ds*ds*NumParallel_+100)); //this seems reasonable, but is not rigorous...
       if(few_kernels) { //really needed? Probably is almost always false
+        std::vector<double> thread_sum(NumOMP_,0.); //summed in thread order, to be reproducible
         #pragma omp parallel num_threads(NumOMP_)
         {
-          #pragma omp for reduction(+:sum_uprob) nowait
+          double omp_sum=0;
+          #pragma omp for schedule(static) nowait
           for(unsigned k=rank_; k<kernels_.size(); k+=NumParallel_)
             for(unsigned kk=0; kk<kernels_.size(); kk++) {
-              sum_uprob+=evaluateKernel(kernels_[kk],kernels_[k].center);
+              omp_sum+=evaluateKernel(kernels_[kk],kernels_[k].center);
             }
+          thread_sum[OpenMP::getThreadNum()]=omp_sum;
         }
+        sum_uprob=std::accumulate(thread_sum.begin(),thread_sum.end(),sum_uprob);
         if(NumParallel_>1) {
           comm.Sum(sum_uprob);
         }
@@ -1446,29 +1455,37 @@ void OPESmetad<mode>::update() {
           delta_sum_uprob=deltaSumUprob(begin,end,all);
         } else {
           const unsigned nblocks=(end-begin+omp_block-1)/omp_block;
+          std::vector<double> thread_sum(NumOMP_,0.); //summed in thread order, to be reproducible
           #pragma omp parallel num_threads(NumOMP_)
           {
-            #pragma omp for reduction(+:delta_sum_uprob) nowait
+            double omp_sum=0;
+            #pragma omp for schedule(static) nowait
             for(unsigned n=0; n<nblocks; n++) {
               const unsigned b=begin+n*omp_block;
-              delta_sum_uprob+=deltaSumUprob(b,std::min(b+omp_block,end),all);
+              omp_sum+=deltaSumUprob(b,std::min(b+omp_block,end),all);
             }
+            thread_sum[OpenMP::getThreadNum()]=omp_sum;
           }
+          delta_sum_uprob=std::accumulate(thread_sum.begin(),thread_sum.end(),delta_sum_uprob);
         }
         if(NumParallel_>1) {
           comm.Sum(delta_sum_uprob);
         }
+        std::vector<double> thread_delta(NumOMP_,0.); //summed in thread order, to be reproducible
         #pragma omp parallel num_threads(NumOMP_)
         {
-          #pragma omp for reduction(+:delta_sum_uprob)
+          double omp_delta=0;
+          #pragma omp for schedule(static) nowait
           for(unsigned d=0; d<delta_kernels_.size(); d++) {
             for(unsigned dd=0; dd<delta_kernels_.size(); dd++) {
               //now subtract the delta_uprob added before, but not needed
               const double sign=delta_kernels_[d].height<0?-1:1;
-              delta_sum_uprob-=sign*evaluateKernel(delta_kernels_[dd],delta_kernels_[d].center);
+              omp_delta-=sign*evaluateKernel(delta_kernels_[dd],delta_kernels_[d].center);
             }
           }
+          thread_delta[OpenMP::getThreadNum()]=omp_delta;
         }
+        delta_sum_uprob=std::accumulate(thread_delta.begin(),thread_delta.end(),delta_sum_uprob);
         sum_uprob=Zed_*old_KDEnorm_*old_nker+delta_sum_uprob;
       }
       Zed_=sum_uprob/KDEnorm_/kernels_.size();
@@ -1507,22 +1524,25 @@ double OPESmetad<mode>::getProbAndDerivatives(const std::vector<double>& cv,std:
     sumKernels(cv,begin,end,prob,der_prob);
   } else {
     const unsigned nblocks=(end-begin+omp_block-1)/omp_block;
-    OpenMPLock probabilityLock;
+    //the threads are summed in thread order, so that the result does not change from run to run
+    std::vector<double> thread_prob(NumOMP_,0.);
+    std::vector<std::vector<double>> thread_deriv(NumOMP_);
     #pragma omp parallel num_threads(NumOMP_)
     {
       double omp_prob=0;
-      std::vector<double> omp_deriv(ncv_,0.);
-      #pragma omp for nowait
+      std::vector<double>& omp_deriv=thread_deriv[OpenMP::getThreadNum()];
+      omp_deriv.assign(ncv_,0.);
+      #pragma omp for schedule(static) nowait
       for(unsigned n=0; n<nblocks; n++) {
         const unsigned b=begin+n*omp_block;
         sumKernels(cv,b,std::min(b+omp_block,end),omp_prob,omp_deriv);
       }
-      {
-        std::lock_guard<OpenMPLock> lock(probabilityLock);
-        prob+=omp_prob;
-        for(unsigned i=0; i<ncv_; i++) {
-          der_prob[i]+=omp_deriv[i];
-        }
+      thread_prob[OpenMP::getThreadNum()]=omp_prob;
+    }
+    for(unsigned t=0; t<NumOMP_; t++) {
+      prob+=thread_prob[t];
+      for(unsigned i=0; i<thread_deriv[t].size(); i++) {
+        der_prob[i]+=thread_deriv[t][i];
       }
     }
   }
@@ -1783,7 +1803,8 @@ unsigned OPESmetad<mode>::getMergeableKernel(const std::vector<double>& giver_ce
     }
     {
       std::lock_guard<OpenMPLock> lock(minimumLock);
-      if(min_norm2_omp < min_norm2) {
+      //on a tie the smallest index wins, as with one thread, whatever the order of the threads
+      if(min_norm2_omp < min_norm2 || (min_norm2_omp == min_norm2 && min_k_omp < min_k)) {
         min_norm2 = min_norm2_omp;
         min_k = min_k_omp;
       }
@@ -1838,9 +1859,8 @@ void OPESmetad<mode>::updateNlist(const std::vector<double>& new_center) {
         nlist_index_.insert(nlist_index_.end(),private_nlist_index.begin(),private_nlist_index.end());
       }
     }
-    if(recursive_merge_) {
-      std::sort(nlist_index_.begin(),nlist_index_.end());
-    }
+    //the threads finish in any order: sorted, the list is the same as with one thread
+    std::sort(nlist_index_.begin(),nlist_index_.end());
   }
   if(NumParallel_>1) {
     std::vector<int> all_nlist_size(NumParallel_);

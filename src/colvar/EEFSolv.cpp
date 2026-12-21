@@ -251,7 +251,6 @@ void EEFSolv::calculate() {
   }
 
   const unsigned size=getNumberOfAtoms();
-  double bias = 0.0;
   std::vector<Vector> deriv(size, Vector(0,0,0));
 
   unsigned stride;
@@ -264,108 +263,96 @@ void EEFSolv::calculate() {
     rank=comm.Get_rank();
   }
 
-  unsigned nt=OpenMP::getNumThreads();
-  if(nt*stride*10>size) {
-    nt=1;
-  }
-
-  OpenMPLock derivativeLock;
+  // the energy is summed over fixed chunks of the atoms of this rank, in chunk order, and the
+  // derivatives over the threads in thread order: the results do not change from run to run
+  constexpr std::size_t chunkSize=16;
+  const unsigned nlocal=rank<size ? (size-rank+stride-1)/stride : 0;
+  const unsigned nt=OpenMP::getGoodNumThreads(nlocal,chunkSize);
+  OpenMP::ChunkedSum<double> biasSum(nlocal,chunkSize);
+  std::vector<std::vector<Vector>> threadDeriv(nt);
   OpenMP::parallel(nt,[&]() {
-    std::vector<Vector> deriv_omp(size, Vector(0,0,0));
-    double omp_bias=0.0;
-    #pragma omp for nowait
-    for (unsigned i=rank; i<size; i+=stride) {
-      const Vector posi = getPosition(i);
-      double fedensity = 0.0;
-      Vector deriv_i;
-      const double vdw_volume_i   = parameter[i][0];
-      const double delta_g_free_i = parameter[i][1];
-      const double inv_lambda_i   = parameter[i][2];
-      const double vdw_radius_i   = parameter[i][3];
-
-      // The pairwise interactions are unsymmetric, but we can get away with calculating the distance only once
-      for (unsigned i_nl=0; i_nl<nl[i].size(); i_nl++) {
-        const unsigned j = nl[i][i_nl];
-        const double vdw_volume_j   = parameter[j][0];
-        const double delta_g_free_j = parameter[j][1];
-        const double inv_lambda_j   = parameter[j][2];
-        const double vdw_radius_j   = parameter[j][3];
-
-        const Vector dist     = delta(posi, getPosition(j));
-        const double rij      = dist.modulo();
-        const double inv_rij  = 1.0 / rij;
-        const double inv_rij2 = inv_rij * inv_rij;
-        const double fact_ij  = inv_rij2 * delta_g_free_i * vdw_volume_j * INV_PI_SQRT_PI * inv_lambda_i;
-        const double fact_ji  = inv_rij2 * delta_g_free_j * vdw_volume_i * INV_PI_SQRT_PI * inv_lambda_j;
-
-        // in this case we can calculate a single exponential
-        if(!nlexpo[i][i_nl]) {
-          // i-j interaction
-          if(inv_rij > 0.5*inv_lambda_i && delta_g_free_i!=0.) {
-            const double e_arg = (rij - vdw_radius_i)*inv_lambda_i;
-            const double expo  = std::exp(-e_arg*e_arg);
-            const double fact  = expo*fact_ij;
-            const double e_deriv = inv_rij*fact*(inv_rij + e_arg*inv_lambda_i);
-            const Vector dd    = e_deriv*dist;
-            fedensity    += fact;
-            deriv_i      += dd;
-            if(nt>1) {
-              deriv_omp[j] -= dd;
-            } else {
-              deriv[j] -= dd;
-            }
-          }
-
-          // j-i interaction
-          if(inv_rij > 0.5*inv_lambda_j && delta_g_free_j!=0.) {
-            const double e_arg = (rij - vdw_radius_j)*inv_lambda_j;
-            const double expo  = std::exp(-e_arg*e_arg);
-            const double fact  = expo*fact_ji;
-            const double e_deriv = inv_rij*fact*(inv_rij + e_arg*inv_lambda_j);
-            const Vector dd    = e_deriv*dist;
-            fedensity    += fact;
-            deriv_i      += dd;
-            if(nt>1) {
-              deriv_omp[j] -= dd;
-            } else {
-              deriv[j] -= dd;
-            }
-          }
-        } else {
-          // i-j interaction
-          if(inv_rij > 0.5*inv_lambda_i) {
-            const double e_arg = (rij - vdw_radius_i)*inv_lambda_i;
-            const double expo  = std::exp(-e_arg*e_arg);
-            const double fact  = expo*(fact_ij + fact_ji);
-            const double e_deriv = inv_rij*fact*(inv_rij + e_arg*inv_lambda_i);
-            const Vector dd    = e_deriv*dist;
-            fedensity    += fact;
-            deriv_i      += dd;
-            if(nt>1) {
-              deriv_omp[j] -= dd;
-            } else {
-              deriv[j] -= dd;
-            }
-          }
-        }
-
-      }
-      if(nt>1) {
-        deriv_omp[i] += deriv_i;
-      } else {
-        deriv[i] += deriv_i;
-      }
-      omp_bias += 0.5*fedensity;
-    }
-    #pragma omp atomic
-    bias+=omp_bias;
+    std::vector<Vector> & deriv_omp(nt>1 ? threadDeriv[OpenMP::getThreadNum()] : deriv);
     if(nt>1) {
-      std::lock_guard<OpenMPLock> lock(derivativeLock);
-      for(unsigned i=0; i<size; i++) {
-        deriv[i]+=deriv_omp[i];
+      deriv_omp.assign(size,Vector(0,0,0));
+    }
+    #pragma omp for schedule(static) nowait
+    for(std::size_t chunk=0; chunk<biasSum.chunks(); ++chunk) {
+      double omp_bias=0.0;
+      for(std::size_t k=biasSum.begin(chunk); k<biasSum.end(chunk); ++k) {
+        const unsigned i=rank+k*stride;
+        const Vector posi = getPosition(i);
+        double fedensity = 0.0;
+        Vector deriv_i;
+        const double vdw_volume_i   = parameter[i][0];
+        const double delta_g_free_i = parameter[i][1];
+        const double inv_lambda_i   = parameter[i][2];
+        const double vdw_radius_i   = parameter[i][3];
+
+        // The pairwise interactions are unsymmetric, but we can get away with calculating the distance only once
+        for (unsigned i_nl=0; i_nl<nl[i].size(); i_nl++) {
+          const unsigned j = nl[i][i_nl];
+          const double vdw_volume_j   = parameter[j][0];
+          const double delta_g_free_j = parameter[j][1];
+          const double inv_lambda_j   = parameter[j][2];
+          const double vdw_radius_j   = parameter[j][3];
+
+          const Vector dist     = delta(posi, getPosition(j));
+          const double rij      = dist.modulo();
+          const double inv_rij  = 1.0 / rij;
+          const double inv_rij2 = inv_rij * inv_rij;
+          const double fact_ij  = inv_rij2 * delta_g_free_i * vdw_volume_j * INV_PI_SQRT_PI * inv_lambda_i;
+          const double fact_ji  = inv_rij2 * delta_g_free_j * vdw_volume_i * INV_PI_SQRT_PI * inv_lambda_j;
+
+          // in this case we can calculate a single exponential
+          if(!nlexpo[i][i_nl]) {
+            // i-j interaction
+            if(inv_rij > 0.5*inv_lambda_i && delta_g_free_i!=0.) {
+              const double e_arg = (rij - vdw_radius_i)*inv_lambda_i;
+              const double expo  = std::exp(-e_arg*e_arg);
+              const double fact  = expo*fact_ij;
+              const double e_deriv = inv_rij*fact*(inv_rij + e_arg*inv_lambda_i);
+              const Vector dd    = e_deriv*dist;
+              fedensity    += fact;
+              deriv_i      += dd;
+              deriv_omp[j] -= dd;
+            }
+
+            // j-i interaction
+            if(inv_rij > 0.5*inv_lambda_j && delta_g_free_j!=0.) {
+              const double e_arg = (rij - vdw_radius_j)*inv_lambda_j;
+              const double expo  = std::exp(-e_arg*e_arg);
+              const double fact  = expo*fact_ji;
+              const double e_deriv = inv_rij*fact*(inv_rij + e_arg*inv_lambda_j);
+              const Vector dd    = e_deriv*dist;
+              fedensity    += fact;
+              deriv_i      += dd;
+              deriv_omp[j] -= dd;
+            }
+          } else {
+            // i-j interaction
+            if(inv_rij > 0.5*inv_lambda_i) {
+              const double e_arg = (rij - vdw_radius_i)*inv_lambda_i;
+              const double expo  = std::exp(-e_arg*e_arg);
+              const double fact  = expo*(fact_ij + fact_ji);
+              const double e_deriv = inv_rij*fact*(inv_rij + e_arg*inv_lambda_i);
+              const Vector dd    = e_deriv*dist;
+              fedensity    += fact;
+              deriv_i      += dd;
+              deriv_omp[j] -= dd;
+            }
+          }
+
+        }
+        deriv_omp[i] += deriv_i;
+        omp_bias += 0.5*fedensity;
       }
+      biasSum[chunk]=omp_bias;
+    }
+    if(nt>1) {
+      OpenMP::addThreadBuffers(threadDeriv,deriv.data(),size);
     }
   });
+  double bias=biasSum.total();
 
   if(!serial) {
     comm.Sum(bias);

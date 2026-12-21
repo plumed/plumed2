@@ -1,0 +1,28 @@
+type=driver
+plumed_modules="bias colvar"
+extra_files="../../adjmat/rt-hbond/water-box.xyz"
+arg="--plumed plumed.dat --ixyz water-box.xyz --length-units A"
+# the main run uses one thread, the others two and three threads
+export PLUMED_NUM_THREADS=1
+
+function plumed_regtest_after() {
+  # 1000 frames of three atoms that move around atom 1
+  awk 'BEGIN{for(f=0;f<1000;f++){print 3;print "10 10 10";print "X 0 0 0";
+       print "X",1+sin(0.37*f),cos(0.11*f),0;print "X",0.5*sin(0.05*f),1+0.7*cos(0.23*f),0.2}}' > walk.xyz
+  for nt in 1 2 3; do
+    mkdir metad$nt
+    cp metad.dat walk.xyz metad$nt/
+    (cd metad$nt && PLUMED_NUM_THREADS=$nt $plumed driver --plumed metad.dat --ixyz walk.xyz > out 2>&1 < /dev/null)
+  done
+  for nt in 2 3; do
+    mkdir hbonds$nt
+    cp plumed.dat water-box.xyz hbonds$nt/
+    (cd hbonds$nt && PLUMED_NUM_THREADS=$nt $plumed driver $arg > out 2>&1 < /dev/null)
+  done
+  {
+    for nt in 2 3; do
+      if cmp -s colvar hbonds$nt/colvar; then echo "HBONDS, 1 and $nt threads: IDENTICAL"; else echo "HBONDS, 1 and $nt threads: DIFFERENT"; fi
+      if cmp -s metad1/colvar metad$nt/colvar; then echo "METAD and PBMETAD, 1 and $nt threads: IDENTICAL"; else echo "METAD and PBMETAD, 1 and $nt threads: DIFFERENT"; fi
+    done
+  } > comparison
+}

@@ -39,6 +39,10 @@ namespace PLMD {
 namespace isdb {
 
 namespace {
+/// data per chunk in the sums over the data (see OpenMP::chunkedSum): a datum costs a few logarithms
+/// at most, so about 10 microseconds of work per chunk
+constexpr std::size_t dataChunkSize=256;
+
 /// reflect a Monte Carlo move into [lo,hi]; the first two reflections are done as
 /// in the previous versions so that the results do not change when they suffice
 /// (a move larger than the interval needs more reflections); if hi<=lo the
@@ -928,21 +932,15 @@ double MetainferenceCore::getEnergySP(const std::vector<double> &mean, const std
   const double ss2    = sigma[0]*sigma[0] + scale2*sm2;
   const double sss    = sigma[0]*sigma[0] + sm2;
 
-  double ene = 0.0;
-  OpenMP::parallel(OpenMP::getNumThreads(),[&]() {
-    double omp_ene=0.0;
-    #pragma omp for
-    for(unsigned i=0; i<narg; ++i) {
-      const double dev = scale*mean[i]-parameters[i]+offset;
-      const double a2 = 0.5*dev*dev + ss2;
-      if(sm2 > 0.0) {
-        omp_ene += std::log(2.0*a2/(1.0-std::exp(-a2/sm2)));
-      } else {
-        omp_ene += std::log(2.0*a2);
-      }
+  // summed over fixed chunks of the data, in chunk order: the result does not change from run to run
+  double ene = OpenMP::chunkedSum(narg,dataChunkSize,[&](const std::size_t i,double& omp_ene) {
+    const double dev = scale*mean[i]-parameters[i]+offset;
+    const double a2 = 0.5*dev*dev + ss2;
+    if(sm2 > 0.0) {
+      omp_ene += std::log(2.0*a2/(1.0-std::exp(-a2/sm2)));
+    } else {
+      omp_ene += std::log(2.0*a2);
     }
-    #pragma omp atomic
-    ene+=omp_ene;
   });
   // add one single Jeffrey's prior and one normalisation per data point
   ene += 0.5*std::log(sss) + static_cast<double>(narg)*0.5*std::log(0.5*pi*pi/ss2);
@@ -958,69 +956,57 @@ double MetainferenceCore::getEnergySP(const std::vector<double> &mean, const std
 double MetainferenceCore::getEnergySPE(const std::vector<double> &mean, const std::vector<double> &sigma,
                                        const double scale, const double offset) {
   const double scale2 = scale*scale;
-  double ene = 0.0;
-  OpenMP::parallel(OpenMP::getNumThreads(),[&]() {
-    double omp_ene=0.0;
-    #pragma omp for
-    for(unsigned i=0; i<narg; ++i) {
-      const double sm2 = sigma_mean2_[i];
-      const double ss2 = sigma[i]*sigma[i] + scale2*sm2;
-      const double sss = sigma[i]*sigma[i] + sm2;
-      const double dev = scale*mean[i]-parameters[i]+offset;
-      const double a2  = 0.5*dev*dev + ss2;
-      if(sm2 > 0.0) {
-        omp_ene += 0.5*std::log(sss) + 0.5*std::log(0.5*pi*pi/ss2) + std::log(2.0*a2/(1.0-std::exp(-a2/sm2)));
-      } else {
-        omp_ene += 0.5*std::log(sss) + 0.5*std::log(0.5*pi*pi/ss2) + std::log(2.0*a2);
-      }
-      if(doscale_ || doregres_zero_) {
-        omp_ene += 0.5*std::log(sss);
-      }
-      if(dooffset_) {
-        omp_ene += 0.5*std::log(sss);
-      }
+  // summed over fixed chunks of the data, in chunk order: the result does not change from run to run
+  double ene = OpenMP::chunkedSum(narg,dataChunkSize,[&](const std::size_t i,double& omp_ene) {
+    const double sm2 = sigma_mean2_[i];
+    const double ss2 = sigma[i]*sigma[i] + scale2*sm2;
+    const double sss = sigma[i]*sigma[i] + sm2;
+    const double dev = scale*mean[i]-parameters[i]+offset;
+    const double a2  = 0.5*dev*dev + ss2;
+    if(sm2 > 0.0) {
+      omp_ene += 0.5*std::log(sss) + 0.5*std::log(0.5*pi*pi/ss2) + std::log(2.0*a2/(1.0-std::exp(-a2/sm2)));
+    } else {
+      omp_ene += 0.5*std::log(sss) + 0.5*std::log(0.5*pi*pi/ss2) + std::log(2.0*a2);
     }
-    #pragma omp atomic
-    ene+=omp_ene;
+    if(doscale_ || doregres_zero_) {
+      omp_ene += 0.5*std::log(sss);
+    }
+    if(dooffset_) {
+      omp_ene += 0.5*std::log(sss);
+    }
   });
   return kbt_ * ene;
 }
 
 double MetainferenceCore::getEnergyMIGEN(const std::vector<double> &mean, const std::vector<double> &ftilde, const std::vector<double> &sigma,
     const double scale, const double offset) {
-  double ene = 0.0;
-  OpenMP::parallel(OpenMP::getNumThreads(),[&]() {
-    double omp_ene=0.0;
-    #pragma omp for
-    for(unsigned i=0; i<narg; ++i) {
-      const double inv_sb2  = 1./(sigma[i]*sigma[i]);
-      const double inv_sm2  = 1./sigma_mean2_[i];
-      double devb = 0;
-      if(gen_likelihood_==LIKE_GAUSS) {
-        devb = scale*ftilde[i]-parameters[i]+offset;
-      } else if(gen_likelihood_==LIKE_LOGN) {
-        devb = std::log(scale*ftilde[i]/parameters[i]);
-      }
-      double devm = mean[i] - ftilde[i];
-      // deviation + normalisation + jeffrey
-      double normb = 0.;
-      if(gen_likelihood_==LIKE_GAUSS) {
-        normb = -0.5*std::log(0.5/pi*inv_sb2);
-      } else if(gen_likelihood_==LIKE_LOGN) {
-        normb = -0.5*std::log(0.5/pi*inv_sb2/(parameters[i]*parameters[i]));
-      }
-      const double normm         = -0.5*std::log(0.5/pi*inv_sm2);
-      const double jeffreys      = -0.5*std::log(2.*inv_sb2);
-      omp_ene += 0.5*devb*devb*inv_sb2 + 0.5*devm*devm*inv_sm2 + normb + normm + jeffreys;
-      if(doscale_ || doregres_zero_) {
-        omp_ene += jeffreys;
-      }
-      if(dooffset_) {
-        omp_ene += jeffreys;
-      }
+  // summed over fixed chunks of the data, in chunk order: the result does not change from run to run
+  double ene = OpenMP::chunkedSum(narg,dataChunkSize,[&](const std::size_t i,double& omp_ene) {
+    const double inv_sb2  = 1./(sigma[i]*sigma[i]);
+    const double inv_sm2  = 1./sigma_mean2_[i];
+    double devb = 0;
+    if(gen_likelihood_==LIKE_GAUSS) {
+      devb = scale*ftilde[i]-parameters[i]+offset;
+    } else if(gen_likelihood_==LIKE_LOGN) {
+      devb = std::log(scale*ftilde[i]/parameters[i]);
     }
-    #pragma omp atomic
-    ene+=omp_ene;
+    double devm = mean[i] - ftilde[i];
+    // deviation + normalisation + jeffrey
+    double normb = 0.;
+    if(gen_likelihood_==LIKE_GAUSS) {
+      normb = -0.5*std::log(0.5/pi*inv_sb2);
+    } else if(gen_likelihood_==LIKE_LOGN) {
+      normb = -0.5*std::log(0.5/pi*inv_sb2/(parameters[i]*parameters[i]));
+    }
+    const double normm         = -0.5*std::log(0.5/pi*inv_sm2);
+    const double jeffreys      = -0.5*std::log(2.*inv_sb2);
+    omp_ene += 0.5*devb*devb*inv_sb2 + 0.5*devm*devm*inv_sm2 + normb + normm + jeffreys;
+    if(doscale_ || doregres_zero_) {
+      omp_ene += jeffreys;
+    }
+    if(dooffset_) {
+      omp_ene += jeffreys;
+    }
   });
   return kbt_ * ene;
 }
@@ -1031,16 +1017,10 @@ double MetainferenceCore::getEnergyGJ(const std::vector<double> &mean, const std
   const double inv_s2  = 1./(sigma[0]*sigma[0] + scale2*sigma_mean2_[0]);
   const double inv_sss = 1./(sigma[0]*sigma[0] + sigma_mean2_[0]);
 
-  double ene = 0.0;
-  OpenMP::parallel(OpenMP::getNumThreads(),[&]() {
-    double omp_ene=0.0;
-    #pragma omp for
-    for(unsigned i=0; i<narg; ++i) {
-      double dev = scale*mean[i]-parameters[i]+offset;
-      omp_ene += 0.5*dev*dev*inv_s2;
-    }
-    #pragma omp atomic
-    ene+=omp_ene;
+  // summed over fixed chunks of the data, in chunk order: the result does not change from run to run
+  double ene = OpenMP::chunkedSum(narg,dataChunkSize,[&](const std::size_t i,double& omp_ene) {
+    double dev = scale*mean[i]-parameters[i]+offset;
+    omp_ene += 0.5*dev*dev*inv_s2;
   });
   const double normalisation = -0.5*std::log(0.5/pi*inv_s2);
   const double jeffreys = -0.5*std::log(2.*inv_sss);
@@ -1060,27 +1040,21 @@ double MetainferenceCore::getEnergyGJE(const std::vector<double> &mean, const st
                                        const double scale, const double offset) {
   const double scale2 = scale*scale;
 
-  double ene = 0.0;
-  OpenMP::parallel(OpenMP::getNumThreads(),[&]() {
-    double omp_ene=0.0;
-    #pragma omp for
-    for(unsigned i=0; i<narg; ++i) {
-      const double inv_s2  = 1./(sigma[i]*sigma[i] + scale2*sigma_mean2_[i]);
-      const double inv_sss = 1./(sigma[i]*sigma[i] + sigma_mean2_[i]);
-      double dev = scale*mean[i]-parameters[i]+offset;
-      // deviation + normalisation + jeffrey
-      const double normalisation = -0.5*std::log(0.5/pi*inv_s2);
-      const double jeffreys      = -0.5*std::log(2.*inv_sss);
-      omp_ene += 0.5*dev*dev*inv_s2 + normalisation + jeffreys;
-      if(doscale_ || doregres_zero_) {
-        omp_ene += jeffreys;
-      }
-      if(dooffset_) {
-        omp_ene += jeffreys;
-      }
+  // summed over fixed chunks of the data, in chunk order: the result does not change from run to run
+  double ene = OpenMP::chunkedSum(narg,dataChunkSize,[&](const std::size_t i,double& omp_ene) {
+    const double inv_s2  = 1./(sigma[i]*sigma[i] + scale2*sigma_mean2_[i]);
+    const double inv_sss = 1./(sigma[i]*sigma[i] + sigma_mean2_[i]);
+    double dev = scale*mean[i]-parameters[i]+offset;
+    // deviation + normalisation + jeffrey
+    const double normalisation = -0.5*std::log(0.5/pi*inv_s2);
+    const double jeffreys      = -0.5*std::log(2.*inv_sss);
+    omp_ene += 0.5*dev*dev*inv_s2 + normalisation + jeffreys;
+    if(doscale_ || doregres_zero_) {
+      omp_ene += jeffreys;
     }
-    #pragma omp atomic
-    ene+=omp_ene;
+    if(dooffset_) {
+      omp_ene += jeffreys;
+    }
   });
   return kbt_ * ene;
 }
@@ -1174,28 +1148,22 @@ void MetainferenceCore::moveTilde(const std::vector<double> &mean_, double &old_
   }
   // calculate new energy: the normalisations and the priors do not depend on ftilde,
   // so only the change of the deviations is needed
-  double diff = 0.0;
-  OpenMP::parallel(OpenMP::getNumThreads(),[&]() {
-    double omp_diff=0.0;
-    #pragma omp for
-    for(unsigned i=0; i<narg; ++i) {
-      const double inv_sb2  = 1./(sigma_[i]*sigma_[i]);
-      const double inv_sm2  = 1./sigma_mean2_[i];
-      double devb_new = 0;
-      double devb_old = 0;
-      if(gen_likelihood_==LIKE_GAUSS) {
-        devb_new = scale_*new_ftilde[i]-parameters[i]+offset_;
-        devb_old = scale_*ftilde_[i]-parameters[i]+offset_;
-      } else if(gen_likelihood_==LIKE_LOGN) {
-        devb_new = std::log(scale_*new_ftilde[i]/parameters[i]);
-        devb_old = std::log(scale_*ftilde_[i]/parameters[i]);
-      }
-      const double devm_new = mean_[i] - new_ftilde[i];
-      const double devm_old = mean_[i] - ftilde_[i];
-      omp_diff += 0.5*(devb_new*devb_new-devb_old*devb_old)*inv_sb2 + 0.5*(devm_new*devm_new-devm_old*devm_old)*inv_sm2;
+  // summed over fixed chunks of the data, in chunk order: the result does not change from run to run
+  double diff = OpenMP::chunkedSum(narg,dataChunkSize,[&](const std::size_t i,double& omp_diff) {
+    const double inv_sb2  = 1./(sigma_[i]*sigma_[i]);
+    const double inv_sm2  = 1./sigma_mean2_[i];
+    double devb_new = 0;
+    double devb_old = 0;
+    if(gen_likelihood_==LIKE_GAUSS) {
+      devb_new = scale_*new_ftilde[i]-parameters[i]+offset_;
+      devb_old = scale_*ftilde_[i]-parameters[i]+offset_;
+    } else if(gen_likelihood_==LIKE_LOGN) {
+      devb_new = std::log(scale_*new_ftilde[i]/parameters[i]);
+      devb_old = std::log(scale_*ftilde_[i]/parameters[i]);
     }
-    #pragma omp atomic
-    diff+=omp_diff;
+    const double devm_new = mean_[i] - new_ftilde[i];
+    const double devm_old = mean_[i] - ftilde_[i];
+    omp_diff += 0.5*(devb_new*devb_new-devb_old*devb_old)*inv_sb2 + 0.5*(devm_new*devm_new-devm_old*devm_old)*inv_sm2;
   });
   const double new_energy = old_energy + kbt_*diff;
 
@@ -1625,18 +1593,12 @@ void MetainferenceCore::getEnergyForceGJ(const std::vector<double> &mean, const 
   }
   comm.Sum(inv_s2);
 
-  double w_tmp = 0.;
-  OpenMP::parallel(OpenMP::getNumThreads(),[&]() {
-    double omp_w_tmp=0.0;
-    #pragma omp for
-    for(unsigned i=0; i<narg; ++i) {
-      const double dev = scale_*mean[i]-parameters[i]+offset_;
-      const double mult = dev*scale_*inv_s2;
-      metader_[i] = kbt_*dmean_x[i]*mult;
-      omp_w_tmp += kbt_*dmean_b[i]*mult;
-    }
-    #pragma omp atomic
-    w_tmp+=omp_w_tmp;
+  // summed over fixed chunks of the data, in chunk order: the result does not change from run to run
+  double w_tmp = OpenMP::chunkedSum(narg,dataChunkSize,[&](const std::size_t i,double& omp_w_tmp) {
+    const double dev = scale_*mean[i]-parameters[i]+offset_;
+    const double mult = dev*scale_*inv_s2;
+    metader_[i] = kbt_*dmean_x[i]*mult;
+    omp_w_tmp += kbt_*dmean_b[i]*mult;
   });
 
   if(do_reweight_) {
@@ -1660,18 +1622,12 @@ void MetainferenceCore::getEnergyForceGJE(const std::vector<double> &mean, const
   }
   comm.Sum(&inv_s2[0],sigma_.size());
 
-  double w_tmp = 0.;
-  OpenMP::parallel(OpenMP::getNumThreads(),[&]() {
-    double omp_w_tmp=0.0;
-    #pragma omp for
-    for(unsigned i=0; i<narg; ++i) {
-      const double dev  = scale_*mean[i]-parameters[i]+offset_;
-      const double mult = dev*scale_*inv_s2[i];
-      metader_[i] = kbt_*dmean_x[i]*mult;
-      omp_w_tmp += kbt_*dmean_b[i]*mult;
-    }
-    #pragma omp atomic
-    w_tmp+=omp_w_tmp;
+  // summed over fixed chunks of the data, in chunk order: the result does not change from run to run
+  double w_tmp = OpenMP::chunkedSum(narg,dataChunkSize,[&](const std::size_t i,double& omp_w_tmp) {
+    const double dev  = scale_*mean[i]-parameters[i]+offset_;
+    const double mult = dev*scale_*inv_s2[i];
+    metader_[i] = kbt_*dmean_x[i]*mult;
+    omp_w_tmp += kbt_*dmean_b[i]*mult;
   });
 
   if(do_reweight_) {
@@ -1695,17 +1651,11 @@ void MetainferenceCore::getEnergyForceMIGEN(const std::vector<double> &mean, con
   }
   comm.Sum(&dev[0],dev.size());
 
-  double dene_b = 0.;
-  OpenMP::parallel(OpenMP::getNumThreads(),[&]() {
-    double omp_dene_b=0.0;
-    #pragma omp for
-    for(unsigned i=0; i<narg; ++i) {
-      const double dene_x  = kbt_*inv_s2[i]*dmean_x[i]*dev[i];
-      omp_dene_b += kbt_*inv_s2[i]*dmean_b[i]*dev[i];
-      metader_[i] = dene_x;
-    }
-    #pragma omp atomic
-    dene_b+=omp_dene_b;
+  // summed over fixed chunks of the data, in chunk order: the result does not change from run to run
+  double dene_b = OpenMP::chunkedSum(narg,dataChunkSize,[&](const std::size_t i,double& omp_dene_b) {
+    const double dene_x  = kbt_*inv_s2[i]*dmean_x[i]*dev[i];
+    omp_dene_b += kbt_*inv_s2[i]*dmean_b[i]*dev[i];
+    metader_[i] = dene_x;
   });
 
   if(do_reweight_) {
