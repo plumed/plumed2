@@ -156,6 +156,14 @@ both together take a few minutes on 2 cores.
 - The CI has no GPU: it compiles the GPU modules and runs only the tests that need no device.
   A PR that changes GPU code says on which machine the `plumed_needs_device` tests ran, or that
   they did not run.
+- Replica exchange: at an exchange PLUMED evaluates the bias on the coordinates of another replica
+  (GREX), and MD codes add other evaluations that must not change the state (shell relaxation,
+  lambda moves). There `calculate()` leaves the state of the action unchanged (histories, adaptive
+  widths, neighbor lists): change it only in `update()`, and check `isCalculationOnly()` and
+  `isGeometryTrial()` (`src/core/Action.h`). Communication between replicas outside `update()`
+  works only in ordinary evaluations: keep it in `update()` when possible. Test with
+  `driver --multi 2 --debug-grex N` against a run without exchanges (see
+  `regtest/basic/rt-neighbor-trials`); details in `developer-doc/explicit-auxiliary-context.md`.
 - Results must not depend on the number of OpenMP threads or MPI processes. Tests of parallel
   code `export PLUMED_NUM_THREADS=2` (without `export` the setting is lost) or set `mpiprocs`.
 - A speed-up of one case must not slow down the general case: time both, before and after,
