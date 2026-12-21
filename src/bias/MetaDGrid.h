@@ -96,9 +96,9 @@ public:
   /// add a hill (the grid is extended if needed)
   void addHill(const MetaDGaussian& hill, const MetaDKernel& kernel, double time);
   /// the bias (zero outside the grid; with INTERVAL, beyond the limits the value at the limit)
-  double getBias(const std::vector<double>& cv) const;
+  double getBias(View<const double> cv) const;
   /// the bias and its derivatives
-  double getBiasAndDerivatives(const std::vector<double>& cv, std::vector<double>& der) const;
+  double getBiasAndDerivatives(View<const double> cv, View<double> der) const;
   /// write the grid on file, replacing what was written before (and flushing it, otherwise a single grid could stay
   /// in the buffer), or appending it (STORE_GRIDS: the header is repeated, the flushing is left to FLUSH);
   /// comment is written after the grid
