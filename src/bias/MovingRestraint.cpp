@@ -89,6 +89,10 @@ By default the Action is issuing some values which are
 the work on each degree of freedom, the center of the harmonic potential,
 the total bias deposited
 
+For periodic arguments, the `_cntr` outputs give the interpolated center without
+wrapping it into the periodic domain. They can jump by whole periods at a
+schedule point if the next segment starts from a different periodic image.
+
 (See also \ref DISTANCE).
 
 \attention Work is not computed properly when KAPPA is time dependent.
