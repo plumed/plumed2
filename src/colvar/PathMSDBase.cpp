@@ -204,8 +204,6 @@ void PathMSDBase::calculate() {
   plumed_assert(nframes>0);
   plumed_assert(imgVec.size()>0);
 
-  std::vector<Tensor> tmp_rotationRefClose(nframes);
-
   if (epsilonClose > 0) {
     //compute rmsd between positions and close structure, save rotation matrix, drotation_drr01
     double posclose = rmsdPosClose.calc_Rot_DRotDRr01(getPositions(), rotationPosClose, drotationPosCloseDrr01, true);
@@ -235,28 +233,34 @@ void PathMSDBase::calculate() {
     }
   }
 
-  std::vector<double> tmp_distances(imgVec.size(),0.0);
-  std::vector<Vector> tmp_derivs;
-// Store one row per active image in imgVec order for the collective and derivative sums.
-  std::vector<Vector> frame_derivatives(imgVec.size()*nat);
+  frame_distances.resize(imgVec.size());
+  frame_derivatives.resize(imgVec.size()*nat);
+  if(stride>1) {
+    // Each rank overwrites only its own rows before the sum.
+    std::fill(frame_distances.begin(),frame_distances.end(),0.0);
+    Tools::set_to_zero(frame_derivatives);
+    if(epsilonClose>0 && computeRefClose) {
+      Tools::set_to_zero(rotationRefClose);
+    }
+  }
 
 // if imgVec.size() is less than nframes, it means that only some msd will be calculated
   if (epsilonClose > 0) {
     if (computeRefClose) {
       //recompute rotation matrices accurately
       for(unsigned i=rank; i<imgVec.size(); i+=stride) {
-        tmp_distances[i] = msdv[imgVec[i].index].calc_Rot(getPositions(), tmp_derivs, tmp_rotationRefClose[imgVec[i].index], true);
-        plumed_assert(tmp_derivs.size()==nat);
-        std::copy_n(tmp_derivs.begin(), nat, frame_derivatives.begin()+i*nat);
+        frame_distances[i] = msdv[imgVec[i].index].calc_Rot(getPositions(), atom_derivatives, rotationRefClose[imgVec[i].index], true);
+        plumed_assert(atom_derivatives.size()==nat);
+        std::copy_n(atom_derivatives.begin(), nat, frame_derivatives.begin()+i*nat);
       }
     } else {
       //approximate distance with saved rotation matrices
       for(unsigned i=rank; i<imgVec.size(); i+=stride) {
-        tmp_distances[i] = msdv[imgVec[i].index].calculateWithCloseStructure(getPositions(), tmp_derivs, rotationPosClose, rotationRefClose[imgVec[i].index], drotationPosCloseDrr01, true);
-        plumed_assert(tmp_derivs.size()==nat);
-        std::copy_n(tmp_derivs.begin(), nat, frame_derivatives.begin()+i*nat);
+        frame_distances[i] = msdv[imgVec[i].index].calculateWithCloseStructure(getPositions(), atom_derivatives, rotationPosClose, rotationRefClose[imgVec[i].index], drotationPosCloseDrr01, true);
+        plumed_assert(atom_derivatives.size()==nat);
+        std::copy_n(atom_derivatives.begin(), nat, frame_derivatives.begin()+i*nat);
         if (debugClose) {
-          double withclose = tmp_distances[i];
+          double withclose = frame_distances[i];
           RMSD opt;
           opt.setType("OPTIMAL");
           opt.setReference(msdv[imgVec[i].index].getReference());
@@ -271,23 +275,20 @@ void PathMSDBase::calculate() {
   } else {
     // store temporary local results
     for(unsigned i=rank; i<imgVec.size(); i+=stride) {
-      tmp_distances[i]=msdv[imgVec[i].index].calculate(getPositions(),tmp_derivs,true);
-      plumed_assert(tmp_derivs.size()==nat);
-      std::copy_n(tmp_derivs.begin(), nat, frame_derivatives.begin()+i*nat);
+      frame_distances[i]=msdv[imgVec[i].index].calculate(getPositions(),atom_derivatives,true);
+      plumed_assert(atom_derivatives.size()==nat);
+      std::copy_n(atom_derivatives.begin(), nat, frame_derivatives.begin()+i*nat);
     }
   }
 
 // reduce over all processors
-  comm.Sum(tmp_distances);
+  comm.Sum(frame_distances);
   comm.Sum(frame_derivatives);
   if (epsilonClose > 0 && computeRefClose) {
-    comm.Sum(tmp_rotationRefClose);
-    for (unsigned i=0; i<nframes; i++) {
-      rotationRefClose[i] = tmp_rotationRefClose[i];
-    }
+    comm.Sum(rotationRefClose);
   }
   for(size_t i=0; i<imgVec.size(); i++) {
-    imgVec[i].distance=tmp_distances[i];
+    imgVec[i].distance=frame_distances[i];
   }
 
 // END OF THE HEAVY PART
