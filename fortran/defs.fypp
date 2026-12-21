@@ -13,3 +13,10 @@ $:name.replace("c_","")
 #:def contiguous(RANK)
 $:'' if RANK == 0 else 'contiguous,'
 #:enddef contiguous
+
+#:def mpi_provider_pointer()
+  ! Matches the interoperable pointer carrier in the MPI provider module.
+  type, bind(C), public :: plumed_mpi_provider_ptr
+    type(c_ptr) :: ptr
+  end type plumed_mpi_provider_ptr
+#:enddef mpi_provider_pointer

@@ -642,7 +642,7 @@ jobs:
       id: injection_host
       run: |
         sudo apt-get update -qq
-        sudo apt-get install -y openmpi-bin libopenmpi-dev
+        sudo apt-get install -y openmpi-bin libopenmpi-dev gfortran
         plumed mkmpi --executable --compiler /usr/bin/mpicc.openmpi \
           --out "$RUNNER_TEMP/plumed-openmpi-host"
     - name: Run the full regression suite through the MPI host
@@ -657,6 +657,17 @@ jobs:
         unset PLUMED_MPI_WRAPPER PLUMED_MPI_WRAPPER_FORCE
         make --no-print-directory -j "$PLUMED_REGTEST_JOBS" -C regtest testclean
         make -C regtest checkfail
+    - name: Check Fortran MPI provider injection
+      if: ${{ !cancelled() && steps.injection_host.outcome == 'success' }}
+      env:
+        MPIFC: /usr/bin/mpifort.openmpi
+        MPIEXEC: /usr/bin/mpiexec.openmpi
+        FCFLAGS: -O2 -fcheck=all
+      run: |
+        bash regtest/basic/rt-mpiwrap-api/check-fortran-provider.sh \
+          "$HOME/opt/lib/libplumedKernel.so" "$HOME/opt/lib/libplumedWrapper.a" --oversubscribe --bind-to none
+        bash regtest/basic/rt-mpiwrap-api/check-fortran-provider-completion.sh \
+          "$HOME/opt/lib/libplumedKernel.so" "$HOME/opt/lib/libplumedWrapper.a" --oversubscribe --bind-to none
     - name: Run focused MPI provider and thread-MPI checks
       if: ${{ !cancelled() && steps.injection_host.outcome == 'success' }}
       run: |
