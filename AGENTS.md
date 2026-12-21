@@ -138,6 +138,12 @@ both together take a few minutes on 2 cores.
 - OpenMP: a parallel loop uses all the threads or one. Write it with `OpenMP::parallelFor` or
   `OpenMP::parallel`, with the number of threads from `OpenMP::getGoodNumThreads`
   (`src/tools/OpenMP.h`). Do not add `thread_local` (see `DeveloperPitfalls.md`).
+- GPU code lives only in the GPU modules (`gpu_cuda_hip`, `gpu_voronoi`, `gpu_openacc`), built as
+  extensions with their own toolchain: not in the core or in other modules. CUDA code is written
+  once for CUDA and HIP, through `src/gpu_cuda_hip/cuda_to_hip.cuh` and the shared helpers there.
+- The CI has no GPU: it compiles the GPU modules and runs only the tests that need no device.
+  A PR that changes GPU code says on which machine the `plumed_needs_device` tests ran, or that
+  they did not run.
 - Results must not depend on the number of OpenMP threads or MPI processes. Tests of parallel
   code `export PLUMED_NUM_THREADS=2` (without `export` the setting is lost) or set `mpiprocs`.
 - A speed-up of one case must not slow down the general case: time both, before and after,

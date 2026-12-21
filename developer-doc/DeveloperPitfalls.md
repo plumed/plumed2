@@ -68,6 +68,12 @@ Read it before changing an action or a tool that other actions use.
 - Third-party code copied into `src/` (lepton, asmjit, xdrfile, gemmi, blas, lapack) lives inside the `PLMD`
   namespace, so that it cannot clash with the copy linked by an MD code. Large libraries (HDF5, libtorch...)
   stay optional external dependencies found by configure, and are not copied into `src/`.
+- GPU code: reductions give bitwise reproducible results (no floating-point `atomicAdd`), and GPU results are
+  compared with the CPU ones within a tolerance, not bit for bit. An action takes the same keywords, has the same
+  defaults and gives the same results on the CPU and on the GPU, and the GPU modules follow the same defaults.
+  The headers of `src/gpu_cuda_hip` that other modules include stay header-only.
+- Do not add workarounds to the core for compilers that there is no reason to use for it (e.g. nvc++, which is
+  needed only by `gpu_openacc`).
 - The patches for the MD codes (`patches/`) target the most recent bugfix release of each series;
   critical fixes of a patch are applied to the maintained release branches too.
 
