@@ -267,8 +267,10 @@ def wrap_function(function):
             condition = output_condition(name, field)
             length = count
             if category == "handle_array":
+                # Size a scalar element so the copy also works with compilers
+                # that reject C_SIZEOF on an allocatable array.
                 array_setup += [
-                    f"    if ({count} > 0) call copy(c_loc({field}), {addr}, c_sizeof({field}))"
+                    f"    if ({count} > 0) call copy(c_loc({field}(1)), {addr}, c_sizeof({field}(1)) * int({count}, c_size_t))"
                 ]
             else:
                 choices.append(
@@ -282,7 +284,7 @@ def wrap_function(function):
                     length = "outcount"
             after += [
                 f"    if ({condition}) then",
-                f"      if ({length} > 0) call copy({addr}, c_loc({field}), c_sizeof({field}(1)) * int({length}, c_size_t))",
+                f"      if ({length} > 0) call copy({addr}, c_loc({field}(1)), c_sizeof({field}(1)) * int({length}, c_size_t))",
                 "    end if",
             ]
         elif category == "char_buffer":

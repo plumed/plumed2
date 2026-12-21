@@ -1848,14 +1848,15 @@ contains
     count = count_c
     call c_f_pointer(indx_address, indx_c)
     allocate(array_of_requests(max(0, count)))
-    if (count > 0) call copy(c_loc(array_of_requests), array_of_requests_address, c_sizeof(array_of_requests))
+    if (count > 0) call copy(c_loc(array_of_requests(1)), array_of_requests_address, &
+        c_sizeof(array_of_requests(1)) * int(count, c_size_t))
     if (.not. c_associated(status_address)) then
       call MPI_Waitany(count, array_of_requests, indx, MPI_STATUS_IGNORE, ierr)
     else
       call MPI_Waitany(count, array_of_requests, indx, status, ierr)
     end if
     if (ierr == MPI_SUCCESS) then
-      if (count > 0) call copy(array_of_requests_address, c_loc(array_of_requests), &
+      if (count > 0) call copy(array_of_requests_address, c_loc(array_of_requests(1)), &
           c_sizeof(array_of_requests(1)) * int(count, c_size_t))
     end if
     if (ierr == MPI_SUCCESS) then
@@ -1885,14 +1886,15 @@ contains
     call c_f_pointer(indx_address, indx_c)
     call c_f_pointer(flag_address, flag_c)
     allocate(array_of_requests(max(0, count)))
-    if (count > 0) call copy(c_loc(array_of_requests), array_of_requests_address, c_sizeof(array_of_requests))
+    if (count > 0) call copy(c_loc(array_of_requests(1)), array_of_requests_address, &
+        c_sizeof(array_of_requests(1)) * int(count, c_size_t))
     if (.not. c_associated(status_address)) then
       call MPI_Testany(count, array_of_requests, indx, flag, MPI_STATUS_IGNORE, ierr)
     else
       call MPI_Testany(count, array_of_requests, indx, flag, status, ierr)
     end if
     if (ierr == MPI_SUCCESS) then
-      if (count > 0) call copy(array_of_requests_address, c_loc(array_of_requests), &
+      if (count > 0) call copy(array_of_requests_address, c_loc(array_of_requests(1)), &
           c_sizeof(array_of_requests(1)) * int(count, c_size_t))
     end if
     if (ierr == MPI_SUCCESS) then
@@ -1918,7 +1920,8 @@ contains
     call c_f_pointer(count_address, count_c)
     count = count_c
     allocate(array_of_requests(max(0, count)))
-    if (count > 0) call copy(c_loc(array_of_requests), array_of_requests_address, c_sizeof(array_of_requests))
+    if (count > 0) call copy(c_loc(array_of_requests(1)), array_of_requests_address, &
+        c_sizeof(array_of_requests(1)) * int(count, c_size_t))
     allocate(array_of_statuses(max(0, count)))
     if (.not. c_associated(array_of_statuses_address)) then
       call MPI_Waitall(count, array_of_requests, MPI_STATUSES_IGNORE, ierr)
@@ -1926,11 +1929,11 @@ contains
       call MPI_Waitall(count, array_of_requests, array_of_statuses, ierr)
     end if
     if (ierr == MPI_SUCCESS .or. ierr == MPI_ERR_IN_STATUS) then
-      if (count > 0) call copy(array_of_requests_address, c_loc(array_of_requests), &
+      if (count > 0) call copy(array_of_requests_address, c_loc(array_of_requests(1)), &
           c_sizeof(array_of_requests(1)) * int(count, c_size_t))
     end if
     if ((ierr == MPI_SUCCESS .or. ierr == MPI_ERR_IN_STATUS) .and. c_associated(array_of_statuses_address)) then
-      if (count > 0) call copy(array_of_statuses_address, c_loc(array_of_statuses), &
+      if (count > 0) call copy(array_of_statuses_address, c_loc(array_of_statuses(1)), &
           c_sizeof(array_of_statuses(1)) * int(count, c_size_t))
     end if
     call store_error(output, ierr)
@@ -1951,7 +1954,8 @@ contains
     count = count_c
     call c_f_pointer(flag_address, flag_c)
     allocate(array_of_requests(max(0, count)))
-    if (count > 0) call copy(c_loc(array_of_requests), array_of_requests_address, c_sizeof(array_of_requests))
+    if (count > 0) call copy(c_loc(array_of_requests(1)), array_of_requests_address, &
+        c_sizeof(array_of_requests(1)) * int(count, c_size_t))
     allocate(array_of_statuses(max(0, count)))
     if (.not. c_associated(array_of_statuses_address)) then
       call MPI_Testall(count, array_of_requests, flag, MPI_STATUSES_IGNORE, ierr)
@@ -1961,14 +1965,14 @@ contains
     statuses_available = ierr == MPI_ERR_IN_STATUS
     if (ierr == MPI_SUCCESS) statuses_available = flag
     if (ierr == MPI_SUCCESS .or. ierr == MPI_ERR_IN_STATUS) then
-      if (count > 0) call copy(array_of_requests_address, c_loc(array_of_requests), &
+      if (count > 0) call copy(array_of_requests_address, c_loc(array_of_requests(1)), &
           c_sizeof(array_of_requests(1)) * int(count, c_size_t))
     end if
     if (ierr == MPI_SUCCESS) then
       flag_c = merge(1_c_int32_t, 0_c_int32_t, flag)
     end if
     if ((statuses_available) .and. c_associated(array_of_statuses_address)) then
-      if (count > 0) call copy(array_of_statuses_address, c_loc(array_of_statuses), &
+      if (count > 0) call copy(array_of_statuses_address, c_loc(array_of_statuses(1)), &
           c_sizeof(array_of_statuses(1)) * int(count, c_size_t))
     end if
     call store_error(output, ierr)
@@ -1990,7 +1994,8 @@ contains
     incount = incount_c
     call c_f_pointer(outcount_address, outcount_c)
     allocate(array_of_requests(max(0, incount)))
-    if (incount > 0) call copy(c_loc(array_of_requests), array_of_requests_address, c_sizeof(array_of_requests))
+    if (incount > 0) call copy(c_loc(array_of_requests(1)), array_of_requests_address, &
+        c_sizeof(array_of_requests(1)) * int(incount, c_size_t))
     call borrow_integers(array_of_indices_address, array_of_indices, max(0, incount))
     allocate(array_of_statuses(max(0, incount)))
     if (.not. c_associated(array_of_statuses_address)) then
@@ -1999,7 +2004,7 @@ contains
       call MPI_Waitsome(incount, array_of_requests, outcount, array_of_indices, array_of_statuses, ierr)
     end if
     if (ierr == MPI_SUCCESS .or. ierr == MPI_ERR_IN_STATUS) then
-      if (incount > 0) call copy(array_of_requests_address, c_loc(array_of_requests), &
+      if (incount > 0) call copy(array_of_requests_address, c_loc(array_of_requests(1)), &
           c_sizeof(array_of_requests(1)) * int(incount, c_size_t))
     end if
     if (ierr == MPI_SUCCESS .or. ierr == MPI_ERR_IN_STATUS) then
@@ -2009,7 +2014,7 @@ contains
       if (outcount > 0) array_of_indices(:outcount) = array_of_indices(:outcount) - 1
     end if
     if ((ierr == MPI_SUCCESS .or. ierr == MPI_ERR_IN_STATUS) .and. c_associated(array_of_statuses_address)) then
-      if (outcount > 0) call copy(array_of_statuses_address, c_loc(array_of_statuses), &
+      if (outcount > 0) call copy(array_of_statuses_address, c_loc(array_of_statuses(1)), &
           c_sizeof(array_of_statuses(1)) * int(outcount, c_size_t))
     end if
     call store_error(output, ierr)
@@ -2031,7 +2036,8 @@ contains
     incount = incount_c
     call c_f_pointer(outcount_address, outcount_c)
     allocate(array_of_requests(max(0, incount)))
-    if (incount > 0) call copy(c_loc(array_of_requests), array_of_requests_address, c_sizeof(array_of_requests))
+    if (incount > 0) call copy(c_loc(array_of_requests(1)), array_of_requests_address, &
+        c_sizeof(array_of_requests(1)) * int(incount, c_size_t))
     call borrow_integers(array_of_indices_address, array_of_indices, max(0, incount))
     allocate(array_of_statuses(max(0, incount)))
     if (.not. c_associated(array_of_statuses_address)) then
@@ -2040,7 +2046,7 @@ contains
       call MPI_Testsome(incount, array_of_requests, outcount, array_of_indices, array_of_statuses, ierr)
     end if
     if (ierr == MPI_SUCCESS .or. ierr == MPI_ERR_IN_STATUS) then
-      if (incount > 0) call copy(array_of_requests_address, c_loc(array_of_requests), &
+      if (incount > 0) call copy(array_of_requests_address, c_loc(array_of_requests(1)), &
           c_sizeof(array_of_requests(1)) * int(incount, c_size_t))
     end if
     if (ierr == MPI_SUCCESS .or. ierr == MPI_ERR_IN_STATUS) then
@@ -2050,7 +2056,7 @@ contains
       if (outcount > 0) array_of_indices(:outcount) = array_of_indices(:outcount) - 1
     end if
     if ((ierr == MPI_SUCCESS .or. ierr == MPI_ERR_IN_STATUS) .and. c_associated(array_of_statuses_address)) then
-      if (outcount > 0) call copy(array_of_statuses_address, c_loc(array_of_statuses), &
+      if (outcount > 0) call copy(array_of_statuses_address, c_loc(array_of_statuses(1)), &
           c_sizeof(array_of_statuses(1)) * int(outcount, c_size_t))
     end if
     call store_error(output, ierr)
@@ -2340,10 +2346,11 @@ contains
     call c_f_pointer(count_address, count_c)
     count = count_c
     allocate(array_of_requests(max(0, count)))
-    if (count > 0) call copy(c_loc(array_of_requests), array_of_requests_address, c_sizeof(array_of_requests))
+    if (count > 0) call copy(c_loc(array_of_requests(1)), array_of_requests_address, &
+        c_sizeof(array_of_requests(1)) * int(count, c_size_t))
     call MPI_Startall(count, array_of_requests, ierr)
     if (ierr == MPI_SUCCESS) then
-      if (count > 0) call copy(array_of_requests_address, c_loc(array_of_requests), &
+      if (count > 0) call copy(array_of_requests_address, c_loc(array_of_requests(1)), &
           c_sizeof(array_of_requests(1)) * int(count, c_size_t))
     end if
     call store_error(output, ierr)
