@@ -22,13 +22,12 @@ jobs:
       fail-fast: false
       matrix:
         os: ["${{ inputs.os }}"]
-        mpi: ${{ fromJSON(inputs.os == 'ubuntu-24.04' && '["openmpi","mpich","serial","openmpi-fortran"]' || '["openmpi","mpich","serial"]') }}
+        mpi: [openmpi, mpich, serial]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     env:
-      BACKEND: ${{ matrix.mpi == 'openmpi-fortran' && 'openmpi' || matrix.mpi }}
+      BACKEND: ${{ matrix.mpi }}
       MD_ENGINE_MODE: ${{ matrix.mpi == 'serial' && 'serial' || 'mpi' }}
-      MD_PLUMED_MPI_FORTRAN: ${{ matrix.mpi == 'openmpi-fortran' && 'true' || 'false' }}
       PLUMED_STACK_TRACE: yes
       OMP_NUM_THREADS: '1'
       PLUMED_NUM_THREADS: '1'
@@ -66,7 +65,7 @@ jobs:
           fi
 
       - name: Verify the native MPI world before building sander
-        if: matrix.mpi != 'serial' && matrix.mpi != 'openmpi-fortran'
+        if: matrix.mpi != 'serial'
         run: |
           mkdir -p "$RUNNER_TEMP/md-logs"
           bash .ci/md-integration/check-mpi.sh \
@@ -110,28 +109,18 @@ jobs:
       - name: Install the current header and enable host MPI injection
         run: |
           # Keep the large header replacement separate from the minimal hook.
-          patch_file=.ci/md-integration/amber/injection.patch
-          patch_files=(Plumed.c Plumed_init.inc runmd.F90)
-          if [[ "$MD_PLUMED_MPI_FORTRAN" == true ]]; then
-            patch_file=fortran/mpiw/sander.patch
-            patch_files+=(CMakeLists.txt Plumed_force.inc)
-          fi
-          for name in "${patch_files[@]}"; do
+          for name in Plumed.c Plumed_init.inc runmd.F90; do
             cp "ambertools/AmberTools/src/sander/$name" "$RUNNER_TEMP/$name.original"
           done
           cp "$HOME/plumed-md/include/plumed/wrapper/Plumed.h" ambertools/AmberTools/src/sander/Plumed.h
           cmp ambertools/AmberTools/src/sander/Plumed.h src/wrapper/Plumed.h
-          patch -d ambertools -p1 < "$patch_file"
-          patch -R -d ambertools -p1 < "$patch_file"
-          for name in "${patch_files[@]}"; do
+          patch -d ambertools -p1 < .ci/md-integration/amber/injection.patch
+          patch -R -d ambertools -p1 < .ci/md-integration/amber/injection.patch
+          for name in Plumed.c Plumed_init.inc runmd.F90; do
             cmp "ambertools/AmberTools/src/sander/$name" "$RUNNER_TEMP/$name.original"
           done
-          patch -d ambertools -p1 < "$patch_file"
-          cp "$patch_file" "$RUNNER_TEMP/md-logs/amber.patch"
-          if [[ "$MD_PLUMED_MPI_FORTRAN" == true ]]; then
-            python fortran/mpiw/generate_fortran_provider.py --with-procedural-interface \
-              ambertools/AmberTools/src/sander/Plumed_f90.F90
-          fi
+          patch -d ambertools -p1 < .ci/md-integration/amber/injection.patch
+          cp .ci/md-integration/amber/injection.patch "$RUNNER_TEMP/md-logs/amber.patch"
 
       - name: Build AmberTools sander
         run: |

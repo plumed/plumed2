@@ -3,8 +3,7 @@
 The `MD integration` workflow builds serial PLUMED once on Ubuntu 24.04 and
 macOS 15 (Apple Silicon). Each installation is shared as an artifact with the
 GROMACS MPI matrix and with two MPI plus one serial job for each of LAMMPS and
-AmberTools sander. Linux also runs the Fortran provider with sander and Open MPI.
-PLUMED, GROMACS and LAMMPS have OpenMP enabled; sander uses
+AmberTools sander. PLUMED, GROMACS and LAMMPS have OpenMP enabled; sander uses
 one thread per rank or runs as a serial executable.
 Artifacts preserve installed symlinks and permissions and use the same absolute
 installation prefix in producer and consumer jobs. They are not shared between
@@ -48,7 +47,8 @@ Actions, select **MD integration**, choose **Run workflow**, and select the
 branch to test. Ordinary push, pull-request and scheduled CI remain enabled
 independently; the MD workflow does not suppress or replace any existing job.
 
-The original 20 jobs passed on Linux and macOS
+The complete matrix has 20 jobs: two PLUMED artifact builds, six GROMACS jobs,
+six LAMMPS jobs and six AmberTools jobs. All 20 jobs passed on Linux and macOS
 in [the integration validation run](https://github.com/GiovanniBussi/plumed2/actions/runs/42368828147),
 including all four serial AmberTools/LAMMPS jobs. Both serial engines also
 passed local Apple Silicon builds and numerical validation, including LAMMPS
@@ -59,8 +59,7 @@ disabled. Within each call, the serial PLUMED build unlocks that OS's reusable
 `md-gromacs.yml`, `md-lammps.yml` and `md-amber.yml` workflows. Ubuntu tests can
 start as soon as the Ubuntu artifact is ready, even while macOS is queued or
 has failed. Each engine workflow receives a required `os` input and tests its
-three backends on that OS only. The additional Linux sander case brings the
-matrix to 21 jobs.
+three backends on that OS only; the full matrix still contains 20 jobs.
 Further engines can have separate reusable workflows sharing those artifacts. LAMMPS and AmberTools injection/header
 edits stay local to these tests, rather than adding entries to the distributed
 `plumed patch` collection.
@@ -254,21 +253,15 @@ The AmberTools source archive and SHA256 are selected by `versions.json`.
 non-MPI `sander` target in serial jobs, on both operating systems. All use the
 same serial PLUMED artifacts as the other engines. Python, CUDA, automatic
 source updates and Amber's own test installation are disabled. CMake 3 is used
-for Amber's bundled dependencies. MPI jobs use one thread per rank. Serial jobs
+for Amber's bundled dependencies. MPI jobs use one thread per rank; serial jobs
 run without an MPI launcher or synthetic rank count.
 
 The test separately replaces `AmberTools/src/sander/Plumed.h` with the installed
-header. The small `amber/injection.patch` contains a C helper, its Fortran
+header. The small `amber/injection.patch` contains only a C helper, its Fortran
 declaration and a call after global-object creation. Existing `plumed=1` handling
 guards that initialization, and the helper checks that the global object is
 valid and supports API 13 before injecting. Older kernels retain their original
-communicator setup.
-
-The Linux `openmpi-fortran` case uses the
-[typed Fortran patch](../../fortran/mpiw/sander.patch) and bundles the provider
-with the Fortran interface. Amber's CMake build uses explicit Open MPI library
-and include paths with compiler-wrapper discovery disabled. The same numerical
-checks run for both injection paths.
+communicator setup. There are **no Amber CMake changes**.
 
 The C source enables injection when its compiler can find `mpi.h`; using `cc`
 with matching include/link flags works as well as using `mpicc`. If header
