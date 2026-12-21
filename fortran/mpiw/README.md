@@ -30,6 +30,30 @@ bindings. The Fortran provider leaves process startup and finalization to
 the application and supports the same callback-free surface as the C
 injection adapter.
 
+## Compiler and MPI compatibility
+
+Use the provider with the same Fortran compiler and MPI installation as the
+host. The MPI installation must supply `mpi_f08` for that compiler, even when
+the host gets its communicator through `use mpi` or `mpif.h`. The legacy PLUMED
+callers and the typed procedural interface can still compile as Fortran 2003.
+The MPIW status layout uses byte offsets on platforms with the usual flat
+C address space.
+
+| GNU Fortran | Open MPI | Verified |
+| --- | --- | --- |
+| 9.4 | 4.0.3 | Linux ARM64 provider tests on one and four ranks. Amber bundle compilation in serial and MPI modes. |
+| 11.4 | 4.1.2 | Linux ARM64 provider tests on one and four ranks. Amber bundle compilation in serial and MPI modes. |
+| 13.5 | 4.1.6 | Linux ARM64 compilation of the provider, both PLUMED interfaces and the test programs. |
+| 15.3 | 5.0.10 / 5.0.11 | Linux and macOS ARM64 provider tests on one and four ranks. AmberTools 26 rc7 MPI build and numerical checks on macOS with one, two and four ranks. |
+
+These are tested toolchain combinations. The earliest compiler tested is
+GNU Fortran 9.4. The provider has no GNU-specific source directives.
+
+The provider copies MPI request and status arrays using the size of one
+interoperable element and the number of elements. This works with compilers
+that still apply the earlier rules for the argument to `c_sizeof`.
+[GCC PR 106500](https://github.com/gcc-mirror/gcc/commit/ded646c91d2c0fb908faf6fa8fe1df0d7df49d16)
+
 ## Legacy and object callers
 
 For an external legacy caller, call `plumed_f_inject_mpi_provider(handle, status)`
@@ -56,8 +80,8 @@ The F08 `cmd` accepts an optional `plumed_error`. To diagnose provider
 construction errors before calling PLUMED, pass a character argument to
 `plumed_f_mpi_implementation` and use `c_associated(provider%ptr)` on its result.
 The module overloads supply the provider type to the kernel's type check.
-When using both interface modules in one scope, import
-`plumed_mpi_provider_ptr` from only one of them with `use, only:`.
+When using both interface modules in one scope, use an `ONLY` clause to import
+`plumed_mpi_provider_ptr` from a single module.
 The [Fortran interface reference](../README.md) covers object lifetime and
 retained arguments.
 
@@ -82,28 +106,34 @@ the provider's `MPI_Sendrecv` and `MPI_Get_count` callbacks.
 
 ## AmberTools 26 rc7 example
 
-Apply [sander.patch](sander.patch) as the typed Fortran alternative to the C
+The [sander patch](sander.patch) is the typed Fortran alternative to the C
 injection patch used by the [MD integration test](../../.ci/md-integration/README.md#ambertools-sander).
-Prepare one Fortran source file containing both the typed `plumed_module` and
-the optional provider. Vendor that source along with the PLUMED `Plumed.h`
-as directed by the integration test. The bundle generation is only needed
-when preparing or updating the vendor copy.
+When preparing the vendor copy, take both `Plumed_f90.F90` and `Plumed.h` from
+the same PLUMED revision. The Fortran file contains the typed `plumed_module`
+and the optional provider. The header supplies the safe-pointer entry points
+used by the typed module. Keep these files in `AmberTools/src/sander`.
 
 ```sh
 python3 fortran/mpiw/generate_fortran_provider.py --with-procedural-interface \
   /path/to/amber/AmberTools/src/sander/Plumed_f90.F90
+cp src/wrapper/Plumed.h /path/to/amber/AmberTools/src/sander/Plumed.h
 patch -d /path/to/amber -p1 < fortran/mpiw/sander.patch
 ```
 
+The Amber build compiles the vendored `.F90` with its existing Fortran
+compiler and preprocessing flags. Python is used only to prepare the vendor
+copy.
+
 The patch imports the typed `plumed_f_gcmd` overloads in `runmd.F90`. It passes
 positions and forces with their `3 × N` shape via Fortran sequence association,
-bounded mass and charge sections, and the scalar `ener%pot%tot`. The updated
-wrapper header supplies the safe-pointer entry points used by the typed module.
+bounded mass and charge sections, and the scalar `ener%pot%tot`.
 Configure Amber with `-DPLUMED_MPIW_FORTRAN=ON` to enable provider injection just
-after `plumed_f_gcreate` in MPI builds. With the option off, the patched code
-uses the typed PLUMED interface and the kernel's usual MPI selection. Amber's
-CMake configuration can use explicit MPI include and library paths with
-`MPI_SKIP_COMPILER_WRAPPER=TRUE`.
+after `plumed_f_gcreate` and before `setMPIFComm` in MPI builds. Sander keeps
+ownership of MPI initialization and finalization. Injection through the
+Fortran provider requires PLUMED command API 13. With the option off, the
+patched code uses the typed PLUMED interface and the kernel's usual MPI
+selection. Amber's CMake configuration can use explicit MPI include and
+library paths with `MPI_SKIP_COMPILER_WRAPPER=TRUE`.
 
 ## Regenerate the provider
 

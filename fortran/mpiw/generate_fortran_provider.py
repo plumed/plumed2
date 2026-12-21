@@ -240,15 +240,16 @@ def wrap_function(function):
                     f"      {field} => empty_ranges",
                     "    end if",
                 ]
-            if logical and direction == "in":
-                array_setup.append(f"    {field}_logical = {field} /= 0")
-            elif logical:
+            if logical:
                 array_setup.append(f"    allocate({field}_logical({shape}))")
-                after += [
-                    "    if (ierr == MPI_SUCCESS) then",
-                    f"      {field}(:dimensions) = merge(1, 0, {field}_logical(:dimensions))",
-                    "    end if",
-                ]
+                if direction == "in":
+                    array_setup.append(f"    {field}_logical(:) = {field} /= 0")
+                else:
+                    after += [
+                        "    if (ierr == MPI_SUCCESS) then",
+                        f"      {field}(:dimensions) = merge(1, 0, {field}_logical(:dimensions))",
+                        "    end if",
+                    ]
             if category == "integer_array":
                 if name not in SOME_COMPLETIONS or field != "array_of_indices":
                     raise ValueError(

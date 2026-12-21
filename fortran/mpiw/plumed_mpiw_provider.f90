@@ -3373,7 +3373,8 @@ contains
     reorder = reorder_c /= 0
     call borrow_integers(dims_address, dims, max(0, ndims))
     call borrow_integers(periods_address, periods, max(0, ndims))
-    periods_logical = periods /= 0
+    allocate(periods_logical(max(0, ndims)))
+    periods_logical(:) = periods /= 0
     call MPI_Cart_create(comm_old, ndims, dims, periods_logical, reorder, comm_cart, ierr)
     if (ierr == MPI_SUCCESS) then
       call copy(comm_cart_address, c_loc(comm_cart), c_sizeof(comm_cart))
@@ -3658,7 +3659,8 @@ contains
       return
     end if
     call borrow_integers(remain_dims_address, remain_dims, dimensions)
-    remain_dims_logical = remain_dims /= 0
+    allocate(remain_dims_logical(dimensions))
+    remain_dims_logical(:) = remain_dims /= 0
     call MPI_Cart_sub(comm, remain_dims_logical, newcomm, ierr)
     if (ierr == MPI_SUCCESS) then
       call copy(newcomm_address, c_loc(newcomm), c_sizeof(newcomm))
@@ -3684,7 +3686,8 @@ contains
     call c_f_pointer(newrank_address, newrank_c)
     call borrow_integers(dims_address, dims, max(0, ndims))
     call borrow_integers(periods_address, periods, max(0, ndims))
-    periods_logical = periods /= 0
+    allocate(periods_logical(max(0, ndims)))
+    periods_logical(:) = periods /= 0
     call MPI_Cart_map(comm, ndims, dims, periods_logical, newrank, ierr)
     if (ierr == MPI_SUCCESS) then
       newrank_c = int(newrank, c_int32_t)
