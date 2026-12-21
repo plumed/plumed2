@@ -4,25 +4,48 @@ arg="--plumed plumed.dat --itrr mixed.trr --timestep 1 --trajectory-stride 0"
 function plumed_regtest_after(){
   # mixed.trr has a velocity-only frame before and after the coordinate frames,
   # and a force-only frame between them. positionless.trr has only velocities.
-  echo "positionless: rejected" > checks
+  local reader status
+  : > checks
+  # Append a partially written velocity record to each complete trajectory.
+  head -c "$(( $(wc -c < positionless.trr) - 4 ))" positionless.trr > partial.trr
+  cat positionless.trr partial.trr > positionless-truncated.trr
+  cat mixed.trr partial.trr > mixed-truncated.trr
   sed 's/FILE=colvar/FILE=colvar.positionless/' plumed.dat > plumed_positionless.dat
   for reader in itrr mf_trr itraj ; do
     if test "$reader" = itraj && ! $plumed config -q has libchemfiles ; then
       continue
     fi
     $plumed driver --plumed plumed_positionless.dat "--$reader" positionless.trr > "positionless.$reader.out" 2>&1
-    local status=$?
+    status=$?
     if test "$status" -eq 0 || test "$status" -ge 128 ||
        ! grep -q 'could not read any frame with positions' "positionless.$reader.out" ; then
       echo "$reader: expected a missing positions error" >> checks
-    fi
-    if test "$reader" = itrr ; then
-      continue
     fi
     sed "s/FILE=colvar/FILE=colvar.$reader/" plumed.dat > "plumed.$reader.dat"
     if ! $plumed driver --plumed "plumed.$reader.dat" "--$reader" mixed.trr --timestep 1 --trajectory-stride 0 > "mixed.$reader.out" 2>&1 ||
        ! cmp -s colvar.reference "colvar.$reader" ; then
       echo "$reader: expected only two coordinate frames at their stored steps" >> checks
     fi
+    if ! grep -q 'WARNING: skipped 3 trr frames without positions' "mixed.$reader.out" ; then
+      echo "$reader: expected a warning for the three skipped records" >> checks
+    fi
+    $plumed driver --plumed plumed_positionless.dat "--$reader" positionless-truncated.trr > "truncated-positionless.$reader.out" 2>&1
+    status=$?
+    if test "$status" -eq 0 || test "$status" -ge 128 ; then
+      echo "$reader: expected an error for positionless records followed by a truncated record" >> checks
+    fi
+    if test "$reader" != itraj ; then
+      if ! grep -q 'could not read any frame with positions' "truncated-positionless.$reader.out" ; then
+        echo "$reader: expected the missing positions error after truncation" >> checks
+      fi
+      sed "s/FILE=colvar/FILE=colvar.truncated.$reader/" plumed.dat > "plumed.truncated.$reader.dat"
+      if ! $plumed driver --plumed "plumed.truncated.$reader.dat" "--$reader" mixed-truncated.trr --timestep 1 --trajectory-stride 0 > "truncated-mixed.$reader.out" 2>&1 ||
+         ! cmp -s colvar.reference "colvar.truncated.$reader" ||
+         ! grep -q 'is incomplete, it is ignored' "truncated-mixed.$reader.out" ||
+         ! grep -q 'skipped 3 trr frames without positions' "truncated-mixed.$reader.out" ; then
+        echo "$reader: expected two coordinate frames and both warnings after truncation" >> checks
+      fi
+    fi
   done
+  echo "positionless rejected and diagnostics checked" >> checks
 }

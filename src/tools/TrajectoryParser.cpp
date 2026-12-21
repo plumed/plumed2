@@ -380,7 +380,7 @@ class xdParser final: public fileParser {
   // the positions of the last frame, sized at init
   // (a std::vector<rvec> does not compile, hence std::unique_ptr<rvec[]>)
   std::unique_ptr<xdrfile::rvec[]> pos;
-  unsigned skippedTrrFrames{0};
+  long long skippedTrrFrames{0};
   bool readTrrPositions{false};
   static constexpr const char* name = (is == xdType::xtc) ? "xtc" : "trr";
   std::string errorMessage(int ret) const {
@@ -391,6 +391,8 @@ public:
   std::optional<std::string> init(std::string_view /*fmt*/,
                                   std::string_view fname) override {
     trajectoryFile=std::string(fname);
+    skippedTrrFrames=0;
+    readTrrPositions=false;
     xd.reset(xdrfile::xdrfile_open(trajectoryFile.c_str(),"r"));
     if(!xd) {
       return "ERROR: Error opening trajectory file "+trajectoryFile;
@@ -422,26 +424,37 @@ public:
       ret=xdrfile::read_xtc(xd.get(),natoms,&localstep,&time,box,pos.get(),&prec);
     }
     if constexpr(is == xdType::trr) {
-      ret=xdrfile::read_trr_with_positions(xd.get(),natoms,&localstep,&time,box,pos.get(),&skippedTrrFrames);
-      if(ret==xdrfile::exdrOK) {
-        readTrrPositions=true;
-      } else if(ret==xdrfile::exdrENDOFFILE && skippedTrrFrames>0) {
-        if(!readTrrPositions) {
-          return "could not read any frame with positions from the trr file "+trajectoryFile;
+      while(true) {
+        std::memset(box,0,sizeof(box));
+        bool hasPositions=false;
+        ret=xdrfile::read_trr_frame(xd.get(),natoms,&localstep,&time,box,pos.get(),hasPositions);
+        if(ret!=xdrfile::exdrOK) {
+          break;
         }
-        raw.warning="skipped "+std::to_string(skippedTrrFrames)+" trr frames without positions";
+        if(hasPositions) {
+          readTrrPositions=true;
+          break;
+        }
+        ++skippedTrrFrames;
       }
     }
-    if(ret==xdrfile::exdrENDOFFILE) {
+    // A simulation that stops while writing can leave an incomplete last frame.
+    // End the trajectory with a warning in that case, as GROMACS does.
+    const bool incomplete=ret!=xdrfile::exdrOK && ret!=xdrfile::exdrENDOFFILE && xdrfile::xdrfile_eof(xd.get());
+    if(ret==xdrfile::exdrENDOFFILE || incomplete) {
+      if(skippedTrrFrames>0 && !readTrrPositions) {
+        return "could not read any frame with positions from the trr file "+trajectoryFile;
+      }
+      if(incomplete) {
+        raw.warning="the last frame of the "+std::string(name)+" file "+trajectoryFile+" is incomplete, it is ignored";
+      }
+      if(skippedTrrFrames>0) {
+        const std::string skipped="skipped "+std::to_string(skippedTrrFrames)+" trr frames without positions";
+        raw.warning=raw.warning ? *raw.warning+". "+skipped : skipped;
+      }
       return "EOF";
     }
     if(ret!=xdrfile::exdrOK) {
-      // a frame that ends with the file is incomplete (the simulation stopped while writing it):
-      // as gmx, it is the end of the trajectory, with a warning. Other errors are corrupted data
-      if(xdrfile::xdrfile_eof(xd.get())) {
-        raw.warning="the last frame of the "+std::string(name)+" file "+trajectoryFile+" is incomplete, it is ignored";
-        return "EOF";
-      }
       return errorMessage(ret);
     }
     raw.step=localstep;

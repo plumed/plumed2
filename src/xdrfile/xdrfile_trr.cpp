@@ -466,9 +466,10 @@ static int do_htrn(XDRFILE *xd,mybool bRead,t_trnheader *sh,
 	return exdrOK;
 }
 
+/* PLUMED: has_positions reports whether a decoded record includes coordinates. */
 static int do_trn(XDRFILE *xd,mybool bRead,int *step,float *t,float *lambda,
 				  matrix box,int *natoms,rvec *x,rvec *v,rvec *f,
-                  bool *has_positions=nullptr)
+				  bool *has_positions=nullptr)
 {
     /* PLUMED: on the stack, it was leaked on the error paths */
     t_trnheader shdata;
@@ -545,20 +546,12 @@ int read_trr(XDRFILE *xd,int natoms,int *step,float *t,float *lambda,
 	return do_trn(xd,1,step,t,lambda,box,&natoms,x,v,f);
 }
 
-int read_trr_with_positions(XDRFILE *xd,int natoms,int *step,float *t,
-                            matrix box,rvec *x,unsigned *skipped)
+/* PLUMED: read one record and expose coordinate presence to TrajectoryParser. */
+int read_trr_frame(XDRFILE *xd,int natoms,int *step,float *t,
+				   matrix box,rvec *x,bool &has_positions)
 {
-    for (;;) {
-        float lambda;
-        bool has_positions;
-        if (box)
-            memset(box,0,sizeof(matrix));
-        int frame_natoms = natoms;
-        int result = do_trn(xd,1,step,t,&lambda,box,&frame_natoms,x,nullptr,nullptr,&has_positions);
-        if (result != exdrOK || has_positions)
-            return result;
-        ++*skipped;
-    }
+	float lambda;
+	return do_trn(xd,1,step,t,&lambda,box,&natoms,x,nullptr,nullptr,&has_positions);
 }
 
 }
