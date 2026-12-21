@@ -1,0 +1,10 @@
+d: DISTANCE ATOMS=1,2
+c: COORDINATION ...
+  GROUPA=1-3 GROUPB=4-6   # a trailing comment
+  SWITCH={RATIONAL
+   R_0=0.3}
+...
+# the expansion of this shortcut has a switching function in braces
+dd: DISTANCES ATOMS1=1,2 ATOMS2=3,4 LESS_THAN={RATIONAL R_0=0.3}
+uw: UPPER_WALLS ARG=d AT=1 KAPPA=10
+PRINT ARG=d,c,dd.lessthan FILE=colvar

@@ -9,7 +9,7 @@ arg="--plumed plumed.dat --ixyz traj.xyz --multi 2 --debug-dd yes --dump-forces 
 # Before #1480 the second rank of each replica stopped with "cannot understand ... WORK", and,
 # past that, it skipped the averages over the replicas and evolved different fictitious variables.
 function plumed_regtest_before() {
-  ${mpi% -np *} -np 2 $valgrind $plumed driver --plumed plumed.dat --ixyz traj.xyz --multi 2 \
+  plumed_with_ranks 2 driver --plumed plumed.dat --ixyz traj.xyz --multi 2 \
     --dump-forces forces --dump-forces-fmt %10.5f > out_nodd 2> err_nodd || return 1
   mv logmfd.out nodd_logmfd.out || return 1
   for r in 0 1; do
