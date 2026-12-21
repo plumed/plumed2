@@ -76,17 +76,29 @@ $$
 The force does not go to zero at the cutoff: it has a jump, which becomes small as $\kappa r_c$ grows.
 With MODIFIER=NONE the pairs are not shifted, and also the energy has a jump at the cutoff.
 
-The cutoff is an approximation. For a uniform density of charges of the same sign, the part of the energy beyond the cutoff is
-a fraction $(1+\kappa r_c)e^{-\kappa r_c}$ of the total: about 20% for $\kappa r_c=3$, 4% for $\kappa r_c=5$ and less than 1% for $\kappa r_c=7$.
-With charges of both signs the error is usually much smaller. This fraction is written in the log: a cutoff of at least 5 screening lengths
-is a safe choice. The cutoff should be smaller than half the box. CUTOFF cannot be used with I=0, where the interactions are not screened.
+The cutoff is an approximation, and its effect depends on the distribution of the charges.
+As a guide, consider a uniform density of charges of the same sign and write $x=\kappa r_c$.
+The pairs beyond the cutoff are a fraction $(1+x)e^{-x}$ of the energy. With MODIFIER=SHIFT the shift of the pairs within the cutoff
+removes a further fraction $x^2e^{-x}/3$, so that the energy changes by a fraction $(1+x+x^2/3)e^{-x}$ in total:
+
+| $\kappa r_c$ | beyond the cutoff (NONE) | total with SHIFT |
+|---|---|---|
+| 5 | 4.0% | 9.7% |
+| 7 | 0.73% | 2.2% |
+| 10 | 0.050% | 0.20% |
+
+These fractions, which are written in the log, do not bound the error for other distributions: with charges of both signs the energy
+can be small and its relative error large, and a pair just beyond the cutoff loses its whole interaction. Check the convergence on a few
+frames by comparing with a larger cutoff or with no CUTOFF. The cutoff should be smaller than half the box.
+CUTOFF cannot be used with I=0, where the interactions are not screened.
 
 With a cutoff the neighbor lists can be used (see [COORDINATION](COORDINATION.md) for NLIST, NLISTCELLS, NL_CUTOFF and NL_STRIDE),
-which is much faster when the groups are large compared to the cutoff. Without NL_STRIDE, NL_CUTOFF should be larger than CUTOFF.
+which is much faster when the groups are large compared to the cutoff. NL_CUTOFF must be larger than CUTOFF, with or without NL_STRIDE:
+the difference is a buffer for the motion of the atoms between the updates of the list.
 
 ```plumed
-# at I=0.1 M the screening length is about 0.97 nm: a cutoff of 5 nm (about 5 screening lengths)
-dh: DHENERGY GROUPA=1-1000 GROUPB=1001-5000 I=0.1 CUTOFF=5.0 NLISTCELLS NL_CUTOFF=5.3
+# at I=0.1 M the screening length is about 0.97 nm: a cutoff of 7 nm (about 7 screening lengths)
+dh: DHENERGY GROUPA=1-1000 GROUPB=1001-5000 I=0.1 CUTOFF=7.0 NLISTCELLS NL_CUTOFF=7.3
 PRINT ARG=dh
 ```
 
@@ -197,8 +209,13 @@ DHEnergy::DHEnergy(const ActionOptions&ao):
     } else {
       log<<"the pairs are not shifted\n";
     }
-    log<<"  for a uniform density of charges of the same sign, the part of the energy beyond the cutoff would be "
-       <<(1.0+kc)*std::exp(-kc)<<" of the total\n";
+    // the effect of the cutoff for a uniform density of charges of the same sign (see the manual)
+    const double beyond=(1.0+kc)*std::exp(-kc);
+    log<<"  for a uniform density of charges of the same sign, the pairs beyond the cutoff would be a fraction "<<beyond<<" of the energy";
+    if(shift!=0.0) {
+      log<<", and with the shift the energy would change by a fraction "<<beyond+kc*kc*std::exp(-kc)/3.0<<" in total";
+    }
+    log<<" (this does not bound the error for other distributions of the charges: check the convergence with a larger cutoff)\n";
   } else if(!modifier.empty()) {
     error("MODIFIER can only be used with CUTOFF");
   }

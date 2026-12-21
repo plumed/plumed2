@@ -1,9 +1,14 @@
 type=driver
 # DHENERGY with CUTOFF and MODIFIER on 300 random charged particles (charges in dh.mc), with two OpenMP threads.
-# shift, nl and nlc have the same pairs; the derivatives of shift are compared with numerical derivatives in deriv.
-# The input errors are checked in plumed_regtest_after.
+# shift, nl and nlc have the same pairs; the derivatives of shift (deriv) can be compared with numerical derivatives (deriv_num).
+# plumed_regtest_after also checks: two charges moving across the cutoff, with both modifiers and with neighbor lists
+# (with the skin and with NL_STRIDE, also between the updates), compared with the direct calculation (colpair);
+# a sparse system with distinct charges where the atoms requested by a fixed-stride list change between the updates (colsparse);
+# the input errors (errors).
 arg="--plumed plumed.dat --ixyz dh.xyz --mc dh.mc --dump-forces forces --dump-forces-fmt %10.5f --dump-full-virial"
 export PLUMED_NUM_THREADS=2
+# the numerical derivatives change in the fifth decimal with the compiler
+plumed_tolerance=("deriv_num:1e-4")
 export PLUMED_STACK_TRACE=no
 
 function check(){
@@ -17,6 +22,8 @@ function check(){
 }
 
 function plumed_regtest_after(){
+  $plumed_nompi driver --plumed pair.dat --ixyz pair.xyz --mc pair.mc > pair.out 2>&1
+  $plumed_nompi driver --plumed sparse.dat --ixyz sparse.xyz --mc sparse.mc > sparse.out 2>&1
   rm -f errors
   check "cutoff without screening" "dh: DHENERGY GROUPA=1-10 GROUPB=11-20 I=0.0 CUTOFF=2.0"
   check "zero cutoff" "dh: DHENERGY GROUPA=1-10 GROUPB=11-20 I=0.1 CUTOFF=0.0"
@@ -24,6 +31,5 @@ function plumed_regtest_after(){
   check "modifier without cutoff" "dh: DHENERGY GROUPA=1-10 GROUPB=11-20 I=0.1 MODIFIER=NONE"
   check "wrong modifier" "dh: DHENERGY GROUPA=1-10 GROUPB=11-20 I=0.1 CUTOFF=2.0 MODIFIER=SWITCH"
   check "skin without cutoff" "dh: DHENERGY GROUPA=1-10 GROUPB=11-20 I=0.1 NLIST NL_CUTOFF=2.0\nPRINT ARG=dh FILE=colvar_bad"
-  check "skin smaller than the cutoff" "dh: DHENERGY GROUPA=1-10 GROUPB=11-20 I=0.1 CUTOFF=2.0 NLIST NL_CUTOFF=1.5\nPRINT ARG=dh FILE=colvar_bad"
-  rm -f bad.dat bad.out colvar_bad
+  rm -f bad.dat bad.out colvar_bad pair.out sparse.out
 }

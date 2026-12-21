@@ -17,7 +17,9 @@ singlefull: DHENERGY GROUPA=1-300 I=0.1
 num: DHENERGY GROUPA=a GROUPB=b I=0.1 CUTOFF=2.9 NUMERICAL_DERIVATIVES
 
 PRINT ARG=full,shift,none,nl,nlc,single,singlefull FILE=colvar FMT=%12.6f
-DUMPDERIVATIVES ARG=shift,num FILE=deriv FMT=%10.5f STRIDE=5
+DUMPDERIVATIVES ARG=shift FILE=deriv FMT=%10.5f STRIDE=5
+# the numerical derivatives are compared with a tolerance (see config)
+DUMPDERIVATIVES ARG=num FILE=deriv_num FMT=%10.5f STRIDE=5
 # the forces on the atoms and the virial (from the neighbor list of a single group)
 nlsingle: DHENERGY GROUPA=1-300 I=0.1 CUTOFF=2.9 NLIST NL_CUTOFF=3.2
 bv: BIASVALUE ARG=nlsingle

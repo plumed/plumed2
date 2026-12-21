@@ -196,7 +196,7 @@ void CoordinationBase::prepare() {
     const double cut2=pairCutoff2();
     if(!std::isfinite(cut2)) {
       error("without NL_STRIDE the neighbor list is updated when an atom moves by more than half the skin, "
-            "NL_CUTOFF minus the cutoff of the interactions: this needs a cutoff (D_MAX of the switching function, CUTOFF of LENNARD_JONES or DHENERGY)");
+            "NL_CUTOFF minus the cutoff of the interactions: this needs a cutoff (e.g. D_MAX in the switching function)");
     }
     const double skin=nl->distance()-std::sqrt(cut2);
     if(!(skin>0.0)) {
