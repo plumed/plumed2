@@ -2025,6 +2025,9 @@ void OPESmetad<mode>::readCheckpoint(CheckpointReader& r) {
   if(nlist_) {
     if(r.has("nlist_index")) {
       r.read("nlist_index",nlist_index_);
+      //a checkpoint written by an older version can hold the list in the order in which the threads
+      //finished: sorted, the kernels are searched and summed as in a run that was not interrupted
+      std::sort(nlist_index_.begin(),nlist_index_.end());
       r.read("nlist_center",nlist_center_);
       r.read("nlist_sigma_min",nlist_sigma_min_);
       r.read("nlist_steps",nlist_steps_);

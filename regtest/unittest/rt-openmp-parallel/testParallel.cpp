@@ -208,13 +208,14 @@ int main() {
     mine.assign(n,0.0);
     #pragma omp for schedule(static) nowait
     for(unsigned i=0; i<n; ++i) {
-      mine[i]+=0.1*i;
+      // 0.125*i is exact, so the comparison below does not depend on fused multiply-adds
+      mine[i]+=0.125*i;
     }
     OpenMP::addThreadBuffers(buffers,merged.data(),n);
   });
   bool merge=buffers[2].empty();
   for(unsigned i=0; i<n; ++i) {
-    merge=merge && merged[i]==1.0+0.1*i;
+    merge=merge && merged[i]==1.0+0.125*i;
   }
   out << "addThreadBuffers adds the buffers, an empty one is skipped: " << tf(merge) << "\n";
   return 0;

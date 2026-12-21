@@ -15,7 +15,7 @@ function plumed_regtest_after() {
     for nt in 1 2 3; do
       mkdir metad$nt
       cp metad.dat walk.xyz metad$nt/
-      (cd metad$nt && PLUMED_NUM_THREADS=$nt $plumed driver --plumed metad.dat --ixyz walk.xyz > out 2>&1 < /dev/null)
+      (cd metad$nt && PLUMED_NUM_THREADS=$nt $plumed driver --plumed metad.dat --ixyz walk.xyz --dump-forces forces --dump-forces-fmt %.17g > out 2>&1 < /dev/null)
       echo "METAD and PBMETAD, $nt threads: exit status $?, $(grep -v '^#' metad$nt/colvar 2>/dev/null | wc -l | tr -d ' ') rows"
     done
     for nt in 2 3; do
@@ -27,6 +27,8 @@ function plumed_regtest_after() {
     for nt in 2 3; do
       if cmp -s colvar hbonds$nt/colvar; then echo "HBONDS, 1 and $nt threads: IDENTICAL"; else echo "HBONDS, 1 and $nt threads: DIFFERENT"; fi
       if cmp -s metad1/colvar metad$nt/colvar; then echo "METAD and PBMETAD, 1 and $nt threads: IDENTICAL"; else echo "METAD and PBMETAD, 1 and $nt threads: DIFFERENT"; fi
+      # the forces at every step: 3 threads need 6144 hills, so only the last steps use them
+      if cmp -s metad1/forces metad$nt/forces; then echo "METAD and PBMETAD forces, 1 and $nt threads: IDENTICAL"; else echo "METAD and PBMETAD forces, 1 and $nt threads: DIFFERENT"; fi
     done
   } > comparison
 }
