@@ -197,14 +197,15 @@ DHEnergy::DHEnergy(const ActionOptions&ao):
       error("CUTOFF cannot be used with I=0: without screening the interactions are long ranged");
     }
     cutoff2=cutoff*cutoff;
-    if(modifier.empty() || modifier=="SHIFT") {
+    const bool shifted=modifier.empty() || modifier=="SHIFT";
+    if(shifted) {
       shift=std::exp(-k*cutoff)/cutoff;
     } else if(modifier!="NONE") {
       error("MODIFIER should be SHIFT or NONE");
     }
     const double kc=k*cutoff;
     log<<"  with cutoff "<<cutoff<<" ("<<kc<<" screening lengths), ";
-    if(shift!=0.0) {
+    if(shifted) {
       log<<"the pairs are shifted so that they are zero at the cutoff\n";
     } else {
       log<<"the pairs are not shifted\n";
@@ -212,7 +213,7 @@ DHEnergy::DHEnergy(const ActionOptions&ao):
     // the effect of the cutoff for a uniform density of charges of the same sign (see the manual)
     const double beyond=(1.0+kc)*std::exp(-kc);
     log<<"  for a uniform density of charges of the same sign, the pairs beyond the cutoff would be a fraction "<<beyond<<" of the energy";
-    if(shift!=0.0) {
+    if(shifted) {
       log<<", and with the shift the energy would change by a fraction "<<beyond+kc*kc*std::exp(-kc)/3.0<<" in total";
     }
     log<<" (this does not bound the error for other distributions of the charges: check the convergence with a larger cutoff)\n";

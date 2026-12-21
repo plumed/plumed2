@@ -31,5 +31,10 @@ function plumed_regtest_after(){
   check "modifier without cutoff" "dh: DHENERGY GROUPA=1-10 GROUPB=11-20 I=0.1 MODIFIER=NONE"
   check "wrong modifier" "dh: DHENERGY GROUPA=1-10 GROUPB=11-20 I=0.1 CUTOFF=2.0 MODIFIER=SWITCH"
   check "skin without cutoff" "dh: DHENERGY GROUPA=1-10 GROUPB=11-20 I=0.1 NLIST NL_CUTOFF=2.0\nPRINT ARG=dh FILE=colvar_bad"
+  # NL_CUTOFF must be larger than CUTOFF, also with NL_STRIDE (the check of CoordinationBase)
+  check "skin smaller than the cutoff" "dh: DHENERGY GROUPA=1-10 GROUPB=11-20 I=0.1 CUTOFF=2.0 NLIST NL_CUTOFF=1.5\nPRINT ARG=dh FILE=colvar_bad"
+  check "stride with a list smaller than the cutoff" "dh: DHENERGY GROUPA=1-10 GROUPB=11-20 I=0.1 CUTOFF=2.0 NLIST NL_CUTOFF=1.5 NL_STRIDE=1\nPRINT ARG=dh FILE=colvar_bad"
+  check "stride with link cells smaller than the cutoff" "dh: DHENERGY GROUPA=1-10 GROUPB=11-20 I=0.1 CUTOFF=2.0 NLISTCELLS NL_CUTOFF=1.5 NL_STRIDE=1\nPRINT ARG=dh FILE=colvar_bad"
+  check "stride with a list equal to the cutoff" "dh: DHENERGY GROUPA=1-10 GROUPB=11-20 I=0.1 CUTOFF=2.0 NLIST NL_CUTOFF=2.0 NL_STRIDE=10\nPRINT ARG=dh FILE=colvar_bad"
   rm -f bad.dat bad.out colvar_bad pair.out sparse.out
 }
