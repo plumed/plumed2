@@ -143,7 +143,8 @@ the test directory. Use gzip for references that change infrequently.
 `make reset` preserves the stored representation.
 
 When tests share an identical reference through `extra_files`, run
-`make reset` in the test directory that stores the reference.
+`make reset` in the test directory that stores the reference. Resetting a
+test that borrows a reference prints the path to its source.
 
 To see changes in compressed text fixtures with local `git diff` and
 `git log -p`, configure the checkout's gzip diff driver.
@@ -177,6 +178,10 @@ result is the correct one, just go to its directory and type
 > make reset
 Then commit the modified references
 
+To check that the sphere test can reuse its FUNNEL grid after a reset, build
+PLUMED with the funnel module and source `sourceme.sh`. From the repository
+root, run `bash regtest/funnel/rt-sphere/check-reset.sh`. The script resets
+and reruns the test in a temporary directory.
 
 
 SUMMARY AND CLEANING

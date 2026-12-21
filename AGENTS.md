@@ -72,6 +72,10 @@ See `developer-doc/AddingRegressionTests.md` for the `config` file.
 
 A checkout takes about 420 MB on disk, and the full history about 210 MB more.
 
+- The `checkout-size` check limits tracked non-gzip files to 2 MiB unless they
+  have a documented exception. Compress large fixtures with gzip (set
+  `plumed_gzip_inputs` for inputs) or share them with `extra_files`.
+  [Regression test README](regtest/README)
 - One worktree per branch, not one clone: `git worktree add ../wt-name -b name origin/v2.11`
   shares the history of the clone.
 - A clone that does not download the history of all the files

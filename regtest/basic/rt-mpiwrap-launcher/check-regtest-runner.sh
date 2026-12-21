@@ -9,6 +9,7 @@ cp "$repo/regtest/scripts/run" "$tmp/regtest/scripts/run"
 cp "$repo/regtest/scripts/fixzeroes.sh" "$tmp/regtest/scripts/fixzeroes.sh"
 cp "$repo/regtest/scripts/requirements.sh" "$tmp/regtest/scripts/requirements.sh"
 cp "$repo/regtest/scripts/exe.make" "$tmp/regtest/scripts/exe.make"
+cp "$repo/regtest/scripts/"{reset,test.make} "$tmp/regtest/scripts/"
 : > "$tmp/regtest/case/trajectories/testUtils.h"
 mkdir -p "$tmp/bin"
 cat > "$tmp/bin/plumed" <<'EOF'
@@ -248,3 +249,35 @@ EOF
   fi
 )
 echo 'Missing shared reference check passed'
+
+borrower="$tmp/regtest/case/borrower"
+shared="$tmp/regtest/case/shared-reset"
+mkdir -p "$borrower" "$shared"
+printf 'include ../../scripts/test.make\n' > "$borrower/Makefile"
+printf 'local before reset\n' > "$borrower/local.reference"
+printf 'local reference for another backend\n' > "$borrower/shadowed.reference"
+printf 'shared plain reference\n' > "$shared/plain.reference"
+printf 'shared alternative reference\n' > "$shared/shadowed.reference"
+printf 'shared packed reference\n' | gzip -n > "$shared/packed.reference.gz"
+cat > "$borrower/config" <<'EOF'
+type=driver
+extra_files="../shared-reset/*.reference ../shared-reset/*.reference.gz"
+plumed_regtest_after() {
+  printf 'local after reset\n' > local
+  cp plain.reference plain
+  cp shadowed.reference shadowed
+  cp packed.reference packed
+}
+EOF
+(
+  cd "$borrower"
+  TEST_REPO_ROOT="$tmp/" PATH="$tmp/bin:$PATH" PLUMED_PROGRAM_NAME=plumed \
+    make reset </dev/null > reset.out 2>&1
+  for file in plain.reference packed.reference.gz shadowed.reference; do
+    grep -Fxq "Shared reference $file comes from ../shared-reset/$file. Update it at its source." reset.out
+  done
+  grep -Fxq 'local after reset' local.reference
+  grep -Fxq 'local reference for another backend' shadowed.reference
+  test ! -e plain.reference && test ! -e packed.reference.gz
+)
+echo 'Shared reference reset checks passed'

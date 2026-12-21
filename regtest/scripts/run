@@ -72,9 +72,23 @@ esac
 for file in $extra_files
 do
   # File patterns in extra_files are expanded relative to the test directory.
-  if ! cp -f -- ../$file .; then
+  staged_files=(../$file)
+  if ! cp -f -- "${staged_files[@]}" .; then
     echo "FAILURE: could not stage extra file $file"
     exit 1
+  fi
+  if [[ ${PLUMED_REGTEST_RESET:-no} == yes ]]; then
+    for staged_file in "${staged_files[@]}"; do
+      case "$staged_file" in
+        *.reference|*.reference.gz)
+          [[ "${staged_file%/*}" -ef .. ]] && continue
+          if ! printf '%s\0' "${staged_file#../}" >> .reset-shared-references; then
+            echo "FAILURE: could not record shared reference $file"
+            exit 1
+          fi
+          ;;
+      esac
+    done
   fi
 done
 
