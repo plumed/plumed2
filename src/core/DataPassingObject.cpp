@@ -196,7 +196,7 @@ void DataPassingObjectTyped<T>::share_data( const unsigned& j, const unsigned& k
     }
     return;
   }
-  // Elements j to k-1 are read, so a rank-one MD array needs at least k elements.
+  // Reading [j,k) requires a logical extent of at least k for a rank-one MD array.
   const std::size_t extent=k;
   const auto shape=value->getRank()==1 ? View<const std::size_t>(&extent,1) : make_const_view(value->getShape());
   const T* pp=nullptr;
@@ -291,7 +291,7 @@ bool DataPassingObjectTyped<T>::isInterleavedWith( const DataPassingObject& y, c
 template <class T>
 void DataPassingObjectTyped<T>::share_data_xyz( const unsigned& j, const unsigned& k, Value* x, Value* y, Value* z ) {
   plumed_dbg_assert( x->getRank()==1 && y->getRank()==1 && z->getRank()==1 );
-  // elements j to k-1 are read, so the array passed by the MD code must contain at least k elements
+  // Reading [j,k) requires a logical extent of at least k for a rank-one MD array.
   const std::size_t extent=k;
   const T* pp=nullptr;
   getPointer( v, {&extent,1}, start, stride, pp );
