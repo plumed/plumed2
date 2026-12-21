@@ -151,6 +151,7 @@ double GridBase::getValueAndDerivatives(const std::vector<unsigned> & indices, s
 double GridBase::getValueAndDerivatives(const std::vector<double> & x, std::vector<double>& der) const {
   plumed_dbg_assert(der.size()==dimension_ && usederiv_);
   if(!dospline_) {
+    // Keep the release-build derivative resize provided by the vector overload.
     return getValueAndDerivatives(getIndex(x),der);
   }
   return getValueAndDerivatives(make_const_view(x),make_view(der));

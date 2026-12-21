@@ -694,6 +694,10 @@ private:
     std::vector<double> dev2;
   } nlist_;
 
+  /// CV and derivative buffers reused during bias evaluation and hill deposition
+  std::vector<double> cv_;
+  std::vector<double> derivatives_;
+
   /// evaluation of the Gaussians
   MetaDKernel kernel_;
 
@@ -895,7 +899,9 @@ void MetaD::registerTemperingKeywords(const std::string &name_stem, const std::s
 }
 
 MetaD::MetaD(const ActionOptions& ao):
-  PLUMED_BIAS_INIT(ao) {
+  PLUMED_BIAS_INIT(ao),
+  cv_(getNumberOfArguments()),
+  derivatives_(getNumberOfArguments()) {
   fromCheckpoint_=getRestart() && plumed.checkpointing.isRestartingFromCheckpoint();
   kernel_.setArguments(getArguments());
   if(!dp2cutoffNoStretch()) {
@@ -2007,9 +2013,8 @@ void MetaD::calculate() {
   schedule_.start(getStep());
 
   const unsigned ncv=getNumberOfArguments();
-  std::vector<double> cv(ncv);
   for(unsigned i=0; i<ncv; ++i) {
-    cv[i]=getArgument(i);
+    cv_[i]=getArgument(i);
   }
 
   // during a replica exchange attempt the bias is computed on the coordinates of the partner.
@@ -2017,7 +2022,7 @@ void MetaD::calculate() {
   // detected at the next update, comparing the CVs with those of the partner (see updateFlexibleBin)
   if(adaptive_==FlexibleBin::diffusion && getExchangeStep()) {
     exchange_.attempted=true;
-    exchange_.partner_cv=cv;
+    exchange_.partner_cv=cv_;
   }
 
   if(nlist_.enabled) {
@@ -2041,13 +2046,13 @@ void MetaD::calculate() {
   }
 
   double ene = 0.;
-  std::vector<double> der(ncv,0.);
+  std::fill(derivatives_.begin(),derivatives_.end(),0.);
   if(biasf_!=1.0) {
-    ene = getBiasAndDerivatives(cv,der);
+    ene = getBiasAndDerivatives(cv_,derivatives_);
   }
   setBias(ene);
   for(unsigned i=0; i<ncv; i++) {
-    setOutputForce(i,-der[i]);
+    setOutputForce(i,-derivatives_[i]);
   }
 
   if(calc_work_) {
@@ -2157,16 +2162,15 @@ void MetaD::update() {
   // adding hills criteria (could be more complex though)
   bool nowAddAHill=isHillStep();
 
-  unsigned ncv=getNumberOfArguments();
-  std::vector<double> cv(ncv);
+  const unsigned ncv=getNumberOfArguments();
   for(unsigned i=0; i<ncv; ++i) {
-    cv[i] = getArgument(i);
+    cv_[i] = getArgument(i);
   }
 
   // (with BIASFACTOR=1 there is no bias: the hills contain -F)
   double vbias=0.;
   if(calc_work_ && biasf_!=1.0) {
-    vbias=getBias(cv);
+    vbias=getBias(cv_);
   }
 
   // if you use adaptive, call the FlexibleBin
@@ -2186,7 +2190,7 @@ void MetaD::update() {
   }
 
   if(nowAddAHill) {
-    addHill(cv,multivariate);
+    addHill(cv_,multivariate);
   }
 
   // this should be outside of the if block in case
@@ -2199,7 +2203,7 @@ void MetaD::update() {
     if(nlist_.enabled) {
       updateNlist();
     }
-    double vbias1=getBias(cv);
+    double vbias1=getBias(cv_);
     work_+=vbias1-vbias;
   }
 
