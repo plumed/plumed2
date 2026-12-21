@@ -1,0 +1,38 @@
+type=simplemd
+extra_files="../rt-simplemd-work/input.xyz ../rt-simplemd-work/plumed.dat"
+
+function plumed_regtest_after() {
+  # Use a longer trajectory for the nonlinear case to resolve the error
+  # from weighting increments with the current scale alone.
+  mkdir nonlinear discrete
+  cp input.xyz plumed.dat nonlinear/
+  cp input.xyz discrete/
+  sed 's/^nstep .*/nstep 1000/' in > nonlinear/in
+  cp nonlinear/in discrete/in
+  cat > nonlinear/energy.dat <<'EOF'
+e: ENERGY
+g: CUSTOM ARG=e FUNC=0.1*(x+684)^2 PERIODIC=NO
+BIASVALUE ARG=g
+EOF
+  cp nonlinear/energy.dat discrete/
+  cat > discrete/plumed.dat <<'EOF'
+d: DISTANCE ATOMS=1,10
+METAD ARG=d SIGMA=0.1 HEIGHT=0.25 PACE=50 BIASFACTOR=5 TEMP=1 CALC_WORK
+EOF
+  (
+    cd nonlinear || exit 1
+    $plumed_nompi simplemd < in > out 2> err &&
+      awk '$6 !~ /^-?[0-9]+\.[0-9]+$/ {exit 1}
+      NR==1 {first=$6} {last=$6} END {
+        drift=last-first
+        if (NR!=20 || drift < -0.0004 || drift > 0.0004) exit 1
+      }' energies.dat
+  ) || return 1
+  (
+    cd discrete || exit 1
+    $plumed_nompi simplemd < in > out 2> err &&
+      awk '$6!="nan" {exit 1} END {if (NR!=20) exit 1}' energies.dat &&
+      test "$(grep -c 'last column of the statistics file' out)" -eq 1
+  ) || return 1
+  printf '%s\n' 'Smooth nonlinear work is corrected.' 'Nonlinear hill work is marked unavailable.' > checks
+}
