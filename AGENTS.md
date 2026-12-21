@@ -135,9 +135,21 @@ both together take a few minutes on 2 cores.
 - A wrong input stops with `error()` naming the action and the keyword, never at an assertion or
   with an exception of the standard library. For an input that can only be a user error, prefer
   a check of the input to a change of the formulas.
-- OpenMP: a parallel loop uses all the threads or one. Write it with `OpenMP::parallelFor` or
-  `OpenMP::parallel`, with the number of threads from `OpenMP::getGoodNumThreads`
-  (`src/tools/OpenMP.h`). Do not add `thread_local` (see `DeveloperPitfalls.md`).
+- Parallel code reuses the existing tools:
+  - OpenMP (`src/tools/OpenMP.h`): a loop uses all the threads or one. Write it with
+    `OpenMP::parallelFor` or `OpenMP::parallel`, with the number of threads from
+    `getGoodNumThreads(array)` for a few operations per element, `getGoodNumThreads(n,minPerThread)`
+    for costly elements, or a `TimedLoop` when the cost is not known. Use `OpenMPLock` and
+    `OpenMP::getNumThreads()`/`getThreadNum()`, not the `omp_*` functions. No `thread_local`.
+  - MPI: the ranks of a replica share the work through `comm` (`src/tools/Communicator.h`:
+    `Sum`, `Bcast`, `Allgatherv`...), never with raw MPI calls (`comm` also works without MPI).
+    Split a loop by rank (`for(i=rank; i<n; i+=stride)`, with `stride=1, rank=0` when the
+    `SERIAL` flag is set), then `comm.Sum`.
+  - Replicas: `getNumberOfReplicas()` and `getReplicaIndex()`, not `multi_sim_comm.Get_size()`
+    and `Get_rank()`; exchange data over `multi_sim_comm` on rank 0 of `comm` only, then
+    `comm.Bcast` (see `src/core/Action.h`).
+  - Actions on vectors and matrices get MPI, OpenMP and the GPU path of `gpu_openacc` from
+    `ParallelTaskManager` (`src/core/ParallelTaskManager.h`): do not write their loops by hand.
 - GPU code lives only in the GPU modules (`gpu_cuda_hip`, `gpu_voronoi`, `gpu_openacc`), built as
   extensions with their own toolchain: not in the core or in other modules. CUDA code is written
   once for CUDA and HIP, through `src/gpu_cuda_hip/cuda_to_hip.cuh` and the shared helpers there.
