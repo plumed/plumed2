@@ -644,8 +644,11 @@ jobs:
       env:
         MPIFC: /usr/bin/mpifort.openmpi
         MPIEXEC: /usr/bin/mpiexec.openmpi
+        FCFLAGS: -O2 -fcheck=all
       run: |
         bash regtest/basic/rt-mpiwrap-api/check-fortran-provider.sh \
+          "$HOME/opt/lib/libplumedKernel.so" "$HOME/opt/lib/libplumedWrapper.a" --oversubscribe --bind-to none
+        bash regtest/basic/rt-mpiwrap-api/check-fortran-provider-completion.sh \
           "$HOME/opt/lib/libplumedKernel.so" "$HOME/opt/lib/libplumedWrapper.a" --oversubscribe --bind-to none
     - name: Run focused MPI provider and thread-MPI checks
       if: ${{ !cancelled() && steps.injection_host.outcome == 'success' }}

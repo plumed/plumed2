@@ -24,7 +24,6 @@ IN_PLACE = {
     "MPI_Scatter": "recvbuf",
     "MPI_Scatterv": "recvbuf",
 }
-COMPLETION_ARRAYS = {"MPI_Waitall", "MPI_Testall", "MPI_Waitsome", "MPI_Testsome"}
 SOME_COMPLETIONS = {"MPI_Waitsome", "MPI_Testsome"}
 
 
@@ -83,8 +82,14 @@ def array_sizes(name, arguments):
     if any("comm_size" in extent for extent in extents):
         declarations.append("    integer :: peers")
         role = "root" if name in {"MPI_Gatherv", "MPI_Scatterv"} else "MPI_UNDEFINED"
+        # Reduce_scatter distributes the result over the local group.
+        sizing_call = (
+            "MPI_Comm_size(comm, peers, ierr)"
+            if name == "MPI_Reduce_scatter"
+            else f"count_collective_peers(comm, {role}, peers, ierr)"
+        )
         setup += [
-            f"    call count_collective_peers(comm, {role}, peers, ierr)",
+            f"    call {sizing_call}",
             "    if (ierr /= MPI_SUCCESS) then",
             "      call store_error(output, ierr)",
             "      return",
@@ -104,13 +109,13 @@ def array_sizes(name, arguments):
     return declarations, setup
 
 
-def output_condition(name, field):
-    if name in COMPLETION_ARRAYS:
-        if field == "array_of_statuses" and name == "MPI_Testall":
-            return "statuses_available"
-        if field != "flag":
-            return "ierr == MPI_SUCCESS .or. ierr == MPI_ERR_IN_STATUS"
-    return "ierr == MPI_SUCCESS"
+def output_condition(name, argument):
+    if name == "MPI_Testall" and argument["name"] == "array_of_statuses":
+        return "statuses_available"
+    return " .or. ".join(
+        f"ierr == {code}"
+        for code in ("MPI_SUCCESS", *argument.get("valid_on_error_codes", ()))
+    )
 
 
 def wrap_function(function):
@@ -145,8 +150,11 @@ def wrap_function(function):
     declarations, size_setup = array_sizes(name, arguments)
     lines += declarations
     before, array_setup, completion, after, mpi_args, choices = [], [], [], [], [], []
+    if name in SOME_COMPLETIONS:
+        before.append("    outcount = MPI_UNDEFINED")
     if name == "MPI_Testall":
         lines += ["    logical :: statuses_available"]
+        before.append("    flag = .false.")
         completion += [
             "    statuses_available = ierr == MPI_ERR_IN_STATUS",
             "    if (ierr == MPI_SUCCESS) statuses_available = flag",
@@ -167,7 +175,7 @@ def wrap_function(function):
                 )
             if direction in ("out", "inout"):
                 code = f"call copy({addr}, c_loc({field}), c_sizeof({field}))"
-                condition = output_condition(name, field)
+                condition = output_condition(name, arg)
                 if category == "status":
                     choices.append(
                         (
@@ -193,7 +201,7 @@ def wrap_function(function):
                     if logical
                     else f"int({field}, c_int32_t)"
                 )
-                condition = output_condition(name, field)
+                condition = output_condition(name, arg)
                 after.append(f"    if ({condition}) then")
                 if field == "indx" and name in {"MPI_Waitany", "MPI_Testany"}:
                     after.append(
@@ -256,7 +264,7 @@ def wrap_function(function):
                         f"{name} has an unrecognized integer array: {field}"
                     )
                 after += [
-                    "    if (ierr == MPI_SUCCESS .or. ierr == MPI_ERR_IN_STATUS) then",
+                    f"    if ({output_condition(name, arg)}) then",
                     f"      if (outcount > 0) {field}(:outcount) = {field}(:outcount) - 1",
                     "    end if",
                 ]
@@ -265,7 +273,7 @@ def wrap_function(function):
             datatype = "MPI_Request" if category == "handle_array" else "MPI_Status"
             lines.append(f"    type({datatype}), target, allocatable :: {field}(:)")
             array_setup.append(f"    allocate({field}(max(0, {count})))")
-            condition = output_condition(name, field)
+            condition = output_condition(name, arg)
             length = count
             if category == "handle_array":
                 # Size a scalar element so the copy also works with compilers
@@ -274,6 +282,14 @@ def wrap_function(function):
                     f"    if ({count} > 0) call copy(c_loc({field}(1)), {addr}, c_sizeof({field}(1)) * int({count}, c_size_t))"
                 ]
             else:
+                if arg.get("valid_on_error_codes"):
+                    # Start with initialized storage even if the MPI binding omits error outputs.
+                    array_setup += [
+                        f"    if ({count} > 0 .and. c_associated({addr})) then",
+                        f"      call copy(c_loc({field}(1)), {addr}, c_sizeof({field}(1)) * int({count}, c_size_t))",
+                        f"      {field}%MPI_ERROR = MPI_ERR_OTHER",
+                        "    end if",
+                    ]
                 choices.append(
                     (
                         len(mpi_args) - 1,

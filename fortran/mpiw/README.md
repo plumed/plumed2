@@ -104,6 +104,19 @@ the resulting bias and forces. The legacy checks exercise direct array
 passing, explicit `c_loc` calls, and module overloads. The transport check uses
 the provider's `MPI_Sendrecv` and `MPI_Get_count` callbacks.
 
+The public MPIW regression uses a Fortran host and a C++ test driver compiled
+with the ordinary C++ compiler. A test module supplies `MPI_ERR_IN_STATUS`
+and a per-request truncation error after native MPI completes the requests.
+This checks both conversion layers even on MPI releases whose Fortran bindings
+drop outputs after an actual truncation. It also checks the `Reduce_scatter`
+count-array extent for groups of two and three ranks and compares the results
+against native Fortran MPI.
+
+```sh
+bash regtest/basic/rt-mpiwrap-api/check-fortran-provider-completion.sh \
+  /path/to/libplumedKernel.so /path/to/libplumedWrapper.a
+```
+
 ## AmberTools 26 rc7 example
 
 The [sander patch](sander.patch) is the typed Fortran alternative to the C
