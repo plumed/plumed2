@@ -64,7 +64,9 @@ Content
 Here's a description of the content of each file and directory in the root PLUMED directory.
 
     .ci              : helper scripts used by continuous integration
+    AGENTS.md        : instructions for coding agents (build, tests, practices)
     CHANGES          : change log
+    CLAUDE.md        : points Claude Code to AGENTS.md
     CMakeLists.txt   : experimental CMake build for MSVC/Windows (not the official build system)
     COPYING.LESSER   : license
     Makefile         : makefile
