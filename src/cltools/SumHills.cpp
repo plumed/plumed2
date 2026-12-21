@@ -395,34 +395,22 @@ int CLToolSumHills::main(FILE* in,FILE*out,Communicator& pc) {
   unsigned grid_check=0;
   std::vector<std::string> gmin(cvs.size());
   if(parseVector("--min",gmin)) {
-    if(gmin.size()!=cvs.size() && gmin.size()!=0) {
-      plumed_merror("not enough values for --min");
-    }
     grid_check++;
   }
   std::vector<std::string> gmax(cvs.size() );
   if(parseVector("--max",gmax)) {
-    if(gmax.size()!=cvs.size() && gmax.size()!=0) {
-      plumed_merror("not enough values for --max");
-    }
     grid_check++;
   }
   std::vector<std::string> gbin(cvs.size());
   bool grid_has_bin;
   grid_has_bin=false;
   if(parseVector("--bin",gbin)) {
-    if(gbin.size()!=cvs.size() && gbin.size()!=0) {
-      plumed_merror("not enough values for --bin");
-    }
     grid_has_bin=true;
   }
   std::vector<std::string> gspacing(cvs.size());
   bool grid_has_spacing;
   grid_has_spacing=false;
   if(parseVector("--spacing",gspacing)) {
-    if(gspacing.size()!=cvs.size() && gspacing.size()!=0) {
-      plumed_merror("not enough values for --spacing");
-    }
     grid_has_spacing=true;
   }
   // allowed: no grids only bin
@@ -537,7 +525,9 @@ int CLToolSumHills::main(FILE* in,FILE*out,Communicator& pc) {
         plumed_merror("variable "+idw[i]+" is not found in the bunch of cvs: revise your --idw option" );
       }
     }
-    plumed_massert( idw.size()<=cvs.size(),"the number of variables to be integrated should be at most equal to the total number of cvs  ");
+    if(idw.size()>=cvs.size()) {
+      plumed_merror("--idw should list fewer variables than the hills or histogram files: it lists the variables that are kept, the others are integrated out");
+    }
     // in this case you need a beta factor!
   }
 
