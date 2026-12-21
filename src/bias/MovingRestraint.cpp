@@ -101,6 +101,8 @@ class MovingRestraint : public Bias {
   std::vector<std::vector<double> > at;
   std::vector<std::vector<double> > kappa;
   std::vector<long long int> step;
+  std::vector<std::vector<double> > centerOffsets;
+  std::vector<double> oldCenterOffset;
   std::vector<double> oldaa;
   std::vector<double> oldk;
   std::vector<double> olddpotdk;
@@ -190,6 +192,16 @@ MovingRestraint::MovingRestraint(const ActionOptions&ao):
   }
   checkRead();
 
+  // Track the periodic image of each schedule point along the interpolated path.
+  centerOffsets.assign(at.size(),std::vector<double>(getNumberOfArguments(),0.0));
+  for(unsigned i=1; i<at.size(); ++i) {
+    for(unsigned j=0; j<getNumberOfArguments(); ++j) {
+      const double previous=at[i-1][j];
+      const double current=at[i][j];
+      centerOffsets[i][j]=centerOffsets[i-1][j]+(difference(j,previous,current)-(current-previous));
+    }
+  }
+
   for(unsigned i=0; i<step.size(); i++) {
     log.printf("  step%u %lld\n",i,step[i]);
     log.printf("  at");
@@ -242,22 +254,26 @@ void MovingRestraint::calculate() {
   double totf2=0.0;
   unsigned narg=getNumberOfArguments();
   long long int now=getStep();
+  unsigned segment=0;
   if(now<=step[0]) {
     kk=kappa[0];
     aa=at[0];
     oldaa=at[0];
+    oldCenterOffset=centerOffsets[0];
     oldk=kappa[0];
     olddpotdk.resize(narg);
     oldf.resize(narg);
   } else if(now>=step[step.size()-1]) {
-    kk=kappa[step.size()-1];
-    aa=at[step.size()-1];
+    segment=step.size()-1;
+    kk=kappa[segment];
+    aa=at[segment];
   } else {
     unsigned i=0;
     for(i=1; i<step.size()-1; i++)
       if(now<step[i]) {
         break;
       }
+    segment=i-1;
     double c2=(now-step[i-1])/double(step[i]-step[i-1]);
     double c1=1.0-c2;
     for(unsigned j=0; j<narg; j++) {
@@ -269,6 +285,7 @@ void MovingRestraint::calculate() {
       aa[j]=(c1*a1+c2*(a1+difference(j,a1,a2)));
     }
   }
+  const auto& centerOffset=centerOffsets[segment];
   tot_work=0.0;
   for(unsigned i=0; i<narg; ++i) {
     const double cv=difference(i,aa[i],getArgument(i)); // this gives: getArgument(i) - aa[i]
@@ -285,8 +302,7 @@ void MovingRestraint::calculate() {
       dpotdk[i]=0.0;
     }
     if(oldaa.size()==aa.size() && oldf.size()==f.size()) {
-      // A schedule point can use a different periodic image of the center.
-      const double deltaCenter=difference(i,oldaa[i],aa[i]);
+      const double deltaCenter=(aa[i]-oldaa[i])+(centerOffset[i]-oldCenterOffset[i]);
       work[i]+=0.5*(oldf[i]+f[i])*deltaCenter + 0.5*( dpotdk[i]+olddpotdk[i] )*(kk[i]-oldk[i]);
     }
     valueWork[i]->set(work[i]);
@@ -298,6 +314,7 @@ void MovingRestraint::calculate() {
   valueTotWork->set(tot_work);
   oldf=f;
   oldaa=aa;
+  oldCenterOffset=centerOffset;
   oldk=kk;
   olddpotdk=dpotdk;
   setBias(ene);
