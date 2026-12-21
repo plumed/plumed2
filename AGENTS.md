@@ -145,6 +145,13 @@ both together take a few minutes on 2 cores.
     `Sum`, `Bcast`, `Allgatherv`...), never with raw MPI calls (`comm` also works without MPI).
     Split a loop by rank (`for(i=rank; i<n; i+=stride)`, with `stride=1, rank=0` when the
     `SERIAL` flag is set), then `comm.Sum`.
+  - OpenMP and MPI together: estimate the threads from the share of each rank
+    (`getGoodNumThreads(n/stride,minPerThread)`, or `getNumThreads(n/stride)` of a `TimedLoop`),
+    not from `n`. Call `comm` only outside the parallel regions (the MD code may start MPI without
+    thread support), and on every rank the same collectives in the same order, also on a rank with
+    no elements or with another number of threads. `PLUMED_NUM_THREADS` counts per rank (also with
+    internal thread-MPI, where the ranks are threads of one process): in benchmarks, ranks times
+    threads must fit the cores.
   - Replicas: `getNumberOfReplicas()` and `getReplicaIndex()`, not `multi_sim_comm.Get_size()`
     and `Get_rank()`; exchange data over `multi_sim_comm` on rank 0 of `comm` only, then
     `comm.Bcast` (see `src/core/Action.h`).
