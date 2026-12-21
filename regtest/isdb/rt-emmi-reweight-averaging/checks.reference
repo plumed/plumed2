@@ -1,3 +1,4 @@
 first bias derivative matches central difference
 later bias derivative matches central difference
 restart reproduces the score, bias derivative and weight on both replicas
+atomic force through the EMMI bias argument matches central difference
