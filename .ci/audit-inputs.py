@@ -15,6 +15,8 @@ A run is reported when it ends in a way a user should never see:
   ASSERT     plumed_assert / plumed_massert ("+++ assertion failed")
   EXCEPTION  a std exception that is not a PLUMED error (map::at, vector::_M_range_check, stoi...)
   TIMEOUT    the run did not finish
+Each run gets at most --max-memory GiB of data and writes files of at most 1 GiB: a variant that asks
+for more fails with std::bad_alloc (EXCEPTION) or SIGXFSZ (CRASH) instead of exhausting the machine.
 Errors raised with error() or plumed_error() are the expected outcome and are not reported.
 
 Usage (from the root of a compiled source tree, after "source sourceme.sh"):
@@ -24,6 +26,7 @@ The summary goes to stdout, the inputs and outputs of the reported runs to DIR (
 
 import argparse
 import concurrent.futures
+import contextlib
 import glob
 import os
 import re
@@ -147,6 +150,13 @@ SIGNATURES = [
 ]
 
 
+LAUNCH_FAILED = "AUDIT: cannot start the run"
+
+
+class LaunchError(RuntimeError):
+    """plumed could not be started: the audit stops instead of reporting no problems."""
+
+
 def classify(rc, output):
     for kind, pattern in SIGNATURES:
         if pattern.search(output):
@@ -175,6 +185,15 @@ def make_trajectory(directory, natoms):
 
 
 def run_one(lines, settings, args):
+    """Run plumed on lines; returns (kind of finding or None, output)."""
+    rc, output = launch(lines, settings, args)
+    if rc is None:
+        return "TIMEOUT", output
+    return classify(rc, output), output
+
+
+def launch(lines, settings, args):
+    """Run plumed on lines in a new directory; returns (exit code, or None on timeout, output)."""
     d = tempfile.mkdtemp(prefix="audit")
     try:
         # links to the copy of the data, since some inputs write to the files they mention
@@ -206,21 +225,170 @@ def run_one(lines, settings, args):
         ):
             cmd += ["--pdb", os.path.join(args.data, settings["MOLFILE"])]
         env = dict(os.environ, PLUMED_STACK_TRACE="no", PLUMED_MAXBACKUP="0")
+        # A variant (e.g. a size set to -1) can ask for unbounded memory or write without end:
+        # limit the data segment and the file size, so that the run fails (std::bad_alloc is
+        # an EXCEPTION) instead of exhausting the machine. Each run gets its own session, so
+        # nothing it does can signal the audit itself.
+        # If the limits cannot be set or plumed cannot be started, the wrapper says so with
+        # LAUNCH_FAILED, and the audit stops (LaunchError): it must not pass without running plumed.
+        wrapper = (
+            f"ulimit -d {args.max_memory * 1024 * 1024} -f {1024 * 1024}"
+            f' || {{ echo "{LAUNCH_FAILED} (ulimit)"; exit 125; }}; '
+            f'shopt -s execfail; exec "$@"; echo "{LAUNCH_FAILED} ($1)"; exit 125'
+        )
+        cmd = ["bash", "-c", wrapper, "bash"] + cmd
         try:
             p = subprocess.run(
                 cmd,
                 cwd=d,
+                start_new_session=True,
                 env=env,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 timeout=args.timeout,
             )
             output = p.stdout.decode(errors="replace")
-            return classify(p.returncode, output), output
+            # 126/127: the program or its libraries cannot be loaded (e.g. a missing libplumedKernel)
+            if LAUNCH_FAILED in output or p.returncode in (126, 127):
+                raise LaunchError(
+                    f"cannot run {args.plumed} (exit code {p.returncode}):\n{output.strip()}"
+                )
+            return p.returncode, output
         except subprocess.TimeoutExpired as e:
-            return "TIMEOUT", (e.stdout or b"").decode(errors="replace")
+            return None, (e.stdout or b"").decode(errors="replace")
     finally:
         shutil.rmtree(d, ignore_errors=True)
+
+
+@contextlib.contextmanager
+def audit_data(args):
+    """A copy of regtest/ and new-manual/extras in args.data, removed at the end (also on errors).
+
+    The files the examples read are taken from this copy, which the examples can modify without
+    touching the source tree.
+    """
+    with tempfile.TemporaryDirectory(prefix="auditdata") as args.data:
+        shutil.copytree(
+            os.path.join(ROOT, "regtest"),
+            os.path.join(args.data, "regtest"),
+            symlinks=True,
+            ignore=shutil.ignore_patterns("tmp"),
+        )
+        shutil.copytree(
+            os.path.join(ROOT, "new-manual", "extras"),
+            os.path.join(args.data, "extras"),
+        )
+        yield
+
+
+def check_launch(args):
+    """Raise LaunchError unless plumed runs a valid input, with the same environment and limits.
+
+    A failure that is not an exit code of the shell, such as a kernel that the runtime loader
+    cannot load (plumed exits with 1), would otherwise look like an input that plumed rejects.
+    """
+    lines = ["d: DISTANCE ATOMS=1,2", "PRINT ARG=d FILE=colvar"]
+    rc, output = launch(lines, {}, args)
+    if rc != 0:
+        raise LaunchError(
+            f"{args.plumed} does not run a valid input (exit code {rc}):\n{output.strip()}"
+        )
+
+
+def run_all(pool, run, items):
+    """Yield (item, run(item)) as they finish; on LaunchError, cancel the runs not started."""
+    futures = {pool.submit(run, item): item for item in items}
+    try:
+        for fut in concurrent.futures.as_completed(futures):
+            yield futures[fut], fut.result()
+    except LaunchError:
+        pool.shutdown(wait=False, cancel_futures=True)
+        raise
+
+
+# the kinds of findings that --allowed counts; TIMEOUT depends on the machine and is only reported
+GATED = {"CRASH", "ASSERT", "EXCEPTION", "NOT READ", "NOT REGISTERED"}
+
+
+def check_allowed(found, path=None, write=None, partial=False):
+    """Compare the number of findings of each source file with the list in path.
+
+    found holds (kind, file) for each finding. path has lines "file n" (# starts a comment),
+    as new-manual/broken-examples.allowed. Returns 1 if a file has more findings than allowed,
+    so that CI stops on new problems while the old ones are fixed. The list is read before
+    write (which may be the same file) gets the current numbers. partial (a run restricted with
+    --only or --static-only) gives no note for the files with fewer findings, as they did not
+    run. Without path, the numbers are only written and the return value is 0.
+    """
+    counts = {}
+    for kind, fname in found:
+        if kind in GATED:
+            counts[fname] = counts.get(fname, 0) + 1
+    allowed = {}
+    if path:
+        with open(path) as f:
+            for line in f:
+                words = line.split("#")[0].split()
+                if len(words) == 2:
+                    allowed[words[0]] = int(words[1])
+    if write:
+        with open(write, "w") as f:
+            f.writelines(f"{k} {n}\n" for k, n in sorted(counts.items()))
+    if not path:
+        return 0
+    status = 0
+    for fname, n in sorted(counts.items()):
+        if n > allowed.get(fname, 0):
+            print(f"NEW: {fname} has {n} findings, {allowed.get(fname, 0)} allowed")
+            status = 1
+    for fname, n in sorted(allowed.items()):
+        if counts.get(fname, 0) < n and not partial:
+            print(
+                f"NOTE: {fname} has {counts.get(fname, 0)} findings, {n} allowed:"
+                f" lower its line in {os.path.relpath(path, ROOT)}"
+            )
+    if status:
+        print(f"Fix the new problems. Only if they are expected, update {path} with:")
+        for fname, n in sorted(counts.items()):
+            print(f"{fname} {n}")
+    return status
+
+
+def is_partial(args):
+    """A run that does not look for all the findings of the list: --only, --static-only, --no-variants."""
+    return (
+        bool(args.only)
+        or getattr(args, "static_only", False)
+        or getattr(args, "no_variants", False)
+    )
+
+
+def check_allowed_args(parser, args, partial):
+    """--write-allowed needs a full run: a partial one would drop the findings it did not look for."""
+    if args.write_allowed and partial:
+        parser.error(
+            "--write-allowed needs a full run (no --only, --static-only or --no-variants)"
+        )
+
+
+def add_max_memory_option(parser):
+    """--max-memory, read by run_one (also in audit-keywords.py)."""
+    parser.add_argument(
+        "--max-memory",
+        type=int,
+        default=4,
+        help="GiB of data segment for each run (the file size limit is 1 GiB)",
+    )
+
+
+def add_allowed_options(parser):
+    parser.add_argument(
+        "--allowed",
+        help="fail only when a file has more findings than this list allows (see check_allowed)",
+    )
+    parser.add_argument(
+        "--write-allowed", help="write the number of findings of each file here"
+    )
 
 
 def main():
@@ -246,9 +414,13 @@ def main():
     )
     parser.add_argument("--natoms", type=int, default=100000)
     parser.add_argument("--timeout", type=int, default=120)
+    add_max_memory_option(parser)
     parser.add_argument("--plumed", default="plumed")
     parser.add_argument("--out", default="audit")
+    add_allowed_options(parser)
     args = parser.parse_args()
+    partial = is_partial(args)
+    check_allowed_args(parser, args, partial)
 
     examples = [e for e in extract_examples() if re.search(args.only, e[0])]
     runs = []
@@ -272,31 +444,16 @@ def main():
         make_trajectory(args.out, 3000)
     print(f"{len(examples)} examples ({skipped} skipped), {len(runs)} runs", flush=True)
 
-    # the files the examples read are taken from a copy of regtest/ and new-manual/extras, which the
-    # examples can modify without touching the source tree
-    args.data = tempfile.mkdtemp(prefix="auditdata")
-    shutil.copytree(
-        os.path.join(ROOT, "regtest"),
-        os.path.join(args.data, "regtest"),
-        symlinks=True,
-        ignore=shutil.ignore_patterns("tmp"),
-    )
-    shutil.copytree(
-        os.path.join(ROOT, "new-manual", "extras"), os.path.join(args.data, "extras")
-    )
-
     found = []
-    with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
-        futures = {pool.submit(run_one, r[3], r[2], args): r for r in runs}
-        for n, fut in enumerate(concurrent.futures.as_completed(futures)):
+    with audit_data(args), concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
+        check_launch(args)
+        results = run_all(pool, lambda r: run_one(r[3], r[2], args), runs)
+        for n, ((name, what, settings, lines), (kind, output)) in enumerate(results):
             if n % 500 == 499:
                 print(f"{n + 1} runs done, {len(found)} problems so far", flush=True)
-            name, what, settings, lines = futures[fut]
-            kind, output = fut.result()
             if kind:
                 found.append((kind, name, what, lines, output))
 
-    shutil.rmtree(args.data, ignore_errors=True)
     os.makedirs(args.out, exist_ok=True)
     found.sort(key=lambda x: (x[0], x[1], x[2]))
     for n, (kind, name, what, lines, output) in enumerate(found):
@@ -314,8 +471,15 @@ def main():
                 break
         print(f"{kind:9s} {name} ({what}): {message}")
     print(f"{len(found)} problems in {len(runs)} runs; details in {args.out}/")
+    if args.allowed or args.write_allowed:
+        files = [(kind, name.split("#")[0]) for kind, name, _, _, _ in found]
+        return check_allowed(files, args.allowed, args.write_allowed, partial)
     return 1 if found else 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except LaunchError as e:
+        print(f"ERROR: {e}")
+        sys.exit(2)

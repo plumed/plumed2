@@ -93,11 +93,24 @@ A checkout takes about 420 MB on disk, and the full history about 210 MB more.
 - `make codecheck-local` runs cppcheck and plumedcheck on the files that differ from master
   (`PLMD_CODECHECK_REV=origin/v2.11` for another base); needs cppcheck and gawk.
 
-## Documentation
+## Documentation and input syntax
 
 The manual page of an action is the `//+PLUMEDOC` block in its `.cpp` file.
-After changing an example, check each keyword with `plumed manual --action NAME`.
-`.ci/audit-keywords.py` and `.ci/audit-inputs.py` check the keywords of the examples.
+The keywords of an action, without reading the C++ (after `source sourceme.sh`):
+
+```bash
+plumed manual --action METAD                     # the registered keywords, with their description
+python3 -c 'import json; print(*json.load(open("json/syntax.json"))["METAD"]["syntax"])'
+plumed driver --plumed plumed.dat --natoms 100 --parse-only   # check an input, no trajectory needed
+```
+
+`json/syntax.json` is written by `make` (target `json`). Two audits run in the `-doc-` CI job:
+`.ci/audit-keywords.py` (keywords that are registered but never read, or read but not registered)
+and `.ci/audit-inputs.py` (examples of the manual, and broken variants of them, that crash or stop
+at an assertion instead of giving an error). A source file with more findings than its line in
+`.ci/audit-keywords.allowed` or `.ci/audit-inputs.allowed` stops CI: when you fix a finding, lower
+the line. Run them with `--only REGEX` (action or example names) and `--allowed` on those files;
+both together take a few minutes on 2 cores.
 
 ## Practices
 

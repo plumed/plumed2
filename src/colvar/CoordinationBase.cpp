@@ -191,20 +191,24 @@ CoordinationBase::~CoordinationBase() {
 }
 
 void CoordinationBase::prepare() {
-  if(useSkin && !skinSet) {
+  if(nl && nl->getStride()>0 && !neighborCutoffChecked) {
     // the cutoff of the interactions is known only now, after the constructor of the derived class
     const double cut2=pairCutoff2();
-    if(!std::isfinite(cut2)) {
+    if(std::isfinite(cut2)) {
+      const double cutoff=std::sqrt(cut2);
+      const double skin=nl->distance()-cutoff;
+      if(!(skin>0.0)) {
+        error("NL_CUTOFF should be larger than the cutoff of the interactions ("+std::to_string(cutoff)+")");
+      }
+      if(useSkin) {
+        nl->setSkin(skin);
+        log.printf("  the skin of the neighbor list is %f\n",skin);
+      }
+    } else if(useSkin) {
       error("without NL_STRIDE the neighbor list is updated when an atom moves by more than half the skin, "
             "NL_CUTOFF minus the cutoff of the interactions: this needs a cutoff (e.g. D_MAX in the switching function)");
     }
-    const double skin=nl->distance()-std::sqrt(cut2);
-    if(!(skin>0.0)) {
-      error("without NL_STRIDE, NL_CUTOFF should be larger than the cutoff of the interactions ("+std::to_string(std::sqrt(cut2))+")");
-    }
-    nl->setSkin(skin);
-    log.printf("  the skin of the neighbor list is %f\n",skin);
-    skinSet=true;
+    neighborCutoffChecked=true;
   }
   if(nl) {
     std::tie(firsttime,invalidateList) =nl->prepare(this,firsttime, invalidateList).get();
