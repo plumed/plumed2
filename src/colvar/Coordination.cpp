@@ -46,8 +46,9 @@ $$
 s_{ij} = \frac{ 1 - \left(\frac{r_{ij}-d_0}{r_0}\right)^n } { 1 - \left(\frac{r_{ij}-d_0}{r_0}\right)^m }
 $$
 
-but it can be changed using the optional SWITCH option.  You can find more information about the various switching functions that you can
-use with this action in the documentation for [LESS_THAN](LESS_THAN.md).
+With the shorthand keywords R_0, D_0, NN and MM, the rational switching function has an implicit finite cutoff
+$D_\text{MAX}=d_0+r_0(10^{-5})^{1/(n-m)}$, approximately $d_0+6.813\,r_0$ with the default exponents.
+Use SWITCH to choose the switching function and its cutoff explicitly. See [LESS_THAN](LESS_THAN.md) for the available functions.
 
 To make your __calculation faster you can use a neighbor list__: every NL_STRIDE steps the pairs closer than NL_CUTOFF are listed,
 and only those are computed at the following steps.
@@ -56,10 +57,12 @@ and only those are computed at the following steps.
 - With NLISTCELLS the list is built with link cells, at a cost that grows with the number of atoms rather than with the number of pairs. Use it for larger groups:
   building the list is about 4 times faster with 1000 atoms, and about 30 times with 10000. The pairs are the same, in another order.
   When one of the two groups has at most 8 atoms, NLISTCELLS builds the list as NLIST: sorting all the atoms into cells would cost more than one distance per pair.
-- NL_CUTOFF must be larger than D_MAX of the switching function (set D_MAX: without it the switching function is not zero at any distance, and the pairs beyond NL_CUTOFF are ignored).
+- For a switching function with a finite cutoff, NL_CUTOFF must be larger than D_MAX, including the implicit cutoff in the shorthand syntax.
   The difference NL_CUTOFF-D_MAX is a skin: the list is exact as long as no pair of atoms gets closer by more than the skin between two updates.
   For atoms in a liquid at room temperature with a time step of 2 fs, a skin of 0.1 nm with NL_STRIDE=10 is a safe choice.
   A larger skin allows a larger stride but makes every step slower, since more pairs are computed. You can check your choice by comparing a short run with one without neighbor list.
+- With an explicit NL_STRIDE, you can use an unbounded switching function such as SWITCH={RATIONAL R_0=0.3} without D_MAX.
+  The list then truncates the switching function by omitting pairs beyond NL_CUTOFF at each rebuild.
 - Without NL_STRIDE the list is updated when an atom has moved by more than half the skin since the last update (less if the box changed), as done by MD codes:
   the list is then always exact. The positions of all the atoms are requested at every step, to check their displacements,
   while with NL_STRIDE only the atoms in the list are requested between the updates.

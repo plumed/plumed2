@@ -337,7 +337,9 @@ void MovingRestraint::calculate() {
       dpotdk[i]=0.0;
     }
     if(!trial && oldaa.size()==aa.size() && oldf.size()==f.size()) {
-      work[i]+=0.5*(oldf[i]+f[i])*(aa[i]-oldaa[i]) + 0.5*( dpotdk[i]+olddpotdk[i] )*(kk[i]-oldk[i]);
+      // A schedule point can use a different periodic image of the center.
+      const double deltaCenter=difference(i,oldaa[i],aa[i]);
+      work[i]+=0.5*(oldf[i]+f[i])*deltaCenter + 0.5*( dpotdk[i]+olddpotdk[i] )*(kk[i]-oldk[i]);
     }
     valueWork[i]->set(work[i]);
     valueKappa[i]->set(kk[i]);

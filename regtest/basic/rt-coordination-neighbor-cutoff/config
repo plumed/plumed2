@@ -1,0 +1,30 @@
+type=driver
+arg="--plumed plumed.dat --ixyz pair.xyz --length-units nm"
+export PLUMED_STACK_TRACE=no
+
+function check_cutoff_error() {
+  local description=$1 action=$2 options=$3
+  cat > bad.dat << EOF
+c: $action GROUPA=1 GROUPB=2 $options
+PRINT ARG=c FILE=bad.colvar
+EOF
+  printf '%s: ' "$description"
+  if $plumed_nompi driver --plumed bad.dat --ixyz pair.xyz --length-units nm > bad.out 2>&1; then
+    echo "NO ERROR"
+  else
+    grep -m1 "^PLUMED: ERROR in input to action $action with label c : " bad.out |
+      sed 's/^.* with label c : //; s/ *$//'
+  fi
+}
+
+function plumed_regtest_after() {
+  {
+    for list in NLIST NLISTCELLS; do
+      for cutoff in 1.2 2.0; do
+        check_cutoff_error "$list $cutoff" COORDINATION "SWITCH={RATIONAL R_0=1 D_MAX=2} $list NL_CUTOFF=$cutoff NL_STRIDE=1"
+      done
+    done
+    check_cutoff_error "implicit rational cutoff" COORDINATION "R_0=0.3 NLIST NL_CUTOFF=0.8 NL_STRIDE=2"
+    check_cutoff_error "Lennard-Jones cutoff" LENNARD_JONES "SIGMA=1 EPSILON=1 CUTOFF=2 MODIFIER=NONE NLIST NL_CUTOFF=1.2 NL_STRIDE=1"
+  } > errors
+}
