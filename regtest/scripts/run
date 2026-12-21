@@ -319,8 +319,24 @@ for archive in *.reference.gz ; do
   fi
 done
 
+# For the hooks of a test: run plumed on n ranks instead of mpiprocs, with the launcher
+# of this build (native MPI, or internal thread-MPI where mpi=env), e.g.
+#   plumed_with_ranks 2 driver --plumed plumed.dat --multi 2 ...
+function plumed_with_ranks() {
+  local n=$1
+  shift
+  if [[ "$plumed_internal_launch" = yes ]]; then
+    $valgrind ${plumed% --tmpi-threads *} --tmpi-threads $n "$@"
+  else
+    ${mpi% -np *} -np $n $valgrind $plumed "$@"
+  fi
+}
+
 if type -t plumed_regtest_before 1>/dev/null ; then
-  plumed_regtest_before || exit 1
+  plumed_regtest_before || {
+    echo "FAILURE: plumed_regtest_before failed"
+    exit 1
+  }
 fi
 
 case "$type" in
@@ -540,3 +556,17 @@ fi
 cd ../
 
 } | tee report.txt
+# the status of tee (e.g. report.txt cannot be written) is the status of the script
+status=$?
+
+# With PLUMED_REGTEST_CLEAN=yes a test that passed does not keep its tmp/ directory
+# (the tmp/ directories of the whole suite take many GB). Only a test that ran and
+# passed: the report was written and grep finds none of the markers (grep returns 1;
+# 2 is an error). Kept under valgrind, whose summary is in tmp/err.
+if [ "$PLUMED_REGTEST_CLEAN" = yes ] && [ "$valgrind" = env ] && [ $status -eq 0 ] && [ -f report.txt ] ; then
+  grep -qE 'FAILURE|NOT_APPLICABLE|DEFERRED|SKIP_ON_CI' report.txt
+  if [ $? -eq 1 ] ; then
+    rm -fr tmp
+  fi
+fi
+exit $status

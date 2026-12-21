@@ -66,6 +66,11 @@ done
 cat $file1
 cat $file2
 
+# the same results, as JSON (see scripts/summary.py)
+if command -v python3 > /dev/null && python3 scripts/summary.py -o summary.json ; then
+  echo "+ Summary as JSON in $PWD/summary.json"
+fi
+
 echo "+++++++++++++++++++++++++++++++++++++++++++++++++++++"
 echo "+ Final report:"
 echo "+ $((nok+nerror)) tests performed, $notapp tests not applicable"
