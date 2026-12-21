@@ -15,7 +15,6 @@ IMPORTED = (
     "src/lepton/",
     "src/asmjit/",
     "src/xdrfile/",
-    "src/small_vector/",
     "src/gemmi/",
     "src/metatomic/vesin.",
 )

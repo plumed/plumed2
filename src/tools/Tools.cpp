@@ -362,7 +362,7 @@ std::vector<std::string> Tools::getWords(std::string_view line,
   return words;
 }
 
-void Tools::getWordsSimple(gch::small_vector<std::string_view> & words,std::string_view line) {
+void Tools::getWordsSimple(std::vector<std::string_view> & words,std::string_view line) {
   words.clear();
   auto ptr=line.data();
   std::size_t size=0;
@@ -383,7 +383,7 @@ void Tools::getWordsSimple(gch::small_vector<std::string_view> & words,std::stri
   }
 }
 
-void Tools::getWordsSimple(gch::small_vector<std::string_view> & words,
+void Tools::getWordsSimple(std::vector<std::string_view> & words,
                            std::string_view line,
                            const std::string_view separators) {
   words.clear();
@@ -572,7 +572,7 @@ bool Tools::getKey(std::vector<std::string>& line,
 }
 
 
-void getWords_replicas(gch::small_vector<std::string_view> & words,
+void getWords_replicas(std::vector<std::string_view> & words,
                        std::string_view line,
                        const std::string_view separators) {
   words.clear();
@@ -636,7 +636,7 @@ std::string_view Tools::unravelReplicas(std::string_view argument,
 // - 1,@replicas:{2,3,4},5 works (KEY={1,@replicas{2,3,4},5})
   constexpr std::string_view multi("@replicas:");
   if(rep>=0 && startWith(argument,multi)) {
-    gch::small_vector<std::string_view> replicaValues;
+    std::vector<std::string_view> replicaValues;
     getWords_replicas(replicaValues,argument.substr(multi.size()),"\t\n ,");
     plumed_massert(rep<static_cast<int>(replicaValues.size()),
                    "Number of fields in " + std::string(argument) + " not consistent with number of replicas");

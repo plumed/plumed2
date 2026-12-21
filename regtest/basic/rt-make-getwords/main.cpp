@@ -17,7 +17,7 @@ int main() {
            "{1 @replicas:{2 0 4} 3}"
          }) {
       out << std::quoted(test)<< '\n';
-      gch::small_vector<std::string_view> gws ;
+      std::vector<std::string_view> gws ;
       Tools::getWordsSimple(gws,test,", \t\n");
       auto gw  = Tools::getWords(test,", \t\n");
       for(auto x : gws ) {

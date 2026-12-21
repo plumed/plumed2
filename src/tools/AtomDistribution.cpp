@@ -31,7 +31,7 @@
 
 namespace PLMD {
 
-using unpackedLine=gch::small_vector<std::string_view>;
+using unpackedLine=std::vector<std::string_view>;
 
 void AtomDistribution::frame(std::vector<Vector>& posToUpdate,
                              std::vector<double>& box,

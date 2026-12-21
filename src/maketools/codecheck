@@ -118,7 +118,7 @@ run_checks() {
     # Discover configurations in PLUMED sources, without multiplying them by
     # the feature switches of vendored headers that are still parsed below.
     config_excludes=()
-    for module in lapack blas lepton asmjit xdrfile small_vector thread_mpi gemmi; do
+    for module in lapack blas lepton asmjit xdrfile thread_mpi gemmi; do
       config_excludes+=(--config-exclude="${basedir}/src/${module}/")
     done
     # These auxiliary headers are also scanned directly. When included by other
@@ -132,9 +132,7 @@ run_checks() {
                       --config-exclude="${basedir}/src/tools/OpenMP.h"
                       --config-exclude="${basedir}/src/tools/Tools.h"
                       --config-exclude="${basedir}/src/tools/TypesafePtr.h")
-    # Simplecpp cannot evaluate small_vector's compiler attribute probe on its
-    # own. Select the portable fallbacks when running the analyzer. Gemmi
-    # needs compiler byte-order macros and pycv needs its embedding define.
+    # Gemmi needs compiler byte-order macros and pycv needs its embedding define.
     # Cppcheck matches entry points by unqualified name. CLToolMain::run
     # catches exceptions from the main() member functions in these files.
     # Leave true executable entry points subject to the check.
@@ -162,7 +160,7 @@ run_checks() {
         -D__BYTE_ORDER__=__ORDER_LITTLE_ENDIAN__ -D__ORDER_LITTLE_ENDIAN__=1234 -D__ORDER_BIG_ENDIAN__=4321 \
         -U__PLUMED_WRAPPER_MPI_HOST_ADAPTER -U__PLUMED_WRAPPER_MPI_PROVIDER_ADAPTER \
         -D__PLUMED_WRAPPER_CXX_EXPLICIT=explicit \
-        '-D__has_cpp_attribute(attribute)=0' "${config_excludes[@]}" \
+        "${config_excludes[@]}" \
         -i vesin.cpp \
         --template='[{file}:{line}] ({severity}) :{id}: {message}' \
         --enable=warning,style,performance,portability,information,missingInclude \
@@ -185,7 +183,7 @@ run_checks() {
     for full_path in "${analysis_files[@]}"; do
       module_file=${full_path#"${basedir}/src/"}
       case $module_file in
-      lapack/*|blas/*|lepton/*|asmjit/*|xdrfile/*|small_vector/*|thread_mpi/*|gemmi/*)
+      lapack/*|blas/*|lepton/*|asmjit/*|xdrfile/*|thread_mpi/*|gemmi/*)
         # Imported files are parsed as includes of PLUMED sources.
         ;;
       *.cu|*.cuh) cuda_files+=("$full_path") ;;
@@ -245,7 +243,7 @@ CLEAN_FILE="$report_dir/codecheck.clean"
 
 echo "++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++"
 echo "  In the following analysis we exclude:"
-echo "    src/lapack src/blas src/lepton src/asmjit src/xdrfile src/small_vector src/thread_mpi src/gemmi"
+echo "    src/lapack src/blas src/lepton src/asmjit src/xdrfile src/thread_mpi src/gemmi"
 echo "  since they are full of false positives"
 
 #the regexes like this avoid false positives for eventual composite names
@@ -281,7 +279,6 @@ gawk '{
     if(match($0,"[[](.*/|)lepton/")) next;
     if(match($0,"[[](.*/|)asmjit/")) next;
     if(match($0,"[[](.*/|)xdrfile/")) next;
-    if(match($0,"[[](.*/|)small_vector/")) next;
     if(match($0,"[[](.*/|)gemmi/")) next;
   }
   print
