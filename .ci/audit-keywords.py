@@ -26,9 +26,7 @@ import importlib.util
 import json
 import os
 import re
-import shutil
 import sys
-import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location(
@@ -102,7 +100,7 @@ def main():
     ai.add_max_memory_option(parser)
     ai.add_allowed_options(parser)
     args = parser.parse_args()
-    ai.check_allowed_args(parser, args, bool(args.only) or args.static_only)
+    ai.check_allowed_args(parser, args, ai.is_partial(args))
     args.run = False
 
     with open(os.path.join(ROOT, "json", "syntax.json")) as f:
@@ -121,8 +119,9 @@ def main():
     def status():
         print(f"{len(files)} findings")
         if args.allowed or args.write_allowed:
-            partial = bool(args.only) or args.static_only
-            return ai.check_allowed(files, args.allowed, args.write_allowed, partial)
+            return ai.check_allowed(
+                files, args.allowed, args.write_allowed, ai.is_partial(args)
+            )
         return 1 if files else 0
 
     if args.static_only:
@@ -146,22 +145,12 @@ def main():
                 continue
             candidates.setdefault(m.group(1), []).append((name, settings, lines, i))
 
-    args.data = tempfile.mkdtemp(prefix="auditdata")
-    shutil.copytree(
-        os.path.join(ROOT, "regtest"),
-        os.path.join(args.data, "regtest"),
-        symlinks=True,
-        ignore=shutil.ignore_patterns("tmp"),
-    )
-    shutil.copytree(
-        os.path.join(ROOT, "new-manual", "extras"), os.path.join(args.data, "extras")
-    )
-
     def works(c):
         kind, output = ai.run_one(c[2], c[1], args)
         return kind is None and "ERROR" not in output
 
-    with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
+    with ai.audit_data(args), concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
+        ai.check_launch(args)
         # the first example (of up to three) that runs as written
         chosen = {}
         for action, cands in candidates.items():
@@ -190,11 +179,10 @@ def main():
             f"{len(chosen)} actions tried in an example, {len(untested)} without a working single-line example, {len(runs)} runs",
             flush=True,
         )
-        futures = {pool.submit(ai.run_one, r[4], r[3], args): r for r in runs}
         results = []
-        for fut in concurrent.futures.as_completed(futures):
-            action, key, name, settings, lines = futures[fut]
-            kind, output = fut.result()
+        for (action, key, name, settings, lines), (kind, output) in ai.run_all(
+            pool, lambda r: ai.run_one(r[4], r[3], args), runs
+        ):
             if kind is None:
                 for line in output.splitlines():
                     if NOT_UNDERSTOOD in line and re.search(
@@ -211,7 +199,6 @@ def main():
                         message = line.strip()[:160]
                         break
                 results.append((kind, action, key, name, message))
-    shutil.rmtree(args.data, ignore_errors=True)
     for kind, action, key, name, message in sorted(results):
         print(f"{kind:30s} {action} {key} ({name}): {message}")
         files.append((kind, name.split("#")[0]))

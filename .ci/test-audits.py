@@ -5,8 +5,13 @@
 
 - check_allowed: more findings fail, fewer give a note, the list is read before it is written
   (also when it is the same file), a partial run gives no notes, writing alone returns 0;
-- a plumed that cannot be started stops both audits with exit code 2, instead of a pass.
+- --only, --static-only and --no-variants make a partial run, which cannot write the list;
+- a plumed that cannot be started, or that does not run a valid input (e.g. the runtime loader
+  cannot load the kernel), stops both audits with exit code 2, instead of a pass;
+- the copy of the data is removed also when an audit stops.
 """
+
+import argparse
 
 import contextlib
 import importlib.util
@@ -74,40 +79,74 @@ with tempfile.TemporaryDirectory() as tmp:
         written = f.read()
     check(status == 0 and written == "d.cpp 1\n", "writing alone returns 0")
 
-    # plumed that cannot be started: a missing program, and one whose libraries do not load
-    broken = os.path.join(tmp, "broken-plumed")
-    with open(broken, "w") as f:
-        f.write(
-            "#!/bin/sh\necho 'error while loading shared libraries' >&2\nexit 127\n"
-        )
-    os.chmod(broken, 0o755)
-    for plumed in (os.path.join(tmp, "missing-plumed"), broken):
+    for options, partial in (
+        ({}, False),
+        ({"only": "x"}, True),
+        ({"static_only": True}, True),
+        ({"no_variants": True}, True),
+    ):
+        args = argparse.Namespace(**dict({"only": ""}, **options))
+        check(ai.is_partial(args) == partial, f"partial run with {options}: {partial}")
+
+    p = subprocess.run(
+        [sys.executable, os.path.join(HERE, "audit-inputs.py")]
+        + ["--no-variants", "--write-allowed", os.path.join(tmp, "x.allowed")],
+        capture_output=True,
+        text=True,
+    )
+    check(
+        p.returncode == 2 and "needs a full run" in p.stderr,
+        "--no-variants cannot write the list",
+    )
+
+    def fake_plumed(name, text, rc):
+        path = os.path.join(tmp, name)
+        with open(path, "w") as f:
+            f.write(f"#!/bin/sh\necho '{text}' >&2\nexit {rc}\n")
+        os.chmod(path, 0o755)
+        return path
+
+    # plumed that cannot be started (a missing program, libraries that do not load), and a
+    # runtime that cannot load the kernel, which exits with 1 as an input error would
+    broken = fake_plumed("broken-plumed", "error while loading shared libraries", 127)
+    no_kernel = fake_plumed(
+        "no-kernel-plumed", "+++ An error occurred. Message from dlopen(): ...", 1
+    )
+    # the copy of the data must not be left in TMPDIR when an audit stops
+    scratch = os.path.join(tmp, "scratch")
+    os.mkdir(scratch)
+    env = dict(os.environ, TMPDIR=scratch)
+    for plumed in (os.path.join(tmp, "missing-plumed"), broken, no_kernel):
         p = subprocess.run(
             [sys.executable, os.path.join(HERE, "audit-inputs.py")]
             + ["--only", "src/colvar/Distance.cpp#0", "--no-variants", "--jobs", "1"]
             + ["--plumed", plumed, "--out", os.path.join(tmp, "out")],
             capture_output=True,
             text=True,
+            env=env,
         )
         check(
-            p.returncode == 2 and "ERROR: cannot run" in p.stdout,
-            f"audit-inputs.py stops when {os.path.basename(plumed)} cannot run",
+            p.returncode == 2 and "ERROR: " in p.stdout,
+            f"audit-inputs.py stops with {os.path.basename(plumed)}",
         )
     root = os.path.dirname(HERE)
     if os.path.exists(os.path.join(root, "json", "syntax.json")):
-        p = subprocess.run(
-            [sys.executable, os.path.join(HERE, "audit-keywords.py")]
-            + ["--only", "^DISTANCE$", "--jobs", "1", "--plumed", broken],
-            capture_output=True,
-            text=True,
-            cwd=root,
-        )
-        check(
-            p.returncode == 2 and "ERROR: cannot run" in p.stdout,
-            "audit-keywords.py stops when plumed cannot run",
-        )
+        for plumed in (broken, no_kernel):
+            p = subprocess.run(
+                [sys.executable, os.path.join(HERE, "audit-keywords.py")]
+                + ["--only", "^DISTANCE$", "--jobs", "1", "--plumed", plumed],
+                capture_output=True,
+                text=True,
+                cwd=root,
+                env=env,
+            )
+            check(
+                p.returncode == 2 and "ERROR: " in p.stdout,
+                f"audit-keywords.py stops with {os.path.basename(plumed)}",
+            )
     else:
         print("skipped audit-keywords.py (json/syntax.json is made by make)")
+    check(not os.listdir(scratch), "no copy of the data is left behind")
 
 print(f"{len(failures)} failures")
 sys.exit(1 if failures else 0)

@@ -26,6 +26,7 @@ The summary goes to stdout, the inputs and outputs of the reported runs to DIR (
 
 import argparse
 import concurrent.futures
+import contextlib
 import glob
 import os
 import re
@@ -184,6 +185,15 @@ def make_trajectory(directory, natoms):
 
 
 def run_one(lines, settings, args):
+    """Run plumed on lines; returns (kind of finding or None, output)."""
+    rc, output = launch(lines, settings, args)
+    if rc is None:
+        return "TIMEOUT", output
+    return classify(rc, output), output
+
+
+def launch(lines, settings, args):
+    """Run plumed on lines in a new directory; returns (exit code, or None on timeout, output)."""
     d = tempfile.mkdtemp(prefix="audit")
     try:
         # links to the copy of the data, since some inputs write to the files they mention
@@ -243,11 +253,57 @@ def run_one(lines, settings, args):
                 raise LaunchError(
                     f"cannot run {args.plumed} (exit code {p.returncode}):\n{output.strip()}"
                 )
-            return classify(p.returncode, output), output
+            return p.returncode, output
         except subprocess.TimeoutExpired as e:
-            return "TIMEOUT", (e.stdout or b"").decode(errors="replace")
+            return None, (e.stdout or b"").decode(errors="replace")
     finally:
         shutil.rmtree(d, ignore_errors=True)
+
+
+@contextlib.contextmanager
+def audit_data(args):
+    """A copy of regtest/ and new-manual/extras in args.data, removed at the end (also on errors).
+
+    The files the examples read are taken from this copy, which the examples can modify without
+    touching the source tree.
+    """
+    with tempfile.TemporaryDirectory(prefix="auditdata") as args.data:
+        shutil.copytree(
+            os.path.join(ROOT, "regtest"),
+            os.path.join(args.data, "regtest"),
+            symlinks=True,
+            ignore=shutil.ignore_patterns("tmp"),
+        )
+        shutil.copytree(
+            os.path.join(ROOT, "new-manual", "extras"),
+            os.path.join(args.data, "extras"),
+        )
+        yield
+
+
+def check_launch(args):
+    """Raise LaunchError unless plumed runs a valid input, with the same environment and limits.
+
+    A failure that is not an exit code of the shell, such as a kernel that the runtime loader
+    cannot load (plumed exits with 1), would otherwise look like an input that plumed rejects.
+    """
+    lines = ["d: DISTANCE ATOMS=1,2", "PRINT ARG=d FILE=colvar"]
+    rc, output = launch(lines, {}, args)
+    if rc != 0:
+        raise LaunchError(
+            f"{args.plumed} does not run a valid input (exit code {rc}):\n{output.strip()}"
+        )
+
+
+def run_all(pool, run, items):
+    """Yield (item, run(item)) as they finish; on LaunchError, cancel the runs not started."""
+    futures = {pool.submit(run, item): item for item in items}
+    try:
+        for fut in concurrent.futures.as_completed(futures):
+            yield futures[fut], fut.result()
+    except LaunchError:
+        pool.shutdown(wait=False, cancel_futures=True)
+        raise
 
 
 # the kinds of findings that --allowed counts; TIMEOUT depends on the machine and is only reported
@@ -298,10 +354,21 @@ def check_allowed(found, path=None, write=None, partial=False):
     return status
 
 
+def is_partial(args):
+    """A run that does not look for all the findings of the list: --only, --static-only, --no-variants."""
+    return (
+        bool(args.only)
+        or getattr(args, "static_only", False)
+        or getattr(args, "no_variants", False)
+    )
+
+
 def check_allowed_args(parser, args, partial):
-    """--write-allowed needs a full run: with --only the other files would be dropped."""
+    """--write-allowed needs a full run: a partial one would drop the findings it did not look for."""
     if args.write_allowed and partial:
-        parser.error("--write-allowed needs a full run (no --only, no --static-only)")
+        parser.error(
+            "--write-allowed needs a full run (no --only, --static-only or --no-variants)"
+        )
 
 
 def add_max_memory_option(parser):
@@ -352,7 +419,8 @@ def main():
     parser.add_argument("--out", default="audit")
     add_allowed_options(parser)
     args = parser.parse_args()
-    check_allowed_args(parser, args, bool(args.only))
+    partial = is_partial(args)
+    check_allowed_args(parser, args, partial)
 
     examples = [e for e in extract_examples() if re.search(args.only, e[0])]
     runs = []
@@ -376,31 +444,16 @@ def main():
         make_trajectory(args.out, 3000)
     print(f"{len(examples)} examples ({skipped} skipped), {len(runs)} runs", flush=True)
 
-    # the files the examples read are taken from a copy of regtest/ and new-manual/extras, which the
-    # examples can modify without touching the source tree
-    args.data = tempfile.mkdtemp(prefix="auditdata")
-    shutil.copytree(
-        os.path.join(ROOT, "regtest"),
-        os.path.join(args.data, "regtest"),
-        symlinks=True,
-        ignore=shutil.ignore_patterns("tmp"),
-    )
-    shutil.copytree(
-        os.path.join(ROOT, "new-manual", "extras"), os.path.join(args.data, "extras")
-    )
-
     found = []
-    with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
-        futures = {pool.submit(run_one, r[3], r[2], args): r for r in runs}
-        for n, fut in enumerate(concurrent.futures.as_completed(futures)):
+    with audit_data(args), concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
+        check_launch(args)
+        results = run_all(pool, lambda r: run_one(r[3], r[2], args), runs)
+        for n, ((name, what, settings, lines), (kind, output)) in enumerate(results):
             if n % 500 == 499:
                 print(f"{n + 1} runs done, {len(found)} problems so far", flush=True)
-            name, what, settings, lines = futures[fut]
-            kind, output = fut.result()
             if kind:
                 found.append((kind, name, what, lines, output))
 
-    shutil.rmtree(args.data, ignore_errors=True)
     os.makedirs(args.out, exist_ok=True)
     found.sort(key=lambda x: (x[0], x[1], x[2]))
     for n, (kind, name, what, lines, output) in enumerate(found):
@@ -420,7 +473,7 @@ def main():
     print(f"{len(found)} problems in {len(runs)} runs; details in {args.out}/")
     if args.allowed or args.write_allowed:
         files = [(kind, name.split("#")[0]) for kind, name, _, _, _ in found]
-        return check_allowed(files, args.allowed, args.write_allowed, bool(args.only))
+        return check_allowed(files, args.allowed, args.write_allowed, partial)
     return 1 if found else 0
 
 
