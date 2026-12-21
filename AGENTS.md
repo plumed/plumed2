@@ -68,6 +68,22 @@ a test that passes removes its `tmp/` (`make reset` and `make valgrind` keep it)
 `make -C regtest clean` removes them all.
 See `developer-doc/AddingRegressionTests.md` for the `config` file.
 
+## Disk space: worktrees, clones and sparse checkouts
+
+A checkout takes about 420 MB on disk, and the full history about 210 MB more.
+
+- One worktree per branch, not one clone: `git worktree add ../wt-name -b name origin/v2.11`
+  shares the history of the clone.
+- A clone that does not download the history of all the files
+  (`.git` is about 15 MB, files are fetched when they are checked out or diffed):
+  `git clone --filter=blob:none https://github.com/plumed/plumed2.git`.
+- Leave out the regtest directories you do not need, e.g. `regtest/ves` (about 75 MB):
+  `git sparse-checkout set --no-cone '/*' '!/regtest/ves/'`.
+  In a new worktree: `git worktree add --no-checkout ...`, then `git sparse-checkout set ...`
+  and `git checkout`. `make check` and `check-changed.py` run only the tests that are
+  checked out. Tests may copy files from other directories (`../../isdb/...`): before
+  leaving out `regtest/X`, check `grep -l '\.\./\.\./X/' regtest/*/rt*/config`.
+
 ## Format and lint
 
 - C++: astyle with `.astyle.options` (version in `astyle/`). `check-changed.py` formats
