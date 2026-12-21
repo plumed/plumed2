@@ -558,6 +558,7 @@ jobs:
       if: contains( matrix.variant, '-doc-' )
       run: |
          export PLUMED_AUTOLOAD=1
+         python3 .ci/test-audits.py
          status=0
          python3 .ci/audit-keywords.py --jobs 4 --allowed .ci/audit-keywords.allowed || status=1
          python3 .ci/audit-inputs.py --jobs 4 --out audit --allowed .ci/audit-inputs.allowed || status=1

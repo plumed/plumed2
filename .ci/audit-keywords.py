@@ -102,6 +102,7 @@ def main():
     ai.add_max_memory_option(parser)
     ai.add_allowed_options(parser)
     args = parser.parse_args()
+    ai.check_allowed_args(parser, args, bool(args.only) or args.static_only)
     args.run = False
 
     with open(os.path.join(ROOT, "json", "syntax.json")) as f:
@@ -120,8 +121,8 @@ def main():
     def status():
         print(f"{len(files)} findings")
         if args.allowed or args.write_allowed:
-            path = args.allowed or args.write_allowed
-            return ai.check_allowed(files, path, args.write_allowed)
+            partial = bool(args.only) or args.static_only
+            return ai.check_allowed(files, args.allowed, args.write_allowed, partial)
         return 1 if files else 0
 
     if args.static_only:
@@ -218,4 +219,8 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except ai.LaunchError as e:
+        print(f"ERROR: {e}")
+        sys.exit(2)

@@ -149,6 +149,13 @@ SIGNATURES = [
 ]
 
 
+LAUNCH_FAILED = "AUDIT: cannot start the run"
+
+
+class LaunchError(RuntimeError):
+    """plumed could not be started: the audit stops instead of reporting no problems."""
+
+
 def classify(rc, output):
     for kind, pattern in SIGNATURES:
         if pattern.search(output):
@@ -212,12 +219,14 @@ def run_one(lines, settings, args):
         # limit the data segment and the file size, so that the run fails (std::bad_alloc is
         # an EXCEPTION) instead of exhausting the machine. Each run gets its own session, so
         # nothing it does can signal the audit itself.
-        cmd = [
-            "bash",
-            "-c",
-            f'ulimit -d {args.max_memory * 1024 * 1024} -f {1024 * 1024} && exec "$@"',
-            "bash",
-        ] + cmd
+        # If the limits cannot be set or plumed cannot be started, the wrapper says so with
+        # LAUNCH_FAILED, and the audit stops (LaunchError): it must not pass without running plumed.
+        wrapper = (
+            f"ulimit -d {args.max_memory * 1024 * 1024} -f {1024 * 1024}"
+            f' || {{ echo "{LAUNCH_FAILED} (ulimit)"; exit 125; }}; '
+            f'shopt -s execfail; exec "$@"; echo "{LAUNCH_FAILED} ($1)"; exit 125'
+        )
+        cmd = ["bash", "-c", wrapper, "bash"] + cmd
         try:
             p = subprocess.run(
                 cmd,
@@ -229,6 +238,11 @@ def run_one(lines, settings, args):
                 timeout=args.timeout,
             )
             output = p.stdout.decode(errors="replace")
+            # 126/127: the program or its libraries cannot be loaded (e.g. a missing libplumedKernel)
+            if LAUNCH_FAILED in output or p.returncode in (126, 127):
+                raise LaunchError(
+                    f"cannot run {args.plumed} (exit code {p.returncode}):\n{output.strip()}"
+                )
             return classify(p.returncode, output), output
         except subprocess.TimeoutExpired as e:
             return "TIMEOUT", (e.stdout or b"").decode(errors="replace")
@@ -240,34 +254,39 @@ def run_one(lines, settings, args):
 GATED = {"CRASH", "ASSERT", "EXCEPTION", "NOT READ", "NOT REGISTERED"}
 
 
-def check_allowed(found, path, write=None):
+def check_allowed(found, path=None, write=None, partial=False):
     """Compare the number of findings of each source file with the list in path.
 
     found holds (kind, file) for each finding. path has lines "file n" (# starts a comment),
     as new-manual/broken-examples.allowed. Returns 1 if a file has more findings than allowed,
-    so that CI stops on new problems while the old ones are fixed. With write, the current
-    numbers are also written to that file.
+    so that CI stops on new problems while the old ones are fixed. The list is read before
+    write (which may be the same file) gets the current numbers. partial (a run restricted with
+    --only or --static-only) gives no note for the files with fewer findings, as they did not
+    run. Without path, the numbers are only written and the return value is 0.
     """
     counts = {}
     for kind, fname in found:
         if kind in GATED:
             counts[fname] = counts.get(fname, 0) + 1
+    allowed = {}
+    if path:
+        with open(path) as f:
+            for line in f:
+                words = line.split("#")[0].split()
+                if len(words) == 2:
+                    allowed[words[0]] = int(words[1])
     if write:
         with open(write, "w") as f:
             f.writelines(f"{k} {n}\n" for k, n in sorted(counts.items()))
-    allowed = {}
-    with open(path) as f:
-        for line in f:
-            words = line.split("#")[0].split()
-            if len(words) == 2:
-                allowed[words[0]] = int(words[1])
+    if not path:
+        return 0
     status = 0
     for fname, n in sorted(counts.items()):
         if n > allowed.get(fname, 0):
             print(f"NEW: {fname} has {n} findings, {allowed.get(fname, 0)} allowed")
             status = 1
     for fname, n in sorted(allowed.items()):
-        if counts.get(fname, 0) < n:
+        if counts.get(fname, 0) < n and not partial:
             print(
                 f"NOTE: {fname} has {counts.get(fname, 0)} findings, {n} allowed:"
                 f" lower its line in {os.path.relpath(path, ROOT)}"
@@ -277,6 +296,12 @@ def check_allowed(found, path, write=None):
         for fname, n in sorted(counts.items()):
             print(f"{fname} {n}")
     return status
+
+
+def check_allowed_args(parser, args, partial):
+    """--write-allowed needs a full run: with --only the other files would be dropped."""
+    if args.write_allowed and partial:
+        parser.error("--write-allowed needs a full run (no --only, no --static-only)")
 
 
 def add_max_memory_option(parser):
@@ -327,6 +352,7 @@ def main():
     parser.add_argument("--out", default="audit")
     add_allowed_options(parser)
     args = parser.parse_args()
+    check_allowed_args(parser, args, bool(args.only))
 
     examples = [e for e in extract_examples() if re.search(args.only, e[0])]
     runs = []
@@ -394,11 +420,13 @@ def main():
     print(f"{len(found)} problems in {len(runs)} runs; details in {args.out}/")
     if args.allowed or args.write_allowed:
         files = [(kind, name.split("#")[0]) for kind, name, _, _, _ in found]
-        return check_allowed(
-            files, args.allowed or args.write_allowed, args.write_allowed
-        )
+        return check_allowed(files, args.allowed, args.write_allowed, bool(args.only))
     return 1 if found else 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except LaunchError as e:
+        print(f"ERROR: {e}")
+        sys.exit(2)
