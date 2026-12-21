@@ -7,13 +7,11 @@
 # last-digit differences without choosing an individual coordinate.
 set -euo pipefail
 
-if (($# != 1)); then
-  echo 'usage: normalize-funnel-bias.sh FILE' >&2
+if (($# != 2)); then
+  echo 'usage: normalize-funnel-bias.sh INPUT OUTPUT' >&2
   exit 2
 fi
 
-file=$1
-tmp="$file.$$.tmp"
 awk '
   function replace_field(line, field_to_replace, replacement, result, i, separator, token, start, field) {
     result=""
@@ -64,5 +62,4 @@ awk '
       exit 1
     }
   }
-' "$file" > "$tmp"
-mv "$tmp" "$file"
+' "$1" > "$2"

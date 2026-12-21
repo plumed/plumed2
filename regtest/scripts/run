@@ -71,7 +71,11 @@ esac
 
 for file in $extra_files
 do
-  cp -f ../$file .
+  # File patterns in extra_files are expanded relative to the test directory.
+  if ! cp -f -- ../$file .; then
+    echo "FAILURE: could not stage extra file $file"
+    exit 1
+  fi
 done
 
 echo "++ Test type: $type"

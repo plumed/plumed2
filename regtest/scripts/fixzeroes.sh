@@ -28,11 +28,7 @@ case $? in
     controls=$(tr -d '[:print:][:space:]\200-\377' < "$file" | wc -c) || exit 2
     if [[ "$controls" -ne 0 ]] || ! iconv -f UTF-8 -t UTF-8 < "$file" >/dev/null 2>&1; then
       if [[ "$stdout" == yes ]]; then
-        if [[ ${#strip_cr[@]} -gt 0 ]]; then
-          sed "${strip_cr[@]}" -- "$file"
-        else
-          cat -- "$file"
-        fi
+        cat -- "$file"
       fi
       exit
     fi

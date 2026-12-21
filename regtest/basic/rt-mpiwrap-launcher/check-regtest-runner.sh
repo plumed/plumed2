@@ -7,6 +7,7 @@ trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/regtest/scripts" "$tmp/regtest/case" "$tmp/regtest/case/trajectories"
 cp "$repo/regtest/scripts/run" "$tmp/regtest/scripts/run"
 cp "$repo/regtest/scripts/fixzeroes.sh" "$tmp/regtest/scripts/fixzeroes.sh"
+cp "$repo/regtest/scripts/requirements.sh" "$tmp/regtest/scripts/requirements.sh"
 cp "$repo/regtest/scripts/exe.make" "$tmp/regtest/scripts/exe.make"
 : > "$tmp/regtest/case/trajectories/testUtils.h"
 mkdir -p "$tmp/bin"
@@ -225,3 +226,25 @@ grep -q '^HOST --no-mpi --has-real-mpi$' "$TEST_LAUNCH_LOG"
 run_case injected_external no yes auto no "$tmp/bin/fake-mpiexec" "MPI NOT INSTALLED" no make plumed "$tmp/bin/mpi-host"
 test ! -s "$TEST_LAUNCH_LOG"
 echo 'CLI-only injection host selection checks passed'
+
+missing_case="$tmp/regtest/case/missing-reference"
+mkdir -p "$missing_case" "$tmp/regtest/case/shared"
+printf 'matching output\n' > "$tmp/regtest/case/shared/first.reference"
+cat > "$missing_case/config" <<'EOF'
+type=driver
+extra_files="../shared/first.reference ../shared/second.reference"
+plumed_regtest_after() {
+  cp first.reference first
+  printf 'wrong output\n' > second
+}
+EOF
+(
+  cd "$missing_case"
+  TEST_REPO_ROOT="$tmp/" PATH="$tmp/bin:$PATH" PLUMED_PROGRAM_NAME=plumed \
+    "$tmp/regtest/scripts/run" > run.out 2> run.err
+  if ! grep -Fxq 'FAILURE: could not stage extra file ../shared/second.reference' report.txt; then
+    cat report.txt run.err >&2
+    exit 1
+  fi
+)
+echo 'Missing shared reference check passed'
