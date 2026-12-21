@@ -105,4 +105,8 @@ runtimes may impose additional, separately documented retention requirements.
 - The job page of GitHub Actions shows only the end of a long step. The whole log of a job is at
   `https://github.com/plumed/plumed2/commit/<sha>/checks/<job id>/logs`.
 - A workflow step runs with `bash -e`, but a command written as `! cmd` never stops it: check the result explicitly.
+- CodeQL runs only for PRs to `master` and on `master` (C++ built with `./configure --enable-modules=all --disable-asmjit`,
+  Python and JavaScript without a build, queries `security-and-quality`). For a fix on a `v2.x` branch, look at the
+  code scanning results of the PR that merges it into `master`, or run the CodeQL CLI with `.github/codeql/codeql-config.yml`
+  before. `.github/codeql/filter-sarif.py` removes the quality results of the imported code listed in that file.
 - A push to the base branch of a PR does not run the CI of the PR again: push the branch of the PR.
