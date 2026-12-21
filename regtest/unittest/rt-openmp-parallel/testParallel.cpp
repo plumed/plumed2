@@ -191,17 +191,14 @@ int main() {
   chunked(2,m,256,c2,c2sq);
   chunked(3,m,256,c3,c3sq);
   out << "the same bits with 1, 2 and 3 threads: " << tf(c1==c2 && c1==c3 && c1sq==c2sq && c1sq==c3sq) << "\n";
-  double plain=0.0;
-  for(unsigned i=0; i<100; ++i) {
-    plain+=1.0/(i+1);
-  }
-  double one=0.0, onesq=0.0;
-  chunked(2,100,256,one,onesq);
-  out << "one chunk is the serial sum: " << tf(one==plain) << "\n";
-  const double f=OpenMP::chunkedSum(m,256,[](std::size_t i,double& acc) {
-    acc+=1.0/(i+1);
-  });
-  out << "chunkedSum is the same sum: " << tf(f==c1) << "\n";
+  // integer terms: their sums are exact in any order, also when the compiler reassociates them
+  // (e.g. icpx, whose default floating-point model is not value safe)
+  const auto integers=[](std::size_t i,double& acc) {
+    acc+=i;
+  };
+  const bool cover=OpenMP::chunkedSum(100,256,integers)==4950.0 && OpenMP::chunkedSum(1000,256,integers)==499500.0
+                   && OpenMP::chunkedSum(1024,256,integers)==523776.0;
+  out << "the chunks hold every element once: " << tf(cover) << "\n";
   OpenMP::ChunkedSum<double> none(0,256);
   out << "no element, no chunk: " << tf(none.chunks()==0 && none.total()==0.0) << "\n";
   std::vector<std::vector<double>> buffers(3);
