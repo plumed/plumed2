@@ -301,6 +301,13 @@ void Pbc::setBox(const Tensor&b) {
     invReduced=inverse(reduced);
   } else {
     reduced=box;
+    // This bound and the row lengths depend only on the current cell.
+    double hmin=std::numeric_limits<double>::max();
+    for(unsigned k=0; k<3; ++k) {
+      hmin=std::min(hmin,1.0/std::sqrt(invBox(0,k)*invBox(0,k)+invBox(1,k)*invBox(1,k)+invBox(2,k)*invBox(2,k)));
+      wholeRowLength[k]=std::sqrt(box(k,0)*box(k,0)+box(k,1)*box(k,1)+box(k,2)*box(k,2));
+    }
+    wholeSafe=0.5*hmin;
     LatticeReduction::reduce(reduced);
     invReduced=inverse(reduced);
     buildShifts();
@@ -635,13 +642,8 @@ void Pbc::makeWhole(std::vector<Vector>& pos, const std::size_t nlinks,
   // unique minimum image (any other image is longer than that distance minus it).
   // The length of d-n*box, with s=d*invBox and n=round(s), is at most
   // sum_k |s_k-n_k| |box row k|.
-  double hmin=std::numeric_limits<double>::max();
-  double rowlen[3];
-  for(unsigned k=0; k<3; ++k) {
-    hmin=std::min(hmin,1.0/std::sqrt(invBox(0,k)*invBox(0,k)+invBox(1,k)*invBox(1,k)+invBox(2,k)*invBox(2,k)));
-    rowlen[k]=std::sqrt(box(k,0)*box(k,0)+box(k,1)*box(k,1)+box(k,2)*box(k,2));
-  }
-  const double safe=0.5*hmin;
+  const double* rowlen=wholeRowLength;
+  const double safe=wholeSafe;
   const bool ortho = type==orthorombic;
   // the scalar code avoids temporaries in memory, which are slow here
   const double i00=invBox(0,0), i01=invBox(0,1), i02=invBox(0,2);

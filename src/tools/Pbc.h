@@ -60,6 +60,9 @@ class Pbc {
   Tensor box;
 /// Inverse box
   Tensor invBox;
+/// Original-box quantities used to bound the minimum image in makeWhole.
+  double wholeRowLength[3]= {};
+  double wholeSafe=0.;
 /// Reduced box.
 /// This is a set of lattice vectors generating the same lattice
 /// but "minimally skewed". Useful to optimize image search.
