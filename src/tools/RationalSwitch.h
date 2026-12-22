@@ -51,15 +51,27 @@ switchContainers::Data.
 
 /// Half width of the window around x=1 where (1-x^N)/(1-x^M) is computed with its second order Taylor
 /// expansion, since the numerator and the denominator go both to zero.
-/// At a distance t from 1 the relative error of the formula is about epsilon/(N*t), that of the expansion t^3:
-/// the window is larger in single precision
+/// At a distance t from 1 the derivative has the largest error: about epsilon/(N*t^2) from the formula and (N*t)^2 from
+/// the expansion. In single precision it is about 1e-3 at the borders of the window (5e-2 with a window of 1e-3)
 template<typename T>
 PLUMED_HOST_DEVICE constexpr T rationalWindow() {
   if constexpr (std::is_same_v<T,float>) {
-    return 1.0e-3f;
+    return 5.0e-3f;
   } else {
     // not numeric_limits, whose functions cannot be called on the GPU
     return 5.0e10*DBL_EPSILON;
+  }
+}
+
+/// In single precision x^M can overflow where the function is still representable (x^16 at x=256), and the results would be
+/// NaN: beyond x=1 RationalGeneral uses the powers of 1/x. Not in double precision, to keep the results and the speed.
+/// RationalFixed does not need it: with its largest powers the results are NaN only beyond 7000 r0
+template<typename T>
+PLUMED_HOST_DEVICE constexpr bool rationalInverse(const T x) {
+  if constexpr (std::is_same_v<T,float>) {
+    return x>1.0f;
+  } else {
+    return false;
   }
 }
 
@@ -90,6 +102,14 @@ struct RationalGeneral {
   PLUMED_HOST_DEVICE static T compute(const T x, const int N, const int M,
                                       const T res1, const T dfunc1, const T secDev1, T& dfunc) {
     if constexpr (simplified) {
+      if(rationalInverse(x)) {
+        const T y=T(1.0)/x;
+        const T yN=Tools::fastpow(y,N);
+        const T iden=T(1.0)/(T(1.0)+yN);
+        const T result=yN*iden;
+        dfunc=-N*y*result*iden;
+        return result;
+      }
       const T xNm1=Tools::fastpow(x,N-1);
       const T result=T(1.0)/(T(1.0)+xNm1*x);
       dfunc=-N*xNm1*result*result;
@@ -99,6 +119,15 @@ struct RationalGeneral {
         const T t=x-T(1.0);
         dfunc=dfunc1+t*secDev1;
         return res1+t*(dfunc1+T(0.5)*t*secDev1);
+      }
+      if(rationalInverse(x)) {
+        const T y=T(1.0)/x;
+        const T yN=Tools::fastpow(y,N);
+        const T yMmN=Tools::fastpow(y,M-N);
+        const T iden=T(1.0)/(T(1.0)-yN*yMmN);
+        const T result=yMmN*(T(1.0)-yN)*iden;
+        dfunc=(N*yMmN-M*result)*y*iden;
+        return result;
       }
       const T xNm1=Tools::fastpow(x,N-1);
       const T xMm1=Tools::fastpow(x,M-1);
@@ -176,6 +205,14 @@ struct RationalSwitch {
   bool simplified=false;
   /// even powers and d0=0: computed from the square of the distance
   bool fast=false;
+
+  /// The same function in another precision
+  template<typename U>
+  RationalSwitch<U> convert() const {
+    return {U(d0),U(dmax),U(dmax_2),U(invr0),U(invr0_2),U(stretch),U(shift),
+            U(preRes),U(preDfunc),U(preSecDev),U(preDfuncF),U(preSecDevF),
+            nn,mm,nnf,mmf,fixedPower,simplified,fast};
+  }
 
   PLUMED_HOST_DEVICE T calculateSqr(const T distance2, T& dfunc) const {
     switch(fixedPower) {

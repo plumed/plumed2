@@ -55,13 +55,13 @@ struct CoordinationPair {
 template<typename T>
 struct DHEnergyPair {
 /// Inverse Debye screening length
-  T k;
+  T k=0.0;
 /// The energy of two unit charges at unit distance, without screening
-  T prefactor;
+  T prefactor=0.0;
 /// Subtracted from each pair (times prefactor and the charges)
-  T shift;
+  T shift=0.0;
 /// The charge of each atom
-  const T* charges;
+  const T* charges=nullptr;
   PLUMED_HOST_DEVICE T compute(const T d2,const unsigned first,const unsigned second,T& dfunc) const {
     const T distance=std::sqrt(d2);
     const T invdistance=T(1.0)/distance;
@@ -76,13 +76,13 @@ struct DHEnergyPair {
 template<typename T>
 struct LennardJonesPair {
 /// The number of atom types: with a single type, types is not used
-  unsigned ntypes;
+  unsigned ntypes=1;
 /// The type of each atom
-  const unsigned* types;
+  const unsigned* types=nullptr;
 /// C6, C12 and the energy that is subtracted, for each pair of types (ntypes*ntypes)
-  const T* c6;
-  const T* c12;
-  const T* shift;
+  const T* c6=nullptr;
+  const T* c12=nullptr;
+  const T* shift=nullptr;
   PLUMED_HOST_DEVICE T compute(const T d2,const unsigned first,const unsigned second,T& dfunc) const {
     const unsigned t=ntypes>1 ? types[first]*ntypes+types[second] : 0;
     const T inv2=T(1.0)/d2;
@@ -97,19 +97,19 @@ struct LennardJonesPair {
 /// GHBFIX: a scaled well, -1 up to d0, that goes to zero with two parabolas
 template<typename T>
 struct GHBFIXPair {
-  T d0;
+  T d0=0.0;
 /// Where the second parabola starts (from d0)
-  T middle;
+  T middle=0.0;
 /// The coefficients of the parabolas: D*x^2 and A+B*x+C*x^2
-  T A;
-  T B;
-  T C;
-  T D;
+  T A=0.0;
+  T B=0.0;
+  T C=0.0;
+  T D=0.0;
 /// The number of atom types, and the type of each atom
-  unsigned ntypes;
-  const unsigned* types;
+  unsigned ntypes=1;
+  const unsigned* types=nullptr;
 /// The scale of each pair of types (ntypes*ntypes, it can be asymmetric)
-  const T* etas;
+  const T* etas=nullptr;
   PLUMED_HOST_DEVICE T compute(const T d2,const unsigned first,const unsigned second,T& dfunc) const {
     const T scale=etas[ntypes*types[first]+types[second]];
     const T distance=std::sqrt(d2);

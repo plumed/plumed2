@@ -41,7 +41,7 @@ namespace PLMD {
 namespace colvar {
 
 /// Number of distances that are computed (and passed through the pbc) together
-constexpr unsigned coordinationBatch=1024;
+inline constexpr unsigned coordinationBatch=1024;
 
 template<class Pair>
 void CoordinationBase::calculatePairs(const Pair& pair) {
