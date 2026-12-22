@@ -21,11 +21,14 @@
 #include "core/PlumedMain.h"
 #include "tools/Communicator.h"
 #include "tools/File.h"
+#include "tools/FileTools.h"
 
 #include <algorithm>
 #include <cstdio>
+#include <filesystem>
 #include <map>
 #include <string>
+#include <system_error>
 #include <vector>
 
 namespace PLMD {
@@ -61,7 +64,8 @@ for [OPES_METAD](OPES_METAD.md), and
 $$
 V(\mathbf{s}) = (\gamma-1)\frac{1}{\beta}\log\left(\frac{p^{\text{WT}}(\mathbf{s})}{Z_n}+\epsilon\right)
 $$
-for [OPES_METAD_EXPLORE](OPES_METAD_EXPLORE.md), where $P(\mathbf{s})$ and $p^{\text{WT}}(\mathbf{s})$ are the sums of the compressed kernels.
+for [OPES_METAD_EXPLORE](OPES_METAD_EXPLORE.md), where $P(\mathbf{s})$ and $p^{\text{WT}}(\mathbf{s})$ are the sums of the compressed kernels,
+divided by `sum_weights` for OPES_METAD and by `counter` for OPES_METAD_EXPLORE.
 To get the bias at an earlier time, run the tool on a copy of the KERNELS file that ends at that time.
 
 The bias can also be used to estimate the free energy surface (FES), similarly to what [sum_hills](sum_hills.md) does for [METAD](METAD.md).
@@ -84,7 +88,11 @@ The STATE file obtained with this tool is not the same as the one written by OPE
 - NO_ZED is not written in the KERNELS file: if it was used in the simulation you must add `--nozed`, otherwise $Z_n$ and the sum of the weights are wrong.
 - The `time` column is zero for all the kernels.
 - KERNELS files written with WALKERS_SHARED_BIAS are not supported.
-- If the KERNELS file comes from multiple restarts, the parameters in its first header are used.
+- If the KERNELS file comes from multiple restarts, the parameters in its first header are used, so they should not have been changed.
+- The KERNELS file must contain all the kernels from the beginning of the simulation, otherwise everything in the STATE file is wrong.
+- $Z_n$ is computed with the current definition of the kernels. If the KERNELS file was written with PLUMED 2.9 or 2.10, or with LEGACY_KERNEL,
+  $Z_n$ and the bias are different from those of the simulation, especially with a small BARRIER.
+- RECURSIVE_MERGE_OFF is not written in the KERNELS file. If it was used, the compressed kernels are different from those of the simulation.
 
 For these reasons the STATE file obtained with this tool should be used for analysis only.
 Restarting from it is no better than restarting directly from the KERNELS file, which is also approximate (see [OPES_METAD](OPES_METAD.md)), and with adaptive SIGMA it fails.
@@ -109,7 +117,7 @@ void OPESmetadState::registerKeywords(Keywords& keys) {
   CLTool::registerKeywords(keys);
   keys.add("compulsory","--kernels","the KERNELS file written by OPES_METAD or OPES_METAD_EXPLORE");
   keys.add("compulsory","--outfile/-o","STATE","the output STATE file");
-  keys.add("optional","--fmt","the format of the numbers in the STATE file, e.g. %14.9f");
+  keys.add("optional","--fmt","the format of the numbers in the STATE file, e.g. %.10g");
   keys.addFlag("--nozed",false,"the KERNELS file was written with NO_ZED");
 }
 
@@ -133,6 +141,8 @@ int OPESmetadState::main(FILE* in,FILE* out,Communicator& pc) {
   ifile.allowIgnoredFields();
   plumed_massert(ifile.FileExist(kernelsFileName),"file '"+kernelsFileName+"' not found");
   ifile.open(kernelsFileName);
+  std::error_code ec;
+  plumed_massert(!std::filesystem::equivalent(pathFromUTF8(kernelsFileName),pathFromUTF8(stateFileName),ec),"the output file cannot be the KERNELS file");
   std::vector<std::string> fields;
   ifile.scanFieldList(fields);
   const std::string error_kernels="'"+kernelsFileName+"' is not a KERNELS file of OPES_METAD or OPES_METAD_EXPLORE: ";

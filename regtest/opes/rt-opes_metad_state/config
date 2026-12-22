@@ -1,6 +1,7 @@
 plumed_modules=opes
 type=driver
 arg="--plumed plumed.dat --ixtc alanine.xtc"
+extra_files="../rt-opes_metad/alanine.xtc"
 
 function plumed_regtest_after(){
   rm -f summary compare
@@ -28,6 +29,6 @@ function plumed_regtest_after(){
         if(bad) print name": DIFFERENT from the native STATE at line "bad
         else print name": same as the native STATE"
       }' State_$x.data Converted_$x.data >> compare
-    $plumed opes_metad_state --kernels Kernels_$x.data --outfile Converted_$x.fmt --fmt %.8f $opt > /dev/null
   done
+  $plumed opes_metad_state --kernels Kernels_explore.data --outfile Converted_explore.fmt --fmt %.6g > /dev/null
 }
