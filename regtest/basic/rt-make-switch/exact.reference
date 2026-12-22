@@ -1,0 +1,25 @@
+RATIONAL NN=30 MM=32 R_0=1 D_0=0 D_MAX=40: double ok float ok
+RATIONAL NN=30 MM=32 R_0=1 D_0=0 D_MAX=40 NOSTRETCH: double ok float ok
+RATIONAL NN=12 MM=30 R_0=0.5 D_0=0 D_MAX=20: double ok float ok
+RATIONAL NN=12 MM=30 R_0=0.5 D_0=0 D_MAX=20 NOSTRETCH: double ok float ok
+RATIONAL NN=6 MM=10 R_0=1.3 D_0=0 D_MAX=2.6: double ok float ok
+RATIONAL NN=6 MM=10 R_0=1.3 D_0=0 D_MAX=2.6 NOSTRETCH: double ok float ok
+RATIONAL NN=31 MM=33 R_0=1 D_0=0.5 D_MAX=40: double ok float ok
+RATIONAL NN=31 MM=33 R_0=1 D_0=0.5 D_MAX=40 NOSTRETCH: double ok float ok
+RATIONAL NN=5 MM=11 R_0=1.3 D_0=0 D_MAX=2.6: double ok float ok
+RATIONAL NN=5 MM=11 R_0=1.3 D_0=0 D_MAX=2.6 NOSTRETCH: double ok float ok
+RATIONAL NN=2 MM=3 R_0=1 D_0=0 D_MAX=30: double ok float ok
+RATIONAL NN=2 MM=3 R_0=1 D_0=0 D_MAX=30 NOSTRETCH: double ok float ok
+RATIONAL NN=30 MM=60 R_0=0.5 D_0=0 D_MAX=12: double ok float ok
+RATIONAL NN=30 MM=60 R_0=0.5 D_0=0 D_MAX=12 NOSTRETCH: double ok float ok
+RATIONAL NN=31 MM=62 R_0=0.5 D_0=0.1 D_MAX=12: double ok float ok
+RATIONAL NN=31 MM=62 R_0=0.5 D_0=0.1 D_MAX=12 NOSTRETCH: double ok float ok
+RATIONAL NN=6 MM=12 R_0=1 D_0=0.3 D_MAX=10: double ok float ok
+RATIONAL NN=6 MM=12 R_0=1 D_0=0.3 D_MAX=10 NOSTRETCH: double ok float ok
+RATIONAL NN=12 MM=24 R_0=0.5 D_0=0 D_MAX=12: double ok float ok
+RATIONAL NN=12 MM=24 R_0=0.5 D_0=0 D_MAX=12 NOSTRETCH: double ok float ok
+RATIONAL NN=6 MM=12 R_0=0.5 D_0=0 D_MAX=12: double ok float ok
+RATIONAL NN=6 MM=12 R_0=0.5 D_0=0 D_MAX=12 NOSTRETCH: double ok float ok
+RATIONAL NN=2 MM=4 R_0=0.5 D_0=0 D_MAX=12: double ok float ok
+RATIONAL NN=2 MM=4 R_0=0.5 D_0=0 D_MAX=12 NOSTRETCH: double ok float ok
+30/32 at 32, float: 9.7656e-04 -1.9073e-06

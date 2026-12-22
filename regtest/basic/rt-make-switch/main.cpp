@@ -1,10 +1,15 @@
 
 #include "plumed/tools/SwitchingFunction.h"
+#include "plumed/tools/RationalSwitch.h"
+#include <cmath>
 #include <fstream>
 #include <iostream>
 #include <iomanip>
 #include <ostream>
+#include <sstream>
+#include <string>
 #include <utility>
+#include <vector>
 #include "plumed/tools/Keywords.h"
 
 
@@ -42,6 +47,8 @@ std::ostream& calculateAndSubtract(const SW& sw,
   return out;
 }
 
+
+static std::string checkRational(const SwitchingFunction& sw);
 
 // description, copies (copy and move assignment) and accessors of each switching function
 static std::ofstream copies;
@@ -105,9 +112,128 @@ void test(const std::string& name, std::string definition,std::string custom,boo
   copies << name << (stretch ? "" : "_nostretch") << ": " << sw.description()
          << " | copies " << (same ? "identical" : "DIFFERENT")
          << " | r0 " << swa.get_r0() << " d0 " << swa.get_d0() << " dmax " << swa.get_dmax()
-         << " | same r0 " << (sw.get_r0()==swa.get_r0()) << "\n";
+         << " | same r0 " << (sw.get_r0()==swa.get_r0())
+         << " | getRational " << checkRational(sw) << "\n";
 }
 
+
+// getRational: only for the rational functions, and with the same results
+// (also at zero, around r_0, where the Taylor expansion is used, and at and beyond d_max)
+static std::string checkRational(const SwitchingFunction& sw) {
+  PLMD::switchContainers::RationalSwitch<double> r;
+  if(!sw.getRational(r)) {
+    return "not rational";
+  }
+  const double r1=sw.get_d0()+sw.get_r0();
+  std::vector<double> points={0.0,sw.get_d0(),r1,r1*(1.0+1e-7),r1*(1.0-1e-7),r1*(1.0+1e-4),2.6,2.7};
+  for (int i=1; i<400; i++) {
+    points.push_back(i/100.0);
+  }
+  for (const double point : points) {
+    double d1,d2;
+    const double v1=sw.calculateSqr(point*point,d1);
+    const double v2=r.calculateSqr(point*point,d2);
+    // (a tolerance, since the compiler can round in different ways the two copies of the code)
+    // (written so that NaN is not accepted)
+    if(!(std::fabs(v1-v2)<=1e-9 && std::fabs(d1-d2)<=1e-9)) {
+      return "DIFFERENT at "+std::to_string(point);
+    }
+  }
+  return "same";
+}
+
+// (1-x^N)/(1-x^M) and its derivative as the ratio of two sums of powers: with positive terms only,
+// it is exact also around x=1 and it does not share code with the library
+static std::pair<double,double> exactRational(const double x,const int N,const int M) {
+  double num=0.0,dnum=0.0,den=0.0,dden=0.0;
+  for(int i=0; i<N; i++) {
+    dnum=dnum*x+num;
+    num=num*x+1.0;
+  }
+  for(int i=0; i<M; i++) {
+    dden=dden*x+den;
+    den=den*x+1.0;
+  }
+  return {num/den,(dnum-num/den*dden)/den};
+}
+
+// tolValue is absolute and tolDerivative is relative (plus the rounding of the sums of exactRational, for small x)
+template<typename T>
+static std::string checkExact(const PLMD::switchContainers::RationalSwitch<T>& r,const int N,const int M,
+                              const double r0,const double d0,const double dmax,const bool stretch,
+                              const double tolValue,const double tolDerivative) {
+  const double last=exactRational((dmax-d0)/r0,N,M).first;
+  const double scale=stretch ? 1.0/(1.0-last) : 1.0;
+  const double shift=stretch ? -last*scale : 0.0;
+  std::vector<double> points={dmax*0.99999,dmax*1.00001};
+  // around x=1: inside, at the borders and outside the Taylor window, in single and in double precision
+  for (const double t : {0.0,1e-6,1.1e-5,1.12e-5,2e-5,1e-4,9.9e-4,1.01e-3,2.5e-3,4.9e-3,5.1e-3,1e-2,3e-2}) {
+    points.push_back(d0+r0*(1.0+t));
+    points.push_back(d0+r0*(1.0-t));
+  }
+  for (int i=1; i<1000; i++) {
+    points.push_back(i*dmax/1000.0);
+  }
+  for (const double point : points) {
+    const T point2=point*point;
+    const double distance=std::sqrt(double(point2));
+    double v=0.0,d=0.0;
+    if(distance<=d0) {
+      v=scale+shift;
+    } else if(distance<=dmax) {
+      std::tie(v,d)=exactRational((distance-d0)/r0,N,M);
+      v=v*scale+shift;
+      d*=scale/(r0*distance);
+    }
+    T dfunc;
+    const T value=r.calculateSqr(point2,dfunc);
+    // (also written so that NaN is not accepted)
+    if(!(std::fabs(value-v)<=tolValue && std::fabs(dfunc-d)<=tolDerivative*std::fabs(d)+1e-12)) {
+      return "WRONG at "+std::to_string(point);
+    }
+  }
+  return "ok";
+}
+
+// RationalSwitch in double and in single precision, against independent values
+static void testExact() {
+  std::ofstream os("exact");
+  struct Parameters {
+    int nn,mm;
+    double r0,d0,dmax;
+  };
+  // at the largest distances the powers of x overflow in single precision for 30/32, 12/30, 31/33, 30/60 and 31/62
+  for (const Parameters& p : std::vector<Parameters> {
+  {30,32,1.0,0.0,40.0},{12,30,0.5,0.0,20.0},{6,10,1.3,0.0,2.6},{31,33,1.0,0.5,40.0},{5,11,1.3,0.0,2.6},{2,3,1.0,0.0,30.0},
+    {30,60,0.5,0.0,12.0},{31,62,0.5,0.1,12.0},{6,12,1.0,0.3,10.0},{12,24,0.5,0.0,12.0},{6,12,0.5,0.0,12.0},{2,4,0.5,0.0,12.0}
+  }) {
+    for (const bool stretch : {true,false}) {
+      std::ostringstream definition;
+      definition << "RATIONAL NN=" << p.nn << " MM=" << p.mm << " R_0=" << p.r0 << " D_0=" << p.d0 << " D_MAX=" << p.dmax
+                 << (stretch ? "" : " NOSTRETCH");
+      SwitchingFunction sw;
+      std::string error;
+      sw.set(definition.str(),error);
+      PLMD::switchContainers::RationalSwitch<double> r;
+      if(!error.empty() || !sw.getRational(r)) {
+        os << definition.str() << ": ERROR " << error << "\n";
+        continue;
+      }
+      os << definition.str()
+         << ": double " << checkExact(r,p.nn,p.mm,p.r0,p.d0,p.dmax,stretch,1e-9,2e-6)
+         << " float " << checkExact(r.convert<float>(),p.nn,p.mm,p.r0,p.d0,p.dmax,stretch,2e-5,4e-3) << "\n";
+    }
+  }
+  // x^16 (x is the square of the distance) is larger than the largest float: value 1/1024, derivative/distance -2/1024^2
+  SwitchingFunction sw;
+  std::string error;
+  sw.set("RATIONAL NN=30 MM=32 R_0=1 D_MAX=40 NOSTRETCH",error);
+  PLMD::switchContainers::RationalSwitch<double> r;
+  sw.getRational(r);
+  float dfunc;
+  const float value=r.convert<float>().calculateSqr(1024.0f,dfunc);
+  os << std::scientific << std::setprecision(4) << "30/32 at 32, float: " << value << " " << dfunc << "\n";
+}
 
 int main() {
   copies.open("copies");
@@ -207,6 +333,7 @@ int main() {
     test (name,definition,custom,false);
 
   }
+  testExact();
 
   return 0;
 }

@@ -19,7 +19,8 @@
    You should have received a copy of the GNU Lesser General Public License
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
-#include "CoordinationBase.h"
+#include "CoordinationBaseLoops.h"
+#include "CoordinationPairs.h"
 #include "tools/SwitchingFunction.h"
 #include "core/ActionRegister.h"
 #include "core/PlumedMain.h"
@@ -115,15 +116,12 @@ class DHEnergy : public CoordinationBase {
   double cutoff2=std::numeric_limits<double>::infinity();
 /// exp(-k*cutoff)/cutoff, subtracted from each pair (times prefactor and the charges) with MODIFIER=SHIFT
   double shift=0.0;
-/// The charges of the atoms of this step
-  const double* charges=nullptr;
 
 public:
   explicit DHEnergy(const ActionOptions&);
 // active methods:
   static void registerKeywords( Keywords& keys );
   void calculate() override;
-  double pairing(double distance,double&dfunc,unsigned i,unsigned j)const override;
   double pairCutoff2() const override;
 };
 
@@ -225,22 +223,11 @@ DHEnergy::DHEnergy(const ActionOptions&ao):
 
 void DHEnergy::calculate() {
   // the charges of the atoms requested at this step (with a neighbor list they can change at each update)
-  charges=getCharges().data();
-  CoordinationBase::calculate();
+  calculatePairs(DHEnergyPair<double> {k,prefactor,shift,getCharges().data()});
 }
 
 double DHEnergy::pairCutoff2() const {
   return cutoff2;
-}
-
-double DHEnergy::pairing(double distance2,double&dfunc,unsigned i,unsigned j)const {
-  // the pairs made of the same atom twice are skipped by CoordinationBase
-  const double distance=std::sqrt(distance2);
-  const double invdistance=1.0/distance;
-  const double qq=prefactor*charges[i]*charges[j];
-  const double tmp=std::exp(-k*distance)*invdistance*qq;
-  dfunc=-(k+invdistance)*tmp*invdistance;
-  return tmp-shift*qq;
 }
 
 }
