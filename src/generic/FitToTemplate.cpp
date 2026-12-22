@@ -178,7 +178,7 @@ class FitToTemplate:
   std::unique_ptr<PLMD::RMSD> rmsd;
   Tensor rotation;
   std::array<std::array<Tensor,3>,3> rotationDerivatives;
-  std::vector<Vector> fitReferenceWeights;
+  std::vector<Vector> correlationDerivatives;
   Vector center_positions;
   // Copy of the box value
   Value* boxValue;
@@ -291,6 +291,7 @@ FitToTemplate::FitToTemplate(const ActionOptions&ao):
   if(type=="OPTIMAL" or type=="OPTIMAL-FAST" ) {
     rmsd=Tools::make_unique<RMSD>();
     rmsd->set(weights,weights_measure,myPositions,type,false,false);// note: the reference is shifted now with center in the origin
+    correlationDerivatives=rmsd->getCorrelationDerivatives();
     log<<"  Method chosen for fitting: "<<rmsd->getMethod()<<" \n";
   }
   if(nopbc) {
@@ -307,9 +308,6 @@ FitToTemplate::FitToTemplate(const ActionOptions&ao):
     error("cannot align box has not been set");
   }
   boxValue=pbc_action->copyOutput(0);
-  if(rmsd) {
-    fitReferenceWeights=rmsd->getFitReferenceWeights();
-  }
 }
 
 
@@ -330,8 +328,8 @@ void FitToTemplate::calculate() {
     setValue(shift.modulo());
     translateAllGlobalPositions(shift);
   } else if( type=="OPTIMAL" or type=="OPTIMAL-FAST") {
-    // specific stuff that provides all that is needed
-    double r=rmsd->calcFitRotation(getPositions(),rotation,rotationDerivatives,center_positions);
+    const double r=rmsd->calc_Rot_DRotDRr01(getPositions(),rotation,rotationDerivatives,false,&center_positions);
+    rotation=transpose(rotation);
     setValue(r);
     rotateAllGlobalPositions(rotation,center_positions,center);
 // rotate box
@@ -376,7 +374,7 @@ void FitToTemplate::apply() {
       }
     }
     for(unsigned i=0; i<p_aligned.size(); ++i) {
-      const Vector g=matmul(contraction,fitReferenceWeights[i]);
+      const Vector g=matmul(contraction,correlationDerivatives[i]);
 // here is the extra contribution
       addForce( p_aligned[i], -g-weights[i]*totForce );
 // here it the contribution to the virial

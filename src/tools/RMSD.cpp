@@ -372,7 +372,7 @@ double RMSD::calc_DDistDRef_Rot_DRotDPos_DRotDRef(
 double RMSD::calc_Rot_DRotDRr01( const std::vector<Vector>& positions,
                                  Tensor & Rotation,
                                  std::array<std::array<Tensor,3>,3>& DRotDRr01,
-                                 const bool squared) {
+                                 const bool squared, Vector* positionsCenter) {
   double ret=0.;
   switch(alignmentMethod) {
   case SIMPLE:
@@ -380,16 +380,16 @@ double RMSD::calc_Rot_DRotDRr01( const std::vector<Vector>& positions,
     break;
   case OPTIMAL_FAST:
     if(align==displace) {
-      ret=optimalAlignment_Rot_DRotDRr01<false,true>(align,displace,make_view(positions),reference, Rotation, DRotDRr01,   squared);
+      ret=optimalAlignment_Rot_DRotDRr01<false,true>(align,displace,make_view(positions),reference, Rotation, DRotDRr01, squared, positionsCenter);
     } else {
-      ret=optimalAlignment_Rot_DRotDRr01<false,false>(align,displace,make_view(positions),reference, Rotation, DRotDRr01,  squared);
+      ret=optimalAlignment_Rot_DRotDRr01<false,false>(align,displace,make_view(positions),reference, Rotation, DRotDRr01, squared, positionsCenter);
     }
     break;
   case OPTIMAL:
     if(align==displace) {
-      ret=optimalAlignment_Rot_DRotDRr01<true,true>(align,displace,make_view(positions),reference, Rotation, DRotDRr01, squared);
+      ret=optimalAlignment_Rot_DRotDRr01<true,true>(align,displace,make_view(positions),reference, Rotation, DRotDRr01, squared, positionsCenter);
     } else {
-      ret=optimalAlignment_Rot_DRotDRr01<true,false>(align,displace,make_view(positions),reference, Rotation, DRotDRr01, squared);
+      ret=optimalAlignment_Rot_DRotDRr01<true,false>(align,displace,make_view(positions),reference, Rotation, DRotDRr01, squared, positionsCenter);
     }
     break;
   }
@@ -482,22 +482,6 @@ double RMSD::calc_PCAelements(const std::vector<Vector>& positions,
   return ret;
 }
 
-double RMSD::calcFitRotation(const std::vector<Vector>& positions, Tensor& rotation,
-                             std::array<std::array<Tensor,3>,3>& derivatives,
-                             Vector& center_positions) const {
-  plumed_assert(alignmentMethod==OPTIMAL || alignmentMethod==OPTIMAL_FAST);
-  RMSDCoreData cd(align,displace,make_view(positions),reference);
-  cd.setPositionsCenterIsRemoved(positions_center_is_removed);
-  cd.calcPositionsCenter();
-  cd.setReferenceCenterIsRemoved(reference_center_is_removed);
-  cd.setReferenceCenter(reference_center);
-  cd.doCoreCalc(alignmentMethod==OPTIMAL,align==displace);
-  rotation=cd.getRotationMatrixPositionsToReference();
-  derivatives=cd.getDRotationDRr01();
-  center_positions=cd.getPositionsCenter();
-  return cd.getDistance(false);
-}
-
 static std::vector<Vector> getCorrelationPositionWeights(const std::vector<Vector>& reference,
     const std::vector<double>& align,
     const Vector& center) {
@@ -512,7 +496,7 @@ static std::vector<Vector> getCorrelationPositionWeights(const std::vector<Vecto
   return result;
 }
 
-std::vector<Vector> RMSD::getFitReferenceWeights() const {
+std::vector<Vector> RMSD::getCorrelationDerivatives() const {
   return getCorrelationPositionWeights(reference,align,reference_center_is_removed ? Vector() : reference_center);
 }
 
@@ -949,7 +933,7 @@ double RMSD::optimalAlignment_Rot_DRotDRr01(const std::vector<double>& alignTo,
     const std::vector<Vector>& ref,
     Tensor & Rotation,
     std::array<std::array<Tensor,3>,3>& DRotDRr01,
-    const bool squared) const {
+    const bool squared, Vector* positionsCenter) const {
   //initialize the data into the structure
   // typically the positions do not have the com neither calculated nor subtracted. This layer takes care of this business
   RMSDCoreData cd(alignTo,displaceFrom,positions,ref);
@@ -967,8 +951,11 @@ double RMSD::optimalAlignment_Rot_DRotDRr01(const std::vector<double>& alignTo,
   double dist=cd.getDistance(squared);
   // get the rotation matrix
   Rotation=cd.getRotationMatrixReferenceToPositions();
-  //get detivative w.r.t. rr01
+  // Get the derivative with respect to rr01.
   DRotDRr01=cd.getDRotationDRr01();
+  if(positionsCenter) {
+    *positionsCenter=cd.getPositionsCenter();
+  }
   return dist;
 }
 
