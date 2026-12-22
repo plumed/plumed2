@@ -20,6 +20,7 @@
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "SwitchingFunction.h"
+#include "RationalSwitch.h"
 #include "Tools.h"
 #include "Keywords.h"
 #include "OpenMP.h"
@@ -182,35 +183,18 @@ struct baseSwitch {
     return switching::calculate(data,std::sqrt(distance2));
   }
 };
-template<int N,
-         std::enable_if_t< (N >0), bool> = true,
-         std::enable_if_t< (N %2 == 0), bool> = true>
-             struct fixedRational :public baseSwitch<fixedRational<N>> {
 
-  template <int POW>
-  static inline ValueDerivative doRational(const double rdist, double dfunc=0.0, double result=0.0) {
-    const double rNdist=Tools::fastpow<POW-1>(rdist);
-    result=1.0/(1.0+rNdist*rdist);
-    dfunc = -POW*rNdist*result*result;
+/// (1-x^N)/(1-x^2N) with N even and d0=0, see RationalSwitch.h
+template<int N>
+struct fixedRational {
+  static ValueDerivative calculate(const Data& data, const double distance) {
+    double dfunc;
+    const double result=rationalCalculate<RationalFixed<N>>(data,distance,dfunc);
     return {result,dfunc};
   }
-
-  static inline ValueDerivative function(const Data&, double rdist) {
-    //preRes and preDfunc are passed already set
-    return doRational<N>(rdist);
-  }
-
-  static ValueDerivative calculateSqr(const Data& data,double distance2) {
-    double result=0.0;
-    double dfunc=0.0;
-    if(distance2 <= data.dmax_2) {
-      const double rdist = distance2*data.invr0_2;
-      std::tie(result,dfunc) = doRational<N/2>(rdist);
-      dfunc*=2*data.invr0_2;
-      // stretch:
-      result=result*data.stretch+data.shift;
-      dfunc*=data.stretch;
-    }
+  static ValueDerivative calculateSqr(const Data& data, const double distance2) {
+    double dfunc;
+    const double result=rationalCalculateSqr<RationalFixed<N>>(data,distance2,dfunc);
     return {result,dfunc};
   }
 };
@@ -219,11 +203,10 @@ template<int N,
 //and the code is autodocumented ;)
 enum class rationalPow:bool {standard, fast};
 enum class rationalForm:bool {standard, simplified};
+/// (1-x^N)/(1-x^M) with the powers known at runtime, see RationalSwitch.h
 template<rationalPow isFast, rationalForm nis2m>
-struct rational : public baseSwitch<rational<isFast,nis2m>> {
-  //I am using PLMD::epsilon to be certain to call the one defined in Tools.h
-  static constexpr double moreThanOne=1.0+5.0e10*PLMD::epsilon;
-  static constexpr double lessThanOne=1.0-5.0e10*PLMD::epsilon;
+struct rational {
+  using form=RationalGeneral<nis2m==rationalForm::simplified>;
   static std::pair <switchType,Data> init(double D0,double DMAX, double R0, int N, int M) {
     auto data= Data::init(D0,DMAX,R0);
     data.nn=N;
@@ -250,55 +233,19 @@ struct rational : public baseSwitch<rational<isFast,nis2m>> {
     return {switchType::rational,data};
   }
 
-  static inline ValueDerivative doRational(const double rdist,double secDev, const int N,
-      const int M, double dfunc=0.0,double result=0.0) {
-    //the result and dfunc are assigned in the drivers for doRational
-    //if(rdist>(1.0-100.0*epsilon) && rdist<(1.0+100.0*epsilon)) {
-    //result=preRes;
-    //dfunc=preDfunc;
-    //} else {
-    if constexpr (nis2m==rationalForm::simplified) {
-      const double rNdist=Tools::fastpow(rdist,N-1);
-      result=1.0/(1.0+rNdist*rdist);
-      dfunc = -N*rNdist*result*result;
-    } else {
-      if(!((rdist > lessThanOne) && (rdist < moreThanOne))) {
-        const double rNdist=Tools::fastpow(rdist,N-1);
-        const double rMdist=Tools::fastpow(rdist,M-1);
-        const double num = 1.0-rNdist*rdist;
-        const double iden = 1.0/(1.0-rMdist*rdist);
-        result = num*iden;
-        dfunc = ((M*result*rMdist)-(N*rNdist))*iden;
-      } else {
-        //here I imply that the correct initialized are being passed to doRational
-        const double x =(rdist-1.0);
-        result = result+ x * ( dfunc + 0.5 * x * secDev);
-        dfunc  = dfunc + x * secDev;
-      }
-    }
+  static ValueDerivative calculate(const Data& data, const double distance) {
+    double dfunc;
+    const double result=rationalCalculate<form>(data,distance,dfunc);
     return {result,dfunc};
   }
-  static inline ValueDerivative function(const Data&data, double rdist) {
-    //preRes and preDfunc are passed already set
-    return doRational(rdist,data.preSecDev,data.nn,data.mm,data.preDfunc,data.preRes);
-  }
 
-  static ValueDerivative calculateSqr(const Data&data, double distance2) {
+  static ValueDerivative calculateSqr(const Data& data, const double distance2) {
     if constexpr (isFast==rationalPow::fast) {
-      double result=0.0;
-      double dfunc=0.0;
-      if(distance2 <= data.dmax_2) {
-        const double rdist = distance2*data.invr0_2;
-        std::tie(result,dfunc) =
-          doRational(rdist,data.preSecDevF,data.nnf,data.mmf,data.preDfuncF,data.preRes);
-        dfunc*=2*data.invr0_2;
-// stretch:
-        result=result*data.stretch+data.shift;
-        dfunc*=data.stretch;
-      }
+      double dfunc;
+      const double result=rationalCalculateSqr<form>(data,distance2,dfunc);
       return {result,dfunc};
     } else {
-      return baseSwitch<rational<isFast,nis2m>>::calculate(data,std::sqrt(distance2));
+      return calculate(data,std::sqrt(distance2));
     }
   }
 };
@@ -1203,6 +1150,66 @@ double SwitchingFunction::get_dmax2() const {
 
 const switchContainers::Data& SwitchingFunction::get_data() const {
   return function->getData();
+}
+
+bool SwitchingFunction::getRational(switchContainers::RationalSwitch<double>& r) const {
+  using switchContainers::switchType;
+  if(!function) {
+    return false;
+  }
+  r=switchContainers::RationalSwitch<double>();
+  switch(function->getType()) {
+  case switchType::rationalfix12:
+    r.fixedPower=12;
+    break;
+  case switchType::rationalfix10:
+    r.fixedPower=10;
+    break;
+  case switchType::rationalfix8:
+    r.fixedPower=8;
+    break;
+  case switchType::rationalfix6:
+    r.fixedPower=6;
+    break;
+  case switchType::rationalfix4:
+    r.fixedPower=4;
+    break;
+  case switchType::rationalfix2:
+    r.fixedPower=2;
+    break;
+  case switchType::rational:
+    break;
+  case switchType::rationalFast:
+    r.fast=true;
+    break;
+  case switchType::rationalSimple:
+    r.simplified=true;
+    break;
+  case switchType::rationalSimpleFast:
+    r.simplified=true;
+    r.fast=true;
+    break;
+  default:
+    return false;
+  }
+  const auto & data=function->getData();
+  r.d0=data.d0;
+  r.dmax=data.dmax;
+  r.dmax_2=data.dmax_2;
+  r.invr0=data.invr0;
+  r.invr0_2=data.invr0_2;
+  r.stretch=data.stretch;
+  r.shift=data.shift;
+  r.preRes=data.preRes;
+  r.preDfunc=data.preDfunc;
+  r.preSecDev=data.preSecDev;
+  r.preDfuncF=data.preDfuncF;
+  r.preSecDevF=data.preSecDevF;
+  r.nn=data.nn;
+  r.mm=data.mm;
+  r.nnf=data.nnf;
+  r.mmf=data.mmf;
+  return true;
 }
 
 void SwitchingFunctionAccelerable::registerKeywords( Keywords& keys ) {

@@ -40,6 +40,8 @@ OK   align==displace, OPTIMAL: all the methods give the same distance
 OK   align==displace, OPTIMAL: same DDistDPos from calculate and calc_DDistDRef
 OK   align==displace, OPTIMAL: same DDistDPos from calculate and calculateWithCloseStructure
 OK   align==displace, OPTIMAL: same rotation from calc_Rot and calc_FitElements
+OK   align==displace, OPTIMAL: same center from calc_Rot_DRotDRr01 and calc_FitElements
+OK   align==displace, OPTIMAL: correlation derivatives reproduce DRotDPos
 OK   align==displace, OPTIMAL: rotation is orthogonal
 OK   align==displace, OPTIMAL: rotation has determinant one
 OK   align==displace: DDistDPos vs finite differences
@@ -86,6 +88,8 @@ OK   align!=displace, OPTIMAL: all the methods give the same distance
 OK   align!=displace, OPTIMAL: same DDistDPos from calculate and calc_DDistDRef
 OK   align!=displace, OPTIMAL: same DDistDPos from calculate and calculateWithCloseStructure
 OK   align!=displace, OPTIMAL: same rotation from calc_Rot and calc_FitElements
+OK   align!=displace, OPTIMAL: same center from calc_Rot_DRotDRr01 and calc_FitElements
+OK   align!=displace, OPTIMAL: correlation derivatives reproduce DRotDPos
 OK   align!=displace, OPTIMAL: rotation is orthogonal
 OK   align!=displace, OPTIMAL: rotation has determinant one
 OK   align!=displace: DDistDPos vs finite differences
@@ -132,6 +136,8 @@ OK   align==displace, squared, OPTIMAL: all the methods give the same distance
 OK   align==displace, squared, OPTIMAL: same DDistDPos from calculate and calc_DDistDRef
 OK   align==displace, squared, OPTIMAL: same DDistDPos from calculate and calculateWithCloseStructure
 OK   align==displace, squared, OPTIMAL: same rotation from calc_Rot and calc_FitElements
+OK   align==displace, squared, OPTIMAL: same center from calc_Rot_DRotDRr01 and calc_FitElements
+OK   align==displace, squared, OPTIMAL: correlation derivatives reproduce DRotDPos
 OK   align==displace, squared, OPTIMAL: rotation is orthogonal
 OK   align==displace, squared, OPTIMAL: rotation has determinant one
 OK   align==displace, squared: DDistDPos vs finite differences
@@ -178,6 +184,8 @@ OK   align!=displace, squared, OPTIMAL: all the methods give the same distance
 OK   align!=displace, squared, OPTIMAL: same DDistDPos from calculate and calc_DDistDRef
 OK   align!=displace, squared, OPTIMAL: same DDistDPos from calculate and calculateWithCloseStructure
 OK   align!=displace, squared, OPTIMAL: same rotation from calc_Rot and calc_FitElements
+OK   align!=displace, squared, OPTIMAL: same center from calc_Rot_DRotDRr01 and calc_FitElements
+OK   align!=displace, squared, OPTIMAL: correlation derivatives reproduce DRotDPos
 OK   align!=displace, squared, OPTIMAL: rotation is orthogonal
 OK   align!=displace, squared, OPTIMAL: rotation has determinant one
 OK   align!=displace, squared: DDistDPos vs finite differences

@@ -14,3 +14,10 @@ Restarting from checkpoint plumed.cpt written at step 21
 PLUMED: Restarting from checkpoint plumed.cpt written at step 21 
 PLUMED:   restarting from the checkpoint: the weights of first_restart.out are replaced by the ones in the checkpoint
 PLUMED: Checkpoint state restored at step 21
+KBT rejected
+PERIOD rejected
+RESET_PERIOD rejected
+MIN_FORCE rejected
+MAX_FORCE rejected
+input KBT rejected
+input CENTER rejected

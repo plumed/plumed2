@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <exception>
 #include <fstream>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -37,7 +38,7 @@ static void readInput(PLMD::Plumed& p) {
         "d1: DISTANCE ATOMS=1,2\n"
         // the neighbor list is updated every 2 steps: at those steps all the atoms
         // are requested in prepare() and then only those in the list in calculate()
-        "c1: COORDINATION GROUPA=3-10 GROUPB=11-30 R_0=0.3 NLIST NL_CUTOFF=0.8 NL_STRIDE=2\n"
+        "c1: COORDINATION GROUPA=3-10 GROUPB=11-30 SWITCH={RATIONAL R_0=0.3 D_MAX=0.7} NLIST NL_CUTOFF=0.8 NL_STRIDE=2\n"
         "RESTRAINT ARG=d1,c1 AT=0.4,2.0 KAPPA=10.0,1.0\n"
         // only active every 3 steps, no forces
         "t1: TORSION ATOMS=31,32,33,34\n"
@@ -80,6 +81,11 @@ static std::vector<Forces> run(int layout,std::vector<double>& biases) {
       p.cmd("prepareDependencies");
       int nlist=0;
       p.cmd("createFullList",&nlist);
+      // On step 1 only the first distance and coordination are active.
+      // Their full requests cover atoms 1 through 30.
+      if(step==1 && nlist>=30) {
+        throw std::runtime_error("coordination did not reduce the atom request between list rebuilds");
+      }
       const int* plist=nullptr;
       p.cmd("getFullList",&plist);
       list.assign(plist,plist+nlist);

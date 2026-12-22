@@ -498,23 +498,25 @@ void EffectiveEnergyDrift::update() {
 
   //compute the effective energy drift on local atoms
 
-  double eed_tmp=eed;
+  // summed over fixed chunks of the atoms, in chunk order: the result does not change from run to run
+  OpenMP::ChunkedSum<double> eedChunks(nLocalAtoms,256);
   OpenMP::parallel(OpenMP::getGoodNumThreads(positions),[&]() {
-    double omp_eed_tmp=0.0;
-    #pragma omp for
-    for(unsigned i=0; i<nLocalAtoms; i++) {
-      Vector dst=delta(pPositions[i],positions[i]);
-      if(pbc)
-        for(unsigned k=0; k<3; k++) {
-          dst[k]=Tools::pbc(dst[k]);
-        }
-      omp_eed_tmp += dotProduct(dst, forces[i]+pForces[i])*0.5;
+    #pragma omp for schedule(static)
+    for(std::size_t chunk=0; chunk<eedChunks.chunks(); ++chunk) {
+      double omp_eed_tmp=0.0;
+      for(std::size_t i=eedChunks.begin(chunk); i<eedChunks.end(chunk); i++) {
+        Vector dst=delta(pPositions[i],positions[i]);
+        if(pbc)
+          for(unsigned k=0; k<3; k++) {
+            dst[k]=Tools::pbc(dst[k]);
+          }
+        omp_eed_tmp += dotProduct(dst, forces[i]+pForces[i])*0.5;
+      }
+      eedChunks[chunk]=omp_eed_tmp;
     }
-    #pragma omp atomic
-    eed_tmp+=omp_eed_tmp;
   });
 
-  eed=eed_tmp;
+  eed+=eedChunks.total();
 
   if(plumed.comm.Get_rank()==0) {
     for(unsigned i=0; i<3; i++)

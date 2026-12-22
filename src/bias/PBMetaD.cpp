@@ -40,6 +40,13 @@
 namespace PLMD {
 namespace bias {
 
+namespace {
+/// hills per chunk in the sums over the hills without a grid (see OpenMP::ChunkedSum), for about
+/// 10 microseconds of work per chunk, the minimum for a thread. Measured cost of a hill with one
+/// thread (2026, Apple silicon and Xeon): 4.5-6 ns for each CV
+constexpr std::size_t hillChunkSize=2048;
+}
+
 //+PLUMEDOC BIAS PBMETAD
 /*
 Used to performed Parallel Bias metadynamics.
@@ -1092,32 +1099,28 @@ void PBMetaD::getBiases(const std::vector<double>& cv, std::vector<double>& bias
   std::vector<double> cvi(1);
   const unsigned stride=comm.Get_size();
   const unsigned rank=comm.Get_rank();
-  const unsigned nt=OpenMP::getNumThreads();
   for(unsigned i=0; i<nargs; ++i) {
     const Family& family=families_[pfs_[i]];
     const unsigned nhills=family.hills.size();
     cvi[0]=cv[i];
-    double b=0.0;
-    double d=0.0;
-    if(nt==1 || nhills<2*nt*stride) {
-      for(unsigned h=rank; h<nhills; h+=stride) {
-        b+=family.evaluate(cvi,h,der ? &d : nullptr);
-      }
-    } else {
-      #pragma omp parallel num_threads(nt)
-      {
-        double dt=0.0;
-        #pragma omp for reduction(+:b) nowait
-        for(unsigned h=rank; h<nhills; h+=stride) {
-          b+=family.evaluate(cvi,h,der ? &dt : nullptr);
+    // the bias and the derivative are summed over fixed chunks of the hills of this rank, in
+    // chunk order: they do not depend on the number of threads (see OpenMP.h)
+    const std::size_t nlocal=rank<nhills ? (nhills-rank+stride-1)/stride : 0;
+    OpenMP::ChunkedSum<double> sums(nlocal,hillChunkSize,2);
+    OpenMP::parallel(OpenMP::getGoodNumThreads(nlocal,hillChunkSize),[&]() {
+      #pragma omp for schedule(static)
+      for(std::size_t c=0; c<sums.chunks(); ++c) {
+        double* partial=sums.data(c);
+        for(std::size_t k=sums.begin(c); k<sums.end(c); ++k) {
+          partial[0]+=family.evaluate(cvi,rank+k*stride,der ? partial+1 : nullptr);
         }
-        #pragma omp atomic
-        d+=dt;
       }
-    }
-    bias[i]=b;
+    });
+    double total[2]= {0.0,0.0};
+    sums.addTotal(total);
+    bias[i]=total[0];
     if(der) {
-      (*der)[i]=d;
+      (*der)[i]=total[1];
     }
   }
   if(stride>1) {

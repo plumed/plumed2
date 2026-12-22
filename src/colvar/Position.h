@@ -34,6 +34,12 @@ class Position : public Colvar {
   bool pbc;
   std::vector<double> value;
   std::vector<double> derivs;
+  Value* valuex=nullptr;
+  Value* valuey=nullptr;
+  Value* valuez=nullptr;
+  Value* valuea=nullptr;
+  Value* valueb=nullptr;
+  Value* valuec=nullptr;
 public:
   using precision=T;
   static void registerKeywords( Keywords& keys );
@@ -71,6 +77,15 @@ Position<T>::Position(const ActionOptions&ao):
   std::vector<AtomNumber> atoms;
   parseAtomList(-1,atoms,this);
   mode=static_cast<components>(getModeAndSetupValues(this));
+  if(mode==components::scaled) {
+    valuea=getPntrToComponent("a");
+    valueb=getPntrToComponent("b");
+    valuec=getPntrToComponent("c");
+  } else {
+    valuex=getPntrToComponent("x");
+    valuey=getPntrToComponent("y");
+    valuez=getPntrToComponent("z");
+  }
 
   bool nopbc=!pbc;
   parseFlag("NOPBC",nopbc);
@@ -133,9 +148,6 @@ void Position<T>::calculate() {
   ColvarOutput<double> cvout = ColvarOutput<double>::createColvarOutput(value,derivs,this);
   Position<double>::calculateCV( ColvarInput<double>::createColvarInput( mode, distance, this ), cvout );
   if(mode==components::scaled) {
-    Value* valuea=getPntrToComponent("a");
-    Value* valueb=getPntrToComponent("b");
-    Value* valuec=getPntrToComponent("c");
     setAtomsDerivatives (valuea,0,cvout.getAtomDerivatives(0,0));
     valuea->set(value[0]);
     setAtomsDerivatives (valueb,0,cvout.getAtomDerivatives(1,0));
@@ -143,10 +155,6 @@ void Position<T>::calculate() {
     setAtomsDerivatives (valuec,0,cvout.getAtomDerivatives(2,0));
     valuec->set(value[2]);
   } else {
-    Value* valuex=getPntrToComponent("x");
-    Value* valuey=getPntrToComponent("y");
-    Value* valuez=getPntrToComponent("z");
-
     setAtomsDerivatives (valuex,0,cvout.getAtomDerivatives(0,0));
     setBoxDerivatives   (valuex,cvout.virial[0]);
     valuex->set(value[0]);

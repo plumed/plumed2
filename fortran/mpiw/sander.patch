@@ -1,0 +1,111 @@
+--- a/AmberTools/src/sander/CMakeLists.txt
++++ b/AmberTools/src/sander/CMakeLists.txt
+@@ -234,8 +234,13 @@
+ 
+ set(AMBMASK_SOURCE ambmask.F90 findmask.F90 amopen.F90 parms.F90 memory_module.F90 mexit.F90)
+ 
+-#C source for plumed
++# PLUMED wrapper and typed Fortran interface
+ set(PLUMED_SOURCE Plumed.c)
++list(APPEND SANDER_COMMON_SOURCE Plumed_f90.F90)
++option(PLUMED_MPIW_FORTRAN "Inject MPI into PLUMED" OFF)
++if(PLUMED_MPIW_FORTRAN)
++    add_compile_definitions(PLUMED_MPIW_FORTRAN)
++endif()
+ 
+ if(USE_FFT)
+ 	#tell sander to enable rism interop
+--- a/AmberTools/src/sander/runmd.F90
++++ b/AmberTools/src/sander/runmd.F90
+@@ -52,6 +52,7 @@
+ ! modules used:  {{{
+ 
+   use state
++  use plumed_module, only: plumed_f_gcreate, plumed_f_gcmd, plumed_f_gfinalize
+ 
+ #if !defined(DISABLE_NFE) && defined(NFE_ENABLE_BBMD)
+   use nfe_sander_hooks, only : nfe_on_mdstep => on_mdstep
+@@ -414,6 +415,9 @@
+   ! PLUMED related variables
+   _REAL_ :: plumed_box(3,3), plumed_virial(3,3), plumed_kbt
+   integer :: plumed_version, plumed_stopflag
++#if defined(MPI) && defined(PLUMED_MPIW_FORTRAN)
++  integer :: plumed_injection_status
++#endif
+   _REAL_ :: plumed_energyUnits, plumed_timeUnits, plumed_lengthUnits
+   _REAL_ :: plumed_chargeUnits
+   ! }}}
+@@ -1025,7 +1029,7 @@
+     ! PLUMED force is added in this routine.
+     plumed_stopflag=0
+     if (plumed == 1) then
+-#     include "Plumed_force.inc"
++      call apply_plumed_forces(x, f)
+     end if
+ 
+ #ifdef MPI /* SOFT CORE */
+@@ -1954,7 +1958,7 @@
+ !------------------------------------------------------------------------------
+   ! PLUMED force added
+   if (plumed == 1) then
+-#     include "Plumed_force.inc"
++      call apply_plumed_forces(x, f)
+   end if
+ 
+ #ifdef MPI
+@@ -5312,4 +5316,12 @@
+   600 format(i4,2x,4f12.4)
+   call trace_exit( 'runmd' )
+   return
++
++contains
++
++  subroutine apply_plumed_forces(positions, forces)
++    ! Sequence association gives PLUMED the atom and Cartesian dimensions.
++    _REAL_ :: positions(3,nr), forces(3,nr)
++#   include "Plumed_force.inc"
++  end subroutine apply_plumed_forces
+ end subroutine runmd
+--- a/AmberTools/src/sander/Plumed_init.inc
++++ b/AmberTools/src/sander/Plumed_init.inc
+@@ -1,6 +1,12 @@
+ !  to be included in runmd.F90
+ 
+     call plumed_f_gcreate()
++#if defined(MPI) && defined(PLUMED_MPIW_FORTRAN)
++    call plumed_f_ginject_mpi_provider(plumed_injection_status)
++    if (plumed_injection_status /= 1 .and. master) then
++      write(6,'(a)') 'WARNING: PLUMED MPI injection was unavailable.'
++    endif
++#endif
+     call plumed_f_gcmd("setRealPrecision"//char(0), 8)
+     call plumed_f_gcmd("getApiVersion"//char(0), plumed_version)
+     if (plumed_version>1) then
+@@ -20,7 +26,7 @@
+     call plumed_f_gcmd("setPlumedDat"//char(0), &
+                        trim(adjustl(plumedfile))//char(0))
+     call plumed_f_gcmd("setNatoms"//char(0), nr)
+-    call plumed_f_gcmd("setMDEngine"//char(0), "amber")
++    call plumed_f_gcmd("setMDEngine"//char(0), "amber"//char(0))
+     call plumed_f_gcmd("setTimestep"//char(0), dt)
+ #  ifdef MPI
+     call plumed_f_gcmd("setMPIFComm"//char(0), commsander)
+--- a/AmberTools/src/sander/Plumed_force.inc
++++ b/AmberTools/src/sander/Plumed_force.inc
+@@ -1,11 +1,11 @@
+ 
+     plumed_stopflag=0
+     call plumed_f_gcmd("setStep"//char(0), nstep)
+-    call plumed_f_gcmd("setPositions"//char(0), x)
+-    call plumed_f_gcmd("setMasses"//char(0), amass)
+-    call plumed_f_gcmd("setCharges"//char(0), xx(l15))
+-    call plumed_f_gcmd("setEnergy"//char(0), ener%pot)
+-    call plumed_f_gcmd("setForces"//char(0), f)
++    call plumed_f_gcmd("setPositions"//char(0), positions)
++    call plumed_f_gcmd("setMasses"//char(0), amass(1:nr))
++    call plumed_f_gcmd("setCharges"//char(0), xx(l15:l15+nr-1))
++    call plumed_f_gcmd("setEnergy"//char(0), ener%pot%tot)
++    call plumed_f_gcmd("setForces"//char(0), forces)
+     call plumed_f_gcmd("setStopFlag"//char(0), plumed_stopflag)
+     plumed_box = 0.0
+     if (ifbox == 0) then

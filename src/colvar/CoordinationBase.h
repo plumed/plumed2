@@ -40,9 +40,9 @@ class CoordinationBase : public Colvar {
   bool invalidateList;
   bool firsttime;
 /// Without NL_STRIDE the list is rebuilt when an atom moved more than half the skin, NL_CUTOFF minus the cutoff of the interactions:
-/// the skin is set at the first step, when the cutoff of the derived class (pairCutoff2) is known
+/// the skin is set when the neighbor-list cutoff is checked at the first step
   bool useSkin=false;
-  bool skinSet=false;
+  bool neighborCutoffChecked=false;
 /// Without a neighbor list: the pairs are the rows times the columns
 /// (all the pairs i<j in GROUPA when GROUPB is empty).
 /// The rows are the larger group, split in blocks of rowsPerBlock rows.
@@ -70,10 +70,10 @@ class CoordinationBase : public Colvar {
 /// Derivatives summed over the MPI processes
   std::vector<Vector> mpiDeriv;
 
-  template<bool usePbc>
-  void calculateBlocks();
-  template<bool usePbc>
-  void calculateList();
+  template<bool usePbc,class Pair>
+  void calculateBlocks(const Pair&);
+  template<bool usePbc,class Pair>
+  void calculateList(const Pair&);
 /// Add d to the derivatives of atom i: to the value, or to mpiDeriv when the processes have to sum them
   void addAtomDerivatives(bool toBuffer,unsigned i,const Vector& d) {
     if(toBuffer) {
@@ -85,14 +85,25 @@ class CoordinationBase : public Colvar {
 /// Sum the derivatives of mpiDeriv over the processes and add them to the value
   void sumAndSetDerivatives();
 
+protected:
+/// Compute the value and the derivatives with an interaction of CoordinationPairs.h: to be called by calculate().
+/// The source file of the action should include CoordinationBaseLoops.h
+  template<class Pair>
+  void calculatePairs(const Pair&);
+/// The atoms of the action, and so their indexes, can change from a step to the next: this happens only with
+/// NL_STRIDE, when between the updates of the list only the atoms in the list are requested (at most two per pair)
+  bool requestedAtomsChange() const;
+
 public:
   explicit CoordinationBase(const ActionOptions&);
   ~CoordinationBase();
 // active methods:
   void calculate() override;
   void prepare() override;
-  virtual double pairing(double distance,double&dfunc,unsigned i,unsigned j)const=0;
-/// Square of the distance beyond which pairing() is exactly zero, with zero derivative:
+/// The value of a pair at a squared distance, with dfunc the derivative divided by the distance: used by calculate()
+/// for the actions that do not call calculatePairs with their own interaction, which is faster
+  virtual double pairing(double distance2,double&dfunc,unsigned i,unsigned j)const;
+/// Square of the distance beyond which the interaction is exactly zero, with zero derivative:
 /// the pairs farther than this are skipped. By default all the pairs are computed.
   virtual double pairCutoff2() const;
   static void registerKeywords( Keywords& keys );
