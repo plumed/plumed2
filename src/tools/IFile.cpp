@@ -69,8 +69,11 @@ IFile& IFile::advanceField() {
         if(!fields[i].constant) {
           nf++;
         }
-      Tools::trimComments(line);
-      words=Tools::getWords(line);
+      // Ordinary data rows are already tokenized.
+      if(line.find('#')!=std::string::npos) {
+        Tools::trimComments(line);
+        words=Tools::getWords(line);
+      }
       if( words.size()==nf ) {
         unsigned j=0;
         for(unsigned i=0; i<fields.size(); i++) {
