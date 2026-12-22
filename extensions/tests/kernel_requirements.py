@@ -24,14 +24,13 @@ assert {
     "drr",
     "fourier",
     "isdb-pytorch",
-    "metatomic",
     "pytorch",
     "pycv",
     "gpu_openacc",
     "gpu_cuda_hip",
     "gpu_voronoi",
 } <= published
-assert not {"kenref", "ttsketch"} & (selected | published)
+assert not {"kenref", "ttsketch", "metatomic"} & (selected | published)
 assert not published & selected
 for name in selected:
     assert set(modules[name]["source_use"]) - {"config"} <= selected
