@@ -1,10 +1,14 @@
 
 #include "plumed/tools/SwitchingFunction.h"
+#include "plumed/tools/RationalSwitch.h"
+#include <cmath>
 #include <fstream>
 #include <iostream>
 #include <iomanip>
 #include <ostream>
+#include <string>
 #include <utility>
+#include <vector>
 #include "plumed/tools/Keywords.h"
 
 
@@ -42,6 +46,8 @@ std::ostream& calculateAndSubtract(const SW& sw,
   return out;
 }
 
+
+static std::string checkRational(const SwitchingFunction& sw);
 
 // description, copies (copy and move assignment) and accessors of each switching function
 static std::ofstream copies;
@@ -105,9 +111,34 @@ void test(const std::string& name, std::string definition,std::string custom,boo
   copies << name << (stretch ? "" : "_nostretch") << ": " << sw.description()
          << " | copies " << (same ? "identical" : "DIFFERENT")
          << " | r0 " << swa.get_r0() << " d0 " << swa.get_d0() << " dmax " << swa.get_dmax()
-         << " | same r0 " << (sw.get_r0()==swa.get_r0()) << "\n";
+         << " | same r0 " << (sw.get_r0()==swa.get_r0())
+         << " | getRational " << checkRational(sw) << "\n";
 }
 
+
+// getRational: only for the rational functions, and with the same results
+// (also at zero, around r_0, where the Taylor expansion is used, and at and beyond d_max)
+static std::string checkRational(const SwitchingFunction& sw) {
+  PLMD::switchContainers::RationalSwitch<double> r;
+  if(!sw.getRational(r)) {
+    return "not rational";
+  }
+  const double r1=sw.get_d0()+sw.get_r0();
+  std::vector<double> points={0.0,sw.get_d0(),r1,r1*(1.0+1e-7),r1*(1.0-1e-7),r1*(1.0+1e-4),2.6,2.7};
+  for (int i=1; i<400; i++) {
+    points.push_back(i/100.0);
+  }
+  for (const double point : points) {
+    double d1,d2;
+    const double v1=sw.calculateSqr(point*point,d1);
+    const double v2=r.calculateSqr(point*point,d2);
+    // (a tolerance, since the compiler can round in different ways the two copies of the code)
+    if(std::fabs(v1-v2)>1e-9 || std::fabs(d1-d2)>1e-9) {
+      return "DIFFERENT at "+std::to_string(point);
+    }
+  }
+  return "same";
+}
 
 int main() {
   copies.open("copies");
