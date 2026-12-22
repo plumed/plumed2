@@ -165,10 +165,11 @@ void  Distance<T>::calculate() {
   using CVOutput=ColvarOutput<double>;
   auto cvout =  CVOutput::createColvarOutput(value, derivs, this);
   Distance<double>::calculateCV( CVInput::createColvarInput( mode, getPositions(), this ), cvout );
+  // Each component mode registers its three outputs in coordinate order.
   if( mode==components::standard ) {
-    Value* valuex=getPntrToComponent("x");
-    Value* valuey=getPntrToComponent("y");
-    Value* valuez=getPntrToComponent("z");
+    Value* valuex=getPntrToComponent(0);
+    Value* valuey=getPntrToComponent(1);
+    Value* valuez=getPntrToComponent(2);
 
     for(unsigned i=0; i<2; ++i) {
       setAtomsDerivatives(valuex,i,cvout.getAtomDerivatives(0,i) );
@@ -189,9 +190,9 @@ void  Distance<T>::calculate() {
     valuez->set(value[2]);
   } else if( mode==components::scaled ) {
 
-    Value* valuea=getPntrToComponent("a");
-    Value* valueb=getPntrToComponent("b");
-    Value* valuec=getPntrToComponent("c");
+    Value* valuea=getPntrToComponent(0);
+    Value* valueb=getPntrToComponent(1);
+    Value* valuec=getPntrToComponent(2);
     for(unsigned i=0; i<2; ++i) {
       setAtomsDerivatives(valuea,i,cvout.getAtomDerivatives(0,i) );
     }
