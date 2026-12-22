@@ -22,4 +22,10 @@ RATIONAL NN=6 MM=12 R_0=0.5 D_0=0 D_MAX=12: double ok float ok
 RATIONAL NN=6 MM=12 R_0=0.5 D_0=0 D_MAX=12 NOSTRETCH: double ok float ok
 RATIONAL NN=2 MM=4 R_0=0.5 D_0=0 D_MAX=12: double ok float ok
 RATIONAL NN=2 MM=4 R_0=0.5 D_0=0 D_MAX=12 NOSTRETCH: double ok float ok
+RATIONAL NN=101 MM=199 R_0=1 D_0=0 D_MAX=1.1: double ok float ok
+RATIONAL NN=101 MM=199 R_0=1 D_0=0 D_MAX=1.1 NOSTRETCH: double ok float ok
+RATIONAL NN=501 MM=999 R_0=1 D_0=0 D_MAX=1.02: double ok float ok
+RATIONAL NN=501 MM=999 R_0=1 D_0=0 D_MAX=1.02 NOSTRETCH: double ok float ok
+RATIONAL NN=100 MM=102 R_0=1 D_0=0 D_MAX=1.5: double ok float ok
+RATIONAL NN=100 MM=102 R_0=1 D_0=0 D_MAX=1.5 NOSTRETCH: double ok float ok
 30/32 at 32, float: 9.7656e-04 -1.9073e-06

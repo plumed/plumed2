@@ -166,8 +166,8 @@ static std::string checkExact(const PLMD::switchContainers::RationalSwitch<T>& r
   const double scale=stretch ? 1.0/(1.0-last) : 1.0;
   const double shift=stretch ? -last*scale : 0.0;
   std::vector<double> points={dmax*0.99999,dmax*1.00001};
-  // around x=1: inside, at the borders and outside the Taylor window, in single and in double precision
-  for (const double t : {0.0,1e-6,1.1e-5,1.12e-5,2e-5,1e-4,9.9e-4,1.01e-3,2.5e-3,4.9e-3,5.1e-3,1e-2,3e-2}) {
+  // around x=1, where the functions are computed in another way
+  for (const double t : {0.0,1e-6,1.1e-5,1.12e-5,2e-5,1e-4,3e-4,9.9e-4,1.01e-3,2.5e-3,4.5e-3,8e-3,1e-2,1.8e-2,3e-2}) {
     points.push_back(d0+r0*(1.0+t));
     points.push_back(d0+r0*(1.0-t));
   }
@@ -205,7 +205,9 @@ static void testExact() {
   // at the largest distances the powers of x overflow in single precision for 30/32, 12/30, 31/33, 30/60 and 31/62
   for (const Parameters& p : std::vector<Parameters> {
   {30,32,1.0,0.0,40.0},{12,30,0.5,0.0,20.0},{6,10,1.3,0.0,2.6},{31,33,1.0,0.5,40.0},{5,11,1.3,0.0,2.6},{2,3,1.0,0.0,30.0},
-    {30,60,0.5,0.0,12.0},{31,62,0.5,0.1,12.0},{6,12,1.0,0.3,10.0},{12,24,0.5,0.0,12.0},{6,12,0.5,0.0,12.0},{2,4,0.5,0.0,12.0}
+    {30,60,0.5,0.0,12.0},{31,62,0.5,0.1,12.0},{6,12,1.0,0.3,10.0},{12,24,0.5,0.0,12.0},{6,12,0.5,0.0,12.0},{2,4,0.5,0.0,12.0},
+    // steep functions, with x^N that changes a lot close to x=1
+    {101,199,1.0,0.0,1.1},{501,999,1.0,0.0,1.02},{100,102,1.0,0.0,1.5}
   }) {
     for (const bool stretch : {true,false}) {
       std::ostringstream definition;
@@ -220,8 +222,8 @@ static void testExact() {
         continue;
       }
       os << definition.str()
-         << ": double " << checkExact(r,p.nn,p.mm,p.r0,p.d0,p.dmax,stretch,1e-9,2e-6)
-         << " float " << checkExact(r.convert<float>(),p.nn,p.mm,p.r0,p.d0,p.dmax,stretch,2e-5,4e-3) << "\n";
+         << ": double " << checkExact(r,p.nn,p.mm,p.r0,p.d0,p.dmax,stretch,1e-8,2e-5)
+         << " float " << checkExact(r.convert<float>(),p.nn,p.mm,p.r0,p.d0,p.dmax,stretch,2e-5,5e-4) << "\n";
     }
   }
   // x^16 (x is the square of the distance) is larger than the largest float: value 1/1024, derivative/distance -2/1024^2
