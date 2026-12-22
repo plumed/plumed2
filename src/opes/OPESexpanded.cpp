@@ -142,6 +142,7 @@ private:
 //  w -> walkers
 
   double kbt_;
+  double barrier_; //in kbt units, limits the total initial DeltaF of the ECVs that have it
   unsigned stride_;
   double rct_; //in kbt units, as the DeltaFs
 
@@ -296,6 +297,20 @@ OPESexpanded::OPESexpanded(const ActionOptions&ao)
   kbt_=pntrToECVsClass_[0]->getKbT();
   for(unsigned l=0; l<pntrToECVsClass_.size(); l++) {
     plumed_massert(std::abs(kbt_-pntrToECVsClass_[l]->getKbT())<1e-4,"must set same TEMP for each ECV");
+  }
+//set barrier_
+  barrier_=std::numeric_limits<double>::infinity();
+  bool first_barrier=true;
+  for(const ExpansionCVs* ecv : pntrToECVsClass_) {
+    if(!ecv->hasBarrier()) {
+      continue;
+    }
+    if(first_barrier) {
+      barrier_=ecv->getBarrier();
+      first_barrier=false;
+    }
+    plumed_massert(barrier_==ecv->getBarrier() || std::abs(barrier_-ecv->getBarrier())<1e-4,
+                   "must set same BARRIER for each umbrellas ECV, and for ECV_CUSTOM if it has one. It limits the total initial bias, thus it should be at least the highest free energy barrier expected along any of the CVs");
   }
   sum_.setup(std::vector<const ExpansionCVs*>(pntrToECVsClass_.begin(),pntrToECVsClass_.end()),use_nlist,NumOMP,NumParallel>1?&comm:nullptr);
 
@@ -473,6 +488,9 @@ OPESexpanded::OPESexpanded(const ActionOptions&ao)
 //printing some info
   log.printf("  updating the bias with PACE = %u\n",stride_);
   log.printf("  initial unbiased OBSERVATION_STEPS = %u (in units of PACE)\n",obs_steps_);
+  if(barrier_!=std::numeric_limits<double>::infinity()) {
+    log.printf("  the total initial bias of the ECVs with a BARRIER is limited to %g\n",kbt_*barrier_);
+  }
   if(wStateStride_>0) {
     log.printf("  state checkpoints are written on file %s every %d MD steps\n",stateFileName.c_str(),wStateStride_);
   }
@@ -698,7 +716,7 @@ void OPESexpanded::init_fromObs() { //This could probably be faster and/or requi
   sum_.init();
 
 //initialize the DeltaFs from observations. The first one sets the initial guess, the others have all the same weight
-  sum_.setInitialGuess(obs_cvs_.data());
+  sum_.setInitialGuess(obs_cvs_.data(),barrier_);
   std::vector<double> log_weight(obs_steps_-1);
   for(unsigned t=1; t<obs_steps_; t++) {
     log_weight[t-1]=-std::log(t);

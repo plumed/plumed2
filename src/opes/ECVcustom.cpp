@@ -40,6 +40,7 @@ Use the DIMENSIONLESS flag to avoid this multiplication.
 
 The flag ADD_P0 adds also the unbiased distribution to the target.
 It is possible to specify a BARRIER as in [ECV_UMBRELLAS_LINE](ECV_UMBRELLAS_LINE.md), to avoid a too high initial bias.
+If you do not set it, the initial guess for these ECVs is not limited, even if they are combined with umbrellas that have a BARRIER.
 
 ## Examples
 
@@ -74,7 +75,12 @@ public:
   static void registerKeywords(Keywords& keys);
   void calculateDeltaU(const ExpansionStates&,const unsigned,const unsigned,const double*,double*) const override;
   void addForces(const ExpansionStates&,const unsigned,const unsigned,const double*,const double*,double*) const override;
-  void getInitialGuess(const double*,double*) const override;
+  bool hasBarrier() const override { //the ARGs could be anything, so the initial DeltaFs are limited only if requested
+    return barrier_!=std::numeric_limits<double>::infinity();
+  };
+  double getBarrier() const override {
+    return barrier_*beta0_;
+  };
   std::vector<std::string> getLambdas() const override;
   void initECVs_observ(const std::vector<double>&,const unsigned,const unsigned) override;
   void initECVs_restart(const std::vector<std::string>&) override;
@@ -87,7 +93,7 @@ void ECVcustom::registerKeywords(Keywords& keys) {
   keys.addInputKeyword("compulsory","ARG","scalar","the labels of the single ECVs. Delta U_i, in energy units");
   keys.addFlag("ADD_P0",false,"add the unbiased Boltzmann distribution to the target distribution, to make sure to sample it");
   keys.addFlag("DIMENSIONLESS",false,"consider ARG as dimensionless rather than an energy, thus do not multiply it by beta");
-  keys.add("optional","BARRIER","a guess of the free energy barrier to be overcome (better to stay higher than lower)");
+  keys.add("optional","BARRIER","a guess of the free energy barrier to be overcome (better to stay higher than lower). It limits the total initial bias, thus it must be the same for all the ECVs with a BARRIER used by the same OPES_EXPANDED");
 }
 
 ECVcustom::ECVcustom(const ActionOptions&ao)
@@ -144,13 +150,6 @@ void ECVcustom::calculateDeltaU(const ExpansionStates&,const unsigned begin,cons
 void ECVcustom::addForces(const ExpansionStates&,const unsigned begin,const unsigned end,const double*,const double* weight,double* force) const {
   for(unsigned k=std::max(begin,P0_contribution_); k<end; k++) {
     force[k-P0_contribution_]-=beta0_*weight[k];
-  }
-}
-
-void ECVcustom::getInitialGuess(const double* cv,double* deltaF) const {
-  calculateDeltaU(getStates(),0,states_.size,cv,deltaF);
-  for(unsigned k=P0_contribution_; k<states_.size; k++) {
-    deltaF[k]=std::min(barrier_*beta0_,deltaF[k]);
   }
 }
 

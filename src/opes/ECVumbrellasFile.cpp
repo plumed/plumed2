@@ -43,6 +43,7 @@ You can also use as input file a STATE file from an earlier [OPES_METAD](OPES_ME
 
 Similarly to [ECV_UMBRELLAS_LINE](ECV_UMBRELLAS_LINE.md), you should set the flag ADD_P0 if you think your umbrellas might not properly cover all the CV region relevant for the unbiased distribution.
 You can also use BARRIER to set the maximum barrier height to be explored, and avoid huge biases at the beginning of your simulation.
+If you combine multiple umbrellas ECVs you must set the same BARRIER for all of them.
 See also Appendix B of the paper cited below for more details on these last two options.
 
 ## Examples

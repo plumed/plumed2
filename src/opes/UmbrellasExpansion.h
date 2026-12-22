@@ -54,7 +54,12 @@ public:
   static void registerKeywords(Keywords&);
   void calculateDeltaU(const ExpansionStates&,const unsigned,const unsigned,const double*,double*) const override;
   void addForces(const ExpansionStates&,const unsigned,const unsigned,const double*,const double*,double*) const override;
-  void getInitialGuess(const double*,double*) const override;
+  bool hasBarrier() const override {
+    return true;
+  };
+  double getBarrier() const override {
+    return barrier_/kbt_;
+  };
   bool hasNlist() const override;
   void calculateDerivatives(const double*,std::vector<double>&) const override;
   void calculateMaxGain(const double*,const std::vector<double>&,const std::vector<double>&,const unsigned,std::vector<double>&) const override;

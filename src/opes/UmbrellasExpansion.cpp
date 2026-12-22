@@ -23,7 +23,7 @@ namespace opes {
 
 void UmbrellasExpansion::registerKeywords(Keywords& keys) {
   ExpansionCVs::registerKeywords(keys);
-  keys.add("optional","BARRIER","a guess of the free energy barrier to be overcome (better to stay higher than lower)");
+  keys.add("optional","BARRIER","a guess of the free energy barrier to be overcome (better to stay higher than lower). It limits the total initial bias, thus it must be the same for all the umbrellas ECVs used by the same OPES_EXPANDED");
   keys.addFlag("ADD_P0",false,"add the unbiased Boltzmann distribution to the target distribution, to make sure to sample it");
   keys.addFlag("LOWER_HALF_ONLY",false,"use only the lower half of each umbrella potentials");
 }
@@ -122,23 +122,6 @@ void UmbrellasExpansion::addForces(const ExpansionStates& states,const unsigned 
       force[j]-=sumForces<true>(states,j,begin,end,cv[j],weight);
     } else {
       force[j]-=sumForces<false>(states,j,begin,end,cv[j],weight);
-    }
-  }
-}
-
-void UmbrellasExpansion::getInitialGuess(const double* cv,double* deltaF) const {
-  const unsigned size=getStates().size;
-  std::fill(deltaF,deltaF+size,0.);
-  std::vector<double> deltaU_j(size);
-  for(unsigned j=0; j<getNumberOfArguments(); j++) {
-    std::fill(deltaU_j.begin(),deltaU_j.end(),0.);
-    if(period_[j]>0) {
-      addDeltaU<true>(states_,j,0,size,cv[j],deltaU_j.data());
-    } else {
-      addDeltaU<false>(states_,j,0,size,cv[j],deltaU_j.data());
-    }
-    for(unsigned k=0; k<size; k++) {
-      deltaF[k]+=std::min(barrier_/kbt_,deltaU_j[k]); //NB: the BARRIER is for each CV
     }
   }
 }

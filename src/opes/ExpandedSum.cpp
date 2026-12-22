@@ -301,14 +301,30 @@ double ExpandedSum::calculate(const std::vector<double>& cvs,std::vector<double>
   return calculate(nlist_skip_?all_:nlist_,nlist_cvs_.data(),force.data());
 }
 
-void ExpandedSum::setInitialGuess(const double* cvs) {
-  for(unsigned l=0; l<ecvs_.size(); l++) {
-    ecvs_[l]->getInitialGuess(&cvs[first_cv_[l]],deltaU_[l].data());
-  }
-  const std::vector<double>& deltaU_last=deltaU_.back();
-  loopOverBlocks(all_,0,all_.size,partial_[0].k,[&](const unsigned i,const unsigned k,const unsigned n,const double shift,const std::vector<unsigned>&) {
+void ExpandedSum::setInitialGuess(const double* cvs,const double barrier) {
+//only positive Delta u are limited. Umbrellas are never negative, but ECV_CUSTOM can be, e.g. if it contains an energy offset
+  calculateDeltaU(all_,cvs,0,all_.size);
+  const unsigned last=ecvs_.size()-1;
+  const bool last_limited=ecvs_[last]->hasBarrier();
+  loopOverBlocks(all_,0,all_.size,partial_[0].k,[&](const unsigned i,const unsigned k,const unsigned n,const double,const std::vector<unsigned>& k_others) {
+    double limited=0;
+    double unlimited=0;
+    for(unsigned l=0; l<last; l++) {
+      const double deltaU=deltaU_[l][k_others[l]];
+      if(ecvs_[l]->hasBarrier()) {
+        limited+=std::max(deltaU,0.);
+        unlimited+=std::min(deltaU,0.);
+      } else {
+        unlimited+=deltaU;
+      }
+    }
     for(unsigned q=0; q<n; q++) {
-      all_.deltaF[i+q]=shift+deltaU_last[k+q];
+      const double deltaU=deltaU_[last][k+q];
+      if(last_limited) {
+        all_.deltaF[i+q]=unlimited+std::min(deltaU,0.)+std::min(barrier,limited+std::max(deltaU,0.));
+      } else {
+        all_.deltaF[i+q]=unlimited+deltaU+std::min(barrier,limited);
+      }
     }
   });
   nlist_outdated_=true;

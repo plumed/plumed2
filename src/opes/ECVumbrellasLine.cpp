@@ -39,6 +39,8 @@ Typically, a SPACING greater than 1 can lead to faster convergence, by reducing 
 The umbrellas can be multidimensional, but the CVs dimensions should be rescaled since a single SIGMA must be used.
 
 The keyword BARRIER can be helpful to avoid breaking your system due to a too strong initial bias.
+It limits the initial guess for the $\Delta F$ of the umbrellas far from the starting point, which would otherwise grow with the square of the distance.
+The limit is on the total initial bias, not on the one along each CV. If you combine multiple umbrellas ECVs you must set the same BARRIER for all of them, at least as high as the highest free energy barrier you expect along any of the CVs.
 If you think the placed umbrellas will not cover the whole unbiased probability distribution you should add it explicitly to the target, with the flag ADD_P0, for more robust convergence.
 See also Appendix B of the paper cited below for more details on these last two options.
 

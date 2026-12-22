@@ -126,8 +126,8 @@ public:
     return all_.deltaF;
   };
   void setDeltaF(const std::vector<double>&);
-/// Set DeltaF from the first observation
-  void setInitialGuess(const double* cvs);
+/// Set DeltaF from the first observation. The barrier limits the total contribution of the ECVs with hasBarrier()
+  void setInitialGuess(const double* cvs,const double barrier);
 /// Update DeltaF with some samples. The cvs of sample s are cvs[s*ncv+j], and log_weight is relative to the sum of the weights of
 /// the samples before it. Returns the change of the logarithm of the sum of the weights, for each sample
   static double getLogSumIncrement(const double log_weight);

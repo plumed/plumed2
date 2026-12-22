@@ -103,10 +103,6 @@ void ExpansionCVs::setReady() {
   isReady_=true;
 }
 
-void ExpansionCVs::getInitialGuess(const double* cv,double* deltaF) const {
-  calculateDeltaU(getStates(),0,states_.size,cv,deltaF);
-}
-
 void ExpansionCVs::calculateDerivatives(const double*,std::vector<double>&) const {
   plumed_merror(getName()+" does not support the neighbor list");
 }

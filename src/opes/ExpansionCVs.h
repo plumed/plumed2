@@ -99,8 +99,17 @@ public:
   virtual void calculateDeltaU(const ExpansionStates&,const unsigned begin,const unsigned end,const double* cv,double* deltaU) const = 0;
 /// force[j] -= sum_k weight[k] * d Delta u_k / d cv_j
   virtual void addForces(const ExpansionStates&,const unsigned begin,const unsigned end,const double* cv,const double* weight,double* force) const = 0;
-/// Initial guess for the DeltaFs of all the states, from the first observation. It might be different from Delta u, see BARRIER
-  virtual void getInitialGuess(const double* cv,double* deltaF) const;
+
+//The initial guess for the DeltaFs is Delta u at the first observation. It is limited by BARRIER, which is about the total bias, thus
+//it applies to the sum of all the ECVs with hasBarrier(), and must be the same for all of them. The other ECVs are not limited, e.g.
+//in case of multiple temperatures the initial DeltaFs contain an energy offset, that can be very large but gives no force
+  virtual bool hasBarrier() const {
+    return false;
+  };
+/// In kbt units, infinity if not set
+  virtual double getBarrier() const {
+    return std::numeric_limits<double>::infinity();
+  };
 
 //Methods for the neighbor list of OPESexpanded. If hasNlist() is false, all the states are always used
   virtual bool hasNlist() const {
