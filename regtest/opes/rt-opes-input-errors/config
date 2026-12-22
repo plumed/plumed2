@@ -28,6 +28,8 @@ function plumed_regtest_before(){
   printf "${d}${ecv}o: OPES_EXPANDED ARG=e.* PACE=10 PRINT_STRIDE=0\n" > bad_expanded_print_stride.dat
   printf "#! FIELDS time counter rct d DeltaF\n" > state_empty.data
   printf "RESTART\n${d}${ecv}o: OPES_EXPANDED ARG=e.* PACE=10 STATE_RFILE=state_empty.data\n" > bad_expanded_restart_empty.dat
+  printf "#! FIELDS time rct DeltaF_300 DeltaF_300 print_stride\n0 0 1 2 10\n" > deltafs_repeated.data
+  printf "RESTART\n${d}${ecv}o: OPES_EXPANDED ARG=e.* PACE=10 FILE=deltafs_repeated.data\n" > bad_expanded_restart_repeated.dat
   echo "d: DISTANCE ATOMS=1,2" > plumed.dat
   echo "PRINT ARG=d FILE=colvar" >> plumed.dat
 }
@@ -55,5 +57,6 @@ multibaric_set_all_temp cannot understand: 0_1
 linear_geom cannot use GEOM_SPACING when LAMBDA_MIN is not greater than zero
 expanded_print_stride PRINT_STRIDE must be greater than zero
 expanded_restart_empty no DeltaF values found
+expanded_restart_repeated have the same name
 EOT
 }

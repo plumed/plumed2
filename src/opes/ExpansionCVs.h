@@ -26,10 +26,25 @@ namespace PLMD {
 namespace opes {
 
 /*
+The states of an expansion, one for each Delta u_k. They all have the same number of parameters,
+stored in contiguous arrays: parameter p of state k is par[p*size+k]
+*/
+struct ExpansionStates {
+  unsigned size=0;
+  std::vector<double> par;
+/// Only the states with the given indexes
+  ExpansionStates select(const std::vector<unsigned>&) const;
+};
+
+/*
 \ingroup INHERIT
 This is the abstract base class to use for implementing expansion CVs (ECVs).
 ECVs should be used together with the OPESexpanded action.
 They take as argument regular CVs, and output them as components without modification.
+
+An ECV is a flat list of states, and for each of them it gives a single number, Delta u_k, that can depend on
+all its arguments. The OPESexpanded action combines the states of different ECVs.
+Most ECVs do not need to inherit directly from this class, see LinearExpansion and UmbrellasExpansion.
 */
 
 class ExpansionCVs:
@@ -38,7 +53,19 @@ class ExpansionCVs:
 protected:
   bool isReady_; //true only after initECVs
   double kbt_;
-  unsigned totNumECVs_;
+  ExpansionStates states_; //all of them, always in the same order as getLambdas()
+  std::vector<double> period_; //of the arguments, zero if not periodic
+
+/// To be called once, when states_ is set
+  void setReady();
+/// Unique labels of the states, given the lambdas of each argument (lambdas[j][k])
+  static std::vector<std::string> makeLabels(const std::vector<std::vector<double>>& lambdas);
+/// Labels with a fixed number of digits, they can be repeated. Before v2.12 all the files had labels with 6 digits
+  static std::vector<std::string> makeLabels(const std::vector<std::vector<double>>& lambdas,const int precision);
+/// Add a number to the labels that are repeated, e.g. for umbrellas with same center but different sigma
+  static std::vector<std::string> uniqueLabels(std::vector<std::string>);
+/// Check that the lambdas read from file are those of this ECV
+  void checkLambdas(const std::vector<std::string>&) const;
 
 //methods useful for linear expansions
   std::vector<double> getSteps(double,double,const unsigned,const std::string&,const bool,const double) const;
@@ -58,15 +85,33 @@ public:
   inline double getKbT() const {
     return kbt_;
   };
-  inline unsigned getTotNumECVs() const {
-    plumed_massert(isReady_,"cannot ask for totNumECVs before ECV isReady");
-    return totNumECVs_;
+  inline double getPeriod(const unsigned j) const {
+    return period_[j];
   };
-  virtual std::vector< std::vector<unsigned> > getIndex_k() const; //might need to override this
+  inline const ExpansionStates& getStates() const {
+    plumed_massert(isReady_,"cannot access the states before ECV isReady");
+    return states_;
+  };
 
-  virtual void calculateECVs(const double *) = 0;
-  virtual const double * getPntrToECVs(unsigned) = 0;
-  virtual const double * getPntrToDerECVs(unsigned) = 0;
+//The following methods evaluate the ECVs for the given states, from begin to end, that can be all of them or a selection.
+//They do not store anything, thus can be called by multiple threads, and for any value of the arguments cv
+/// deltaU[k] = Delta u_k(cv)
+  virtual void calculateDeltaU(const ExpansionStates&,const unsigned begin,const unsigned end,const double* cv,double* deltaU) const = 0;
+/// force[j] -= sum_k weight[k] * d Delta u_k / d cv_j
+  virtual void addForces(const ExpansionStates&,const unsigned begin,const unsigned end,const double* cv,const double* weight,double* force) const = 0;
+/// Initial guess for the DeltaFs of all the states, from the first observation. It might be different from Delta u, see BARRIER
+  virtual void getInitialGuess(const double* cv,double* deltaF) const;
+
+//Methods for the neighbor list of OPESexpanded. If hasNlist() is false, all the states are always used
+  virtual bool hasNlist() const {
+    return false;
+  };
+/// der[j*size+k] = d Delta u_k / d cv_j, for all the states
+  virtual void calculateDerivatives(const double* cv,std::vector<double>& der) const;
+/// gain[k] >= how much Delta u_m - Delta u_k can increase when each cv_j changes by less than skin[j]. Here for linear expansions
+  virtual void calculateMaxGain(const double* cv,const std::vector<double>& der,const std::vector<double>& skin,const unsigned m,std::vector<double>& gain) const;
+
+//Initialization
   virtual std::vector<std::string> getLambdas() const = 0;
   virtual void initECVs_observ(const std::vector<double>&,const unsigned,const unsigned) = 0; //arg: all the observed CVs, the total numer of CVs, the first CV index referring to this ECV
   virtual void initECVs_restart(const std::vector<std::string>&) = 0; //arg: the lambdas read from DeltaF_name relative to this ECV

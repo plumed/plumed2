@@ -18,10 +18,24 @@
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "ExpansionCVs.h"
 
-#include "tools/OpenMP.h"
+#include <map>
+#include <set>
 
 namespace PLMD {
 namespace opes {
+
+ExpansionStates ExpansionStates::select(const std::vector<unsigned>& index) const {
+  ExpansionStates selected;
+  selected.size=index.size();
+  const unsigned npar=size>0?par.size()/size:0;
+  selected.par.resize(npar*selected.size);
+  for(unsigned p=0; p<npar; p++) {
+    for(unsigned k=0; k<selected.size; k++) {
+      selected.par[p*selected.size+k]=par[p*size+index[k]];
+    }
+  }
+  return selected;
+}
 
 void ExpansionCVs::registerKeywords(Keywords& keys) {
   Action::registerKeywords(keys);
@@ -36,8 +50,7 @@ ExpansionCVs::ExpansionCVs(const ActionOptions&ao)
   : Action(ao)
   , ActionWithValue(ao)
   , ActionWithArguments(ao)
-  , isReady_(false)
-  , totNumECVs_(0) {
+  , isReady_(false) {
 //set kbt_
   const double kB=getKBoltzmann();
   kbt_=getkBT();
@@ -45,6 +58,7 @@ ExpansionCVs::ExpansionCVs(const ActionOptions&ao)
 
 //set components
   plumed_massert( getNumberOfArguments()!=0, "you must specify the underlying CV");
+  period_.resize(getNumberOfArguments(),0.);
   for(unsigned j=0; j<getNumberOfArguments(); j++) {
     std::string name_j=getPntrToArgument(j)->getName();
     ActionWithValue::addComponentWithDerivatives(name_j);
@@ -53,6 +67,9 @@ ExpansionCVs::ExpansionCVs(const ActionOptions&ao)
       std::string min,max;
       getPntrToArgument(j)->getDomain(min,max);
       getPntrToComponent(j)->setDomain(min,max);
+      double min_val,max_val;
+      getPntrToArgument(j)->getDomain(min_val,max_val);
+      period_[j]=max_val-min_val;
     } else {
       getPntrToComponent(j)->setNotPeriodic();
     }
@@ -65,14 +82,9 @@ std::string ExpansionCVs::getOutputComponentDescription( const std::string& cnam
 }
 
 void ExpansionCVs::calculate() {
-  std::vector<double> args(getNumberOfArguments());
   for(unsigned j=0; j<getNumberOfArguments(); j++) {
-    args[j]=getArgument(j);
-    getPntrToComponent(j)->set(args[j]); //components are equal to arguments
+    getPntrToComponent(j)->set(getArgument(j)); //components are equal to arguments
     getPntrToComponent(j)->addDerivative(0,1.); //the derivative of the identity is 1
-  }
-  if(isReady_) {
-    calculateECVs(&args[0]);
   }
 }
 
@@ -85,14 +97,78 @@ void ExpansionCVs::apply() {
   }
 }
 
-std::vector< std::vector<unsigned> > ExpansionCVs::getIndex_k() const {
-  plumed_massert(isReady_ && totNumECVs_>0,"cannot access getIndex_k() of ECV before initialization");
-  std::vector< std::vector<unsigned> > index_k(totNumECVs_,std::vector<unsigned>(getNumberOfArguments()));
-  for(unsigned k=0; k<totNumECVs_; k++)
-    for(unsigned j=0; j<getNumberOfArguments(); j++) {
-      index_k[k][j]=k;  //each CV gives rise to the same number of ECVs
+void ExpansionCVs::setReady() {
+  plumed_massert(!isReady_,"initialization should not be called twice");
+  plumed_massert(states_.size>0,"an ECV must have at least one state");
+  isReady_=true;
+}
+
+void ExpansionCVs::getInitialGuess(const double* cv,double* deltaF) const {
+  calculateDeltaU(getStates(),0,states_.size,cv,deltaF);
+}
+
+void ExpansionCVs::calculateDerivatives(const double*,std::vector<double>&) const {
+  plumed_merror(getName()+" does not support the neighbor list");
+}
+
+void ExpansionCVs::calculateMaxGain(const double*,const std::vector<double>& der,const std::vector<double>& skin,const unsigned m,std::vector<double>& gain) const {
+  const unsigned size=states_.size;
+  gain.assign(size,0.);
+  for(unsigned j=0; j<getNumberOfArguments(); j++) {
+    const double* der_j=&der[j*size];
+    for(unsigned k=0; k<size; k++) {
+      gain[k]+=std::abs(der_j[k]-der_j[m])*skin[j];
     }
-  return index_k;
+  }
+}
+
+std::vector<std::string> ExpansionCVs::makeLabels(const std::vector<std::vector<double>>& lambdas,const int precision) {
+  std::vector<std::string> labels(lambdas[0].size());
+  for(unsigned k=0; k<labels.size(); k++) {
+    std::ostringstream subs;
+    subs.precision(precision);
+    subs<<lambdas[0][k];
+    for(unsigned j=1; j<lambdas.size(); j++) {
+      subs<<"_"<<lambdas[j][k];
+    }
+    labels[k]=subs.str();
+  }
+  return labels;
+}
+
+std::vector<std::string> ExpansionCVs::makeLabels(const std::vector<std::vector<double>>& lambdas) {
+  //6 digits are usually enough, but not for close values of a large lambda, e.g. for umbrellas on the ENERGY.
+  //The labels are used at restart, thus they should be unique
+  auto countDistinct=[](const std::vector<std::string>& labels) {
+    return std::set<std::string>(labels.begin(),labels.end()).size();
+  };
+  const int max_precision=std::numeric_limits<double>::max_digits10;
+  const std::size_t distinct=countDistinct(makeLabels(lambdas,max_precision)); //fewer than the states if some lambdas are equal
+  int precision=6;
+  while(precision<max_precision && countDistinct(makeLabels(lambdas,precision))<distinct) {
+    precision++;
+  }
+  return uniqueLabels(makeLabels(lambdas,precision));
+}
+
+std::vector<std::string> ExpansionCVs::uniqueLabels(std::vector<std::string> labels) {
+  std::map<std::string,unsigned> count;
+  for(auto& label : labels) {
+    const unsigned c=++count[label];
+    if(c>1) {
+      label+="("+std::to_string(c)+")";
+    }
+  }
+  return labels;
+}
+
+void ExpansionCVs::checkLambdas(const std::vector<std::string>& lambdas) const {
+  //checking only lambdas[0] is hopefully enough
+  const unsigned found=1+std::count(lambdas[0].begin(),lambdas[0].end(),'_');
+  plumed_massert(found==getNumberOfArguments(),"this should not happen, "+std::to_string(getNumberOfArguments())+" CVs are used in "+getName()+", not "+std::to_string(found));
+  const std::vector<std::string> myLambdas=getLambdas();
+  plumed_massert(myLambdas.size()==lambdas.size(),"RESTART - mismatch in number of "+getName());
+  plumed_massert(myLambdas==lambdas,"RESTART - mismatch in lambda values of "+getName());
 }
 
 //following methods are meant to be used only in case of linear expansions

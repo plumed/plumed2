@@ -25,7 +25,10 @@
 #include "tools/File.h"
 #include "tools/OpenMP.h"
 
+#include "ExpandedSum.h"
 #include "ExpansionCVs.h"
+
+#include <set>
 
 namespace PLMD {
 namespace opes {
@@ -60,6 +63,11 @@ To continue a simulation with a static bias, for example once the $\Delta F(\lam
 The $\Delta F(\lambda)$ estimates are then no longer updated, and the bias remains the one read at restart.
 
 Contrary to [OPES_METAD](OPES_METAD.md), OPES_EXPANDED does not use kernel density estimation.
+
+By default a neighbor list is used, that contains only the $\lambda$ that can contribute to the bias for the current value of the CVs.
+The result is the same as when summing over all of them, but it is much faster when only a few contribute, as with many umbrellas.
+The neighbor list is not used if most of them contribute, or if PACE is smaller than 10, because it is built again after each update of $\Delta F(\lambda)$.
+It can be switched off with NLIST_OFF.
 
 ## Examples
 
@@ -119,39 +127,28 @@ class OPESexpanded : public bias::Bias {
 
 private:
   bool isFirstStep_;
-  unsigned NumOMP_;
-  unsigned NumParallel_;
-  unsigned rank_;
   unsigned NumWalkers_;
   unsigned walker_rank_;
   unsigned long long counter_;
   std::size_t ncv_;
 
-  std::vector<const double *> ECVs_;
-  std::vector<const double *> derECVs_;
   std::vector<opes::ExpansionCVs*> pntrToECVsClass_;
-  std::vector< std::vector<unsigned> > index_k_;
+  ExpandedSum sum_; //contains the DeltaFs, in kbt units
 // A note on indexes usage:
 //  j -> underlying CVs
 //  i -> DeltaFs
-//  k -> single ECVs, which might not be trivially numbered
 //  l -> groups of ECVs, pntrToECVsClass
 //  h -> subgroups of ECVs, arguments in ECVsClass
 //  w -> walkers
 
   double kbt_;
   unsigned stride_;
-  unsigned deltaF_size_; //different from deltaF_.size() if NumParallel_>1
-  std::vector<double> deltaF_;
-  std::vector<double> diff_;
-  double rct_;
-
-  std::vector<double> all_deltaF_;
-  std::vector<int> all_size_;
-  std::vector<int> disp_;
+  double rct_; //in kbt units, as the DeltaFs
 
   unsigned obs_steps_;
   std::vector<double> obs_cvs_;
+  std::vector<double> cvs_; //buffers for calculate()
+  std::vector<double> forces_;
 
   bool calc_work_;
   double work_;
@@ -165,13 +162,12 @@ private:
   bool storeOldStates_;
 
   void init_pntrToECVsClass();
-  void init_linkECVs();
   void init_fromObs();
+  void init_fromNames();
+  void setDeltaFNames();
 
   void printDeltaF();
   void dumpStateToFile();
-  void updateDeltaF(double);
-  double getExpansion(const unsigned) const;
 
 public:
   explicit OPESexpanded(const ActionOptions&);
@@ -203,6 +199,7 @@ void OPESexpanded::registerKeywords(Keywords& keys) {
   keys.addFlag("CALC_WORK",false,"calculate the total accumulated work done by the bias since last restart");
   keys.addFlag("WALKERS_MPI",false,"switch on MPI version of multiple walkers");
   keys.addFlag("SERIAL",false,"perform calculations in serial");
+  keys.addFlag("NLIST_OFF",false,"do not use the neighbor list, always sum over all the DeltaFs. The result is the same, but it can be slower when there are many of them");
   keys.use("RESTART");
   keys.use("UPDATE_FROM");
   keys.use("UPDATE_UNTIL");
@@ -217,7 +214,6 @@ OPESexpanded::OPESexpanded(const ActionOptions&ao)
   , isFirstStep_(true)
   , counter_(0)
   , ncv_(getNumberOfArguments())
-  , deltaF_size_(0)
   , rct_(0)
   , work_(0) {
 //set pace
@@ -229,6 +225,8 @@ OPESexpanded::OPESexpanded(const ActionOptions&ao)
   parse("OBSERVATION_STEPS",obs_steps_);
   plumed_massert(obs_steps_!=0,"minimum is OBSERVATION_STEPS=1");
   obs_cvs_.resize(obs_steps_*ncv_);
+  cvs_.resize(ncv_);
+  forces_.resize(ncv_);
 
 //deltaFs file
   std::string deltaFsFileName;
@@ -278,16 +276,17 @@ OPESexpanded::OPESexpanded(const ActionOptions&ao)
   }
 
 //parallelization stuff
-  NumOMP_=OpenMP::getNumThreads();
-  NumParallel_=comm.Get_size();
-  rank_=comm.Get_rank();
+  unsigned NumOMP=OpenMP::getNumThreads();
+  unsigned NumParallel=comm.Get_size();
   bool serial=false;
   parseFlag("SERIAL",serial);
   if(serial) {
-    NumOMP_=1;
-    NumParallel_=1;
-    rank_=0;
+    NumOMP=1;
+    NumParallel=1;
   }
+  bool nlist_off=false;
+  parseFlag("NLIST_OFF",nlist_off);
+  const bool use_nlist=(!nlist_off && stride_>=10); //the list is built after each update, thus it is not worth it with a small PACE
 
   checkRead();
 
@@ -298,6 +297,7 @@ OPESexpanded::OPESexpanded(const ActionOptions&ao)
   for(unsigned l=0; l<pntrToECVsClass_.size(); l++) {
     plumed_massert(std::abs(kbt_-pntrToECVsClass_[l]->getKbT())<1e-4,"must set same TEMP for each ECV");
   }
+  sum_.setup(std::vector<const ExpansionCVs*>(pntrToECVsClass_.begin(),pntrToECVsClass_.end()),use_nlist,NumOMP,NumParallel>1?&comm:nullptr);
 
 //restart if needed
   if(getRestart()) {
@@ -321,6 +321,7 @@ OPESexpanded::OPESexpanded(const ActionOptions&ao)
         comm.Barrier();
       }
     }
+    std::vector<double> deltaF;
     IFile ifile;
     ifile.link(*this);
     if(ifile.FileExist(restartFileName)) {
@@ -333,6 +334,7 @@ OPESexpanded::OPESexpanded(const ActionOptions&ao)
         ifile.scanField("time",time);
         ifile.scanField("counter",counter_);
         ifile.scanField("rct",rct_);
+        rct_/=kbt_;
         std::string tmp_lambda;
         while(ifile.scanField(getPntrToArgument(0)->getName(),tmp_lambda)) {
           std::string subs="DeltaF_"+tmp_lambda;
@@ -344,15 +346,12 @@ OPESexpanded::OPESexpanded(const ActionOptions&ao)
           deltaF_name_.push_back(subs);
           double tmp_deltaF;
           ifile.scanField("DeltaF",tmp_deltaF);
-          deltaF_.push_back(tmp_deltaF);
+          deltaF.push_back(tmp_deltaF/kbt_);
           ifile.scanField();
           tmp_lambda.clear();
         }
         plumed_massert(deltaF_name_.size()>0,"RESTART - no DeltaF values found in '"+restartFileName+"'");
         log.printf("  successfully read %lu DeltaF values\n",deltaF_name_.size());
-        if(NumParallel_>1) {
-          all_deltaF_=deltaF_;
-        }
       } else { //get just deltaFs names
         ifile.scanFieldList(deltaF_name_);
         plumed_massert(deltaF_name_.size()>=4,"RESTART - fewer than expected FIELDS found in '"+deltaFsFileName+"' file");
@@ -368,51 +367,14 @@ OPESexpanded::OPESexpanded(const ActionOptions&ao)
         plumed_massert(pos<deltaF_name_[0].length(),"RESTART - fewer '_' than expected in DeltaF fields: did you remove any CV?");
         pos=deltaF_name_[0].find("_",pos+1);
         plumed_massert(pos>deltaF_name_[0].length(),"RESTART - more '_' than expected in DeltaF fields: did you add new CV?");
+        const std::set<std::string> unique_names(deltaF_name_.begin(),deltaF_name_.end());
+        plumed_massert(unique_names.size()==deltaF_name_.size(),"RESTART - some DeltaF fields in '"+deltaFsFileName+"' have the same name, thus cannot be distinguished. Use STATE_RFILE instead");
       }
-      //get lambdas, init ECVs and Link them
-      deltaF_size_=deltaF_name_.size();
-      auto getLambdaName=[](const std::string& name,const unsigned start,const unsigned dim) {
-        std::size_t pos_start=5; //each name starts with "DeltaF"
-        for(unsigned j=0; j<=start; j++) {
-          pos_start=name.find("_",pos_start+1);
-        }
-        std::size_t pos_end=pos_start;
-        for(unsigned j=0; j<dim; j++) {
-          pos_end=name.find("_",pos_end+1);
-        }
-        pos_start++; //do not include heading "_"
-        return name.substr(pos_start,pos_end-pos_start);
-      };
-      unsigned index_j=ncv_;
-      unsigned sizeSkip=1;
-      for(int l=pntrToECVsClass_.size()-1; l>=0; l--) {
-        const unsigned dim_l=pntrToECVsClass_[l]->getNumberOfArguments();
-        index_j-=dim_l;
-        std::vector<std::string> lambdas_l(1);
-        lambdas_l[0]=getLambdaName(deltaF_name_[0],index_j,dim_l);
-        for(unsigned i=sizeSkip; i<deltaF_size_; i+=sizeSkip) {
-          std::string tmp_lambda=getLambdaName(deltaF_name_[i],index_j,dim_l);
-          if(tmp_lambda==lambdas_l[0]) {
-            break;
-          }
-          lambdas_l.push_back(tmp_lambda);
-        }
-        pntrToECVsClass_[l]->initECVs_restart(lambdas_l);
-        sizeSkip*=lambdas_l.size();
-      }
-      plumed_massert(sizeSkip==deltaF_size_,"RESTART - this should not happen");
-      init_linkECVs(); //link ECVs and initializes index_k_
-      log.printf(" ->%4u DeltaFs in total\n",deltaF_size_);
+      init_fromNames();
+      log.printf(" ->%4u DeltaFs in total\n",sum_.getSize());
       obs_steps_=0; //avoid initializing again
-      if(stateRestart) {
-        if(NumParallel_>1) {
-          const unsigned start=(deltaF_size_/NumParallel_)*rank_+std::min(rank_,deltaF_size_%NumParallel_);
-          unsigned iter=0;
-          for(unsigned i=start; i<start+deltaF_.size(); i++) {
-            deltaF_[iter++]=all_deltaF_[i];
-          }
-        }
-      } else { //read each step
+      if(!stateRestart) { //read each step
+        deltaF.resize(deltaF_name_.size());
         counter_=1;
         unsigned count_lines=0;
         ifile.allowIgnoredFields(); //this allows for multiple restart, but without checking for consistency between them!
@@ -421,16 +383,8 @@ OPESexpanded::OPESexpanded(const ActionOptions&ao)
           unsigned restart_stride;
           ifile.scanField("print_stride",restart_stride);
           ifile.scanField("rct",rct_);
-          if(NumParallel_==1) {
-            for(unsigned i=0; i<deltaF_size_; i++) {
-              ifile.scanField(deltaF_name_[i],deltaF_[i]);
-            }
-          } else {
-            const unsigned start=(deltaF_size_/NumParallel_)*rank_+std::min(rank_,deltaF_size_%NumParallel_);
-            unsigned iter=0;
-            for(unsigned i=start; i<start+deltaF_.size(); i++) {
-              ifile.scanField(deltaF_name_[i],deltaF_[iter++]);
-            }
+          for(unsigned i=0; i<deltaF.size(); i++) {
+            ifile.scanField(deltaF_name_[i],deltaF[i]);
           }
           ifile.scanField();
           if(count_lines>0) {
@@ -440,7 +394,12 @@ OPESexpanded::OPESexpanded(const ActionOptions&ao)
         }
         counter_*=NumWalkers_;
         log.printf("  successfully read %u lines, up to t=%g\n",count_lines,time);
+        rct_/=kbt_;
+        for(double& deltaF_i : deltaF) {
+          deltaF_i/=kbt_;
+        }
       }
+      sum_.setDeltaF(deltaF);
       ifile.reset(false);
       ifile.close();
     } else { //same behaviour as METAD
@@ -536,14 +495,19 @@ OPESexpanded::OPESexpanded(const ActionOptions&ao)
   if(mw_warning) { //log.printf messes up with comm, so never use it without Bcast!
     log.printf(" +++ WARNING +++ multiple replicas will NOT communicate unless the flag WALKERS_MPI is used\n");
   }
-  if(NumParallel_>1) {
-    log.printf("  using multiple MPI processes per simulation: %u\n",NumParallel_);
+  if(NumParallel>1) {
+    log.printf("  using multiple MPI processes per simulation: %u, if the DeltaFs are enough\n",NumParallel);
   }
-  if(NumOMP_>1) {
-    log.printf("  using multiple OpenMP threads per simulation: %u\n",NumOMP_);
+  if(NumOMP>1) {
+    log.printf("  using multiple OpenMP threads per simulation: %u, if the DeltaFs are enough\n",NumOMP);
   }
   if(serial) {
     log.printf(" -- SERIAL: no loop parallelization, despite %d MPI processes and %u OpenMP threads available\n",comm.Get_size(),OpenMP::getNumThreads());
+  }
+  if(nlist_off) {
+    log.printf(" -- NLIST_OFF: always summing over all the DeltaFs, without a neighbor list\n");
+  } else if(!use_nlist) {
+    log.printf("  the neighbor list is not used, since PACE is smaller than 10\n");
   }
   log.printf("  Bibliography: ");
   log<<plumed.cite("M. Invernizzi, P.M. Piaggi, and M. Parrinello, Phys. Rev. X 10, 041034 (2020)");
@@ -551,81 +515,16 @@ OPESexpanded::OPESexpanded(const ActionOptions&ao)
 }
 
 void OPESexpanded::calculate() {
-  if(deltaF_size_==0) { //no bias before initialization
+  if(sum_.getSize()==0) { //no bias before initialization
     return;
   }
 
-//get diffMax, to avoid over/underflow
-  double diffMax=-std::numeric_limits<double>::max();
-  OpenMPLock maxDiffLock;
-  OpenMP::parallel(NumOMP_,[&]() {
-    double omp_diffMax=-std::numeric_limits<double>::max();
-    #pragma omp for
-    for(unsigned i=0; i<deltaF_.size(); i++) {
-      diff_[i]=(-getExpansion(i)+deltaF_[i]/kbt_);
-      if(diff_[i]>omp_diffMax) {
-        omp_diffMax=diff_[i];
-      }
-    }
-    {
-      std::lock_guard<OpenMPLock> lock(maxDiffLock);
-      diffMax=std::max(diffMax,omp_diffMax);
-    }
-  });
-  if(NumParallel_>1) {
-    comm.Max(diffMax);
-  }
-
-//calculate the bias and the forces
-  double sum=0;
-  std::vector<double> der_sum_cv(ncv_,0);
-  if(NumOMP_==1) {
-    for(unsigned i=0; i<deltaF_.size(); i++) {
-      double add_i=std::exp(diff_[i]-diffMax);
-      sum+=add_i;
-      //set derivatives
-      for(unsigned j=0; j<ncv_; j++) {
-        der_sum_cv[j]-=derECVs_[j][index_k_[i][j]]*add_i;
-      }
-    }
-  } else {
-    //the threads are summed in thread order, so that the result does not change from run to run
-    std::vector<double> thread_sum(NumOMP_,0);
-    std::vector<std::vector<double>> thread_der_sum_cv(NumOMP_);
-    #pragma omp parallel num_threads(NumOMP_)
-    {
-      std::vector<double>& omp_der_sum_cv=thread_der_sum_cv[OpenMP::getThreadNum()];
-      omp_der_sum_cv.assign(ncv_,0);
-      double omp_sum=0;
-      #pragma omp for schedule(static) nowait
-      for(unsigned i=0; i<deltaF_.size(); i++) {
-        double add_i=std::exp(diff_[i]-diffMax);
-        omp_sum+=add_i;
-        //set derivatives
-        for(unsigned j=0; j<ncv_; j++) {
-          omp_der_sum_cv[j]-=derECVs_[j][index_k_[i][j]]*add_i;
-        }
-      }
-      thread_sum[OpenMP::getThreadNum()]=omp_sum;
-    }
-    for(unsigned t=0; t<NumOMP_; t++) {
-      sum+=thread_sum[t];
-      for(unsigned j=0; j<thread_der_sum_cv[t].size(); j++) {
-        der_sum_cv[j]+=thread_der_sum_cv[t][j];
-      }
-    }
-  }
-  if(NumParallel_>1) {
-    //each MPI process has part of the full deltaF_ vector, so must Sum
-    comm.Sum(sum);
-    comm.Sum(der_sum_cv);
-  }
-
-//set bias and forces
-  const double bias=-kbt_*(diffMax+std::log(sum/deltaF_size_));
-  setBias(bias);
   for(unsigned j=0; j<ncv_; j++) {
-    setOutputForce(j,kbt_*der_sum_cv[j]/sum);
+    cvs_[j]=getArgument(j);
+  }
+  setBias(-kbt_*sum_.calculate(cvs_,forces_));
+  for(unsigned j=0; j<ncv_; j++) {
+    setOutputForce(j,kbt_*forces_[j]);
   }
 }
 
@@ -654,38 +553,28 @@ void OPESexpanded::update() {
 
     //update averages
     const double current_bias=getOutputQuantity(0); //the first value is always the bias
-    if(NumWalkers_==1) {
-      updateDeltaF(current_bias);
-    } else {
-      std::vector<double> cvs(ncv_);
-      for(unsigned j=0; j<ncv_; j++) {
-        cvs[j]=getArgument(j);
-      }
-      std::vector<double> all_bias(NumWalkers_);
-      std::vector<double> all_cvs(NumWalkers_*ncv_);
+    std::vector<double> cvs(ncv_);
+    for(unsigned j=0; j<ncv_; j++) {
+      cvs[j]=getArgument(j);
+    }
+    std::vector<double> all_bias(NumWalkers_,current_bias);
+    std::vector<double> all_cvs(cvs);
+    if(NumWalkers_>1) {
+      all_cvs.resize(NumWalkers_*ncv_);
       if(comm.Get_rank()==0) {
         multi_sim_comm.Allgather(current_bias,all_bias);
         multi_sim_comm.Allgather(cvs,all_cvs);
       }
       comm.Bcast(all_bias,0);
       comm.Bcast(all_cvs,0);
-      for(unsigned w=0; w<NumWalkers_; w++) {
-        //calculate ECVs
-        unsigned index_wj=w*ncv_;
-        for(unsigned k=0; k<pntrToECVsClass_.size(); k++) {
-          pntrToECVsClass_[k]->calculateECVs(&all_cvs[index_wj]);
-          index_wj+=pntrToECVsClass_[k]->getNumberOfArguments();
-        }
-        updateDeltaF(all_bias[w]);
-      }
-      if(calc_work_) { //the ECVs must be those of this walker
-        unsigned index_j=0;
-        for(unsigned k=0; k<pntrToECVsClass_.size(); k++) {
-          pntrToECVsClass_[k]->calculateECVs(&cvs[index_j]);
-          index_j+=pntrToECVsClass_[k]->getNumberOfArguments();
-        }
-      }
     }
+    std::vector<double> log_weight(NumWalkers_);
+    for(unsigned w=0; w<NumWalkers_; w++) {
+      log_weight[w]=all_bias[w]/kbt_-rct_-std::log(counter_);
+      counter_++;
+      rct_+=ExpandedSum::getLogSumIncrement(log_weight[w])+std::log1p(-1./counter_);
+    }
+    sum_.addSamples(all_cvs,log_weight);
 
     //write DeltaFs to file
     if((counter_/NumWalkers_-1)%print_stride_==0) {
@@ -694,43 +583,7 @@ void OPESexpanded::update() {
 
     //calculate work if requested
     if(calc_work_) {
-      //some copy and paste from calculate()
-      //get diffMax, to avoid over/underflow
-      double diffMax=-std::numeric_limits<double>::max();
-      OpenMPLock maxDiffLock;
-      OpenMP::parallel(NumOMP_,[&]() {
-        double omp_diffMax=-std::numeric_limits<double>::max();
-        #pragma omp for
-        for(unsigned i=0; i<deltaF_.size(); i++) {
-          diff_[i]=(-getExpansion(i)+deltaF_[i]/kbt_);
-          if(diff_[i]>omp_diffMax) {
-            omp_diffMax=diff_[i];
-          }
-        }
-        {
-          std::lock_guard<OpenMPLock> lock(maxDiffLock);
-          diffMax=std::max(diffMax,omp_diffMax);
-        }
-      });
-      if(NumParallel_>1) {
-        comm.Max(diffMax);
-      }
-      //calculate the bias
-      double sum=0;
-      OpenMP::parallel(NumOMP_,[&]() {
-        double omp_sum=0.0;
-        #pragma omp for nowait
-        for(unsigned i=0; i<deltaF_.size(); i++) {
-          omp_sum+=std::exp(diff_[i]-diffMax);
-        }
-        #pragma omp atomic
-        sum+=omp_sum;
-      });
-      if(NumParallel_>1) {
-        comm.Sum(sum);
-      }
-      const double new_bias=-kbt_*(diffMax+std::log(sum/deltaF_size_));
-      //accumulate work
+      const double new_bias=-kbt_*sum_.calculate(cvs);
       work_+=new_bias-current_bias;
       getPntrToComponent("work")->set(work_);
     }
@@ -773,59 +626,54 @@ void OPESexpanded::init_pntrToECVsClass() {
     }
 }
 
-void OPESexpanded::init_linkECVs() {
-  //TODO It should be possible to make all of this more straightforward (and probably also faster):
-  //     - get rid of index_k_, making it trivial for each ECV
-  //     - store the ECVs_ and derECVs_ vectors here as a contiguous vector, and use pointers in the ECV classes
-  //     Some caveats:
-  //     - ECVmultiThermalBaric has a nontrivial index_k_ to avoid duplicates. use duplicates instead
-  //     - can the ECVs be MPI parallel or it's too complicated?
-  plumed_massert(deltaF_size_>0,"must set deltaF_size_ before calling init_linkECVs()");
-  if(NumParallel_==1) {
-    deltaF_.resize(deltaF_size_);
-  } else {
-    const unsigned extra=(rank_<(deltaF_size_%NumParallel_)?1:0);
-    deltaF_.resize(deltaF_size_/NumParallel_+extra);
-    //these are used when printing deltaF_ to file
-    all_deltaF_.resize(deltaF_size_);
-    all_size_.resize(NumParallel_,deltaF_size_/NumParallel_);
-    disp_.resize(NumParallel_);
-    for(unsigned r=0; r<NumParallel_-1; r++) {
-      if(r<deltaF_size_%NumParallel_) {
-        all_size_[r]++;
-      }
-      disp_[r+1]=disp_[r]+all_size_[r];
+void OPESexpanded::init_fromNames() {
+//get the lambdas of each ECV from the names of the DeltaFs, "DeltaF_lambda1_lambda2_...", where each CV has a lambda
+  auto getLambdaName=[](const std::string& name,const unsigned start,const unsigned dim) {
+    std::size_t pos_start=5; //each name starts with "DeltaF"
+    for(unsigned j=0; j<=start; j++) {
+      pos_start=name.find("_",pos_start+1);
     }
+    std::size_t pos_end=pos_start;
+    for(unsigned j=0; j<dim; j++) {
+      pos_end=name.find("_",pos_end+1);
+    }
+    pos_start++; //do not include heading "_"
+    return name.substr(pos_start,pos_end-pos_start);
+  };
+  unsigned index_j=ncv_;
+  unsigned sizeSkip=1;
+  for(int l=pntrToECVsClass_.size()-1; l>=0; l--) {
+    const unsigned dim_l=pntrToECVsClass_[l]->getNumberOfArguments();
+    index_j-=dim_l;
+    std::vector<std::string> lambdas_l(1);
+    lambdas_l[0]=getLambdaName(deltaF_name_[0],index_j,dim_l);
+    for(unsigned i=sizeSkip; i<deltaF_name_.size(); i+=sizeSkip) {
+      std::string tmp_lambda=getLambdaName(deltaF_name_[i],index_j,dim_l);
+      if(tmp_lambda==lambdas_l[0]) {
+        break;
+      }
+      lambdas_l.push_back(tmp_lambda);
+    }
+    pntrToECVsClass_[l]->initECVs_restart(lambdas_l);
+    sizeSkip*=lambdas_l.size();
   }
-  diff_.resize(deltaF_.size());
-  ECVs_.resize(ncv_);
-  derECVs_.resize(ncv_);
-  index_k_.resize(deltaF_.size(),std::vector<unsigned>(ncv_));
-  unsigned index_j=0;
-  unsigned sizeSkip=deltaF_size_;
+  plumed_massert(sizeSkip==deltaF_name_.size(),"RESTART - this should not happen");
+  sum_.init();
+  setDeltaFNames(); //they are different only for old STATE files with repeated names
+}
+
+void OPESexpanded::setDeltaFNames() {
+  const unsigned size=sum_.getSize();
+  deltaF_name_.assign(size,"DeltaF");
+  unsigned sizeSkip=size;
   for(unsigned l=0; l<pntrToECVsClass_.size(); l++) {
-    std::vector< std::vector<unsigned> > l_index_k(pntrToECVsClass_[l]->getIndex_k());
-    plumed_massert(deltaF_size_%l_index_k.size()==0,"buggy ECV: mismatch between getTotNumECVs() and getIndex_k().size()");
-    plumed_massert(l_index_k[0].size()==pntrToECVsClass_[l]->getNumberOfArguments(),"buggy ECV: mismatch between number of ARG and underlying CVs");
-    sizeSkip/=l_index_k.size();
-    for(unsigned h=0; h<pntrToECVsClass_[l]->getNumberOfArguments(); h++) {
-      ECVs_[index_j+h]=pntrToECVsClass_[l]->getPntrToECVs(h);
-      derECVs_[index_j+h]=pntrToECVsClass_[l]->getPntrToDerECVs(h);
-      if(NumParallel_==1) {
-        for(unsigned i=0; i<deltaF_size_; i++) {
-          index_k_[i][index_j+h]=l_index_k[(i/sizeSkip)%l_index_k.size()][h];
-        }
-      } else {
-        const unsigned start=(deltaF_size_/NumParallel_)*rank_+std::min(rank_,deltaF_size_%NumParallel_);
-        unsigned iter=0;
-        for(unsigned i=start; i<start+deltaF_.size(); i++) {
-          index_k_[iter++][index_j+h]=l_index_k[(i/sizeSkip)%l_index_k.size()][h];
-        }
-      }
+    const std::vector<std::string> lambdas_l=pntrToECVsClass_[l]->getLambdas();
+    plumed_massert(lambdas_l.size()==pntrToECVsClass_[l]->getStates().size,"buggy ECV: mismatch between number of states and of lambdas");
+    sizeSkip/=lambdas_l.size();
+    for(unsigned i=0; i<size; i++) {
+      deltaF_name_[i]+="_"+lambdas_l[(i/sizeSkip)%lambdas_l.size()];
     }
-    index_j+=pntrToECVsClass_[l]->getNumberOfArguments();
   }
-  plumed_massert(sizeSkip==1,"this should not happen!");
 }
 
 void OPESexpanded::init_fromObs() { //This could probably be faster and/or require less memory...
@@ -842,68 +690,35 @@ void OPESexpanded::init_fromObs() { //This could probably be faster and/or requi
 
 //initialize ECVs from observations
   unsigned index_j=0;
-  deltaF_size_=1;
   for(unsigned l=0; l<pntrToECVsClass_.size(); l++) {
     pntrToECVsClass_[l]->initECVs_observ(obs_cvs_,ncv_,index_j);
-    deltaF_size_*=pntrToECVsClass_[l]->getTotNumECVs(); //ECVs from different exansions will be combined
     index_j+=pntrToECVsClass_[l]->getNumberOfArguments();
   }
   plumed_massert(index_j==getNumberOfArguments(),"mismatch between number of linked CVs and number of ARG");
-//link ECVs and initialize index_k_, mapping each deltaF to a single ECVs set
-  init_linkECVs();
+  sum_.init();
 
-//initialize deltaF_ from obs
-//for the first point, t=0, the ECVs are calculated by initECVs_observ, setting also any initial guess
-  for(unsigned i=0; i<deltaF_.size(); i++)
-    for(unsigned j=0; j<ncv_; j++) {
-      deltaF_[i]+=kbt_*ECVs_[j][index_k_[i][j]];
-    }
-  for(unsigned t=1; t<obs_steps_; t++) { //starts from t=1
-    index_j=0;
-    for(unsigned l=0; l<pntrToECVsClass_.size(); l++) {
-      pntrToECVsClass_[l]->calculateECVs(&obs_cvs_[t*ncv_+index_j]);
-      index_j+=pntrToECVsClass_[l]->getNumberOfArguments();
-    }
-    for(unsigned i=0; i<deltaF_.size(); i++) {
-      const double diff_i=(-getExpansion(i)+deltaF_[i]/kbt_-std::log(t));
-      if(diff_i>0) { //save exp from overflow
-        deltaF_[i]-=kbt_*(diff_i+std::log1p(std::exp(-diff_i))+std::log1p(-1./(1.+t)));
-      } else {
-        deltaF_[i]-=kbt_*(std::log1p(std::exp(diff_i))+std::log1p(-1./(1.+t)));
-      }
-    }
+//initialize the DeltaFs from observations. The first one sets the initial guess, the others have all the same weight
+  sum_.setInitialGuess(obs_cvs_.data());
+  std::vector<double> log_weight(obs_steps_-1);
+  for(unsigned t=1; t<obs_steps_; t++) {
+    log_weight[t-1]=-std::log(t);
   }
+  obs_cvs_.erase(obs_cvs_.begin(),obs_cvs_.begin()+ncv_);
+  sum_.addSamples(obs_cvs_,log_weight);
   obs_cvs_.clear();
 
-//set deltaF_name_
-  deltaF_name_.resize(deltaF_size_,"DeltaF");
-  unsigned sizeSkip=deltaF_size_;
-  for(unsigned l=0; l<pntrToECVsClass_.size(); l++) {
-    std::vector<std::string> lambdas_l=pntrToECVsClass_[l]->getLambdas();
-    plumed_massert(lambdas_l.size()==pntrToECVsClass_[l]->getTotNumECVs(),"buggy ECV: mismatch between getTotNumECVs() and getLambdas().size()");
-    sizeSkip/=lambdas_l.size();
-    for(unsigned i=0; i<deltaF_size_; i++) {
-      deltaF_name_[i]+="_"+lambdas_l[(i/sizeSkip)%lambdas_l.size()];
-    }
-  }
-
 //print initialization to file
-  log.printf(" ->%4u DeltaFs in total\n",deltaF_size_);
+  setDeltaFNames();
+  log.printf(" ->%4u DeltaFs in total\n",sum_.getSize());
   printDeltaF();
 }
 
 void OPESexpanded::printDeltaF() {
   deltaFsOfile_.printField("time",getTime());
-  deltaFsOfile_.printField("rct",rct_);
-  if(NumParallel_==1) {
-    for(unsigned i=0; i<deltaF_.size(); i++) {
-      deltaFsOfile_.printField(deltaF_name_[i],deltaF_[i]);
-    }
-  } else {
-    comm.Allgatherv(deltaF_,all_deltaF_,&all_size_[0],&disp_[0]); //can we avoid using this big vector?
-    for(unsigned i=0; i<deltaF_size_; i++) {
-      deltaFsOfile_.printField(deltaF_name_[i],all_deltaF_[i]);
-    }
+  deltaFsOfile_.printField("rct",kbt_*rct_);
+  const std::vector<double>& deltaF=sum_.getDeltaF();
+  for(unsigned i=0; i<deltaF.size(); i++) {
+    deltaFsOfile_.printField(deltaF_name_[i],kbt_*deltaF[i]);
   }
   deltaFsOfile_.printField();
 }
@@ -927,11 +742,9 @@ void OPESexpanded::dumpStateToFile() {
 //print
   stateOfile_.printField("time",getTime());
   stateOfile_.printField("counter",counter_);
-  stateOfile_.printField("rct",rct_);
-  if(NumParallel_>1) {
-    comm.Allgatherv(deltaF_,all_deltaF_,&all_size_[0],&disp_[0]);  //can we avoid using this big vector?
-  }
-  for(unsigned i=0; i<deltaF_size_; i++) {
+  stateOfile_.printField("rct",kbt_*rct_);
+  const std::vector<double>& deltaF=sum_.getDeltaF();
+  for(unsigned i=0; i<deltaF.size(); i++) {
     std::size_t pos_start=7; //skip "DeltaF_"
     for(unsigned j=0; j<ncv_; j++) {
       plumed_dbg_massert(pos_start>6,"not enought _ in deltaF_name_"+std::to_string(i-1)+" string?");
@@ -939,49 +752,13 @@ void OPESexpanded::dumpStateToFile() {
       stateOfile_.printField(getPntrToArgument(j)->getName(),"  "+deltaF_name_[i].substr(pos_start,pos_end-pos_start));
       pos_start=pos_end+1;
     }
-    if(NumParallel_==1) {
-      stateOfile_.printField("DeltaF",deltaF_[i]);
-    } else {
-      stateOfile_.printField("DeltaF",all_deltaF_[i]);
-    }
+    stateOfile_.printField("DeltaF",kbt_*deltaF[i]);
     stateOfile_.printField();
   }
 //make sure file is written even if small
   if(!storeOldStates_) {
     stateOfile_.flush();
   }
-}
-
-void OPESexpanded::updateDeltaF(double bias) {
-  plumed_dbg_massert(counter_>0,"deltaF_ must be initialized");
-  counter_++;
-  const double arg=(bias-rct_)/kbt_-std::log(counter_-1.);
-  double increment;
-  if(arg>0) { //save exp from overflow
-    increment=kbt_*(arg+std::log1p(std::exp(-arg)));
-  } else {
-    increment=kbt_*(std::log1p(std::exp(arg)));
-  }
-  OpenMP::parallel(NumOMP_,[&]() {
-    #pragma omp for
-    for(unsigned i=0; i<deltaF_.size(); i++) {
-      const double diff_i=(-getExpansion(i)+(bias-rct_+deltaF_[i])/kbt_-std::log(counter_-1.));
-      if(diff_i>0) { //save exp from overflow
-        deltaF_[i]+=increment-kbt_*(diff_i+std::log1p(std::exp(-diff_i)));
-      } else {
-        deltaF_[i]+=increment-kbt_*std::log1p(std::exp(diff_i));
-      }
-    }
-  });
-  rct_+=increment+kbt_*std::log1p(-1./counter_);
-}
-
-double OPESexpanded::getExpansion(unsigned i) const {
-  double expansion=0;
-  for(unsigned j=0; j<ncv_; j++) {
-    expansion+=ECVs_[j][index_k_[i][j]];  //the index_k could be trivially guessed for most ECVs, but unfourtunately not all
-  }
-  return expansion;
 }
 
 }
