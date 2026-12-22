@@ -288,7 +288,16 @@ public:
                            std::vector<Vector>& centeredpositions,
                            std::vector<Vector>&centeredreference,
                            bool squared=false) const ;
-/// convenience method to retrieve all the bits and pieces needed by FitToTemplate
+/// Return the fitted RMSD and rotation from positions to reference.
+  /// The derivative tensors are for the reference-to-positions rotation
+  /// with respect to the correlation matrix.
+  double calcFitRotation(const std::vector<Vector>& positions, Tensor& rotation,
+                         std::array<std::array<Tensor,3>,3>& derivatives,
+                         Vector& center_positions) const;
+  /// Derivative of the correlation matrix with respect to positions.
+  std::vector<Vector> getFitReferenceWeights() const;
+
+  /// Return the fit and its explicit per-atom rotation derivatives.
   double calc_FitElements( const std::vector<Vector>& pos,
                            Tensor & Rotation,
                            Matrix<std::vector<Vector> >& DRotDPos,std::vector<Vector> & centeredpositions,Vector & center_positions,

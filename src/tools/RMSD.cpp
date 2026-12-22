@@ -482,6 +482,39 @@ double RMSD::calc_PCAelements(const std::vector<Vector>& positions,
   return ret;
 }
 
+double RMSD::calcFitRotation(const std::vector<Vector>& positions, Tensor& rotation,
+                             std::array<std::array<Tensor,3>,3>& derivatives,
+                             Vector& center_positions) const {
+  plumed_assert(alignmentMethod==OPTIMAL || alignmentMethod==OPTIMAL_FAST);
+  RMSDCoreData cd(align,displace,make_view(positions),reference);
+  cd.setPositionsCenterIsRemoved(positions_center_is_removed);
+  cd.calcPositionsCenter();
+  cd.setReferenceCenterIsRemoved(reference_center_is_removed);
+  cd.setReferenceCenter(reference_center);
+  cd.doCoreCalc(alignmentMethod==OPTIMAL,align==displace);
+  rotation=cd.getRotationMatrixPositionsToReference();
+  derivatives=cd.getDRotationDRr01();
+  center_positions=cd.getPositionsCenter();
+  return cd.getDistance(false);
+}
+
+static std::vector<Vector> getCorrelationPositionWeights(const std::vector<Vector>& reference,
+    const std::vector<double>& align,
+    const Vector& center) {
+  Vector weightedCenter;
+  for(std::size_t i=0; i<reference.size(); ++i) {
+    weightedCenter+=(reference[i]-center)*align[i];
+  }
+  std::vector<Vector> result(reference.size());
+  for(std::size_t i=0; i<reference.size(); ++i) {
+    result[i]=(reference[i]-center-weightedCenter)*align[i];
+  }
+  return result;
+}
+
+std::vector<Vector> RMSD::getFitReferenceWeights() const {
+  return getCorrelationPositionWeights(reference,align,reference_center_is_removed ? Vector() : reference_center);
+}
 
 double RMSD::calc_FitElements(const std::vector<Vector>& positions,
                               Tensor & Rotation,
@@ -1441,25 +1474,7 @@ Matrix<std::vector<Vector> >  RMSDCoreData::getDRotationDPositions( const bool i
   Matrix<std::vector<Vector> > DRotDPos=Matrix<std::vector<Vector> >(3,3);
   // remember drotation_drr01 is Tensor drotation_drr01[3][3]
   //           (3x3 rot) (3x3 components of rr01)
-  std::vector<Vector> v(n);
-  Vector csum;
-  // these below could probably be calculated in the main routine
-  Vector cp;
-  cp.zero();
-  if(!cpositions_is_removed) {
-    cp=cpositions;
-  }
-  Vector cr;
-  cr.zero();
-  if(!creference_is_removed) {
-    cr=creference;
-  }
-  for(unsigned iat=0; iat<n; iat++) {
-    csum+=(reference[iat]-cr)*align[iat];
-  }
-  for(unsigned iat=0; iat<n; iat++) {
-    v[iat]=(reference[iat]-cr-csum)*align[iat];
-  }
+  const auto v=getCorrelationPositionWeights(reference,align,creference_is_removed ? Vector() : creference);
   for(unsigned a=0; a<3; a++) {
     for(unsigned b=0; b<3; b++) {
       if(inverseTransform) {
