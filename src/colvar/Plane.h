@@ -37,6 +37,9 @@ private:
   bool pbc;
   std::vector<double> value;
   std::vector<double> derivs;
+  Value* valuex=nullptr;
+  Value* valuey=nullptr;
+  Value* valuez=nullptr;
 public:
   using precision=T;
   static void registerKeywords( Keywords& keys );
@@ -103,7 +106,10 @@ Plane<T>::Plane(const ActionOptions&ao):
     log.printf("  without periodic boundary conditions\n");
   }
 
-  /*auto mode =*/ getModeAndSetupValues( this );
+  getModeAndSetupValues(this);
+  valuex=getPntrToComponent("x");
+  valuey=getPntrToComponent("y");
+  valuez=getPntrToComponent("z");
   requestAtoms(atoms);
   checkRead();
 }
@@ -116,10 +122,6 @@ void Plane<T>::calculate() {
   }
   auto cvout = ColvarOutput<double>::createColvarOutput(value,derivs,this);
   Plane<double>::calculateCV( ColvarInput<double>::createColvarInput( 0, getPositions(), this ), cvout );
-  // The components are registered in x, y, z order.
-  Value* valuex=getPntrToComponent(0);
-  Value* valuey=getPntrToComponent(1);
-  Value* valuez=getPntrToComponent(2);
 
   for(unsigned i=0; i<getPositions().size(); ++i) {
     setAtomsDerivatives( valuex, i, cvout.getAtomDerivatives(0,i) );
