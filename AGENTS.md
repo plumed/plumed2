@@ -187,6 +187,13 @@ both together take a few minutes on 2 cores.
   `export PLUMED_NUM_THREADS=2` (without `export` the setting is lost) or set `mpiprocs`. To check
   the order of a sum use 3 threads or more: with 2, `a+b==b+a` hides it (see
   `regtest/basic/rt-openmp-sum-order`, which compares 1, 2 and 3 threads at `%.17g`).
+- Compilers round differently: a fused multiply-add (`a+b*c` with one rounding) is the default on
+  arm64 with gcc and clang, and on x86 with `-march=native`; icpx also reorders sums and flushes
+  denormals to zero. Do not let a last digit decide a branch, a `floor` or an index at a boundary
+  (`x<=max`, `pow` or `sqrt` of a number that can become -1e-17): use a tolerance, or clamp. Compare
+  two code paths within a tolerance, not bit by bit. Never build with `-ffast-math`: it removes the
+  `std::isnan` and `std::isfinite` checks. A failure with one compiler only is first of all a bug of
+  ours (run the test under valgrind). See `DeveloperPitfalls.md`.
 - Tests of error messages run the bad inputs in `plumed_regtest_after` and compare a file of
   results with its reference (see `regtest/basic/rt-colvar-input-errors`): a nonzero exit
   of the main command fails the test.

@@ -95,10 +95,34 @@ Read it before changing an action or a tool that other actions use.
 - **Exceptions that remain.** The actions that choose one thread or all of them by timing (`TimedLoop`: the task manager,
   `RMSD_VECTOR`) can choose differently in two runs near the threshold, and their forces then differ in the last digits.
 - **Compilers.** With one chunk a `ChunkedSum` is the serial sum, unless the compiler reassociates floating-point sums
-  (`-ffast-math`, the default model of icpx) or fuses multiply-adds (gcc on aarch64): bitwise tests compare the same code
+  or fuses multiply-adds (see the next section): bitwise tests compare the same code
   across thread counts, not against a hand-written sum.
 - **Ties** between the results of threads or ranks are broken by the smallest index, as in the serial loop
   (see `regtest/opes/rt-opes-merge-tie`, 2 processes and 3 threads).
+
+\section DeveloperPitfallsCompilers Compilers and floating point
+
+- **Fused multiply-add (FMA).** `a+b*c` is computed with one rounding instead of two. gcc and clang do it by default wherever
+  the target has the instruction: always on arm64 (Apple silicon, the macOS job of the CI), on x86 only with
+  `-march=native` or similar. The point `min+i*dx` of a grid from -4 to 4 with 300 bins becomes 4.000000000000001, which is
+  outside the grid. This and printed ties (below) broke 22 tests on arm64. `GridLattice::getPoint` switches the contraction off, for gcc and for
+  clang: take the points of a grid from there.
+- **Boundaries.** A number that is zero in exact arithmetic can be -1e-17: check it before `pow`, `sqrt` or `log`
+  (`TD_GENERALIZED_EXTREME_VALUE` gave nan). Converting a negative double to unsigned is undefined: it gives a huge number
+  on x86 and 0 on arm64. Check the double before converting it.
+- **icpx** uses `-fp-model=fast` by default: it reassociates sums, folds expressions such as `(x+big)-big` to `x`, and flushes
+  denormals to zero (an integer read as a double by mistake becomes 0). `std::isnan` and `std::isfinite` still work.
+- **`-ffast-math`** removes the checks with `std::isnan` and `std::isfinite`, and several actions mark with NaN a keyword
+  that was not given (e.g. `CUTOFF` in `DHENERGY`): do not use it, and do not rely on it for a speed-up.
+- **Tests.** Do not print numbers that are exact decimal ties at the printed precision (0.6506875 with 6 decimals): one unit
+  in the last place changes the digit. Move the points of the grid, print fewer digits, or set
+  `plumed_tolerance=("file:1e-8")`. When comparing two code paths, compare the integers exactly and the rest within a tolerance.
+- **A failure with one compiler only** is usually our bug: forces that were exactly half of the reference, only with icpx,
+  came from a write outside a buffer. Run the test under valgrind, on any build, before blaming the compiler. A real
+  miscompilation (icpx at `-O3`, in `MetainferenceCore.h`) needs a reproducer without PLUMED code and a comment at the
+  workaround.
+- To reproduce the FMA differences on x86, build with `CXXFLAGS="-O3 -march=haswell"`; to remove them on arm64,
+  with `-ffp-contract=off`.
 
 \section DeveloperPitfallsScratch Scratch buffers and library unloading
 
