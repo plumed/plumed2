@@ -60,7 +60,11 @@ class Pbc {
   Tensor box;
 /// Inverse box
   Tensor invBox;
-/// Original-box quantities used to bound the minimum image in makeWhole.
+/// Generic-box bounds computed from the box as given, before lattice reduction.
+/// A displacement shorter than half the minimum lattice-plane spacing is the
+/// unique minimum image. After rounding the fractional displacement, its norm
+/// is bounded by the sum of the absolute residuals times the lattice row lengths.
+/// For orthorhombic boxes wholeSafe is zero and the row lengths are unused.
   double wholeRowLength[3]= {};
   double wholeSafe=0.;
 /// Reduced box.

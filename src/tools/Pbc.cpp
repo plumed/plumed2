@@ -297,11 +297,11 @@ void Pbc::setBox(const Tensor&b) {
   }
 
   if(type==orthorombic) {
+    wholeSafe=0.;
     reduced=box;
     invReduced=inverse(reduced);
   } else {
     reduced=box;
-    // This bound and the row lengths depend only on the current cell.
     double hmin=std::numeric_limits<double>::max();
     for(unsigned k=0; k<3; ++k) {
       hmin=std::min(hmin,1.0/std::sqrt(invBox(0,k)*invBox(0,k)+invBox(1,k)*invBox(1,k)+invBox(2,k)*invBox(2,k)));
@@ -638,12 +638,6 @@ void Pbc::makeWhole(std::vector<Vector>& pos, const std::size_t nlinks,
   auto chi=[&](std::size_t l) -> std::size_t {
     return child ? child[l] : l+1;
   };
-  // A vector shorter than half the smallest distance between lattice planes is the
-  // unique minimum image (any other image is longer than that distance minus it).
-  // The length of d-n*box, with s=d*invBox and n=round(s), is at most
-  // sum_k |s_k-n_k| |box row k|.
-  const double* rowlen=wholeRowLength;
-  const double safe=wholeSafe;
   const bool ortho = type==orthorombic;
   // the scalar code avoids temporaries in memory, which are slow here
   const double i00=invBox(0,0), i01=invBox(0,1), i02=invBox(0,2);
@@ -663,9 +657,9 @@ void Pbc::makeWhole(std::vector<Vector>& pos, const std::size_t nlinks,
   // two to three times faster
   if(!parent && !child && nt==1) {
     if(ortho) {
-      makeChainWhole<true>(*this,pos,nlinks,rowlen,safe);
+      makeChainWhole<true>(*this,pos,nlinks,wholeRowLength,wholeSafe);
     } else {
-      makeChainWhole<false>(*this,pos,nlinks,rowlen,safe);
+      makeChainWhole<false>(*this,pos,nlinks,wholeRowLength,wholeSafe);
     }
     return;
   }
@@ -687,7 +681,7 @@ void Pbc::makeWhole(std::vector<Vector>& pos, const std::size_t nlinks,
       n1=rnd(s1);
       n2=rnd(s2);
       // in an orthorhombic box the rounding is the minimum image at any distance
-      ok=ortho || std::fabs(s0-n0)*rowlen[0]+std::fabs(s1-n1)*rowlen[1]+std::fabs(s2-n2)*rowlen[2]<safe;
+      ok=ortho || std::fabs(s0-n0)*wholeRowLength[0]+std::fabs(s1-n1)*wholeRowLength[1]+std::fabs(s2-n2)*wholeRowLength[2]<wholeSafe;
     }
     if(!ok) {
       // far from the parent (or not finite): minimum image from distance()
