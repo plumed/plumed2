@@ -311,7 +311,7 @@ void RMSDVector::performTask( std::size_t task_index,
                               ParallelActionsInput& input,
                               ParallelActionsOutput& output ) {
   if( !input.noderiv && derivativesComputedInGatherForces( actiondata ) ) {
-    // gatherForces recomputes the alignment and supplies these derivatives.
+    // In the backward loop, gatherForces recomputes the alignment and supplies these derivatives.
     return;
   }
   std::size_t natoms = actiondata.align.size();
