@@ -526,13 +526,13 @@ class leptonSwitch {
 
     funcAndDeriv(const lepton::ParsedExpression& parsed, const lepton::ParsedExpression& optimized,
                  const std::string& func)
-      : argument(findArgument(optimized,func)), expression(optimized),
+      : argument(findArgument(optimized,func)), expression(optimized.getRootNode()),
         deriv(parsed.differentiate(argument).optimize(lepton::Constants())),
         workspaceSize(std::max(expression.workspaceSize(), deriv.workspaceSize())),
         argumentBufferSize(std::max(expression.argumentBufferSize(), deriv.argumentBufferSize())) {}
 
     funcAndDeriv(const lepton::ParsedExpression& parsed, const std::string& func)
-      : funcAndDeriv(parsed,parsed.optimize(lepton::Constants()),func) {}
+      : funcAndDeriv(parsed,parsed.optimize(lepton::Constants()).optimize(),func) {}
 
   public:
     explicit funcAndDeriv(const std::string& func) : funcAndDeriv(lepton::Parser::parse(func),func) {}

@@ -15,7 +15,7 @@
  
  namespace PLMD {
  using namespace lepton;
-@@ -71,20 +78,81 @@
+@@ -71,20 +78,92 @@
      using namespace asmjit;
  #endif
  
@@ -66,12 +66,25 @@
  }
  
 -CompiledExpression::CompiledExpression(const ParsedExpression& expression) : jitCode(NULL) {
-+CompiledExpression::CompiledExpression(const ParsedExpression& expression, InputMode input,
+-    ParsedExpression expr = expression.optimize(); // Just in case it wasn't already optimized.
++CompiledExpression::CompiledExpression(const ParsedExpression& expression)
++    : CompiledExpression(expression.optimize().getRootNode(), InputMode::bound) {
++}
++
++CompiledUnaryExpression::CompiledUnaryExpression(const ParsedExpression& expression)
++    : CompiledUnaryExpression(expression.optimize().getRootNode()) {
++}
++
++CompiledArgumentExpression::CompiledArgumentExpression(const ParsedExpression& expression, const vector<string>& argumentNames)
++    : CompiledArgumentExpression(expression.optimize().getRootNode(), argumentNames) {
++}
++
++CompiledExpression::CompiledExpression(const ExpressionTreeNode& optimized, InputMode input,
 +                                       const vector<string>& argumentNames) : CompiledExpression() {
 +    inputMode = input;
-     ParsedExpression expr = expression.optimize(); // Just in case it wasn't already optimized.
      vector<pair<ExpressionTreeNode, int> > temps;
-     compileExpression(expr.getRootNode(), temps);
+-    compileExpression(expr.getRootNode(), temps);
++    compileExpression(optimized, temps);
 +    if (inputMode == InputMode::scalar) {
 +        if (variableIndices.size() > 1)
 +            throw Exception("Expected a unary expression");
@@ -99,7 +112,7 @@
  #endif
  }
  
-@@ -176,13 +244,16 @@
+@@ -176,13 +255,16 @@
  }
  
  void CompiledExpression::setVariableLocations(map<string, double*>& variableLocations) {
@@ -117,7 +130,7 @@
      // Make a list of all variables we will need to copy before evaluating the expression.
  
      variablesToCopy.clear();
-@@ -194,11 +265,33 @@
+@@ -194,11 +276,33 @@
  }
  
  double CompiledExpression::evaluate() const {
@@ -153,7 +166,7 @@
      // Loop over the operations and evaluate each one.
  
      for (int step = 0; step < operation.size(); step++) {
-@@ -211,10 +304,17 @@
+@@ -211,10 +315,17 @@
              workspace[target[step]] = operation[step]->evaluate(&argValues[0], dummyVariables);
          }
      }
@@ -172,7 +185,7 @@
  static double evaluateOperation(Operation* op, double* args) {
      static map<string, double> dummyVariables;
      return op->evaluate(args, dummyVariables);
-@@ -262,28 +362,60 @@
+@@ -262,28 +373,60 @@
      }
  }
  
@@ -241,7 +254,7 @@
      }
  
      // Make a list of all constants that will be needed for evaluation.
-@@ -305,7 +437,7 @@
+@@ -305,7 +448,7 @@
          else if (op.getId() == Operation::STEP)
              value = 1.0;
          else if (op.getId() == Operation::DELTA)
@@ -250,7 +263,7 @@
          else if (op.getId() == Operation::POWER_CONSTANT) {
              if (stepGroup[step] == -1)
                  value = dynamic_cast<Operation::PowerConstant&>(op).getValue();
-@@ -460,11 +592,11 @@
+@@ -460,11 +603,11 @@
                  generateSingleArgCall(c, workspaceVar[target[step]], workspaceVar[args[0]], tanh);
                  break;
              case Operation::STEP:
@@ -264,7 +277,7 @@
                  c.and_(workspaceVar[target[step]], workspaceVar[target[step]], constantVar[operationConstantIndex[step]]);
                  break;
              case Operation::SQUARE:
-@@ -515,17 +647,27 @@
+@@ -515,17 +658,27 @@
                  InvokeNode* invoke;
                  c.invoke(&invoke, fn, FuncSignatureT<double, Operation*, double*>());
                  invoke->setArg(0, imm(&op));
@@ -296,7 +309,7 @@
      arm::Gp fn = c.newIntPtr();
      c.mov(fn, imm((void*) function));
      InvokeNode* invoke;
-@@ -534,7 +676,7 @@
+@@ -534,7 +687,7 @@
      invoke->setRet(0, dest);
  }
  
@@ -305,7 +318,7 @@
      arm::Gp fn = c.newIntPtr();
      c.mov(fn, imm((void*) function));
      InvokeNode* invoke;
-@@ -545,30 +687,61 @@
+@@ -545,30 +698,61 @@
  }
  #else
  void CompiledExpression::generateJitCode() {
@@ -376,7 +389,7 @@
      }
  
      // Make a list of all constants that will be needed for evaluation.
-@@ -590,7 +763,7 @@
+@@ -590,7 +774,7 @@
          else if (op.getId() == Operation::STEP)
              value = 1.0;
          else if (op.getId() == Operation::DELTA)
@@ -385,7 +398,7 @@
          else if (op.getId() == Operation::ABS) {
              long long mask = 0x7FFFFFFFFFFFFFFF;
              value = *reinterpret_cast<double*>(&mask);
-@@ -811,17 +984,27 @@
+@@ -811,17 +995,27 @@
                  InvokeNode* invoke;
                  c.invoke(&invoke, fn, FuncSignatureT<double, Operation*, double*>());
                  invoke->setArg(0, imm(&op));
@@ -417,7 +430,7 @@
      x86::Gp fn = c.newIntPtr();
      c.mov(fn, imm((void*) function));
      InvokeNode* invoke;
-@@ -830,7 +1013,7 @@
+@@ -830,7 +1024,7 @@
      invoke->setRet(0, dest);
  }
  
@@ -481,7 +494,7 @@
  
  /**
   * A CompiledExpression is a highly optimized representation of an expression for cases when you want to evaluate
-@@ -121,7 +142,14 @@
+@@ -121,7 +142,15 @@
      double evaluate() const;
  private:
      friend class ParsedExpression;
@@ -489,7 +502,8 @@
 +    friend class CompiledUnaryExpression;
 +    friend class CompiledArgumentExpression;
 +    enum class InputMode { bound, scalar, array };
-+    explicit CompiledExpression(const ParsedExpression& expression, InputMode input = InputMode::bound,
++    explicit CompiledExpression(const ParsedExpression& expression);
++    explicit CompiledExpression(const ExpressionTreeNode& optimized, InputMode input,
 +                                const std::vector<std::string>& argumentNames = {});
 +    double evaluateUnary(double x, double* callerWorkspace, double* callerArgs) const;
 +    double evaluateArguments(const double* values, double* callerWorkspace, double* callerArgs) const;
@@ -497,7 +511,7 @@
      void compileExpression(const ExpressionTreeNode& node, std::vector<std::pair<ExpressionTreeNode, int> >& temps);
      int findTempIndex(const ExpressionTreeNode& node, std::vector<std::pair<ExpressionTreeNode, int> >& temps);
      std::map<std::string, double*> variablePointers;
-@@ -134,20 +162,70 @@
+@@ -134,20 +163,76 @@
      mutable std::vector<double> workspace;
      mutable std::vector<double> argValues;
      std::map<std::string, double> dummyVariables;
@@ -532,7 +546,10 @@
 + */
 +class LEPTON_EXPORT CompiledUnaryExpression {
 +public:
-+    explicit CompiledUnaryExpression(const ParsedExpression& expression) : compiled(expression, CompiledExpression::InputMode::scalar) {}
++    explicit CompiledUnaryExpression(const ParsedExpression& expression);
++    /** Compile this already optimized tree without changing its variables. */
++    explicit CompiledUnaryExpression(const ExpressionTreeNode& optimized)
++        : compiled(optimized, CompiledExpression::InputMode::scalar) {}
 +    CompiledUnaryExpression(const CompiledUnaryExpression&) = delete;
 +    CompiledUnaryExpression& operator=(const CompiledUnaryExpression&) = delete;
 +
@@ -556,9 +573,12 @@
 + */
 +class LEPTON_EXPORT CompiledArgumentExpression {
 +public:
-+    CompiledArgumentExpression(const ParsedExpression& expression, const std::vector<std::string>& argumentNames)
-+        : compiled(expression, argumentNames.size() == 1 ? CompiledExpression::InputMode::scalar
-+                                                         : CompiledExpression::InputMode::array, argumentNames) {}
++    CompiledArgumentExpression(const ParsedExpression& expression, const std::vector<std::string>& argumentNames);
++    /** Compile this already optimized tree without changing its variables. */
++    CompiledArgumentExpression(const ExpressionTreeNode& optimized, const std::vector<std::string>& argumentNames)
++        : compiled(optimized, argumentNames.size() == 1 ? CompiledExpression::InputMode::scalar : CompiledExpression::InputMode::array,
++                   argumentNames) {}
++
 +    CompiledArgumentExpression(const CompiledArgumentExpression&) = delete;
 +    CompiledArgumentExpression& operator=(const CompiledArgumentExpression&) = delete;
 +

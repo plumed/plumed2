@@ -145,7 +145,8 @@ private:
     friend class CompiledUnaryExpression;
     friend class CompiledArgumentExpression;
     enum class InputMode { bound, scalar, array };
-    explicit CompiledExpression(const ParsedExpression& expression, InputMode input = InputMode::bound,
+    explicit CompiledExpression(const ParsedExpression& expression);
+    explicit CompiledExpression(const ExpressionTreeNode& optimized, InputMode input,
                                 const std::vector<std::string>& argumentNames = {});
     double evaluateUnary(double x, double* callerWorkspace, double* callerArgs) const;
     double evaluateArguments(const double* values, double* callerWorkspace, double* callerArgs) const;
@@ -182,7 +183,10 @@ private:
  */
 class LEPTON_EXPORT CompiledUnaryExpression {
 public:
-    explicit CompiledUnaryExpression(const ParsedExpression& expression) : compiled(expression, CompiledExpression::InputMode::scalar) {}
+    explicit CompiledUnaryExpression(const ParsedExpression& expression);
+    /** Compile this already optimized tree without changing its variables. */
+    explicit CompiledUnaryExpression(const ExpressionTreeNode& optimized)
+        : compiled(optimized, CompiledExpression::InputMode::scalar) {}
     CompiledUnaryExpression(const CompiledUnaryExpression&) = delete;
     CompiledUnaryExpression& operator=(const CompiledUnaryExpression&) = delete;
 
@@ -206,9 +210,12 @@ private:
  */
 class LEPTON_EXPORT CompiledArgumentExpression {
 public:
-    CompiledArgumentExpression(const ParsedExpression& expression, const std::vector<std::string>& argumentNames)
-        : compiled(expression, argumentNames.size() == 1 ? CompiledExpression::InputMode::scalar
-                                                         : CompiledExpression::InputMode::array, argumentNames) {}
+    CompiledArgumentExpression(const ParsedExpression& expression, const std::vector<std::string>& argumentNames);
+    /** Compile this already optimized tree without changing its variables. */
+    CompiledArgumentExpression(const ExpressionTreeNode& optimized, const std::vector<std::string>& argumentNames)
+        : compiled(optimized, argumentNames.size() == 1 ? CompiledExpression::InputMode::scalar : CompiledExpression::InputMode::array,
+                   argumentNames) {}
+
     CompiledArgumentExpression(const CompiledArgumentExpression&) = delete;
     CompiledArgumentExpression& operator=(const CompiledArgumentExpression&) = delete;
 

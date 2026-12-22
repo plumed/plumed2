@@ -31,7 +31,8 @@ void LeptonCall::set(const std::string& func,
                      Action* action,
                      const bool extraArgs) {
   const auto parsed = lepton::Parser::parse(func);
-  const auto optimized = parsed.optimize(lepton::Constants());
+  // Simplification can expose constant subexpressions for the second pass.
+  const auto optimized = parsed.optimize(lepton::Constants()).optimize();
   if( action ) {
     action->log << "  function as parsed by lepton: " << optimized << "\n";
   }
@@ -50,7 +51,7 @@ void LeptonCall::set(const std::string& func,
       }
     }
   }
-  auto value = std::make_shared<const lepton::CompiledArgumentExpression>(optimized, var);
+  auto value = std::make_shared<const lepton::CompiledArgumentExpression>(optimized.getRootNode(), var);
   std::vector<std::shared_ptr<const lepton::CompiledArgumentExpression>> derivatives;
   derivatives.reserve(var.size());
   if( action ) {

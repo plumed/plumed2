@@ -124,12 +124,23 @@ AsmJitRuntimePtr::~AsmJitRuntimePtr()
 CompiledExpression::CompiledExpression() : jitCode(NULL) {
 }
 
-CompiledExpression::CompiledExpression(const ParsedExpression& expression, InputMode input,
+CompiledExpression::CompiledExpression(const ParsedExpression& expression)
+    : CompiledExpression(expression.optimize().getRootNode(), InputMode::bound) {
+}
+
+CompiledUnaryExpression::CompiledUnaryExpression(const ParsedExpression& expression)
+    : CompiledUnaryExpression(expression.optimize().getRootNode()) {
+}
+
+CompiledArgumentExpression::CompiledArgumentExpression(const ParsedExpression& expression, const vector<string>& argumentNames)
+    : CompiledArgumentExpression(expression.optimize().getRootNode(), argumentNames) {
+}
+
+CompiledExpression::CompiledExpression(const ExpressionTreeNode& optimized, InputMode input,
                                        const vector<string>& argumentNames) : CompiledExpression() {
     inputMode = input;
-    ParsedExpression expr = expression.optimize(); // Just in case it wasn't already optimized.
     vector<pair<ExpressionTreeNode, int> > temps;
-    compileExpression(expr.getRootNode(), temps);
+    compileExpression(optimized, temps);
     if (inputMode == InputMode::scalar) {
         if (variableIndices.size() > 1)
             throw Exception("Expected a unary expression");
