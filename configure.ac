@@ -598,6 +598,12 @@ AC_ARG_ENABLE([cxx],
 )
 PLUMED_CONFIG_FEATURE([basic-warnings], [enable basic compiler warnings], [when the compiler accepts them])
 PLUMED_CONFIG_ENABLE([fussy],[fussy warnings, ignored if basic-warnings is disabled],[no])
+PLUMED_CONFIG_ENABLE([werror], [fatal C++ warnings in modules that opt in], [no])
+PLUMED_WERROR_CXXFLAGS=
+if test "$werror" = true; then
+  PLUMED_WERROR_CXXFLAGS=-Werror
+fi
+AC_SUBST([PLUMED_WERROR_CXXFLAGS])
 PLUMED_CONFIG_ENABLE([debug-glibcxx],[enable boundary check],[no])
 PLUMED_CONFIG_FEATURE([shared], [build shared libraries], [when supported by the platform and linker])
 PLUMED_CONFIG_FEATURE([dependency-tracking], [track header dependencies], [when the compiler supports it])
@@ -1116,6 +1122,30 @@ if test $dlopen = true ; then
   PLUMED_CHECK_PACKAGE([dlfcn.h],[dlopen],[__PLUMED_HAS_DLOPEN], [], [quiet])
 fi
 PLUMED_REQUIRE_FEATURE([dlopen], [test "$__PLUMED_HAS_DLOPEN" = yes], [requires a usable dlopen function])
+AC_SUBST([SHARED_WRAPPER_DLOPEN], ["$__PLUMED_HAS_DLOPEN"])
+
+PTHREAD_STARTUP_LIBS=
+AC_SUBST(PTHREAD_STARTUP_LIBS)
+if test "$libsearch" = true && test "$shared" = true && test "$__PLUMED_HAS_DLOPEN" = yes; then
+  # On older glibc, libstdc++ can resolve weak pthread references before the
+  # launcher or host engine loads the kernel. Retain libpthread at startup.
+  # Keep the linker options together when exporting them to host builds.
+  AC_MSG_CHECKING([whether to retain a separate libpthread in runtime hosts])
+  plumed_pthread_flag="-Wl,--push-state,--no-as-needed,-lpthread,--pop-state"
+  plumed_save_LIBS="$LIBS"
+  LIBS="$plumed_pthread_flag $LIBS"
+  AC_LINK_IFELSE([AC_LANG_PROGRAM([[#include <pthread.h>
+#if !defined(__GLIBC__)
+#error Not glibc
+#elif __GLIBC_PREREQ(2, 34)
+#error No separate pthread implementation
+#endif
+  ]])], [PTHREAD_STARTUP_LIBS="$plumed_pthread_flag"
+        STATIC_LIBS="$PTHREAD_STARTUP_LIBS $STATIC_LIBS"
+        AC_MSG_RESULT([yes])],
+        [AC_MSG_RESULT([no])])
+  LIBS="$plumed_save_LIBS"
+fi
 
 if test $rtld_default = true ; then
   PLUMED_CHECK_CXX_PACKAGE([RTLD_DEFAULT],[
@@ -1247,25 +1277,42 @@ python_embed_bin="$PYTHON_BIN"
 PYTHON_BUILD_FOUND=
 if test "$python" = true && test "$python_wrapper" = true && test -n "$PYTHON_BIN" ; then
   AC_MSG_NOTICE([Python executable is $PYTHON_BIN])
-  AC_MSG_CHECKING([python wrapper: support for required python modules (python3, setuptools, build)])
+  AC_MSG_CHECKING([python wrapper: support for required python modules (build>=0.4, setuptools>=68, wheel)])
+# make builds the wrapper with "python -m build --no-isolation" (python/onlyBuild.sh):
+# check exactly what that needs, in this interpreter, so that make never needs the network.
+# The current directory is removed from sys.path, since make does not run from here:
+# a directory named build (e.g. a CMake build directory) would otherwise be imported
+# as an empty namespace package and pass the check.
+# "import build.__main__" fails on such a namespace package, as "python -m build" does.
   testimport="
-from setuptools import setup
-from setuptools import Extension
-import build
+import os
 import sys
+sys.path[[:]] = [[p for p in sys.path if p and os.path.abspath(p) != os.getcwd()]]
 if sys.version_info < (3,):
-    raise ImportError('PLUMED>= 2.6 only supports Python 3')
+    sys.exit('PLUMED>= 2.6 only supports Python 3')
+import build.__main__
+from packaging.version import Version
+# --skip-dependency-check (used by python/onlyBuild.sh) is in build>=0.4.0
+if Version(build.__version__) < Version('0.4'):
+    sys.exit('build>=0.4 is required, found ' + build.__version__)
+import setuptools
+from setuptools import Extension
+if Version(setuptools.__version__) < Version('68'):
+    sys.exit('setuptools>=68 is required, found ' + setuptools.__version__)
+# setuptools>=70.1 provides bdist_wheel by itself
+if Version(setuptools.__version__) < Version('70.1'):
+    import wheel
 "
-  if echo "$testimport" | "$PYTHON_BIN" 1>/dev/null 2>/dev/null;  then
+  if echo "$testimport" | "$PYTHON_BIN" >&AS_MESSAGE_LOG_FD 2>&1;  then
      AC_MSG_RESULT([yes])
      AC_DEFINE([__PLUMED_HAS_PYTHON])
      PYTHON_BUILD_FOUND=yes
   else
      AC_MSG_RESULT([no])
-     AC_MSG_WARN([cannot build the Python wrapper without setuptools and build])
+     AC_MSG_WARN([cannot build the Python wrapper: $PYTHON_BIN needs the packages build>=0.4, setuptools>=68 and wheel (e.g. python -m pip install -U build setuptools wheel), see config.log])
   fi
 fi
-PLUMED_REQUIRE_FEATURE([python-wrapper], [test "$PYTHON_BUILD_FOUND" = yes], [requires Python 3 with setuptools and build])
+PLUMED_REQUIRE_FEATURE([python-wrapper], [test "$PYTHON_BUILD_FOUND" = yes], [requires Python 3 with the packages build>=0.4, setuptools>=68 and wheel])
 
 if test "${PYTHON_BUILD_FOUND}" != yes; then
   #this deactivate python bin if no package was found
@@ -2112,6 +2159,7 @@ esac
 #### Options for dynamic library to work properly ####
 AC_SUBST(SOEXT)
 AC_SUBST(LDSHARED)
+AC_SUBST(LDSHARED_WRAPPER)
 AC_SUBST(LD_MAIN_RUNPATH)
 # these are libraries that should be linked also to MD engines
 AC_SUBST(STATIC_LIBS)
@@ -2120,6 +2168,16 @@ AC_SUBST(MPIEXEC)
 AC_SUBST([EXTENSION_RPATH], ["$rpath"])
 
 LD_MAIN_RUNPATH=
+LDSHARED_WRAPPER=$LDSHARED
+if test "$SOEXT" = so && test "$__PLUMED_HAS_DLOPEN" = yes; then
+    # Keep calls between wrapper entry points within that wrapper on ELF.
+    plumed_save_LDFLAGS="$LDFLAGS"
+    LDFLAGS="$LDFLAGS -Wl,-Bsymbolic-functions"
+    AC_LINK_IFELSE([AC_LANG_PROGRAM([])],
+        [LDSHARED_WRAPPER="$LDSHARED_WRAPPER -Wl,-Bsymbolic-functions"])
+    LDFLAGS="$plumed_save_LDFLAGS"
+fi
+wrapper_dtags=
 if test -n "$SOEXT" && test "$rpath" = true && test "$(uname)" = Linux; then
     rm -f conftest.*
     echo "void f(void){ return;}" > conftest.cpp
@@ -2141,6 +2199,7 @@ if test -n "$SOEXT" && test "$rpath" = true && test "$(uname)" = Linux; then
         $test_LDSHARED $LDFLAGS conftest.o -o conftest.$SOEXT 1>/dev/null 2>/dev/null
         if test -f conftest.$SOEXT && readelf -d conftest.$SOEXT | grep RUNPATH | grep -q /some/random/dir ; then
           LD_MAIN_RUNPATH="-Wl,--enable-new-dtags -Wl,-R -Wl,\"$runtime_path\""
+          wrapper_dtags="-Wl,--enable-new-dtags "
           LDSHARED="$LDSHARED $LD_MAIN_RUNPATH"
           AC_MSG_NOTICE([Enabling RUNPATH (with --enable-new-dtags)])
         else
@@ -2160,6 +2219,16 @@ if test -n "$SOEXT" && test "$rpath" = true && test "$(uname)" = Linux; then
       AC_MSG_WARN([readelf not available, no way to set rpath])
     fi
     rm -f conftest.*
+    if test -n "$LD_MAIN_RUNPATH" ; then
+      # The wrapper and kernel live together in both the build tree and the install.
+      # Keep the configured paths for dependencies of the wrapper, such as libstdc++.
+      # Make reduces the doubled dollar before the shell sees the quoted token.
+      wrapper_runpath="'\$\$ORIGIN'"
+      if test -n "$runtime_path"; then
+        wrapper_runpath="$wrapper_runpath:\"$runtime_path\""
+      fi
+      LDSHARED_WRAPPER="$LDSHARED_WRAPPER ${wrapper_dtags}-Wl,-R,$wrapper_runpath"
+    fi
 fi
 PLUMED_REQUIRE_FEATURE([rpath], [test -n "$LD_MAIN_RUNPATH"], [requires Linux shared libraries and linker support for runtime paths])
 #### Options for dynamic library to work properly ####

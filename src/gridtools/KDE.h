@@ -32,6 +32,8 @@
 #include "tools/SwitchingFunction.h"
 #include "tools/Matrix.h"
 #include "tools/Checkpoint.h"
+#include "tools/OpenMP.h"
+#include <exception>
 
 namespace PLMD {
 namespace gridtools {
@@ -39,11 +41,11 @@ namespace gridtools {
 template <class K, class P, class G>
 class KDEHelper {
 public:
-  G g;
-  bool fixed_width;
-  std::size_t maxkernels;
+  G g{};
+  bool fixed_width{false};
+  std::size_t maxkernels{0};
   std::size_t ndim{0};
-  SumOfKernels<K, P> kernelsum;
+  SumOfKernels<K, P> kernelsum{};
   std::vector<unsigned> nneigh;
 /// the kernels that are not zero at each grid point, in compressed form: the kernels of point p are
 /// kernels_for_gridpoint[gridpoint_start[p]] ... (nkernels_per_point[p] of them), in increasing order
@@ -256,11 +258,31 @@ void KDEHelper<K,P,G>::transferParamsToKernel( const std::vector<double>& argval
   func.kernel_id.push_back( kval );
 }
 
+/// The matrix whose sparsity pattern gives the kernels when the arguments are matrices: the last argument
+/// that is not constant, i.e. the heights unless they are constant (a constant matrix stores all its elements)
+inline const Value* getKernelPattern( const std::vector<Value*>& args ) {
+  for(std::size_t k=args.size(); k>0; --k) {
+    if( !args[k-1]->isConstant() ) {
+      return args[k-1];
+    }
+  }
+  return args.back();
+}
+
+/// The value of a matrix argument for the kernel of row i and column jind, the element j of row i of the pattern
+inline double getKernelArgument( const Value* arg, std::size_t i, std::size_t j, std::size_t jind ) {
+  if( j<arg->getRowLength(i) && arg->getRowIndex( i, j )==jind ) {
+    return arg->get( i*arg->getNumberOfColumns() + j, false );
+  }
+  return arg->get( i*arg->getShape()[1] + jind );
+}
+
 template <class K, class P, class G>
 void KDEHelper<K,P,G>::transferKernels( KDEHelper<K,P,G>& func, const std::vector<Value*>& args, GridCoordinatesObject& gridobject ) {
   // Resize the kernel sum if we need to
   // Number of kernels is determined based on sparsity pattern of matrix input as matrix of heights
-  std::size_t nkernels = args[args.size()-1]->getNumberOfStoredValues();
+  const Value* pattern = getKernelPattern( args );
+  std::size_t nkernels = pattern->getNumberOfStoredValues();
   // And resize the grid counters if we need to
   std::size_t ngp = gridobject.getNumberOfPoints();
   if( func.nkernels_per_point_v.size()!=ngp ) {
@@ -282,23 +304,18 @@ void KDEHelper<K,P,G>::transferKernels( KDEHelper<K,P,G>& func, const std::vecto
   if( updateNeighborsOnEachKernel ) {
     bandwidthsAllSame = K::bandwidthsAllSame( ndim, args );
   }
-  if( args[args.size()-1]->getRank()==2 ) {
-    const unsigned nc    = args[args.size()-1]->getShape()[1];
-    const unsigned nrows = args[args.size()-1]->getShape()[0];
-    const unsigned ncs   = args[args.size()-1]->getNumberOfColumns();
+  if( pattern->getRank()==2 ) {
+    const unsigned nrows = pattern->getShape()[0];
+    const unsigned ncs   = pattern->getNumberOfColumns();
     for(unsigned i=0; i<nrows; ++i) {
-      unsigned ncols = args[args.size()-1]->getRowLength(i);
+      unsigned ncols = pattern->getRowLength(i);
       for(unsigned k=0; k<args.size(); ++k) {
         plumed_massert( args[k]->isConstant() || ncols==args[k]->getRowLength(i), "all input matrices must have same sparsity pattern" );
       }
       for(unsigned j=0; j<ncols; ++j) {
-        unsigned jind = args[args.size()-1]->getRowIndex( i, j );
+        unsigned jind = pattern->getRowIndex( i, j );
         for(unsigned k=0; k<args.size(); ++k) {
-          if( jind==args[k]->getRowIndex( i, j ) ) {
-            argval[k] = args[k]->get( i*ncs+ j, false );
-          } else {
-            argval[k] = args[k]->get( i*nc + jind );
-          }
+          argval[k] = getKernelArgument( args[k], i, j, jind );
         }
         View<double> myparams( func.kernelsum.kernelParams_v.data() + nparams_per_kernel*(i*ncs+j), nparams_per_kernel );
         KDEHelper<K,P,G>::transferParamsToKernel( argval, func, gridobject, updateNeighborsOnEachKernel, i*ncs+j, myparams );
@@ -344,6 +361,9 @@ void KDEHelper<K,P,G>::transferKernels( KDEHelper<K,P,G>& func, const std::vecto
   func.update();
 }
 
+template <typename myPTM>
+class KDEForceCalculator;
+
 template <class K, class P, class G, typename myPTM=defaultPTM>
 class KDE : public ActionWithGrid {
 public:
@@ -362,6 +382,8 @@ private:
   template <typename FP>
   void fillArgumentInputData( std::vector<FP>& inputdata ) const ;
   GridCoordinatesObject gridobject;
+  KDEForceCalculator<myPTM> forcecalc;
+  std::vector<double> grid_forces;
 public:
   static void registerKeywords( Keywords& keys );
   explicit KDE(const ActionOptions&ao);
@@ -549,7 +571,16 @@ void KDE<K,P,G,myPTM>::performTask( std::size_t task_index,
 
 template <class K, class P, class G, typename myPTM>
 void KDE<K,P,G,myPTM>::applyNonZeroRankForces( std::vector<double>& outforces ) {
-  taskmanager.applyForces( outforces );
+  const auto& grid_tasks = getListOfActiveTasks();
+  const auto& manager = taskmanager;
+  if( manager.getActionInput().kernel_id.size()<grid_tasks.size() || grid_tasks.empty() ) {
+    taskmanager.applyForces( outforces );
+    return;
+  }
+  const auto* grid = getConstPntrToComponent(0);
+  grid_forces.resize( grid->getNumberOfStoredValues() );
+  transferForcesToStash( grid_tasks, grid_forces );
+  forcecalc.computeForcesOnKernels( *this, taskmanager, comm, grid_forces, outforces );
 }
 
 template <class K, class P, class G, typename myPTM>
@@ -575,6 +606,111 @@ void KDE<K,P,G,myPTM>::getForceIndices( std::size_t task_index,
   }
   force_indices.tot_indices[0] = kernellist.size()*nparams;
 }
+
+// Each task owns the force entries of one kernel.
+#pragma acc routine seq
+template <class K, class P>
+void accumulateKDEKernelForces( std::size_t ikernel,
+                                const SumOfKernels<K,P>& kernelsum,
+                                View<const std::size_t> points,
+                                const double* grid_coordinates,
+                                const double* grid_forces,
+                                const std::size_t* argstarts,
+                                View<double> gridder,
+                                View<double> paramder,
+                                double* outforces ) {
+  const std::size_t ndim = gridder.size();
+  const std::size_t nparams = paramder.size();
+  const K params( View<const double>( kernelsum.kernelParams+nparams*ikernel, nparams ), ndim );
+  for(std::size_t j=0; j<points.size(); ++j) {
+    const std::size_t point = points[j];
+    const double force = grid_forces[point];
+    if( force==0.0 ) {
+      continue;
+    }
+    for(std::size_t k=0; k<ndim; ++k) {
+      gridder[k] = 0.0;
+    }
+    P::calc( kernelsum.params, params, View<const double>( grid_coordinates+ndim*point, ndim ), gridder, paramder );
+    for(std::size_t k=0; k<nparams; ++k) {
+      outforces[argstarts[k]+ikernel] += force*paramder[k];
+    }
+  }
+}
+
+template <>
+class KDEForceCalculator<defaultPTM> {
+  OpenMP::TimedLoop localForcesLoop;
+  std::vector<std::size_t> argstarts;
+  std::vector<double> all_grid_points;
+  std::vector<double> kernel_derivs;
+public:
+  template <class K, class P, class G>
+  void computeForcesOnKernels( KDE<K,P,G>& action,
+                               const ParallelTaskManager<KDE<K,P,G>>& taskmanager,
+                               Communicator& comm,
+                               std::vector<double>& grid_forces,
+                               std::vector<double>& outforces ) {
+    action.clearForcesForApply( outforces );
+    action.getArgumentInputData( all_grid_points );
+    // Match the CPU grid-point loop's zero-derivative test on the total density.
+    const auto* grid = action.getConstPntrToComponent(0);
+    for(const auto point : action.getListOfActiveTasks()) {
+      if( !(std::abs(grid->get(point))>epsilon) ) {
+        grid_forces[point] = 0.0;
+      }
+    }
+    argstarts.resize( action.getNumberOfArguments() );
+    std::size_t offset = 0;
+    for(unsigned i=0; i<argstarts.size(); ++i) {
+      argstarts[i] = offset;
+      offset += action.getPntrToArgument(i)->getNumberOfStoredValues();
+    }
+    const auto& kdeinput = taskmanager.getActionInput();
+    const std::size_t ndim = action.getGridCoordinatesObject().getDimension();
+    const bool serial = taskmanager.runInSerial();
+    const std::size_t nkernels = kdeinput.kernel_id.size();
+    const std::size_t nparams = K::getNumberOfParameters(ndim);
+    const std::size_t stride = serial ? 1 : comm.Get_size();
+    const std::size_t rank = serial ? 0 : comm.Get_rank();
+    const std::size_t nlocal = rank<nkernels ? 1+(nkernels-1-rank)/stride : 0;
+    const unsigned nt=localForcesLoop.getNumThreads(nlocal);
+    kernel_derivs.resize( nt*(ndim+nparams) );
+    const auto start=OpenMP::TimedLoop::now();
+    std::exception_ptr exception;
+    OpenMPLock exceptionLock;
+    OpenMP::parallel(nt,[&]() {
+      double* scratch = kernel_derivs.data() + OpenMP::getThreadNum()*(ndim+nparams);
+      View<double> gridder( scratch, ndim );
+      View<double> paramder( scratch+ndim, nparams );
+      #pragma omp for nowait
+      for(std::size_t i=rank; i<nkernels; i+=stride) {
+        try {
+          const std::size_t first = kdeinput.kernel_start[i];
+          const std::size_t count = kdeinput.kernel_start[i+1]-first;
+          if( count>0 ) {
+            accumulateKDEKernelForces( kdeinput.kernel_id[i], kdeinput.kernelsum,
+                                       View<const std::size_t>( kdeinput.kernel_points.data()+first, count ),
+                                       all_grid_points.data(), grid_forces.data(), argstarts.data(),
+                                       gridder, paramder, outforces.data() );
+          }
+        } catch(...) {
+          std::lock_guard<OpenMPLock> lock(exceptionLock);
+          if( !exception ) {
+            exception = std::current_exception();
+          }
+        }
+      }
+    });
+    localForcesLoop.record(start,nlocal,nt);
+    if( exception ) {
+      std::rethrow_exception( exception );
+    }
+    if( !serial ) {
+      action.sumForcesOverProcesses( outforces );
+    }
+  }
+};
 
 }
 }

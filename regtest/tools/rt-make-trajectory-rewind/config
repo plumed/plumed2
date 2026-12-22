@@ -1,0 +1,5 @@
+type=make
+extra_files="../../trajectories/trajectory.xyz ../../trajectories/grofiles/traj_10dec.gro ../../trajectories/dlp4/HISTORY"
+extra_files="$extra_files ../../trajectories/molfile_plugin/traj.xtc ../../trajectories/test_traj.trr"
+extra_files="$extra_files ../../trajectories/molfile_plugin/test0.pdb ../../trajectories/molfile_plugin/traj.dcd"
+extra_files="$extra_files ../../basic/rt-driver-dcd/fixed_le.dcd"

@@ -42,6 +42,13 @@
 namespace PLMD {
 namespace bias {
 
+namespace {
+/// hills per chunk in the sums over the hills without a grid (see OpenMP::ChunkedSum), for about
+/// 10 microseconds of work per chunk, the minimum for a thread. Measured cost of a hill with one
+/// thread (2026, Apple silicon and Xeon): 6-8 ns with two CVs
+constexpr std::size_t hillChunkSize=2048;
+}
+
 //+PLUMEDOC BIAS METAD
 /*
 Used to perform metadynamics on one or more collective variables.
@@ -192,6 +199,10 @@ No Gaussian is added at the first step of a simulation.  When a simulation is co
 at the first step unless the hills file already contains it, i.e. unless the previous run had already performed this step
 (some MD codes compute again the last step of the previous run when restarting, others do not).  When the bias is read
 from a grid, the hills file (FILE) is still read, without adding its hills to the bias, to know the time of its last hill.
+
+When starting a fresh run from a tutorial input with no HILLS, remove the global [RESTART](RESTART.md)
+directive, or set `RESTART=NO` on METAD if other actions need to restart. To continue an existing
+bias, provide its saved HILLS, bias grid or matching PLUMED checkpoint.
 
 With [CHECKPOINT](CHECKPOINT.md) the restart is exact: the bias (the grid or the list of hills), the steps when the hills
 are added, the statistics of the adaptive hills, the accumulated work, acceleration factor and c(t), and the number of
@@ -557,13 +568,12 @@ class MetaD : public Bias {
 private:
   using Gaussian = MetaDGaussian;
   struct TemperingSpecs {
-    bool is_active;
+    bool is_active{false};
     std::string name_stem;
     std::string name;
-    double biasf;
-    double threshold;
-    double alpha;
-    //no need for a specialized ctor: data is assigned in order of declaration (but needs an initializer list)
+    double biasf{0.0};
+    double threshold{0.0};
+    double alpha{0.0};
   };
   // general setup
   double kbt_=0.0;
@@ -686,7 +696,7 @@ private:
     /// steps since the last update
     unsigned steps=0;
     /// cutoff (in units of dp2cutoff) and rebuild threshold (in units of dev2)
-    std::array<double,2> param;
+    std::array<double,2> param{};
     /// indices of the listed hills in hills_
     std::vector<unsigned> index;
     /// CV values at the last update
@@ -694,6 +704,10 @@ private:
     /// mean square distance of the listed hills from center, per CV
     std::vector<double> dev2;
   } nlist_;
+
+  /// CV and derivative buffers reused during bias evaluation and hill deposition
+  std::vector<double> cv_;
+  std::vector<double> derivatives_;
 
   /// evaluation of the Gaussians
   MetaDKernel kernel_;
@@ -896,7 +910,9 @@ void MetaD::registerTemperingKeywords(const std::string &name_stem, const std::s
 }
 
 MetaD::MetaD(const ActionOptions& ao):
-  PLUMED_BIAS_INIT(ao) {
+  PLUMED_BIAS_INIT(ao),
+  cv_(getNumberOfArguments()),
+  derivatives_(getNumberOfArguments()) {
   fromCheckpoint_=getRestart() && plumed.checkpointing.isRestartingFromCheckpoint();
   kernel_.setArguments(getArguments());
   if(!dp2cutoffNoStretch()) {
@@ -1883,22 +1899,18 @@ double MetaD::evaluateHillWithDerivatives(const std::vector<double>& cv, unsigne
 double MetaD::getBias(const std::vector<double>& cv) {
   double bias=0.0;
   if(grid_) {
-    bias=BiasGrid_->getBias(cv);
+    bias=BiasGrid_->getBias(make_const_view(cv));
   } else {
-    const unsigned nt=OpenMP::getNumThreads();
-    unsigned stride=comm.Get_size();
-    unsigned rank=comm.Get_rank();
+    const unsigned stride=comm.Get_size();
+    const unsigned rank=comm.Get_rank();
     // with the neighbor list only the listed hills are summed
     const unsigned nhills=(nlist_.enabled ? nlist_.index.size() : hills_.size());
-
-    OpenMP::parallel(nt,[&]() {
-      double omp_bias=0.0;
-      #pragma omp for nowait
-      for(unsigned i=rank; i<nhills; i+=stride) {
-        omp_bias+=evaluateHill(cv,nlist_.enabled ? nlist_.index[i] : i);
-      }
-      #pragma omp atomic
-      bias+=omp_bias;
+    const std::size_t nlocal=rank<nhills ? (nhills-rank+stride-1)/stride : 0;
+    // summed over fixed chunks of the hills of this rank, in chunk order: the result
+    // does not depend on the number of threads (see OpenMP.h)
+    bias=OpenMP::chunkedSum(nlocal,hillChunkSize,[&](const std::size_t k,double& b) {
+      const unsigned i=rank+k*stride;
+      b+=evaluateHill(cv,nlist_.enabled ? nlist_.index[i] : i);
     });
     comm.Sum(bias);
   }
@@ -1907,42 +1919,38 @@ double MetaD::getBias(const std::vector<double>& cv) {
 }
 
 double MetaD::getBiasAndDerivatives(const std::vector<double>& cv, std::vector<double>& der) {
-  unsigned ncv=getNumberOfArguments();
+  const unsigned ncv=getNumberOfArguments();
   double bias=0.0;
   if(grid_) {
-    bias=BiasGrid_->getBiasAndDerivatives(cv,der);
+    bias=BiasGrid_->getBiasAndDerivatives(make_const_view(cv),make_view(der));
   } else {
-    unsigned nt=OpenMP::getNumThreads();
-    unsigned stride=comm.Get_size();
-    unsigned rank=comm.Get_rank();
+    const unsigned stride=comm.Get_size();
+    const unsigned rank=comm.Get_rank();
     // with the neighbor list only the listed hills are summed
     const unsigned nhills=(nlist_.enabled ? nlist_.index.size() : hills_.size());
-
-    // NOTE: the choice between the serial and the parallel loop is based on the total
-    // number of hills also when the neighbor list is used
-    if(hills_.size()<2*static_cast<std::size_t>(nt)*stride||nt==1) {
-      // for performance reasons and thread safety
-      std::vector<double> dp(ncv);
-      for(unsigned i=rank; i<nhills; i+=stride) {
-        bias+=evaluateHillWithDerivatives(cv,nlist_.enabled ? nlist_.index[i] : i,der.data(),dp.data());
-      }
-    } else {
-      ThreadWorkArrays<double> derwork(nt,ncv);
-      ThreadWorkArrays<double> dpwork(nt,ncv);
-      #pragma omp parallel num_threads(nt)
-      {
-        double* omp_deriv=derwork.get(OpenMP::getThreadNum());
-        // for performance reasons and thread safety
-        double* dp=dpwork.get(OpenMP::getThreadNum());
-        #pragma omp for reduction(+:bias) nowait
-        for(unsigned i=rank; i<nhills; i+=stride) {
-          bias+=evaluateHillWithDerivatives(cv,nlist_.enabled ? nlist_.index[i] : i,omp_deriv,dp);
-        }
-        #pragma omp critical
-        for(unsigned i=0; i<ncv; i++) {
-          der[i]+=omp_deriv[i];
+    const std::size_t nlocal=rank<nhills ? (nhills-rank+stride-1)/stride : 0;
+    // the bias and the derivatives are summed over fixed chunks of the hills of this rank,
+    // in chunk order: they do not depend on the number of threads (see OpenMP.h)
+    OpenMP::ChunkedSum<double> sums(nlocal,hillChunkSize,1+ncv);
+    const unsigned nt=OpenMP::getGoodNumThreads(nlocal,hillChunkSize);
+    // for performance reasons and thread safety
+    ThreadWorkArrays<double> dpwork(nt,ncv);
+    OpenMP::parallel(nt,[&]() {
+      double* dp=dpwork.get(OpenMP::getThreadNum());
+      #pragma omp for schedule(static)
+      for(std::size_t c=0; c<sums.chunks(); ++c) {
+        double* partial=sums.data(c);
+        for(std::size_t k=sums.begin(c); k<sums.end(c); ++k) {
+          const unsigned i=rank+k*stride;
+          partial[0]+=evaluateHillWithDerivatives(cv,nlist_.enabled ? nlist_.index[i] : i,partial+1,dp);
         }
       }
+    });
+    std::vector<double> total(1+ncv,0.0);
+    sums.addTotal(total.data());
+    bias=total[0];
+    for(unsigned i=0; i<ncv; i++) {
+      der[i]+=total[1+i];
     }
     if(stride>1) {
       // a single reduction for bias and derivatives
@@ -2005,9 +2013,8 @@ void MetaD::calculate() {
   schedule_.start(getStep());
 
   const unsigned ncv=getNumberOfArguments();
-  std::vector<double> cv(ncv);
   for(unsigned i=0; i<ncv; ++i) {
-    cv[i]=getArgument(i);
+    cv_[i]=getArgument(i);
   }
 
   // during a replica exchange attempt the bias is computed on the coordinates of the partner.
@@ -2015,7 +2022,7 @@ void MetaD::calculate() {
   // detected at the next update, comparing the CVs with those of the partner (see updateFlexibleBin)
   if(adaptive_==FlexibleBin::diffusion && getExchangeStep()) {
     exchange_.attempted=true;
-    exchange_.partner_cv=cv;
+    exchange_.partner_cv=cv_;
   }
 
   if(nlist_.enabled) {
@@ -2039,13 +2046,13 @@ void MetaD::calculate() {
   }
 
   double ene = 0.;
-  std::vector<double> der(ncv,0.);
+  std::fill(derivatives_.begin(),derivatives_.end(),0.);
   if(biasf_!=1.0) {
-    ene = getBiasAndDerivatives(cv,der);
+    ene = getBiasAndDerivatives(cv_,derivatives_);
   }
   setBias(ene);
   for(unsigned i=0; i<ncv; i++) {
-    setOutputForce(i,-der[i]);
+    setOutputForce(i,-derivatives_[i]);
   }
 
   if(calc_work_) {
@@ -2155,16 +2162,15 @@ void MetaD::update() {
   // adding hills criteria (could be more complex though)
   bool nowAddAHill=isHillStep();
 
-  unsigned ncv=getNumberOfArguments();
-  std::vector<double> cv(ncv);
+  const unsigned ncv=getNumberOfArguments();
   for(unsigned i=0; i<ncv; ++i) {
-    cv[i] = getArgument(i);
+    cv_[i] = getArgument(i);
   }
 
   // (with BIASFACTOR=1 there is no bias: the hills contain -F)
   double vbias=0.;
   if(calc_work_ && biasf_!=1.0) {
-    vbias=getBias(cv);
+    vbias=getBias(cv_);
   }
 
   // if you use adaptive, call the FlexibleBin
@@ -2184,7 +2190,7 @@ void MetaD::update() {
   }
 
   if(nowAddAHill) {
-    addHill(cv,multivariate);
+    addHill(cv_,multivariate);
   }
 
   // this should be outside of the if block in case
@@ -2197,7 +2203,7 @@ void MetaD::update() {
     if(nlist_.enabled) {
       updateNlist();
     }
-    double vbias1=getBias(cv);
+    double vbias1=getBias(cv_);
     work_+=vbias1-vbias;
   }
 

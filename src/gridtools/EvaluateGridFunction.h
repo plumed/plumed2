@@ -36,15 +36,18 @@ public:
 /// This is the grid that is used here
   const GridOutput* gridact=NULL;
 /// How should we set the value of this function outside the range
-  bool set_zero_outside_range;
+  bool set_zero_outside_range{false};
 /// How are we doing interpolation
-  enum {spline,linear,floor,ceiling} interpolation_type;
+  enum {spline,linear,floor,ceiling} interpolation_type{spline};
 /// This does the interpolating
   std::unique_ptr<Interpolator> spline_interpolator;
 /// This is used to setup the input gridobject's bounds with the grid data from values
   static void registerKeywords( Keywords& keys );
   static void read( EvaluateGridFunction& func, ActionWithArguments* action, function::FunctionOptions& options );
   static void calc( const EvaluateGridFunction& func, bool noderiv, View<const double> args, function::FunctionOutput& funcout );
+/// The index of the next grid point along direction i (the first point for the last one of a periodic grid,
+/// the same point for the last one of a grid that is not periodic)
+  static unsigned getNextIndex( const GridCoordinatesObject& gridobject, unsigned i, unsigned index );
 /// Get the vector containing the minimum value of the grid in each dimension
   std::vector<std::string> getMin() const ;
 /// Get the vector containing the maximum value of the grid in each dimension
@@ -68,6 +71,14 @@ public:
     return *this;
   }
 };
+
+inline
+unsigned EvaluateGridFunction::getNextIndex( const GridCoordinatesObject& gridobject, unsigned i, unsigned index ) {
+  if( gridobject.isPeriodic(i) ) {
+    return (index+1)==gridobject.getNbin(false)[i] ? 0 : index+1;
+  }
+  return (index+1)<gridobject.getNbin(true)[i] ? index+1 : index;
+}
 
 inline
 std::vector<std::string> EvaluateGridFunction::getMin() const {

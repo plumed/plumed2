@@ -60,7 +60,7 @@ int main() {
     p.cmd("setNatoms",&natoms);
     p.cmd("setLogFile","plumed.log");
     p.cmd("init");
-    p.cmd("readInputLine","c: COORDINATION GROUPA=1-500 GROUPB=501-3000 R_0=0.3 NLISTCELLS NL_CUTOFF=0.6 NL_STRIDE=1");
+    p.cmd("readInputLine","c: COORDINATION GROUPA=1-500 GROUPB=501-3000 SWITCH={RATIONAL R_0=0.3 D_MAX=0.55} NLISTCELLS NL_CUTOFF=0.6 NL_STRIDE=1");
     p.cmd("readInputLine","RESTRAINT ARG=c AT=0 SLOPE=1");
     for(int step=0; step<3; ++step) {
       p.cmd("setStep",&step);

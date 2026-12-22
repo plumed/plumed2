@@ -1,0 +1,24 @@
+type=driver
+plumed_modules=symfunc
+arg="--plumed plumed.dat --ixyz pair.xyz"
+
+# For a vector of fixed length, sum_m |Y_lm|^2 does not depend on its direction (addition
+# theorem), whatever the normalization of the harmonics. Frames 1-7 put the second atom at
+# the same distance from the first along different directions (including +z and -z);
+# frame 8 puts the two atoms on top of each other, where the harmonics are zero.
+function plumed_regtest_before() {
+  awk 'BEGIN{
+    n=split("1,0,0 0,1,0 0,0,1 0,0,-1 1,1,1 0.3,-0.8,0.52 -0.6,0.2,-0.77",d," ")
+    for(f=1;f<=n;f++){split(d[f],v,","); l=sqrt(v[1]^2+v[2]^2+v[3]^2)
+      print 2; print "20 20 20"; print "X 5 5 5"; printf "X %.12f %.12f %.12f\n",5+1.5*v[1]/l,5+1.5*v[2]/l,5+1.5*v[3]/l}
+    print 2; print "20 20 20"; print "X 5 5 5"; print "X 5 5 5"}' > pair.xyz
+}
+
+function plumed_regtest_after() {
+  awk '!/^#/{n++; for(c=2;c<=NF;c++){ if(n<8){ if(n==1) ref[c]=$c; d=($c-ref[c])/ref[c]; if(d<0) d=-d; if(d>m[c]) m[c]=d } else { z=$c; if(z<0) z=-z; if(z>zm) zm=z } } }
+    END{for(c=2;c<=NF;c++) printf "l=%d: sum_m |Y_lm|^2 the same along 7 directions: %s\n",c-1,(m[c]<1e-10?"yes":"NO")
+        printf "atoms on top of each other: harmonics %s\n",(zm==0?"zero":"NOT ZERO")
+        # with the weight w = 1.5 (the distance), sum_m |Y_lm|^2 = (2l+1)/(4 pi) w^2
+        for(c=2;c<=NF;c++){ e=(2*(c-1)+1)/(4*atan2(0,-1))*2.25; d=(ref[c]-e)/e; if(d<0) d=-d
+          printf "l=%d: equal to (2l+1)/(4 pi) w^2: %s\n",c-1,(d<1e-12?"yes":"NO") } }' norms > check
+}

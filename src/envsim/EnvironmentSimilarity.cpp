@@ -224,7 +224,8 @@ void EnvironmentSimilarity::registerKeywords( Keywords& keys ) {
   keys.add("compulsory","LATTICE_CONSTANTS","Lattice constants. Two comma separated values for HCP, "
            "one value for all other CRYSTAL_STRUCTURES.");
   keys.add("compulsory","SIGMA","0.1","the width to use for the gaussian kernels");
-  keys.add("compulsory","LCUTOFF","0.0001","any atoms separated by less than this tolerance should be ignored");
+  keys.add("compulsory","LCUTOFF","0.0001","ignore pairs separated by less than this tolerance. "
+           "Pairs whose squared separation is below machine epsilon are always ignored (about 1.5e-8 in the active length unit).");
   keys.add("optional","REFERENCE","PDB files with relative distances from central atom.  Use this keyword if you are targeting a single reference environment.");
   keys.add("numbered","REFERENCE_","PDB files with relative distances from central atom. Each file corresponds to one template. Use these keywords if you are targeting more than one reference environment.");
   keys.add("compulsory","LAMBDA","100","Lambda parameter.  This is only used if you have more than one reference environment");
@@ -233,7 +234,7 @@ void EnvironmentSimilarity::registerKeywords( Keywords& keys ) {
   keys.setValueDescription("vector","the environmental similar parameter for each of the input atoms");
   multicolvar::MultiColvarShortcuts::shortcutKeywords( keys );
   keys.needsAction("GROUP");
-  keys.needsAction("DISTANCE_MATRIX");
+  keys.needsAction("CONTACT_MATRIX");
   keys.needsAction("ONES");
   keys.needsAction("CONSTANT");
   keys.needsAction("CUSTOM");
@@ -429,7 +430,8 @@ EnvironmentSimilarity::EnvironmentSimilarity(const ActionOptions&ao):
   Tools::convert( sig*sig, sig2 );
   std::vector<std::vector<std::string> > funcstr(environments.size());
   std::string str_cutoff;
-  Tools::convert( maxdist + cutoff*sig, str_cutoff );
+  const double upperRadius = maxdist + cutoff*sig;
+  Tools::convert( upperRadius, str_cutoff );
   std::string str_natoms, xpos, ypos, zpos;
   Tools::convert( environments[0].size(), str_natoms );
   for(unsigned j=0; j<environments.size(); ++j) {
@@ -443,7 +445,8 @@ EnvironmentSimilarity::EnvironmentSimilarity(const ActionOptions&ao):
         Tools::convert( environments[j][i].second[1], ypos );
         Tools::convert( environments[j][i].second[2], zpos );
         if( i==0 ) {
-          funcstr[j][k] = "FUNC=(step(w-" + lcutoff + ")*step(" + str_cutoff + "-w)/" + str_natoms + ")*(exp(-((x-" + xpos + ")^2+(y-" + ypos + ")^2+(z-" + zpos + ")^2)/(4*" + sig2 + "))";
+          // Keep the weight before the first parenthesis so CUSTOM can skip zero-weight pairs.
+          funcstr[j][k] = "FUNC=w/" + str_natoms + "*(exp(-((x-" + xpos + ")^2+(y-" + ypos + ")^2+(z-" + zpos + ")^2)/(4*" + sig2 + "))";
         } else {
           funcstr[j][k] += "+exp(-((x-" + xpos + ")^2+(y-" + ypos + ")^2+(z-" + zpos + ")^2)/(4*" + sig2 + "))";
         }
@@ -456,13 +459,18 @@ EnvironmentSimilarity::EnvironmentSimilarity(const ActionOptions&ao):
     }
   }
 
-  // Create the constact matrix
+  // Keep the contact weights binary. Stretching can divide by zero when
+  // the switch has the same value at zero and at D_MAX.
+  // A nonpositive upper radius admits no contacts, so no link-cell cutoff is needed.
+  const std::string radialSwitch = upperRadius<=0 ? " SWITCH={CUSTOM R_0=1 NOSTRETCH FUNC=0}" :
+                                   " SWITCH={CUSTOM R_0=1 D_MAX=" + str_cutoff + " NOSTRETCH FUNC=step(x-" + lcutoff + ")}";
+  const std::string matrixAction = matlab + ": CONTACT_MATRIX COMPONENTS";
   std::string sp_str, specA, specB;
   parse("SPECIES",sp_str);
   parse("SPECIESA",specA);
   parse("SPECIESB",specB);
   if( sp_str.length()>0 ) {
-    readInputLine( matlab + ": DISTANCE_MATRIX COMPONENTS GROUP=" + sp_str + " LINKCELL_CUTOFF=" + str_cutoff );
+    readInputLine( matrixAction + " GROUP=" + sp_str + radialSwitch );
     readInputLine( getShortcutLabel() + "_grp: GROUP ATOMS=" + sp_str );
   } else {
     if( specA.length()==0 ) {
@@ -471,7 +479,7 @@ EnvironmentSimilarity::EnvironmentSimilarity(const ActionOptions&ao):
     if( specB.length()==0 ) {
       error("no atoms were specified for SPECIESB");
     }
-    readInputLine( matlab + ": DISTANCE_MATRIX COMPONENTS GROUPA=" + specA + " GROUPB=" + specB + " LINKCELL_CUTOFF=" + str_cutoff );
+    readInputLine( matrixAction + " GROUPA=" + specA + " GROUPB=" + specB + radialSwitch );
     readInputLine( getShortcutLabel() + "_grp: GROUP ATOMS=" + specA );
   }
 

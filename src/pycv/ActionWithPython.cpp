@@ -247,6 +247,8 @@ PlumedScopedPythonInterpreter::PlumedScopedPythonInterpreter(::PLMD::Log&outlog)
 
 PlumedScopedPythonInterpreter::~PlumedScopedPythonInterpreter() {
   // after the destruction of the Python objects of the action
+  // Let the noexcept destructor handle an interpreter teardown failure.
+  // cppcheck-suppress throwInNoexceptFunction
   if(runtime.release()) {
     std::cerr << "------ Python interpreter finalized\n";
     log << "------ Python interpreter finalized\n";

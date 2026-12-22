@@ -1,0 +1,4 @@
+r: RMSD REFERENCE=reference.pdb TYPE=SIMPLE NOPBC
+ref: PDB2CONSTANT REFERENCE=reference.pdb
+args: PDB2CONSTANT REFERENCE=arguments.pdb ARG=target NOARGS
+PRINT ARG=r,ref,args FILE=colvar FMT=%.6f

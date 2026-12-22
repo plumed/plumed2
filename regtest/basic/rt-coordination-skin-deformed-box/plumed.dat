@@ -1,0 +1,10 @@
+# Compare the value, atomic derivatives and all nine box derivatives.
+# Frames 0-2 change a distant image by elongation, then rewrap it.
+# Frames 3-4 combine affine breathing and nonaffine motion in a fixed box.
+# Frames 5-8 exercise shear, rewrapping and an affine triclinic change.
+# Frames 9-10 bring a pair into range by affine compression alone.
+direct: COORDINATION GROUPA=1-4 SWITCH={RATIONAL R_0=1 D_MAX=2.4}
+classic: COORDINATION GROUPA=1-4 SWITCH={RATIONAL R_0=1 D_MAX=2.4} NLIST NL_CUTOFF=2.8
+cells: COORDINATION GROUPA=1-4 SWITCH={RATIONAL R_0=1 D_MAX=2.4} NLISTCELLS NL_CUTOFF=2.8
+PRINT ARG=direct,classic,cells FILE=colvar FMT=%16.10f
+DUMPDERIVATIVES ARG=direct,classic,cells FILE=derivatives FMT=%16.10f

@@ -1,0 +1,7 @@
+type=driver
+arg="--plumed plumed.dat --noatoms --timestep 1"
+
+# Check the printed periodic domains and the values read across both headers.
+function plumed_regtest_after() {
+  grep "^#!" out > header
+}

@@ -1,0 +1,59 @@
+type=driver
+plumed_modules="symfunc adjmat"
+arg="--plumed plumed.dat --ixyz traj.xyz"
+# the messages are read from the error output: no stack trace in it
+export PLUMED_STACK_TRACE=no
+
+function plumed_regtest_before() {
+  awk 'BEGIN{print 8; print "10 10 10"; for(i=0;i<8;i++) printf "X %f %f %f\n", i*0.9, 0.3*sin(i), 0.2*cos(i)}' > traj.xyz
+}
+
+# expect_error "description" "plumed input": the input should fail; the message is kept
+# (the line after an assertion, or the line after the location of an error)
+function expect_error() {
+  printf "%s\n%s\n" "$defs" "$2" > bad.dat
+  $plumed_nompi driver --plumed bad.dat --ixyz traj.xyz > bad.out 2>&1
+  echo "$1: exit code $?" >> errors
+  if grep -q "^PLUMED: +++ assertion failed" bad.out ; then
+    grep -m1 -A1 "^PLUMED: +++ assertion failed" bad.out | sed -e 's/^PLUMED: //' >> errors
+  else
+    # the labels of the actions made by shortcuts (@s<n>) and of the actions without a label (@<n>)
+    # depend on the number of actions before
+    awk '/^ERROR : in input for command line tool driver/{getline; getline; print; exit}' bad.out | sed -e 's/@s[0-9]*/@s/' -e 's/label @[0-9]* /label @ /' >> errors
+  fi
+}
+
+
+defs="q6: Q6 SPECIES=1-8 SWITCH={RATIONAL R_0=1.0}"
+
+function plumed_regtest_after() {
+  rm -f errors
+  expect_error "TETRA_ANGULAR with SPECIESB but not SPECIESA" "t: TETRA_ANGULAR SPECIESB=1-8"
+  expect_error "TETRA_ANGULAR with SPECIESA but not SPECIESB" "t: TETRA_ANGULAR SPECIESA=1-8"
+  expect_error "TETRA_RADIAL with SPECIESB but not SPECIESA" "t: TETRA_RADIAL SPECIESB=1-8"
+  expect_error "TETRA_RADIAL with SPECIESA but not SPECIESB" "t: TETRA_RADIAL SPECIESA=1-8"
+  expect_error "HEXACTIC_PARAMETER with an unknown plane" "h: HEXACTIC_PARAMETER SPECIES=1-8 PLANE=xx SWITCH={RATIONAL R_0=1.0}"
+  expect_error "FCCUBIC without atoms" "f: FCCUBIC SWITCH={RATIONAL R_0=1.0}"
+  expect_error "LOCAL_Q6 with SPECIESA but not SPECIESB" "l: LOCAL_Q6 SPECIESA=q6 SWITCH={RATIONAL R_0=1.0}"
+  expect_error "COORDINATIONNUMBER without atoms" "c: COORDINATIONNUMBER SWITCH={RATIONAL R_0=1.0}"
+  expect_error "COORDINATIONNUMBER without a switching function" "c: COORDINATIONNUMBER SPECIES=1-8"
+  expect_error "ATOMIC_SMAC with an unknown kernel" "s: ATOMIC_SMAC SPECIES=1-8 KERNEL1={NOTAKERNEL CENTER=pi/2 SIGMA=1.0} SWITCH_COORD={EXP R_0=4.0} SWITCH={RATIONAL R_0=2.0 D_0=2.0} SUM"
+  expect_error "SPHERICAL_HARMONIC with L=7" "d: DISTANCE_MATRIX GROUP=1-4 COMPONENTS
+sh: SPHERICAL_HARMONIC L=7 ARG=d.x,d.y,d.z,d.w"
+  expect_error "GSYMFUNC_THREEBODY without the angles" "d: DISTANCE_MATRIX GROUP=1-4 COMPONENTS
+g: GSYMFUNC_THREEBODY WEIGHT=d.w ARG=d.x,d.y FUNCTION1={FUNC=1 LABEL=g1}"
+  expect_error "GSYMFUNC_THREEBODY with two WEIGHT" "d: DISTANCE_MATRIX GROUP=1-4 COMPONENTS
+g: GSYMFUNC_THREEBODY WEIGHT=d.w,d.w ARG=d.x,d.y,d.z FUNCTION1={FUNC=1 LABEL=g1}"
+  expect_error "GSYMFUNC_THREEBODY of a vector" "d: DISTANCE_MATRIX GROUP=1-4 COMPONENTS
+v: DISTANCE ATOMS1=1,2 ATOMS2=3,4 ATOMS3=1,3 ATOMS4=2,4
+g: GSYMFUNC_THREEBODY WEIGHT=d.w ARG=d.x,d.y,v FUNCTION1={FUNC=1 LABEL=g1}"
+  expect_error "GSYMFUNC_THREEBODY with a function without LABEL" "d: DISTANCE_MATRIX GROUP=1-4 COMPONENTS
+g: GSYMFUNC_THREEBODY WEIGHT=d.w ARG=d.x,d.y,d.z FUNCTION1={FUNC=1}"
+  expect_error "GSYMFUNC_THREEBODY with a function without FUNC" "d: DISTANCE_MATRIX GROUP=1-4 COMPONENTS
+g: GSYMFUNC_THREEBODY WEIGHT=d.w ARG=d.x,d.y,d.z FUNCTION1={LABEL=g1}"
+  expect_error "GSYMFUNC_THREEBODY with a function of rik but not of rij" "d: DISTANCE_MATRIX GROUP=1-4 COMPONENTS
+g: GSYMFUNC_THREEBODY WEIGHT=d.w ARG=d.x,d.y,d.z FUNCTION1={FUNC=rik LABEL=g1}"
+  expect_error "GSYMFUNC_THREEBODY with a function of rjk but not of rij and rik" "d: DISTANCE_MATRIX GROUP=1-4 COMPONENTS
+g: GSYMFUNC_THREEBODY WEIGHT=d.w ARG=d.x,d.y,d.z FUNCTION1={FUNC=rij*rjk LABEL=g1}"
+  rm -f bad.dat bad.out
+}

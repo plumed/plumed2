@@ -36,15 +36,13 @@ class PathMSDBase : public Colvar {
   class ImagePath {
   public:
     // cardinal indexing: needed to map over msd
-    unsigned index;
+    unsigned index{0};
     // spiwok indexing
     std::vector<double> property;
     // distance
-    double distance;
+    double distance{0.0};
     // similarity (exp - lambda distance) or other
-    double similarity;
-    // derivatives of the distance
-    std::vector<Vector> distder;
+    double similarity{0.0};
     // here one can add a pointer to a value (hypothetically providing a distance from a point)
   };
   struct imgOrderByDist {

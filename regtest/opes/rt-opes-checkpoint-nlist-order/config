@@ -1,0 +1,6 @@
+# Restart from a checkpoint whose neighbor list is not sorted (see plumed.dat). plumed.cpt was written
+# by this input after the first 5 frames of traj.xyz; the 3 entries of actions/op/nlist_index were
+# then swapped to 0 2 1 and the CRC32 at the end of the file recomputed. KERNELS is the file of that run.
+plumed_modules=opes
+type=driver
+arg="--plumed plumed.dat --ixyz traj.xyz --restart-from-checkpoint plumed.cpt"

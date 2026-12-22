@@ -1,0 +1,23 @@
+restart/COLVAR IDENTICAL
+restart/f1_restart IDENTICAL
+restart/f2_restart IDENTICAL
+restart/f1_observable IDENTICAL
+Restarting from checkpoint plumed.cpt written at step 20
+PLUMED: Restarting from checkpoint plumed.cpt written at step 20 
+PLUMED:   restarting from the checkpoint: the weights of first_restart.out are replaced by the ones in the checkpoint
+PLUMED: Checkpoint state restored at step 20
+restart-stride/COLVAR IDENTICAL
+restart-stride/f1_restart IDENTICAL
+restart-stride/f2_restart IDENTICAL
+restart-stride/f1_observable IDENTICAL
+Restarting from checkpoint plumed.cpt written at step 21
+PLUMED: Restarting from checkpoint plumed.cpt written at step 21 
+PLUMED:   restarting from the checkpoint: the weights of first_restart.out are replaced by the ones in the checkpoint
+PLUMED: Checkpoint state restored at step 21
+KBT rejected
+PERIOD rejected
+RESET_PERIOD rejected
+MIN_FORCE rejected
+MAX_FORCE rejected
+input KBT rejected
+input CENTER rejected

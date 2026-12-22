@@ -143,7 +143,7 @@ GenericMolInfo::GenericMolInfo( const ActionOptions&ao ):
 
   std::vector<AtomNumber> backbone;
   parseAtomList("CHAIN",backbone);
-  if( read_backbone.size()==0 ) {
+  if( backbone.empty() ) {
     for(unsigned i=1;; ++i) {
       parseAtomList("CHAIN",i,backbone);
       if( backbone.size()==0 ) {
@@ -338,7 +338,7 @@ void GenericMolInfo::getBackbone( std::vector<std::string>& restrings, const std
     // the same residue numbers (e.g. all starting from 1) are not mixed up
     struct Residue {
       std::string chain;
-      int number;
+      int number{0};
       std::string icode;
     };
     std::vector<Residue> residues;

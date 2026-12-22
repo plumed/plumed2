@@ -528,6 +528,8 @@ public:
   }
 
   ~ReactiveVoronoiCuda() override {
+    // Keep the correct device current until the member buffers are freed.
+    // cppcheck-suppress throwInNoexceptFunction
     destructorGuard_.enter(device_);
     // wait for any pending work before releasing the resources
     cudaStreamSynchronize(stream_);

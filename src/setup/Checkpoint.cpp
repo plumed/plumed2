@@ -79,13 +79,22 @@ PRINT ARG=d FILE=colvar
 The first step presented by the MD engine after the restart must be the one
 stored in the checkpoint, otherwise PLUMED stops with an error: this happens
 when the PLUMED checkpoint and the restart file of the MD engine do not come
-from the same moment of the simulation. With STRIDE, choose a stride that
-matches the checkpointing of the MD engine.
+from the same moment of the simulation. PLUMED checks the first step before
+truncating its output histories. With STRIDE, choose a stride that matches the
+checkpointing of the MD engine.
+
+Some workflows start each new MD segment at step zero and carry the bias
+forward through a grid, for example stochastic titration constant-pH
+metadynamics. Keep [RESTART](RESTART.md) and `GRID_RFILE` for the
+[METAD](METAD.md) grid handoff and use
+`CHECKPOINT FILE=plumed.cpt RESTART_FROM=NO` to write checkpoints in the
+new segment. To resume an interrupted segment, use the matching MD and
+PLUMED checkpoints and keep the original output files.
 
 An action with the per-action keyword `RESTART=NO` starts from scratch at the
-restart step: its state is not restored from the checkpoint and its files,
-trimmed at the checkpoint like all the others, are backed up and rewritten
-instead of being appended. This is the way to add a new action with an
+restart step. PLUMED skips restoring its state, backs up its complete output
+files (including any rows written after the checkpoint), and writes new files.
+This is the way to add a new action with an
 internal state to a continuation, or to reset one (e.g. a [METAD](METAD.md)
 that starts depositing again from zero while everything else continues
 exactly). The global `RESTART NO` directive after CHECKPOINT is an error,
@@ -94,6 +103,7 @@ since it contradicts the restart from the checkpoint.
 The actions that store their state in the checkpoint include [METAD](METAD.md),
 [PBMETAD](PBMETAD.md), [OPES_METAD](OPES_METAD.md), [OPES_METAD_EXPLORE](OPES_METAD_EXPLORE.md),
 [METAINFERENCE](METAINFERENCE.md) (and the ISDB collective variables with DOSCORE),
+[SAXS](SAXS.md) and [SANS](SANS.md) with ONEBEAD (the solvent exposure and deuteration of the beads),
 [EDS](EDS.md), [DRR](DRR.md), [MOVINGRESTRAINT](MOVINGRESTRAINT.md), [ABMD](ABMD.md),
 [EXTENDED_LAGRANGIAN](EXTENDED_LAGRANGIAN.md), [ACCUMULATE](ACCUMULATE.md), [COLLECT](COLLECT.md),
 [COMMITTOR](COMMITTOR.md), [MAXENT](MAXENT.md), [READ](READ.md), [RANDOM_EXCHANGES](RANDOM_EXCHANGES.md),

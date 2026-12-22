@@ -132,7 +132,7 @@ public:
   ThreeBodyGFunctionsInput() = default;
   ThreeBodyGFunctionsInput(const ThreeBodyGFunctionsInput&) = default;
   ThreeBodyGFunctionsInput& operator=(const ThreeBodyGFunctionsInput&) = default;
-  void addFunction( std::string myfunc, ActionWithVector* action ) {
+  void addFunction( const std::string& myfunc, ActionWithVector* action ) {
     funcstr.push_back( myfunc );
     functions.push_back( LeptonCall() );
     std::vector<std::string> argnames(1);
@@ -147,7 +147,8 @@ public:
       argnames.push_back("rik");
     }
     if( myfunc.find("rjk")!=std::string::npos ) {
-      if( action && argnames.size()<2 ) {
+      // the arguments are passed in the order ajik, rij, rik, rjk: rjk needs both rij and rik
+      if( action && argnames.size()<3 ) {
         action->error("if you have a function of rjk it must also be a function of rij and rik -- email gareth.tribello@gmail.com if this is a problem");
       }
       argnames.push_back("rjk");

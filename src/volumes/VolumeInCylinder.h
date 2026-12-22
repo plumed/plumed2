@@ -35,10 +35,10 @@ public:
   using precision=double;
   typedef VolumeIn<precision> VolumeInput;
   typedef VolumeOut<precision> VolumeOutput;
-  bool docylinder;
-  double min, max, sigma;
-  HistogramBead::KernelType kerneltype;
-  std::array<unsigned,3> dir;
+  bool docylinder{false};
+  double min{0.0}, max{0.0}, sigma{0.0};
+  HistogramBead::KernelType kerneltype{HistogramBead::KernelType::gaussian};
+  std::array<unsigned,3> dir{};
 #ifdef _OPENACC
   SwitchingFunctionAccelerable switchingFunction;
 #else
@@ -91,29 +91,26 @@ void VolumeInCylinder::parseInput( ActionVolume<VolumeInCylinder, TPM>* action )
   kerneltype=HistogramBead::getKernelType(mykerneltype);
   std::string sdir;
   action->parse("DIRECTION",sdir);
-  if( sdir=="X") {
+  if( sdir=="X" || sdir=="x" ) {
     dir[0]=1;
     dir[1]=2;
     dir[2]=0;
-  } else if( sdir=="Y") {
+  } else if( sdir=="Y" || sdir=="y" ) {
     dir[0]=0;
     dir[1]=2;
     dir[2]=1;
-  } else if( sdir=="Z") {
+  } else if( sdir=="Z" || sdir=="z" ) {
     dir[0]=0;
     dir[1]=1;
     dir[2]=2;
   } else {
-    action->error(sdir + "is not a valid direction.  Should be X, Y or Z");
+    action->error(sdir + " is not a valid direction.  Should be X, Y or Z");
   }
   action->log.printf("  cylinder's long axis is along %s axis\n",sdir.c_str() );
 
   std::string errors;
   std::string swinput;
   action->parse("RADIUS",swinput);
-  if(swinput.length()==0) {
-    action->error("missing RADIUS keyword");
-  }
   switchingFunction.set(swinput,errors);
   if( errors.length()!=0 ) {
     action->error("problem reading RADIUS keyword : " + errors );

@@ -1,0 +1,7 @@
+r: MULTI_RMSD TYPE=OPTIMAL REFERENCE=fulltest.pdb
+r2: MULTI_RMSD TYPE=MULTI-OPTIMAL REFERENCE=fulltest.pdb SQUARED
+# 1 if r2 is the square of r
+same: CUSTOM ARG=r,r2 FUNC=step(1e-9-abs(x*x-y)) PERIODIC=NO
+PRINT ARG=r,r2 FILE=colvar FMT=%8.4f
+PRINT ARG=same FILE=same FMT=%4.1f
+RESTRAINT ARG=r,r2 AT=0,0 KAPPA=1,2

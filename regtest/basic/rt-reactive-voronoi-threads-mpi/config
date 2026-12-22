@@ -1,0 +1,6 @@
+type=driver
+mpiprocs=2
+# rt-reactive-voronoi-threads with two MPI processes (each with two OpenMP threads): same results
+export PLUMED_NUM_THREADS=2
+extra_files="../rt-reactive-voronoi-threads/traj.xyz ../rt-reactive-voronoi-threads/plumed.dat"
+arg="--plumed plumed.dat --ixyz traj.xyz --dump-forces forces --dump-forces-fmt=%10.5f"

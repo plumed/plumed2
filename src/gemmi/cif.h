@@ -42,6 +42,20 @@ namespace tao = ::tao;
 // The shipped copy is in the namespaces PLMD::gemmi and PLMD::tao (see import.sh),
 // so that it cannot clash with another copy of gemmi or PEGTL in the same program
 #include "include/gemmi/cif.hpp"
+
+#ifndef __PLUMED_CPPCHECK
+#include <type_traits>
+
+namespace PLMD::gemmi::cif::rules {
+// The importer spells out these keyword templates for Cppcheck. Verify each
+// complete grammar rule against the PEGTL macro used by the upstream header.
+static_assert(std::is_base_of_v<TAOCPP_PEGTL_ISTRING("data_"), str_data>);
+static_assert(std::is_base_of_v<pegtl::seq<TAOCPP_PEGTL_ISTRING("loop_"), pegtl::at<ws_or_eof>>, str_loop>);
+static_assert(std::is_base_of_v<pegtl::seq<TAOCPP_PEGTL_ISTRING("global_"), pegtl::at<ws_or_eof>>, str_global>);
+static_assert(std::is_base_of_v<TAOCPP_PEGTL_ISTRING("save_"), str_save>);
+static_assert(std::is_base_of_v<pegtl::seq<TAOCPP_PEGTL_ISTRING("stop_"), pegtl::at<ws_or_eof>>, str_stop>);
+}
+#endif
 #endif
 
 #endif

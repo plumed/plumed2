@@ -22,51 +22,82 @@
 #ifndef __PLUMED_tools_MergeVectorTools_h
 #define __PLUMED_tools_MergeVectorTools_h
 
-#include "small_vector/small_vector.h"
-#include <vector>
 #include <algorithm>
+#include <array>
+#include <cstddef>
 #include <type_traits>
+#include <utility>
+#include <vector>
 
 namespace PLMD {
 
 namespace mergeVectorTools {
 
+namespace detail {
+
+/// The unconsumed portion of one input range.
+template<class C>
+class HeapEntry {
+  typename C::const_iterator fwdIt,endIt;
+
+public:
+  HeapEntry()=default;
+  explicit HeapEntry(C const& v) : fwdIt(v.begin()), endIt(v.end()) {}
+  /// check if this vector still contains something to be pushed
+  bool empty() const {
+    return fwdIt == endIt;
+  }
+  // TODO: revert "typename C::value_type" to "auto": nvc++ and icpc seems to do not deduce automatically the return type
+  const typename C::value_type & top() const {
+    return *fwdIt;
+  }
+  /// The heap selects the highest element.
+  /// we here (counterintuitively) define < as >
+  bool operator< (HeapEntry const& rhs) const {
+    return top() > rhs.top();
+  }
+  void next() {
+    ++fwdIt;
+  }
+};
+
+template<class Entry, class AddEntries, class Merge>
+static bool mergeOnStack(std::size_t size, AddEntries addEntries, Merge merge, std::true_type) {
+  constexpr std::size_t capacity=32;
+  if(size>capacity) {
+    return false;
+  }
+  std::array<Entry,capacity> heap;
+  std::size_t used=0;
+  addEntries([&](Entry entry) {
+    heap[used++]=std::move(entry);
+  });
+  merge(heap.data(),used);
+  return true;
+}
+
+// The vector path also supports ranges whose iterators cannot be default constructed.
+template<class Entry, class AddEntries, class Merge>
+static bool mergeOnStack(std::size_t, AddEntries, Merge, std::false_type) {
+  return false;
+}
+
+}
+
 /// Merge sorted vectors.
 /// Takes a vector of pointers to containers and merge them.
 /// Containers should be already sorted.
 /// The content is appended to the result vector.
-/// Optionally, uses a priority_queue implementation.
+/// Uses pairwise merging for a few inputs and a heap otherwise.
 template<class C>
 static void mergeSortedVectors(const C* const* vecs, std::size_t size, std::vector<typename C::value_type> & result) {
 
-  /// local class storing the range of remaining objects to be pushed
-  class Entry {
-    typename C::const_iterator fwdIt,endIt;
-
-  public:
-    explicit Entry(C const& v) : fwdIt(v.begin()), endIt(v.end()) {}
-    /// check if this vector still contains something to be pushed
-    bool empty() const {
-      return fwdIt == endIt;
-    }
-    // TODO: revert "typename C::value_type" to "auto": nvc++ and icpc seems to do not deduce automatically the return type
-    const typename C::value_type & top() const {
-      return *fwdIt;
-    }
-    /// to allow using a priority_queu, which selects the highest element.
-    /// we here (counterintuitively) define < as >
-    bool operator< (Entry const& rhs) const {
-      return top() > rhs.top();
-    }
-    void next() {
-      ++fwdIt;
-    };
-  };
+  using Entry=detail::HeapEntry<C>;
 
   // preprocessing
   {
     std::size_t maxsize=0;
-    for(unsigned i=0; i<size; i++) {
+    for(std::size_t i=0; i<size; i++) {
       // find the largest
       maxsize=std::max(maxsize,vecs[i]->size());
     }
@@ -119,60 +150,53 @@ static void mergeSortedVectors(const C* const* vecs, std::size_t size, std::vect
     return;
   }
 
-  // start
-  // heap containing the ranges to be pushed
-  // avoid allocations when it's small
-  gch::small_vector<Entry,32> heap;
-
-  {
-    for(unsigned i=0; i<size; i++) {
+  const auto addEntries=[&](auto append) {
+    for(std::size_t i=0; i<size; i++) {
       if(!vecs[i]->empty()) {
-        // add entry at the end of the array
-        heap.emplace_back(Entry(*vecs[i]));
+        append(Entry(*vecs[i]));
       }
     }
-    // make a sorted heap
-    std::make_heap(std::begin(heap),std::end(heap));
-  }
+  };
+  const auto mergeHeap=[&](Entry* begin, std::size_t used) {
+    if(used==0) {
+      return;
+    }
+    Entry* end=begin+used;
+    std::make_heap(begin,end);
 
-  // first iteration, to avoid an extra "if" in main iteration
-  // explanations are below
-  {
-    std::pop_heap(std::begin(heap), std::end(heap));
-    auto & tmp=heap.back();
-    const auto val=tmp.top();
-    // here, we append inconditionally
-    result.push_back(val);
-    tmp.next();
-    if(tmp.empty()) {
-      heap.pop_back();
+    // Append the first element unconditionally: the existing prefix is unrelated.
+    std::pop_heap(begin,end);
+    auto& first=end[-1];
+    result.push_back(first.top());
+    first.next();
+    if(first.empty()) {
+      --end;
     } else {
-      std::push_heap(std::begin(heap), std::end(heap));
+      std::push_heap(begin,end);
     }
-  }
 
-  while(!heap.empty()) {
-    // move entry with the smallest element to the back of the array
-    std::pop_heap(std::begin(heap), std::end(heap));
-    // entry
-    auto & tmp=heap.back();
-    // element
-    const auto val=tmp.top();
-    // if the element is larger than the current largest element,
-    // push it to result
-    if(val > result.back()) {
-      result.push_back(val);
+    while(begin!=end) {
+      std::pop_heap(begin,end);
+      auto& entry=end[-1];
+      const auto val=entry.top();
+      if(val>result.back()) {
+        result.push_back(val);
+      }
+      entry.next();
+      if(entry.empty()) {
+        --end;
+      } else {
+        std::push_heap(begin,end);
+      }
     }
-    // move forward the used entry
-    tmp.next();
-    // if this entry is exhausted, remove it from the array
-    if(tmp.empty()) {
-      heap.pop_back();
-    }
-    // otherwise, sort again the array
-    else {
-      std::push_heap(std::begin(heap), std::end(heap));
-    }
+  };
+  if(!detail::mergeOnStack<Entry>(size,addEntries,mergeHeap,std::is_default_constructible<Entry> {})) {
+    std::vector<Entry> heap;
+    heap.reserve(size);
+    addEntries([&](Entry entry) {
+      heap.push_back(std::move(entry));
+    });
+    mergeHeap(heap.data(),heap.size());
   }
 }
 

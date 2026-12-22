@@ -1,0 +1,40 @@
+type=driver
+plumed_modules="symfunc adjmat"
+# the graphene sheet of rt-hexactic, in the xy plane
+arg="--plumed plumed.dat --ixyz graphene.xyz --dump-forces forces --dump-forces-fmt %12.8f"
+extra_files="../rt-hexactic/graphene.xyz"
+
+# The same sheet moved into the xz plane (y and z swapped) and into the yz plane
+# (x,y,z) -> (z,x,y), with PLANE=xz and PLANE=yz, must give the same values, and the
+# same forces once the axes are put back.
+# permute i j k : writes the components in the order i j k, in the lines with a vector
+# (3 fields: box or virial; 4 fields: name and vector)
+function permute() {
+  awk -v a=$1 -v b=$2 -v c=$3 '{o=NF-3; if(o==0 || o==1){x[1]=$(o+1); x[2]=$(o+2); x[3]=$(o+3); $(o+1)=x[a]; $(o+2)=x[b]; $(o+3)=x[c]}} {print}'
+}
+
+function plumed_regtest_before() {
+  # xz: (x,y,z) -> (x,z,y); yz: (x,y,z) -> (z,x,y)
+  permute 1 3 2 < graphene.xyz > graphene-xz.xyz
+  permute 3 1 2 < graphene.xyz > graphene-yz.xyz
+  for p in xz yz ; do
+    sed "s/PLANE=xy/PLANE=$p/;s/FILE=colvar/FILE=colvar-$p/" plumed.dat > plumed-$p.dat
+    $plumed driver --plumed plumed-$p.dat --ixyz graphene-$p.xyz --dump-forces forces-$p --dump-forces-fmt %12.8f > out-$p 2>&1
+  done
+  # the forces with the axes put back
+  permute 1 3 2 < forces-xz > forces-xz.back
+  permute 2 3 1 < forces-yz > forces-yz.back
+}
+
+function plumed_regtest_after() {
+  for p in xz yz ; do
+    awk -v p=$p 'NR==FNR{for(i=1;i<=NF;i++) a[FNR,i]=$i; next}
+      !/^#/{for(i=2;i<=NF;i++){d=a[FNR,i]-$i; if(d<0) d=-d; if(d>m) m=d}}
+      END{printf "PLANE=%s values: largest difference %s\n",p,(m<1e-8?"below 1e-8":m)}' colvar colvar-$p
+    awk -v p=$p 'NR==FNR{for(i=1;i<=NF;i++) a[FNR,i]=$i; next}
+      FNR>2 && NF>=3{for(i=NF-2;i<=NF;i++){d=a[FNR,i]-$i; if(d<0) d=-d; if(d>m) m=d}}
+      END{printf "PLANE=%s forces: largest difference %s\n",p,(m<1e-6?"below 1e-6":m)}' forces forces-$p.back
+  done > check
+  # the norm of the sum of the vectors is N times the norm of their mean (N=400)
+  awk '!/^#/{n++; d=$4-400*$3; if(d<0) d=-d; if(d/$4>1e-10) bad++} END{printf "vsum = 400 vmean in %d frames: %s\n",n,(bad||n==0?"NO":"yes")}' colvar >> check
+}

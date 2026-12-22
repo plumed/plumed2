@@ -44,7 +44,7 @@ struct FunctionData {
   unsigned argstart = 0;
   // Number of scalars that appear in input
   unsigned nscalars = 0;
-  T f;
+  T f{};
   // This is for setting up the functions
   static void setup( T& myfunc,
                      const std::vector<std::string>& components,

@@ -170,10 +170,10 @@ public:
   //
   explicit Optimizer(const ActionOptions&ao);
   ~Optimizer();
-  std::string getType() const {
+  const std::string& getType() const {
     return type_;
   }
-  std::string getDescription() const {
+  const std::string& getDescription() const {
     return description_;
   }
   //
@@ -184,8 +184,8 @@ public:
     return ncoeffssets_;
   }
   //
-  std::vector<double> getStepSizes() const;
-  std::vector<double> getCurrentStepSizes() const;
+  const std::vector<double>& getStepSizes() const;
+  const std::vector<double>& getCurrentStepSizes() const;
   double getStepSize(const unsigned int coeffs_id = 0) const;
   double getCurrentStepSize(const unsigned int coeffs_id = 0) const;
   void setStepSizes(const std::vector<double>&);
@@ -222,25 +222,25 @@ public:
     return use_mwalkers_mpi_;
   }
   //
-  std::vector<VesBias*> getBiasPntrs() const {
+  const std::vector<VesBias*>& getBiasPntrs() const {
     return bias_pntrs_;
   }
-  std::vector<CoeffsVector*> getCoeffsPntrs() const {
+  const std::vector<CoeffsVector*>& getCoeffsPntrs() const {
     return coeffs_pntrs_;
   }
   std::vector<CoeffsVector*> getAuxCoeffsPntrs() const {
     return Tools::unique2raw(aux_coeffs_pntrs_);
   }
-  std::vector<CoeffsVector*> getGradientPntrs()const {
+  const std::vector<CoeffsVector*>& getGradientPntrs()const {
     return gradient_pntrs_;
   }
-  std::vector<CoeffsMatrix*> getHessianPntrs() const {
+  const std::vector<CoeffsMatrix*>& getHessianPntrs() const {
     return hessian_pntrs_;
   }
   std::vector<CoeffsVector*> getCoeffsMaskPntrs() const {
     return Tools::unique2raw(coeffs_mask_pntrs_);
   }
-  std::vector<CoeffsVector*> getTargetDistAveragesPntrs() const {
+  const std::vector<CoeffsVector*>& getTargetDistAveragesPntrs() const {
     return targetdist_averages_pntrs_;
   }
   //
@@ -333,12 +333,12 @@ CoeffsVector& Optimizer::CoeffsMask(const unsigned int coeffs_id) const {
 }
 
 inline
-std::vector<double> Optimizer::getStepSizes() const {
+const std::vector<double>& Optimizer::getStepSizes() const {
   return stepsizes_;
 }
 
 inline
-std::vector<double> Optimizer::getCurrentStepSizes() const {
+const std::vector<double>& Optimizer::getCurrentStepSizes() const {
   return current_stepsizes;
 }
 

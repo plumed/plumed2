@@ -52,9 +52,6 @@ jobs:
         path: ~/.ccache
         key: ccache-reset1-${{ steps.image.outputs.os }}-linux${{ matrix.variant }}hash-${{ github.sha }}
         restore-keys: ccache-reset1-${{ steps.image.outputs.os }}-linux${{ matrix.variant }}hash-
-    # kenref_core is built from the ref named in .ci/install.kenref, so it only needs rebuilding when
-    # that ref moves. .ci/install.kenref exits early when the cache restored a usable prefix.
-    #
     # The cache key has to name the COMMIT, not just the ref: a branch moves (and a tag can be
     # re-pointed) while .ci/install.kenref stays byte-identical, and keying on the file alone would then
     # restore a prefix built from the old commit and silently skip the rebuild. Resolve the ref here so
@@ -71,10 +68,6 @@ jobs:
         test -n "$sha" || sha="$(git ls-remote "$url" "refs/tags/$ver" "refs/heads/$ver" | head -n1 | cut -f1)"
         test -n "$sha" || { echo "cannot resolve KEnRef ref '$ver' at $url" >&2 ; exit 1 ; }
         echo "sha=$sha" >> "$GITHUB_OUTPUT"
-    - uses: actions/cache@v5
-      with:
-        path: ~/opt/kenref
-        key: kenref-${{ steps.image.outputs.os }}-${{ steps.kenref_commit.outputs.sha }}-${{ hashFiles('.ci/install.kenref') }}-linux${{ matrix.variant }}
     - name: setup the CI environment
       # normally 2-3 minutes: fail fast if apt-get or a download stalls
       timeout-minutes: 20
@@ -252,6 +245,19 @@ jobs:
       run: |
         pip install --user mpi4py
         python -c "import mpi4py"
+    - name: Identify the KEnRef toolchain
+      id: kenref_compiler
+      if: ${{ ! contains( matrix.variant, '-debug-' ) && ! contains( matrix.variant, '-nvhpc-' ) }}
+      shell: bash
+      run: |
+        versions=$("${CC:-cc}" --version && "${CXX:-c++}" --version)
+        sha=$(printf '%s\n' "${CC:-cc}" "${CXX:-c++}" "$versions" | sha256sum | cut -d ' ' -f1)
+        echo "sha=$sha" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@v5
+      if: ${{ ! contains( matrix.variant, '-debug-' ) && ! contains( matrix.variant, '-nvhpc-' ) }}
+      with:
+        path: ~/opt/kenref
+        key: kenref-${{ steps.image.outputs.os }}-${{ steps.kenref_commit.outputs.sha }}-${{ hashFiles('.ci/install.kenref') }}-linux${{ matrix.variant }}-${{ steps.kenref_compiler.outputs.sha }}
     - name: Install KEnRef
       # Kept AFTER the compiler steps above, because .ci/install.kenref builds libkenref_core with $CXX
       # and that library is loaded into the same process as PLUMED. Built earlier it would pick up the
@@ -546,6 +552,24 @@ jobs:
       working-directory: ./new-manual
       run: |
          PLUMED_AUTOLOAD=1 python check_examples.py
+    # A source file with more findings than its line in the .allowed lists stops CI (TIMEOUT is only
+    # reported); the outputs of the reported inputs are uploaded below
+    - name: Audit the keywords and the inputs
+      if: contains( matrix.variant, '-doc-' )
+      run: |
+         export PLUMED_AUTOLOAD=1
+         python3 .ci/test-audits.py
+         status=0
+         python3 .ci/audit-keywords.py --jobs 4 --allowed .ci/audit-keywords.allowed || status=1
+         python3 .ci/audit-inputs.py --jobs 4 --out audit --allowed .ci/audit-inputs.allowed || status=1
+         exit $status
+    - name: Upload the audit outputs
+      if: ${{ always() && contains( matrix.variant, '-doc-' ) }}
+      uses: actions/upload-artifact@v6
+      with:
+        name: audit-inputs
+        path: audit/
+        if-no-files-found: ignore
     # pycv (toolchain python) is built as an extension against the installed base, for the Python
     # of this job (see the python workflow for the other versions), with MPI
     - name: Build pycv as an extension and run its tests
@@ -618,7 +642,7 @@ jobs:
       id: injection_host
       run: |
         sudo apt-get update -qq
-        sudo apt-get install -y openmpi-bin libopenmpi-dev
+        sudo apt-get install -y openmpi-bin libopenmpi-dev gfortran
         plumed mkmpi --executable --compiler /usr/bin/mpicc.openmpi \
           --out "$RUNNER_TEMP/plumed-openmpi-host"
     - name: Run the full regression suite through the MPI host
@@ -633,6 +657,17 @@ jobs:
         unset PLUMED_MPI_WRAPPER PLUMED_MPI_WRAPPER_FORCE
         make --no-print-directory -j "$PLUMED_REGTEST_JOBS" -C regtest testclean
         make -C regtest checkfail
+    - name: Check Fortran MPI provider injection
+      if: ${{ !cancelled() && steps.injection_host.outcome == 'success' }}
+      env:
+        MPIFC: /usr/bin/mpifort.openmpi
+        MPIEXEC: /usr/bin/mpiexec.openmpi
+        FCFLAGS: -O2 -fcheck=all
+      run: |
+        bash regtest/basic/rt-mpiwrap-api/check-fortran-provider.sh \
+          "$HOME/opt/lib/libplumedKernel.so" "$HOME/opt/lib/libplumedWrapper.a" --oversubscribe --bind-to none
+        bash regtest/basic/rt-mpiwrap-api/check-fortran-provider-completion.sh \
+          "$HOME/opt/lib/libplumedKernel.so" "$HOME/opt/lib/libplumedWrapper.a" --oversubscribe --bind-to none
     - name: Run focused MPI provider and thread-MPI checks
       if: ${{ !cancelled() && steps.injection_host.outcome == 'success' }}
       run: |
@@ -775,7 +810,7 @@ jobs:
         - variant: clang-noopenmp
           cc: clang
           cxx: clang++
-          config: --disable-openmp CXXFLAGS="-O2 -Wall -Wextra -Wno-unused-parameter"
+          config: --disable-openmp --enable-werror CXXFLAGS="-O2 -Wall -Wextra -Wno-unused-parameter"
         - variant: nodlopen
           cc: gcc
           cxx: g++

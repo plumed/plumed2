@@ -40,6 +40,7 @@ freely, subject to the following restrictions:
 #include <algorithm>
 #include <ctime>
 #include <filesystem>
+#include <numeric>
 
 namespace PLMD {
 namespace ttsketch {
@@ -814,15 +815,17 @@ double TTMetaD::getHeight(const std::vector<double>& cv) {
 double TTMetaD::getBias(const std::vector<double>& cv) {
   double bias = this->vbDense_.empty() ? 0.0 : this->vbDense_.eval(this->sketch_basis_, cv, this->sketch_conv_, nullptr, this->vbWorkspace_);
   unsigned nt = OpenMP::getNumThreads();
+  // summed over the threads in thread order, so that the result does not change from run to run
+  std::vector<double> threadBias(nt, 0.0);
   OpenMP::parallel(nt,[&]() {
     double omp_bias=0.0;
-    #pragma omp for nowait
+    #pragma omp for schedule(static) nowait
     for(unsigned i = 0; i < hills_.size(); ++i) {
       omp_bias += evaluateGaussian(cv, this->hills_[i]);
     }
-    #pragma omp atomic
-    bias+=omp_bias;
+    threadBias[OpenMP::getThreadNum()] = omp_bias;
   });
+  bias=std::accumulate(threadBias.begin(),threadBias.end(),bias);
   return bias;
 }
 
@@ -840,17 +843,25 @@ double TTMetaD::getBiasAndDerivatives(const std::vector<double>& cv, std::vector
       bias += evaluateGaussianAndDerivatives(cv, this->hills_[i], der, dp);
     }
   } else {
+    // summed over the threads in thread order, so that the result does not change from run to run
+    std::vector<double> threadBias(nt, 0.0);
+    std::vector<std::vector<double>> threadDeriv(nt);
     #pragma omp parallel num_threads(nt)
     {
-      std::vector<double> omp_deriv(this->d_, 0.0);
+      std::vector<double>& omp_deriv(threadDeriv[OpenMP::getThreadNum()]);
+      omp_deriv.assign(this->d_, 0.0);
       std::vector<double> dp(this->d_);
-      #pragma omp for reduction(+:bias) nowait
+      double omp_bias = 0.0;
+      #pragma omp for schedule(static) nowait
       for(unsigned i = 0; i < this->hills_.size(); ++i) {
-        bias += evaluateGaussianAndDerivatives(cv, this->hills_[i], omp_deriv, dp);
+        omp_bias += evaluateGaussianAndDerivatives(cv, this->hills_[i], omp_deriv, dp);
       }
-      #pragma omp critical
-      for(unsigned i = 0; i < this->d_; ++i) {
-        der[i] += omp_deriv[i];
+      threadBias[OpenMP::getThreadNum()] = omp_bias;
+    }
+    for(unsigned t = 0; t < nt; ++t) {
+      bias += threadBias[t];
+      for(unsigned i = 0; i < threadDeriv[t].size(); ++i) {
+        der[i] += threadDeriv[t][i];
       }
     }
   }

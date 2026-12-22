@@ -161,14 +161,9 @@ GyrationShortcut::GyrationShortcut(const ActionOptions& ao):
   std::string wflab;
   if( !phases && getName()=="GYRATION" ) {
     if( usemass || str_weights.size()==0 || (str_weights.size()==1 && str_weights[0]=="@Masses") ) {
+      // here the weights are either the masses or all equal
       std::string wt_str;
-      if( str_weights.size()>0 ) {
-        wt_str="WEIGHTS=" + str_weights[0];
-        for(unsigned i=1; i<str_weights.size(); ++i) {
-          wt_str += "," + str_weights[i];
-        }
-      }
-      if( usemass || (str_weights.size()==1 && str_weights[0]=="@Masses") ) {
+      if( str_weights.size()>0 || usemass ) {
         wt_str = "MASS_WEIGHTED";
       }
       std::vector<std::string> first, expanded;
@@ -199,7 +194,7 @@ GyrationShortcut::GyrationShortcut(const ActionOptions& ao):
   parseAtomList("ATOMS",atoms);
 
   if( atoms.empty() ) {
-    plumed_merror("no atoms were specified, use the ATOMS keyword");
+    error("no atoms were specified, use the ATOMS keyword");
   }
   std::string gtype, atlist=atoms[0];
   for(unsigned i=1; i<atoms.size(); ++i) {
@@ -295,45 +290,25 @@ GyrationShortcut::GyrationShortcut(const ActionOptions& ao):
   } else {
     // Diagonalize the gyration tensor
     readInputLine( getShortcutLabel() + "_diag: DIAGONALIZE ARG=" + getShortcutLabel() + "_tensor VECTORS=all" );
-    if( gtype.find("GTPC")!=std::string::npos ) {
-      std::size_t und=gtype.find_first_of("_");
-      if( und==std::string::npos ) {
-        error( gtype + " is not a valid type for gyration radius");
-      }
-      std::string num = gtype.substr(und+1);
-      if( num!="1" && num!="2" && num!="3" ) {
-        error( gtype + " is not a valid type for gyration radius");
-      }
+    // gtype is one of the valid types (checked above)
+    if( gtype.compare(0,5,"GTPC_")==0 ) {
       // Now get the appropriate eigenvalue
-      readInputLine( getShortcutLabel() + ": CUSTOM ARG=" + getShortcutLabel() + "_diag.vals-" + num + " FUNC=sqrt(x) PERIODIC=NO");
-    } else if( gtype.find("RGYR")!=std::string::npos ) {
-      std::size_t und=gtype.find_first_of("_");
-      if( und==std::string::npos ) {
-        error( gtype + " is not a valid type for gyration radius");
-      }
-      unsigned ind;
-      Tools::convert( gtype.substr(und+1), ind );
-      // Now get the appropriate quantity
+      readInputLine( getShortcutLabel() + ": CUSTOM ARG=" + getShortcutLabel() + "_diag.vals-" + gtype.substr(5) + " FUNC=sqrt(x) PERIODIC=NO");
+    } else if( gtype.compare(0,5,"RGYR_")==0 ) {
       // the eigenvalues are in decreasing order: RGYR_1 (the largest radius) leaves out the smallest one
-      if( ind==1 ) {
-        readInputLine( getShortcutLabel() + ": CUSTOM ARG=" + getShortcutLabel() + "_diag.vals-1," + getShortcutLabel() + "_diag.vals-2 FUNC=sqrt(x+y) PERIODIC=NO");
-      } else if( ind==2 ) {
-        readInputLine( getShortcutLabel() + ": CUSTOM ARG=" + getShortcutLabel() + "_diag.vals-1," + getShortcutLabel() + "_diag.vals-3 FUNC=sqrt(x+y) PERIODIC=NO");
-      } else if( ind==3 ) {
-        readInputLine( getShortcutLabel() + ": CUSTOM ARG=" + getShortcutLabel() + "_diag.vals-2," + getShortcutLabel() + "_diag.vals-3 FUNC=sqrt(x+y) PERIODIC=NO");
-      } else {
-        error( gtype + " is not a valid type for gyration radius");
-      }
+      // RGYR_1 uses eigenvalues 1 and 2, RGYR_2 uses 1 and 3, RGYR_3 uses 2 and 3
+      const std::string first = gtype=="RGYR_3" ? "2" : "1";
+      const std::string second = gtype=="RGYR_1" ? "2" : "3";
+      readInputLine( getShortcutLabel() + ": CUSTOM ARG=" + getShortcutLabel() + "_diag.vals-" + first + "," + getShortcutLabel() + "_diag.vals-" + second + " FUNC=sqrt(x+y) PERIODIC=NO");
     } else if( gtype=="ASPHERICITY" ) {
       readInputLine( getShortcutLabel() + ": CUSTOM ARG=" + getShortcutLabel() + "_diag.vals-1," + getShortcutLabel() + "_diag.vals-2," + getShortcutLabel() + "_diag.vals-3 FUNC=sqrt(x-0.5*(y+z)) PERIODIC=NO" );
     } else if( gtype=="ACYLINDRICITY" ) {
       readInputLine( getShortcutLabel() + ": CUSTOM ARG=" + getShortcutLabel() + "_diag.vals-2," + getShortcutLabel() + "_diag.vals-3 FUNC=sqrt(x-y) PERIODIC=NO" );
-    } else if( gtype=="KAPPA2" ) {
+    } else {
+      plumed_assert( gtype=="KAPPA2" );
       readInputLine( getShortcutLabel() + "_numer: CUSTOM ARG=" + getShortcutLabel() + "_diag.vals-1," + getShortcutLabel() + "_diag.vals-2," + getShortcutLabel() + "_diag.vals-3 FUNC=x*y+x*z+y*z PERIODIC=NO" );
       readInputLine( getShortcutLabel() + "_denom: CUSTOM ARG=" + getShortcutLabel() + "_diag.vals-1," + getShortcutLabel() + "_diag.vals-2," + getShortcutLabel() + "_diag.vals-3 FUNC=x+y+z PERIODIC=NO" );
       readInputLine( getShortcutLabel() + ": CUSTOM ARG=" + getShortcutLabel() + "_numer," + getShortcutLabel() + "_denom FUNC=1-3*(x/(y*y)) PERIODIC=NO");
-    } else {
-      error( gtype + " is not a valid type for gyration radius");
     }
   }
 }

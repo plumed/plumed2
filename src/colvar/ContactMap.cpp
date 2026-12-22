@@ -209,7 +209,6 @@ public:
   explicit ContactMap(const ActionOptions&);
 // active methods:
   void calculate() override;
-  void checkFieldsAllowed() override {}
 };
 
 PLUMED_REGISTER_ACTION(ContactMap,"CONTACTMAP")
@@ -491,10 +490,7 @@ ContactMap::ContactMap(const ActionOptions&ao):
   }
   if( nswitch==0 ) {
     std::string sw;
-    parse("SWITCH",sw);
-    if(sw.length()==0) {
-      error("no switching function specified use SWITCH keyword");
-    }
+    parse("SWITCH",sw); // an error if it is missing
     swdef.assign(ncontacts,sw);
   } else if( nswitch!=ncontacts ) {
     std::string num;
@@ -633,36 +629,42 @@ void ContactMap::calculate() {
     return;
   }
 
-  double cv=0.;
-  Tensor virial;
   if(!serial) {
     // each rank sets only its own contacts
     std::fill(deriv.begin(),deriv.end(),Vector(0.,0.,0.));
   }
+  // the value and the virial are summed over fixed chunks of the contacts of this rank, in chunk
+  // order: they do not depend on the number of threads (see OpenMP.h)
+  const unsigned nlocal=rank<ncontacts ? (ncontacts-rank+stride-1)/stride : 0;
+  OpenMP::ChunkedSum<double> cvSum(nlocal,minContactsPerThread);
+  OpenMP::ChunkedSum<Tensor> virialSum(nlocal,minContactsPerThread);
   OpenMP::parallel(nt,[&]() {
-    Tensor omp_virial;
-    double omp_cv=0.0;
-    #pragma omp for nowait
-    for(unsigned i=rank; i<ncontacts; i+=stride) {
-      const Vector distance=(pbc ? pbcDistance(getPosition(i),getPosition(ncontacts+i))
-                             : delta(getPosition(i),getPosition(ncontacts+i)));
-      double dfunc=0.;
-      const double coord = weight[i]*(sfs[i].calculateSqr(distance.modulo2(), dfunc) - reference[i]);
-      Vector der = weight[i]*dfunc*distance;
-      if(docmdist) {
-        der *= 2.*coord;
-        omp_cv  += coord*coord;
-      } else {
-        omp_cv  += coord;
+    #pragma omp for schedule(static)
+    for(std::size_t chunk=0; chunk<cvSum.chunks(); ++chunk) {
+      double mycv=0.0;
+      Tensor myvirial;
+      for(std::size_t k=cvSum.begin(chunk); k<cvSum.end(chunk); ++k) {
+        const unsigned i=rank+k*stride;
+        const Vector distance=(pbc ? pbcDistance(getPosition(i),getPosition(ncontacts+i))
+                               : delta(getPosition(i),getPosition(ncontacts+i)));
+        double dfunc=0.;
+        const double coord = weight[i]*(sfs[i].calculateSqr(distance.modulo2(), dfunc) - reference[i]);
+        Vector der = weight[i]*dfunc*distance;
+        if(docmdist) {
+          der *= 2.*coord;
+          mycv  += coord*coord;
+        } else {
+          mycv  += coord;
+        }
+        deriv[i] = der;
+        myvirial -= Tensor(distance,der);
       }
-      deriv[i] = der;
-      omp_virial -= Tensor(distance,der);
+      cvSum[chunk]=mycv;
+      virialSum[chunk]=myvirial;
     }
-    #pragma omp atomic
-    cv+=omp_cv;
-    #pragma omp critical
-    virial += omp_virial;
   });
+  double cv=cvSum.total();
+  Tensor virial=virialSum.total();
 
   if(!serial) {
     comm.Sum(cv);

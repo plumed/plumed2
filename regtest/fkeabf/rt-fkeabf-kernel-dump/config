@@ -1,0 +1,17 @@
+plumed_modules=fkeabf
+type=driver
+# the input of rt-fkeabf-1d with KERNELSTRIDE: dumps of the lambda kernels every 100 steps
+arg="--plumed plumed.dat --ixyz traj.xyz --timestep 0.01"
+extra_files="../rt-fkeabf-1d/traj.xyz"
+plumed_tolerance=(
+  "fk.kernels_00000300.dat:0.02"
+)
+
+# Each dump lists M kernels (header line), and their counts Nk add up to totalN
+function plumed_regtest_after(){
+  for f in fk.kernels_*.dat ; do
+    awk -v f=$f '/^# Lambda-kernel snapshot/{for(i=1;i<=NF;i++){if($i ~ /^M=/){split($i,a,"=");m=a[2]+0} if($i ~ /^totalN=/){split($i,a,"=");t=a[2]+0}} next}
+      /^#/{next} NF>0{n++; s+=$2}
+      END{printf "%s: %d kernels (M=%d), sum of Nk %s totalN\n",f,n,m,(s==t?"=":"!=")}' $f
+  done > kernel_dump_check
+}

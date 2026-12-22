@@ -73,10 +73,10 @@ i.e. the output components are vectors whose $i$th element is the moment of the 
 
 class Moments {
 public:
-  bool isperiodic;
-  double min, max, pfactor;
-  double max_minus_min;
-  double inv_max_minus_min;
+  bool isperiodic{false};
+  double min{0.0}, max{0.0}, pfactor{0.0};
+  double max_minus_min{0.0};
+  double inv_max_minus_min{0.0};
   std::vector<int> powers;
   static void registerKeywords(Keywords& keys);
   static void read( Moments& func, ActionWithArguments* action, FunctionOptions& options );

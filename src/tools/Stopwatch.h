@@ -27,6 +27,7 @@
 #include <string>
 #include <iosfwd>
 #include <chrono>
+#include <exception>
 
 namespace PLMD {
 
@@ -189,6 +190,7 @@ public:
     /// only be created using startPause() or startStop().
     /// stop is required to know if the destructor should stop or pause the watch.
     Handler(Watch* mywatch,bool dostop);
+    void finish() noexcept;
     /// Allows usage of private constructor
     friend class Stopwatch;
   public:
@@ -241,6 +243,8 @@ public:
     Handler startStop();
 /// returns a start-pause handler
     Handler startPause();
+/// returns the time accumulated in the current cycle through the last pause
+    long long int getPausedCycle() const noexcept;
 /// returns the time for the last cycle
     long long int getLastCycle() noexcept;
 /// returns the total time
@@ -296,6 +300,8 @@ public:
 /// pauses the watch. This allows Stopwatch to be started and paused in
 /// an exception safe manner.
   Handler startPause(const std::string_view&name=StopwatchEmptyString());
+/// Return the nanoseconds accumulated through the last pause of the current cycle
+  long long int getPausedCycle(const std::string_view&name=StopwatchEmptyString());
 /// Return the last completed cycle
   long long int getLastCycle(const std::string_view&name=StopwatchEmptyString());
 /// returns the total time
@@ -310,14 +316,24 @@ Stopwatch::Handler::Handler(Watch* mywatch,bool dostop) :
 }
 
 inline
-Stopwatch::Handler::~Handler() {
+void Stopwatch::Handler::finish() noexcept {
   if(watch) {
-    if(stop) {
-      watch->stop();
-    } else {
-      watch->pause();
+    try {
+      if(stop) {
+        watch->stop();
+      } else {
+        watch->pause();
+      }
+    } catch(...) {
+      // An unmatched start is an internal error and must terminate here.
+      std::terminate();
     }
   }
+}
+
+inline
+Stopwatch::Handler::~Handler() {
+  finish();
 }
 
 inline
@@ -349,6 +365,11 @@ Stopwatch::Handler Stopwatch::startPause(const std::string_view&name) {
 }
 
 inline
+long long int Stopwatch::getPausedCycle(const std::string_view&name) {
+  return watches[name].getPausedCycle();
+}
+
+inline
 long long int Stopwatch::getLastCycle(const std::string_view&name) {
   return watches[name].getLastCycle();
 }
@@ -368,19 +389,7 @@ Stopwatch::Handler::Handler(Handler && handler) noexcept :
 inline
 Stopwatch::Handler & Stopwatch::Handler::operator=(Handler && handler) noexcept {
   if(this!=&handler) {
-    if(watch) {
-      try {
-        if(stop) {
-          watch->stop();
-        } else {
-          watch->pause();
-        }
-      } catch(...) {
-// this is to avoid problems with cppcheck, given than this method is declared as
-// noexcept and stop and pause might throw in case of an internal bug
-        std::terminate();
-      }
-    }
+    finish();
     watch=handler.watch;
     stop=handler.stop;
     handler.watch=nullptr;
@@ -439,6 +448,11 @@ Stopwatch::Handler Stopwatch::Watch::startStop() {
 inline
 Stopwatch::Handler Stopwatch::Watch::startPause() {
   return Handler( this,false );
+}
+
+inline
+long long int Stopwatch::Watch::getPausedCycle() const noexcept {
+  return lap;
 }
 
 inline

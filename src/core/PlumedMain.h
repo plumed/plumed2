@@ -135,6 +135,10 @@ public:
   Communicator&multi_sim_comm=*multi_sim_comm_fwd;
 
 private:
+/// The wrapper calls the same interpreter while it owns the exception translation.
+  friend class PlumedMainCommand;
+  void cmdInternal(std::string_view key,const TypesafePtr& val);
+
 /// Error handler.
 /// Pointer to a function that is called an exception thrown within
 /// the library is about to leave the library.
@@ -543,6 +547,8 @@ public:
   double getBias()const;
 /// get the value of the work
   double getWork()const;
+/// Product of multipliers applied to the MD forces in the latest calculation
+  double getMDForcesScale() const;
 /// Called by a time-dependent bias that does not compute its work (e.g. METAD without CALC_WORK):
 /// if the MD code asks for the work, a warning says that it is not complete.
 /// The hint is added to the warning (e.g. "use CALC_WORK").

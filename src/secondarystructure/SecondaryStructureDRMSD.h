@@ -91,9 +91,9 @@ template <typename T>
 class SecondaryStructureDRMSDInput {
 private:
   struct pairDistance {
-    T distance;
-    unsigned i;
-    unsigned j;
+    T distance{};
+    unsigned i{0};
+    unsigned j{0};
   };
 /// The list of reference configurations
   flexibleMemory<pairDistance> drmsd_targets{};

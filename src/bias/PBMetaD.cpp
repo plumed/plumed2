@@ -40,6 +40,13 @@
 namespace PLMD {
 namespace bias {
 
+namespace {
+/// hills per chunk in the sums over the hills without a grid (see OpenMP::ChunkedSum), for about
+/// 10 microseconds of work per chunk, the minimum for a thread. Measured cost of a hill with one
+/// thread (2026, Apple silicon and Xeon): 4.5-6 ns for each CV
+constexpr std::size_t hillChunkSize=2048;
+}
+
 //+PLUMEDOC BIAS PBMETAD
 /*
 Used to performed Parallel Bias metadynamics.
@@ -126,6 +133,11 @@ it (i.e. the previous run had already performed this step).  When the bias is re
 without adding their hills to the bias, to know the time of their last hill.  With WALKERS_N, the grids written by a walker
 contain also the hills it has read from the files of the other walkers (their number is written in a comment line after
 the grid), and only the hills of the other walkers that are not in the grids are added.
+
+Starting with PLUMED 2.11, a restart from HILLS stops if any required history file is missing.
+When starting a fresh run from a tutorial input with no HILLS, remove the global [RESTART](RESTART.md)
+directive, or set `RESTART=NO` on PBMETAD if other actions need to restart. To continue an existing
+bias, provide the history files for all biased families, the saved bias grids or a matching PLUMED checkpoint.
 
 With [CHECKPOINT](CHECKPOINT.md) the restart is exact: the bias of each family (grid or hills), the steps when the hills
 are added, the statistics of the adaptive hills and the number of hills already read from the files of the other walkers
@@ -1071,15 +1083,12 @@ void PBMetaD::getBiases(const std::vector<double>& cv, std::vector<double>& bias
   if(der) {
     der->assign(nargs,0.0);
   }
-  std::vector<double> cvi(1);
-  std::vector<double> deri(1);
   if(grid_) {
     for(unsigned i=0; i<nargs; ++i) {
       const MetaDBiasGrid& grid=*families_[pfs_[i]].grid;
-      cvi[0]=cv[i];
+      const View<const double> cvi(cv.data()+i,1);
       if(der) {
-        bias[i]=grid.getBiasAndDerivatives(cvi,deri);
-        (*der)[i]=deri[0];
+        bias[i]=grid.getBiasAndDerivatives(cvi, {der->data()+i,1});
       } else {
         bias[i]=grid.getBias(cvi);
       }
@@ -1087,34 +1096,31 @@ void PBMetaD::getBiases(const std::vector<double>& cv, std::vector<double>& bias
     return;
   }
   // the hills are split among the MPI processes and the OpenMP threads
+  std::vector<double> cvi(1);
   const unsigned stride=comm.Get_size();
   const unsigned rank=comm.Get_rank();
-  const unsigned nt=OpenMP::getNumThreads();
   for(unsigned i=0; i<nargs; ++i) {
     const Family& family=families_[pfs_[i]];
     const unsigned nhills=family.hills.size();
     cvi[0]=cv[i];
-    double b=0.0;
-    double d=0.0;
-    if(nt==1 || nhills<2*nt*stride) {
-      for(unsigned h=rank; h<nhills; h+=stride) {
-        b+=family.evaluate(cvi,h,der ? &d : nullptr);
-      }
-    } else {
-      #pragma omp parallel num_threads(nt)
-      {
-        double dt=0.0;
-        #pragma omp for reduction(+:b) nowait
-        for(unsigned h=rank; h<nhills; h+=stride) {
-          b+=family.evaluate(cvi,h,der ? &dt : nullptr);
+    // the bias and the derivative are summed over fixed chunks of the hills of this rank, in
+    // chunk order: they do not depend on the number of threads (see OpenMP.h)
+    const std::size_t nlocal=rank<nhills ? (nhills-rank+stride-1)/stride : 0;
+    OpenMP::ChunkedSum<double> sums(nlocal,hillChunkSize,2);
+    OpenMP::parallel(OpenMP::getGoodNumThreads(nlocal,hillChunkSize),[&]() {
+      #pragma omp for schedule(static)
+      for(std::size_t c=0; c<sums.chunks(); ++c) {
+        double* partial=sums.data(c);
+        for(std::size_t k=sums.begin(c); k<sums.end(c); ++k) {
+          partial[0]+=family.evaluate(cvi,rank+k*stride,der ? partial+1 : nullptr);
         }
-        #pragma omp atomic
-        d+=dt;
       }
-    }
-    bias[i]=b;
+    });
+    double total[2]= {0.0,0.0};
+    sums.addTotal(total);
+    bias[i]=total[0];
     if(der) {
-      (*der)[i]=d;
+      (*der)[i]=total[1];
     }
   }
   if(stride>1) {

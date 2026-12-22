@@ -26,6 +26,7 @@
 #include "tools/Checkpoint.h"
 
 #include <algorithm>
+#include <numeric>
 
 namespace PLMD {
 namespace opes {
@@ -73,7 +74,7 @@ By default, the kernels SIGMA is adaptive, estimated from the fluctuations over 
 However, notice that depending on the system this might not be the optimal choice for SIGMA.
 
 The kernels are Gaussians truncated at KERNEL_CUTOFF, in units of SIGMA.
-They are force-shifted, so that both their value and their derivative go to zero at the cutoff.
+By default they are force-shifted, so that both their value and their derivative go to zero at the cutoff.
 At a distance $r$ from its center, in units of SIGMA, a kernel is proportional to $e^{-r^2/2}-c\,\big(1+(r_c^2-r^2)/2\big)$, where $r_c$ is the cutoff and $c=e^{-r_c^2/2}$, and it is zero beyond the cutoff.
 The default cutoff is set from BARRIER, and the kernels then differ from Gaussians only in their far tails.
 
@@ -100,6 +101,9 @@ With [CHECKPOINT](CHECKPOINT.md) the restart is exact without STATE_RFILE: the f
 the KERNELS file is truncated at the checkpointing step and STATE_RFILE is not read.
 To save such checkpoints, define a STATE_WFILE and choose how often to print them with STATE_WSTRIDE.
 By default this file is overwritten, but you can instead append to it using the flag STORE_STATES.
+
+Use `LEGACY_KERNEL` to continue a bias generated with the value-shifted kernels of PLUMED 2.9 or 2.10.
+Keep the flag on subsequent restarts, including restarts from a binary checkpoint.
 
 To continue a simulation with a static bias, for example once the bias has converged, restart from the STATE file and add UPDATE_UNTIL=0.
 No new kernels are then deposited, and the bias remains the one read from STATE_RFILE (no STATE_WFILE is needed).
@@ -233,7 +237,7 @@ private:
 
   double threshold2_;
   bool recursive_merge_;
-//kernels are truncated diagonal Gaussians, force-shifted so that their value and derivative go to zero at the cutoff
+//kernels are truncated diagonal Gaussians
   struct kernel {
     double height;
     std::vector<double> center;
@@ -243,6 +247,7 @@ private:
   };
   double cutoff2_;
   double val_at_cutoff_;
+  bool legacy_kernel_=false;
   void mergeKernels(kernel&,const kernel&); //merge the second one into the first one
   double evaluateKernel(const kernel&,const std::vector<double>&) const;
   double shiftedGaussian(const double) const; //for a squared distance within the cutoff
@@ -392,7 +397,8 @@ void OPESmetad<mode>::registerKeywords(Keywords& keys) {
   }
   keys.add("optional","BIASFACTOR",info_biasfactor);
   keys.add("optional","EPSILON","the value of the regularization constant for the probability");
-  keys.add("optional","KERNEL_CUTOFF","truncate kernels at this distance, in units of sigma. The truncated kernels are force-shifted, see above");
+  keys.add("optional","KERNEL_CUTOFF","truncate kernels at this distance, in units of sigma. By default the truncated kernels are force-shifted, see above");
+  keys.addFlag("LEGACY_KERNEL",false,"use the value-shifted kernel of PLUMED 2.9 and 2.10, for continuing a bias generated with that convention");
   keys.add("optional","NLIST_PARAMETERS","( default=3.0 ) the kernels within sqrt(NLIST_PARAMETERS)*KERNEL_CUTOFF are in the neighbor list. "
            "Larger values give a larger list, rebuilt less often. A second value is accepted for backward compatibility, but is not used");
   keys.addFlag("NLIST_OFF",false,"do not use the neighbor list for the kernels summation. The result is the same, but it can be slower when there are many kernels");
@@ -538,6 +544,7 @@ OPESmetad<mode>::OPESmetad(const ActionOptions& ao)
   plumed_massert(cutoff>0,"you must choose a value for KERNEL_CUTOFF greater than zero");
   cutoff2_=cutoff*cutoff;
   val_at_cutoff_=std::exp(-0.5*cutoff2_);
+  parseFlag("LEGACY_KERNEL",legacy_kernel_);
 
   threshold2_=1;
   parse("COMPRESSION_THRESHOLD",threshold2_);
@@ -912,14 +919,18 @@ OPESmetad<mode>::OPESmetad(const ActionOptions& ao)
           const unsigned begin=std::min(rank_*share,size);
           const unsigned end=std::min(begin+share,size);
           double sum_uprob=0;
+          std::vector<double> thread_sum(NumOMP_,0.); //summed in thread order, to be reproducible
           #pragma omp parallel num_threads(NumOMP_)
           {
             std::vector<double> unused_der(ncv_); //derivatives are not needed
-            #pragma omp for reduction(+:sum_uprob) nowait
+            double omp_sum=0;
+            #pragma omp for schedule(static) nowait
             for(unsigned k=begin; k<end; k++) {
-              sumKernels(kernels_[k].center,0,size,sum_uprob,unused_der);
+              sumKernels(kernels_[k].center,0,size,omp_sum,unused_der);
             }
+            thread_sum[OpenMP::getThreadNum()]=omp_sum;
           }
+          sum_uprob=std::accumulate(thread_sum.begin(),thread_sum.end(),sum_uprob);
           if(NumParallel_>1) {
             comm.Sum(sum_uprob);
           }
@@ -1080,6 +1091,7 @@ OPESmetad<mode>::OPESmetad(const ActionOptions& ao)
     log.printf(" -- FIXED_SIGMA: sigma will not decrease as the simulation proceeds\n");
   }
   log.printf("  kernels are truncated with KERNELS_CUTOFF = %g\n",cutoff);
+  log.printf("  kernel convention: %s\n",legacy_kernel_ ? "value-shifted (LEGACY_KERNEL)" : "force-shifted");
   if(cutoff<3.5) {
     log.printf(" +++ WARNING +++ probably kernels are truncated too much\n");
   }
@@ -1404,14 +1416,18 @@ void OPESmetad<mode>::update() {
       const double ds=delta_kernels_.size();
       const bool few_kernels=(ks*ks<(3*ks*ds+2*ds*ds*NumParallel_+100)); //this seems reasonable, but is not rigorous...
       if(few_kernels) { //really needed? Probably is almost always false
+        std::vector<double> thread_sum(NumOMP_,0.); //summed in thread order, to be reproducible
         #pragma omp parallel num_threads(NumOMP_)
         {
-          #pragma omp for reduction(+:sum_uprob) nowait
+          double omp_sum=0;
+          #pragma omp for schedule(static) nowait
           for(unsigned k=rank_; k<kernels_.size(); k+=NumParallel_)
             for(unsigned kk=0; kk<kernels_.size(); kk++) {
-              sum_uprob+=evaluateKernel(kernels_[kk],kernels_[k].center);
+              omp_sum+=evaluateKernel(kernels_[kk],kernels_[k].center);
             }
+          thread_sum[OpenMP::getThreadNum()]=omp_sum;
         }
+        sum_uprob=std::accumulate(thread_sum.begin(),thread_sum.end(),sum_uprob);
         if(NumParallel_>1) {
           comm.Sum(sum_uprob);
         }
@@ -1439,29 +1455,37 @@ void OPESmetad<mode>::update() {
           delta_sum_uprob=deltaSumUprob(begin,end,all);
         } else {
           const unsigned nblocks=(end-begin+omp_block-1)/omp_block;
+          std::vector<double> thread_sum(NumOMP_,0.); //summed in thread order, to be reproducible
           #pragma omp parallel num_threads(NumOMP_)
           {
-            #pragma omp for reduction(+:delta_sum_uprob) nowait
+            double omp_sum=0;
+            #pragma omp for schedule(static) nowait
             for(unsigned n=0; n<nblocks; n++) {
               const unsigned b=begin+n*omp_block;
-              delta_sum_uprob+=deltaSumUprob(b,std::min(b+omp_block,end),all);
+              omp_sum+=deltaSumUprob(b,std::min(b+omp_block,end),all);
             }
+            thread_sum[OpenMP::getThreadNum()]=omp_sum;
           }
+          delta_sum_uprob=std::accumulate(thread_sum.begin(),thread_sum.end(),delta_sum_uprob);
         }
         if(NumParallel_>1) {
           comm.Sum(delta_sum_uprob);
         }
+        std::vector<double> thread_delta(NumOMP_,0.); //summed in thread order, to be reproducible
         #pragma omp parallel num_threads(NumOMP_)
         {
-          #pragma omp for reduction(+:delta_sum_uprob)
+          double omp_delta=0;
+          #pragma omp for schedule(static) nowait
           for(unsigned d=0; d<delta_kernels_.size(); d++) {
             for(unsigned dd=0; dd<delta_kernels_.size(); dd++) {
               //now subtract the delta_uprob added before, but not needed
               const double sign=delta_kernels_[d].height<0?-1:1;
-              delta_sum_uprob-=sign*evaluateKernel(delta_kernels_[dd],delta_kernels_[d].center);
+              omp_delta-=sign*evaluateKernel(delta_kernels_[dd],delta_kernels_[d].center);
             }
           }
+          thread_delta[OpenMP::getThreadNum()]=omp_delta;
         }
+        delta_sum_uprob=std::accumulate(thread_delta.begin(),thread_delta.end(),delta_sum_uprob);
         sum_uprob=Zed_*old_KDEnorm_*old_nker+delta_sum_uprob;
       }
       Zed_=sum_uprob/KDEnorm_/kernels_.size();
@@ -1500,21 +1524,25 @@ double OPESmetad<mode>::getProbAndDerivatives(const std::vector<double>& cv,std:
     sumKernels(cv,begin,end,prob,der_prob);
   } else {
     const unsigned nblocks=(end-begin+omp_block-1)/omp_block;
+    //the threads are summed in thread order, so that the result does not change from run to run
+    std::vector<double> thread_prob(NumOMP_,0.);
+    std::vector<std::vector<double>> thread_deriv(NumOMP_);
     #pragma omp parallel num_threads(NumOMP_)
     {
       double omp_prob=0;
-      std::vector<double> omp_deriv(ncv_,0.);
-      #pragma omp for nowait
+      std::vector<double>& omp_deriv=thread_deriv[OpenMP::getThreadNum()];
+      omp_deriv.assign(ncv_,0.);
+      #pragma omp for schedule(static) nowait
       for(unsigned n=0; n<nblocks; n++) {
         const unsigned b=begin+n*omp_block;
         sumKernels(cv,b,std::min(b+omp_block,end),omp_prob,omp_deriv);
       }
-      #pragma omp critical
-      {
-        prob+=omp_prob;
-        for(unsigned i=0; i<ncv_; i++) {
-          der_prob[i]+=omp_deriv[i];
-        }
+      thread_prob[OpenMP::getThreadNum()]=omp_prob;
+    }
+    for(unsigned t=0; t<NumOMP_; t++) {
+      prob+=thread_prob[t];
+      for(unsigned i=0; i<thread_deriv[t].size(); i++) {
+        der_prob[i]+=thread_deriv[t][i];
       }
     }
   }
@@ -1586,11 +1614,16 @@ void OPESmetad<mode>::sumKernels(const std::vector<double>& cv,const unsigned be
       if(norm2[k]>=cutoff2_) {
         continue;
       }
-      //force-shifted kernel: with c=exp(-rc2/2), its value is G*(exp(-r2/2)-c*(1+(rc2-r2)/2))
-      //and its derivative -G*(exp(-r2/2)-c)*dr2/2, both going to zero at the cutoff
       const double height=sum_height_[b+k];
-      const double der_val=height*(std::exp(-0.5*norm2[k])-val_at_cutoff_);
-      prob+=der_val-height*val_at_cutoff_*0.5*(cutoff2_-norm2[k]);
+      const double gaussian=std::exp(-0.5*norm2[k]);
+      double der_val;
+      if(legacy_kernel_) {
+        der_val=height*gaussian;
+        prob+=der_val-height*val_at_cutoff_;
+      } else {
+        der_val=height*(gaussian-val_at_cutoff_);
+        prob+=der_val-height*val_at_cutoff_*0.5*(cutoff2_-norm2[k]);
+      }
       for(unsigned i=0; i<ncv_; i++) {
         double diff=cv[i]-sum_center_[i*size+b+k];
         if(period_[i]>0) {
@@ -1744,9 +1777,10 @@ unsigned OPESmetad<mode>::getMergeableKernel(const std::vector<double>& giver_ce
   const unsigned size=use_nlist?nlist_index_.size():kernels_.size();
   unsigned min_k=kernels_.size();
   double min_norm2=threshold2_;
+  OpenMPLock minimumLock;
   #pragma omp parallel num_threads(NumOMP_)
   {
-    unsigned min_k_omp = min_k;
+    unsigned min_k_omp = kernels_.size(); //not min_k: another thread may be writing it
     double min_norm2_omp = threshold2_;
     #pragma omp for nowait
     for(unsigned nk=rank_; nk<size; nk+=NumParallel_) {
@@ -1767,9 +1801,10 @@ unsigned OPESmetad<mode>::getMergeableKernel(const std::vector<double>& giver_ce
         min_k_omp=k;
       }
     }
-    #pragma omp critical
     {
-      if(min_norm2_omp < min_norm2) {
+      std::lock_guard<OpenMPLock> lock(minimumLock);
+      //on a tie the smallest index wins, as with one thread, whatever the order of the threads
+      if(min_norm2_omp < min_norm2 || (min_norm2_omp == min_norm2 && min_k_omp < min_k)) {
         min_norm2 = min_norm2_omp;
         min_k = min_k_omp;
       }
@@ -1780,7 +1815,13 @@ unsigned OPESmetad<mode>::getMergeableKernel(const std::vector<double>& giver_ce
     std::vector<unsigned> all_min_k(NumParallel_);
     comm.Allgather(min_norm2,all_min_norm2);
     comm.Allgather(min_k,all_min_k);
-    const unsigned best=std::distance(std::begin(all_min_norm2),std::min_element(std::begin(all_min_norm2),std::end(all_min_norm2)));
+    //on a tie the smallest index wins, as with one process (the kernels are split cyclically among the processes)
+    unsigned best=0;
+    for(unsigned r=1; r<NumParallel_; r++) {
+      if(all_min_norm2[r]<all_min_norm2[best] || (all_min_norm2[r]==all_min_norm2[best] && all_min_k[r]<all_min_k[best])) {
+        best=r;
+      }
+    }
     min_k=all_min_k[best];
   }
   return min_k;
@@ -1810,6 +1851,7 @@ void OPESmetad<mode>::updateNlist(const std::vector<double>& new_center) {
     listKernels(begin,end,nlist_index_);
   } else {
     const unsigned nblocks=(end-begin+omp_block-1)/omp_block;
+    OpenMPLock neighborListLock;
     #pragma omp parallel num_threads(NumOMP_)
     {
       std::vector<unsigned> private_nlist_index;
@@ -1818,12 +1860,13 @@ void OPESmetad<mode>::updateNlist(const std::vector<double>& new_center) {
         const unsigned b=begin+n*omp_block;
         listKernels(b,std::min(b+omp_block,end),private_nlist_index);
       }
-      #pragma omp critical
-      nlist_index_.insert(nlist_index_.end(),private_nlist_index.begin(),private_nlist_index.end());
+      {
+        std::lock_guard<OpenMPLock> lock(neighborListLock);
+        nlist_index_.insert(nlist_index_.end(),private_nlist_index.begin(),private_nlist_index.end());
+      }
     }
-    if(recursive_merge_) {
-      std::sort(nlist_index_.begin(),nlist_index_.end());
-    }
+    //the threads finish in any order: sorted, the list is the same as with one thread
+    std::sort(nlist_index_.begin(),nlist_index_.end());
   }
   if(NumParallel_>1) {
     std::vector<int> all_nlist_size(NumParallel_);
@@ -1982,6 +2025,9 @@ void OPESmetad<mode>::readCheckpoint(CheckpointReader& r) {
   if(nlist_) {
     if(r.has("nlist_index")) {
       r.read("nlist_index",nlist_index_);
+      //a checkpoint written by an older version can hold the list in the order in which the threads
+      //finished: sorted, the kernels are searched and summed as in a run that was not interrupted
+      std::sort(nlist_index_.begin(),nlist_index_.end());
       r.read("nlist_center",nlist_center_);
       r.read("nlist_sigma_min",nlist_sigma_min_);
       r.read("nlist_steps",nlist_steps_);
@@ -2125,8 +2171,8 @@ inline double OPESmetad<mode>::evaluateKernel(const kernel& G,const std::vector<
 
 template <class mode>
 inline double OPESmetad<mode>::shiftedGaussian(const double norm2) const {
-  //force-shifted Gaussian at a squared distance norm2 within the cutoff
-  return std::exp(-0.5*norm2)-val_at_cutoff_*(1+0.5*(cutoff2_-norm2));
+  const double shift=legacy_kernel_ ? val_at_cutoff_ : val_at_cutoff_*(1+0.5*(cutoff2_-norm2));
+  return std::exp(-0.5*norm2)-shift;
 }
 
 template <class mode>

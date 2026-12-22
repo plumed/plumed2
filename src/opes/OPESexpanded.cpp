@@ -557,6 +557,7 @@ void OPESexpanded::calculate() {
 
 //get diffMax, to avoid over/underflow
   double diffMax=-std::numeric_limits<double>::max();
+  OpenMPLock maxDiffLock;
   OpenMP::parallel(NumOMP_,[&]() {
     double omp_diffMax=-std::numeric_limits<double>::max();
     #pragma omp for
@@ -566,8 +567,10 @@ void OPESexpanded::calculate() {
         omp_diffMax=diff_[i];
       }
     }
-    #pragma omp critical
-    diffMax=std::max(diffMax,omp_diffMax);
+    {
+      std::lock_guard<OpenMPLock> lock(maxDiffLock);
+      diffMax=std::max(diffMax,omp_diffMax);
+    }
   });
   if(NumParallel_>1) {
     comm.Max(diffMax);
@@ -586,21 +589,29 @@ void OPESexpanded::calculate() {
       }
     }
   } else {
+    //the threads are summed in thread order, so that the result does not change from run to run
+    std::vector<double> thread_sum(NumOMP_,0);
+    std::vector<std::vector<double>> thread_der_sum_cv(NumOMP_);
     #pragma omp parallel num_threads(NumOMP_)
     {
-      std::vector<double> omp_der_sum_cv(ncv_,0);
-      #pragma omp for reduction(+:sum) nowait
+      std::vector<double>& omp_der_sum_cv=thread_der_sum_cv[OpenMP::getThreadNum()];
+      omp_der_sum_cv.assign(ncv_,0);
+      double omp_sum=0;
+      #pragma omp for schedule(static) nowait
       for(unsigned i=0; i<deltaF_.size(); i++) {
         double add_i=std::exp(diff_[i]-diffMax);
-        sum+=add_i;
+        omp_sum+=add_i;
         //set derivatives
         for(unsigned j=0; j<ncv_; j++) {
           omp_der_sum_cv[j]-=derECVs_[j][index_k_[i][j]]*add_i;
         }
       }
-      #pragma omp critical
-      for(unsigned j=0; j<ncv_; j++) {
-        der_sum_cv[j]+=omp_der_sum_cv[j];
+      thread_sum[OpenMP::getThreadNum()]=omp_sum;
+    }
+    for(unsigned t=0; t<NumOMP_; t++) {
+      sum+=thread_sum[t];
+      for(unsigned j=0; j<thread_der_sum_cv[t].size(); j++) {
+        der_sum_cv[j]+=thread_der_sum_cv[t][j];
       }
     }
   }
@@ -686,6 +697,7 @@ void OPESexpanded::update() {
       //some copy and paste from calculate()
       //get diffMax, to avoid over/underflow
       double diffMax=-std::numeric_limits<double>::max();
+      OpenMPLock maxDiffLock;
       OpenMP::parallel(NumOMP_,[&]() {
         double omp_diffMax=-std::numeric_limits<double>::max();
         #pragma omp for
@@ -695,8 +707,10 @@ void OPESexpanded::update() {
             omp_diffMax=diff_[i];
           }
         }
-        #pragma omp critical
-        diffMax=std::max(diffMax,omp_diffMax);
+        {
+          std::lock_guard<OpenMPLock> lock(maxDiffLock);
+          diffMax=std::max(diffMax,omp_diffMax);
+        }
       });
       if(NumParallel_>1) {
         comm.Max(diffMax);

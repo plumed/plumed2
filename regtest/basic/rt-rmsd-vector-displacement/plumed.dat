@@ -1,0 +1,11 @@
+p: POSITION ATOMS=1-5 NOPBC
+v: CONCATENATE ARG=p.x,p.y,p.z
+# Each reference row contains the x, y and z coordinates in that order.
+ref: CONSTANT NROWS=2 NCOLS=15 VALUES=0,0.22,-0.05,0.12,0.29,0,0.13,0.28,-0.04,0.10,0,0.10,0.06,0.36,0.25,0.01,0.27,-0.08,0.14,0.31,0.02,0.11,0.26,-0.06,0.06,-0.03,0.08,0.08,0.41,0.22
+r: RMSD_VECTOR ARG=v,ref TYPE=OPTIMAL-FAST DISPLACEMENT
+d: SUM ARG=r.dist PERIODIC=NO
+# Select signed components from both references to exercise the rotation forces.
+q: SELECT_COMPONENTS ARG=r.disp COMPONENTS=1.1,1.8,2.4,2.15
+s: SUM ARG=q PERIODIC=NO
+bias: RESTRAINT ARG=d,s AT=0.1,0.03 KAPPA=2,3
+PRINT ARG=r.dist,r.disp,bias.bias FILE=colvar FMT=%16.10e

@@ -23,13 +23,14 @@
 #define __PLUMED_tools_Tools_h
 
 #include "AtomNumber.h"
+#include "HostDevice.h"
 #include "Vector.h"
 #include "Tensor.h"
-#include "small_vector/small_vector.h"
 #include <string_view>
 #include <vector>
 #include <string>
 #include <cctype>
+#include <cstring>
 #include <cstdio>
 #include <cmath>
 #include <limits>
@@ -93,7 +94,7 @@ class Tools {
   static bool convertToInt(const std::string & str,T &t);
 /// @brief the  recursive part of the template fastpow implementation
   template <int exp, typename T=double, std::enable_if_t< (exp >=0), bool> = true>
-  static constexpr inline T fastpow_rec(T base, T result);
+  PLUMED_HOST_DEVICE static constexpr inline T fastpow_rec(T base, T result);
 public:
 /// Quote one literal argument for a POSIX shell, including embedded single quotes.
   static std::string quoteForShell(const std::string&);
@@ -114,10 +115,10 @@ public:
       const char* parenthesis="{",
       bool delete_parenthesis=true);
 /// Faster version
-/// This version does not parse parenthesis and operates on a preallocated small_vector of string_view's
-  static void getWordsSimple(gch::small_vector<std::string_view> & words,
+/// This version does not parse parenthesis and operates on a vector of string views
+  static void getWordsSimple(std::vector<std::string_view> & words,
                              std::string_view line);
-  static void getWordsSimple(gch::small_vector<std::string_view> & words,
+  static void getWordsSimple(std::vector<std::string_view> & words,
                              std::string_view line,
                              std::string_view sep);
 /// Get a line from the file pointer ifile
@@ -162,10 +163,7 @@ public:
   static void trimComments(std::string & s);
 /// Apply pbc for a unitary cell
   template <typename T>
-#if defined(__CUDACC__) || defined(__HIPCC__)
-  __host__ __device__
-#endif
-  static double pbc(T);
+  PLUMED_HOST_DEVICE static double pbc(T);
 /// Retrieve a key from a vector of options.
 /// It finds a key starting with "key=" or equal to "key" and copy the
 /// part after the = on s. E.g.:
@@ -223,10 +221,10 @@ public:
   static std::string extension(const std::string&);
 /// Fast int power
   template <typename T>
-  static constexpr inline T fastpow(T base,int exp);
+  PLUMED_HOST_DEVICE static constexpr inline T fastpow(T base,int exp);
 /// Fast int power for power known at compile time
   template <int exp, typename T=double>
-  static constexpr inline T fastpow(T base);
+  PLUMED_HOST_DEVICE static constexpr inline T fastpow(T base);
 /// Check if a string full starts with string start.
 /// Same as full.find(start)==0, but faster
   static bool startWith(std::string_view full, std::string_view start);
@@ -508,7 +506,7 @@ bool Tools::parseVector(
   int rep) {
 //NOTE: this expects the '@replica' on the argument of the whole vector to be resolved by the caller
   val.clear();
-  gch::small_vector<std::string_view> words;
+  std::vector<std::string_view> words;
   getWordsSimple(words,argument,"\t\n ,");
   val.reserve(words.size());
   for(unsigned i=0; i<words.size(); ++i) {
@@ -554,10 +552,7 @@ bool Tools::parseFlag(std::vector<std::string>&line,const std::string&key,bool&v
 
 /// beware: this brings any number into a pbc that ranges from -0.5 to 0.5
 template <typename T>
-#if defined(__CUDACC__) || defined(__HIPCC__)
-__host__ __device__
-#endif
-inline double Tools::pbc(T x) {
+PLUMED_HOST_DEVICE inline double Tools::pbc(T x) {
   if constexpr (std::is_same_v<T,float>) {
     // In single precision the offset used below costs accuracy: the spacing of floats
     // close to 100 is 7.6e-6, so the result would have an error up to 3.8e-6
@@ -589,12 +584,12 @@ bool Tools::convertNoexcept(T i,std::string & str) {
 }
 
 template <typename T>
-constexpr inline T Tools::fastpow(T base, int exp) {
+PLUMED_HOST_DEVICE constexpr inline T Tools::fastpow(T base, int exp) {
   if(exp<0) {
     exp=-exp;
     base=1.0/base;
   }
-  double result = 1.0;
+  T result = 1.0;
   while (exp) {
     if (exp & 1) {
       result *= base;
@@ -607,7 +602,7 @@ constexpr inline T Tools::fastpow(T base, int exp) {
 }
 
 template <int exp, typename T, std::enable_if_t< (exp >=0), bool>>
-constexpr inline T Tools::fastpow_rec(T const base, T result) {
+PLUMED_HOST_DEVICE constexpr inline T Tools::fastpow_rec(T const base, T result) {
   if constexpr (exp == 0) {
     return result;
   }
@@ -618,7 +613,7 @@ constexpr inline T Tools::fastpow_rec(T const base, T result) {
 }
 
 template <int exp, typename T>
-constexpr inline T Tools::fastpow(T const base) {
+PLUMED_HOST_DEVICE constexpr inline T Tools::fastpow(T const base) {
   if constexpr (exp<0) {
     return  fastpow_rec<-exp,T>(1.0/base,1.0);
   } else {

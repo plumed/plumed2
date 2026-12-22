@@ -1,0 +1,12 @@
+type=driver
+# reactive Voronoi CVs with two OpenMP threads, on a system large enough to use them;
+# the results with one thread are compared in plumed_regtest_after
+export PLUMED_NUM_THREADS=2
+arg="--plumed plumed.dat --ixyz traj.xyz --dump-forces forces --dump-forces-fmt=%10.5f"
+function plumed_regtest_after(){
+  sed 's/FILE=colvar/FILE=colvar1/' plumed.dat > plumed1.dat
+  PLUMED_NUM_THREADS=1 $plumed_nompi driver --plumed plumed1.dat --ixyz traj.xyz --dump-forces forces1 --dump-forces-fmt=%10.5f > out1 2>&1
+  for f in colvar forces ; do
+    if cmp -s $f ${f}1 ; then echo "$f: one thread gives the same" ; else echo "$f: one thread gives a DIFFERENT result" ; fi
+  done > threads
+}

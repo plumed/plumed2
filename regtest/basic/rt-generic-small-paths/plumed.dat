@@ -1,0 +1,21 @@
+# small paths of the generic actions; the columns of diff must be zero
+
+# ONES with two numbers is a matrix: a 3x4 matrix of ones sums to 12, and times a vector of 4 ones gives 4
+o: ONES SIZE=3,4
+osum: SUM ARG=o PERIODIC=NO
+o4: ONES SIZE=4
+ov: MATRIX_VECTOR_PRODUCT ARG=o,o4
+ovsum: SUM ARG=ov PERIODIC=NO
+d1: CUSTOM ARG=osum,ovsum VAR=x,y FUNC=abs(x-12)+abs(y-12) PERIODIC=NO
+
+# a periodic vector of constants: PRINT writes its domain in the header (see config)
+cv: CONSTANT VALUES=1,2,3 PERIODIC=0,10
+
+# AVERAGE with NORMALIZATION=false (deprecated) is ACCUMULATE
+d: DISTANCE ATOMS=1,3
+av: AVERAGE ARG=d STRIDE=1 NORMALIZATION=false
+acc: ACCUMULATE ARG=d STRIDE=1
+d2: CUSTOM ARG=av,acc FUNC=x-y PERIODIC=NO
+
+PRINT ARG=d1,d2 FILE=diff FMT=%.3e
+PRINT ARG=cv FILE=vector FMT=%.2f

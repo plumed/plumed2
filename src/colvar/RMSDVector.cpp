@@ -20,6 +20,7 @@
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "RMSDVector.h"
+#include "tools/OpenMP.h"
 #include "core/PlumedMain.h"
 #include "core/ActionRegister.h"
 #include "tools/PDB.h"
@@ -56,9 +57,6 @@ RMSDVector::RMSDVector(const ActionOptions&ao):
   }
   if( getPntrToArgument(0)->getRank()!=1 ) {
     error("first argument should be vector");
-  }
-  if( getPntrToArgument(1)->getRank()<1 ) {
-    error("second argument should be matrix or a vector");
   }
   if( getPntrToArgument(1)->getRank()==1 ) {
     if( getPntrToArgument(0)->getNumberOfValues()!=getPntrToArgument(1)->getNumberOfValues() ) {
@@ -139,7 +137,8 @@ RMSDVector::RMSDVector(const ActionOptions&ao):
     getPntrToComponent(1)->reshapeMatrixStore( shape[1] );
     componentIsNotPeriodic("disp");
   } else if( (getPntrToArgument(1)->getRank()==1 || getPntrToArgument(1)->getShape()[0]==1) ) {
-    addValue();
+    // a scalar: its derivatives are set in calculate()
+    addValueWithDerivatives();
     setNotPeriodic();
   } else {
     std::vector<std::size_t> shape( 1, getPntrToArgument(1)->getShape()[0] );
@@ -257,6 +256,14 @@ void RMSDVector::apply() {
   if( doNotCalculateDerivatives() ) {
     return;
   }
+  // the derivatives with respect to the reference positions are not computed
+  if( !getPntrToArgument(1)->isConstant() ) {
+    for(unsigned i=0; i<getNumberOfComponents(); ++i) {
+      if( getConstPntrToComponent(i)->forcesWereAdded() ) {
+        error("forces cannot be applied when the reference positions (the second argument) are not constant: the forces on them are not implemented");
+      }
+    }
+  }
 
   if( getPntrToComponent(0)->getRank()==0 ) {
     Value* myval = getPntrToComponent(0);
@@ -265,11 +272,14 @@ void RMSDVector::apply() {
       deriv[i] = myval->getDerivative( i );
     }
 
-    std::vector<double> f( input.nscalars );
-    const Value* disp = getConstPntrToComponent(1);
+    std::vector<double> f( input.nscalars, 0.0 );
     f[0] = getConstPntrToComponent(0)->getForce(0);
-    for(unsigned i=0; i<disp->getNumberOfStoredValues(); ++i) {
-      f[i+1] = disp->getForce( i );
+    // the displacements are there only with DISPLACEMENT
+    if( getNumberOfComponents()>1 ) {
+      const Value* disp = getConstPntrToComponent(1);
+      for(unsigned i=0; i<disp->getNumberOfStoredValues(); ++i) {
+        f[i+1] = disp->getForce( i );
+      }
     }
 
     std::vector<double> newForces( getNumberOfDerivatives(), 0 );
@@ -300,6 +310,10 @@ void RMSDVector::performTask( std::size_t task_index,
                               const RMSDVectorData& actiondata,
                               ParallelActionsInput& input,
                               ParallelActionsOutput& output ) {
+  if( !input.noderiv && derivativesComputedInGatherForces( actiondata ) ) {
+    // In the backward loop, gatherForces recomputes the alignment and supplies these derivatives.
+    return;
+  }
   std::size_t natoms = actiondata.align.size();
   std::vector<Vector> der(natoms), pos(natoms);
   getPositionsFromInputData( input, pos );
@@ -312,17 +326,12 @@ void RMSDVector::performTask( std::size_t task_index,
       output.values[1+2*natoms+i] = direction[i][2];
     }
   } else if( actiondata.displacement ) {
-    if( !input.noderiv && derivativesComputedInGatherForces( actiondata ) ) {
-      // This is activated on the backwards loop to ensure that we don't calculate the RMSD twice during that backwards loop
-      // The derivatives of the distance are then taken from the alignment that is recomputed in gatherForces
-      return;
-    }
     Tensor rot;
     std::vector<Vector> direction( natoms );
     Matrix<std::vector<Vector> > DRotDPos(3,3);
     std::vector<Vector> centeredpos( natoms ), centeredreference( natoms );
     output.values[0] = actiondata.myrmsd[task_index].calc_PCAelements( pos, der, rot, DRotDPos, direction, centeredpos, centeredreference, actiondata.squared );
-    std::vector<Vector> ref( actiondata.myrmsd[task_index].getReference() );
+    const auto& ref=actiondata.myrmsd[task_index].getReference();
     for(unsigned i=0; i<direction.size(); ++i) {
       output.values[1+i] = actiondata.sqrtdisplace[i]*( direction[i][0] - ref[i][0] );
       output.values[1+natoms+i] = actiondata.sqrtdisplace[i]*( direction[i][1] - ref[i][1] );
@@ -478,13 +487,16 @@ void RMSDVector::applyNonZeroRankForces( std::vector<double>& outforces ) {
   const unsigned nt=forcesLoop.getNumThreads(nlocal);
   const auto start=OpenMP::TimedLoop::now();
 
+  // the buffers of the threads are added in thread order, so that the forces do not change from run to run
+  std::vector<std::vector<double>> threadForces( nt );
   OpenMP::parallel(nt,[&]() {
     unsigned nderivatives_per_component = getNumberOfDerivatives();
-    std::vector<double> omp_forces( nderivatives_per_component, 0.0 );
+    std::vector<double>& omp_forces( threadForces[OpenMP::getThreadNum()] );
+    omp_forces.assign( nderivatives_per_component, 0.0 );
     std::vector<double> buffer( 0 );
     std::vector<double> fake_vals( input.nscalars );
     std::vector<double> derivatives( nderivatives_per_component );
-    #pragma omp for nowait
+    #pragma omp for schedule(static) nowait
     for(unsigned i=rank; i<nactive_tasks; i+=stride) {
       std::size_t task_index = partialTaskList[i];
       auto myout = ParallelActionsOutput::create( input.nscalars,
@@ -505,10 +517,7 @@ void RMSDVector::applyNonZeroRankForces( std::vector<double>& outforces ) {
                     omp_forces );
     }
 
-    #pragma omp critical
-    for(unsigned i=0; i<outforces.size(); ++i) {
-      outforces[i] += omp_forces[i];
-    }
+    OpenMP::addThreadBuffers( threadForces, outforces.data(), outforces.size() );
   });
   forcesLoop.record(start,nlocal,nt);
   // MPI Gather everything (this must be extended to the gpu thing, after makning it mpi-aware)

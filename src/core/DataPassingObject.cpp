@@ -22,6 +22,7 @@
 #include "DataPassingObject.h"
 #include "tools/OpenMP.h"
 #include "tools/Tools.h"
+#include "tools/View.h"
 
 #include <algorithm>
 #include <functional>
@@ -34,7 +35,7 @@ static unsigned getCopyNumThreads( const std::size_t& n ) {
 }
 
 template<typename T>
-static void getPointer(const TypesafePtr & p, const std::vector<std::size_t>& shape, const unsigned& start, const unsigned& stride, T*&pp ) {
+static void getPointer(const TypesafePtr & p, View<const std::size_t> shape, const unsigned& start, const unsigned& stride, T*&pp ) {
   if( shape.size()==1 && stride==1 ) {
     pp=p.get<T*>( {shape[0]} );
   } else if( shape.size()==1 ) {
@@ -178,7 +179,7 @@ void DataPassingObjectTyped<T>::setData( Value* value ) {
     return;
   }
   T* pp=nullptr;
-  getPointer( v, value->getShape(), start, stride, pp );
+  getPointer( v, make_const_view(value->getShape()), start, stride, pp );
   unsigned nvals=value->getNumberOfValues();
   for(unsigned i=0; i<nvals; ++i) {
     pp[i] = T( value->get(i) );
@@ -195,13 +196,11 @@ void DataPassingObjectTyped<T>::share_data( const unsigned& j, const unsigned& k
     }
     return;
   }
-  std::vector<std::size_t> s(value->getShape());
-  if( s.size()==1 ) {
-    // elements j to k-1 are read, so the array passed by the MD code must contain at least k elements
-    s[0]=k;
-  }
+  // Reading [j,k) requires a logical extent of at least k for a rank-one MD array.
+  const std::size_t extent=k;
+  const auto shape=value->getRank()==1 ? View<const std::size_t>(&extent,1) : make_const_view(value->getShape());
   const T* pp=nullptr;
-  getPointer( v, s, start, stride, pp );
+  getPointer( v, shape, start, stride, pp );
   std::vector<double> & d=value->data;
   OpenMP::parallelFor(k-j,getCopyNumThreads(k-j),[&](std::size_t n) {
     const std::size_t i=j+n;
@@ -211,9 +210,9 @@ void DataPassingObjectTyped<T>::share_data( const unsigned& j, const unsigned& k
 
 template <class T>
 void DataPassingObjectTyped<T>::share_data( std::vector<double>& values ) const {
-  std::vector<std::size_t> maxel(1,values.size());
+  const std::size_t extent=values.size();
   const T* pp=nullptr;
-  getPointer( v, maxel, start, stride, pp );
+  getPointer( v, {&extent,1}, start, stride, pp );
   OpenMP::parallelFor(values.size(),getCopyNumThreads(values.size()),[&](std::size_t i) {
     values[i]=unit*pp[i*stride];
   });
@@ -228,9 +227,8 @@ void DataPassingObjectTyped<T>::share_data( const std::vector<AtomNumber>&index,
   // DomainDecomposition are sorted and unique) the writes are distinct, and the loop can be split among threads
   plumed_dbg_assert( std::adjacent_find( index.begin(), index.end(), std::greater_equal<AtomNumber>() )==index.end() );
   // the size of the array passed by the MD code is checked against the number of local atoms
-  std::vector<std::size_t> maxel(1,nlocal);
   const T* pp=nullptr;
-  getPointer( v, maxel, start, stride, pp );
+  getPointer( v, {&nlocal,1}, start, stride, pp );
   double* d=value->data.data();
   OpenMP::parallelFor(index.size(),getCopyNumThreads(index.size()),[&](std::size_t k) {
     d[index[k].index()]=unit*pp[i[k]*stride];
@@ -244,7 +242,7 @@ void DataPassingObjectTyped<T>::add_force( Value* value ) {
     return;
   }
   T* pp=nullptr;
-  getPointer( f, value->getShape(), start, stride, pp );
+  getPointer( f, make_const_view(value->getShape()), start, stride, pp );
   unsigned nvals=value->getNumberOfValues();
   OpenMP::parallelFor(nvals,getCopyNumThreads(nvals),[&](std::size_t i) {
     pp[i*stride] += funit*T(value->getForce(i));
@@ -254,9 +252,9 @@ void DataPassingObjectTyped<T>::add_force( Value* value ) {
 template <class T>
 void DataPassingObjectTyped<T>::add_force( const std::vector<int>& index, Value* value ) {
   plumed_assert( value->getRank()==1 );
-  std::vector<std::size_t> s(1,index.size());
+  const std::size_t extent=index.size();
   T* pp=nullptr;
-  getPointer( f, s, start, stride, pp );
+  getPointer( f, {&extent,1}, start, stride, pp );
   OpenMP::parallelFor(index.size(),getCopyNumThreads(index.size()),[&](std::size_t i) {
     pp[i*stride] += funit*T(value->getForce(index[i]));
   });
@@ -268,9 +266,8 @@ void DataPassingObjectTyped<T>::add_force( const std::vector<AtomNumber>& index,
   plumed_dbg_assert( index.size()==i.size() );
   plumed_dbg_assert( i.size()==0 || *std::max_element(i.begin(),i.end())<nlocal );
   // the size of the array passed by the MD code is checked against the number of local atoms
-  std::vector<std::size_t> maxel(1,nlocal);
   T* pp=nullptr;
-  getPointer( f, maxel, start, stride, pp );
+  getPointer( f, {&nlocal,1}, start, stride, pp );
   unsigned k=0;
   for(const auto & p : index) {
     pp[stride*i[k]] += funit*T(value->getForce(p.index()));
@@ -294,10 +291,10 @@ bool DataPassingObjectTyped<T>::isInterleavedWith( const DataPassingObject& y, c
 template <class T>
 void DataPassingObjectTyped<T>::share_data_xyz( const unsigned& j, const unsigned& k, Value* x, Value* y, Value* z ) {
   plumed_dbg_assert( x->getRank()==1 && y->getRank()==1 && z->getRank()==1 );
-  // elements j to k-1 are read, so the array passed by the MD code must contain at least k elements
-  std::vector<std::size_t> s(1,k);
+  // Reading [j,k) requires a logical extent of at least k for a rank-one MD array.
+  const std::size_t extent=k;
   const T* pp=nullptr;
-  getPointer( v, s, start, stride, pp );
+  getPointer( v, {&extent,1}, start, stride, pp );
   double* dx=x->data.data();
   double* dy=y->data.data();
   double* dz=z->data.data();
@@ -315,9 +312,8 @@ void DataPassingObjectTyped<T>::share_data_xyz( const std::vector<AtomNumber>&in
   plumed_dbg_assert( i.size()==0 || *std::max_element(i.begin(),i.end())<nlocal );
   // sorted and unique atoms, see share_data
   plumed_dbg_assert( std::adjacent_find( index.begin(), index.end(), std::greater_equal<AtomNumber>() )==index.end() );
-  std::vector<std::size_t> maxel(1,nlocal);
   const T* pp=nullptr;
-  getPointer( v, maxel, start, stride, pp );
+  getPointer( v, {&nlocal,1}, start, stride, pp );
   double* dx=x->data.data();
   double* dy=y->data.data();
   double* dz=z->data.data();
@@ -332,9 +328,9 @@ void DataPassingObjectTyped<T>::share_data_xyz( const std::vector<AtomNumber>&in
 
 template <class T>
 void DataPassingObjectTyped<T>::add_force_xyz( const std::vector<int>& index, Value* x, Value* y, Value* z ) {
-  std::vector<std::size_t> s(1,index.size());
+  const std::size_t extent=index.size();
   T* pp=nullptr;
-  getPointer( f, s, start, stride, pp );
+  getPointer( f, {&extent,1}, start, stride, pp );
   const double* fx=x->inputForce.data();
   const double* fy=y->inputForce.data();
   const double* fz=z->inputForce.data();
@@ -351,9 +347,8 @@ void DataPassingObjectTyped<T>::add_force_xyz( const std::vector<AtomNumber>& in
   plumed_dbg_assert( index.size()==i.size() );
   plumed_dbg_assert( i.size()==0 || *std::max_element(i.begin(),i.end())<nlocal );
   // the size of the array passed by the MD code is checked against the number of local atoms
-  std::vector<std::size_t> maxel(1,nlocal);
   T* pp=nullptr;
-  getPointer( f, maxel, start, stride, pp );
+  getPointer( f, {&nlocal,1}, start, stride, pp );
   const double* fx=x->inputForce.data();
   const double* fy=y->inputForce.data();
   const double* fz=z->inputForce.data();
@@ -369,12 +364,10 @@ void DataPassingObjectTyped<T>::add_force_xyz( const std::vector<AtomNumber>& in
 template <class T>
 void DataPassingObjectTyped<T>::rescale_force( const unsigned& n, const double& factor, Value* value ) {
   plumed_assert( value->getRank()>0 );
-  std::vector<std::size_t> s( value->getShape() );
-  if( s.size()==1 ) {
-    s[0] = n;
-  }
+  const std::size_t extent=n;
+  const auto shape=value->getRank()==1 ? View<const std::size_t>(&extent,1) : make_const_view(value->getShape());
   T* pp=nullptr;
-  getPointer( f, s, start, stride, pp );
+  getPointer( f, shape, start, stride, pp );
   // The MD code might not pass this buffer on every rank (e.g. the virial)
   if( !pp ) {
     return;

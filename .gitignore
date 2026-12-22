@@ -43,3 +43,5 @@ __pycache__
 !/conda/py-plumed/*.yaml
 !/conda/plumed-mpi/*.yaml
 !/conda/plumed-mklib/*.yaml
+# outputs of .ci/audit-inputs.py
+/audit/

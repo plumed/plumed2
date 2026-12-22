@@ -23,6 +23,7 @@
 #define __PLUMED_core_PlumedMainInitializer_h
 
 #include <cstddef>
+#include <utility>
 
 // !!!!!!!!!!!!!!!!!!!!!!    DANGER   !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!11
 // THE FOLLOWING ARE DEFINITIONS WHICH ARE NECESSARY FOR DYNAMIC LOADING OF THE PLUMED KERNEL:
@@ -107,8 +108,18 @@ extern "C" plumed_symbol_table_type_x plumed_symbol_table;
 extern "C" void plumed_symbol_table_init();
 
 namespace PLMD {
-// This is just to avoid plumedcheck warnings.
-// Notice that the only define C-style objects here, so namespace is not needed
+class PlumedMain;
+
+/// Copy and rethrow the current exception chain while its libraries are alive.
+[[noreturn]] void rethrowTranslatedException();
+
+/// Translate failures from direct calls into extensions while the caller still owns plumed.
+template<class Operation>
+decltype(auto) withExceptionTranslation(PlumedMain& plumed, Operation&& operation) try {
+  return std::forward<Operation>(operation)(plumed);
+} catch(...) {
+  rethrowTranslatedException();
+}
 }
 
 

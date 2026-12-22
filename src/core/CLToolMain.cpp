@@ -20,6 +20,7 @@
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "CLToolMain.h"
+#include "CommandWords.h"
 #include "config/Config.h"
 #include "tools/Exception.h"
 #include "tools/Communicator.h"
@@ -108,8 +109,8 @@ void finishThreadMPIRank(Communicator& pc,bool failed) {
 #if defined(__PLUMED_MPIWRAP) && defined(__PLUMED_HAS_THREAD_MPI) && !defined(__PLUMED_HAS_MPI)
 struct ThreadMPICommand {
   std::vector<std::string> arguments;
-  FILE *input;
-  FILE *output;
+  FILE *input{nullptr};
+  FILE *output{nullptr};
 };
 
 int runThreadMPICommand(int, const void *native_world, std::size_t native_size,
@@ -189,16 +190,15 @@ void CLToolMain::cmd(std::string_view word,const TypesafePtr & val) {
 #include "CLToolMainMap.inc"
   };
 
-  gch::small_vector<std::string_view> words;
-  Tools::getWordsSimple(words,word);
-  unsigned nw=words.size();
-  if(nw==0) {
+  auto arguments=word;
+  const auto command=commandWords::next(arguments);
+  if(command.empty()) {
     // do nothing
   } else {
     int iword=-1;
     const char*const*v;
     const char*vv;
-    const auto it=word_map.find(words[0]);
+    const auto it=word_map.find(command);
     if(it!=word_map.end()) {
       iword=it->second;
     }
@@ -669,24 +669,26 @@ int CLToolMain::run(int argc, char **argv,FILE*in,FILE*out,Communicator& pc) {
     }
   }
   if(cxxTool) {
-    auto cl=cltoolRegister().create(dlloader.getHandles(),CLToolOptions(command));
-    plumed_assert(cl);
-    cl->setDLHandles(dlloader.getHandles());
+    std::unique_ptr<CLTool> cl;
     int ret=0;
-    // NOTE: catch PLUMED exceptions from CLTool readInput() and main() so that user-input
-    // errors terminate cleanly with a message and nonzero exit status
-    // instead of an uncaught-exception abort (0xc0000409 on Windows).
+    // Handle command errors while the loader still owns the tool's library.
     try {
+      cl=cltoolRegister().create(dlloader.getHandles(),CLToolOptions(command));
+      plumed_assert(cl);
+      cl->setDLHandles(dlloader.getHandles());
       // Read the command line options (returns false if we are just printing help)
       if( cl->readInput( argc-i,&argv[i],in,out ) ) {
         ret=cl->main(in,out,pc);
       }
-    } catch(const PLMD::Exception& e) {
-      std::fprintf(stderr,"ERROR : in input for command line tool %s : %s\n",command.c_str(),e.what());
+    } catch(const PLMD::Exception&) {
+      const auto message=Tools::concatenateExceptionMessages();
+      std::fprintf(stderr,"ERROR : in input for command line tool %s : %s\n",command.c_str(),message.c_str());
       std::fflush(stderr);
       ret=1;
-    } catch(const std::exception& e) {
-      std::fprintf(stderr,"ERROR : in command line tool %s : %s\n",command.c_str(),e.what());
+    } catch(...) {
+      const auto message=Tools::concatenateExceptionMessages();
+      std::fprintf(stderr,"ERROR : in command line tool %s : %s\n",command.c_str(),
+                   message.empty() ? "Unknown exception" : message.c_str());
       std::fflush(stderr);
       ret=1;
     }

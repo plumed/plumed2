@@ -45,6 +45,7 @@ cdef extern from "Plumed.h":
         int error_code
         plumed_error_filesystem_path path1
         plumed_error_filesystem_path path2
+        char* missing_key
         # ignore other members
     # C functions declared as nogil
     # see https://github.com/plumed/plumed2/pull/1129#issuecomment-2410867829

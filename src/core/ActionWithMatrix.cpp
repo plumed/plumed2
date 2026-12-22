@@ -136,7 +136,7 @@ void ActionWithMatrix::updateBookeepingArrays( RequiredMatrixElements& outmat ) 
   } else if ( diagzero ) {
     for(unsigned i=0; i<getNumberOfArguments(); ++i) {
       if( getPntrToArgument(i)->getRank()==2 && getPntrToArgument(i)->getShape()[1]!=getPntrToArgument(i)->getNumberOfColumns() ) {
-        error("DIAGZERO flag is incompatible with sparse matrices");
+        error("ELEMENTS_ON_DIAGONAL_ARE_ZERO cannot be used with sparse matrices");
       }
     }
     for(unsigned i=0; i<getNumberOfComponents(); ++i) {

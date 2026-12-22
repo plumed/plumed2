@@ -73,3 +73,27 @@ def test_missing_kernel_keeps_path_in_error(tmp_path):
     with pytest.raises(RuntimeError) as error:
         plumed.Plumed(kernel=kernel)
     assert str(error.value) == f"Error loading PLUMED kernel at path {kernel}"
+
+
+def test_missing_action_keeps_key():
+    key = "MISSING_TEST_ACTION_É"
+    with plumed.Plumed() as p:
+        p.cmd("setNatoms", 1)
+        p.cmd("init")
+        with pytest.raises(plumed.PlumedError, match=key) as error:
+            p.cmd("readInputLine", key)
+
+    assert type(error.value) is plumed.PlumedError
+    assert error.value.missing_key == key
+
+
+def test_nested_register_error_keeps_key():
+    with plumed.Plumed() as p:
+        p.cmd("setNestedExceptions", 1)
+        with pytest.raises(plumed.PlumedError, match="outer exception") as error:
+            p.cmd("throw", "test_nested_register")
+
+    cause = error.value.__cause__
+    assert type(cause) is plumed.PlumedError
+    assert "missing action" in str(cause)
+    assert cause.missing_key == "MISSING_TEST_ACTION"

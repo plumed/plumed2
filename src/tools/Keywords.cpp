@@ -25,13 +25,13 @@
 #include <iomanip>
 #include <algorithm>
 
+namespace {
+
 template <typename T>
 void erase_remove(std::vector<T>& vec, const T& value) {
   vec.erase(std::remove(vec.begin(), vec.end(), value), vec.end());
 }
 
-void erase_remove(std::string& vec, const char value) {
-  vec.erase(std::remove(vec.begin(), vec.end(), value), vec.end());
 }
 
 //few definition to avoid rewriting the too many times the same docstring
@@ -1168,7 +1168,7 @@ void Keywords::setDisplayName( const std::string& name ) {
   thisactname = name;
 }
 
-std::string Keywords::getDisplayName() const {
+const std::string& Keywords::getDisplayName() const {
   return thisactname;
 }
 
@@ -1176,7 +1176,7 @@ void Keywords::setDeprecated( const std::string& name ) {
   replaceaction = name;
 }
 
-std::string Keywords::getReplacementAction() const {
+const std::string& Keywords::getReplacementAction() const {
   return replaceaction;
 }
 

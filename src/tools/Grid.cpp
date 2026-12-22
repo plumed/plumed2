@@ -126,11 +126,15 @@ double GridBase::getValue(const std::vector<unsigned> & indices) const {
 }
 
 double GridBase::getValue(const std::vector<double> & x) const {
+  return getValue(make_const_view(x));
+}
+
+double GridBase::getValue(View<const double> x) const {
   if(!dospline_) {
     return getValue(getIndex(x));
   } else {
-    std::vector<double> der(dimension_);
-    return getValueAndDerivatives(x,der);
+    std::array<double,maxdim> der;
+    return getValueAndDerivatives(x, {der.data(),dimension_});
   }
 }
 
@@ -146,13 +150,22 @@ double GridBase::getValueAndDerivatives(const std::vector<unsigned> & indices, s
 
 double GridBase::getValueAndDerivatives(const std::vector<double> & x, std::vector<double>& der) const {
   plumed_dbg_assert(der.size()==dimension_ && usederiv_);
+  if(!dospline_) {
+    // Keep the release-build derivative resize provided by the vector overload.
+    return getValueAndDerivatives(getIndex(x),der);
+  }
+  return getValueAndDerivatives(make_const_view(x),make_view(der));
+}
+
+double GridBase::getValueAndDerivatives(View<const double> x, View<double> der) const {
+  plumed_dbg_assert(x.size()==dimension_ && der.size()==dimension_ && usederiv_);
 
   if(dospline_) {
     return splineInterpolation(x.data(),der.data(),[this](index_t index,double* d) {
       return getValueAndDerivatives(index,d,dimension_);
     });
   } else {
-    return getValueAndDerivatives(getIndex(x),der);
+    return getValueAndDerivatives(getIndex(x),der.data(),der.size());
   }
 }
 
@@ -817,62 +830,30 @@ double GridBase::findMaximalPathMinimum(const std::vector<double> &source, const
   // In one dimension, path searching is very easy--either go one way if it's not periodic,
   // or go both ways if it is periodic. There's no reason to pay the cost of Dijkstra.
   if (dimension_ == 1) {
-    // Do a search from the grid source to grid sink that does not
-    // cross the grid boundary.
-    double curr_min_bias = getValue(source_idx);
-    // Either search from a high source to a low sink.
-    if (source_idx > sink_idx) {
-      for (index_t i = source_idx; i >= sink_idx; i--) {
-        if (curr_min_bias == 0.0) {
-          break;
-        }
-        curr_min_bias = fmin(curr_min_bias, getValue(i));
-      }
-      // Or search from a low source to a high sink.
-    } else if (source_idx < sink_idx) {
-      for (index_t i = source_idx; i <= sink_idx; i++) {
-        if (curr_min_bias == 0.0) {
-          break;
-        }
-        curr_min_bias = fmin(curr_min_bias, getValue(i));
-      }
+    // The paths start from the source and stop at a zero value (as in more dimensions): with a
+    // non-negative function (a metadynamics bias), when the source has not been visited yet
+    // the search ends at the first point.
+    const bool up = source_idx < sink_idx;
+    // The path that does not cross the grid boundary
+    index_t i = source_idx;
+    double curr_min_bias = getValue(i);
+    while (i != sink_idx && curr_min_bias != 0.0) {
+      i = up ? i + 1 : i - 1;
+      curr_min_bias = fmin(curr_min_bias, getValue(i));
     }
     maximal_minimum = curr_min_bias;
     // If the grid is periodic, also do the search that crosses
-    // the grid boundary.
+    // the grid boundary, going away from the sink.
     if (pbc_[0]) {
-      double c_min_bias = getValue(source_idx);
-      // Either go from a high source to the upper boundary and
-      // then from the bottom boundary to the sink
-      if (source_idx > sink_idx) {
-        for (index_t i = source_idx; i < maxsize_; i++) {
-          if (c_min_bias == 0.0) {
-            break;
-          }
-          c_min_bias = fmin(c_min_bias, getValue(i));
+      i = source_idx;
+      double c_min_bias = getValue(i);
+      while (i != sink_idx && c_min_bias != 0.0) {
+        if (up) {
+          i = (i == 0 ? maxsize_ - 1 : i - 1);
+        } else {
+          i = (i + 1 == maxsize_ ? 0 : i + 1);
         }
-        for (index_t i = 0; i <= sink_idx; i++) {
-          if (c_min_bias == 0.0) {
-            break;
-          }
-          c_min_bias = fmin(c_min_bias, getValue(i));
-        }
-        // Or go from a low source to the bottom boundary and
-        // then from the high boundary to the sink
-      } else if (source_idx < sink_idx) {
-        for (index_t i = source_idx; i > 0; i--) {
-          if (c_min_bias == 0.0) {
-            break;
-          }
-          c_min_bias = fmin(c_min_bias, getValue(i));
-        }
-        c_min_bias = fmin(c_min_bias, getValue(0));
-        for (index_t i = maxsize_ - 1; i <= sink_idx; i--) {
-          if (c_min_bias == 0.0) {
-            break;
-          }
-          c_min_bias = fmin(c_min_bias, getValue(i));
-        }
+        c_min_bias = fmin(c_min_bias, getValue(i));
       }
       // If the boundary crossing paths was more biased, it's
       // minimal bias replaces the non-boundary-crossing path's

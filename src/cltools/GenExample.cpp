@@ -28,6 +28,7 @@
 #include "core/ActionShortcut.h"
 #include "core/ActionSet.h"
 #include "core/PlumedMain.h"
+#include "core/PlumedMainInitializer.h"
 #include "tools/Communicator.h"
 #include "tools/IFile.h"
 #include "tools/Keywords.h"
@@ -69,6 +70,9 @@ private:
   std::string status, version;
   Communicator intracomm;
   Communicator intercomm;
+  std::vector<std::vector<std::string>> expandInput(PlumedMain& myplumed, const std::vector<std::vector<std::string>>& input);
+  void renderInput(PlumedMain& myplumed, const std::vector<std::vector<std::string>>& input,
+                   const std::string& egname, const std::string& divname, std::ofstream& ofile);
 public:
   static void registerKeywords( Keywords& keys );
   explicit GenExample(const CLToolOptions& co );
@@ -138,30 +142,31 @@ int GenExample::main(FILE* in, FILE*out,Communicator& pc) {
   ifile.allowNoEOL();
   std::ofstream ofile;
   ofile.open(outfile);
-  std::vector<bool> shortcuts;
-  bool hasshortcuts=false, endplumed=false;
   PlumedMain keywordsContext;
   std::vector<std::vector<std::string> > input;
-  std::vector<std::string> words;
-  while( Tools::getParsedLine(ifile, words, false) ) {
-    input.push_back( words );
-    shortcuts.push_back( false );
-    if( words.empty() || words[0].find("#")!=std::string::npos || endplumed ) {
-      continue;
+  const bool hasshortcuts=withExceptionTranslation(keywordsContext,[&](PlumedMain& plumed) {
+    bool foundShortcut=false, endplumed=false;
+    std::vector<std::string> words;
+    while( Tools::getParsedLine(ifile, words, false) ) {
+      input.push_back( words );
+      if( words.empty() || words[0].find("#")!=std::string::npos || endplumed ) {
+        continue;
+      }
+      std::vector<std::string> interpreted( words );
+      Tools::interpretLabel(interpreted);
+      if( interpreted[0]=="ENDPLUMED" ) {
+        endplumed=true;
+        continue;
+      }
+      Keywords keys;
+      plumed.resolveAction( interpreted[0] );
+      plumed.getKeywordsForAction( interpreted[0], keys );
+      if( status=="working" && keys.exists("IS_SHORTCUT") ) {
+        foundShortcut=true;
+      }
     }
-    std::vector<std::string> interpreted( words );
-    Tools::interpretLabel(interpreted);
-    if( interpreted[0]=="ENDPLUMED" ) {
-      endplumed=true;
-      continue;
-    }
-    Keywords keys;
-    keywordsContext.resolveAction( interpreted[0] );
-    keywordsContext.getKeywordsForAction( interpreted[0], keys );
-    if( status=="working" && keys.exists("IS_SHORTCUT") ) {
-      hasshortcuts=shortcuts[shortcuts.size()-1]=true;
-    }
-  }
+    return foundShortcut;
+  });
   ifile.close();
   if( hasshortcuts ) {
     ofile<<"<div style=\"width: 80%; float:left\" id=\"value_details_"<<egname<<"\"> Click on the labels of the actions for more information on what each action computes </div>\n";
@@ -217,8 +222,14 @@ int GenExample::main(FILE* in, FILE*out,Communicator& pc) {
 }
 
 std::vector<std::vector<std::string> > GenExample::createLongInput( const std::vector<std::vector<std::string> >& input ) {
+  PlumedMain p;
+  return withExceptionTranslation(p,[&](PlumedMain& plumed) {
+    return expandInput(plumed,input);
+  });
+}
+
+std::vector<std::vector<std::string>> GenExample::expandInput(PlumedMain& myplumed, const std::vector<std::vector<std::string>>& input) {
   std::vector<std::vector<std::string> > long_input;
-  PlumedMain myplumed;
   int rr=sizeof(double), natoms=10000000;
   double kt=2.49;
   myplumed.cmd("setRealPrecision",&rr);
@@ -294,7 +305,8 @@ std::vector<std::vector<std::string> > GenExample::createLongInput( const std::v
         long_input.push_back( input[ll] );
       }
       for(unsigned i=0; i<shortcut_commands.size(); ++i) {
-        std::vector<std::string> words = Tools::getWords( shortcut_commands[i] );
+        // keep the braces, e.g. of SWITCH={...}: the long input is read again by renderInput
+        std::vector<std::string> words = Tools::getWords( shortcut_commands[i], NULL, NULL, "{", false );
         long_input.push_back( words );
       }
     } else {
@@ -306,7 +318,14 @@ std::vector<std::vector<std::string> > GenExample::createLongInput( const std::v
 }
 
 void GenExample::printExampleInput( const std::vector<std::vector<std::string> >& input, const std::string& egname, const std::string& divname, std::ofstream& ofile ) {
-  PlumedMain myplumed;
+  PlumedMain p;
+  withExceptionTranslation(p,[&](PlumedMain& plumed) {
+    renderInput(plumed,input,egname,divname,ofile);
+  });
+}
+
+void GenExample::renderInput(PlumedMain& myplumed, const std::vector<std::vector<std::string>>& input,
+                             const std::string& egname, const std::string& divname, std::ofstream& ofile) {
   int rr=sizeof(double), natoms=10000000;
   double kt=2.49;
   myplumed.cmd("setRealPrecision",&rr);

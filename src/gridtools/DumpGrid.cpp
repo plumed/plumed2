@@ -135,6 +135,10 @@ metadata is also retained by CONVERT_TO_FES and pointwise CUSTOM or MATHEVAL
 expressions with a single grid input. The field is emitted when an unambiguous
 scalar histogram weight can be identified.
 
+A block written before any samples have been accumulated can have zero `normalisation` and undefined
+values. In an analysis that uses populated histogram blocks, skip blocks whose `#! SET normalisation`
+field is zero before using their values or converting them to a free energy.
+
 The remaining lines of the file give us information on the positions of our grid points and the value the function and
 its partial derivatives with respect to x and y.  If the header is as above a list of values of the function that have
 x=0 and 100 values of y between 0.0 and 3.0 will be provided.  This block of data will be followed with a blank line.
@@ -335,9 +339,7 @@ DumpGrid::DumpGrid(const ActionOptions&ao):
     error("name out output file was not specified");
   }
   const GridOutput* ag=ActionWithGrid::getInputActionWithGrid( getPntrToArgument(0)->getPntrToAction() );
-  if( !ag ) {
-    error( getPntrToArgument(0)->getName() + " is not grid");
-  }
+  plumed_assert( ag );
 
   log.printf("  outputting grid with label %s to file named %s",getPntrToArgument(0)->getName().c_str(), filename.c_str() );
   parse("FMT",fmt);
@@ -353,9 +355,6 @@ DumpGrid::DumpGrid(const ActionOptions&ao):
     parseFlag("PRINT_XYZ",xyzfile);
   }
   if( xyzfile ) {
-    if( getName()=="DUMPCUBE" ) {
-      error("PRINT_XYZ flag not compatible with DUMPCUBE");
-    }
     if( ag->getGridCoordinatesObject().getGridType()=="flat" ) {
       error("can only use PRINT_XYZ option for fibonacci grids");
     }

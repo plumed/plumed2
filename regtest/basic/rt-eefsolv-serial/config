@@ -1,0 +1,5 @@
+type=driver
+# EEFSOLV with one OpenMP thread, with and without SERIAL (the regtests run with two threads)
+export PLUMED_NUM_THREADS=1
+extra_files="../rt77/peptide.pdb ../rt77/index.ndx ../rt77/trajectory.xtc"
+arg="--plumed plumed.dat --timestep 0.002 --mf_xtc trajectory.xtc --dump-forces forces --dump-forces-fmt=%.2f"

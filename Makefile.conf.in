@@ -24,6 +24,7 @@ CFLAGS=@CFLAGS@
 CXX=@CXX@
 CXXFLAGS=@CXXFLAGS@ @OPENMP_CXXFLAGS@
 CXXFLAGS_NOOPENMP=@CXXFLAGS@
+PLUMED_WERROR_CXXFLAGS=@PLUMED_WERROR_CXXFLAGS@
 CPPFLAGS=@CPPFLAGS@ @DEFS@
 LDFLAGS=
 DYNAMIC_LIBS=@LIBS@ @LDFLAGS@ @OPENMP_CXXFLAGS@
@@ -32,6 +33,9 @@ SOEXT=@SOEXT@
 # LD is used only to link the plumed executable, so should be equivalent to the C++ compiler
 LD=@CXX@ @CXXFLAGS@
 LDSHARED=@LDSHARED@
+LDSHARED_WRAPPER=@LDSHARED_WRAPPER@
+SHARED_WRAPPER_DLOPEN=@SHARED_WRAPPER_DLOPEN@
+PTHREAD_STARTUP_LIBS=@PTHREAD_STARTUP_LIBS@
 # extra flags for linking the kernel (-z nodelete when it contains modules with toolchain cuda)
 KERNEL_LDFLAGS=@KERNEL_LDFLAGS@
 # compiler and flags for the .cu files of the modules with toolchain cuda (nvcc or hipcc),

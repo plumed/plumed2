@@ -1,6 +1,7 @@
 type=plumed
 plumed_needs="tools:dlopen"
 plumed_modules="cltools setup"
+plumed_load_modules="cltools setup"
 arg="--has-dlopen"
 
 function plumed_regtest_after() (
@@ -17,7 +18,9 @@ function plumed_regtest_after() (
     status=0
     $plumed_nompi driver --plumed plumed.dat --ixyz one.xyz > "$kind.out" 2> "$kind.err" || status=$?
     echo "$kind exit code: $status"
-    if grep -Fq "$message" "$kind.err" && grep -Fq "An error happened while calculating stop" "$kind.err"; then
+    if grep -Fq "$message" "$kind.err" &&
+       grep -Fq "An error happened while calculating stop" "$kind.err" &&
+       { [[ "$kind" = plumed ]] || grep -Fq "nested error thrown inside loaded action" "$kind.err"; }; then
       echo "$kind diagnostic preserved"
     fi
   done > result

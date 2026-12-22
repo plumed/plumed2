@@ -362,7 +362,7 @@ std::vector<std::string> Tools::getWords(std::string_view line,
   return words;
 }
 
-void Tools::getWordsSimple(gch::small_vector<std::string_view> & words,std::string_view line) {
+void Tools::getWordsSimple(std::vector<std::string_view> & words,std::string_view line) {
   words.clear();
   auto ptr=line.data();
   std::size_t size=0;
@@ -383,7 +383,7 @@ void Tools::getWordsSimple(gch::small_vector<std::string_view> & words,std::stri
   }
 }
 
-void Tools::getWordsSimple(gch::small_vector<std::string_view> & words,
+void Tools::getWordsSimple(std::vector<std::string_view> & words,
                            std::string_view line,
                            const std::string_view separators) {
   words.clear();
@@ -456,14 +456,12 @@ bool Tools::getParsedLine(IFile& ifile,std::vector<std::string> & words, bool tr
         inside=true;
         w.erase(w.end()-1);
       };
-      int i0=0;
-      if(mergenext && words.size()>0 && w.size()>0) {
-        words[words.size()-1]+=" "+w[0];
-        i0=1;
+      auto first=w.cbegin();
+      if(mergenext && !words.empty() && first!=w.cend()) {
+        words.back()+=" "+*first;
+        ++first;
       }
-      for(unsigned i=i0; i<w.size(); ++i) {
-        words.push_back(w[i]);
-      }
+      words.insert(words.end(),first,w.cend());
     }
     mergenext=(parlevel>0);
     if(!inside) {
@@ -574,7 +572,7 @@ bool Tools::getKey(std::vector<std::string>& line,
 }
 
 
-void getWords_replicas(gch::small_vector<std::string_view> & words,
+void getWords_replicas(std::vector<std::string_view> & words,
                        std::string_view line,
                        const std::string_view separators) {
   words.clear();
@@ -638,7 +636,7 @@ std::string_view Tools::unravelReplicas(std::string_view argument,
 // - 1,@replicas:{2,3,4},5 works (KEY={1,@replicas{2,3,4},5})
   constexpr std::string_view multi("@replicas:");
   if(rep>=0 && startWith(argument,multi)) {
-    gch::small_vector<std::string_view> replicaValues;
+    std::vector<std::string_view> replicaValues;
     getWords_replicas(replicaValues,argument.substr(multi.size()),"\t\n ,");
     plumed_massert(rep<static_cast<int>(replicaValues.size()),
                    "Number of fields in " + std::string(argument) + " not consistent with number of replicas");
@@ -806,15 +804,25 @@ public:
   {}
   void operator()(const std::exception & e) {
     update();
-    msg+=e.what();
+    std::string_view message=e.what();
+    if(dynamic_cast<const PLMD::Exception*>(&e)) {
+      // Reconstructing a PLUMED exception can add another leading newline.
+      // Keep the original line break before the diagnostic.
+      while(message.size()>1 && message[0]=='\n' && message[1]=='\n') {
+        message.remove_prefix(1);
+      }
+    }
+    msg+=message;
   }
   void operator()(const std::string & e) {
     update();
     msg+=e;
   }
   void operator()(const char* e) {
-    update();
-    msg+=e;
+    if(e) {
+      update();
+      msg+=e;
+    }
   }
 };
 

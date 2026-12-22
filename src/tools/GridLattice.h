@@ -23,6 +23,7 @@
 #define __PLUMED_tools_GridLattice_h
 
 #include "Exception.h"
+#include "View.h"
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -193,9 +194,9 @@ public:
   void readLatticeCheckpoint(const CheckpointReader & r, const std::string & prefix);
 
 /// get lower boundary
-  std::vector<std::string> getMin() const;
+  const std::vector<std::string>& getMin() const;
 /// get upper boundary
-  std::vector<std::string> getMax() const;
+  const std::vector<std::string>& getMax() const;
 /// the minimum and the internal maximum (one spacing beyond the last point of a non-periodic direction) as doubles
   const std::vector<double> & getMinValues() const {
     return min_;
@@ -204,7 +205,7 @@ public:
     return max_;
   }
 /// get bin size
-  std::vector<double> getDx() const;
+  const std::vector<double>& getDx() const;
   double getDx(index_t j) const ;
   const std::vector<double> & getSpacing() const {
     return dx_;
@@ -212,12 +213,12 @@ public:
 /// get bin volume
   double getBinVolume() const;
 /// get number of points along each direction
-  std::vector<unsigned> getNbin() const;
+  const std::vector<unsigned>& getNbin() const;
   const std::vector<unsigned> & getNumberOfPointsAlong() const {
     return nbin_;
   }
 /// get if periodic
-  std::vector<bool> getIsPeriodic() const;
+  const std::vector<bool>& getIsPeriodic() const;
   bool isPeriodic(unsigned i) const {
     return pbc_[i];
   }
@@ -228,10 +229,11 @@ public:
     return maxsize_;
   }
 /// get argument names of this grid
-  std::vector<std::string> getArgNames() const;
+  const std::vector<std::string>& getArgNames() const;
 /// true if x is within the range of the grid along all the non-periodic directions,
 /// i.e. if getIndices(x) gives a point of the grid
   bool isInside(const std::vector<double> & x) const;
+  bool isInside(View<const double> x) const;
   bool isInside(const double* x) const;
 /// true if x is between the first and the last point along all the non-periodic directions
   bool inRange(const double* x) const;
@@ -254,6 +256,7 @@ public:
   index_t getIndex(const unsigned* indices,std::size_t indices_size) const;
   index_t getIndex(const std::vector<unsigned> & indices) const;
   index_t getIndex(const std::vector<double> & x) const;
+  index_t getIndex(View<const double> x) const;
   std::vector<double> getPoint(index_t index) const;
   std::vector<double> getPoint(const std::vector<unsigned> & indices) const;
   std::vector<double> getPoint(const std::vector<double> & x) const;
@@ -303,9 +306,14 @@ GridLattice::index_t GridLattice::getIndex(const std::vector<unsigned> & indices
 
 inline
 GridLattice::index_t GridLattice::getIndex(const std::vector<double> & x) const {
+  return getIndex(make_const_view(x));
+}
+
+inline
+GridLattice::index_t GridLattice::getIndex(View<const double> x) const {
   plumed_dbg_assert(x.size()==dimension_);
   std::array<unsigned,maxdim> indices;
-  getIndices(x,indices.data(),dimension_);
+  getIndices(x.data(),indices.data(),dimension_);
   return getIndex(indices.data(),dimension_);
 }
 

@@ -1,6 +1,6 @@
 name: cltools
 type: default-on
-use: [core, config, tools, xdrfile]
+use: [core, config, tools, xdrfile, mpiwrap]
 authors: The PLUMED core developers
 description: PLUMED's suite of command line tools
 dois: []
