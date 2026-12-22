@@ -19,7 +19,8 @@
    You should have received a copy of the GNU Lesser General Public License
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
-#include "CoordinationBase.h"
+#include "CoordinationBaseLoops.h"
+#include "CoordinationPairs.h"
 #include "tools/SwitchingFunction.h"
 #include "core/ActionRegister.h"
 
@@ -134,12 +135,16 @@ PRINT ARG=c1,c2 STRIDE=10
 
 class Coordination : public CoordinationBase {
   SwitchingFunction switchingFunction;
+/// With a rational switching function (the default) the pairs are computed without virtual calls
+  bool rational=false;
+  CoordinationPair<double> rationalPair;
 
 public:
   explicit Coordination(const ActionOptions&);
 // active methods:
   static void registerKeywords( Keywords& keys );
-  double pairing(double distance,double&dfunc,unsigned i,unsigned j)const override;
+  void calculate() override;
+  double pairing(double distance2,double&dfunc,unsigned i,unsigned j)const override;
   double pairCutoff2() const override;
 };
 
@@ -183,16 +188,23 @@ Coordination::Coordination(const ActionOptions&ao):
     parse("MM",mm);
     switchingFunction.set(nn,mm,r0,d0);
   }
+  rational=switchingFunction.getRational(rationalPair.switchingFunction);
 
   checkRead();
 
   log<<"  contacts are counted with cutoff "<<switchingFunction.description()<<"\n";
 }
 
-double Coordination::pairing(double distance,double&dfunc,unsigned i,unsigned j)const {
-  (void) i; // avoid warnings
-  (void) j; // avoid warnings
-  return switchingFunction.calculateSqr(distance,dfunc);
+void Coordination::calculate() {
+  if(rational) {
+    calculatePairs(rationalPair);
+  } else {
+    CoordinationBase::calculate();
+  }
+}
+
+double Coordination::pairing(double distance2,double&dfunc,unsigned /*i*/,unsigned /*j*/)const {
+  return switchingFunction.calculateSqr(distance2,dfunc);
 }
 
 double Coordination::pairCutoff2() const {
