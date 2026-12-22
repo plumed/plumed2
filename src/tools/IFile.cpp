@@ -69,7 +69,7 @@ IFile& IFile::advanceField() {
         if(!fields[i].constant) {
           nf++;
         }
-      // Ordinary data rows are already tokenized.
+      // Without a comment marker, trimming would leave the first tokens unchanged.
       if(line.find('#')!=std::string::npos) {
         Tools::trimComments(line);
         words=Tools::getWords(line);
