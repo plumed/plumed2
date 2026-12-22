@@ -236,7 +236,7 @@ void PathMSDBase::calculate() {
   frame_distances.resize(imgVec.size());
   frame_derivatives.resize(imgVec.size()*nat);
   if(stride>1) {
-    // Each rank overwrites only its own rows before the sum.
+    // With MPI, each rank writes only its own rows. Clear all rows before the reduction.
     std::fill(frame_distances.begin(),frame_distances.end(),0.0);
     Tools::set_to_zero(frame_derivatives);
     if(epsilonClose>0 && computeRefClose) {

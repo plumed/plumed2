@@ -1,0 +1,5 @@
+# With two ranks and one active image, only one rank writes distances and derivatives.
+# Close-structure refreshes still visit all reference frames and reduce the rotations.
+p: PATHMSD REFERENCE=all.pdb LAMBDA=1500 NOPBC EPSILON=0.0001 NEIGH_SIZE=1 NEIGH_STRIDE=5
+bias: RESTRAINT ARG=p.sss,p.zzz AT=21,0 KAPPA=0.005,1
+PRINT ARG=p.sss,p.zzz,bias.bias FILE=colvar STRIDE=1 FMT=%16.9e
