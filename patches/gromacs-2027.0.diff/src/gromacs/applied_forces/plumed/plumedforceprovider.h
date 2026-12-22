@@ -43,8 +43,11 @@
 
 #include "config.h"
 
+#include <cstdint>
+
 #include <memory>
 #include <optional>
+#include <set>
 #include <vector>
 
 #include "gromacs/mdtypes/iforceprovider.h"
@@ -108,15 +111,13 @@ public:
      * param[in] globalAtomIndices  the, optional, list of global atom indices
      */
     void setGlobalAtomIndices(const std::optional<ArrayRef<const int>>& globalAtomIndices);
-    /*! \brief Tells PLUMED to output the checkpoint data
+    /*! \brief Records that GROMACS writes a checkpoint at \p step
      *
-     * This is called on the main rank only, when GROMACS writes a checkpoint. It is only a
-     * fallback for the simulators that do not call prepareStep(), such as the modular
-     * simulator, which writes its checkpoints before the force calculation of the step.
-     * calculateForces() then tells PLUMED on all ranks.
-     * If the PLUMED API version is not greater than 3 it will do nothing.
+     * This is called on every rank before the force calculation of \p step. PLUMED
+     * writes its own checkpoint data, collectively, during that force calculation.
+     * If the PLUMED API version is not greater than 3, PLUMED is not told.
      */
-    void writeCheckpointData();
+    void setCheckpointingStep(int64_t step);
     /*! \brief Calculate the forces with PLUMED
      * \param[in] forceProviderInput input for force provider
      * \param[out] forceProviderOutput output for force provider
@@ -169,10 +170,8 @@ private:
     std::optional<int64_t> preparedStep_;
     //! Whether prepareStep() is called, so that PLUMED is told about checkpoints before the calculation
     bool prepareStepIsCalled_ = false;
-    //! Modular simulation learns about checkpoints through writeCheckpointData().
+    //! Modular simulation tells PLUMED about checkpoints in calculateForces(), not in prepareStep().
     bool checkpointViaCallback_ = false;
-    //! Set on the main rank by writeCheckpointData(), passed to PLUMED by calculateForces()
-    int checkpointRequested_ = 0;
     //! Step for which prepareStep() was last called
     int64_t currentStep_ = 0;
     //! Last step that PLUMED calculated
@@ -183,6 +182,12 @@ private:
     int evaluationMode_ = 0;
     //! Warn once when an older kernel must retain legacy shell force semantics.
     bool legacyShellWarningIssued_ = false;
+    /*! \brief Steps at which GROMACS will write a checkpoint
+     *
+     * The modular simulator announces all checkpoints of a neighbour-search interval
+     * before computing its forces, so a periodic and the final checkpoint can both be pending.
+     */
+    std::set<int64_t> checkpointingSteps_;
 };
 
 } // namespace gmx

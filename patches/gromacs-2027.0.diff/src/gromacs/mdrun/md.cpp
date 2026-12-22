@@ -1104,6 +1104,10 @@ void LegacySimulator::do_md()
         // at the end of the previous step
         const bool isCheckpointingStep = checkpointHandler->decideIfCheckpointingThisStep(
                 checkpointEligibleStep || bHREX, bFirstStep, bLastStep);
+        if (isCheckpointingStep)
+        {
+            mdModulesNotifiers_.simulationRunNotifier_.notify(MDModulesCheckpointingStepSignal{ step });
+        }
         const bool plumedStepNeedsEnergy = fr_->forceProviders != nullptr
                 && fr_->forceProviders->prepareStep(step, isCheckpointingStep);
 
