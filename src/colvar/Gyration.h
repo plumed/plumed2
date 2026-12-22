@@ -237,50 +237,52 @@ void Gyration<T>::calculateCV( const ColvarInput<T>& cvin, ColvarOutput<T>& cvou
   T rgyr=0.;
 
   if(cvin.mode==CV_TYPE::RADIUS||cvin.mode==CV_TYPE::TRACE||cvin.mode==CV_TYPE::RADIUS_MASS||cvin.mode==CV_TYPE::TRACE_MASS) {
-    if( cvin.mode>=NUMBER_OF_GYRATION_TYPES ) {
-      for(unsigned i=0; i<cvin.pos.size(); i++) {
-        auto diff = delta( com, VectorTyped<T,3>(cvin.pos[i][0],cvin.pos[i][1],cvin.pos[i][2]) );
-        rgyr          += cvin.mass[i]*diff.modulo2();
-        cvout.derivs[0][i] = cvin.mass[i]*diff;
+    const bool weighted=cvin.mode>=NUMBER_OF_GYRATION_TYPES;
+    double v00=0, v01=0, v02=0, v11=0, v12=0, v22=0;
+    if(cvin.noderiv) {
+      if(weighted) {
+        for(unsigned i=0; i<cvin.pos.size(); ++i) {
+          const auto diff=delta(com,VectorTyped<T,3>(cvin.pos[i][0],cvin.pos[i][1],cvin.pos[i][2]));
+          rgyr+=cvin.mass[i]*diff.modulo2();
+        }
+      } else {
+        for(unsigned i=0; i<cvin.pos.size(); ++i) {
+          const auto diff=delta(com,VectorTyped<T,3>(cvin.pos[i][0],cvin.pos[i][1],cvin.pos[i][2]));
+          rgyr+=diff.modulo2();
+        }
       }
     } else {
-      for(unsigned i=0; i<cvin.pos.size(); i++) {
-        const VectorTyped<T,3> diff = delta( com, VectorTyped<T,3>(cvin.pos[i][0],cvin.pos[i][1],cvin.pos[i][2]) );
-        rgyr          += diff.modulo2();
-        cvout.derivs[0][i] = diff;
+      for(unsigned i=0; i<cvin.pos.size(); ++i) {
+        const auto diff=delta(com,VectorTyped<T,3>(cvin.pos[i][0],cvin.pos[i][1],cvin.pos[i][2]));
+        const T weight=weighted ? cvin.mass[i] : T(1);
+        rgyr+=weight*diff.modulo2();
+        const auto d=weight*diff;
+        cvout.derivs[0][i]=d;
+        // The centered displacements sum to zero after weighting. Accumulate
+        // the symmetric gyration tensor before scaling the derivatives.
+        const double x=diff[0], y=diff[1], z=diff[2];
+        v00+=x*d[0];
+        v01+=x*d[1];
+        v02+=x*d[2];
+        v11+=y*d[1];
+        v12+=y*d[2];
+        v22+=z*d[2];
       }
     }
-    T fact;
-    if(cvin.mode==CV_TYPE::RADIUS||cvin.mode==CV_TYPE::RADIUS_MASS) {
-      rgyr = std::sqrt(rgyr/totmass);
-      fact = 1./(rgyr*totmass);
-    } else {
-      rgyr = 2.*rgyr;
-      fact = 4;
-    }
-    cvout.values[0]=rgyr;
+    const bool radius=cvin.mode==CV_TYPE::RADIUS || cvin.mode==CV_TYPE::RADIUS_MASS;
+    const T gyration=radius ? std::sqrt(rgyr/totmass) : T(2)*rgyr;
+    cvout.values[0]=gyration;
     if( cvin.noderiv ) {
       return;
     }
-    double v00=0, v01=0, v02=0, v10=0, v11=0, v12=0, v20=0, v21=0, v22=0;
+    const T fact=radius ? 1./(gyration*totmass) : T(4);
     for(unsigned i=0; i<cvin.pos.size(); ++i) {
       auto deriv=cvout.derivs.getView(0,i);
-      const T d0=fact*deriv[0], d1=fact*deriv[1], d2=fact*deriv[2];
-      deriv[0]=d0;
-      deriv[1]=d1;
-      deriv[2]=d2;
-      const double x=cvin.pos[i][0], y=cvin.pos[i][1], z=cvin.pos[i][2];
-      v00-=x*d0;
-      v01-=x*d1;
-      v02-=x*d2;
-      v10-=y*d0;
-      v11-=y*d1;
-      v12-=y*d2;
-      v20-=z*d0;
-      v21-=z*d1;
-      v22-=z*d2;
+      deriv[0]*=fact;
+      deriv[1]*=fact;
+      deriv[2]*=fact;
     }
-    cvout.virial.set(0,Tensor(v00,v01,v02,v10,v11,v12,v20,v21,v22));
+    cvout.virial.set(0,-static_cast<double>(fact)*Tensor(v00,v01,v02,v01,v11,v12,v02,v12,v22));
     return;
   }
 
