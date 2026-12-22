@@ -262,12 +262,25 @@ void Gyration<T>::calculateCV( const ColvarInput<T>& cvin, ColvarOutput<T>& cvou
     if( cvin.noderiv ) {
       return;
     }
-    for(unsigned i=0; i<cvin.pos.size(); i++) {
-      for(unsigned j=0; j<3; ++j) {
-        cvout.derivs[0][i][j] = fact*cvout.derivs[0][i][j];
-      }
+    double v00=0, v01=0, v02=0, v10=0, v11=0, v12=0, v20=0, v21=0, v22=0;
+    for(unsigned i=0; i<cvin.pos.size(); ++i) {
+      auto deriv=cvout.derivs.getView(0,i);
+      const T d0=fact*deriv[0], d1=fact*deriv[1], d2=fact*deriv[2];
+      deriv[0]=d0;
+      deriv[1]=d1;
+      deriv[2]=d2;
+      const double x=cvin.pos[i][0], y=cvin.pos[i][1], z=cvin.pos[i][2];
+      v00-=x*d0;
+      v01-=x*d1;
+      v02-=x*d2;
+      v10-=y*d0;
+      v11-=y*d1;
+      v12-=y*d2;
+      v20-=z*d0;
+      v21-=z*d1;
+      v22-=z*d2;
     }
-    ColvarInput<T>::setBoxDerivativesNoPbc( cvin, cvout );
+    cvout.virial.set(0,Tensor(v00,v01,v02,v10,v11,v12,v20,v21,v22));
     return;
   }
 
