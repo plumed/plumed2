@@ -141,6 +141,17 @@ both together take a few minutes on 2 cores.
     `getGoodNumThreads(array)` for a few operations per element, `getGoodNumThreads(n,minPerThread)`
     for costly elements, or a `TimedLoop` when the cost is not known. Use `OpenMPLock` and
     `OpenMP::getNumThreads()`/`getThreadNum()`, not the `omp_*` functions. No `thread_local`.
+  - Floating-point sums over the threads must not follow the order in which the threads finish:
+    no atomic, lock, critical section or `reduction` clause for them. Sum scalars (a value, an
+    energy, a virial, a few derivatives) with `ChunkedSum` or `chunkedSum`, which also make them
+    independent of the number of threads, and long arrays (the forces on the atoms) in per-thread
+    buffers added with `addThreadBuffers`, in thread order. The loops that fill them use
+    `schedule(static)`. The chunk size is fixed (never computed from the number of threads) and is
+    also the minimum number of elements per thread: about 10 µs of serial work. Exact merges
+    (integers, max, min, a logical or) can still use an atomic or a local `OpenMPLock`.
+  - When the threads or the ranks each find a best element (the closest kernel, the minimum of a
+    distance), break ties by the smallest index, as the serial loop does. "The lowest rank wins" is
+    not the same when the elements are split cyclically among the ranks.
   - MPI: the ranks of a replica share the work through `comm` (`src/tools/Communicator.h`:
     `Sum`, `Bcast`, `Allgatherv`...), never with raw MPI calls (`comm` also works without MPI).
     Split a loop by rank (`for(i=rank; i<n; i+=stride)`, with `stride=1, rank=0` when the
@@ -171,8 +182,11 @@ both together take a few minutes on 2 cores.
   works only in ordinary evaluations: keep it in `update()` when possible. Test with
   `driver --multi 2 --debug-grex N` against a run without exchanges (see
   `regtest/basic/rt-neighbor-trials`); details in `developer-doc/explicit-auxiliary-context.md`.
-- Results must not depend on the number of OpenMP threads or MPI processes. Tests of parallel
-  code `export PLUMED_NUM_THREADS=2` (without `export` the setting is lost) or set `mpiprocs`.
+- Results must not depend on the number of OpenMP threads or MPI processes, except in the last
+  digits, and must be the same in every run with the same numbers. Tests of parallel code
+  `export PLUMED_NUM_THREADS=2` (without `export` the setting is lost) or set `mpiprocs`. To check
+  the order of a sum use 3 threads or more: with 2, `a+b==b+a` hides it (see
+  `regtest/basic/rt-openmp-sum-order`, which compares 1, 2 and 3 threads at `%.17g`).
 - Tests of error messages run the bad inputs in `plumed_regtest_after` and compare a file of
   results with its reference (see `regtest/basic/rt-colvar-input-errors`): a nonzero exit
   of the main command fails the test.

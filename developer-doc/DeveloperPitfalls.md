@@ -83,6 +83,23 @@ Read it before changing an action or a tool that other actions use.
   repeats after about 5.6e5 steps with 1000 atoms.
 
 
+\section DeveloperPitfallsThreads Sums over threads and processes
+
+- **Reproducible sums.** With an atomic, a lock, a critical section or a `reduction` clause, a floating-point sum
+  follows the order in which the threads finish, so the last digits change from run to run with 3 threads or more.
+  `ChunkedSum`/`chunkedSum` (`tools/OpenMP.h`) give a total that does not depend on the number of threads either;
+  `addThreadBuffers` adds per-thread buffers in thread order, which is reproducible for a given number of threads.
+  `ParallelTaskManager` and `ActionWithValue::checkForForces` add their per-thread force buffers in thread order too.
+- **Chunk sizes** come from the measured serial cost per element, so that each thread gets about 10 µs of work
+  (e.g. 8192 elements for a sum of 1-2 ns per element, 10 for 2 µs per element). Measure with one thread around the sum.
+- **Exceptions that remain.** The actions that choose one thread or all of them by timing (`TimedLoop`: the task manager,
+  `RMSD_VECTOR`) can choose differently in two runs near the threshold, and their forces then differ in the last digits.
+- **Compilers.** With one chunk a `ChunkedSum` is the serial sum, unless the compiler reassociates floating-point sums
+  (`-ffast-math`, the default model of icpx) or fuses multiply-adds (gcc on aarch64): bitwise tests compare the same code
+  across thread counts, not against a hand-written sum.
+- **Ties** between the results of threads or ranks are broken by the smallest index, as in the serial loop
+  (see `regtest/opes/rt-opes-merge-tie`, 2 processes and 3 threads).
+
 \section DeveloperPitfallsScratch Scratch buffers and library unloading
 
 Reusable calculation buffers must have an explicit owner, such as an action,
