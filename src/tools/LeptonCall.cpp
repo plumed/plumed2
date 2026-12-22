@@ -70,10 +70,15 @@ void LeptonCall::set(const std::string& func,
   expression_deriv = std::move(derivatives);
 }
 
+// Interpreter only: generated code needs no scratch
+static __PLUMED_LEPTON_NOINLINE double interpret(const lepton::CompiledArgumentExpression& program, const double* args) {
+  LeptonWorkspace scratch(program.workspaceSize(), program.argumentBufferSize());
+  return program.evaluate(args, scratch.workspace(), scratch.arguments());
+}
+
 double LeptonCall::evaluateProgram(const lepton::CompiledArgumentExpression& program, View<const double> args) const {
   plumed_dbg_assert(allow_extra_args || args.size() == nargs);
-  LeptonWorkspace scratch(program.workspaceSize(), program.argumentBufferSize());
-  return program.evaluate(args.data(), scratch.workspace(), scratch.arguments());
+  return program.workspaceSize()==0 ? program.evaluate(args.data(), nullptr, nullptr) : interpret(program, args.data());
 }
 
 double LeptonCall::evaluate(const std::vector<double>& args) const {

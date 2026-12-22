@@ -39,7 +39,8 @@ excluded: PLUMED uses the scalar API and does not expose the separate upstream
 - Floating-point ARM64 step/delta comparisons, including negative zero and NaN.
 - Reentrant evaluation with caller-owned scratch and explicit inputs, including
   a scalar fast path and an ordered array for multiple variables. The interpreter
-  and both JIT backends support both forms.
+  and both JIT backends support both forms. Only the interpreter uses the scratch
+  of the caller: generated code keeps the arguments of its C++ calls on its own stack.
 
 To inspect or update the patch, generate an unpatched baseline:
 

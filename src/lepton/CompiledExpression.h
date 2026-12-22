@@ -148,8 +148,16 @@ private:
     explicit CompiledExpression(const ParsedExpression& expression);
     explicit CompiledExpression(const ExpressionTreeNode& optimized, InputMode input,
                                 const std::vector<std::string>& argumentNames = {});
-    double evaluateUnary(double x, double* callerWorkspace, double* callerArgs) const;
-    double evaluateArguments(const double* values, double* callerWorkspace, double* callerArgs) const;
+    // The test for generated code is inline and the interpreter is out of line, so that
+    // the calls to generated code do not save the registers used by the interpreter.
+    double evaluateUnary(double x, double* callerWorkspace, double* callerArgs) const {
+        return unaryCode ? unaryCode(x) : interpretUnary(x, callerWorkspace, callerArgs);
+    }
+    double evaluateArguments(const double* values, double* callerWorkspace, double* callerArgs) const {
+        return argumentCode ? argumentCode(values) : interpretArguments(values, callerWorkspace, callerArgs);
+    }
+    double interpretUnary(double x, double* callerWorkspace, double* callerArgs) const;
+    double interpretArguments(const double* values, double* callerWorkspace, double* callerArgs) const;
     double evaluateInWorkspace(double* workspace, double* argValues) const;
     void compileExpression(const ExpressionTreeNode& node, std::vector<std::pair<ExpressionTreeNode, int> >& temps);
     int findTempIndex(const ExpressionTreeNode& node, std::vector<std::pair<ExpressionTreeNode, int> >& temps);
@@ -167,8 +175,8 @@ private:
     int unaryIndex = -1;
     std::vector<std::pair<int, std::size_t>> inputLocations;
     double (*jitCode)();
-    double (*unaryCode)(double, double*) = nullptr;
-    double (*argumentCode)(const double*, double*) = nullptr;
+    double (*unaryCode)(double) = nullptr;
+    double (*argumentCode)(const double*) = nullptr;
     void generateJitCode();
     void findPowerGroups(std::vector<std::vector<int> >& groups, std::vector<std::vector<int> >& groupPowers, std::vector<int>& stepGroup);
     std::vector<double> constants;
@@ -190,11 +198,13 @@ public:
     CompiledUnaryExpression(const CompiledUnaryExpression&) = delete;
     CompiledUnaryExpression& operator=(const CompiledUnaryExpression&) = delete;
 
-    /** Interpreter workspace size. Generated code needs no workspace. */
+    /** Interpreter workspace size. It is zero with generated code, that needs no caller scratch. */
     std::size_t workspaceSize() const { return compiled.unaryCode ? 0 : compiled.workspace.size(); }
+    /** Size of the arguments buffer, used only by the interpreter. */
     std::size_t argumentBufferSize() const { return compiled.argValues.size(); }
 
-    /** The two buffers must have workspaceSize() and argumentBufferSize() elements, respectively. */
+    /** The two buffers must have workspaceSize() and argumentBufferSize() elements, respectively.
+        If workspaceSize() is zero they are not used and can be null. */
     double evaluate(double value, double* workspace, double* arguments) const {
         return compiled.evaluateUnary(value, workspace, arguments);
     }
@@ -219,13 +229,15 @@ public:
     CompiledArgumentExpression(const CompiledArgumentExpression&) = delete;
     CompiledArgumentExpression& operator=(const CompiledArgumentExpression&) = delete;
 
-    /** Interpreter workspace size. Generated code needs no workspace. */
+    /** Interpreter workspace size. It is zero with generated code, that needs no caller scratch. */
     std::size_t workspaceSize() const {
         return compiled.unaryCode || compiled.argumentCode ? 0 : compiled.workspace.size();
     }
+    /** Size of the arguments buffer, used only by the interpreter. */
     std::size_t argumentBufferSize() const { return compiled.argValues.size(); }
 
-    /** The input array follows the construction order. The scratch buffers must have the reported sizes. */
+    /** The input array follows the construction order. The scratch buffers must have the reported sizes.
+        If workspaceSize() is zero they are not used and can be null. */
     double evaluate(const double* values, double* workspace, double* arguments) const {
         if (compiled.inputMode == CompiledExpression::InputMode::scalar)
             return compiled.evaluateUnary(compiled.unaryIndex >= 0 ? values[0] : 0, workspace, arguments);

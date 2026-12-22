@@ -27,9 +27,18 @@
 #include <cstddef>
 #include <memory>
 
+// Functions that own a LeptonWorkspace are kept out of line: otherwise the
+// evaluations with generated code, that need no scratch, pay for its stack frame.
+#if defined(_MSC_VER)
+#define __PLUMED_LEPTON_NOINLINE __declspec(noinline)
+#else
+#define __PLUMED_LEPTON_NOINLINE __attribute__((noinline))
+#endif
+
 namespace PLMD {
 
-/// Caller-owned scratch for one Lepton evaluation.
+/// Caller-owned scratch for one Lepton evaluation with the interpreter.
+/// It is not needed when workspaceSize() of the compiled expression is zero.
 class LeptonWorkspace {
   std::array<double,256> localWorkspace;
   std::array<double,8> localArguments;

@@ -285,18 +285,12 @@ double CompiledExpression::evaluate() const {
     return evaluateInWorkspace(workspace.data(), argValues.data());
 }
 
-double CompiledExpression::evaluateUnary(double x, double* callerWorkspace, double* callerArgs) const {
-#ifdef __PLUMED_HAS_ASMJIT
-    if (unaryCode) return unaryCode(x, callerArgs);
-#endif
+double CompiledExpression::interpretUnary(double x, double* callerWorkspace, double* callerArgs) const {
     if (unaryIndex >= 0) callerWorkspace[unaryIndex] = x;
     return evaluateInWorkspace(callerWorkspace, callerArgs);
 }
 
-double CompiledExpression::evaluateArguments(const double* values, double* callerWorkspace, double* callerArgs) const {
-#ifdef __PLUMED_HAS_ASMJIT
-    if (argumentCode) return argumentCode(values, callerArgs);
-#endif
+double CompiledExpression::interpretArguments(const double* values, double* callerWorkspace, double* callerArgs) const {
     for (const auto& [slot, input] : inputLocations)
         callerWorkspace[slot] = values[input];
     return evaluateInWorkspace(callerWorkspace, callerArgs);
@@ -385,24 +379,24 @@ void CompiledExpression::generateJitCode() {
     a64::Compiler c(&code);
     const bool scalar = inputMode == InputMode::scalar;
     const bool array = inputMode == InputMode::array;
-    FuncNode* func = scalar ? c.addFunc(FuncSignatureT<double, double, double*>())
-                            : array ? c.addFunc(FuncSignatureT<double, const double*, double*>())
+    FuncNode* func = scalar ? c.addFunc(FuncSignatureT<double, double>())
+                            : array ? c.addFunc(FuncSignatureT<double, const double*>())
                                     : c.addFunc(FuncSignatureT<double>());
     vector<arm::Vec> workspaceVar(workspace.size());
     for (int i = 0; i < (int) workspaceVar.size(); i++)
         workspaceVar[i] = c.newVecD();
     arm::Gp argsPointer = c.newIntPtr();
+    arm::Mem argsStack;
+    if (scalar || array) argsStack = c.newStack(argValues.size()*sizeof(double), 16);
     if (scalar) {
         if (unaryIndex >= 0) {
             func->setArg(0, workspaceVar[unaryIndex]);
         } else {
             func->setArg(0, c.newVecD());
         }
-        func->setArg(1, argsPointer);
     } else if (array) {
         arm::Gp values = c.newIntPtr();
         func->setArg(0, values);
-        func->setArg(1, argsPointer);
         for (const auto& [slot, input] : inputLocations) {
             if (input < 4096) {
                 c.ldr(workspaceVar[slot], arm::ptr(values, static_cast<int32_t>(input * sizeof(double))));
@@ -650,6 +644,7 @@ void CompiledExpression::generateJitCode() {
                 break;
             default:
                 // Just invoke evaluateOperation().
+                if (scalar || array) c.loadAddressOf(argsPointer, argsStack);
 
                 for (int i = 0; i < (int) args.size(); i++)
                     c.str(workspaceVar[args[i]], arm::ptr(argsPointer, 8*i));
@@ -710,25 +705,25 @@ void CompiledExpression::generateJitCode() {
     x86::Compiler c(&code);
     const bool scalar = inputMode == InputMode::scalar;
     const bool array = inputMode == InputMode::array;
-    FuncNode* funcNode = scalar ? c.addFunc(FuncSignatureT<double, double, double*>())
-                                : array ? c.addFunc(FuncSignatureT<double, const double*, double*>())
+    FuncNode* funcNode = scalar ? c.addFunc(FuncSignatureT<double, double>())
+                                : array ? c.addFunc(FuncSignatureT<double, const double*>())
                                         : c.addFunc(FuncSignatureT<double>());
     funcNode->frame().setAvxEnabled();
     vector<x86::Xmm> workspaceVar(workspace.size());
     for (int i = 0; i < (int) workspaceVar.size(); i++)
         workspaceVar[i] = c.newXmmSd();
     x86::Gp argsPointer = c.newIntPtr();
+    x86::Mem argsStack;
+    if (scalar || array) argsStack = c.newStack(argValues.size()*sizeof(double), 16);
     if (scalar) {
         if (unaryIndex >= 0) {
             funcNode->setArg(0, workspaceVar[unaryIndex]);
         } else {
             funcNode->setArg(0, c.newXmmSd());
         }
-        funcNode->setArg(1, argsPointer);
     } else if (array) {
         x86::Gp values = c.newIntPtr();
         funcNode->setArg(0, values);
-        funcNode->setArg(1, argsPointer);
         for (const auto& [slot, input] : inputLocations) {
             if (input <= std::numeric_limits<int32_t>::max() / sizeof(double)) {
                 c.vmovsd(workspaceVar[slot], x86::ptr(values, static_cast<int32_t>(input * sizeof(double))));
@@ -987,6 +982,7 @@ void CompiledExpression::generateJitCode() {
             }
             default:
                 // Just invoke evaluateOperation().
+                if (scalar || array) c.lea(argsPointer, argsStack);
 
                 for (int i = 0; i < (int) args.size(); i++)
                     c.vmovsd(x86::ptr(argsPointer, 8*i, 0), workspaceVar[args[i]]);

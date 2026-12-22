@@ -538,6 +538,14 @@ class leptonSwitch {
     explicit funcAndDeriv(const std::string& func) : funcAndDeriv(lepton::Parser::parse(func),func) {}
 
     std::pair<double,double> operator()(double x) const {
+      if(workspaceSize==0) {
+        return {expression.evaluate(x,nullptr,nullptr),deriv.evaluate(x,nullptr,nullptr)};
+      }
+      return interpret(x);
+    }
+
+    // Interpreter only: generated code needs no scratch
+    __PLUMED_LEPTON_NOINLINE std::pair<double,double> interpret(double x) const {
       LeptonWorkspace scratch(workspaceSize, argumentBufferSize);
       return {expression.evaluate(x,scratch.workspace(),scratch.arguments()),
               deriv.evaluate(x,scratch.workspace(),scratch.arguments())};

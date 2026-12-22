@@ -130,7 +130,7 @@
      // Make a list of all variables we will need to copy before evaluating the expression.
  
      variablesToCopy.clear();
-@@ -194,11 +276,33 @@
+@@ -194,11 +276,27 @@
  }
  
  double CompiledExpression::evaluate() const {
@@ -145,18 +145,12 @@
 +    return evaluateInWorkspace(workspace.data(), argValues.data());
 +}
 +
-+double CompiledExpression::evaluateUnary(double x, double* callerWorkspace, double* callerArgs) const {
-+#ifdef __PLUMED_HAS_ASMJIT
-+    if (unaryCode) return unaryCode(x, callerArgs);
-+#endif
++double CompiledExpression::interpretUnary(double x, double* callerWorkspace, double* callerArgs) const {
 +    if (unaryIndex >= 0) callerWorkspace[unaryIndex] = x;
 +    return evaluateInWorkspace(callerWorkspace, callerArgs);
 +}
 +
-+double CompiledExpression::evaluateArguments(const double* values, double* callerWorkspace, double* callerArgs) const {
-+#ifdef __PLUMED_HAS_ASMJIT
-+    if (argumentCode) return argumentCode(values, callerArgs);
-+#endif
++double CompiledExpression::interpretArguments(const double* values, double* callerWorkspace, double* callerArgs) const {
 +    for (const auto& [slot, input] : inputLocations)
 +        callerWorkspace[slot] = values[input];
 +    return evaluateInWorkspace(callerWorkspace, callerArgs);
@@ -166,7 +160,7 @@
      // Loop over the operations and evaluate each one.
  
      for (int step = 0; step < operation.size(); step++) {
-@@ -211,10 +315,17 @@
+@@ -211,10 +309,17 @@
              workspace[target[step]] = operation[step]->evaluate(&argValues[0], dummyVariables);
          }
      }
@@ -185,7 +179,7 @@
  static double evaluateOperation(Operation* op, double* args) {
      static map<string, double> dummyVariables;
      return op->evaluate(args, dummyVariables);
-@@ -262,28 +373,60 @@
+@@ -262,28 +367,60 @@
      }
  }
  
@@ -203,25 +197,25 @@
 -    c.addFunc(FuncSignatureT<double>());
 +    const bool scalar = inputMode == InputMode::scalar;
 +    const bool array = inputMode == InputMode::array;
-+    FuncNode* func = scalar ? c.addFunc(FuncSignatureT<double, double, double*>())
-+                            : array ? c.addFunc(FuncSignatureT<double, const double*, double*>())
++    FuncNode* func = scalar ? c.addFunc(FuncSignatureT<double, double>())
++                            : array ? c.addFunc(FuncSignatureT<double, const double*>())
 +                                    : c.addFunc(FuncSignatureT<double>());
      vector<arm::Vec> workspaceVar(workspace.size());
      for (int i = 0; i < (int) workspaceVar.size(); i++)
          workspaceVar[i] = c.newVecD();
      arm::Gp argsPointer = c.newIntPtr();
 -    c.mov(argsPointer, imm(&argValues[0]));
++    arm::Mem argsStack;
++    if (scalar || array) argsStack = c.newStack(argValues.size()*sizeof(double), 16);
 +    if (scalar) {
 +        if (unaryIndex >= 0) {
 +            func->setArg(0, workspaceVar[unaryIndex]);
 +        } else {
 +            func->setArg(0, c.newVecD());
 +        }
-+        func->setArg(1, argsPointer);
 +    } else if (array) {
 +        arm::Gp values = c.newIntPtr();
 +        func->setArg(0, values);
-+        func->setArg(1, argsPointer);
 +        for (const auto& [slot, input] : inputLocations) {
 +            if (input < 4096) {
 +                c.ldr(workspaceVar[slot], arm::ptr(values, static_cast<int32_t>(input * sizeof(double))));
@@ -254,7 +248,7 @@
      }
  
      // Make a list of all constants that will be needed for evaluation.
-@@ -305,7 +448,7 @@
+@@ -305,7 +442,7 @@
          else if (op.getId() == Operation::STEP)
              value = 1.0;
          else if (op.getId() == Operation::DELTA)
@@ -263,7 +257,7 @@
          else if (op.getId() == Operation::POWER_CONSTANT) {
              if (stepGroup[step] == -1)
                  value = dynamic_cast<Operation::PowerConstant&>(op).getValue();
-@@ -460,11 +603,11 @@
+@@ -460,11 +597,11 @@
                  generateSingleArgCall(c, workspaceVar[target[step]], workspaceVar[args[0]], tanh);
                  break;
              case Operation::STEP:
@@ -277,7 +271,15 @@
                  c.and_(workspaceVar[target[step]], workspaceVar[target[step]], constantVar[operationConstantIndex[step]]);
                  break;
              case Operation::SQUARE:
-@@ -515,17 +658,27 @@
+@@ -507,6 +644,7 @@
+                 break;
+             default:
+                 // Just invoke evaluateOperation().
++                if (scalar || array) c.loadAddressOf(argsPointer, argsStack);
+ 
+                 for (int i = 0; i < (int) args.size(); i++)
+                     c.str(workspaceVar[args[i]], arm::ptr(argsPointer, 8*i));
+@@ -515,17 +653,27 @@
                  InvokeNode* invoke;
                  c.invoke(&invoke, fn, FuncSignatureT<double, Operation*, double*>());
                  invoke->setArg(0, imm(&op));
@@ -309,7 +311,7 @@
      arm::Gp fn = c.newIntPtr();
      c.mov(fn, imm((void*) function));
      InvokeNode* invoke;
-@@ -534,7 +687,7 @@
+@@ -534,7 +682,7 @@
      invoke->setRet(0, dest);
  }
  
@@ -318,7 +320,7 @@
      arm::Gp fn = c.newIntPtr();
      c.mov(fn, imm((void*) function));
      InvokeNode* invoke;
-@@ -545,30 +698,61 @@
+@@ -545,30 +693,61 @@
  }
  #else
  void CompiledExpression::generateJitCode() {
@@ -337,8 +339,8 @@
 -    FuncNode* funcNode = c.addFunc(FuncSignatureT<double>());
 +    const bool scalar = inputMode == InputMode::scalar;
 +    const bool array = inputMode == InputMode::array;
-+    FuncNode* funcNode = scalar ? c.addFunc(FuncSignatureT<double, double, double*>())
-+                                : array ? c.addFunc(FuncSignatureT<double, const double*, double*>())
++    FuncNode* funcNode = scalar ? c.addFunc(FuncSignatureT<double, double>())
++                                : array ? c.addFunc(FuncSignatureT<double, const double*>())
 +                                        : c.addFunc(FuncSignatureT<double>());
      funcNode->frame().setAvxEnabled();
      vector<x86::Xmm> workspaceVar(workspace.size());
@@ -346,17 +348,17 @@
          workspaceVar[i] = c.newXmmSd();
      x86::Gp argsPointer = c.newIntPtr();
 -    c.mov(argsPointer, imm(&argValues[0]));
++    x86::Mem argsStack;
++    if (scalar || array) argsStack = c.newStack(argValues.size()*sizeof(double), 16);
 +    if (scalar) {
 +        if (unaryIndex >= 0) {
 +            funcNode->setArg(0, workspaceVar[unaryIndex]);
 +        } else {
 +            funcNode->setArg(0, c.newXmmSd());
 +        }
-+        funcNode->setArg(1, argsPointer);
 +    } else if (array) {
 +        x86::Gp values = c.newIntPtr();
 +        funcNode->setArg(0, values);
-+        funcNode->setArg(1, argsPointer);
 +        for (const auto& [slot, input] : inputLocations) {
 +            if (input <= std::numeric_limits<int32_t>::max() / sizeof(double)) {
 +                c.vmovsd(workspaceVar[slot], x86::ptr(values, static_cast<int32_t>(input * sizeof(double))));
@@ -389,7 +391,7 @@
      }
  
      // Make a list of all constants that will be needed for evaluation.
-@@ -590,7 +774,7 @@
+@@ -590,7 +769,7 @@
          else if (op.getId() == Operation::STEP)
              value = 1.0;
          else if (op.getId() == Operation::DELTA)
@@ -398,7 +400,15 @@
          else if (op.getId() == Operation::ABS) {
              long long mask = 0x7FFFFFFFFFFFFFFF;
              value = *reinterpret_cast<double*>(&mask);
-@@ -811,17 +995,27 @@
+@@ -803,6 +982,7 @@
+             }
+             default:
+                 // Just invoke evaluateOperation().
++                if (scalar || array) c.lea(argsPointer, argsStack);
+ 
+                 for (int i = 0; i < (int) args.size(); i++)
+                     c.vmovsd(x86::ptr(argsPointer, 8*i, 0), workspaceVar[args[i]]);
+@@ -811,17 +991,27 @@
                  InvokeNode* invoke;
                  c.invoke(&invoke, fn, FuncSignatureT<double, Operation*, double*>());
                  invoke->setArg(0, imm(&op));
@@ -430,7 +440,7 @@
      x86::Gp fn = c.newIntPtr();
      c.mov(fn, imm((void*) function));
      InvokeNode* invoke;
-@@ -830,7 +1024,7 @@
+@@ -830,7 +1020,7 @@
      invoke->setRet(0, dest);
  }
  
@@ -494,7 +504,7 @@
  
  /**
   * A CompiledExpression is a highly optimized representation of an expression for cases when you want to evaluate
-@@ -121,7 +142,15 @@
+@@ -121,7 +142,23 @@
      double evaluate() const;
  private:
      friend class ParsedExpression;
@@ -505,13 +515,21 @@
 +    explicit CompiledExpression(const ParsedExpression& expression);
 +    explicit CompiledExpression(const ExpressionTreeNode& optimized, InputMode input,
 +                                const std::vector<std::string>& argumentNames = {});
-+    double evaluateUnary(double x, double* callerWorkspace, double* callerArgs) const;
-+    double evaluateArguments(const double* values, double* callerWorkspace, double* callerArgs) const;
++    // The test for generated code is inline and the interpreter is out of line, so that
++    // the calls to generated code do not save the registers used by the interpreter.
++    double evaluateUnary(double x, double* callerWorkspace, double* callerArgs) const {
++        return unaryCode ? unaryCode(x) : interpretUnary(x, callerWorkspace, callerArgs);
++    }
++    double evaluateArguments(const double* values, double* callerWorkspace, double* callerArgs) const {
++        return argumentCode ? argumentCode(values) : interpretArguments(values, callerWorkspace, callerArgs);
++    }
++    double interpretUnary(double x, double* callerWorkspace, double* callerArgs) const;
++    double interpretArguments(const double* values, double* callerWorkspace, double* callerArgs) const;
 +    double evaluateInWorkspace(double* workspace, double* argValues) const;
      void compileExpression(const ExpressionTreeNode& node, std::vector<std::pair<ExpressionTreeNode, int> >& temps);
      int findTempIndex(const ExpressionTreeNode& node, std::vector<std::pair<ExpressionTreeNode, int> >& temps);
      std::map<std::string, double*> variablePointers;
-@@ -134,20 +163,76 @@
+@@ -134,20 +171,80 @@
      mutable std::vector<double> workspace;
      mutable std::vector<double> argValues;
      std::map<std::string, double> dummyVariables;
@@ -521,8 +539,8 @@
      double (*jitCode)();
 -#ifdef __PLUMED_HAS_ASMJIT
 -    void findPowerGroups(std::vector<std::vector<int> >& groups, std::vector<std::vector<int> >& groupPowers, std::vector<int>& stepGroup);
-+    double (*unaryCode)(double, double*) = nullptr;
-+    double (*argumentCode)(const double*, double*) = nullptr;
++    double (*unaryCode)(double) = nullptr;
++    double (*argumentCode)(const double*) = nullptr;
      void generateJitCode();
 -#if defined(__ARM__) || defined(__ARM64__)
 -    void generateSingleArgCall(asmjit::a64::Compiler& c, asmjit::arm::Vec& dest, asmjit::arm::Vec& arg, double (*function)(double));
@@ -553,11 +571,13 @@
 +    CompiledUnaryExpression(const CompiledUnaryExpression&) = delete;
 +    CompiledUnaryExpression& operator=(const CompiledUnaryExpression&) = delete;
 +
-+    /** Interpreter workspace size. Generated code needs no workspace. */
++    /** Interpreter workspace size. It is zero with generated code, that needs no caller scratch. */
 +    std::size_t workspaceSize() const { return compiled.unaryCode ? 0 : compiled.workspace.size(); }
++    /** Size of the arguments buffer, used only by the interpreter. */
 +    std::size_t argumentBufferSize() const { return compiled.argValues.size(); }
 +
-+    /** The two buffers must have workspaceSize() and argumentBufferSize() elements, respectively. */
++    /** The two buffers must have workspaceSize() and argumentBufferSize() elements, respectively.
++        If workspaceSize() is zero they are not used and can be null. */
 +    double evaluate(double value, double* workspace, double* arguments) const {
 +        return compiled.evaluateUnary(value, workspace, arguments);
 +    }
@@ -582,13 +602,15 @@
 +    CompiledArgumentExpression(const CompiledArgumentExpression&) = delete;
 +    CompiledArgumentExpression& operator=(const CompiledArgumentExpression&) = delete;
 +
-+    /** Interpreter workspace size. Generated code needs no workspace. */
++    /** Interpreter workspace size. It is zero with generated code, that needs no caller scratch. */
 +    std::size_t workspaceSize() const {
 +        return compiled.unaryCode || compiled.argumentCode ? 0 : compiled.workspace.size();
 +    }
++    /** Size of the arguments buffer, used only by the interpreter. */
 +    std::size_t argumentBufferSize() const { return compiled.argValues.size(); }
 +
-+    /** The input array follows the construction order. The scratch buffers must have the reported sizes. */
++    /** The input array follows the construction order. The scratch buffers must have the reported sizes.
++        If workspaceSize() is zero they are not used and can be null. */
 +    double evaluate(const double* values, double* workspace, double* arguments) const {
 +        if (compiled.inputMode == CompiledExpression::InputMode::scalar)
 +            return compiled.evaluateUnary(compiled.unaryIndex >= 0 ? values[0] : 0, workspace, arguments);
@@ -601,7 +623,7 @@
  } // namespace lepton
 --- a/CustomFunction.h
 +++ b/CustomFunction.h
-@@ -85,7 +85,7 @@
+@@ -117,7 +117,7 @@
       *
       * @param numArgs    the number of arguments the function expects
       */
@@ -612,8 +634,8 @@
          return numArgs;
 --- a/Exception.h
 +++ b/Exception.h
-@@ -42,7 +42,7 @@
-
+@@ -74,7 +74,7 @@
+ 
  class Exception : public std::exception {
  public:
 -    Exception(const std::string& message) : message(message) {
@@ -623,7 +645,7 @@
      }
 --- a/ExpressionProgram.cpp
 +++ b/ExpressionProgram.cpp
-@@ -107,5 +107,4 @@
+@@ -139,5 +139,4 @@
      }
      return stack[stackSize-1];
  }
@@ -632,10 +654,10 @@
 +}
 --- a/Lepton.h
 +++ b/Lepton.h
-@@ -30,6 +30,16 @@
+@@ -62,6 +62,16 @@
   * USE OR OTHER DEALINGS IN THE SOFTWARE.                                     *
   * -------------------------------------------------------------------------- */
-
+ 
 +#include <map>
 +#include <cmath>
 +#include <string>
@@ -651,10 +673,10 @@
  #include "ExpressionProgram.h"
 --- a/Operation.cpp
 +++ b/Operation.cpp
-@@ -340,6 +340,10 @@
+@@ -372,6 +372,10 @@
      return ExpressionTreeNode(new Operation::Constant(0.0));
  }
-
+ 
 +ExpressionTreeNode Operation::Nandelta::differentiate(const std::vector<ExpressionTreeNode>& children, const std::vector<ExpressionTreeNode>& childDerivs, const std::string& variable) const {
 +    return ExpressionTreeNode(new Operation::Nandelta(), children[0]);
 +}
@@ -662,14 +684,11 @@
  ExpressionTreeNode Operation::Square::differentiate(const std::vector<ExpressionTreeNode>& children, const std::vector<ExpressionTreeNode>& childDerivs, const std::string& variable) const {
      if (isZero(childDerivs[0]))
          return ExpressionTreeNode(new Operation::Constant(0.0));
-@@ -420,7 +424,213 @@
+@@ -452,7 +456,213 @@
  }
-
+ 
  ExpressionTreeNode Operation::Select::differentiate(const std::vector<ExpressionTreeNode>& children, const std::vector<ExpressionTreeNode>& childDerivs, const std::string& variable) const {
 -    return ExpressionTreeNode(new Operation::Select(), {children[0], childDerivs[1], childDerivs[2]});
--}
--
--} // namespace PLMD
 +    vector<ExpressionTreeNode> derivChildren;
 +    derivChildren.push_back(children[0]);
 +    derivChildren.push_back(childDerivs[1]);
@@ -877,20 +896,21 @@
 +      ),
 +      childDerivs[0]
 +    );
-+}
-+
+ }
+ 
+-} // namespace PLMD
 +}
 --- a/Operation.h
 +++ b/Operation.h
-@@ -39,6 +39,7 @@
+@@ -71,6 +71,7 @@
  #include <vector>
  #include <sstream>
  #include <algorithm>
 +#include <limits>
-
+ 
  namespace PLMD {
  namespace lepton {
-@@ -62,8 +63,9 @@
+@@ -94,8 +95,9 @@
       * can be used when processing or analyzing parsed expressions.
       */
      enum Id {CONSTANT, VARIABLE, CUSTOM, ADD, SUBTRACT, MULTIPLY, DIVIDE, POWER, NEGATE, SQRT, EXP, LOG,
@@ -902,7 +922,7 @@
      /**
       * Get the name of this Operation.
       */
-@@ -144,6 +146,7 @@
+@@ -176,6 +178,7 @@
      class Erfc;
      class Step;
      class Delta;
@@ -910,7 +930,7 @@
      class Square;
      class Cube;
      class Reciprocal;
-@@ -156,11 +159,23 @@
+@@ -188,11 +191,23 @@
      class Floor;
      class Ceil;
      class Select;
@@ -927,7 +947,7 @@
 +    class Asech;
 +    class Acsch;
  };
-
+ 
  class LEPTON_EXPORT Operation::Constant : public Operation {
  public:
 -    Constant(double value) : value(value) {
@@ -935,8 +955,8 @@
      }
      std::string getName() const {
          std::stringstream name;
-@@ -193,7 +208,7 @@
-
+@@ -225,7 +240,7 @@
+ 
  class LEPTON_EXPORT Operation::Variable : public Operation {
  public:
 -    Variable(const std::string& name) : name(name) {
@@ -944,20 +964,19 @@
      }
      std::string getName() const {
          return name;
-@@ -224,9 +239,9 @@
-
+@@ -256,9 +271,9 @@
+ 
  class LEPTON_EXPORT Operation::Custom : public Operation {
  public:
 -    Custom(const std::string& name, CustomFunction* function) : name(name), function(function), isDerivative(false), derivOrder(function->getNumArguments(), 0) {
--    }
--    Custom(const std::string& name, CustomFunction* function, const std::vector<int>& derivOrder) : name(name), function(function), isDerivative(false), derivOrder(derivOrder) {
 +    Custom(const std::string& cname, CustomFunction* cfunction) : name(cname), function(cfunction), isDerivative(false), derivOrder(cfunction->getNumArguments(), 0) {
-+    }
+     }
+-    Custom(const std::string& name, CustomFunction* function, const std::vector<int>& derivOrder) : name(name), function(function), isDerivative(false), derivOrder(derivOrder) {
 +    Custom(const std::string& cname, CustomFunction* cfunction, const std::vector<int>& cderivOrder) : name(cname), function(cfunction), isDerivative(false), derivOrder(cderivOrder) {
          for (int order : derivOrder)
              if (order != 0)
                  isDerivative = true;
-@@ -856,7 +871,29 @@
+@@ -888,7 +903,29 @@
          return new Delta();
      }
      double evaluate(double* args, const std::map<std::string, double>& variables) const {
@@ -988,8 +1007,8 @@
      }
      ExpressionTreeNode differentiate(const std::vector<ExpressionTreeNode>& children, const std::vector<ExpressionTreeNode>& childDerivs, const std::string& variable) const;
  };
-@@ -929,7 +966,7 @@
-
+@@ -961,7 +998,7 @@
+ 
  class LEPTON_EXPORT Operation::AddConstant : public Operation {
  public:
 -    AddConstant(double value) : value(value) {
@@ -997,8 +1016,8 @@
      }
      std::string getName() const {
          std::stringstream name;
-@@ -962,7 +999,7 @@
-
+@@ -994,7 +1031,7 @@
+ 
  class LEPTON_EXPORT Operation::MultiplyConstant : public Operation {
  public:
 -    MultiplyConstant(double value) : value(value) {
@@ -1006,8 +1025,8 @@
      }
      std::string getName() const {
          std::stringstream name;
-@@ -995,7 +1032,7 @@
-
+@@ -1027,7 +1064,7 @@
+ 
  class LEPTON_EXPORT Operation::PowerConstant : public Operation {
  public:
 -    PowerConstant(double value) : value(value) {
@@ -1015,10 +1034,10 @@
          intValue = (int) value;
          isIntPower = (intValue == value);
      }
-@@ -1187,6 +1224,44 @@
+@@ -1219,6 +1256,44 @@
      ExpressionTreeNode differentiate(const std::vector<ExpressionTreeNode>& children, const std::vector<ExpressionTreeNode>& childDerivs, const std::string& variable) const;
  };
-
+ 
 +#define LEPTON_CLASS_OPERATION(Name,name,NAME,nargs,impl) \
 +class LEPTON_EXPORT Operation::Name : public Operation { \
 +public: \
@@ -1059,20 +1078,20 @@
 +
  } // namespace lepton
  } // namespace PLMD
-
+ 
 --- a/ParsedExpression.cpp
 +++ b/ParsedExpression.cpp
-@@ -29,7 +29,6 @@
-
+@@ -61,7 +61,6 @@
+ 
  #include "ParsedExpression.h"
  #include "CompiledExpression.h"
 -#include "CompiledVectorExpression.h"
  #include "ExpressionProgram.h"
  #include "Operation.h"
  #include <limits>
-@@ -46,7 +45,8 @@
+@@ -78,7 +77,8 @@
  }
-
+ 
  const ExpressionTreeNode& ParsedExpression::getRootNode() const {
 -    if (&rootNode.getOperation() == NULL)
 +    // the operation is null in a default constructed expression (getOperation() would dereference it)
@@ -1080,10 +1099,10 @@
          throw Exception("Illegal call to an initialized ParsedExpression");
      return rootNode;
  }
-@@ -381,10 +381,6 @@
+@@ -413,10 +413,6 @@
      return CompiledExpression(*this);
  }
-
+ 
 -CompiledVectorExpression ParsedExpression::createCompiledVectorExpression(int width) const {
 -    return CompiledVectorExpression(*this, width);
 -}
@@ -1091,7 +1110,7 @@
  ParsedExpression ParsedExpression::renameVariables(const map<string, string>& replacements) const {
      return ParsedExpression(renameNodeVariables(getRootNode(), replacements));
  }
-@@ -427,5 +423,4 @@
+@@ -459,5 +455,4 @@
      out << exp.getRootNode();
      return out;
  }
@@ -1100,15 +1119,15 @@
 +}
 --- a/ParsedExpression.h
 +++ b/ParsedExpression.h
-@@ -40,7 +40,6 @@
-
+@@ -72,7 +72,6 @@
+ 
  class CompiledExpression;
  class ExpressionProgram;
 -class CompiledVectorExpression;
-
+ 
  /**
   * This class represents the result of parsing an expression.  It provides methods for working with the
-@@ -103,16 +102,6 @@
+@@ -135,16 +134,6 @@
       */
      CompiledExpression createCompiledExpression() const;
      /**
@@ -1127,10 +1146,10 @@
       *
 --- a/Parser.cpp
 +++ b/Parser.cpp
-@@ -40,11 +40,35 @@
+@@ -72,12 +72,36 @@
  using namespace lepton;
  using namespace std;
-
+ 
 +namespace lepton {
 +
  static const string Digits = "0123456789";
@@ -1138,7 +1157,7 @@
  static const bool LeftAssociative[] = {true, true, true, true, false};
  static const int Precedence[] = {0, 0, 1, 1, 3};
  static const Operation::Id OperationId[] = {Operation::ADD, Operation::SUBTRACT, Operation::MULTIPLY, Operation::DIVIDE, Operation::POWER};
-+
+ 
 +const std::map<std::string, double> & Constants() {
 +  static const std::map<std::string, double> constants = {
 +  {"e", std::exp(1.0)},
@@ -1160,13 +1179,14 @@
 +
 +}
 +
-
++
  class lepton::ParseToken {
  public:
-@@ -298,8 +322,8 @@
-
+     enum Type {Number, Operator, Variable, Function, LeftParen, RightParen, Comma, Whitespace};
+@@ -330,8 +354,8 @@
+ 
  Operation* Parser::getFunctionOperation(const std::string& name, const map<string, CustomFunction*>& customFunctions) {
-
+ 
 -    static map<string, Operation::Id> opMap;
 -    if (opMap.size() == 0) {
 +    static const map<string, Operation::Id> opMap = []() {
@@ -1174,7 +1194,7 @@
          opMap["sqrt"] = Operation::SQRT;
          opMap["exp"] = Operation::EXP;
          opMap["log"] = Operation::LOG;
-@@ -320,6 +344,7 @@
+@@ -352,6 +376,7 @@
          opMap["erfc"] = Operation::ERFC;
          opMap["step"] = Operation::STEP;
          opMap["delta"] = Operation::DELTA;
@@ -1182,7 +1202,7 @@
          opMap["square"] = Operation::SQUARE;
          opMap["cube"] = Operation::CUBE;
          opMap["recip"] = Operation::RECIPROCAL;
-@@ -329,7 +354,21 @@
+@@ -361,7 +386,21 @@
          opMap["floor"] = Operation::FLOOR;
          opMap["ceil"] = Operation::CEIL;
          opMap["select"] = Operation::SELECT;
@@ -1203,9 +1223,9 @@
 +        return opMap;
 +    }();
      string trimmed = name.substr(0, name.size()-1);
-
+ 
      // First check custom functions.
-@@ -384,6 +423,8 @@
+@@ -416,6 +455,8 @@
              return new Operation::Step();
          case Operation::DELTA:
              return new Operation::Delta();
@@ -1214,7 +1234,7 @@
          case Operation::SQUARE:
              return new Operation::Square();
          case Operation::CUBE:
-@@ -402,9 +443,32 @@
+@@ -434,9 +475,32 @@
              return new Operation::Ceil();
          case Operation::SELECT:
              return new Operation::Select();
