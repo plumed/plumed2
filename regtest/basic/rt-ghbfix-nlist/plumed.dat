@@ -1,0 +1,11 @@
+# the direct calculation
+d: GHBFIX GROUPA=1-40 GROUPB=41-120 D_0=0.5 D_MAX=2.5 C=0.8 TYPES=types.dat PARAMS=params.dat
+s: GHBFIX GROUPA=1-120 D_0=0.5 D_MAX=2.5 C=0.8 TYPES=types.dat PARAMS=params.dat
+# the same pairs with neighbor lists: with a fixed stride, and with the skin
+f: GHBFIX GROUPA=1-40 GROUPB=41-120 D_0=0.5 D_MAX=2.5 C=0.8 TYPES=types.dat PARAMS=params.dat NLIST NL_CUTOFF=4.0 NL_STRIDE=4
+c: GHBFIX GROUPA=1-40 GROUPB=41-120 D_0=0.5 D_MAX=2.5 C=0.8 TYPES=types.dat PARAMS=params.dat NLISTCELLS NL_CUTOFF=4.0
+sf: GHBFIX GROUPA=1-120 D_0=0.5 D_MAX=2.5 C=0.8 TYPES=types.dat PARAMS=params.dat NLISTCELLS NL_CUTOFF=4.0 NL_STRIDE=4
+PRINT ARG=d,f,c,s,sf FILE=colvar FMT=%10.5f
+# the forces of the lists minus those of the direct calculation: must be zero
+diff: COMBINE ARG=d,f,s,sf COEFFICIENTS=1,-1,1,-1 PERIODIC=NO
+bias: BIASVALUE ARG=diff
