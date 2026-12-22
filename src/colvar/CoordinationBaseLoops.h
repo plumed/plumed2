@@ -30,6 +30,7 @@ The loops over the pairs of CoordinationBase, compiled in the source file of eac
 */
 
 #include "CoordinationBase.h"
+#include "CoordinationBackend.h"
 #include "tools/NeighborList.h"
 #include "tools/Communicator.h"
 #include "tools/OpenMP.h"
@@ -45,6 +46,23 @@ inline constexpr unsigned coordinationBatch=1024;
 
 template<class Pair>
 void CoordinationBase::calculatePairs(const Pair& pair) {
+  if(useGpu) {
+    calculateOnGpu(pair);
+  } else {
+    calculateOnCpu(pair);
+  }
+}
+
+template<class Pair>
+void CoordinationBase::calculateOnGpu(const Pair& pair) {
+  if(backend) {
+    backend->calculate(gpuInput(),pair,*gpuResult);
+  }
+  setGpuResult();
+}
+
+template<class Pair>
+void CoordinationBase::calculateOnCpu(const Pair& pair) {
   if(nl) {
     if(pbc) {
       calculateList<true>(pair);

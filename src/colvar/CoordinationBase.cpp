@@ -42,6 +42,9 @@ void CoordinationBase::registerKeywords( Keywords& keys ) {
   keys.add("optional","NL_STRIDE","The frequency with which we are updating the atoms in the neighbor list. "
            "If it is not given, the list is updated when an atom has moved by more than half the skin (NL_CUTOFF minus the cutoff of the interactions), "
            "and the positions of all the atoms are requested at every step");
+  keys.addFlag("USEGPU",false,"Calculate the sum over the pairs on a GPU. The neighbor list keywords are then ignored: all the pairs within the cutoff are found at every step");
+  keys.addLinkInDocForFlag("USEGPU","module_gpu_openacc.md");
+  keys.add("optional","GPU_BACKEND","The GPU implementation to be used with USEGPU, needed only if more than one is loaded");
   keys.add("atoms","GROUPA","First list of atoms");
   keys.add("atoms","GROUPB","Second list of atoms (if empty, N*(N-1)/2 pairs in GROUPA are counted)");
 }
@@ -93,10 +96,25 @@ CoordinationBase::CoordinationBase(const ActionOptions&ao):
     }
   }
 
+  parseFlag("USEGPU",useGpu);
+  std::string gpuBackend;
+  parse("GPU_BACKEND",gpuBackend);
+  if(useGpu) {
+    // only the first process computes
+    backend=createGpuBackend<CoordinationBackend>(*this,gpuBackend,comm.Get_rank()==0);
+    gpuResult=Tools::make_unique<CoordinationResult>();
+    pairOption=dopair && gb_lista.size()>0;
+    if(pairOption && ga_lista.size()!=gb_lista.size()) {
+      error("GROUPA and GROUPB must have the same number of atoms if the PAIR keyword is present");
+    }
+  } else if(!gpuBackend.empty()) {
+    error("GPU_BACKEND can only be used together with USEGPU");
+  }
+
   addValueWithDerivatives();
   setNotPeriodic();
   // PAIR without GROUPB is ignored, as it always was
-  if(doneigh || (dopair && gb_lista.size()>0)) {
+  if(!useGpu && (doneigh || (dopair && gb_lista.size()>0))) {
     if(gb_lista.size()>0) {
       if(doneigh) {
         nl=Tools::make_unique<NeighborList>(ga_lista,gb_lista,serial,dopair,pbc,getPbc(),comm,nl_cut,nl_st,doneighcells);
@@ -150,6 +168,12 @@ CoordinationBase::CoordinationBase(const ActionOptions&ao):
       samePairsPossible=!common.empty();
     }
     requestAtoms(all);
+    if(useGpu && samePairsPossible) {
+      absoluteIndexes.reserve(all.size());
+      for(const auto & a : all) {
+        absoluteIndexes.push_back(a.index());
+      }
+    }
   }
 
   log.printf("  between two groups of %u and %u atoms\n",static_cast<unsigned>(ga_lista.size()),static_cast<unsigned>(gb_lista.size()));
@@ -176,7 +200,12 @@ CoordinationBase::CoordinationBase(const ActionOptions&ao):
   if(dopair) {
     log.printf("  with PAIR option\n");
   }
-  if(doneigh) {
+  if(useGpu) {
+    log.printf("  the pairs are computed on a GPU, by the first process\n");
+    if(doneigh) {
+      log.printf("  the keywords of the neighbor list are ignored: on the GPU all the pairs within the cutoff are found at every step\n");
+    }
+  } else if(doneigh) {
     log.printf("  using neighbor lists with\n");
     if(useSkin) {
       log.printf("  cutoff %f, updated when an atom moves by more than half the skin (NL_CUTOFF minus the cutoff of the interactions)\n",nl_cut);
@@ -239,7 +268,26 @@ struct VirtualPair {
 
 // calculator
 void CoordinationBase::calculate() {
-  calculatePairs(VirtualPair{this});
+  plumed_massert(!useGpu,"actions derived from CoordinationBase can only use a GPU if they define calculate, with an interaction of CoordinationPairs.h");
+  calculateOnCpu(VirtualPair{this});
+}
+
+CoordinationInput CoordinationBase::gpuInput() const {
+  const std::size_t natomsA=singleGroup ? nrows : (rowFirst ? nrows : ncols);
+  return CoordinationInput{getPositions(),natomsA,getNumberOfAtoms()-natomsA,pairOption,absoluteIndexes,pbc ? &getPbc() : nullptr,pairCutoff2()};
+}
+
+void CoordinationBase::setGpuResult() {
+  auto & r=*gpuResult;
+  r.derivatives.resize(getNumberOfAtoms());
+  comm.Bcast(r.value,0);
+  comm.Bcast(r.virial,0);
+  comm.Bcast(r.derivatives,0);
+  for(unsigned i=0; i<r.derivatives.size(); ++i) {
+    setAtomsDerivatives(i,r.derivatives[i]);
+  }
+  setValue(r.value);
+  setBoxDerivatives(r.virial);
 }
 
 void CoordinationBase::sumAndSetDerivatives() {

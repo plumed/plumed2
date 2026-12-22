@@ -27,6 +27,7 @@
 #include "tools/HostDevice.h"
 #include "tools/RationalSwitch.h"
 #include <cmath>
+#include <cstddef>
 
 namespace PLMD {
 namespace colvar {
@@ -40,6 +41,9 @@ derivative with respect to the distance divided by the distance. first and secon
 arrays with an element per atom, that have the order of the atoms in the loop. The first atom is the one in GROUPA
 (or that with the lower index in GROUPA, if there is a single group): the parameters of GHBFIX can be asymmetric.
 The loops skip the pairs beyond the cutoff (CoordinationBase::pairCutoff2) and those made of the same atom twice.
+
+forEachArray(natoms,f) calls f(pointer,size) for each array of a struct for natoms atoms: f can replace the pointer, in a
+copy of the struct, with that of a copy of the array on a GPU.
 */
 
 /// COORDINATION with a rational switching function
@@ -49,6 +53,8 @@ struct CoordinationPair {
   PLUMED_HOST_DEVICE T compute(const T d2,unsigned /*first*/,unsigned /*second*/,T& dfunc) const {
     return switchingFunction.calculateSqr(d2,dfunc);
   }
+  template<class F>
+  void forEachArray(std::size_t /*natoms*/,F&& /*f*/) {}
 };
 
 /// DHENERGY
@@ -69,6 +75,10 @@ struct DHEnergyPair {
     const T tmp=std::exp(-k*distance)*invdistance*qq;
     dfunc=-(k+invdistance)*tmp*invdistance;
     return tmp-shift*qq;
+  }
+  template<class F>
+  void forEachArray(const std::size_t natoms,F&& f) {
+    f(charges,natoms);
   }
 };
 
@@ -91,6 +101,16 @@ struct LennardJonesPair {
     const T attraction=c6[t]*inv6;
     dfunc=(T(6.0)*attraction-T(12.0)*repulsion)*inv2;
     return repulsion-attraction-shift[t];
+  }
+  template<class F>
+  void forEachArray(const std::size_t natoms,F&& f) {
+    const std::size_t n2=std::size_t(ntypes)*ntypes;
+    if(ntypes>1) {
+      f(types,natoms);
+    }
+    f(c6,n2);
+    f(c12,n2);
+    f(shift,n2);
   }
 };
 
@@ -128,6 +148,11 @@ struct GHBFIXPair {
     }
     dfunc*=scale;
     return result*scale;
+  }
+  template<class F>
+  void forEachArray(const std::size_t natoms,F&& f) {
+    f(types,natoms);
+    f(etas,std::size_t(ntypes)*ntypes);
   }
 };
 
