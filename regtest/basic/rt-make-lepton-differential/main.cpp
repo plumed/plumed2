@@ -387,17 +387,18 @@ void checkShared(const Trial& trial, const ParsedExpression& expression, const O
       const auto slot = i%2;
       const double poison = slot ? -0x1.7p+12 : std::numeric_limits<double>::quiet_NaN();
       trial.check("ordered input",values,expected[point],
-                  packed.evaluate(denseValues.data(),packedWork.reset(poison),packedArgs.reset(poison)));
+                  packed.evaluate(denseValues.data(),packedWork.reset(poison),jit ? nullptr : packedArgs.reset(poison)));
       packedWork.check();
       packedArgs.check();
       trial.check("sparse and duplicate input",values,expected[point],
-                  scattered.evaluate(scatteredValues.data(),arrayWork[slot].reset(poison),arrayArgs[slot].reset(poison)));
+                  scattered.evaluate(scatteredValues.data(),arrayWork[slot].reset(poison),
+                                     jit ? nullptr : arrayArgs[slot].reset(poison)));
       arrayWork[slot].check();
       arrayArgs[slot].check();
       if(unary) {
         const double x = used.empty() ? poison : values.at(*used.begin());
         trial.check("unary input",values,expected[point],
-                    unary->evaluate(x,unaryWork.reset(poison),unaryArgs.reset(poison)));
+                    unary->evaluate(x,unaryWork.reset(poison),jit ? nullptr : unaryArgs.reset(poison)));
         unaryWork.check();
         unaryArgs.check();
       }
@@ -460,6 +461,9 @@ public:
     return 1;
   }
   double evaluate(const double* args) const override {
+    if(inner->workspaceSize()==0) {
+      return inner->evaluate(args[0],nullptr,nullptr);
+    }
     GuardedBuffer workspace(inner->workspaceSize()), arguments(inner->argumentBufferSize());
     return inner->evaluate(args[0],workspace.reset(99.0),arguments.reset(99.0));
   }
@@ -489,10 +493,43 @@ void checkReentrant(const Options& options, bool jit) {
     const double values[] = {y,x};
     const double expected = std::erf(y)+(x*x+std::erf(x))*x+std::atan2(y,x);
     trial.check("nested fallback", {{"x",x},{"y",y}},expected,
-    outer.evaluate(values,workspace.reset(-5.0),arguments.reset(31.0)));
+    outer.evaluate(values,workspace.reset(-5.0),jit ? nullptr : arguments.reset(31.0)));
     workspace.check();
     arguments.check();
   }
+}
+
+void checkJitStackFallback(bool spill) {
+  // 512 doubles fill a page by themselves. With 510 distinct arguments, the
+  // scratch is slightly smaller but keeping the arguments live adds spills.
+  const int arity = spill ? 510 : 512;
+  LinearProbe probe(arity);
+  std::string formula = "probe(";
+  for(int i=0; i<arity; ++i) {
+    if(i>0) {
+      formula += ',';
+    }
+    formula += "x";
+    if(spill) {
+      formula += "+" + std::to_string(i);
+    }
+  }
+  formula += ')';
+  const auto parsed = Parser::parse(formula, {{"probe",&probe}});
+  const CompiledUnaryExpression unary(parsed);
+  const CompiledArgumentExpression array(parsed, {"unused","x"});
+  if(unary.workspaceSize()==0 || array.workspaceSize()==0) {
+    throw std::runtime_error("An oversized JIT frame must use the interpreter");
+  }
+  GuardedBuffer work(std::max(unary.workspaceSize(),array.workspaceSize())), args(arity);
+  const double values[] = {7.0,0.25};
+  const auto expected = parsed.evaluate({{"x",values[1]}});
+  if(!same(expected,unary.evaluate(values[1],work.reset(-5.0),args.reset(31.0))) ||
+      !same(expected,array.evaluate(values,work.reset(-5.0),args.reset(31.0)))) {
+    throw std::runtime_error("Large JIT frame fallback produced an incorrect result");
+  }
+  work.check();
+  args.check();
 }
 #endif
 
@@ -645,6 +682,8 @@ int main(int argc,char** argv) {
       checkLegacyLifetime(options,expectJit);
 #ifndef LEPTON_DIFFERENTIAL_LEGACY
       checkReentrant(options,expectJit);
+      checkJitStackFallback(false);
+      checkJitStackFallback(true);
 #endif
     }
     std::ofstream("output") << "Lepton differential tests passed\n";

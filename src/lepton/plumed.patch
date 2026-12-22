@@ -1,6 +1,6 @@
 --- a/CompiledExpression.cpp
 +++ b/CompiledExpression.cpp
-@@ -62,7 +62,14 @@
+@@ -62,29 +62,113 @@
  #include "CompiledExpression.h"
  #include "Operation.h"
  #include "ParsedExpression.h"
@@ -15,10 +15,16 @@
  
  namespace PLMD {
  using namespace lepton;
-@@ -71,20 +78,92 @@
+ using namespace std;
+ #ifdef __PLUMED_HAS_ASMJIT
      using namespace asmjit;
- #endif
- 
+-#endif
++
++    // AsmJit does not probe intermediate stack pages. Keep the explicit-input
++    // JIT frame below one 4 KiB page, including spills and call-frame space.
++    static constexpr std::size_t maxJitStackSize = 4096;
++#endif
++
 +bool lepton::useAsmJit() {
 +#ifdef __PLUMED_HAS_ASMJIT
 +  static const bool use=[](){
@@ -61,7 +67,7 @@
 +  if(useAsmJit()) delete static_cast<asmjit::JitRuntime*>(ptr);
 +#endif
 +}
-+
+ 
  CompiledExpression::CompiledExpression() : jitCode(NULL) {
  }
  
@@ -108,11 +114,12 @@
      argValues.resize(maxArguments);
  #ifdef __PLUMED_HAS_ASMJIT
 -    generateJitCode();
-+    if(useAsmJit()) generateJitCode();
++    if (useAsmJit() && (inputMode == InputMode::bound || argValues.size() < maxJitStackSize / sizeof(double)))
++        generateJitCode();
  #endif
  }
  
-@@ -176,13 +255,16 @@
+@@ -176,13 +260,16 @@
  }
  
  void CompiledExpression::setVariableLocations(map<string, double*>& variableLocations) {
@@ -130,7 +137,7 @@
      // Make a list of all variables we will need to copy before evaluating the expression.
  
      variablesToCopy.clear();
-@@ -194,11 +276,27 @@
+@@ -194,11 +281,27 @@
  }
  
  double CompiledExpression::evaluate() const {
@@ -160,7 +167,7 @@
      // Loop over the operations and evaluate each one.
  
      for (int step = 0; step < operation.size(); step++) {
-@@ -211,10 +309,17 @@
+@@ -211,10 +314,17 @@
              workspace[target[step]] = operation[step]->evaluate(&argValues[0], dummyVariables);
          }
      }
@@ -179,7 +186,7 @@
  static double evaluateOperation(Operation* op, double* args) {
      static map<string, double> dummyVariables;
      return op->evaluate(args, dummyVariables);
-@@ -262,28 +367,60 @@
+@@ -262,28 +372,60 @@
      }
  }
  
@@ -248,7 +255,7 @@
      }
  
      // Make a list of all constants that will be needed for evaluation.
-@@ -305,7 +442,7 @@
+@@ -305,7 +447,7 @@
          else if (op.getId() == Operation::STEP)
              value = 1.0;
          else if (op.getId() == Operation::DELTA)
@@ -257,7 +264,7 @@
          else if (op.getId() == Operation::POWER_CONSTANT) {
              if (stepGroup[step] == -1)
                  value = dynamic_cast<Operation::PowerConstant&>(op).getValue();
-@@ -460,11 +597,11 @@
+@@ -460,11 +602,11 @@
                  generateSingleArgCall(c, workspaceVar[target[step]], workspaceVar[args[0]], tanh);
                  break;
              case Operation::STEP:
@@ -271,7 +278,7 @@
                  c.and_(workspaceVar[target[step]], workspaceVar[target[step]], constantVar[operationConstantIndex[step]]);
                  break;
              case Operation::SQUARE:
-@@ -507,6 +644,7 @@
+@@ -507,6 +649,7 @@
                  break;
              default:
                  // Just invoke evaluateOperation().
@@ -279,7 +286,7 @@
  
                  for (int i = 0; i < (int) args.size(); i++)
                      c.str(workspaceVar[args[i]], arm::ptr(argsPointer, 8*i));
-@@ -515,17 +653,27 @@
+@@ -515,17 +658,29 @@
                  InvokeNode* invoke;
                  c.invoke(&invoke, fn, FuncSignatureT<double, Operation*, double*>());
                  invoke->setArg(0, imm(&op));
@@ -296,7 +303,12 @@
      c.endFunc();
 -    c.finalize();
 -    runtime.add(&jitCode, &code);
+-}
+-
+-void CompiledExpression::generateSingleArgCall(a64::Compiler& c, arm::Vec& dest, arm::Vec& arg, double (*function)(double)) {
 +    Error error = c.finalize();
++    if (!error && (scalar || array) && func->frame().finalStackSize() >= maxJitStackSize)
++        return;
 +    if (!error) {
 +        if (scalar) error = runtime.add(&unaryCode, &code);
 +        else if (array) error = runtime.add(&argumentCode, &code);
@@ -304,14 +316,13 @@
 +    }
 +    if (error)
 +        throw Exception(string("AsmJit compilation failed: ") + DebugUtils::errorAsString(error));
- }
- 
--void CompiledExpression::generateSingleArgCall(a64::Compiler& c, arm::Vec& dest, arm::Vec& arg, double (*function)(double)) {
++}
++
 +static void generateSingleArgCall(a64::Compiler& c, arm::Vec& dest, arm::Vec& arg, double (*function)(double)) {
      arm::Gp fn = c.newIntPtr();
      c.mov(fn, imm((void*) function));
      InvokeNode* invoke;
-@@ -534,7 +682,7 @@
+@@ -534,7 +689,7 @@
      invoke->setRet(0, dest);
  }
  
@@ -320,7 +331,7 @@
      arm::Gp fn = c.newIntPtr();
      c.mov(fn, imm((void*) function));
      InvokeNode* invoke;
-@@ -545,30 +693,61 @@
+@@ -545,30 +700,61 @@
  }
  #else
  void CompiledExpression::generateJitCode() {
@@ -391,7 +402,7 @@
      }
  
      // Make a list of all constants that will be needed for evaluation.
-@@ -590,7 +769,7 @@
+@@ -590,7 +776,7 @@
          else if (op.getId() == Operation::STEP)
              value = 1.0;
          else if (op.getId() == Operation::DELTA)
@@ -400,7 +411,7 @@
          else if (op.getId() == Operation::ABS) {
              long long mask = 0x7FFFFFFFFFFFFFFF;
              value = *reinterpret_cast<double*>(&mask);
-@@ -803,6 +982,7 @@
+@@ -803,6 +989,7 @@
              }
              default:
                  // Just invoke evaluateOperation().
@@ -408,7 +419,7 @@
  
                  for (int i = 0; i < (int) args.size(); i++)
                      c.vmovsd(x86::ptr(argsPointer, 8*i, 0), workspaceVar[args[i]]);
-@@ -811,17 +991,27 @@
+@@ -811,17 +998,29 @@
                  InvokeNode* invoke;
                  c.invoke(&invoke, fn, FuncSignatureT<double, Operation*, double*>());
                  invoke->setArg(0, imm(&op));
@@ -425,7 +436,12 @@
      c.endFunc();
 -    c.finalize();
 -    runtime.add(&jitCode, &code);
+-}
+-
+-void CompiledExpression::generateSingleArgCall(x86::Compiler& c, x86::Xmm& dest, x86::Xmm& arg, double (*function)(double)) {
 +    Error error = c.finalize();
++    if (!error && (scalar || array) && funcNode->frame().finalStackSize() >= maxJitStackSize)
++        return;
 +    if (!error) {
 +        if (scalar) error = runtime.add(&unaryCode, &code);
 +        else if (array) error = runtime.add(&argumentCode, &code);
@@ -433,14 +449,13 @@
 +    }
 +    if (error)
 +        throw Exception(string("AsmJit compilation failed: ") + DebugUtils::errorAsString(error));
- }
- 
--void CompiledExpression::generateSingleArgCall(x86::Compiler& c, x86::Xmm& dest, x86::Xmm& arg, double (*function)(double)) {
++}
++
 +static void generateSingleArgCall(x86::Compiler& c, x86::Xmm& dest, x86::Xmm& arg, double (*function)(double)) {
      x86::Gp fn = c.newIntPtr();
      c.mov(fn, imm((void*) function));
      InvokeNode* invoke;
-@@ -830,7 +1020,7 @@
+@@ -830,7 +1029,7 @@
      invoke->setRet(0, dest);
  }
  
@@ -538,10 +553,11 @@
 +    std::vector<std::pair<int, std::size_t>> inputLocations;
      double (*jitCode)();
 -#ifdef __PLUMED_HAS_ASMJIT
--    void findPowerGroups(std::vector<std::vector<int> >& groups, std::vector<std::vector<int> >& groupPowers, std::vector<int>& stepGroup);
 +    double (*unaryCode)(double) = nullptr;
 +    double (*argumentCode)(const double*) = nullptr;
-     void generateJitCode();
++    void generateJitCode();
+     void findPowerGroups(std::vector<std::vector<int> >& groups, std::vector<std::vector<int> >& groupPowers, std::vector<int>& stepGroup);
+-    void generateJitCode();
 -#if defined(__ARM__) || defined(__ARM64__)
 -    void generateSingleArgCall(asmjit::a64::Compiler& c, asmjit::arm::Vec& dest, asmjit::arm::Vec& arg, double (*function)(double));
 -    void generateTwoArgCall(asmjit::a64::Compiler& c, asmjit::arm::Vec& dest, asmjit::arm::Vec& arg1, asmjit::arm::Vec& arg2, double (*function)(double, double));
@@ -549,7 +565,6 @@
 -    void generateSingleArgCall(asmjit::x86::Compiler& c, asmjit::x86::Xmm& dest, asmjit::x86::Xmm& arg, double (*function)(double));
 -    void generateTwoArgCall(asmjit::x86::Compiler& c, asmjit::x86::Xmm& dest, asmjit::x86::Xmm& arg1, asmjit::x86::Xmm& arg2, double (*function)(double, double));
 -#endif
-+    void findPowerGroups(std::vector<std::vector<int> >& groups, std::vector<std::vector<int> >& groupPowers, std::vector<int>& stepGroup);
      std::vector<double> constants;
 -    asmjit::JitRuntime runtime;
 -#endif
@@ -689,6 +704,9 @@
  
  ExpressionTreeNode Operation::Select::differentiate(const std::vector<ExpressionTreeNode>& children, const std::vector<ExpressionTreeNode>& childDerivs, const std::string& variable) const {
 -    return ExpressionTreeNode(new Operation::Select(), {children[0], childDerivs[1], childDerivs[2]});
+-}
+-
+-} // namespace PLMD
 +    vector<ExpressionTreeNode> derivChildren;
 +    derivChildren.push_back(children[0]);
 +    derivChildren.push_back(childDerivs[1]);
@@ -896,9 +914,8 @@
 +      ),
 +      childDerivs[0]
 +    );
- }
- 
--} // namespace PLMD
++}
++
 +}
 --- a/Operation.h
 +++ b/Operation.h
@@ -969,9 +986,10 @@
  class LEPTON_EXPORT Operation::Custom : public Operation {
  public:
 -    Custom(const std::string& name, CustomFunction* function) : name(name), function(function), isDerivative(false), derivOrder(function->getNumArguments(), 0) {
-+    Custom(const std::string& cname, CustomFunction* cfunction) : name(cname), function(cfunction), isDerivative(false), derivOrder(cfunction->getNumArguments(), 0) {
-     }
+-    }
 -    Custom(const std::string& name, CustomFunction* function, const std::vector<int>& derivOrder) : name(name), function(function), isDerivative(false), derivOrder(derivOrder) {
++    Custom(const std::string& cname, CustomFunction* cfunction) : name(cname), function(cfunction), isDerivative(false), derivOrder(cfunction->getNumArguments(), 0) {
++    }
 +    Custom(const std::string& cname, CustomFunction* cfunction, const std::vector<int>& cderivOrder) : name(cname), function(cfunction), isDerivative(false), derivOrder(cderivOrder) {
          for (int order : derivOrder)
              if (order != 0)
@@ -1146,7 +1164,7 @@
       *
 --- a/Parser.cpp
 +++ b/Parser.cpp
-@@ -72,12 +72,36 @@
+@@ -72,11 +72,35 @@
  using namespace lepton;
  using namespace std;
  
@@ -1157,7 +1175,7 @@
  static const bool LeftAssociative[] = {true, true, true, true, false};
  static const int Precedence[] = {0, 0, 1, 1, 3};
  static const Operation::Id OperationId[] = {Operation::ADD, Operation::SUBTRACT, Operation::MULTIPLY, Operation::DIVIDE, Operation::POWER};
- 
++
 +const std::map<std::string, double> & Constants() {
 +  static const std::map<std::string, double> constants = {
 +  {"e", std::exp(1.0)},
@@ -1179,10 +1197,9 @@
 +
 +}
 +
-+
+ 
  class lepton::ParseToken {
  public:
-     enum Type {Number, Operator, Variable, Function, LeftParen, RightParen, Comma, Whitespace};
 @@ -330,8 +354,8 @@
  
  Operation* Parser::getFunctionOperation(const std::string& name, const map<string, CustomFunction*>& customFunctions) {

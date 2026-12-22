@@ -76,6 +76,10 @@ using namespace lepton;
 using namespace std;
 #ifdef __PLUMED_HAS_ASMJIT
     using namespace asmjit;
+
+    // AsmJit does not probe intermediate stack pages. Keep the explicit-input
+    // JIT frame below one 4 KiB page, including spills and call-frame space.
+    static constexpr std::size_t maxJitStackSize = 4096;
 #endif
 
 bool lepton::useAsmJit() {
@@ -163,7 +167,8 @@ CompiledExpression::CompiledExpression(const ExpressionTreeNode& optimized, Inpu
             maxArguments = operation[i]->getNumArguments();
     argValues.resize(maxArguments);
 #ifdef __PLUMED_HAS_ASMJIT
-    if(useAsmJit()) generateJitCode();
+    if (useAsmJit() && (inputMode == InputMode::bound || argValues.size() < maxJitStackSize / sizeof(double)))
+        generateJitCode();
 #endif
 }
 
@@ -664,6 +669,8 @@ void CompiledExpression::generateJitCode() {
     c.ret(workspaceVar[workspace.size()-1]);
     c.endFunc();
     Error error = c.finalize();
+    if (!error && (scalar || array) && func->frame().finalStackSize() >= maxJitStackSize)
+        return;
     if (!error) {
         if (scalar) error = runtime.add(&unaryCode, &code);
         else if (array) error = runtime.add(&argumentCode, &code);
@@ -1002,6 +1009,8 @@ void CompiledExpression::generateJitCode() {
     c.ret(workspaceVar[workspace.size()-1]);
     c.endFunc();
     Error error = c.finalize();
+    if (!error && (scalar || array) && funcNode->frame().finalStackSize() >= maxJitStackSize)
+        return;
     if (!error) {
         if (scalar) error = runtime.add(&unaryCode, &code);
         else if (array) error = runtime.add(&argumentCode, &code);
