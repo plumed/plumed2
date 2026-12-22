@@ -180,6 +180,9 @@ Funnel::Funnel(const ActionOptions& ao):
   ALPHA(1.413)
 
 {
+  if( getNumberOfArguments()!=2 ) {
+    error("ARG must specify exactly two arguments");
+  }
   bool sparsegrid=false;
   parseFlag("SPARSE",sparsegrid);
   bool nospline=false;
