@@ -4,6 +4,10 @@ type=plumed
 arg="kt --temp 300"
 
 function plumed_custom_skip(){
+  # Git Bash and Cygwin emulate /dev/full, but the native Windows plumed.exe writes to it without errors
+  case "$(uname -s)" in
+    (MINGW*|MSYS*|CYGWIN*) return 0 ;;
+  esac
   ! test -c /dev/full
 }
 

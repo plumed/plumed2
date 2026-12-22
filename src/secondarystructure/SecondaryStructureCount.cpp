@@ -257,7 +257,10 @@ void SecondaryStructureCount::calculate() {
     rad=radius.data();
   }
   const bool skip = strands_cutoff>0 || rad;
-  double value=0.0;
+  // the value is summed over fixed chunks of the pairs of this rank, in chunk order: it does not
+  // depend on the number of threads (see OpenMP.h)
+  const unsigned nlocal=rank<npairs ? (npairs-rank+stride-1)/stride : 0;
+  OpenMP::ChunkedSum<double> chunkValues(nlocal,10);
   // The buffers of the threads are cleared and summed with loops over the nt buffers and over the derivatives
   // shared between the threads: all the nt buffers are summed, and fewer threads may run (OpenMP may give fewer
   // than nt, and without OpenMP a single one runs, while nt still comes from PLUMED_NUM_THREADS)
@@ -276,36 +279,38 @@ void SecondaryStructureCount::calculate() {
     std::vector<double>& myder( omp_derivatives[t] );
     std::array<Vector,maxAtomsInSegment> pos;
     std::array<double,2*sscount::segmentDerivatives> der;
-    double omp_value=0.0;
-    #pragma omp for
-    for(unsigned i=rank; i<npairs; i+=stride) {
-      const unsigned s1=pairs[i].first, s2=pairs[i].second;
-      if( skip && !sscount::segmentActive( x, s1, s2, pbc, strands_cutoff, rad, skipDistance ) ) {
-        continue;
-      }
-      sscount::segmentPositions( x, s1, s2, pbc, !alpha, pos );
-      unsigned best=0;
-      double g=0.0;
-      omp_value += usedrmsd ? sscount::segmentSwitch( drmsd, nstructures, switchingFunction, pos, der, best, g )
-                   : sscount::segmentSwitch( rmsd, nstructures, switchingFunction, pos, der, best, g );
-      if( g==0.0 ) {
-        continue;
-      }
-      const double* d=der.data()+best*sscount::segmentDerivatives;
-      for(unsigned k=0; k<maxAtomsInSegment; ++k) {
-        const unsigned a = (k<sscount::strandAtoms) ? s1+k : s2+k-sscount::strandAtoms;
-        for(unsigned j=0; j<3; ++j) {
-          myder[3*a+j] += g*d[3*k+j];
+    #pragma omp for schedule(static)
+    for(std::size_t chunk=0; chunk<chunkValues.chunks(); ++chunk) {
+      double omp_value=0.0;
+      for(std::size_t e=chunkValues.begin(chunk); e<chunkValues.end(chunk); ++e) {
+        const unsigned i=rank+e*stride;
+        const unsigned s1=pairs[i].first, s2=pairs[i].second;
+        if( skip && !sscount::segmentActive( x, s1, s2, pbc, strands_cutoff, rad, skipDistance ) ) {
+          continue;
+        }
+        sscount::segmentPositions( x, s1, s2, pbc, !alpha, pos );
+        unsigned best=0;
+        double g=0.0;
+        omp_value += usedrmsd ? sscount::segmentSwitch( drmsd, nstructures, switchingFunction, pos, der, best, g )
+                     : sscount::segmentSwitch( rmsd, nstructures, switchingFunction, pos, der, best, g );
+        if( g==0.0 ) {
+          continue;
+        }
+        const double* d=der.data()+best*sscount::segmentDerivatives;
+        for(unsigned k=0; k<maxAtomsInSegment; ++k) {
+          const unsigned a = (k<sscount::strandAtoms) ? s1+k : s2+k-sscount::strandAtoms;
+          for(unsigned j=0; j<3; ++j) {
+            myder[3*a+j] += g*d[3*k+j];
+          }
+        }
+        for(unsigned j=0; j<9; ++j) {
+          myder[3*natoms+j] += g*d[3*maxAtomsInSegment+j];
         }
       }
-      for(unsigned j=0; j<9; ++j) {
-        myder[3*natoms+j] += g*d[3*maxAtomsInSegment+j];
-      }
+      chunkValues[chunk]=omp_value;
     }
-    #pragma omp atomic
-    value+=omp_value;
     // the sum of the buffers, in the same order for each derivative
-    #pragma omp for
+    #pragma omp for schedule(static)
     for(unsigned j=0; j<nder; ++j) {
       double sum=0.0;
       for(unsigned k=0; k<nt; ++k) {
@@ -314,6 +319,7 @@ void SecondaryStructureCount::calculate() {
       derivatives[j]=sum;
     }
   });
+  double value=chunkValues.total();
   if( stride>1 ) {
     comm.Sum( value );
     comm.Sum( derivatives );

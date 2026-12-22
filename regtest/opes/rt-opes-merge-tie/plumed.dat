@@ -1,0 +1,9 @@
+# A kernel deposited at 0 is at the same distance from the kernels at -0.75 and 0.75 (indices 1 and 2):
+# it is merged with the one of smallest index, -0.75, as with one process and one thread.
+# The kernels at 4 and 9 (first and last frames) have zero height.
+p: POSITION ATOM=1 NOPBC
+op: OPES_METAD ...
+  ARG=p.x PACE=1 BARRIER=50 TEMP=300
+  SIGMA=1 FIXED_SIGMA COMPRESSION_THRESHOLD=1 RECURSIVE_MERGE_OFF
+  FILE=KERNELS FMT=%.6f STATE_WFILE=STATE STATE_WSTRIDE=1
+...
