@@ -1,0 +1,4 @@
+# values summed over the OpenMP threads: they must not depend on the number of threads
+UNITS LENGTH=A
+hb: HBONDS DONORS=1-192:3 HYDROGENS=2-192:3,3-192:3 ACCEPTORS=1-192:3 SWITCH={RATIONAL R_0=3.3 NN=8 MM=16 D_MAX=4.5}
+PRINT ARG=hb FILE=colvar FMT=%.17g

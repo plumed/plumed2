@@ -358,7 +358,7 @@ def _provider_frontend_supported(function):
     return True
 
 
-def _frontend_status_guard(function, argument, metadata):
+def _output_return_guard(metadata):
     valid = metadata.get("valid_on_return", "")
     error_codes = metadata.get("valid_on_error_codes", [])
     error_codes = list(error_codes)
@@ -368,11 +368,16 @@ def _frontend_status_guard(function, argument, metadata):
     return_codes.extend(
         f"native_return_value == {code.removeprefix('MPI_')}()" for code in error_codes
     )
-    conditions = [
+    return (
         return_codes[0]
         if len(return_codes) == 1
         else "(" + " || ".join(return_codes) + ")"
-    ]
+    )
+
+
+def _frontend_status_guard(function, argument, metadata):
+    valid = metadata.get("valid_on_return", "")
+    conditions = [_output_return_guard(metadata)]
     if argument["name"] == "status" and function["name"] == "MPI_Testany":
         conditions.append("native_flag != 0")
         conditions.append("native_indx != UNDEFINED()")
@@ -792,6 +797,11 @@ def render_provider_dispatch_bridges(functions, versions):
             conversion = item["conversion"]
             ctype = item["c_type"].strip()
             direction = item["direction"]
+            output_guard = (
+                _output_return_guard(item)
+                if item.get("valid_on_error_codes")
+                else "valid_output"
+            )
             if conversion == "scalar_value":
                 native_type = native_argument_type(raw)
                 local = f"native_{argname}"
@@ -848,7 +858,7 @@ def render_provider_dispatch_bridges(functions, versions):
                 native_cells.append(ptr)
                 if direction in {"out", "inout"}:
                     after += [
-                        f"  if ({argname} && valid_output) {{",
+                        f"  if ({argname} && {output_guard}) {{",
                         f"    std::memset({argname}->bytes, 0, sizeof({argname}->bytes));",
                         f"    std::memcpy({argname}->bytes, {local}.data(), {local}.size());",
                         "  }",
@@ -875,7 +885,7 @@ def render_provider_dispatch_bridges(functions, versions):
                 native_cells.append(ptr)
                 if direction in {"out", "inout"}:
                     after += [
-                        f"  if ({argname} && valid_output) for (int i = 0; i < {extent}; ++i) {{",
+                        f"  if ({argname} && {output_guard}) for (int i = 0; i < {extent}; ++i) {{",
                         f"    std::memset({argname}[i].bytes, 0, sizeof({argname}[i].bytes));",
                         f"    std::memcpy({argname}[i].bytes, {local}.data() + static_cast<std::size_t>(i) * {local}_size, {local}_size);",
                         "  }",
@@ -892,7 +902,7 @@ def render_provider_dispatch_bridges(functions, versions):
                 native_cells.append(ptr)
                 if direction in {"out", "inout"}:
                     after.append(
-                        f"  if ({argname} && valid_output) decodeNativeStatus(registry, {local}.data(), {argname});"
+                        f"  if ({argname} && {output_guard}) decodeNativeStatus(registry, {local}.data(), {argname});"
                     )
             elif conversion == "status_array":
                 extent = _frontend_array_extent(function, item)
@@ -909,8 +919,10 @@ def render_provider_dispatch_bridges(functions, versions):
                 native_cells.append(ptr)
                 if direction in {"out", "inout"}:
                     out_count = _provider_bridge_array_output_count(function, extent)
+                    if name == "MPI_Testall":
+                        output_guard = f"({output_guard} && (native_return_value != 0 || (flag && *flag != 0)))"
                     after.append(
-                        f"  if ({argname} && valid_output) for (int i = 0; i < {out_count}; ++i) decodeNativeStatus(registry, {local}.data() + static_cast<std::size_t>(i) * {local}_size, &{argname}[i]);"
+                        f"  if ({argname} && {output_guard}) for (int i = 0; i < {out_count}; ++i) decodeNativeStatus(registry, {local}.data() + static_cast<std::size_t>(i) * {local}_size, &{argname}[i]);"
                     )
             else:
                 raise ValueError(f"{name}: unsupported bridge conversion {conversion}")

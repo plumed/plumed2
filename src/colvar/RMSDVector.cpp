@@ -488,14 +488,16 @@ void RMSDVector::applyNonZeroRankForces( std::vector<double>& outforces ) {
   const unsigned nt=forcesLoop.getNumThreads(nlocal);
   const auto start=OpenMP::TimedLoop::now();
 
-  OpenMPLock forceLock;
+  // the buffers of the threads are added in thread order, so that the forces do not change from run to run
+  std::vector<std::vector<double>> threadForces( nt );
   OpenMP::parallel(nt,[&]() {
     unsigned nderivatives_per_component = getNumberOfDerivatives();
-    std::vector<double> omp_forces( nderivatives_per_component, 0.0 );
+    std::vector<double>& omp_forces( threadForces[OpenMP::getThreadNum()] );
+    omp_forces.assign( nderivatives_per_component, 0.0 );
     std::vector<double> buffer( 0 );
     std::vector<double> fake_vals( input.nscalars );
     std::vector<double> derivatives( nderivatives_per_component );
-    #pragma omp for nowait
+    #pragma omp for schedule(static) nowait
     for(unsigned i=rank; i<nactive_tasks; i+=stride) {
       std::size_t task_index = partialTaskList[i];
       auto myout = ParallelActionsOutput::create( input.nscalars,
@@ -516,12 +518,7 @@ void RMSDVector::applyNonZeroRankForces( std::vector<double>& outforces ) {
                     omp_forces );
     }
 
-    {
-      std::lock_guard<OpenMPLock> lock(forceLock);
-      for(unsigned i=0; i<outforces.size(); ++i) {
-        outforces[i] += omp_forces[i];
-      }
-    }
+    OpenMP::addThreadBuffers( threadForces, outforces.data(), outforces.size() );
   });
   forcesLoop.record(start,nlocal,nt);
   // MPI Gather everything (this must be extended to the gpu thing, after makning it mpi-aware)

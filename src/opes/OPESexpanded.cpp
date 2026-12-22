@@ -589,24 +589,29 @@ void OPESexpanded::calculate() {
       }
     }
   } else {
-    OpenMPLock derivativeLock;
+    //the threads are summed in thread order, so that the result does not change from run to run
+    std::vector<double> thread_sum(NumOMP_,0);
+    std::vector<std::vector<double>> thread_der_sum_cv(NumOMP_);
     #pragma omp parallel num_threads(NumOMP_)
     {
-      std::vector<double> omp_der_sum_cv(ncv_,0);
-      #pragma omp for reduction(+:sum) nowait
+      std::vector<double>& omp_der_sum_cv=thread_der_sum_cv[OpenMP::getThreadNum()];
+      omp_der_sum_cv.assign(ncv_,0);
+      double omp_sum=0;
+      #pragma omp for schedule(static) nowait
       for(unsigned i=0; i<deltaF_.size(); i++) {
         double add_i=std::exp(diff_[i]-diffMax);
-        sum+=add_i;
+        omp_sum+=add_i;
         //set derivatives
         for(unsigned j=0; j<ncv_; j++) {
           omp_der_sum_cv[j]-=derECVs_[j][index_k_[i][j]]*add_i;
         }
       }
-      {
-        std::lock_guard<OpenMPLock> lock(derivativeLock);
-        for(unsigned j=0; j<ncv_; j++) {
-          der_sum_cv[j]+=omp_der_sum_cv[j];
-        }
+      thread_sum[OpenMP::getThreadNum()]=omp_sum;
+    }
+    for(unsigned t=0; t<NumOMP_; t++) {
+      sum+=thread_sum[t];
+      for(unsigned j=0; j<thread_der_sum_cv[t].size(); j++) {
+        der_sum_cv[j]+=thread_der_sum_cv[t][j];
       }
     }
   }

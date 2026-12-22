@@ -24,6 +24,7 @@
 
 #include <vector>
 
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <mutex>
@@ -164,33 +165,35 @@ void parallelFor(const std::size_t n,[[maybe_unused]] const unsigned nt,F&& body
 }
 
 /// body() run by each thread of a parallel region of nt threads, or called directly when nt==1.
-/// Inside body use orphaned constructs (omp for, atomic, barrier, single): called outside
+/// Inside body use orphaned constructs (omp for, barrier, single): called outside
 /// a region they run as a team of one thread, with the iterations in the same order. Called inside
 /// an active region (by one of its threads) the region is opened anyway, as a team of one, so that
 /// the constructs of body do not bind to the outer team. A variable of the caller cannot appear in a
-/// reduction clause inside body (clang rejects it): each thread sums into its own variable and adds
-/// it with omp atomic, as below. With one thread this gives the same result as a reduction.
-/// Use an OpenMPLock local to the call when merging buffers, since an unnamed critical region can
-/// serialize unrelated teams in the same process.
+/// reduction clause inside body (clang rejects it).
+///
+/// Floating-point sums over the threads must not depend on the order in which the threads finish
+/// (an atomic, a lock, a critical section or a reduction clause), or the results change from run to
+/// run. Sum the scalars (a value, an energy, a virial, a few derivatives) with a ChunkedSum, which also
+/// makes them independent of the number of threads, and long arrays (the derivatives with respect to
+/// the atoms) with per-thread buffers and addThreadBuffers, which adds them in thread order:
 /// \code
-/// double sum=0.0;
-/// std::vector<double> merged(n,0.0);
-/// OpenMPLock mergeLock;
+/// ChunkedSum<double> sum(ntasks,256);
+/// std::vector<std::vector<double>> buffers(nt);
 /// OpenMP::parallel(nt,[&]() {
-///   std::vector<double> mine(n,0.0);
-///   double mysum=0.0;
-///   #pragma omp for nowait
-///   for(unsigned i=0; i<ntasks; ++i) { ... }
-///   #pragma omp atomic
-///   sum+=mysum;
-///   {
-///     std::lock_guard<OpenMPLock> guard(mergeLock);
-///     for(std::size_t i=0; i<n; ++i) {
-///       merged[i]+=mine[i];
-///     }
+///   auto & mine=buffers[OpenMP::getThreadNum()];
+///   mine.assign(n,0.0);
+///   #pragma omp for schedule(static) nowait
+///   for(std::size_t c=0; c<sum.chunks(); ++c) {
+///     double s=0.0;
+///     for(std::size_t i=sum.begin(c); i<sum.end(c); ++i) { ... s+=...; mine[...]+=...; }
+///     sum[c]=s;
 ///   }
+///   OpenMP::addThreadBuffers(buffers,merged.data(),n);
 /// });
+/// const double total=sum.total();
 /// \endcode
+/// Merges that are exact (integers, max, min, a logical or) can use omp atomic or an OpenMPLock local
+/// to the call (an unnamed critical region can serialize unrelated teams in the same process).
 template<class F>
 void parallel([[maybe_unused]] const unsigned nt,F&& body) {
 #ifdef _OPENMP
@@ -273,6 +276,105 @@ unsigned getGoodNumThreads(const std::vector<T> & v) {
     return 1;
   } else {
     return getGoodNumThreads(&v[0],v.size());
+  }
+}
+
+/// Partial sums of a loop over fixed chunks of its n elements, added in chunk order (see parallel()).
+/// The chunks are filled by any thread in any order. The total depends neither on the number of
+/// threads nor on the order in which they finish, and with one chunk (n<=chunkSize) it is the plain
+/// serial sum (unless the compiler reassociates floating-point sums, as with -ffast-math or the default
+/// floating-point model of icpx). Each chunk holds width values of type T (e.g. a bias and its
+/// derivatives), zeroed at construction. The chunk size must not depend on the number of threads.
+template<typename T>
+class ChunkedSum {
+  std::size_t n_;
+  std::size_t chunkSize_;
+  std::size_t width_;
+  std::vector<T> partial_;
+public:
+  ChunkedSum(const std::size_t n,const std::size_t chunkSize,const std::size_t width=1):
+    n_(n),
+    chunkSize_(chunkSize>0 ? chunkSize : 1),
+    width_(width),
+    partial_(((n+chunkSize_-1)/chunkSize_)*width,T()) {}
+/// Number of chunks
+  std::size_t chunks() const {
+    return width_>0 ? partial_.size()/width_ : 0;
+  }
+/// First element of chunk c
+  std::size_t begin(const std::size_t c) const {
+    return c*chunkSize_;
+  }
+/// One past the last element of chunk c
+  std::size_t end(const std::size_t c) const {
+    return std::min(n_,(c+1)*chunkSize_);
+  }
+/// The (first) value of chunk c
+  T & operator[](const std::size_t c) {
+    return partial_[c*width_];
+  }
+/// The width values of chunk c
+  T* data(const std::size_t c) {
+    return partial_.data()+c*width_;
+  }
+/// The sum of the (first) values of the chunks, in chunk order
+  T total() const {
+    T t=T();
+    for(std::size_t c=0; c<chunks(); ++c) {
+      t+=partial_[c*width_];
+    }
+    return t;
+  }
+/// out[j]+= the sum of the values j of the chunks, in chunk order, for j<width
+  void addTotal(T* out) const {
+    for(std::size_t j=0; j<width_; ++j) {
+      T t=T();
+      for(std::size_t c=0; c<chunks(); ++c) {
+        t+=partial_[c*width_+j];
+      }
+      out[j]+=t;
+    }
+  }
+};
+
+/// The sum over i<n of what body(i,acc) adds to acc, a T that is zero at the start of each chunk.
+/// It is a ChunkedSum with chunks of chunkSize elements, on getGoodNumThreads(n,chunkSize) threads.
+/// body may also write the data of element i.
+/// \code
+/// const double energy=OpenMP::chunkedSum(n,256,[&](std::size_t i,double& e) { e+=term(i); });
+/// \endcode
+template<typename T=double,class F>
+T chunkedSum(const std::size_t n,const std::size_t chunkSize,F&& body) {
+  ChunkedSum<T> sums(n,chunkSize);
+  parallel(getGoodNumThreads(n,chunkSize),[&]() {
+    #pragma omp for schedule(static)
+    for(std::size_t c=0; c<sums.chunks(); ++c) {
+      T acc=T();
+      for(std::size_t i=sums.begin(c); i<sums.end(c); ++i) {
+        body(i,acc);
+      }
+      sums[c]=acc;
+    }
+  });
+  return sums.total();
+}
+
+/// out[i]+= the sum over k of buffers[k][i], in the order of k, for i<n, in parallel over i.
+/// Called by every thread of a region (as an orphaned construct) after the loop that fills the
+/// buffer of each thread: it begins with a barrier and ends with the one of its loop.
+/// The buffers of the threads that are not in the team (a smaller team) are left empty and skipped.
+template<typename T>
+void addThreadBuffers(const std::vector<std::vector<T>> & buffers,T* out,const std::size_t n) {
+  #pragma omp barrier
+  #pragma omp for schedule(static)
+  for(std::size_t i=0; i<n; ++i) {
+    T s=T();
+    for(const auto & b : buffers) {
+      if(!b.empty()) {
+        s+=b[i];
+      }
+    }
+    out[i]+=s;
   }
 }
 
