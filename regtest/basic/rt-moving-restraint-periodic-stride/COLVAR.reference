@@ -1,0 +1,5 @@
+#! FIELDS time p every.bias every.work skip.bias skip.work wrapped.bias wrapped.work
+#! SET min_p -pi
+#! SET max_p pi
+ 0.000000    1.000    0.500    0.000    0.500    0.000    0.500    0.000
+ 2.000000    1.000    4.500    4.000    4.500    4.000    4.500    4.000
