@@ -348,13 +348,20 @@ void NeighborList::update(const std::vector<Vector>& positions, const Pbc& pbc) 
         const unsigned batchStep=nt>1 ? std::min(batchSize,std::max(1u,work/(4*nt))) : batchSize;
         std::array<Vector,batchSize> distances;
         std::array<pairIDs,batchSize> pairs;
+        const bool twoGroups=style_==NNStyle::TwoList;
+        const unsigned rowEnd=twoGroups ? nlist0_+nlist1_ : nlist0_;
         #pragma omp for schedule(static) nowait
         for(unsigned begin=start; begin<end; begin+=batchStep) {
           const unsigned count=std::min(batchStep,end-begin);
+          // Decode the first pair and visit the rest in the same row order.
+          auto [index0,index1]=getIndexPair(begin);
           for(unsigned j=0; j<count; ++j) {
-            const auto [index0,index1]=getIndexPair(begin+j);
             pairs[j]= {index0,index1};
             distances[j]=delta(positions[index0],positions[index1]);
+            if(++index1==rowEnd) {
+              ++index0;
+              index1=twoGroups ? nlist0_ : index0+1;
+            }
           }
           pbc.apply(VectorView(distances[0].data(),count));
           for(unsigned j=0; j<count; ++j) {
