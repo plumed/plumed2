@@ -24,7 +24,6 @@
 #include "core/ActionRegister.h"
 #include "core/ActionWithValue.h"
 #include "tools/Vector.h"
-#include "tools/Matrix.h"
 #include "tools/AtomNumber.h"
 #include "tools/Tools.h"
 #include "tools/RMSD.h"
@@ -35,6 +34,7 @@
 #include "tools/PDB.h"
 #include "tools/Pbc.h"
 
+#include <array>
 #include <vector>
 #include <string>
 #include <memory>
@@ -177,12 +177,8 @@ class FitToTemplate:
   // optimal alignment related stuff
   std::unique_ptr<PLMD::RMSD> rmsd;
   Tensor rotation;
-  Matrix< std::vector<Vector> > drotdpos;
-  // not used anymore (see notes below at doNotRetrieve())
-  // std::vector<Vector> positions;
-  std::vector<Vector> DDistDRef;
-  std::vector<Vector> ddistdpos;
-  std::vector<Vector> centeredpositions;
+  std::array<std::array<Tensor,3>,3> rotationDerivatives;
+  std::vector<Vector> correlationDerivatives;
   Vector center_positions;
   // Copy of the box value
   Value* boxValue;
@@ -295,6 +291,7 @@ FitToTemplate::FitToTemplate(const ActionOptions&ao):
   if(type=="OPTIMAL" or type=="OPTIMAL-FAST" ) {
     rmsd=Tools::make_unique<RMSD>();
     rmsd->set(weights,weights_measure,myPositions,type,false,false);// note: the reference is shifted now with center in the origin
+    correlationDerivatives=rmsd->getCorrelationDerivatives();
     log<<"  Method chosen for fitting: "<<rmsd->getMethod()<<" \n";
   }
   if(nopbc) {
@@ -303,15 +300,6 @@ FitToTemplate::FitToTemplate(const ActionOptions&ao):
   // register the value of rmsd (might be useful sometimes)
   addValue();
   setNotPeriodic();
-
-  // I remove this optimization now in order to use makeWhole()
-  // Notice that for FIT_TO_TEMPLATE TYPE=OPTIMAL a copy was made anyway
-  // (due to the need to store position to propagate forces on rotational matrix later)
-  // For FIT_TO_TEMPLATE TYPE=SIMPLE in principle we could use it and write an ad hoc
-  // version of makeWhole that only computes the center. Too lazy to do it now.
-  // In case we do it later, remember that uncommenting this line means that
-  // getPositions will not work anymore! GB
-  // doNotRetrieve();
 
   // this is required so as to allow modifyGlobalForce() to return correct
   // also for forces that are not owned (and thus not zeored) by all processors.
@@ -340,8 +328,8 @@ void FitToTemplate::calculate() {
     setValue(shift.modulo());
     translateAllGlobalPositions(shift);
   } else if( type=="OPTIMAL" or type=="OPTIMAL-FAST") {
-    // specific stuff that provides all that is needed
-    double r=rmsd->calc_FitElements( getPositions(), rotation,  drotdpos, centeredpositions, center_positions);
+    const double r=rmsd->calc_Rot_DRotDRr01(getPositions(),rotation,rotationDerivatives,false,&center_positions);
+    rotation=transpose(rotation);
     setValue(r);
     rotateAllGlobalPositions(rotation,center_positions,center);
 // rotate box
@@ -375,22 +363,18 @@ void FitToTemplate::apply() {
 // rotate back virial
     virial=matmul(rotationT,matmul(virial,rotation));
 
-// now we compute the force due to alignment
-    for(unsigned i=0; i<p_aligned.size(); i++) {
-      Vector g;
-      for(unsigned k=0; k<3; k++) {
-// trace of matmul(ww,RMSD::getMatrixFromDRot(drotdpos,i,k)): only the diagonal is computed,
-// summing in the same order as matmul
-        double trace=0.0;
-        for(unsigned l=0; l<3; l++) {
-          double dll=0.0;
-          for(unsigned m=0; m<3; m++) {
-            dll+=ww(l,m)*drotdpos(m,l)[i][k];
-          }
-          trace+=dll;
-        }
-        g[k]=trace;
+    // The rotation derivatives here are for the reference-to-positions
+    // rotation. The transpose in the inverse fit gives the index order below.
+    // Contract with the force on the rotation before applying each atom's
+    // derivative of the correlation matrix.
+    Tensor contraction;
+    for(unsigned l=0; l<3; ++l) {
+      for(unsigned m=0; m<3; ++m) {
+        contraction+=ww(l,m)*rotationDerivatives[l][m];
       }
+    }
+    for(unsigned i=0; i<p_aligned.size(); ++i) {
+      const Vector g=matmul(contraction,correlationDerivatives[i]);
 // here is the extra contribution
       addForce( p_aligned[i], -g-weights[i]*totForce );
 // here it the contribution to the virial
