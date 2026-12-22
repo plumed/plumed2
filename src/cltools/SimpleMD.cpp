@@ -20,6 +20,9 @@
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "CLTool.h"
+#include "core/ActionPilot.h"
+#include "core/ActionSet.h"
+#include "core/ActionWithValue.h"
 #include "core/CLToolRegister.h"
 #include "core/PlumedMain.h"
 #include "tools/Exception.h"
@@ -92,6 +95,11 @@ plumed lj.dat plumed.dat
 The statistics file contains the step, the time, the temperature, the configurational energy (the Lennard-Jones energy plus the biases of all the PLUMED objects),
 the total energy (the kinetic energy plus the configurational energy) and the conserved energy, that is
 the total energy plus the energy taken by the thermostat, minus the work done by the PLUMED objects (as given by the `work` components of the biases).
+When a later object adds [ENERGY](ENERGY.md) through [BIASVALUE](BIASVALUE.md), the work of earlier objects
+is weighted by the resulting force multiplier. Smooth [CUSTOM](CUSTOM.md) functions of ENERGY used with BIASVALUE
+are also supported when the upstream work comes from [MOVINGRESTRAINT](MOVINGRESTRAINT.md) at every step.
+For other rescalings of forces from an object that reports work, simplemd warns and writes `nan` in the
+last column of the statistics file from the affected step onward.
 
 If you run the following command a description of all the directives that can be used in the input file will be output.
 
@@ -123,6 +131,54 @@ class SimpleMD:
   FILE* write_statistics_fp;
   std::unique_ptr<FILE,decltype(deleter)> write_statistics_fp_deleter{nullptr,deleter};
 
+  enum class EnergyBias {
+    linear, nonlinear, unsupported
+  };
+
+  struct WorkState {
+    bool hasWork=false;
+    bool smoothWork=true;
+    EnergyBias energyBias=EnergyBias::linear;
+    double work=0.0;
+    double forceScale=1.0;
+    double previousWork=0.0;
+    double previousDownstreamScale=1.0;
+  };
+
+  static WorkState classifyWork(const ActionSet& actions) {
+    WorkState state;
+    std::vector<const Action*> energyExpressions;
+    const auto isEnergyExpression=[&](const Action* dependency) {
+      return std::find(energyExpressions.begin(),energyExpressions.end(),dependency)!=energyExpressions.end();
+    };
+    const auto isDirectEnergy=[](const Action* dependency) {
+      return dependency->getName()=="ENERGY";
+    };
+    for(const auto& action : actions) {
+      const auto& name=action->getName();
+      const auto& dependencies=action->getDependencies();
+      const bool dependsOnlyOnEnergy=!dependencies.empty() &&
+                                     std::all_of(dependencies.begin(),dependencies.end(),isEnergyExpression);
+      if(name=="ENERGY" || (name=="CUSTOM_SCALAR" && dependsOnlyOnEnergy)) {
+        energyExpressions.push_back(action.get());
+      }
+
+      const auto* value=action->castToActionWithValue();
+      const auto* pilot=dynamic_cast<const ActionPilot*>(action.get());
+      if(value && value->exists(action->getLabel()+".work")) {
+        state.hasWork=true;
+        state.smoothWork=state.smoothWork && name=="MOVINGRESTRAINT" && pilot && pilot->getStride()==1;
+      }
+      if(value && value->exists(action->getLabel()+".bias")) {
+        if(name!="BIASVALUE" || !pilot || pilot->getStride()!=1 || !dependsOnlyOnEnergy) {
+          state.energyBias=EnergyBias::unsupported;
+        } else if(!std::all_of(dependencies.begin(),dependencies.end(),isDirectEnergy)) {
+          state.energyBias=std::max(state.energyBias,EnergyBias::nonlinear);
+        }
+      }
+    }
+    return state;
+  }
 
 public:
   static void registerKeywords( Keywords& keys ) {
@@ -558,7 +614,8 @@ private:
 
 
   void write_statistics(const std::string & statfile,const int istep,const double tstep,
-                        const int natoms,const int ndim,const double engkin,const double engconf,const double engint) {
+                        const int natoms,const int ndim,const double engkin,const double engconf,const double engint,
+                        const bool workUnavailable) {
 // write statistics on file statfile
     if(write_statistics_first) {
 // first time this routine is called, open the file
@@ -575,7 +632,12 @@ private:
       write_statistics_fp_deleter.reset(write_statistics_fp);
       write_statistics_last_time_reopened=istep;
     }
-    std::fprintf(write_statistics_fp,"%d %f %f %f %f %f\n",istep,istep*tstep,2.0*engkin/double(ndim*natoms),engconf,engkin+engconf,engkin+engconf+engint);
+    std::fprintf(write_statistics_fp,"%d %f %f %f %f ",istep,istep*tstep,2.0*engkin/double(ndim*natoms),engconf,engkin+engconf);
+    if(workUnavailable) {
+      std::fputs("nan\n",write_statistics_fp);
+    } else {
+      std::fprintf(write_statistics_fp,"%f\n",engkin+engconf+engint);
+    }
   }
 
 
@@ -711,7 +773,9 @@ private:
       }
     }
 
-    for(unsigned k=0; k<plumedfiles.size(); k++) {
+    std::size_t firstWorkObject=plumedfiles.size();
+    std::vector<WorkState> workStates(plumedfiles.size());
+    for(std::size_t k=0; k<plumedfiles.size(); ++k) {
       auto plumed=Tools::make_unique<PLMD::PlumedMain>();
       plumed->cmd("setRealPrecision",int(sizeof(double)));
       plumed->cmd("setNatoms",natoms);
@@ -731,16 +795,26 @@ private:
         plumed->cmd("setKbT",temperature);
       }
       plumed->cmd("init");
+      if(plumedfiles.size()>1) {
+        workStates[k]=classifyWork(plumed->getActionSet());
+        if(workStates[k].hasWork) {
+          firstWorkObject=std::min(firstWorkObject,k);
+        }
+      }
       plumeds.push_back(std::move(plumed));
     }
 
     // the PLUMED objects are called one after the other: each one adds its forces,
     // and sees as energy the Lennard-Jones energy plus the biases of the objects before it
+    bool workUnavailable=false;
+    const bool composeWork=!plumeds.empty() && firstWorkObject<plumeds.size()-1;
+    double workCorrection=0.0;
     auto callPlumed=[&](int step) {
       plumedWantsToStop=0;
       engbias=0.0;
       engwork=0.0;
-      for(auto & plumed : plumeds) {
+      for(std::size_t k=0; k<plumeds.size(); ++k) {
+        auto& plumed=plumeds[k];
         double energy=engconf+engbias;
         plumed->cmd("setStep",step);
         plumed->cmd("setMasses",&masses[0]);
@@ -756,6 +830,41 @@ private:
         plumed->cmd("getWork",&work);
         engbias+=bias;
         engwork+=work;
+        if(composeWork && !workUnavailable && k>=firstWorkObject) {
+          workStates[k].work=work;
+          if(k>firstWorkObject) {
+            workStates[k].forceScale=plumed->getMDForcesScale();
+          }
+        }
+      }
+      if(composeWork && !workUnavailable) {
+        // Walk backwards so each object's work sees only the scales of later objects.
+        double downstreamScale=1.0;
+        EnergyBias downstreamBias=EnergyBias::linear;
+        for(std::size_t k=plumeds.size(); k>firstWorkObject;) {
+          auto& state=workStates[--k];
+          if(state.hasWork) {
+            if(downstreamBias==EnergyBias::unsupported ||
+                (downstreamBias==EnergyBias::nonlinear && !state.smoothWork)) {
+              std::fprintf(out,"WARNING: work from an earlier PLUMED input cannot be combined with a later ENERGY bias. "
+                           "The conserved energy (last column of the statistics file) is written as nan from step %d.\n",step);
+              workUnavailable=true;
+              break;
+            }
+            if(step>0) {
+              // Correct the increment already included in engwork using the two endpoint scales.
+              const double scale=0.5*(state.previousDownstreamScale+downstreamScale);
+              workCorrection+=(scale-1.0)*(state.work-state.previousWork);
+            }
+            state.previousWork=state.work;
+            state.previousDownstreamScale=downstreamScale;
+          }
+          downstreamScale*=state.forceScale;
+          if(state.forceScale!=1.0 || state.energyBias==EnergyBias::nonlinear) {
+            downstreamBias=std::max(downstreamBias,state.energyBias);
+          }
+        }
+        engwork+=workCorrection;
       }
       return plumedWantsToStop!=0;
     };
@@ -863,7 +972,7 @@ private:
       }
       if((istep+1)%nstat==0) {
         // the configurational energy includes the biases, and the conserved energy the work done by PLUMED
-        write_statistics(statfile,istep+1,tstep,natoms,ndim,engkin,engconf+engbias,engint-engwork);
+        write_statistics(statfile,istep+1,tstep,natoms,ndim,engkin,engconf+engbias,engint-engwork,workUnavailable);
       }
 
     }

@@ -57,7 +57,7 @@ struct RawFrame {
   std::vector<double> positions;
   /// output of readAtoms(): the cell vectors, one per row (zero if the file has no box)
   std::array<double,9> box{};
-  /// output of readAtoms(): set with "EOF" when the last frame is incomplete
+  /// output of readHeader() or readAtoms(): warning to report at EOF
   std::optional<std::string> warning;
   /// output of readAtoms(): natoms values if the file stores masses and charges, empty otherwise
   std::vector<double> masses;
@@ -380,6 +380,8 @@ class xdParser final: public fileParser {
   // the positions of the last frame, sized at init
   // (a std::vector<rvec> does not compile, hence std::unique_ptr<rvec[]>)
   std::unique_ptr<xdrfile::rvec[]> pos;
+  long long skippedTrrFrames{0};
+  bool readTrrPositions{false};
   static constexpr const char* name = (is == xdType::xtc) ? "xtc" : "trr";
   std::string errorMessage(int ret) const {
     std::string msg = (ret>=0 && ret<xdrfile::exdrNR) ? xdrfile::exdr_message[ret] : "unknown error";
@@ -389,6 +391,8 @@ public:
   std::optional<std::string> init(std::string_view /*fmt*/,
                                   std::string_view fname) override {
     trajectoryFile=std::string(fname);
+    skippedTrrFrames=0;
+    readTrrPositions=false;
     xd.reset(xdrfile::xdrfile_open(trajectoryFile.c_str(),"r"));
     if(!xd) {
       return "ERROR: Error opening trajectory file "+trajectoryFile;
@@ -420,19 +424,37 @@ public:
       ret=xdrfile::read_xtc(xd.get(),natoms,&localstep,&time,box,pos.get(),&prec);
     }
     if constexpr(is == xdType::trr) {
-      float lambda;
-      ret=xdrfile::read_trr(xd.get(),natoms,&localstep,&time,&lambda,box,pos.get(),NULL,NULL);
+      while(true) {
+        std::memset(box,0,sizeof(box));
+        bool hasPositions=false;
+        ret=xdrfile::read_trr_frame(xd.get(),natoms,&localstep,&time,box,pos.get(),hasPositions);
+        if(ret!=xdrfile::exdrOK) {
+          break;
+        }
+        if(hasPositions) {
+          readTrrPositions=true;
+          break;
+        }
+        ++skippedTrrFrames;
+      }
     }
-    if(ret==xdrfile::exdrENDOFFILE) {
+    // A simulation that stops while writing can leave an incomplete last frame.
+    // End the trajectory with a warning in that case, as GROMACS does.
+    const bool incomplete=ret!=xdrfile::exdrOK && ret!=xdrfile::exdrENDOFFILE && xdrfile::xdrfile_eof(xd.get());
+    if(ret==xdrfile::exdrENDOFFILE || incomplete) {
+      if(skippedTrrFrames>0 && !readTrrPositions) {
+        return "could not read any frame with positions from the trr file "+trajectoryFile;
+      }
+      if(incomplete) {
+        raw.warning="the last frame of the "+std::string(name)+" file "+trajectoryFile+" is incomplete, it is ignored";
+      }
+      if(skippedTrrFrames>0) {
+        const std::string skipped="skipped "+std::to_string(skippedTrrFrames)+" trr frames without positions";
+        raw.warning=raw.warning ? *raw.warning+". "+skipped : skipped;
+      }
       return "EOF";
     }
     if(ret!=xdrfile::exdrOK) {
-      // a frame that ends with the file is incomplete (the simulation stopped while writing it):
-      // as gmx, it is the end of the trajectory, with a warning. Other errors are corrupted data
-      if(xdrfile::xdrfile_eof(xd.get())) {
-        raw.warning="the last frame of the "+std::string(name)+" file "+trajectoryFile+" is incomplete, it is ignored";
-        return "EOF";
-      }
       return errorMessage(ret);
     }
     raw.step=localstep;
@@ -979,6 +1001,8 @@ class chemfilesParser final : public fileParser {
   /// the frame whose header was read last
   chemfiles::Frame frame;
   long long frameNumber{0};
+  long long skippedTrrFrames{0};
+  bool isTrr{false};
   bool massesAndCharges{false};
   std::string where() const {
     return "frame "+std::to_string(frameNumber)+" of the trajectory file "+trajectoryFile;
@@ -1019,6 +1043,7 @@ public:
                                   std::string_view fname) override {
     trajectoryFile=std::string(fname);
     frameNumber=0;
+    skippedTrrFrames=0;
     natoms=-1;
     try {
       trajectory=std::make_unique<chemfiles::Trajectory>(trajectoryFile,'r',format);
@@ -1026,6 +1051,7 @@ public:
       return "cannot open the trajectory file "+trajectoryFile+" with chemfiles: "+e.what();
     }
     const std::string name=formatName();
+    isTrr=(name=="TRR");
     massesAndCharges=(name=="TPR" || name=="LAMMPS Data");
     return std::nullopt;
   }
@@ -1035,14 +1061,26 @@ public:
     natoms=nat;
     return error;
   }
-  std::optional<std::string> readHeader(RawFrame& /*raw*/) override {
+  std::optional<std::string> readHeader(RawFrame& raw) override {
     // chemfiles reads the whole frame: it is kept until readAtoms()
     try {
-      if(trajectory->done()) {
-        return "EOF";
+      while(true) {
+        if(trajectory->done()) {
+          if(skippedTrrFrames>0) {
+            if(skippedTrrFrames==frameNumber) {
+              return "could not read any frame with positions from the trr file "+trajectoryFile;
+            }
+            raw.warning="skipped "+std::to_string(skippedTrrFrames)+" trr frames without positions";
+          }
+          return "EOF";
+        }
+        ++frameNumber;
+        frame=trajectory->read();
+        if(!isTrr || frame.get<chemfiles::Property::BOOL>("has_positions").value_or(true)) {
+          break;
+        }
+        ++skippedTrrFrames;
       }
-      ++frameNumber;
-      frame=trajectory->read();
     } catch(const std::exception & e) {
       return "cannot read "+where()+" with chemfiles: "+e.what();
     }
@@ -1304,7 +1342,9 @@ template <typename real>
 std::optional<std::string> TrajectoryParser::readHeader(TrajectoryFrame<real>& frame) {
   raw->step.reset();
   raw->timestep.reset();
+  raw->warning.reset();
   auto error=parser->readHeader(*raw);
+  frame.warning=raw->warning;
   if(error) {
     return error;
   }

@@ -28,7 +28,7 @@ int runProbe(int argc,char**argv) {
      <<"ATOM      3  AR  ARG A   3      30.000   0.000   0.000  1.00  0.00\nEND\n";
   ref.close();
   if(action=="coordination") {
-    p.cmd("readInputLine","c: COORDINATION GROUPA=1 GROUPB=2 R_0=0.7 NLIST NL_CUTOFF=2.5 NL_STRIDE=10 NOPBC");
+    p.cmd("readInputLine","c: COORDINATION GROUPA=1 GROUPB=2 SWITCH={RATIONAL R_0=0.7 D_MAX=2.4} NLIST NL_CUTOFF=2.5 NL_STRIDE=10 NOPBC");
     p.cmd("readInputLine","a: RESTRAINT ARG=c AT=0 KAPPA=1");
   } else if((action=="piv" || action=="piv-cadence")) {
     p.cmd("readInputLine",std::string("c: PIV ")+(action=="piv-cadence" ? "UPDATEPIV=10 " : "")+"PRECISION=100000 REF_FILE=ref.pdb PIVATOMS=1 ATOMTYPES=AR ONLYDIRECT SFACTOR=1 SORT=1 SWITCH1={RATIONAL R_0=0.7 MM=12 NN=4}");

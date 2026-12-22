@@ -1,0 +1,6 @@
+NLIST 1.2: NL_CUTOFF should be larger than the cutoff of the interactions (2.000000)
+NLIST 2.0: NL_CUTOFF should be larger than the cutoff of the interactions (2.000000)
+NLISTCELLS 1.2: NL_CUTOFF should be larger than the cutoff of the interactions (2.000000)
+NLISTCELLS 2.0: NL_CUTOFF should be larger than the cutoff of the interactions (2.000000)
+implicit rational cutoff: NL_CUTOFF should be larger than the cutoff of the interactions (2.043876)
+Lennard-Jones cutoff: NL_CUTOFF should be larger than the cutoff of the interactions (2.000000)
