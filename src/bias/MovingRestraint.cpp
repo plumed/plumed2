@@ -93,6 +93,10 @@ By default the Action is issuing some values which are
 the work on each degree of freedom, the center of the harmonic potential,
 the total bias deposited
 
+For periodic arguments, the `_cntr` outputs give the interpolated center without
+wrapping it into the periodic domain. They can jump by whole periods at a
+schedule point if the next segment starts from a different periodic image.
+
 (See also [DISTANCE](DISTANCE.md)).
 
 !!! attention ""
@@ -104,6 +108,8 @@ the total bias deposited
 The centers and the force constants depend only on the step, so they are the same after a restart.
 With [RESTART](RESTART.md) and no checkpoint the work starts again from zero.
 With [CHECKPOINT](CHECKPOINT.md) the work and the data of the previous step are stored, and the restart is exact.
+When restarting from an older checkpoint that does not contain the previous
+center image, the first work increment uses the nearest periodic displacement.
 
 */
 //+ENDPLUMEDOC
@@ -113,6 +119,8 @@ class MovingRestraint : public Bias {
   std::vector<std::vector<double> > at;
   std::vector<std::vector<double> > kappa;
   std::vector<long long int> step;
+  std::vector<std::vector<double> > centerOffsets;
+  std::vector<double> oldCenterOffset;
   std::vector<double> oldaa;
   std::vector<double> oldk;
   std::vector<double> olddpotdk;
@@ -221,6 +229,16 @@ MovingRestraint::MovingRestraint(const ActionOptions&ao):
   }
   checkRead();
 
+  // Track the periodic image of each schedule point along the interpolated path.
+  centerOffsets.assign(at.size(),std::vector<double>(getNumberOfArguments(),0.0));
+  for(unsigned i=1; i<at.size(); ++i) {
+    for(unsigned j=0; j<getNumberOfArguments(); ++j) {
+      const double previous=at[i-1][j];
+      const double current=at[i][j];
+      centerOffsets[i][j]=centerOffsets[i-1][j]+(difference(j,previous,current)-(current-previous));
+    }
+  }
+
   for(unsigned i=0; i<step.size(); i++) {
     log.printf("  step%u %lld\n",i,step[i]);
     log.printf("  at");
@@ -271,6 +289,9 @@ MovingRestraint::MovingRestraint(const ActionOptions&ao):
 void MovingRestraint::writeCheckpoint(CheckpointWriter& w) {
   w.write("work",work);
   w.write("oldaa",oldaa);
+  if(!oldCenterOffset.empty()) {
+    w.write("old_center_offset",oldCenterOffset);
+  }
   w.write("oldk",oldk);
   w.write("olddpotdk",olddpotdk);
   w.write("oldf",oldf);
@@ -279,6 +300,12 @@ void MovingRestraint::writeCheckpoint(CheckpointWriter& w) {
 void MovingRestraint::readCheckpoint(CheckpointReader& r) {
   r.read("work",work);
   r.read("oldaa",oldaa);
+  if(r.has("old_center_offset")) {
+    r.read("old_center_offset",oldCenterOffset);
+    plumed_massert(oldCenterOffset.size()==oldaa.size(),"checkpoint: wrong number of center offsets for "+getLabel());
+  } else {
+    oldCenterOffset.clear();
+  }
   r.read("oldk",oldk);
   r.read("olddpotdk",olddpotdk);
   r.read("oldf",oldf);
@@ -291,24 +318,28 @@ void MovingRestraint::calculate() {
   const bool trial=isCalculationOnly();
   unsigned narg=getNumberOfArguments();
   long long int now=getStep();
+  unsigned segment=0;
   if(now<=step[0]) {
     kk=kappa[0];
     aa=at[0];
     if(!trial) {
       oldaa=at[0];
+      oldCenterOffset=centerOffsets[0];
       oldk=kappa[0];
       olddpotdk.resize(narg);
       oldf.resize(narg);
     }
   } else if(now>=step[step.size()-1]) {
-    kk=kappa[step.size()-1];
-    aa=at[step.size()-1];
+    segment=step.size()-1;
+    kk=kappa[segment];
+    aa=at[segment];
   } else {
     unsigned i=0;
     for(i=1; i<step.size()-1; i++)
       if(now<step[i]) {
         break;
       }
+    segment=i-1;
     double c2=(now-step[i-1])/double(step[i]-step[i-1]);
     double c1=1.0-c2;
     for(unsigned j=0; j<narg; j++) {
@@ -320,6 +351,7 @@ void MovingRestraint::calculate() {
       aa[j]=(c1*a1+c2*(a1+difference(j,a1,a2)));
     }
   }
+  const auto& centerOffset=centerOffsets[segment];
   double tot_work=0.0;
   for(unsigned i=0; i<narg; ++i) {
     const double cv=difference(i,aa[i],getArgument(i)); // this gives: getArgument(i) - aa[i]
@@ -337,7 +369,10 @@ void MovingRestraint::calculate() {
       dpotdk[i]=0.0;
     }
     if(!trial && oldaa.size()==aa.size() && oldf.size()==f.size()) {
-      work[i]+=0.5*(oldf[i]+f[i])*(aa[i]-oldaa[i]) + 0.5*( dpotdk[i]+olddpotdk[i] )*(kk[i]-oldk[i]);
+      // Older checkpoints did not store the image of the previous center.
+      const double deltaCenter=oldCenterOffset.empty() ? difference(i,oldaa[i],aa[i])
+                               : (aa[i]-oldaa[i])+(centerOffset[i]-oldCenterOffset[i]);
+      work[i]+=0.5*(oldf[i]+f[i])*deltaCenter + 0.5*( dpotdk[i]+olddpotdk[i] )*(kk[i]-oldk[i]);
     }
     valueWork[i]->set(work[i]);
     valueKappa[i]->set(kk[i]);
@@ -349,6 +384,7 @@ void MovingRestraint::calculate() {
   if(!trial) {
     oldf=f;
     oldaa=aa;
+    oldCenterOffset=centerOffset;
     oldk=kk;
     olddpotdk=dpotdk;
   }
