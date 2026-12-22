@@ -1,0 +1,19 @@
+#! FIELDS time p.a p.b c d
+#! SET min_p.a 0
+#! SET max_p.a 10
+#! SET min_c -pi
+#! SET max_c pi
+#! SET min_d 0
+#! SET max_d 6.5
+ 0 9.5 1.0 3.0 6.0
+# A comment between data rows
+ 1 0.5 2.0 -3.0 0.2# inline comment with no preceding space
+
+#! FIELDS time d c p.b p.a
+#! SET min_p.a 0
+#! SET max_p.a 10
+#! SET min_c -pi
+#! SET max_c pi
+#! SET min_d 0
+#! SET max_d 6.5
+ 2 3.0 1.0 3.0 5.0

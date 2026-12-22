@@ -1,0 +1,13 @@
+type=driver
+plumed_needs="tools:zlib"
+arg="--plumed plumed-gz.dat --noatoms --timestep 1"
+extra_files="../rt-read-periodic-domain/data ../rt-read-periodic-domain/plumed.dat ../rt-read-periodic-domain/header.reference ../rt-read-periodic-domain/out.reference"
+
+function plumed_regtest_before() {
+  gzip -c data > data.gz
+  sed 's/FILE=data /FILE=data.gz /g' plumed.dat > plumed-gz.dat
+}
+
+function plumed_regtest_after() {
+  grep "^#!" out > header
+}

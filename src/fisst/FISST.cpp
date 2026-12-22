@@ -99,7 +99,7 @@ PRINT ARG=dend,f.dend_fbar,f.bias,f.force2 FILE=pull.colvar.txt STRIDE=1000
 
 ## Restart
 
-With [CHECKPOINT](CHECKPOINT.md) the force weights, the estimates of the partition function, the averaged forces and the number of samples are stored in the checkpoint and the output files are trimmed, so that the restart is exact. An `IN_RESTART` file is still read for the parameters it holds (temperature, `PERIOD`, `NINTERPOLATE` and the range of forces), as in the run that wrote the checkpoint, but its weights are replaced by the ones in the checkpoint.
+With [CHECKPOINT](CHECKPOINT.md) the force weights, the estimates of the partition function, the averaged forces and the number of samples are stored in the checkpoint and the output files are trimmed, so that the restart is exact. The restart checks `CENTER`, `NINTERPOLATE`, the temperature, `PERIOD`, `RESET_PERIOD` and the force range against the settings the action will use. This includes settings read from `IN_RESTART`, supplied as input keywords, or taken from the MD engine. Keep these settings the same when resuming the checkpoint. Older checkpoints can still be read, with checks limited to the information they contain.
 
 */
 //+ENDPLUMEDOC
@@ -280,9 +280,7 @@ FISST::FISST(const ActionOptions&ao):
     b_restart_ = true;
     log.printf("  reading simulation information from file: %s\n",in_restart_name_.c_str());
     if(getRestart() && plumed.checkpointing.isRestartingFromCheckpoint()) {
-      // kBT, PERIOD, NINTERPOLATE and the force range come from this file, as in the run that
-      // wrote the checkpoint; the weights, the partition estimate and the number of samples
-      // read here are replaced by the ones in the checkpoint
+      // The checkpoint replaces the weights, partition estimate and sample count.
       log.printf("  restarting from the checkpoint: the weights of %s are replaced by the ones in the checkpoint\n",in_restart_name_.c_str());
     }
     readInRestart();
@@ -390,8 +388,15 @@ FISST::FISST(const ActionOptions&ao):
 // at every step: they are the state, with the number of samples and the flag of the
 // first sample after a restart from a file. The grid of forces is stored too (it
 // is read from the IN_RESTART file otherwise); the average force and the weights of the
-// observable are recomputed at the step. The components are written by Bias.
+// observable are recomputed at the step. Store the effective settings used with these
+// weights so that they can be checked on restart. The components are written by Bias.
 void FISST::writeCheckpoint(CheckpointWriter& w) {
+  w.write("center",center_);
+  w.write("kbt",kbt_);
+  w.write("period",static_cast<long long>(period_));
+  w.write("reset_period",static_cast<long long>(reset_period_));
+  w.write("min_force",min_force_);
+  w.write("max_force",max_force_);
   w.write("n_samples",(long long) n_samples_);
   w.write("b_first_restart_sample",(long long) b_first_restart_sample_);
   w.write("forces",forces_);
@@ -404,6 +409,24 @@ void FISST::writeCheckpoint(CheckpointWriter& w) {
 }
 
 void FISST::readCheckpoint(CheckpointReader& r) {
+  const auto checkSetting=[&](const char* field,const char* keyword,auto expected) {
+    decltype(expected) saved;
+    r.read(field,saved);
+    if(saved!=expected) {
+      error(std::string("the checkpoint was written with a different ")+keyword);
+    }
+  };
+  if(r.has("center")) {
+    checkSetting("center","CENTER",center_);
+  }
+  // Early checkpoints carried the grid and weights but no scalar restart parameters.
+  if(r.has("kbt")) {
+    checkSetting("kbt","KBT",kbt_);
+    checkSetting("period","PERIOD",static_cast<long long>(period_));
+    checkSetting("reset_period","RESET_PERIOD",static_cast<long long>(reset_period_));
+    checkSetting("min_force","MIN_FORCE",min_force_);
+    checkSetting("max_force","MAX_FORCE",max_force_);
+  }
   long long b;
   r.read("n_samples",b);
   n_samples_=static_cast<int>(b);
