@@ -65,6 +65,12 @@ class PathMSDBase : public Colvar {
   std::string reference;
   std::vector<Vector> derivs_s;
   std::vector<Vector> derivs_z;
+  // Distances in active-image order, retained between steps.
+  std::vector<double> frame_distances;
+  // Scratch derivatives for the current RMSD call, in atom order.
+  std::vector<Vector> atom_derivatives;
+  // Derivative rows in active-image order, retained between steps.
+  std::vector<Vector> frame_derivatives;
   std::vector <ImagePath> imgVec; // this can be used for doing neighlist
 
   //variables used for the close structure method, i is the number of reference structures
