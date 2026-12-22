@@ -95,6 +95,19 @@ bool lepton::useAsmJit() {
 #endif
 }
 
+bool lepton::isAsmJitAvailable() {
+#ifdef __PLUMED_HAS_ASMJIT
+#if defined(__aarch64__) || defined(_M_ARM64)
+    return true;
+#else
+    // AsmJit's host detection requires the CPU feature and OS support for AVX.
+    return CpuInfo::host().hasFeature(CpuFeatures::X86::kAVX);
+#endif
+#else
+    return false;
+#endif
+}
+
 AsmJitRuntimePtr::AsmJitRuntimePtr()
 #ifdef __PLUMED_HAS_ASMJIT
   : ptr(useAsmJit()?new asmjit::JitRuntime:nullptr)
@@ -674,8 +687,7 @@ static void generateTwoArgCall(a64::Compiler& c, arm::Vec& dest, arm::Vec& arg1,
 }
 #else
 void CompiledExpression::generateJitCode() {
-    const CpuInfo& cpu = CpuInfo::host();
-    if (!cpu.hasFeature(CpuFeatures::X86::kAVX))
+    if (!isAsmJitAvailable())
         return;
     auto& runtime = *static_cast<asmjit::JitRuntime*>(runtimeptr.get());
     if (jitCode) {

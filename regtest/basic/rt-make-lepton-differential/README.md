@@ -10,7 +10,8 @@ make -C regtest/basic/rt-make-lepton-differential-jit
 ```
 
 Run an extended test using the retained executable. Set `PLUMED_USE_ASMJIT`
-to `yes` or `no` for each process. The test checks the requested backend.
+to `yes` or `no` for each process. The test verifies the active backend. An x86 build with AsmJit runs the
+interpreter checks when the host CPU or OS cannot provide AVX.
 
 ```sh
 cd regtest/basic/rt-make-lepton-differential/tmp

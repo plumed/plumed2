@@ -606,12 +606,20 @@ int main(int argc,char** argv) {
   try {
     const auto options = parseOptions(argc,argv);
     const char* setting = std::getenv("PLUMED_USE_ASMJIT");
-    const bool expectJit = setting && std::string(setting)=="yes";
+    const bool requestedJit = setting && std::string(setting)=="yes";
     if(!setting || (std::string(setting)!="yes" && std::string(setting)!="no")) {
       throw std::runtime_error("Set PLUMED_USE_ASMJIT explicitly to yes or no");
     }
-    if(useAsmJit()!=expectJit) {
-      throw std::runtime_error("This build cannot provide the requested Lepton backend");
+    if(useAsmJit()!=requestedJit) {
+      throw std::runtime_error("This build cannot provide the requested Lepton configuration");
+    }
+#ifdef LEPTON_DIFFERENTIAL_LEGACY
+    const bool expectJit = requestedJit;
+#else
+    const bool expectJit = requestedJit && isAsmJitAvailable();
+#endif
+    if(requestedJit && !expectJit) {
+      std::cout << "AsmJit unavailable on this host. Checking interpreter fallback.\n";
     }
     const auto cases = makeCases(options);
     if(options.selectedCase>=0 && static_cast<unsigned>(options.selectedCase)>=cases.size()) {

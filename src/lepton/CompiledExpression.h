@@ -75,6 +75,8 @@ namespace PLMD {
 namespace lepton {
 
 bool useAsmJit();
+// Whether this build and the host CPU and OS can run generated code.
+bool isAsmJitAvailable();
 
 // Utility class.
 // Implement an unique pointer to asmjit::JitRuntime.

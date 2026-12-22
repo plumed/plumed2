@@ -1,6 +1,6 @@
 --- a/CompiledExpression.cpp
 +++ b/CompiledExpression.cpp
-@@ -30,7 +30,14 @@
+@@ -62,7 +62,14 @@
  #include "CompiledExpression.h"
  #include "Operation.h"
  #include "ParsedExpression.h"
@@ -12,13 +12,13 @@
  #include <utility>
 +#include <cstdlib>
 +#include <limits>
-
+ 
  namespace PLMD {
  using namespace lepton;
-@@ -39,20 +46,68 @@
+@@ -71,20 +78,81 @@
      using namespace asmjit;
  #endif
-
+ 
 +bool lepton::useAsmJit() {
 +#ifdef __PLUMED_HAS_ASMJIT
 +  static const bool use=[](){
@@ -33,6 +33,19 @@
 +  return use;
 +#else
 +  return false;
++#endif
++}
++
++bool lepton::isAsmJitAvailable() {
++#ifdef __PLUMED_HAS_ASMJIT
++#if defined(__aarch64__) || defined(_M_ARM64)
++    return true;
++#else
++    // AsmJit's host detection requires the CPU feature and OS support for AVX.
++    return CpuInfo::host().hasFeature(CpuFeatures::X86::kAVX);
++#endif
++#else
++    return false;
 +#endif
 +}
 +
@@ -51,7 +64,7 @@
 +
  CompiledExpression::CompiledExpression() : jitCode(NULL) {
  }
-
+ 
 -CompiledExpression::CompiledExpression(const ParsedExpression& expression) : jitCode(NULL) {
 +CompiledExpression::CompiledExpression(const ParsedExpression& expression, InputMode input,
 +                                       const vector<string>& argumentNames) : CompiledExpression() {
@@ -85,10 +98,10 @@
 +    if(useAsmJit()) generateJitCode();
  #endif
  }
-
-@@ -144,13 +199,16 @@
+ 
+@@ -176,13 +244,16 @@
  }
-
+ 
  void CompiledExpression::setVariableLocations(map<string, double*>& variableLocations) {
 -    variablePointers = variableLocations;
 +  variablePointers = variableLocations;
@@ -96,17 +109,17 @@
 +  if(asmjit) {
  #ifdef __PLUMED_HAS_ASMJIT
      // Rebuild the JIT code.
-
+ 
      if (workspace.size() > 0)
          generateJitCode();
  #endif
 +  }
      // Make a list of all variables we will need to copy before evaluating the expression.
-
+ 
      variablesToCopy.clear();
-@@ -162,11 +220,33 @@
+@@ -194,11 +265,33 @@
  }
-
+ 
  double CompiledExpression::evaluate() const {
 -    if (jitCode)
 -        return jitCode();
@@ -115,7 +128,7 @@
 +#endif
      for (int i = 0; i < variablesToCopy.size(); i++)
          *variablesToCopy[i].first = *variablesToCopy[i].second;
-
+ 
 +    return evaluateInWorkspace(workspace.data(), argValues.data());
 +}
 +
@@ -138,20 +151,17 @@
 +
 +inline double CompiledExpression::evaluateInWorkspace(double* workspace, double* argValues) const {
      // Loop over the operations and evaluate each one.
-
+ 
      for (int step = 0; step < operation.size(); step++) {
-@@ -179,10 +259,17 @@
+@@ -211,10 +304,17 @@
              workspace[target[step]] = operation[step]->evaluate(&argValues[0], dummyVariables);
          }
      }
 -    return workspace[workspace.size()-1];
--}
--
--#ifdef __PLUMED_HAS_ASMJIT
 +    return workspace[this->workspace.size()-1];
-+}
-+
-+#ifdef __PLUMED_HAS_ASMJIT
+ }
+ 
+ #ifdef __PLUMED_HAS_ASMJIT
 +#if defined(__aarch64__) || defined(_M_ARM64)
 +static void generateSingleArgCall(a64::Compiler&, arm::Vec&, arm::Vec&, double (*)(double));
 +static void generateTwoArgCall(a64::Compiler&, arm::Vec&, arm::Vec&, arm::Vec&, double (*)(double, double));
@@ -162,10 +172,10 @@
  static double evaluateOperation(Operation* op, double* args) {
      static map<string, double> dummyVariables;
      return op->evaluate(args, dummyVariables);
-@@ -230,28 +317,60 @@
+@@ -262,28 +362,60 @@
      }
  }
-
+ 
 -#if defined(__ARM__) || defined(__ARM64__)
 +#if defined(__aarch64__) || defined(_M_ARM64)
  void CompiledExpression::generateJitCode() {
@@ -214,9 +224,9 @@
      vector<vector<int> > groups, groupPowers;
      vector<int> stepGroup;
      findPowerGroups(groups, groupPowers, stepGroup);
-
+ 
      // Load the arguments into variables.
-
+ 
 -    for (set<string>::const_iterator iter = variableNames.begin(); iter != variableNames.end(); ++iter) {
 -        map<string, int>::iterator index = variableIndices.find(*iter);
 -        arm::Gp variablePointer = c.newIntPtr();
@@ -229,9 +239,9 @@
 +            c.ldr(workspaceVar[slot], arm::ptr(variablePointer, 0));
 +        }
      }
-
+ 
      // Make a list of all constants that will be needed for evaluation.
-@@ -273,7 +392,7 @@
+@@ -305,7 +437,7 @@
          else if (op.getId() == Operation::STEP)
              value = 1.0;
          else if (op.getId() == Operation::DELTA)
@@ -240,7 +250,7 @@
          else if (op.getId() == Operation::POWER_CONSTANT) {
              if (stepGroup[step] == -1)
                  value = dynamic_cast<Operation::PowerConstant&>(op).getValue();
-@@ -428,11 +547,11 @@
+@@ -460,11 +592,11 @@
                  generateSingleArgCall(c, workspaceVar[target[step]], workspaceVar[args[0]], tanh);
                  break;
              case Operation::STEP:
@@ -254,7 +264,7 @@
                  c.and_(workspaceVar[target[step]], workspaceVar[target[step]], constantVar[operationConstantIndex[step]]);
                  break;
              case Operation::SQUARE:
-@@ -483,17 +602,27 @@
+@@ -515,17 +647,27 @@
                  InvokeNode* invoke;
                  c.invoke(&invoke, fn, FuncSignatureT<double, Operation*, double*>());
                  invoke->setArg(0, imm(&op));
@@ -271,9 +281,6 @@
      c.endFunc();
 -    c.finalize();
 -    runtime.add(&jitCode, &code);
--}
--
--void CompiledExpression::generateSingleArgCall(a64::Compiler& c, arm::Vec& dest, arm::Vec& arg, double (*function)(double)) {
 +    Error error = c.finalize();
 +    if (!error) {
 +        if (scalar) error = runtime.add(&unaryCode, &code);
@@ -282,24 +289,29 @@
 +    }
 +    if (error)
 +        throw Exception(string("AsmJit compilation failed: ") + DebugUtils::errorAsString(error));
-+}
-+
+ }
+ 
+-void CompiledExpression::generateSingleArgCall(a64::Compiler& c, arm::Vec& dest, arm::Vec& arg, double (*function)(double)) {
 +static void generateSingleArgCall(a64::Compiler& c, arm::Vec& dest, arm::Vec& arg, double (*function)(double)) {
      arm::Gp fn = c.newIntPtr();
      c.mov(fn, imm((void*) function));
      InvokeNode* invoke;
-@@ -502,7 +631,7 @@
+@@ -534,7 +676,7 @@
      invoke->setRet(0, dest);
  }
-
+ 
 -void CompiledExpression::generateTwoArgCall(a64::Compiler& c, arm::Vec& dest, arm::Vec& arg1, arm::Vec& arg2, double (*function)(double, double)) {
 +static void generateTwoArgCall(a64::Compiler& c, arm::Vec& dest, arm::Vec& arg1, arm::Vec& arg2, double (*function)(double, double)) {
      arm::Gp fn = c.newIntPtr();
      c.mov(fn, imm((void*) function));
      InvokeNode* invoke;
-@@ -516,27 +645,59 @@
-     const CpuInfo& cpu = CpuInfo::host();
-     if (!cpu.hasFeature(CpuFeatures::X86::kAVX))
+@@ -545,30 +687,61 @@
+ }
+ #else
+ void CompiledExpression::generateJitCode() {
+-    const CpuInfo& cpu = CpuInfo::host();
+-    if (!cpu.hasFeature(CpuFeatures::X86::kAVX))
++    if (!isAsmJitAvailable())
          return;
 +    auto& runtime = *static_cast<asmjit::JitRuntime*>(runtimeptr.get());
 +    if (jitCode) {
@@ -347,9 +359,9 @@
      vector<vector<int> > groups, groupPowers;
      vector<int> stepGroup;
      findPowerGroups(groups, groupPowers, stepGroup);
-
+ 
      // Load the arguments into variables.
-
+ 
 -    x86::Gp variablePointer = c.newIntPtr();
 -    for (set<string>::const_iterator iter = variableNames.begin(); iter != variableNames.end(); ++iter) {
 -        map<string, int>::iterator index = variableIndices.find(*iter);
@@ -362,9 +374,9 @@
 +            c.vmovsd(workspaceVar[slot], x86::ptr(variablePointer, 0, 0));
 +        }
      }
-
+ 
      // Make a list of all constants that will be needed for evaluation.
-@@ -558,7 +719,7 @@
+@@ -590,7 +763,7 @@
          else if (op.getId() == Operation::STEP)
              value = 1.0;
          else if (op.getId() == Operation::DELTA)
@@ -373,7 +385,7 @@
          else if (op.getId() == Operation::ABS) {
              long long mask = 0x7FFFFFFFFFFFFFFF;
              value = *reinterpret_cast<double*>(&mask);
-@@ -779,17 +940,27 @@
+@@ -811,17 +984,27 @@
                  InvokeNode* invoke;
                  c.invoke(&invoke, fn, FuncSignatureT<double, Operation*, double*>());
                  invoke->setArg(0, imm(&op));
@@ -390,9 +402,6 @@
      c.endFunc();
 -    c.finalize();
 -    runtime.add(&jitCode, &code);
--}
--
--void CompiledExpression::generateSingleArgCall(x86::Compiler& c, x86::Xmm& dest, x86::Xmm& arg, double (*function)(double)) {
 +    Error error = c.finalize();
 +    if (!error) {
 +        if (scalar) error = runtime.add(&unaryCode, &code);
@@ -401,16 +410,17 @@
 +    }
 +    if (error)
 +        throw Exception(string("AsmJit compilation failed: ") + DebugUtils::errorAsString(error));
-+}
-+
+ }
+ 
+-void CompiledExpression::generateSingleArgCall(x86::Compiler& c, x86::Xmm& dest, x86::Xmm& arg, double (*function)(double)) {
 +static void generateSingleArgCall(x86::Compiler& c, x86::Xmm& dest, x86::Xmm& arg, double (*function)(double)) {
      x86::Gp fn = c.newIntPtr();
      c.mov(fn, imm((void*) function));
      InvokeNode* invoke;
-@@ -798,7 +969,7 @@
+@@ -830,7 +1013,7 @@
      invoke->setRet(0, dest);
  }
-
+ 
 -void CompiledExpression::generateTwoArgCall(x86::Compiler& c, x86::Xmm& dest, x86::Xmm& arg1, x86::Xmm& arg2, double (*function)(double, double)) {
 +static void generateTwoArgCall(x86::Compiler& c, x86::Xmm& dest, x86::Xmm& arg1, x86::Xmm& arg2, double (*function)(double, double)) {
      x86::Gp fn = c.newIntPtr();
@@ -418,8 +428,8 @@
      InvokeNode* invoke;
 --- a/CompiledExpression.h
 +++ b/CompiledExpression.h
-@@ -32,24 +32,43 @@
-
+@@ -64,24 +64,45 @@
+ 
  #include "ExpressionTreeNode.h"
  #include "windowsIncludes.h"
 +#include <cstddef>
@@ -435,11 +445,13 @@
 -#include "asmjit/x86.h"
 -#endif
 -#endif
-
+ 
  namespace PLMD {
  namespace lepton {
-
+ 
 +bool useAsmJit();
++// Whether this build and the host CPU and OS can run generated code.
++bool isAsmJitAvailable();
 +
 +// Utility class.
 +// Implement an unique pointer to asmjit::JitRuntime.
@@ -466,10 +478,10 @@
  class ParsedExpression;
 +class CompiledUnaryExpression;
 +class CompiledArgumentExpression;
-
+ 
  /**
   * A CompiledExpression is a highly optimized representation of an expression for cases when you want to evaluate
-@@ -89,7 +108,14 @@
+@@ -121,7 +142,14 @@
      double evaluate() const;
  private:
      friend class ParsedExpression;
@@ -485,7 +497,7 @@
      void compileExpression(const ExpressionTreeNode& node, std::vector<std::pair<ExpressionTreeNode, int> >& temps);
      int findTempIndex(const ExpressionTreeNode& node, std::vector<std::pair<ExpressionTreeNode, int> >& temps);
      std::map<std::string, double*> variablePointers;
-@@ -102,20 +128,70 @@
+@@ -134,20 +162,70 @@
      mutable std::vector<double> workspace;
      mutable std::vector<double> argValues;
      std::map<std::string, double> dummyVariables;
@@ -494,11 +506,10 @@
 +    std::vector<std::pair<int, std::size_t>> inputLocations;
      double (*jitCode)();
 -#ifdef __PLUMED_HAS_ASMJIT
+-    void findPowerGroups(std::vector<std::vector<int> >& groups, std::vector<std::vector<int> >& groupPowers, std::vector<int>& stepGroup);
 +    double (*unaryCode)(double, double*) = nullptr;
 +    double (*argumentCode)(const double*, double*) = nullptr;
-+    void generateJitCode();
-     void findPowerGroups(std::vector<std::vector<int> >& groups, std::vector<std::vector<int> >& groupPowers, std::vector<int>& stepGroup);
--    void generateJitCode();
+     void generateJitCode();
 -#if defined(__ARM__) || defined(__ARM64__)
 -    void generateSingleArgCall(asmjit::a64::Compiler& c, asmjit::arm::Vec& dest, asmjit::arm::Vec& arg, double (*function)(double));
 -    void generateTwoArgCall(asmjit::a64::Compiler& c, asmjit::arm::Vec& dest, asmjit::arm::Vec& arg1, asmjit::arm::Vec& arg2, double (*function)(double, double));
@@ -506,6 +517,7 @@
 -    void generateSingleArgCall(asmjit::x86::Compiler& c, asmjit::x86::Xmm& dest, asmjit::x86::Xmm& arg, double (*function)(double));
 -    void generateTwoArgCall(asmjit::x86::Compiler& c, asmjit::x86::Xmm& dest, asmjit::x86::Xmm& arg1, asmjit::x86::Xmm& arg2, double (*function)(double, double));
 -#endif
++    void findPowerGroups(std::vector<std::vector<int> >& groups, std::vector<std::vector<int> >& groupPowers, std::vector<int>& stepGroup);
      std::vector<double> constants;
 -    asmjit::JitRuntime runtime;
 -#endif
@@ -565,7 +577,7 @@
 +private:
 +    const CompiledExpression compiled;
  };
-
+ 
  } // namespace lepton
 --- a/CustomFunction.h
 +++ b/CustomFunction.h
