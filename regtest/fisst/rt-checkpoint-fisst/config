@@ -33,6 +33,18 @@ function plumed_regtest_before() {
   cd ..
 }
 
+function check_rejected_checkpoint_setting() {
+  local keyword=$1 label=$2
+  if $plumed driver --plumed plumed.dat --ixyz ../traj.xyz --restart-from-checkpoint plumed.cpt > metadata.log 2>&1 ; then
+    echo "$label accepted"
+  elif grep -Fq "the checkpoint was written with a different $keyword" metadata.log ; then
+    echo "$label rejected"
+  else
+    cat metadata.log >&2
+    return 1
+  fi
+}
+
 function plumed_regtest_after() {
   # the restarted runs must reproduce the reference bitwise: the biases and the restart files of FISST
   for d in restart restart-stride ; do
@@ -53,14 +65,20 @@ function plumed_regtest_after() {
         { print }
         END { if (!found) exit 1 }
       ' ../first_restart.out > first_restart.out || exit 1
-      if $plumed driver --plumed plumed.dat --ixyz ../traj.xyz --restart-from-checkpoint plumed.cpt > metadata.log 2>&1 ; then
-        echo "$keyword accepted"
-      elif grep -Fq "the checkpoint was written with a different $keyword" metadata.log ; then
-        echo "$keyword rejected"
-      else
-        cat metadata.log >&2
-        exit 1
-      fi
+      check_rejected_checkpoint_setting "$keyword" "$keyword"
+    ) >> restart_check || return 1
+  done
+
+  # f1 gets these settings directly from the PLUMED input.
+  for change in KBT CENTER ; do
+    cp -R restart-metadata "restart-input-$change" || return 1
+    (
+      cd "restart-input-$change" || exit 1
+      case "$change" in
+        KBT) sed '/^f1: FISST /s/KBT=2.5 /KBT=3 /' ../plumed.dat ;;
+        CENTER) sed '/^f1: FISST /s/$/ CENTER=0.25/' ../plumed.dat ;;
+      esac > plumed.dat
+      check_rejected_checkpoint_setting "$change" "input $change"
     ) >> restart_check || return 1
   done
 }
