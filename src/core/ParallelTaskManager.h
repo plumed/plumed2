@@ -400,8 +400,6 @@ protected:
   unsigned long actiondata_generation=0;
 //// This is used internally to get the number of elements in the value stash
   std::size_t getValueStashSize() const ;
-/// This is used internally to gather the forces on the threads
-  void gatherThreads( ForceOutput forces );
 public:
   static void registerKeywords( Keywords& keys );
   ParallelTaskManager(ActionWithVector* av);
@@ -751,9 +749,11 @@ void ParallelTaskManager<T>::applyForces( std::vector<double>& forcesForApply, b
     const auto start=OpenMP::TimedLoop::now();
     // the per-thread buffers are sized at setup, and the number of threads cannot grow after init
     plumed_massert( nt<=omp_forces.size(), "more OpenMP threads than when " + action->getLabel() + " was set up" );
-    OpenMPLock forceLock;
+    // the buffers of the threads that run are cleared, and only those are summed below
+    std::vector<unsigned char> threadUsed( nt, 0 );
     OpenMP::parallel(nt,[&]() {
       const unsigned t=OpenMP::getThreadNum();
+      threadUsed[t]=1;
       omp_forces[t].assign( omp_forces[t].size(), 0.0 );
       std::vector<precision> buffer( workspace_size );
       std::vector<precision> fake_vals( myinput.sizeOfFakeVals() );
@@ -764,10 +764,10 @@ void ParallelTaskManager<T>::applyForces( std::vector<double>& forcesForApply, b
       std::vector<std::size_t> indices(ForceIndexHolder::indexesPerScalar(nindexrows,myinput.nderivatives_per_scalar));
 
       auto force_indices = ForceIndexHolder::create( nindexrows, myinput.nderivatives_per_scalar, indices.data() );
-      // Task-owned force entries can lie inside the range reduced by gatherThreads
+      // Task-owned force entries can lie inside the range where the thread buffers are added
       // (e.g. the first atoms of TORSIONS_MATRIX). Finish their direct writes before
       // any thread adds its private buffer to that range, even where it adds zero.
-      #pragma omp for
+      #pragma omp for schedule(static)
       for(unsigned i=first; i<nmytasks; i+=step) {
         std::size_t task_index = mytasks[i];
         // the tasks may add to their values (e.g. the sums of MATRIX_VECTOR_PRODUCT): they start
@@ -839,9 +839,19 @@ void ParallelTaskManager<T>::applyForces( std::vector<double>& forcesForApply, b
         }
       }
 
-      {
-        std::lock_guard<OpenMPLock> lock(forceLock);
-        gatherThreads( ForceOutput::create(omp_forces[t], forcesForApply ) );
+      // the buffers are added in thread order, in parallel over the forces: the result does not
+      // depend on the order in which the threads finish (the loop above ends with a barrier)
+      const std::size_t nunsafe=omp_forces[t].size();
+      const std::size_t offset=forcesForApply.size()-nunsafe;
+      #pragma omp for schedule(static)
+      for(std::size_t n=0; n<nunsafe; ++n) {
+        double sum=0.0;
+        for(unsigned k=0; k<nt; ++k) {
+          if( threadUsed[k] ) {
+            sum += omp_forces[k][n];
+          }
+        }
+        forcesForApply[offset+n] += sum;
       }
     });
     forcesLoop.record(start,nlocal,nt);
@@ -901,16 +911,6 @@ void ParallelTaskManager<T>::gatherSharedIndexForces( const ParallelActionsInput
     } else {
       unsafe_forces[ force_indices.indices[0][d] - input.threadunsafe_forces_start ] += ff;
     }
-  }
-}
-
-template <class T>
-void ParallelTaskManager<T>::gatherThreads( ForceOutput forces ) {
-  //Forceoutput is basically two spans, so it is ok to pass it by value
-  unsigned k=0;
-  for(unsigned n=forces.total.size()-forces.per_thread.size(); n<forces.total.size(); ++n) {
-    forces.total[n] += forces.per_thread[k];
-    ++k;
   }
 }
 

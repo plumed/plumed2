@@ -1,0 +1,10 @@
+#! FIELDS time p.x sigma_p.x height logweight
+#! SET action OPES_METAD_kernels
+#! SET biasfactor  20.045394
+#! SET epsilon  0.000000
+#! SET kernel_cutoff  6.495829
+#! SET compression_threshold  1.000000
+ 1.000000 4.000000 1.000000 0.000000 -20.045394
+ 2.000000 -0.750000 1.000000 0.000022 -10.718974
+ 3.000000 0.750000 1.000000 0.663382 -0.410404
+ 4.000000 0.000000 1.000000 1.658347 0.505821
