@@ -339,11 +339,11 @@ void NeighborList::update(const std::vector<Vector>& positions, const Pbc& pbc) 
     const unsigned work=end>start ? end-start : 0;
     // Small lists do not amortize initializing the per-thread batch buffers.
     // PAIR lists are linear searches and also perform better without batching.
-    const bool batchPbc=do_pbc_ && style_!=NNStyle::Pair && work/nt>=batchSize;
+    const bool batchPairs=style_!=NNStyle::Pair && work/nt>=batchSize;
 
     OpenMP::parallel(nt,[&]() {
       auto & private_flat_nl=thread_flat_nl[OpenMP::getThreadNum()];
-      if(batchPbc) {
+      if(batchPairs) {
         // Bound the scratch space and keep enough batches for all threads.
         const unsigned batchStep=nt>1 ? std::min(batchSize,std::max(1u,work/(4*nt))) : batchSize;
         std::array<Vector,batchSize> distances;
@@ -363,7 +363,9 @@ void NeighborList::update(const std::vector<Vector>& positions, const Pbc& pbc) 
               index1=twoGroups ? nlist0_ : index0+1;
             }
           }
-          pbc.apply(VectorView(distances[0].data(),count));
+          if(do_pbc_) {
+            pbc.apply(VectorView(distances[0].data(),count));
+          }
           for(unsigned j=0; j<count; ++j) {
             if(modulo2(distances[j])<=d2) {
               private_flat_nl.push_back(pairs[j].first);
