@@ -116,9 +116,10 @@ void Plane<T>::calculate() {
   }
   auto cvout = ColvarOutput<double>::createColvarOutput(value,derivs,this);
   Plane<double>::calculateCV( ColvarInput<double>::createColvarInput( 0, getPositions(), this ), cvout );
-  Value* valuex=getPntrToComponent("x");
-  Value* valuey=getPntrToComponent("y");
-  Value* valuez=getPntrToComponent("z");
+  // The components are registered in x, y, z order.
+  Value* valuex=getPntrToComponent(0);
+  Value* valuey=getPntrToComponent(1);
+  Value* valuez=getPntrToComponent(2);
 
   for(unsigned i=0; i<getPositions().size(); ++i) {
     setAtomsDerivatives( valuex, i, cvout.getAtomDerivatives(0,i) );

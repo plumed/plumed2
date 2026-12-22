@@ -132,10 +132,11 @@ void Position<T>::calculate() {
 
   ColvarOutput<double> cvout = ColvarOutput<double>::createColvarOutput(value,derivs,this);
   Position<double>::calculateCV( ColvarInput<double>::createColvarInput( mode, distance, this ), cvout );
+  // Both modes register their components in coordinate order.
   if(mode==components::scaled) {
-    Value* valuea=getPntrToComponent("a");
-    Value* valueb=getPntrToComponent("b");
-    Value* valuec=getPntrToComponent("c");
+    Value* valuea=getPntrToComponent(0);
+    Value* valueb=getPntrToComponent(1);
+    Value* valuec=getPntrToComponent(2);
     setAtomsDerivatives (valuea,0,cvout.getAtomDerivatives(0,0));
     valuea->set(value[0]);
     setAtomsDerivatives (valueb,0,cvout.getAtomDerivatives(1,0));
@@ -143,9 +144,9 @@ void Position<T>::calculate() {
     setAtomsDerivatives (valuec,0,cvout.getAtomDerivatives(2,0));
     valuec->set(value[2]);
   } else {
-    Value* valuex=getPntrToComponent("x");
-    Value* valuey=getPntrToComponent("y");
-    Value* valuez=getPntrToComponent("z");
+    Value* valuex=getPntrToComponent(0);
+    Value* valuey=getPntrToComponent(1);
+    Value* valuez=getPntrToComponent(2);
 
     setAtomsDerivatives (valuex,0,cvout.getAtomDerivatives(0,0));
     setBoxDerivatives   (valuex,cvout.virial[0]);

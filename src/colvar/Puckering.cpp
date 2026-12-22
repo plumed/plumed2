@@ -217,7 +217,8 @@ void Puckering::calculate5m() {
     damplitude_dR[j]=(1.0/amplitude)*(Zx*dZx_dR[j] + Zy*dZy_dR[j]);
   }
 
-  Value* vzx=getPntrToComponent("Zx");
+  // Five-membered rings register phs, amp, Zx and Zy in that order.
+  Value* vzx=getPntrToComponent(2);
   vzx->set(Zx);
   setAtomsDerivatives (vzx,0, dZx_dR[0]);
   setAtomsDerivatives (vzx,1, dZx_dR[1]);
@@ -226,7 +227,7 @@ void Puckering::calculate5m() {
   setAtomsDerivatives (vzx,4, dZx_dR[4]);
   setBoxDerivativesNoPbc(vzx);
 
-  Value* vzy=getPntrToComponent("Zy");
+  Value* vzy=getPntrToComponent(3);
   vzy->set(Zy);
   setAtomsDerivatives (vzy,0, dZy_dR[0]);
   setAtomsDerivatives (vzy,1, dZy_dR[1]);
@@ -236,7 +237,7 @@ void Puckering::calculate5m() {
   setBoxDerivativesNoPbc(vzy);
 
 
-  Value* vph=getPntrToComponent("phs");
+  Value* vph=getPntrToComponent(0);
   vph->set(phase);
   setAtomsDerivatives (vph,0, dphase_dR[0]);
   setAtomsDerivatives (vph,1, dphase_dR[1]);
@@ -245,7 +246,7 @@ void Puckering::calculate5m() {
   setAtomsDerivatives (vph,4, dphase_dR[4]);
   setBoxDerivativesNoPbc(vph);
 
-  Value* vam=getPntrToComponent("amp");
+  Value* vam=getPntrToComponent(1);
   vam->set(amplitude);
   setAtomsDerivatives (vam,0, damplitude_dR[0]);
   setAtomsDerivatives (vam,1, damplitude_dR[1]);
@@ -372,7 +373,8 @@ void Puckering::calculate6m() {
     dqx_dR[j]=-1/std::sqrt(3) * dA_dR[j];
   }
 
-  Value* vqx=getPntrToComponent("qx");
+  // Six-membered rings register qx, qy, qz, phi, theta and amplitude in that order.
+  Value* vqx=getPntrToComponent(0);
   vqx->set(qx);
   setAtomsDerivatives (vqx,0, dqx_dR[0] );
   setAtomsDerivatives (vqx,1, dqx_dR[1] );
@@ -391,7 +393,7 @@ void Puckering::calculate6m() {
     dqy_dR[j]=1/std::sqrt(3) * dB_dR[j];
   }
 
-  Value* vqy=getPntrToComponent("qy");
+  Value* vqy=getPntrToComponent(1);
   vqy->set(qy);
   setAtomsDerivatives (vqy,0, dqy_dR[0] );
   setAtomsDerivatives (vqy,1, dqy_dR[1] );
@@ -410,7 +412,7 @@ void Puckering::calculate6m() {
     dqz_dR[j]=1/std::sqrt(6) * dC_dR[j];
   }
 
-  Value* vqz=getPntrToComponent("qz");
+  Value* vqz=getPntrToComponent(2);
   vqz->set(qz);
   setAtomsDerivatives (vqz,0, dqz_dR[0] );
   setAtomsDerivatives (vqz,1, dqz_dR[1] );
@@ -430,7 +432,7 @@ void Puckering::calculate6m() {
     dphi_dR[j]=1.0/(A*A+B*B) * (-B*dA_dR[j] + A*dB_dR[j]);
   }
 
-  Value* vphi=getPntrToComponent("phi");
+  Value* vphi=getPntrToComponent(3);
   vphi->set(phi);
   setAtomsDerivatives (vphi,0, dphi_dR[0] );
   setAtomsDerivatives (vphi,1, dphi_dR[1] );
@@ -449,7 +451,7 @@ void Puckering::calculate6m() {
     damplitude_dR[j]=0.5*std::sqrt(2.0/6.0)/(std::sqrt(A*A+B*B+0.5*C*C)) * (2*A*dA_dR[j] + 2*B*dB_dR[j] + C*dC_dR[j]);
   }
 
-  Value* vamplitude=getPntrToComponent("amplitude");
+  Value* vamplitude=getPntrToComponent(5);
   vamplitude->set(amplitude);
   setAtomsDerivatives (vamplitude,0, damplitude_dR[0] );
   setAtomsDerivatives (vamplitude,1, damplitude_dR[1] );
@@ -467,7 +469,7 @@ void Puckering::calculate6m() {
   for(unsigned j=0; j<6; j++) {
     dtheta_dR[j]=1.0/(3.0*std::sqrt(2)*amplitude*amplitude) * (C/(std::sqrt(A*A+B*B)) * (A*dA_dR[j] + B*dB_dR[j]) - std::sqrt(A*A+B*B)*dC_dR[j]);
   }
-  Value* vtheta=getPntrToComponent("theta");
+  Value* vtheta=getPntrToComponent(4);
   vtheta->set(theta);
   setAtomsDerivatives (vtheta,0, dtheta_dR[0] );
   setAtomsDerivatives (vtheta,1, dtheta_dR[1] );

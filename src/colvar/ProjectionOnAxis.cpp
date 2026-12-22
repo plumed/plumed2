@@ -154,7 +154,8 @@ void ProjectionOnAxis::calculate() {
   Vector dd1 = matmul(-rik, dij_a1) - nij;
   Vector dd2 = matmul(rik, dij_a1);
   Vector dd3 = nij;
-  Value* pval=getPntrToComponent("proj");
+  // The projection is registered before the extension.
+  Value* pval=getPntrToComponent(0);
   pval->set( d );
   setAtomsDerivatives( pval, 0, dd1 );
   setAtomsDerivatives( pval, 1, dd2 );
@@ -168,7 +169,7 @@ void ProjectionOnAxis::calculate() {
   Vector der2 = invc*(-d*dd2);
   Vector der3 = invc*(-rik - d*dd3);
 
-  Value* cval=getPntrToComponent("ext");
+  Value* cval=getPntrToComponent(1);
   cval->set( c );
   setAtomsDerivatives( cval, 0, der1 );
   setAtomsDerivatives( cval, 1, der2 );
