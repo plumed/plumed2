@@ -181,6 +181,7 @@ class WallsScalar : public Bias {
     }
   }
   inline double wallpow(double scale, double exponent) {
+    // A runtime exponent of two can still call the general libm power routine.
     if(exponent==2.0) {
       return scale*scale;
     }
