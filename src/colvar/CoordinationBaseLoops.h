@@ -36,6 +36,7 @@ The loops over the pairs of CoordinationBase, compiled in the source file of eac
 #include "tools/OpenMP.h"
 #include <algorithm>
 #include <array>
+#include <exception>
 #include <vector>
 
 namespace PLMD {
@@ -55,10 +56,15 @@ void CoordinationBase::calculatePairs(const Pair& pair) {
 
 template<class Pair>
 void CoordinationBase::calculateOnGpu(const Pair& pair) {
+  std::exception_ptr failure;
   if(backend) {
-    backend->calculate(gpuInput(),pair,*gpuResult);
+    try {
+      backend->calculate(gpuInput(),pair,*gpuResult);
+    } catch(...) {
+      failure=std::current_exception();
+    }
   }
-  setGpuResult();
+  setGpuResult(failure);
 }
 
 template<class Pair>

@@ -27,13 +27,18 @@ the atoms of the other group within the cutoff, and computes the value and the d
 but each pair is computed twice, once from each of its atoms. With two groups the value and the virial are
 those of the atoms of the first group; with a single group they are half of the sum over all the atoms.
 
-The partners are found as in NeighborSums.cpp: with link cells, built on the CPU and searched on the GPU, or among all
+The candidates are found as in NeighborSums.cpp: with link cells, built on the CPU and searched on the GPU, or they are all
 the atoms of the other group if there is no cutoff, the box is too small for the cells or a group has few atoms. In the latter
-case the partners of an atom are split between more threads (slices), if there are not enough atoms for the GPU.
+case the candidates of an atom are split between more threads (slices), if there are not enough atoms for the GPU.
+
+The distance of each pair is then computed as on the CPU: from the positions, and from the first atom of the pair to the second. So
+the two atoms of a pair get opposite forces also when two periodic images are at the same distance (half of the box), and
+the cutoff is applied to the same distance as on the CPU. The cells use a slightly larger cutoff, because
+they wrap the positions of the atoms, which changes the last digits of the distances.
 */
 #include "colvar/CoordinationBackend.h"
-#include "symfunc/NeighborSums.h"
 #include "tools/LinkCells.h"
+#include "tools/LinkCellsView.h"
 #include "tools/OpenACC.h"
 #include "tools/Pbc.h"
 
@@ -59,40 +64,73 @@ constexpr std::size_t fewAtoms=512;
 /// The first atom of a pair is that of the first group or, with a single group, that with the lower index
 enum class PairOrder {targetFirst,partnerFirst,lowerFirst};
 
-/// Adds the pairs of an atom (target) with its partners
+/// Where the atoms and their candidates are, on the GPU
+struct Geometry {
+  /// 3 for each atom of the action
+  const double* positions=nullptr;
+  const Pbc* pbc=nullptr;
+  double cutoff2=0.0;
+  /// The absolute index of each atom, or a null pointer if the same atom cannot be in a pair twice
+  const unsigned* absoluteIndexes=nullptr;
+  /// The candidates are the atoms start..start+n-1
+  std::size_t start=0;
+  std::size_t n=0;
+  /// They are in the cells, or they are all visited
+  bool useCells=false;
+  LinkCellsView cells;
+  Vector position(const std::size_t i) const {
+    return Vector(positions[3*i],positions[3*i+1],positions[3*i+2]);
+  }
+};
+
+/// Adds the pairs of an atom (target) with its candidates
 template<class Pair>
 struct AddPairs {
   const Pair& pair;
-  /// a null pointer if the same atom cannot be in a pair twice
-  const unsigned* absoluteIndexes;
+  const Geometry& g;
   unsigned target;
-  /// the index of the first atom of the group of the partners
-  unsigned partnerStart;
   PairOrder order;
-  double value;
-  double derivative[3];
+  double value=0.0;
+  double derivative[3]= {0.0,0.0,0.0};
   /// xx, xy, xz, yy, yz, zz: the virial is symmetric
-  double virial[6];
-  inline void operator()(const unsigned c,const Vector& d,const double d2) {
-    const unsigned partner=partnerStart+c;
-    if(absoluteIndexes && absoluteIndexes[target]==absoluteIndexes[partner]) {
+  double virial[6]= {0.0,0.0,0.0,0.0,0.0,0.0};
+  AddPairs(const Pair& pair,const Geometry& g,const unsigned target,const PairOrder order):
+    pair(pair),
+    g(g),
+    target(target),
+    order(order) {
+  }
+  inline void add(const unsigned partner) {
+    if(partner==target || (g.absoluteIndexes && g.absoluteIndexes[target]==g.absoluteIndexes[partner])) {
       return;
     }
     const bool targetFirst=order==PairOrder::targetFirst || (order==PairOrder::lowerFirst && target<partner);
+    const unsigned first=targetFirst ? target : partner;
+    const unsigned second=targetFirst ? partner : target;
+    const Vector d=g.pbc->distance(g.position(first),g.position(second));
+    const double d2=d.modulo2();
+    if(d2>g.cutoff2) {
+      return;
+    }
     double dfunc=0.0;
-    value+=pair.compute(d2,targetFirst ? target : partner,targetFirst ? partner : target,dfunc);
+    value+=pair.compute(d2,first,second,dfunc);
     const double dx=dfunc*d[0];
     const double dy=dfunc*d[1];
     const double dz=dfunc*d[2];
-    derivative[0]-=dx;
-    derivative[1]-=dy;
-    derivative[2]-=dz;
+    const double sign=targetFirst ? -1.0 : 1.0;
+    derivative[0]+=sign*dx;
+    derivative[1]+=sign*dy;
+    derivative[2]+=sign*dz;
     virial[0]-=dx*d[0];
     virial[1]-=dx*d[1];
     virial[2]-=dx*d[2];
     virial[3]-=dy*d[1];
     virial[4]-=dy*d[2];
     virial[5]-=dz*d[2];
+  }
+  /// For forEachNeighbor: c is the index in the cells, whose distances are used only for the search
+  inline void operator()(const unsigned c,const Vector&,const double) {
+    add(static_cast<unsigned>(g.start)+c);
   }
 };
 
@@ -141,26 +179,32 @@ struct Workspace {
   std::vector<AccCachedBuffer<unsigned>> unsigneds;
 };
 
-/// The atoms targetStart..targetStart+ntargets-1 with the partners of g, that start from atom g.colstart
+/// The atoms targetStart..targetStart+ntargets-1 with their candidates
 template<class Pair>
-Totals addGroup(const Pair& interaction,const symfunc::NeighborSumsGeometry& geometry,const unsigned* absoluteIndexes,
-                const std::size_t targetStart,const std::size_t ntargets,const PairOrder order,const unsigned nslices,
-                double* const slices,double* const derivatives) {
+Totals addGroup(const Pair& interaction,const Geometry& geometry,const std::size_t targetStart,const std::size_t ntargets,const PairOrder order,
+                const unsigned nslices,double* const slices,double* const derivatives) {
   double value=0.0,vxx=0.0,vxy=0.0,vxz=0.0,vyy=0.0,vyz=0.0,vzz=0.0;
   const std::size_t ntasks=ntargets*nslices;
   // copies for the kernel
   const Pair pair=interaction;
-  const symfunc::NeighborSumsGeometry g=geometry;
+  const Geometry g=geometry;
   double* const out=nslices>1 ? slices : derivatives+3*targetStart;
-#pragma acc parallel loop gang vector async(accQueue) deviceptr(absoluteIndexes,out) \
+#pragma acc parallel loop gang vector async(accQueue) deviceptr(out) \
   firstprivate(pair,g,targetStart,order,nslices,ntasks) reduction(+:value,vxx,vxy,vxz,vyy,vyz,vzz) default(none)
   for(std::size_t t=0; t<ntasks; ++t) {
     // the slices of an atom are next to each other
     const std::size_t i=targetStart+t/nslices;
     const unsigned slice=t%nslices;
-    AddPairs<Pair> add{pair,absoluteIndexes,static_cast<unsigned>(i),static_cast<unsigned>(g.colstart),order,0.0,{0.0,0.0,0.0},{0.0,0.0,0.0,0.0,0.0,0.0}};
-    const Vector x(g.positions[3*i],g.positions[3*i+1],g.positions[3*i+2]);
-    symfunc::neighborSumsVisit(g,x,g.symmetric ? static_cast<unsigned>(i) : std::numeric_limits<unsigned>::max(),add,slice,nslices);
+    AddPairs<Pair> add(pair,g,static_cast<unsigned>(i),order);
+    if(g.useCells) {
+      forEachNeighbor(g.cells,g.position(i),std::numeric_limits<unsigned>::max(),add);
+    } else {
+      const std::size_t end=g.start+((slice+1)*g.n)/nslices;
+#pragma acc loop seq
+      for(std::size_t j=g.start+(slice*g.n)/nslices; j<end; ++j) {
+        add.add(static_cast<unsigned>(j));
+      }
+    }
     out[3*t]=add.derivative[0];
     out[3*t+1]=add.derivative[1];
     out[3*t+2]=add.derivative[2];
@@ -191,22 +235,17 @@ Totals addGroup(const Pair& interaction,const symfunc::NeighborSumsGeometry& geo
 
 /// PAIR: a thread for each pair
 template<class Pair>
-Totals addPairList(const Pair& interaction,const double* const positions,const Pbc* const pbc,const unsigned* absoluteIndexes,
-                   const double cutoff2,const std::size_t npairs,double* const derivatives) {
+Totals addPairList(const Pair& interaction,const Geometry& geometry,const std::size_t npairs,double* const derivatives) {
   double value=0.0,vxx=0.0,vxy=0.0,vxz=0.0,vyy=0.0,vyz=0.0,vzz=0.0;
-  // a copy for the kernel
+  // copies for the kernel
   const Pair pair=interaction;
-#pragma acc parallel loop gang vector async(accQueue) deviceptr(positions,pbc,absoluteIndexes,derivatives) \
-  firstprivate(pair,cutoff2,npairs) reduction(+:value,vxx,vxy,vxz,vyy,vyz,vzz) default(none)
+  const Geometry g=geometry;
+#pragma acc parallel loop gang vector async(accQueue) deviceptr(derivatives) \
+  firstprivate(pair,g,npairs) reduction(+:value,vxx,vxy,vxz,vyy,vyz,vzz) default(none)
   for(std::size_t i=0; i<npairs; ++i) {
     const std::size_t j=npairs+i;
-    AddPairs<Pair> add{pair,absoluteIndexes,static_cast<unsigned>(i),static_cast<unsigned>(npairs),PairOrder::targetFirst,0.0,{0.0,0.0,0.0},{0.0,0.0,0.0,0.0,0.0,0.0}};
-    const Vector d=pbc->distance(Vector(positions[3*i],positions[3*i+1],positions[3*i+2]),
-                                 Vector(positions[3*j],positions[3*j+1],positions[3*j+2]));
-    const double d2=d.modulo2();
-    if(d2<=cutoff2) {
-      add(static_cast<unsigned>(i),d,d2);
-    }
+    AddPairs<Pair> add(pair,g,static_cast<unsigned>(i),PairOrder::targetFirst);
+    add.add(static_cast<unsigned>(j));
     for(unsigned k=0; k<3; ++k) {
       derivatives[3*i+k]=add.derivative[k];
       derivatives[3*j+k]=-add.derivative[k];
@@ -325,26 +364,29 @@ void OpenACCCoordination::run(const CoordinationInput& in,Pair pair,Coordination
   });
 
   const Pbc& pbc=in.pbc ? *in.pbc : noPbc;
-  symfunc::NeighborSumsGeometry g;
+  Geometry g;
   w.positions.resize(3*natoms);
   w.positions.copyToDeviceAsync(&in.positions[0][0],accQueue);
   g.positions=w.positions.devicePtr();
   g.pbc=w.pbc.update(&pbc,1);
-  g.dmax2=in.cutoff2;
-  const unsigned* absoluteIndexes=in.absoluteIndexes.empty() ? nullptr : w.absoluteIndexes.update(in.absoluteIndexes.data(),natoms);
+  g.cutoff2=in.cutoff2;
+  if(!in.absoluteIndexes.empty()) {
+    g.absoluteIndexes=w.absoluteIndexes.update(in.absoluteIndexes.data(),natoms);
+  }
   w.derivatives.resize(3*natoms);
   double* const derivatives=w.derivatives.devicePtr();
 
   Totals totals;
   double weight=1.0;
   if(in.pairs) {
-    totals=addPairList(pair,g.positions,g.pbc,absoluteIndexes,in.cutoff2,na,derivatives);
+    totals=addPairList(pair,g,na,derivatives);
   } else {
     // the cells are used only if none of the groups is small
     bool useCells=in.cutoff2<0.25*std::numeric_limits<double>::max() && (singleGroup ? na : std::min(na,nb))>fewAtoms;
     if(useCells) {
       if(in.cutoff2!=cellsCutoff2) {
-        cells.setCutoff(std::sqrt(in.cutoff2));
+        // larger than the cutoff, see the comment at the top
+        cells.setCutoff(std::sqrt(in.cutoff2)*(1.0+1e-6));
         cellsCutoff2=in.cutoff2;
       }
       // the box around all the atoms, without periodic boundary conditions
@@ -352,7 +394,7 @@ void OpenACCCoordination::run(const CoordinationInput& in,Pair pair,Coordination
       // otherwise the box is too small
       useCells=cells.cellsFixImages();
     }
-    g.usecells=useCells;
+    g.useCells=useCells;
     auto slicesFor=[&](const std::size_t ntargets,const std::size_t npartners) {
       const unsigned n=useCells ? 1 : numberOfSlices(ntargets,npartners);
       if(n>1) {
@@ -364,29 +406,28 @@ void OpenACCCoordination::run(const CoordinationInput& in,Pair pair,Coordination
       if(useCells) {
         g.cells=buildCells(in,0,na,collectionA,w.cellsA);
       }
-      g.symmetric=true;
-      g.colstart=0;
-      g.ncols=na;
+      g.start=0;
+      g.n=na;
       const unsigned n=slicesFor(na,na);
-      totals=addGroup(pair,g,absoluteIndexes,0,na,PairOrder::lowerFirst,n,w.slices.devicePtr(),derivatives);
+      totals=addGroup(pair,g,0,na,PairOrder::lowerFirst,n,w.slices.devicePtr(),derivatives);
       weight=0.5;
     } else {
       // the atoms of the first group, that give also the value and the virial
       if(useCells) {
         g.cells=buildCells(in,na,nb,collectionB,w.cellsB);
       }
-      g.colstart=na;
-      g.ncols=nb;
+      g.start=na;
+      g.n=nb;
       const unsigned nA=slicesFor(na,nb);
-      totals=addGroup(pair,g,absoluteIndexes,0,na,PairOrder::targetFirst,nA,w.slices.devicePtr(),derivatives);
+      totals=addGroup(pair,g,0,na,PairOrder::targetFirst,nA,w.slices.devicePtr(),derivatives);
       // the derivatives of the atoms of the second group
       if(useCells) {
         g.cells=buildCells(in,0,na,collectionA,w.cellsA);
       }
-      g.colstart=0;
-      g.ncols=na;
+      g.start=0;
+      g.n=na;
       const unsigned nB=slicesFor(nb,na);
-      addGroup(pair,g,absoluteIndexes,na,nb,PairOrder::partnerFirst,nB,w.slices.devicePtr(),derivatives);
+      addGroup(pair,g,na,nb,PairOrder::partnerFirst,nB,w.slices.devicePtr(),derivatives);
     }
   }
   w.derivatives.copyFromDeviceAsync(&result.derivatives[0][0],accQueue);

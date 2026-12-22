@@ -22,6 +22,7 @@
 #ifndef __PLUMED_colvar_CoordinationBase_h
 #define __PLUMED_colvar_CoordinationBase_h
 #include "Colvar.h"
+#include <exception>
 #include <memory>
 #include <vector>
 #include "tools/Tensor.h"
@@ -88,8 +89,9 @@ class CoordinationBase : public Colvar {
   template<class Pair>
   void calculateOnCpu(const Pair&);
   CoordinationInput gpuInput() const;
-/// Send the results of the GPU to the other processes, and set the value and the derivatives
-  void setGpuResult();
+/// Send the results of the GPU to the other processes, and set the value and the derivatives.
+/// If the calculation failed on the first process this is an error on all of them
+  void setGpuResult(const std::exception_ptr& failure);
 /// Add d to the derivatives of atom i: to the value, or to mpiDeriv when the processes have to sum them
   void addAtomDerivatives(bool toBuffer,unsigned i,const Vector& d) {
     if(toBuffer) {

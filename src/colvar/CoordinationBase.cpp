@@ -277,7 +277,16 @@ CoordinationInput CoordinationBase::gpuInput() const {
   return CoordinationInput{getPositions(),natomsA,getNumberOfAtoms()-natomsA,pairOption,absoluteIndexes,pbc ? &getPbc() : nullptr,pairCutoff2()};
 }
 
-void CoordinationBase::setGpuResult() {
+void CoordinationBase::setGpuResult(const std::exception_ptr& failure) {
+  // the other processes must not wait for the results of a process that failed
+  int failed=failure ? 1 : 0;
+  comm.Bcast(failed,0);
+  if(failure) {
+    std::rethrow_exception(failure);
+  }
+  if(failed) {
+    plumed_merror("the calculation of "+getLabel()+" on the GPU failed on the first process");
+  }
   auto & r=*gpuResult;
   r.derivatives.resize(getNumberOfAtoms());
   comm.Bcast(r.value,0);
