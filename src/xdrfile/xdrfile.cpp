@@ -1026,7 +1026,8 @@ xdrfile_compress_coord_float(float   *ptr,
 	int k, *buf1, *buf2;
 	int smallnum, smaller, larger, i, j, is_small, is_smaller, run, prevrun;
 	float *lfp, lf;
-	int tmp, tmpsum, *thiscoord,  prevcoord[3];
+	long long tmpsum;
+	int tmp, *thiscoord,  prevcoord[3];
 	unsigned int tmpcoord[30];
 	int errval=1;
 	unsigned int bitsize;
@@ -1241,9 +1242,9 @@ xdrfile_compress_coord_float(float   *ptr,
 			for(j=0;j<3;j++) 
             {
 				tmp=thiscoord[j] - prevcoord[j];
-				tmpsum+=tmp*tmp;
+				tmpsum+=static_cast<long long>(tmp)*tmp;
 			}
-			if (is_smaller == -1 && tmpsum >= smaller * smaller)
+			if (is_smaller == -1 && tmpsum >= static_cast<long long>(smaller) * smaller)
             {
 				is_smaller = 0;
 			}
@@ -1519,7 +1520,8 @@ xdrfile_compress_coord_double(double   *ptr,
 	int smallnum, smaller, larger, i, j, is_small, is_smaller, run, prevrun;
 	double *lfp;
 	float float_prec, lf,tmpdata[30];
-	int tmp, tmpsum, *thiscoord,  prevcoord[3];
+	long long tmpsum;
+	int tmp, *thiscoord,  prevcoord[3];
 	unsigned int tmpcoord[30];
 	int errval=1;
 	unsigned int bitsize;
@@ -1712,9 +1714,9 @@ xdrfile_compress_coord_double(double   *ptr,
 			tmpsum=0;
 			for(j=0;j<3;j++) {
 				tmp=thiscoord[j] - prevcoord[j];
-				tmpsum+=tmp*tmp;
+				tmpsum+=static_cast<long long>(tmp)*tmp;
 			}
-			if (is_smaller == -1 && tmpsum >= smaller * smaller) {
+			if (is_smaller == -1 && tmpsum >= static_cast<long long>(smaller) * smaller) {
 				is_smaller = 0;
 			}
       

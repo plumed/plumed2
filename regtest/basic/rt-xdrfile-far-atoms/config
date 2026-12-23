@@ -7,6 +7,14 @@ arg="--plumed plumed.dat --ixyz traj.xyz"
 
 function plumed_regtest_before(){
   awk 'BEGIN{for(f=0;f<3;f++){print 20; print "10.0 10.0 10.0"; for(i=1;i<=20;i++) printf "X %.3f %.3f %.3f\n", (3.7*i+0.1*f)%10, (6.1*i+0.1*f)%10, (2.3*i+0.1*f)%10}}' > traj.xyz
+  # At PRECISION=7 the last frame starts at index 72 and encodes a run of small differences.
+  awk 'BEGIN {
+    print 20; print "10.0 10.0 10.0";
+    for (i=0; i<20; i++) {
+      x = (i%2)*0.6;
+      printf "X %.3f %.3f %.3f\n", x, x, x;
+    }
+  }' >> traj.xyz
   echo "DUMPATOMS ATOMS=1-20 FILE=back.xyz PRECISION=4" > plumed_read.dat
 }
 
@@ -14,7 +22,7 @@ function plumed_regtest_after(){
   rm -f result
   for p in 3 5 6 7 ; do
     # first size of the first frame: 4 bytes (big endian) at byte 84
-    size=$(od -A n -t u1 -j 84 -N 4 far_$p.xtc | awk '{print (($1*256+$2)*256+$3)*256+$4}')
+    size=$(od -A n -t u1 -j 84 -N 4 "far_$p.xtc" | awk 'NF == 4 {print (($1*256+$2)*256+$3)*256+$4; exit}')
     $plumed driver --plumed plumed_read.dat --ixtc far_$p.xtc > read_$p.out 2>&1 && mv back.xyz read_$p.xyz
     if cmp -s ok.xyz read_$p.xyz ; then
       echo "PRECISION=$p: size $size, same positions" >> result
