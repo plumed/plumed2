@@ -629,7 +629,9 @@ void ContactMap::calculate() {
     return;
   }
 
-  if(!serial) {
+  const bool distributed=stride>1;
+  const bool writeDirectly=!distributed && nt>1;
+  if(distributed) {
     // each rank sets only its own contacts
     std::fill(deriv.begin(),deriv.end(),Vector(0.,0.,0.));
   }
@@ -656,7 +658,12 @@ void ContactMap::calculate() {
         } else {
           mycv  += coord;
         }
-        deriv[i] = der;
+        if(writeDirectly) {
+          setAtomsDerivatives(i,-der);
+          setAtomsDerivatives(ncontacts+i,der);
+        } else {
+          deriv[i]=der;
+        }
         myvirial -= Tensor(distance,der);
       }
       cvSum[chunk]=mycv;
@@ -666,16 +673,18 @@ void ContactMap::calculate() {
   double cv=cvSum.total();
   Tensor virial=virialSum.total();
 
-  if(!serial) {
+  if(distributed) {
     comm.Sum(cv);
     comm.Sum(&deriv[0][0],3*deriv.size());
     comm.Sum(virial);
   }
 
-  OpenMP::parallelFor(ncontacts,nt,[&](unsigned i) {
-    setAtomsDerivatives(i,-deriv[i]);
-    setAtomsDerivatives(ncontacts+i,deriv[i]);
-  });
+  if(!writeDirectly) {
+    OpenMP::parallelFor(ncontacts,nt,[&](unsigned i) {
+      setAtomsDerivatives(i,-deriv[i]);
+      setAtomsDerivatives(ncontacts+i,deriv[i]);
+    });
+  }
   setValue           (cv);
   setBoxDerivatives  (virial);
 }
