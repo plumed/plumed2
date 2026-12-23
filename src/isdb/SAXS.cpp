@@ -1450,6 +1450,7 @@ void SAXS::calculate_cpu(std::vector<Vector> &pos, std::vector<Vector> &deriv, c
 }
 
 bool SAXS::solventCheckpoint() const {
+  // exact on purpose: rho_corr is equal to rho when SOLVATION_CORRECTION is zero
   return onebead && (rho_corr!=rho || (!saxs && deuter_conc!=0.));
 }
 

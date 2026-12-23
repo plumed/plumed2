@@ -1,0 +1,5 @@
+# as rt-opes-merge-tie, with one process: the kernels at the same distance are in the blocks of two threads
+plumed_modules=opes
+export PLUMED_NUM_THREADS=3
+type=driver
+arg="--plumed plumed.dat --ixyz traj.xyz"

@@ -27,6 +27,7 @@
 
 #include <algorithm>
 #include <numeric>
+#include <tuple>
 
 namespace PLMD {
 namespace opes {
@@ -1804,7 +1805,7 @@ unsigned OPESmetad<mode>::getMergeableKernel(const std::vector<double>& giver_ce
     {
       std::lock_guard<OpenMPLock> lock(minimumLock);
       //on a tie the smallest index wins, as with one thread, whatever the order of the threads
-      if(min_norm2_omp < min_norm2 || (min_norm2_omp == min_norm2 && min_k_omp < min_k)) {
+      if(std::tie(min_norm2_omp,min_k_omp)<std::tie(min_norm2,min_k)) {
         min_norm2 = min_norm2_omp;
         min_k = min_k_omp;
       }
