@@ -138,15 +138,13 @@ unsigned Position<T>::getModeAndSetupValues( ActionWithValue* av ) {
 template <typename T>
 void Position<T>::calculate() {
 
-  std::vector<Vector> distance(1);
-  if(pbc) {
-    distance[0]=pbcDistance(Vector(0.0,0.0,0.0),getPosition(0));
-  } else {
-    distance[0]=delta(Vector(0.0,0.0,0.0),getPosition(0));
-  }
+  const Vector origin;
+  const Vector distance=pbc ? pbcDistance(origin,getPosition(0)) : delta(origin,getPosition(0));
 
   ColvarOutput<double> cvout = ColvarOutput<double>::createColvarOutput(value,derivs,this);
-  Position<double>::calculateCV( ColvarInput<double>::createColvarInput( mode, distance, this ), cvout );
+  const ColvarInput<double> input(mode,1,distance.data(),getMasses().data(),
+                                  getCharges(true).data(),getPbc());
+  Position<double>::calculateCV(input,cvout);
   if(mode==components::scaled) {
     setAtomsDerivatives (valuea,0,cvout.getAtomDerivatives(0,0));
     valuea->set(value[0]);
