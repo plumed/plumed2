@@ -627,35 +627,36 @@ void Custom::registerKeywords(Keywords& keys) {
 }
 
 /// Collect the names of the variables v such that the expression is of the form v*g(...),
-/// i.e. it is zero whenever v is zero (as long as g is finite)
-static void findMultiplicativeFactors( const lepton::ExpressionTreeNode& node, std::set<std::string>& factors ) {
+/// i.e. it is zero whenever v is zero (as long as g is finite).
+/// Return true if zeros can only come from the collected factors with a nonsingular power.
+static bool findMultiplicativeFactors( const lepton::ExpressionTreeNode& node, std::set<std::string>& factors ) {
   const lepton::Operation& op = node.getOperation();
   switch( op.getId() ) {
   case lepton::Operation::VARIABLE:
     factors.insert( op.getName() );
-    break;
-  case lepton::Operation::MULTIPLY:
-    findMultiplicativeFactors( node.getChildren()[0], factors );
-    findMultiplicativeFactors( node.getChildren()[1], factors );
-    break;
+    return true;
+  case lepton::Operation::MULTIPLY: {
+    const bool left = findMultiplicativeFactors( node.getChildren()[0], factors );
+    const bool right = findMultiplicativeFactors( node.getChildren()[1], factors );
+    return left && right;
+  }
+  // A finite, nonzero denominator cannot introduce a zero of a quotient.
   case lepton::Operation::DIVIDE:
   case lepton::Operation::NEGATE:
   case lepton::Operation::SQUARE:
   case lepton::Operation::CUBE:
-    findMultiplicativeFactors( node.getChildren()[0], factors );
-    break;
-  case lepton::Operation::MULTIPLY_CONSTANT:
-    if( std::isfinite( dynamic_cast<const lepton::Operation::MultiplyConstant&>(op).getValue() ) ) {
-      findMultiplicativeFactors( node.getChildren()[0], factors );
-    }
-    break;
-  case lepton::Operation::POWER_CONSTANT:
-    if( dynamic_cast<const lepton::Operation::PowerConstant&>(op).getValue()>0 ) {
-      findMultiplicativeFactors( node.getChildren()[0], factors );
-    }
-    break;
+    return findMultiplicativeFactors( node.getChildren()[0], factors );
+  case lepton::Operation::MULTIPLY_CONSTANT: {
+    const double multiplier = dynamic_cast<const lepton::Operation::MultiplyConstant&>(op).getValue();
+    return std::isfinite(multiplier) && findMultiplicativeFactors( node.getChildren()[0], factors )
+           && multiplier!=0.;
+  }
+  case lepton::Operation::POWER_CONSTANT: {
+    const double power = dynamic_cast<const lepton::Operation::PowerConstant&>(op).getValue();
+    return power>0. && findMultiplicativeFactors( node.getChildren()[0], factors ) && power>=1.;
+  }
   default:
-    break;
+    return false;
   }
 }
 
@@ -705,7 +706,7 @@ void Custom::read( Custom& f, ActionWithArguments* action, FunctionOptions& opti
   // evaluation can be skipped. This is decided on the lepton parse tree: the
   // previous string based check got wrong expressions such as x*cos(y)+1 or exp(x)*y.
   std::set<std::string> factors;
-  findMultiplicativeFactors( lepton::Parser::parse(f.func).optimize(lepton::Constants()).getRootNode(), factors );
+  const bool onlyFactors = findMultiplicativeFactors( lepton::Parser::parse(f.func).optimize(lepton::Constants()).getRootNode(), factors );
   for(unsigned i=0; i<f.var.size(); ++i) {
     if( factors.count(f.var[i])>0 && action->getPntrToArgument(i)->isDerivativeZeroWhenValueIsZero() ) {
       f.check_multiplication_vars.push_back(i);
@@ -732,7 +733,7 @@ void Custom::read( Custom& f, ActionWithArguments* action, FunctionOptions& opti
   if( f.zerowhenallzero ) {
     action->log.printf("  not calculating when all arguments are zero \n");
   }
-  options.derivativeZeroIfValueIsZero = f.check_multiplication_vars.size()>0;
+  options.derivativeZeroIfValueIsZero = onlyFactors && !factors.empty() && f.check_multiplication_vars.size()==factors.size();
 }
 
 std::string Custom::getFunctionString( const std::string& func ) {
