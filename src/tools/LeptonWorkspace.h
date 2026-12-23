@@ -31,8 +31,13 @@
 // evaluations with generated code, that need no scratch, pay for its stack frame.
 #if defined(_MSC_VER)
 #define __PLUMED_LEPTON_NOINLINE __declspec(noinline)
-#else
+#define PLUMED_LEPTON_SCRATCH_INLINE __forceinline
+#elif defined(__GNUC__)
 #define __PLUMED_LEPTON_NOINLINE __attribute__((noinline))
+#define PLUMED_LEPTON_SCRATCH_INLINE inline __attribute__((always_inline))
+#else
+#define __PLUMED_LEPTON_NOINLINE
+#define PLUMED_LEPTON_SCRATCH_INLINE inline
 #endif
 
 namespace PLMD {
@@ -70,9 +75,11 @@ public:
     return largeArguments ? largeArguments.get() : localArguments.data();
   }
 
+  // Keep the small buffer dispatch in the interpreter caller. GCC can
+  // otherwise outline it and introduce a second stack frame.
   template<class Evaluate>
-  static auto withScratch(std::size_t workspaceSize, std::size_t argumentBufferSize,
-                          const Evaluate& evaluate) {
+  static PLUMED_LEPTON_SCRATCH_INLINE auto withScratch(
+    std::size_t workspaceSize, std::size_t argumentBufferSize, const Evaluate& evaluate) {
     if(workspaceSize>workspaceCapacity || argumentBufferSize>argumentCapacity) {
       return withLargeScratch(workspaceSize, argumentBufferSize, evaluate);
     }
@@ -83,5 +90,7 @@ public:
 };
 
 }
+
+#undef PLUMED_LEPTON_SCRATCH_INLINE
 
 #endif
