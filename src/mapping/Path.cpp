@@ -323,17 +323,22 @@ Path::Path( const ActionOptions& ao ):
   if( lambda.length()==0 && !(nospath && nozpath) ) {
     error("LAMBDA is required to calculate the spath and zpath (use NOSPATH and NOZPATH if you do not need them)");
   }
-  if( gpath ) {
-    readInputLine( getShortcutLabel() + "_gpath: GPATH REFERENCE=" + reference );
-    readInputLine( getShortcutLabel() + "_gspath: COMBINE ARG=" + getShortcutLabel() + "_gpath.s PERIODIC=NO");
-    readInputLine( getShortcutLabel() + "_gzpath: COMBINE ARG=" + getShortcutLabel() + "_gpath.z PERIODIC=NO");
-  }
-  // the reference frames are read with these keywords (even if only the geometric path is calculated,
-  // so that they are not reported as unknown keywords)
   std::string type, reference_data;
   std::vector<std::string> argnames;
   parseVector("ARG",argnames);
   parse("TYPE",type);
+  if( gpath ) {
+    std::string geometric = getShortcutLabel() + "_gpath: GPATH REFERENCE=" + reference + " TYPE=" + type;
+    if( !argnames.empty() ) {
+      geometric += " ARG=" + argnames[0];
+      for(std::size_t i=1; i<argnames.size(); ++i) {
+        geometric += "," + argnames[i];
+      }
+    }
+    readInputLine( geometric );
+    readInputLine( getShortcutLabel() + "_gspath: COMBINE ARG=" + getShortcutLabel() + "_gpath.s PERIODIC=NO");
+    readInputLine( getShortcutLabel() + "_gzpath: COMBINE ARG=" + getShortcutLabel() + "_gpath.z PERIODIC=NO");
+  }
   if( nospath && nozpath ) {
     return;
   }
