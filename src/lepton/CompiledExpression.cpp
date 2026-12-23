@@ -112,16 +112,55 @@ CompiledExpression::CompiledExpression() : jitCode(NULL) {
 
 CompiledExpression::CompiledExpression(const ParsedExpression& expression) : jitCode(NULL) {
     ParsedExpression expr = expression.optimize(); // Just in case it wasn't already optimized.
+    compile(expr.getRootNode());
+#ifdef __PLUMED_HAS_ASMJIT
+    if(useAsmJit()) generateJitCode();
+#endif
+}
+
+void CompiledExpression::compile(const ExpressionTreeNode& expression) {
     vector<pair<ExpressionTreeNode, int> > temps;
-    compileExpression(expr.getRootNode(), temps);
+    compileExpression(expression, temps);
     int maxArguments = 1;
     for (int i = 0; i < (int) operation.size(); i++)
         if (operation[i]->getNumArguments() > maxArguments)
             maxArguments = operation[i]->getNumArguments();
     argValues.resize(maxArguments);
+}
+
+CompiledInputExpression::CompiledInputExpression(const ExpressionTreeNode& expression, const vector<string>& inputNames) {
+    program.compile(expression);
+    for (const Operation* op : program.operation)
+        if (op->getId() == Operation::CUSTOM)
+            throw Exception("CompiledInputExpression does not support custom operations");
+
+    map<string, size_t> offsets;
+    for (size_t i = 0; i < inputNames.size(); ++i)
+        offsets[inputNames[i]] = i;
+    for (const auto& entry : program.variableIndices) {
+        const auto offset = offsets.find(entry.first);
+        if (offset == offsets.end())
+            throw Exception("No input was specified for variable '" + entry.first + "'");
+        inputLocations.emplace_back(entry.second, offset->second);
+    }
 #ifdef __PLUMED_HAS_ASMJIT
-    if(useAsmJit()) generateJitCode();
+    if (useAsmJit()) program.generateJitCode(this);
 #endif
+}
+
+size_t CompiledInputExpression::scratchSize() const {
+    return code ? 0 : program.workspace.size() + program.argValues.size();
+}
+
+double CompiledInputExpression::evaluate(const double* values, double* scratch) const {
+    if (code) return code(values);
+    for (const auto& location : inputLocations)
+        scratch[location.first] = values[location.second];
+    return program.evaluateInWorkspace(scratch, scratch + program.workspace.size());
+}
+
+double CompiledInputExpression::evaluate(double value, double* scratch) const {
+    return evaluate(&value, scratch);
 }
 
 CompiledExpression::~CompiledExpression() {
@@ -239,19 +278,23 @@ double CompiledExpression::evaluate() const {
     for (int i = 0; i < variablesToCopy.size(); i++)
         *variablesToCopy[i].first = *variablesToCopy[i].second;
 
+    return evaluateInWorkspace(workspace.data(), argValues.data());
+}
+
+double CompiledExpression::evaluateInWorkspace(double* values, double* argsBuffer) const {
     // Loop over the operations and evaluate each one.
 
     for (int step = 0; step < operation.size(); step++) {
         const vector<int>& args = arguments[step];
         if (args.size() == 1)
-            workspace[target[step]] = operation[step]->evaluate(&workspace[args[0]], dummyVariables);
+            values[target[step]] = operation[step]->evaluate(&values[args[0]], dummyVariables);
         else {
             for (int i = 0; i < args.size(); i++)
-                argValues[i] = workspace[args[i]];
-            workspace[target[step]] = operation[step]->evaluate(&argValues[0], dummyVariables);
+                argsBuffer[i] = values[args[i]];
+            values[target[step]] = operation[step]->evaluate(argsBuffer, dummyVariables);
         }
     }
-    return workspace[workspace.size()-1];
+    return values[workspace.size()-1];
 }
 
 #ifdef __PLUMED_HAS_ASMJIT
@@ -310,7 +353,7 @@ void CompiledExpression::findPowerGroups(vector<vector<int> >& groups, vector<ve
 }
 
 #if defined(__aarch64__) || defined(_M_ARM64)
-void CompiledExpression::generateJitCode() {
+void CompiledExpression::generateJitCode(CompiledInputExpression* input) {
     auto& runtime = *static_cast<asmjit::JitRuntime*>(runtimeptr.get());
     if (jitCode) {
         runtime.release(jitCode);
@@ -319,23 +362,40 @@ void CompiledExpression::generateJitCode() {
     CodeHolder code;
     code.init(runtime.environment());
     a64::Compiler c(&code);
-    c.addFunc(FuncSignatureT<double>());
+    FuncNode* func = input ? c.addFunc(FuncSignatureT<double, const double*>())
+                           : c.addFunc(FuncSignatureT<double>());
     vector<arm::Vec> workspaceVar(workspace.size());
     for (int i = 0; i < (int) workspaceVar.size(); i++)
         workspaceVar[i] = c.newVecD();
     arm::Gp argsPointer = c.newIntPtr();
-    c.mov(argsPointer, imm(&argValues[0]));
+    arm::Mem argsStack;
+    if (!input) c.mov(argsPointer, imm(&argValues[0]));
     vector<vector<int> > groups, groupPowers;
     vector<int> stepGroup;
     findPowerGroups(groups, groupPowers, stepGroup);
 
     // Load the arguments into variables.
 
-    for (set<string>::const_iterator iter = variableNames.begin(); iter != variableNames.end(); ++iter) {
-        map<string, int>::iterator index = variableIndices.find(*iter);
-        arm::Gp variablePointer = c.newIntPtr();
-        c.mov(variablePointer, imm(&getVariableReference(index->first)));
-        c.ldr(workspaceVar[index->second], arm::ptr(variablePointer, 0));
+    if (input) {
+        arm::Gp values = c.newIntPtr();
+        func->setArg(0, values);
+        for (const auto& location : input->inputLocations) {
+            const auto displacement = location.second * sizeof(double);
+            if (location.second < 4096) {
+                c.ldr(workspaceVar[location.first], arm::ptr(values, static_cast<int32_t>(displacement)));
+            } else {
+                arm::Gp offset = c.newIntPtr();
+                c.mov(offset, imm(displacement));
+                c.ldr(workspaceVar[location.first], arm::ptr(values, offset));
+            }
+        }
+    } else {
+        for (set<string>::const_iterator iter = variableNames.begin(); iter != variableNames.end(); ++iter) {
+            map<string, int>::iterator index = variableIndices.find(*iter);
+            arm::Gp variablePointer = c.newIntPtr();
+            c.mov(variablePointer, imm(&getVariableReference(index->first)));
+            c.ldr(workspaceVar[index->second], arm::ptr(variablePointer, 0));
+        }
     }
 
     // Make a list of all constants that will be needed for evaluation.
@@ -560,6 +620,10 @@ void CompiledExpression::generateJitCode() {
             default:
                 // Just invoke evaluateOperation().
 
+                if (input) {
+                    if (!argsStack.hasBase()) argsStack = c.newStack(argValues.size()*sizeof(double), alignof(double));
+                    c.loadAddressOf(argsPointer, argsStack);
+                }
                 for (int i = 0; i < (int) args.size(); i++)
                     c.str(workspaceVar[args[i]], arm::ptr(argsPointer, 8*i));
                 arm::Gp fn = c.newIntPtr();
@@ -567,7 +631,8 @@ void CompiledExpression::generateJitCode() {
                 InvokeNode* invoke;
                 c.invoke(&invoke, fn, FuncSignatureT<double, Operation*, double*>());
                 invoke->setArg(0, imm(&op));
-                invoke->setArg(1, imm(&argValues[0]));
+                if (input) invoke->setArg(1, argsPointer);
+                else invoke->setArg(1, imm(&argValues[0]));
                 invoke->setRet(0, workspaceVar[target[step]]);
         }
     }
@@ -575,7 +640,7 @@ void CompiledExpression::generateJitCode() {
     c.endFunc();
     Error error = c.finalize();
     if (!error)
-        error = runtime.add(&jitCode, &code);
+        error = input ? runtime.add(&input->code, &code) : runtime.add(&jitCode, &code);
     if (error)
         throw Exception(string("AsmJit compilation failed: ") + DebugUtils::errorAsString(error));
 }
@@ -599,7 +664,7 @@ static void generateTwoArgCall(a64::Compiler& c, arm::Vec& dest, arm::Vec& arg1,
     invoke->setRet(0, dest);
 }
 #else
-void CompiledExpression::generateJitCode() {
+void CompiledExpression::generateJitCode(CompiledInputExpression* input) {
     const CpuInfo& cpu = CpuInfo::host();
     if (!cpu.hasFeature(CpuFeatures::X86::kAVX))
         return;
@@ -611,24 +676,41 @@ void CompiledExpression::generateJitCode() {
     CodeHolder code;
     code.init(runtime.environment());
     x86::Compiler c(&code);
-    FuncNode* funcNode = c.addFunc(FuncSignatureT<double>());
+    FuncNode* funcNode = input ? c.addFunc(FuncSignatureT<double, const double*>())
+                               : c.addFunc(FuncSignatureT<double>());
     funcNode->frame().setAvxEnabled();
     vector<x86::Xmm> workspaceVar(workspace.size());
     for (int i = 0; i < (int) workspaceVar.size(); i++)
         workspaceVar[i] = c.newXmmSd();
     x86::Gp argsPointer = c.newIntPtr();
-    c.mov(argsPointer, imm(&argValues[0]));
+    x86::Mem argsStack;
+    if (!input) c.mov(argsPointer, imm(&argValues[0]));
     vector<vector<int> > groups, groupPowers;
     vector<int> stepGroup;
     findPowerGroups(groups, groupPowers, stepGroup);
 
     // Load the arguments into variables.
 
-    x86::Gp variablePointer = c.newIntPtr();
-    for (set<string>::const_iterator iter = variableNames.begin(); iter != variableNames.end(); ++iter) {
-        map<string, int>::iterator index = variableIndices.find(*iter);
-        c.mov(variablePointer, imm(&getVariableReference(index->first)));
-        c.vmovsd(workspaceVar[index->second], x86::ptr(variablePointer, 0, 0));
+    if (input) {
+        x86::Gp values = c.newIntPtr();
+        funcNode->setArg(0, values);
+        for (const auto& location : input->inputLocations) {
+            const auto displacement = location.second * sizeof(double);
+            if (displacement <= static_cast<size_t>(numeric_limits<int32_t>::max())) {
+                c.vmovsd(workspaceVar[location.first], x86::ptr(values, static_cast<int32_t>(displacement)));
+            } else {
+                x86::Gp offset = c.newIntPtr();
+                c.mov(offset, imm(displacement));
+                c.vmovsd(workspaceVar[location.first], x86::ptr(values, offset));
+            }
+        }
+    } else {
+        x86::Gp variablePointer = c.newIntPtr();
+        for (set<string>::const_iterator iter = variableNames.begin(); iter != variableNames.end(); ++iter) {
+            map<string, int>::iterator index = variableIndices.find(*iter);
+            c.mov(variablePointer, imm(&getVariableReference(index->first)));
+            c.vmovsd(workspaceVar[index->second], x86::ptr(variablePointer, 0, 0));
+        }
     }
 
     // Make a list of all constants that will be needed for evaluation.
@@ -864,6 +946,10 @@ void CompiledExpression::generateJitCode() {
             default:
                 // Just invoke evaluateOperation().
 
+                if (input) {
+                    if (!argsStack.hasBase()) argsStack = c.newStack(argValues.size()*sizeof(double), alignof(double));
+                    c.lea(argsPointer, argsStack);
+                }
                 for (int i = 0; i < (int) args.size(); i++)
                     c.vmovsd(x86::ptr(argsPointer, 8*i, 0), workspaceVar[args[i]]);
                 x86::Gp fn = c.newIntPtr();
@@ -871,7 +957,8 @@ void CompiledExpression::generateJitCode() {
                 InvokeNode* invoke;
                 c.invoke(&invoke, fn, FuncSignatureT<double, Operation*, double*>());
                 invoke->setArg(0, imm(&op));
-                invoke->setArg(1, imm(&argValues[0]));
+                if (input) invoke->setArg(1, argsPointer);
+                else invoke->setArg(1, imm(&argValues[0]));
                 invoke->setRet(0, workspaceVar[target[step]]);
         }
     }
@@ -879,7 +966,7 @@ void CompiledExpression::generateJitCode() {
     c.endFunc();
     Error error = c.finalize();
     if (!error)
-        error = runtime.add(&jitCode, &code);
+        error = input ? runtime.add(&input->code, &code) : runtime.add(&jitCode, &code);
     if (error)
         throw Exception(string("AsmJit compilation failed: ") + DebugUtils::errorAsString(error));
 }

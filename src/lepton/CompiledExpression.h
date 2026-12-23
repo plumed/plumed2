@@ -98,6 +98,7 @@ public:
 
 class Operation;
 class ParsedExpression;
+class CompiledInputExpression;
 
 /**
  * A CompiledExpression is a highly optimized representation of an expression for cases when you want to evaluate
@@ -137,7 +138,10 @@ public:
     double evaluate() const;
 private:
     friend class ParsedExpression;
+    friend class CompiledInputExpression;
     CompiledExpression(const ParsedExpression& expression);
+    void compile(const ExpressionTreeNode& expression);
+    double evaluateInWorkspace(double* values, double* argsBuffer) const;
     void compileExpression(const ExpressionTreeNode& node, std::vector<std::pair<ExpressionTreeNode, int> >& temps);
     int findTempIndex(const ExpressionTreeNode& node, std::vector<std::pair<ExpressionTreeNode, int> >& temps);
     std::map<std::string, double*> variablePointers;
@@ -151,10 +155,35 @@ private:
     mutable std::vector<double> argValues;
     std::map<std::string, double> dummyVariables;
     double (*jitCode)();
-    void generateJitCode();
+    void generateJitCode(CompiledInputExpression* input = nullptr);
     void findPowerGroups(std::vector<std::vector<int> >& groups, std::vector<std::vector<int> >& groupPowers, std::vector<int>& stepGroup);
     std::vector<double> constants;
     AsmJitRuntimePtr runtimeptr;
+};
+
+/**
+ * A compiled expression with inputs supplied at evaluation time. An instance can
+ * be shared between threads when each call has its own interpreter scratch.
+ * User-supplied CustomFunction operations are only supported by CompiledExpression.
+ */
+class LEPTON_EXPORT CompiledInputExpression {
+public:
+    /** Compile this tree as supplied. A repeated input name binds to its last occurrence. */
+    CompiledInputExpression(const ExpressionTreeNode& expression, const std::vector<std::string>& inputNames);
+    CompiledInputExpression(const CompiledInputExpression&) = delete;
+    CompiledInputExpression& operator=(const CompiledInputExpression&) = delete;
+
+    /** Number of doubles required in scratch. Generated code requires zero. */
+    std::size_t scratchSize() const;
+    /** Supply values in constructor order and private scratch of at least scratchSize() doubles. */
+    double evaluate(const double* values, double* scratch) const;
+    /** Evaluate an expression constructed with at most one input slot. */
+    double evaluate(double value, double* scratch) const;
+private:
+    friend class CompiledExpression;
+    CompiledExpression program;
+    std::vector<std::pair<int, std::size_t>> inputLocations;
+    double (*code)(const double*) = nullptr;
 };
 
 } // namespace lepton
