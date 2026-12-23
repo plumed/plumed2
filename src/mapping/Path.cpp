@@ -25,6 +25,7 @@
 #include "core/ActionWithArguments.h"
 #include "core/PlumedMain.h"
 #include "core/ActionSet.h"
+#include "tools/FileTools.h"
 #include "tools/PDB.h"
 
 //+PLUMEDOC COLVAR PATH
@@ -330,14 +331,26 @@ Path::Path( const ActionOptions& ao ):
   const bool drmsd=type.find("DRMSD")!=std::string::npos;
   if( gpath ) {
     std::string geometric = getShortcutLabel() + "_gpath: GPATH REFERENCE=" + reference;
-    // DRMSD applies to the conventional path. The geometric path uses its default RMSD fit.
-    if( !drmsd ) {
-      geometric += " TYPE=" + type;
-    }
+    bool legacy_atomic_fit = false;
     if( !argnames.empty() ) {
-      geometric += " ARG=" + argnames[0];
-      for(std::size_t i=1; i<argnames.size(); ++i) {
-        geometric += "," + argnames[i];
+      const unique_FILE input(std::fopen(reference.c_str(),"r"));
+      PDB first_frame;
+      legacy_atomic_fit = input && first_frame.readFromFilepointer(input.get(),false,0.1)
+                          && !first_frame.getPositions().empty();
+    }
+    if( legacy_atomic_fit ) {
+      // Earlier PATH versions used only the atoms and the default fit in this case.
+      warning("The geometric path ignores ARG for an atomic reference and uses the default OPTIMAL-FAST fit.");
+    } else {
+      // DRMSD applies to the conventional path. The geometric path uses its default RMSD fit.
+      if( !drmsd ) {
+        geometric += " TYPE=" + type;
+      }
+      if( !argnames.empty() ) {
+        geometric += " ARG=" + argnames[0];
+        for(std::size_t i=1; i<argnames.size(); ++i) {
+          geometric += "," + argnames[i];
+        }
       }
     }
     readInputLine( geometric );
