@@ -415,8 +415,9 @@ public:
 
 /// Set the minimum value of the grid to zero and translates accordingly
   void setMinToZero();
-/// apply function: takes  pointer to  function that accepts a double and apply
-  void applyFunctionAllValuesAndDerivatives( double (*func)(double val), double (*funcder)(double valder) );
+/// Apply a function to all the values. funcder is the derivative of func: it is evaluated on
+/// the original values and multiplies the derivatives (chain rule)
+  void applyFunctionAllValuesAndDerivatives( double (*func)(double val), double (*funcder)(double val) );
 /// Get the difference from the contour
   double getDifferenceFromContour(const std::vector<double> & x, std::vector<double>& der) const ;
 /// Find a set of points on a contour in the function
