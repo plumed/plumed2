@@ -604,7 +604,10 @@ encodebits(int buf[], int num_of_bits, int num)
     lastbyte =(unsigned int) buf[2];
     while (num_of_bits >= 8)
     {
-		lastbyte = (lastbyte << 8) | ((num >> (num_of_bits -8)) /* & 0xff*/);
+		/* Packed integers can be followed by more zero padding than fits in num. */
+		const auto shift = static_cast<unsigned int>(num_of_bits - 8);
+		const auto byte = shift < sizeof(num) * CHAR_BIT ? static_cast<unsigned int>(num) >> shift : 0U;
+		lastbyte = (lastbyte << 8) | byte;
 		cbuf[cnt++] = lastbyte >> lastbits;
 		num_of_bits -= 8;
     }
