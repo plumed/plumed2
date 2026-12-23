@@ -26,6 +26,8 @@
 
 #include "ExpansionCVs.h"
 
+#include <set>
+
 namespace PLMD {
 namespace opes {
 
@@ -341,6 +343,8 @@ OPESexpanded::OPESexpanded(const ActionOptions&ao)
         plumed_massert(pos<deltaF_name_[0].length(),"RESTART - fewer '_' than expected in DeltaF fields: did you remove any CV?");
         pos=deltaF_name_[0].find("_",pos+1);
         plumed_massert(pos>deltaF_name_[0].length(),"RESTART - more '_' than expected in DeltaF fields: did you add new CV?");
+        const std::set<std::string> unique_names(deltaF_name_.begin(),deltaF_name_.end());
+        plumed_massert(unique_names.size()==deltaF_name_.size(),"RESTART - some DeltaF fields in '"+deltaFsFileName+"' have the same name, thus cannot be distinguished. Use STATE_RFILE instead");
       }
       //get lambdas, init ECVs and Link them
       deltaF_size_=deltaF_name_.size();
