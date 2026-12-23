@@ -1,7 +1,12 @@
+#ifdef PLUMED_LEPTON_TEST_SOURCE_HEADERS
+#include "lepton/Lepton.h"
+#else
 #include "plumed/lepton/Lepton.h"
+#endif
 #include <atomic>
 #include <cmath>
 #include <fstream>
+#include <iostream>
 #include <limits>
 #include <map>
 #include <stdexcept>
@@ -9,7 +14,27 @@
 #include <thread>
 #include <vector>
 
+#if defined(_MSC_VER) && defined(_M_X64)
+#include <intrin.h>
+#endif
+
 using namespace PLMD::lepton;
+
+static bool expectGeneratedCode() {
+  if (!useAsmJit()) return false;
+#if defined(__aarch64__) || defined(_M_ARM64)
+  return true;
+#elif defined(_MSC_VER) && defined(_M_X64)
+  int registers[4];
+  __cpuid(registers, 1);
+  constexpr int avxAndOsXsave = (1 << 28) | (1 << 27);
+  return (registers[2] & avxAndOsXsave) == avxAndOsXsave && (_xgetbv(0) & 6) == 6;
+#elif defined(__x86_64__)
+  return __builtin_cpu_supports("avx");
+#else
+  return false;
+#endif
+}
 
 static bool same(double actual, double expected) {
   if (std::isnan(expected)) return std::isnan(actual);
@@ -23,12 +48,8 @@ static void check(const ParsedExpression& expression, const std::vector<std::str
   const CompiledInputExpression program(tree.getRootNode(), names);
   auto legacy = expression.createCompiledExpression();
   const auto scratchSize = program.scratchSize();
-  if (!useAsmJit() && scratchSize == 0)
-    throw std::runtime_error("Interpreter did not request scratch");
-#if defined(__aarch64__) || defined(_M_ARM64)
-  if (useAsmJit() && scratchSize != 0)
-    throw std::runtime_error("Generated code requested caller scratch");
-#endif
+  if ((scratchSize == 0) != expectGeneratedCode())
+    throw std::runtime_error("Unexpected scratch size for the selected Lepton backend");
   std::map<std::string, std::size_t> offsets;
   for (std::size_t i = 0; i < names.size(); ++i) offsets[names[i]] = i;
   std::vector<std::pair<double*, std::size_t>> bindings;
@@ -86,6 +107,7 @@ static void checkValueAndDerivatives(const std::string& formula, const std::vect
 }
 
 int main() {
+  std::cout << "Lepton backend: " << (expectGeneratedCode() ? "generated code" : "interpreter") << '\n';
   checkValueAndDerivatives("step(x)+erf(x)+exp(-0.2*x^2)", {"x"}, {"x"});
   checkValueAndDerivatives("1/(1+x2^3)", {"x2"}, {"x2"});
   checkValueAndDerivatives("2.5", {}, {"x"});

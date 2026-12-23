@@ -451,6 +451,14 @@ if(MSVC)
     target_compile_options(plumed PRIVATE /permissive- /EHsc /utf-8 /Zc:__cplusplus /W1 /wd4068)
 endif()
 
+if(WIN32 AND NOT PLUMED_SHARED_KERNEL)
+    add_executable(lepton-input-test regtest/basic/rt-make-lepton-input/main.cpp)
+    target_compile_definitions(lepton-input-test PRIVATE
+        LEPTON_BUILDING_STATIC_LIBRARY PLUMED_LEPTON_TEST_SOURCE_HEADERS)
+    target_include_directories(lepton-input-test PRIVATE ${PLUMED_SRC}/src)
+    target_link_libraries(lepton-input-test PRIVATE plumedKernel)
+endif()
+
 set(_compilable ${PLUMED_SOURCES})
 list(FILTER _compilable INCLUDE REGEX "\.(cpp|c|cxx)$")
 list(LENGTH _compilable PLUMED_NSRC)
