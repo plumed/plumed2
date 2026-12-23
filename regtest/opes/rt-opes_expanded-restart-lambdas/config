@@ -1,5 +1,5 @@
 # restart when it is not easy to recognize the states from their labels in the DELTAFS file: a CUT_CORNER that
-# removes pressures from all the temperatures, and umbrellas that differ only by the sigma or by the last digits.
+# removes pressures from all the temperatures, a very narrow pressure range, and umbrellas or lambdas that differ only by the sigma or by the last digits.
 # StateOld.data was written by PLUMED 2.11 at the end of the first run of ouf (here renamed to us), with repeated labels: oso must be equal to ouf
 plumed_modules=opes
 type=driver

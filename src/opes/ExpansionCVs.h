@@ -53,18 +53,16 @@ class ExpansionCVs:
 protected:
   bool isReady_; //true only after initECVs
   double kbt_;
-  ExpansionStates states_; //all of them, always in the same order as getLambdas()
+  ExpansionStates states_; //all of them, always in the same order as getLambdas(). The size should be set as soon as it is known
   std::vector<double> period_; //of the arguments, zero if not periodic
 
 /// To be called once, when states_ is set
   void setReady();
-/// Unique labels of the states, given the lambdas of each argument (lambdas[j][k])
-  static std::vector<std::string> makeLabels(const std::vector<std::vector<double>>& lambdas);
-/// Labels with a fixed number of digits, they can be repeated. Before v2.12 all the files had labels with 6 digits
-  static std::vector<std::string> makeLabels(const std::vector<std::vector<double>>& lambdas,const int precision);
+/// Labels of the states, given the lambdas of each argument (lambdas[j][k]). They are unique, apart from the old ones, see getLambdas()
+  static std::vector<std::string> makeLabels(const std::vector<std::vector<double>>& lambdas,const bool old_labels);
 /// Add a number to the labels that are repeated, e.g. for umbrellas with same center but different sigma
   static std::vector<std::string> uniqueLabels(std::vector<std::string>);
-/// Check that the lambdas read from file are those of this ECV
+/// Check that the lambdas read from file are those of this ECV. The old labels are also accepted
   void checkLambdas(const std::vector<std::string>&) const;
 
 //methods useful for linear expansions
@@ -91,6 +89,11 @@ public:
   inline const ExpansionStates& getStates() const {
     plumed_massert(isReady_,"cannot access the states before ECV isReady");
     return states_;
+  };
+
+/// Zero if it is not known yet, because it is chosen automatically
+  inline unsigned getNumStates() const {
+    return states_.size;
   };
 
 //The following methods evaluate the ECVs for the given states, from begin to end, that can be all of them or a selection.
@@ -121,7 +124,8 @@ public:
   virtual void calculateMaxGain(const double* cv,const std::vector<double>& der,const std::vector<double>& skin,const unsigned m,std::vector<double>& gain) const;
 
 //Initialization
-  virtual std::vector<std::string> getLambdas() const = 0;
+/// The labels of the states. The old ones are those in the files written before v2.12, with only 6 digits, thus they can be repeated
+  virtual std::vector<std::string> getLambdas(const bool old_labels=false) const = 0;
   virtual void initECVs_observ(const std::vector<double>&,const unsigned,const unsigned) = 0; //arg: all the observed CVs, the total numer of CVs, the first CV index referring to this ECV
   virtual void initECVs_restart(const std::vector<std::string>&) = 0; //arg: the lambdas read from DeltaF_name relative to this ECV
 };

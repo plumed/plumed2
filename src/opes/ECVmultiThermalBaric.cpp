@@ -86,6 +86,7 @@ private:
 //each state is a temperature-pressure pair: the slopes are (beta_k-beta0) and (beta_k*pres_k-beta0*pres0)
   bool custom_grid_; //SET_ALL_TEMP_PRESSURE
   std::vector<std::string> lambdas_;
+  std::vector<std::string> old_lambdas_; //see getLambdas()
   void setStatesFromGrid();
   void initECVs();
 
@@ -97,7 +98,7 @@ private:
 public:
   explicit ECVmultiThermalBaric(const ActionOptions&);
   static void registerKeywords(Keywords& keys);
-  std::vector<std::string> getLambdas() const override;
+  std::vector<std::string> getLambdas(const bool old_labels) const override;
   void initECVs_observ(const std::vector<double>&,const unsigned,const unsigned) override;
   void initECVs_restart(const std::vector<std::string>&) override;
 };
@@ -201,6 +202,7 @@ ECVmultiThermalBaric::ECVmultiThermalBaric(const ActionOptions&ao)
       }
     }
     lambdas_=uniqueLabels(custom_lambdas);
+    old_lambdas_=custom_lambdas;
   } else {
     //set the intermediate temperatures
     if(temps.size()>0) {
@@ -327,6 +329,9 @@ ECVmultiThermalBaric::ECVmultiThermalBaric(const ActionOptions&ao)
   if(coeff_!=0) {
     log.printf(" -- CUT_CORNER: ignoring some high temperature and low pressure values\n");
   }
+  if(!todoAutomatic_beta_ && !todoAutomatic_pres_) {
+    setStatesFromGrid();
+  }
 }
 
 void ECVmultiThermalBaric::setStatesFromGrid() {
@@ -350,12 +355,13 @@ void ECVmultiThermalBaric::setStatesFromGrid() {
   states_.size=slopes_ene.size();
   states_.par=slopes_ene;
   states_.par.insert(states_.par.end(),slopes_vol.begin(),slopes_vol.end());
-  lambdas_=makeLabels({temps,press});
+  lambdas_=makeLabels({temps,press},false);
+  old_lambdas_=makeLabels({temps,press},true);
 }
 
-std::vector<std::string> ECVmultiThermalBaric::getLambdas() const {
+std::vector<std::string> ECVmultiThermalBaric::getLambdas(const bool old_labels) const {
   plumed_massert(lambdas_.size()>0,"cannot access lambdas before initializing them");
-  return lambdas_;
+  return old_labels?old_lambdas_:lambdas_;
 }
 
 void ECVmultiThermalBaric::initECVs() {
@@ -405,9 +411,6 @@ void ECVmultiThermalBaric::initECVs_restart(const std::vector<std::string>& lamb
   auto getTemp=[&lambdas](const unsigned i) {
     return lambdas[i].substr(0,lambdas[i].find("_"));
   };
-  auto getPres=[&lambdas](const unsigned i) {
-    return lambdas[i].substr(lambdas[i].find("_")+1);
-  };
   if(todoAutomatic_beta_) { //temp is first, and even if CUT_CORNER the max pressure is present for each temp
     unsigned temp_steps=1;
     for(unsigned i=1; i<lambdas.size(); i++) {
@@ -419,18 +422,20 @@ void ECVmultiThermalBaric::initECVs_restart(const std::vector<std::string>& lamb
     todoAutomatic_beta_=false;
   }
   if(todoAutomatic_pres_) {
-    unsigned last=0; //the first temp is the one with more pressures, but CUT_CORNER might exclude the lowest ones
-    while(last+1<lambdas.size() && getTemp(last+1)==getTemp(0)) {
-      last++;
+    unsigned pres_steps=1; //the first temp is the one with more pressures
+    while(pres_steps<lambdas.size() && getTemp(pres_steps)==getTemp(0)) {
+      pres_steps++;
     }
-    unsigned pres_steps=2; //if only the max pressure is present, any number of steps would give the same states
-    if(last>0) {
-      double first_pres,last_pres;
-      Tools::convert(getPres(0),first_pres);
-      Tools::convert(getPres(last),last_pres);
-      pres_steps=1+std::round((pres_[1]-pres_[0])/(last_pres-first_pres)*last);
-    }
-    pres_=getSteps(pres_[0],pres_[1],pres_steps,"PRESSURE",false,0);
+    pres_steps=std::max(2u,pres_steps); //automatic steps are at least 2
+    //CUT_CORNER might exclude the lowest pressures also from the first temp, so try with more steps until the states are those in the file.
+    //The number of states grows with the steps, apart from pressures that are exactly on the edge of the corner
+    const double pres_min=pres_[0];
+    const double pres_max=pres_[1];
+    do {
+      pres_=getSteps(pres_min,pres_max,pres_steps,"PRESSURE",false,0);
+      setStatesFromGrid();
+      pres_steps++;
+    } while(lambdas_!=lambdas && old_lambdas_!=lambdas && states_.size<=lambdas.size()+derECVs_beta_.size());
     todoAutomatic_pres_=false;
   }
   if(!custom_grid_) {

@@ -84,7 +84,7 @@ private:
 public:
   explicit ECVlinear(const ActionOptions&);
   static void registerKeywords(Keywords& keys);
-  std::vector<std::string> getLambdas() const override;
+  std::vector<std::string> getLambdas(const bool old_labels) const override;
   void initECVs_observ(const std::vector<double>&,const unsigned,const unsigned) override;
   void initECVs_restart(const std::vector<std::string>&) override;
 };
@@ -170,6 +170,7 @@ ECVlinear::ECVlinear(const ActionOptions&ao)
       todoAutomatic_=true;
     }
   }
+  states_.size=todoAutomatic_?0:derECVs_.size();
   if(lambda0_<lambda_min || lambda0_>lambda_max) {
     log.printf(" +++ WARNING +++ running at LAMBDA=%g which is outside the chosen lambda range\n",lambda0_);
   }
@@ -185,13 +186,13 @@ ECVlinear::ECVlinear(const ActionOptions&ao)
   }
 }
 
-std::vector<std::string> ECVlinear::getLambdas() const {
+std::vector<std::string> ECVlinear::getLambdas(const bool old_labels) const {
   plumed_massert(!todoAutomatic_,"cannot access lambdas before initializing them");
   std::vector<double> lambdas(derECVs_.size());
   for(unsigned k=0; k<derECVs_.size(); k++) {
     lambdas[k]=derECVs_[k]/beta0_+lambda0_;
   }
-  return makeLabels({lambdas});
+  return makeLabels({lambdas},old_labels);
 }
 
 void ECVlinear::initECVs() {

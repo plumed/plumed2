@@ -31,4 +31,15 @@ function plumed_regtest_after(){
       }' State_$x.data Converted_$x.data >> compare
   done
   $plumed opes_metad_state --kernels Kernels_explore.data --outfile Converted_explore.fmt --fmt %.6g > /dev/null
+  # the KERNELS file must not be modified, also if it is compressed
+  cp Kernels_metad.data copy.data
+  kernels=copy.data
+  if $plumed config -q has zlib ; then
+    gzip copy.data
+    kernels=copy.data.gz
+  fi
+  before=$(cksum < $kernels)
+  $plumed opes_metad_state --kernels $kernels --outfile Converted_copy.data > /dev/null
+  test "$before" = "$(cksum < $kernels)" && echo "KERNELS file not modified" >> compare
+  cmp Converted_copy.data Converted_metad.data && echo "same STATE" >> compare
 }

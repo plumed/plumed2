@@ -81,7 +81,7 @@ public:
   double getBarrier() const override {
     return barrier_*beta0_;
   };
-  std::vector<std::string> getLambdas() const override;
+  std::vector<std::string> getLambdas(const bool) const override;
   void initECVs_observ(const std::vector<double>&,const unsigned,const unsigned) override;
   void initECVs_restart(const std::vector<std::string>&) override;
 };
@@ -153,7 +153,7 @@ void ECVcustom::addForces(const ExpansionStates&,const unsigned begin,const unsi
   }
 }
 
-std::vector<std::string> ECVcustom::getLambdas() const {
+std::vector<std::string> ECVcustom::getLambdas(const bool) const { //always unique
   std::vector<std::string> lambdas(states_.size);
   if(P0_contribution_==1) {
     std::ostringstream subs;

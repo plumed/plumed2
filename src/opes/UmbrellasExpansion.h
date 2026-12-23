@@ -63,7 +63,7 @@ public:
   bool hasNlist() const override;
   void calculateDerivatives(const double*,std::vector<double>&) const override;
   void calculateMaxGain(const double*,const std::vector<double>&,const std::vector<double>&,const unsigned,std::vector<double>&) const override;
-  std::vector<std::string> getLambdas() const override;
+  std::vector<std::string> getLambdas(const bool old_labels) const override;
   void initECVs_observ(const std::vector<double>&,const unsigned,const unsigned) override;
   void initECVs_restart(const std::vector<std::string>&) override;
 };

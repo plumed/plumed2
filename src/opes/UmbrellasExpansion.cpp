@@ -188,9 +188,9 @@ std::vector<std::string> UmbrellasExpansion::addLabelP0(std::vector<std::string>
   return lambdas;
 }
 
-std::vector<std::string> UmbrellasExpansion::getLambdas() const {
+std::vector<std::string> UmbrellasExpansion::getLambdas(const bool old_labels) const {
   //notice that sigmas are not considered!
-  return addLabelP0(makeLabels(centers_));
+  return addLabelP0(makeLabels(centers_,old_labels));
 }
 
 void UmbrellasExpansion::initECVs_observ(const std::vector<double>&,const unsigned,const unsigned) {
@@ -200,10 +200,7 @@ void UmbrellasExpansion::initECVs_observ(const std::vector<double>&,const unsign
 }
 
 void UmbrellasExpansion::initECVs_restart(const std::vector<std::string>& lambdas) {
-  //a STATE file written before v2.12 can have repeated labels, but it is safe to use because the states are read in order
-  if(lambdas!=addLabelP0(makeLabels(centers_,6))) {
-    checkLambdas(lambdas);
-  }
+  checkLambdas(lambdas);
   setReady();
   log.printf("  *%4u windows for %s\n",states_.size,getName().c_str());
 }

@@ -118,33 +118,35 @@ void ExpansionCVs::calculateMaxGain(const double*,const std::vector<double>& der
   }
 }
 
-std::vector<std::string> ExpansionCVs::makeLabels(const std::vector<std::vector<double>>& lambdas,const int precision) {
-  std::vector<std::string> labels(lambdas[0].size());
-  for(unsigned k=0; k<labels.size(); k++) {
-    std::ostringstream subs;
-    subs.precision(precision);
-    subs<<lambdas[0][k];
-    for(unsigned j=1; j<lambdas.size(); j++) {
-      subs<<"_"<<lambdas[j][k];
+std::vector<std::string> ExpansionCVs::makeLabels(const std::vector<std::vector<double>>& lambdas,const bool old_labels) {
+  auto labelsWithPrecision=[&lambdas](const int precision) {
+    std::vector<std::string> labels(lambdas[0].size());
+    for(unsigned k=0; k<labels.size(); k++) {
+      std::ostringstream subs;
+      subs.precision(precision);
+      subs<<lambdas[0][k];
+      for(unsigned j=1; j<lambdas.size(); j++) {
+        subs<<"_"<<lambdas[j][k];
+      }
+      labels[k]=subs.str();
     }
-    labels[k]=subs.str();
+    return labels;
+  };
+  int precision=6;
+  if(old_labels) {
+    return labelsWithPrecision(precision);
   }
-  return labels;
-}
-
-std::vector<std::string> ExpansionCVs::makeLabels(const std::vector<std::vector<double>>& lambdas) {
   //6 digits are usually enough, but not for close values of a large lambda, e.g. for umbrellas on the ENERGY.
   //The labels are used at restart, thus they should be unique
   auto countDistinct=[](const std::vector<std::string>& labels) {
     return std::set<std::string>(labels.begin(),labels.end()).size();
   };
   const int max_precision=std::numeric_limits<double>::max_digits10;
-  const std::size_t distinct=countDistinct(makeLabels(lambdas,max_precision)); //fewer than the states if some lambdas are equal
-  int precision=6;
-  while(precision<max_precision && countDistinct(makeLabels(lambdas,precision))<distinct) {
+  const std::size_t distinct=countDistinct(labelsWithPrecision(max_precision)); //fewer than the states if some lambdas are equal
+  while(precision<max_precision && countDistinct(labelsWithPrecision(precision))<distinct) {
     precision++;
   }
-  return uniqueLabels(makeLabels(lambdas,precision));
+  return uniqueLabels(labelsWithPrecision(precision));
 }
 
 std::vector<std::string> ExpansionCVs::uniqueLabels(std::vector<std::string> labels) {
@@ -164,7 +166,8 @@ void ExpansionCVs::checkLambdas(const std::vector<std::string>& lambdas) const {
   plumed_massert(found==getNumberOfArguments(),"this should not happen, "+std::to_string(getNumberOfArguments())+" CVs are used in "+getName()+", not "+std::to_string(found));
   const std::vector<std::string> myLambdas=getLambdas();
   plumed_massert(myLambdas.size()==lambdas.size(),"RESTART - mismatch in number of "+getName());
-  plumed_massert(myLambdas==lambdas,"RESTART - mismatch in lambda values of "+getName());
+  //the old labels can be repeated only in a STATE file, and there it is safe because the states are read in order
+  plumed_massert(myLambdas==lambdas || getLambdas(true)==lambdas,"RESTART - mismatch in lambda values of "+getName());
 }
 
 //following methods are meant to be used only in case of linear expansions

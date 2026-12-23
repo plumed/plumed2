@@ -89,7 +89,7 @@ private:
 public:
   explicit ECVmultiThermal(const ActionOptions&);
   static void registerKeywords(Keywords& keys);
-  std::vector<std::string> getLambdas() const override;
+  std::vector<std::string> getLambdas(const bool old_labels) const override;
   void initECVs_observ(const std::vector<double>&,const unsigned,const unsigned) override;
   void initECVs_restart(const std::vector<std::string>&) override;
 };
@@ -170,6 +170,7 @@ ECVmultiThermal::ECVmultiThermal(const ActionOptions&ao)
       todoAutomatic_=true;
     }
   }
+  states_.size=todoAutomatic_?0:derECVs_.size();
   const double tol=1e-3; //if temp is taken from MD engine it might be numerically slightly different
   if(temp0<(1-tol)*temp_min || temp0>(1+tol)*temp_max) {
     log.printf(" +++ WARNING +++ running at TEMP=%g which is outside the chosen temperature range\n",temp0);
@@ -182,14 +183,14 @@ ECVmultiThermal::ECVmultiThermal(const ActionOptions&ao)
   }
 }
 
-std::vector<std::string> ECVmultiThermal::getLambdas() const {
+std::vector<std::string> ECVmultiThermal::getLambdas(const bool old_labels) const {
   plumed_massert(!todoAutomatic_,"cannot access lambdas before initializing them");
   const double temp0=kbt_/getKBoltzmann();
   std::vector<double> temps(derECVs_.size());
   for(unsigned k=0; k<derECVs_.size(); k++) {
     temps[k]=temp0/(derECVs_[k]*kbt_+1);
   }
-  return makeLabels({temps});
+  return makeLabels({temps},old_labels);
 }
 
 void ECVmultiThermal::initECVs() {

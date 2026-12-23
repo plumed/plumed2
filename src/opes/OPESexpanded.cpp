@@ -667,7 +667,7 @@ void OPESexpanded::init_fromNames() {
     lambdas_l[0]=getLambdaName(deltaF_name_[0],index_j,dim_l);
     for(unsigned i=sizeSkip; i<deltaF_name_.size(); i+=sizeSkip) {
       std::string tmp_lambda=getLambdaName(deltaF_name_[i],index_j,dim_l);
-      if(tmp_lambda==lambdas_l[0]) {
+      if(tmp_lambda==lambdas_l[0] && lambdas_l.size()>=pntrToECVsClass_[l]->getNumStates()) { //old STATE files can have repeated names
         break;
       }
       lambdas_l.push_back(tmp_lambda);

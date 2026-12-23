@@ -22,6 +22,8 @@
 #include "tools/Communicator.h"
 #include "tools/File.h"
 #include "tools/FileTools.h"
+#include "tools/H5Table.h"
+#include "tools/Tools.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -191,6 +193,36 @@ int OPESmetadState::main(FILE* in,FILE* out,Communicator& pc) {
   }
   pc.Barrier();
 
+//OPES opens the KERNELS file also for writing, at the end of the restart. Nothing is written, but this would modify a compressed file and
+//is not possible with HDF5, thus in these cases use a plain text copy
+  struct TemporaryFile {
+    std::string name;
+    ~TemporaryFile() {
+      if(!name.empty()) {
+        std::remove(name.c_str());
+      }
+    }
+  } copy; //removed also in case of errors
+  std::string restartFileName=kernelsFileName;
+  if(Tools::extension(kernelsFileName)=="gz" || h5table::isTable(kernelsFileName)) {
+    const std::string copyFileName=stateFileName+".tmp_kernels";
+    OFile copyFile;
+    copyFile.link(pc);
+    copyFile.open(copyFileName);
+    if(pc.Get_rank()==0) {
+      copy.name=copyFileName;
+      IFile original;
+      original.open(kernelsFileName);
+      std::string line;
+      while(original.getline(line)) {
+        copyFile.printf("%s\n",line.c_str());
+      }
+    }
+    copyFile.close();
+    pc.Barrier();
+    restartFileName=copyFileName;
+  }
+
 //rebuild the state by restarting OPES from the KERNELS file
   {
     PlumedMain plumed;
@@ -240,7 +272,7 @@ int OPESmetadState::main(FILE* in,FILE* out,Communicator& pc) {
     }
     std::vector<std::string> words= {action,
                                      "ARG="+args,
-                                     "FILE="+kernelsFileName,
+                                     "FILE="+restartFileName,
                                      "STATE_WFILE="+stateFileName,
                                      "BIASFACTOR="+param["biasfactor"],
                                      "EPSILON="+param["epsilon"],
@@ -260,6 +292,8 @@ int OPESmetadState::main(FILE* in,FILE* out,Communicator& pc) {
     }
     plumed.readInputWords(words,false); //the STATE file is written here, at the end of the restart
   }
+
+  pc.Barrier(); //wait for all to be done with the temporary copy
 
 //print a summary, the number of kernels read is counter-1
   if(pc.Get_rank()==0) {
