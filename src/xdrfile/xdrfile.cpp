@@ -925,10 +925,10 @@ xdrfile_decompress_coord_float_long(float     *ptr,
 									int        long_format)
 {
 	int minint[3], maxint[3], *lip;
-	int smallidx, minidx, maxidx;
+	int smallidx;
 	unsigned sizeint[3], sizesmall[3], bitsizeint[3], size3;
 	int k, *buf1, *buf2, lsize, flag, datalen;
-	int smallnum, smaller, larger, i, is_smaller, run, nosmall;
+	int smallnum, smaller, i, is_smaller, run, nosmall;
 	float *lfp, inv_precision;
 	int tmp, *thiscoord,  prevcoord[3];
 	unsigned int bitsize;
@@ -1016,15 +1016,11 @@ xdrfile_decompress_coord_float_long(float     *ptr,
 		fprintf(stderr,"XTC corrupted, smallidx out of range\n");
 		return -1;
 	}
-	tmp=smallidx+8;
-	maxidx = (MAXIDX<tmp) ? MAXIDX : tmp;
-	minidx = maxidx - 8; /* often this equal smallidx */
 	tmp = smallidx-1;
 	tmp = (FIRSTIDX>tmp) ? FIRSTIDX : tmp;
 	smaller = magicints[tmp] / 2;
 	smallnum = magicints[smallidx] / 2;
 	sizesmall[0] = sizesmall[1] = sizesmall[2] = magicints[smallidx] ;
-	larger = magicints[maxidx];
 
 	/* buf2[0] holds the length in bytes */
   
