@@ -403,9 +403,11 @@ void checkShared(const Trial& trial, const ParsedExpression& expression, const O
         unaryArgs.check();
       }
       if(concurrent) {
-        LeptonWorkspace scratch(scattered.workspaceSize(),scattered.argumentBufferSize());
-        trial.check("LeptonWorkspace",values,expected[point],
-                    scattered.evaluate(scatteredValues.data(),scratch.workspace(),scratch.arguments()));
+        auto value = LeptonWorkspace::withScratch(scattered.workspaceSize(), scattered.argumentBufferSize(),
+        [&](double* workspace, double* arguments) {
+          return scattered.evaluate(scatteredValues.data(), workspace, arguments);
+        });
+        trial.check("LeptonWorkspace",values,expected[point],value);
       }
     }
   };

@@ -72,8 +72,10 @@ void LeptonCall::set(const std::string& func,
 
 // Interpreter only: generated code needs no scratch
 static __PLUMED_LEPTON_NOINLINE double interpret(const lepton::CompiledArgumentExpression& program, const double* args) {
-  LeptonWorkspace scratch(program.workspaceSize(), program.argumentBufferSize());
-  return program.evaluate(args, scratch.workspace(), scratch.arguments());
+  return LeptonWorkspace::withScratch(program.workspaceSize(), program.argumentBufferSize(),
+  [&](double* workspace, double* arguments) {
+    return program.evaluate(args, workspace, arguments);
+  });
 }
 
 double LeptonCall::evaluateProgram(const lepton::CompiledArgumentExpression& program, View<const double> args) const {

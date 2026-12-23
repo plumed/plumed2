@@ -40,10 +40,23 @@ namespace PLMD {
 /// Caller-owned scratch for one Lepton evaluation with the interpreter.
 /// It is not needed when workspaceSize() of the compiled expression is zero.
 class LeptonWorkspace {
-  std::array<double,256> localWorkspace;
-  std::array<double,8> localArguments;
+  static constexpr std::size_t workspaceCapacity = 256;
+  static constexpr std::size_t argumentCapacity = 8;
+  using LocalWorkspace = std::array<double,workspaceCapacity>;
+  using LocalArguments = std::array<double,argumentCapacity>;
+
+  LocalWorkspace localWorkspace;
+  LocalArguments localArguments;
   std::unique_ptr<double[]> largeWorkspace;
   std::unique_ptr<double[]> largeArguments;
+
+  template<class Evaluate>
+  static __PLUMED_LEPTON_NOINLINE auto withLargeScratch(
+    std::size_t workspaceSize, std::size_t argumentBufferSize, const Evaluate& evaluate) {
+    LeptonWorkspace scratch(workspaceSize, argumentBufferSize);
+    return evaluate(scratch.workspace(), scratch.arguments());
+  }
+
 public:
   // The evaluator writes each scratch entry before reading it.
   // cppcheck-suppress uninitMemberVar
@@ -55,6 +68,17 @@ public:
   }
   double* arguments() {
     return largeArguments ? largeArguments.get() : localArguments.data();
+  }
+
+  template<class Evaluate>
+  static auto withScratch(std::size_t workspaceSize, std::size_t argumentBufferSize,
+                          const Evaluate& evaluate) {
+    if(workspaceSize>workspaceCapacity || argumentBufferSize>argumentCapacity) {
+      return withLargeScratch(workspaceSize, argumentBufferSize, evaluate);
+    }
+    LocalWorkspace workspace;
+    LocalArguments arguments;
+    return evaluate(workspace.data(), arguments.data());
   }
 };
 

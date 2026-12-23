@@ -546,9 +546,11 @@ class leptonSwitch {
 
     // Interpreter only: generated code needs no scratch
     __PLUMED_LEPTON_NOINLINE std::pair<double,double> interpret(double x) const {
-      LeptonWorkspace scratch(workspaceSize, argumentBufferSize);
-      return {expression.evaluate(x,scratch.workspace(),scratch.arguments()),
-              deriv.evaluate(x,scratch.workspace(),scratch.arguments())};
+      return LeptonWorkspace::withScratch(workspaceSize, argumentBufferSize,
+      [&](double* workspace, double* arguments) {
+        return std::pair{expression.evaluate(x, workspace, arguments),
+                         deriv.evaluate(x, workspace, arguments)};
+      });
     }
 
     bool usesSquaredDistance() const {
