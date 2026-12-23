@@ -1,6 +1,6 @@
 --- a/CompiledExpression.cpp
 +++ b/CompiledExpression.cpp
-@@ -62,30 +62,122 @@
+@@ -62,7 +62,14 @@
  #include "CompiledExpression.h"
  #include "Operation.h"
  #include "ParsedExpression.h"
@@ -15,22 +15,7 @@
  
  namespace PLMD {
  using namespace lepton;
- using namespace std;
- #ifdef __PLUMED_HAS_ASMJIT
-     using namespace asmjit;
-+
-+    static constexpr std::size_t stackPageSize = 4096;
-+
-+    // AsmJit does not probe the stack: before calling code with a frame of several
-+    // pages, touch them in order, so that a guard page cannot be skipped.
-+    static void touchStack(std::size_t size) {
-+        volatile char block[stackPageSize / 2];
-+        block[0] = 0;
-+        if (size > sizeof(block)) touchStack(size - sizeof(block));
-+        block[0] = 1; // after the call, so that it is not a tail call
-+    }
-+#endif
-+
+@@ -74,17 +81,89 @@
 +bool lepton::useAsmJit() {
 +#ifdef __PLUMED_HAS_ASMJIT
 +  static const bool use=[](){
@@ -45,7 +30,7 @@
 +  return use;
 +#else
 +  return false;
- #endif
++#endif
 +}
 +
 +bool lepton::isAsmJitAvailable() {
@@ -73,7 +58,7 @@
 +  if(useAsmJit()) delete static_cast<asmjit::JitRuntime*>(ptr);
 +#endif
 +}
- 
++
  CompiledExpression::CompiledExpression() : jitCode(NULL) {
  }
  
@@ -122,12 +107,9 @@
 -    generateJitCode();
 +    if (useAsmJit()) generateJitCode();
  #endif
-+    if (!unaryCode && !argumentCode && !largeUnaryCode && !largeArgumentCode)
-+        callerWorkspaceSize = workspace.size();
  }
  
- CompiledExpression::~CompiledExpression() {
-@@ -176,13 +268,16 @@
+@@ -176,13 +255,16 @@
  }
  
  void CompiledExpression::setVariableLocations(map<string, double*>& variableLocations) {
@@ -145,7 +127,7 @@
      // Make a list of all variables we will need to copy before evaluating the expression.
  
      variablesToCopy.clear();
-@@ -194,11 +289,39 @@
+@@ -194,11 +276,27 @@
  }
  
  double CompiledExpression::evaluate() const {
@@ -161,23 +143,11 @@
 +}
 +
 +double CompiledExpression::interpretUnary(double x, double* callerWorkspace, double* callerArgs) const {
-+#ifdef __PLUMED_HAS_ASMJIT
-+    if (largeUnaryCode) {
-+        touchStack(largeFrameSize + stackPageSize);
-+        return largeUnaryCode(x);
-+    }
-+#endif
 +    if (unaryIndex >= 0) callerWorkspace[unaryIndex] = x;
 +    return evaluateInWorkspace(callerWorkspace, callerArgs);
 +}
 +
 +double CompiledExpression::interpretArguments(const double* values, double* callerWorkspace, double* callerArgs) const {
-+#ifdef __PLUMED_HAS_ASMJIT
-+    if (largeArgumentCode) {
-+        touchStack(largeFrameSize + stackPageSize);
-+        return largeArgumentCode(values);
-+    }
-+#endif
 +    for (const auto& [slot, input] : inputLocations)
 +        callerWorkspace[slot] = values[input];
 +    return evaluateInWorkspace(callerWorkspace, callerArgs);
@@ -187,7 +157,7 @@
      // Loop over the operations and evaluate each one.
  
      for (int step = 0; step < operation.size(); step++) {
-@@ -211,10 +334,17 @@
+@@ -211,10 +309,17 @@
              workspace[target[step]] = operation[step]->evaluate(&argValues[0], dummyVariables);
          }
      }
@@ -206,7 +176,7 @@
  static double evaluateOperation(Operation* op, double* args) {
      static map<string, double> dummyVariables;
      return op->evaluate(args, dummyVariables);
-@@ -262,28 +392,60 @@
+@@ -262,28 +367,60 @@
      }
  }
  
@@ -275,7 +245,7 @@
      }
  
      // Make a list of all constants that will be needed for evaluation.
-@@ -305,7 +467,7 @@
+@@ -305,7 +442,7 @@
          else if (op.getId() == Operation::STEP)
              value = 1.0;
          else if (op.getId() == Operation::DELTA)
@@ -284,7 +254,7 @@
          else if (op.getId() == Operation::POWER_CONSTANT) {
              if (stepGroup[step] == -1)
                  value = dynamic_cast<Operation::PowerConstant&>(op).getValue();
-@@ -460,11 +622,11 @@
+@@ -460,11 +597,11 @@
                  generateSingleArgCall(c, workspaceVar[target[step]], workspaceVar[args[0]], tanh);
                  break;
              case Operation::STEP:
@@ -298,7 +268,7 @@
                  c.and_(workspaceVar[target[step]], workspaceVar[target[step]], constantVar[operationConstantIndex[step]]);
                  break;
              case Operation::SQUARE:
-@@ -507,6 +669,7 @@
+@@ -507,6 +644,7 @@
                  break;
              default:
                  // Just invoke evaluateOperation().
@@ -306,7 +276,7 @@
  
                  for (int i = 0; i < (int) args.size(); i++)
                      c.str(workspaceVar[args[i]], arm::ptr(argsPointer, 8*i));
-@@ -515,17 +678,30 @@
+@@ -515,17 +653,27 @@
                  InvokeNode* invoke;
                  c.invoke(&invoke, fn, FuncSignatureT<double, Operation*, double*>());
                  invoke->setArg(0, imm(&op));
@@ -323,25 +293,24 @@
      c.endFunc();
 -    c.finalize();
 -    runtime.add(&jitCode, &code);
+-}
+-
+-void CompiledExpression::generateSingleArgCall(a64::Compiler& c, arm::Vec& dest, arm::Vec& arg, double (*function)(double)) {
 +    Error error = c.finalize();
-+    // Large frames are called through interpretUnary/interpretArguments, that touch the stack pages first.
-+    const std::size_t frameSize = func->frame().finalStackSize();
 +    if (!error) {
-+        if (scalar) error = runtime.add(frameSize < stackPageSize ? &unaryCode : &largeUnaryCode, &code);
-+        else if (array) error = runtime.add(frameSize < stackPageSize ? &argumentCode : &largeArgumentCode, &code);
++        if (scalar) error = runtime.add(&unaryCode, &code);
++        else if (array) error = runtime.add(&argumentCode, &code);
 +        else error = runtime.add(&jitCode, &code);
-+        largeFrameSize = frameSize;
 +    }
 +    if (error)
 +        throw Exception(string("AsmJit compilation failed: ") + DebugUtils::errorAsString(error));
- }
- 
--void CompiledExpression::generateSingleArgCall(a64::Compiler& c, arm::Vec& dest, arm::Vec& arg, double (*function)(double)) {
++}
++
 +static void generateSingleArgCall(a64::Compiler& c, arm::Vec& dest, arm::Vec& arg, double (*function)(double)) {
      arm::Gp fn = c.newIntPtr();
      c.mov(fn, imm((void*) function));
      InvokeNode* invoke;
-@@ -534,7 +710,7 @@
+@@ -534,7 +682,7 @@
      invoke->setRet(0, dest);
  }
  
@@ -350,7 +319,7 @@
      arm::Gp fn = c.newIntPtr();
      c.mov(fn, imm((void*) function));
      InvokeNode* invoke;
-@@ -545,30 +721,61 @@
+@@ -545,30 +693,61 @@
  }
  #else
  void CompiledExpression::generateJitCode() {
@@ -421,7 +390,7 @@
      }
  
      // Make a list of all constants that will be needed for evaluation.
-@@ -590,7 +797,7 @@
+@@ -590,7 +769,7 @@
          else if (op.getId() == Operation::STEP)
              value = 1.0;
          else if (op.getId() == Operation::DELTA)
@@ -430,7 +399,7 @@
          else if (op.getId() == Operation::ABS) {
              long long mask = 0x7FFFFFFFFFFFFFFF;
              value = *reinterpret_cast<double*>(&mask);
-@@ -803,6 +1010,7 @@
+@@ -803,6 +982,7 @@
              }
              default:
                  // Just invoke evaluateOperation().
@@ -438,7 +407,7 @@
  
                  for (int i = 0; i < (int) args.size(); i++)
                      c.vmovsd(x86::ptr(argsPointer, 8*i, 0), workspaceVar[args[i]]);
-@@ -811,17 +1019,30 @@
+@@ -811,17 +991,27 @@
                  InvokeNode* invoke;
                  c.invoke(&invoke, fn, FuncSignatureT<double, Operation*, double*>());
                  invoke->setArg(0, imm(&op));
@@ -455,25 +424,24 @@
      c.endFunc();
 -    c.finalize();
 -    runtime.add(&jitCode, &code);
+-}
+-
+-void CompiledExpression::generateSingleArgCall(x86::Compiler& c, x86::Xmm& dest, x86::Xmm& arg, double (*function)(double)) {
 +    Error error = c.finalize();
-+    // Large frames are called through interpretUnary/interpretArguments, that touch the stack pages first.
-+    const std::size_t frameSize = funcNode->frame().finalStackSize();
 +    if (!error) {
-+        if (scalar) error = runtime.add(frameSize < stackPageSize ? &unaryCode : &largeUnaryCode, &code);
-+        else if (array) error = runtime.add(frameSize < stackPageSize ? &argumentCode : &largeArgumentCode, &code);
++        if (scalar) error = runtime.add(&unaryCode, &code);
++        else if (array) error = runtime.add(&argumentCode, &code);
 +        else error = runtime.add(&jitCode, &code);
-+        largeFrameSize = frameSize;
 +    }
 +    if (error)
 +        throw Exception(string("AsmJit compilation failed: ") + DebugUtils::errorAsString(error));
- }
- 
--void CompiledExpression::generateSingleArgCall(x86::Compiler& c, x86::Xmm& dest, x86::Xmm& arg, double (*function)(double)) {
++}
++
 +static void generateSingleArgCall(x86::Compiler& c, x86::Xmm& dest, x86::Xmm& arg, double (*function)(double)) {
      x86::Gp fn = c.newIntPtr();
      c.mov(fn, imm((void*) function));
      InvokeNode* invoke;
-@@ -830,7 +1051,7 @@
+@@ -830,7 +1020,7 @@
      invoke->setRet(0, dest);
  }
  
@@ -562,7 +530,7 @@
      void compileExpression(const ExpressionTreeNode& node, std::vector<std::pair<ExpressionTreeNode, int> >& temps);
      int findTempIndex(const ExpressionTreeNode& node, std::vector<std::pair<ExpressionTreeNode, int> >& temps);
      std::map<std::string, double*> variablePointers;
-@@ -134,20 +171,86 @@
+@@ -134,20 +171,80 @@
      mutable std::vector<double> workspace;
      mutable std::vector<double> argValues;
      std::map<std::string, double> dummyVariables;
@@ -571,16 +539,11 @@
 +    std::vector<std::pair<int, std::size_t>> inputLocations;
      double (*jitCode)();
 -#ifdef __PLUMED_HAS_ASMJIT
--    void findPowerGroups(std::vector<std::vector<int> >& groups, std::vector<std::vector<int> >& groupPowers, std::vector<int>& stepGroup);
 +    double (*unaryCode)(double) = nullptr;
 +    double (*argumentCode)(const double*) = nullptr;
-+    // Generated code with a stack frame larger than a page
-+    double (*largeUnaryCode)(double) = nullptr;
-+    double (*largeArgumentCode)(const double*) = nullptr;
-+    std::size_t largeFrameSize = 0;
-+    // Zero with generated code
-+    std::size_t callerWorkspaceSize = 0;
-     void generateJitCode();
++    void generateJitCode();
+     void findPowerGroups(std::vector<std::vector<int> >& groups, std::vector<std::vector<int> >& groupPowers, std::vector<int>& stepGroup);
+-    void generateJitCode();
 -#if defined(__ARM__) || defined(__ARM64__)
 -    void generateSingleArgCall(asmjit::a64::Compiler& c, asmjit::arm::Vec& dest, asmjit::arm::Vec& arg, double (*function)(double));
 -    void generateTwoArgCall(asmjit::a64::Compiler& c, asmjit::arm::Vec& dest, asmjit::arm::Vec& arg1, asmjit::arm::Vec& arg2, double (*function)(double, double));
@@ -588,7 +551,6 @@
 -    void generateSingleArgCall(asmjit::x86::Compiler& c, asmjit::x86::Xmm& dest, asmjit::x86::Xmm& arg, double (*function)(double));
 -    void generateTwoArgCall(asmjit::x86::Compiler& c, asmjit::x86::Xmm& dest, asmjit::x86::Xmm& arg1, asmjit::x86::Xmm& arg2, double (*function)(double, double));
 -#endif
-+    void findPowerGroups(std::vector<std::vector<int> >& groups, std::vector<std::vector<int> >& groupPowers, std::vector<int>& stepGroup);
      std::vector<double> constants;
 -    asmjit::JitRuntime runtime;
 -#endif
@@ -611,7 +573,7 @@
 +    CompiledUnaryExpression& operator=(const CompiledUnaryExpression&) = delete;
 +
 +    /** Interpreter workspace size. It is zero with generated code, that needs no caller scratch. */
-+    std::size_t workspaceSize() const { return compiled.unaryCode ? 0 : compiled.callerWorkspaceSize; }
++    std::size_t workspaceSize() const { return compiled.unaryCode ? 0 : compiled.workspace.size(); }
 +    /** Size of the arguments buffer, used only by the interpreter. */
 +    std::size_t argumentBufferSize() const { return compiled.argValues.size(); }
 +
@@ -643,7 +605,7 @@
 +
 +    /** Interpreter workspace size. It is zero with generated code, that needs no caller scratch. */
 +    std::size_t workspaceSize() const {
-+        return compiled.unaryCode || compiled.argumentCode ? 0 : compiled.callerWorkspaceSize;
++        return compiled.unaryCode || compiled.argumentCode ? 0 : compiled.workspace.size();
 +    }
 +    /** Size of the arguments buffer, used only by the interpreter. */
 +    std::size_t argumentBufferSize() const { return compiled.argValues.size(); }

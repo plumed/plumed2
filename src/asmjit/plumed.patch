@@ -1,0 +1,50 @@
+diff --git a/a64emithelper.cpp b/a64emithelper.cpp
+index 056f6ff22..c9446a59d 100644
+--- a/a64emithelper.cpp
++++ b/a64emithelper.cpp
+@@ -371,12 +371,18 @@ ASMJIT_FAVOR_SIZE Error EmitHelper::emitProlog(const FuncFrame& frame) {
+     uint32_t adj = frame.stackAdjustment();
+-    if (adj <= 0xFFFu) {
+-      ASMJIT_PROPAGATE(emitter->sub(sp, sp, adj));
++    if (adj > 0xFFFFFFu) {
++      return DebugUtils::errored(kErrorInvalidState);
+     }
+-    else if (adj <= 0xFFFFFFu)  {
+-      // TODO: [ARM] Prolog - we must touch the pages otherwise it's undefined.
+-      ASMJIT_PROPAGATE(emitter->sub(sp, sp, adj & 0x000FFFu));
+-      ASMJIT_PROPAGATE(emitter->sub(sp, sp, adj & 0xFFF000u));
++    if (frame.finalStackSize() >= 4096u) {
++      // The return address is in a register. First probe just below the
++      // current stack pointer, then probe in order at aligned intervals.
++      for (uint32_t stride = 16; adj != 0; stride = 2048) {
++        uint32_t step = Support::min(adj, stride);
++        ASMJIT_PROPAGATE(emitter->sub(x16, sp, step));
++        ASMJIT_PROPAGATE(emitter->ldr(xzr, ptr(x16)));
++        ASMJIT_PROPAGATE(emitter->sub(sp, sp, step));
++        adj -= step;
++      }
+     }
+     else {
+-      return DebugUtils::errored(kErrorInvalidState);
++      ASMJIT_PROPAGATE(emitter->sub(sp, sp, adj));
+     }
+diff --git a/x86emithelper.cpp b/x86emithelper.cpp
+index 69174fd24..33f26f2b2 100644
+--- a/x86emithelper.cpp
++++ b/x86emithelper.cpp
+@@ -484,3 +484,14 @@ ASMJIT_FAVOR_SIZE Error EmitHelper::emitProlog(const FuncFrame& frame) {
+   if (frame.hasStackAdjustment()) {
+-    ASMJIT_PROPAGATE(emitter->sub(zsp, frame.stackAdjustment()));
++    if (frame.finalStackSize() >= 4096u) {
++      // Check each stack range before lowering SP, leaving room for alignment.
++      for (uint32_t remaining = frame.stackAdjustment(); remaining != 0;) {
++        uint32_t step = Support::min(remaining, 2048u);
++        ASMJIT_PROPAGATE(emitter->test(byte_ptr(zsp, -int32_t(step)), 0));
++        ASMJIT_PROPAGATE(emitter->sub(zsp, step));
++        remaining -= step;
++      }
++    }
++    else {
++      ASMJIT_PROPAGATE(emitter->sub(zsp, frame.stackAdjustment()));
++    }
+   }

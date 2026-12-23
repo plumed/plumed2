@@ -12,7 +12,7 @@ Check out OpenMM tag `8.6.1` before importing.
 ./import.sh /path/to/asmjit
 ```
 
-The importer requires Python 3. It checks the upstream version and duplicate
+The importer requires Python 3 and `patch`. It checks the upstream version and duplicate
 filenames before replacing sources, flattens directories and quoted includes,
 renames `string.h` to `moved_string.h` to avoid shadowing the C library header,
 and isolates all AsmJit namespaces and qualified references under `PLMD`.
@@ -21,6 +21,12 @@ skips imported headers when it analyzes them independently with the feature
 disabled. Static embedding is
 selected, upstream licenses are retained, and Clang warning suppressions are
 scoped using upstream's balanced diagnostic push/pop macros.
+
+`plumed.patch` adds stack probes to the x86 and AArch64 prologues for frames
+of 4 KiB or more. The generated code touches the stack in bounded steps and
+lowers the stack pointer after each probe. This applies to both Lepton APIs
+and leaves smaller prologues on their existing path. To regenerate the patch,
+use `--unpatched` to obtain the flattened upstream files.
 
 For a reproduction check without modifying this directory:
 

@@ -369,16 +369,22 @@ ASMJIT_FAVOR_SIZE Error EmitHelper::emitProlog(const FuncFrame& frame) {
 
   if (frame.hasStackAdjustment()) {
     uint32_t adj = frame.stackAdjustment();
-    if (adj <= 0xFFFu) {
-      ASMJIT_PROPAGATE(emitter->sub(sp, sp, adj));
+    if (adj > 0xFFFFFFu) {
+      return DebugUtils::errored(kErrorInvalidState);
     }
-    else if (adj <= 0xFFFFFFu)  {
-      // TODO: [ARM] Prolog - we must touch the pages otherwise it's undefined.
-      ASMJIT_PROPAGATE(emitter->sub(sp, sp, adj & 0x000FFFu));
-      ASMJIT_PROPAGATE(emitter->sub(sp, sp, adj & 0xFFF000u));
+    if (frame.finalStackSize() >= 4096u) {
+      // The return address is in a register. First probe just below the
+      // current stack pointer, then probe in order at aligned intervals.
+      for (uint32_t stride = 16; adj != 0; stride = 2048) {
+        uint32_t step = Support::min(adj, stride);
+        ASMJIT_PROPAGATE(emitter->sub(x16, sp, step));
+        ASMJIT_PROPAGATE(emitter->ldr(xzr, ptr(x16)));
+        ASMJIT_PROPAGATE(emitter->sub(sp, sp, step));
+        adj -= step;
+      }
     }
     else {
-      return DebugUtils::errored(kErrorInvalidState);
+      ASMJIT_PROPAGATE(emitter->sub(sp, sp, adj));
     }
   }
 

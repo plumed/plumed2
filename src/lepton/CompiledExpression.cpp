@@ -76,17 +76,6 @@ using namespace lepton;
 using namespace std;
 #ifdef __PLUMED_HAS_ASMJIT
     using namespace asmjit;
-
-    static constexpr std::size_t stackPageSize = 4096;
-
-    // AsmJit does not probe the stack: before calling code with a frame of several
-    // pages, touch them in order, so that a guard page cannot be skipped.
-    static void touchStack(std::size_t size) {
-        volatile char block[stackPageSize / 2];
-        block[0] = 0;
-        if (size > sizeof(block)) touchStack(size - sizeof(block));
-        block[0] = 1; // after the call, so that it is not a tail call
-    }
 #endif
 
 bool lepton::useAsmJit() {
@@ -176,8 +165,6 @@ CompiledExpression::CompiledExpression(const ExpressionTreeNode& optimized, Inpu
 #ifdef __PLUMED_HAS_ASMJIT
     if (useAsmJit()) generateJitCode();
 #endif
-    if (!unaryCode && !argumentCode && !largeUnaryCode && !largeArgumentCode)
-        callerWorkspaceSize = workspace.size();
 }
 
 CompiledExpression::~CompiledExpression() {
@@ -299,23 +286,11 @@ double CompiledExpression::evaluate() const {
 }
 
 double CompiledExpression::interpretUnary(double x, double* callerWorkspace, double* callerArgs) const {
-#ifdef __PLUMED_HAS_ASMJIT
-    if (largeUnaryCode) {
-        touchStack(largeFrameSize + stackPageSize);
-        return largeUnaryCode(x);
-    }
-#endif
     if (unaryIndex >= 0) callerWorkspace[unaryIndex] = x;
     return evaluateInWorkspace(callerWorkspace, callerArgs);
 }
 
 double CompiledExpression::interpretArguments(const double* values, double* callerWorkspace, double* callerArgs) const {
-#ifdef __PLUMED_HAS_ASMJIT
-    if (largeArgumentCode) {
-        touchStack(largeFrameSize + stackPageSize);
-        return largeArgumentCode(values);
-    }
-#endif
     for (const auto& [slot, input] : inputLocations)
         callerWorkspace[slot] = values[input];
     return evaluateInWorkspace(callerWorkspace, callerArgs);
@@ -689,13 +664,10 @@ void CompiledExpression::generateJitCode() {
     c.ret(workspaceVar[workspace.size()-1]);
     c.endFunc();
     Error error = c.finalize();
-    // Large frames are called through interpretUnary/interpretArguments, that touch the stack pages first.
-    const std::size_t frameSize = func->frame().finalStackSize();
     if (!error) {
-        if (scalar) error = runtime.add(frameSize < stackPageSize ? &unaryCode : &largeUnaryCode, &code);
-        else if (array) error = runtime.add(frameSize < stackPageSize ? &argumentCode : &largeArgumentCode, &code);
+        if (scalar) error = runtime.add(&unaryCode, &code);
+        else if (array) error = runtime.add(&argumentCode, &code);
         else error = runtime.add(&jitCode, &code);
-        largeFrameSize = frameSize;
     }
     if (error)
         throw Exception(string("AsmJit compilation failed: ") + DebugUtils::errorAsString(error));
@@ -1030,13 +1002,10 @@ void CompiledExpression::generateJitCode() {
     c.ret(workspaceVar[workspace.size()-1]);
     c.endFunc();
     Error error = c.finalize();
-    // Large frames are called through interpretUnary/interpretArguments, that touch the stack pages first.
-    const std::size_t frameSize = funcNode->frame().finalStackSize();
     if (!error) {
-        if (scalar) error = runtime.add(frameSize < stackPageSize ? &unaryCode : &largeUnaryCode, &code);
-        else if (array) error = runtime.add(frameSize < stackPageSize ? &argumentCode : &largeArgumentCode, &code);
+        if (scalar) error = runtime.add(&unaryCode, &code);
+        else if (array) error = runtime.add(&argumentCode, &code);
         else error = runtime.add(&jitCode, &code);
-        largeFrameSize = frameSize;
     }
     if (error)
         throw Exception(string("AsmJit compilation failed: ") + DebugUtils::errorAsString(error));

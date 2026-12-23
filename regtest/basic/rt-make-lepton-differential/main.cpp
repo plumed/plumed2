@@ -520,15 +520,59 @@ void checkLargeJitStack(bool spill) {
   const auto parsed = Parser::parse(formula, {{"probe",&probe}});
   const CompiledUnaryExpression unary(parsed);
   const CompiledArgumentExpression array(parsed, {"unused","x"});
+  auto bound = parsed.createCompiledExpression();
   if(unary.workspaceSize()!=0 || array.workspaceSize()!=0) {
     throw std::runtime_error("A large JIT frame must still use generated code");
   }
   const double values[] = {7.0,0.25};
+  bound.getVariableReference("x") = values[1];
   const auto expected = parsed.evaluate({{"x",values[1]}});
   if(!same(expected,unary.evaluate(values[1],nullptr,nullptr)) ||
-      !same(expected,array.evaluate(values,nullptr,nullptr))) {
+      !same(expected,array.evaluate(values,nullptr,nullptr)) ||
+      !same(expected,bound.evaluate())) {
     throw std::runtime_error("Large JIT frame produced an incorrect result");
   }
+}
+
+void checkGaussianSum(bool jit) {
+  const double values[] = {0.25,0.5};
+  std::string formula = "0";
+  double expectedValue = 0;
+  double expectedDerivative = 0;
+  for(int i=1; i<=96; ++i) {
+    const double amplitude = 0.5+0.001*i;
+    const double widthX = 0.8+0.002*i;
+    const double widthY = 0.7+0.001*i;
+    const double centerX = 0.01*i;
+    const double centerY = 0.015*i;
+    formula += "+" + std::to_string(amplitude) + "*exp(-" +
+               std::to_string(widthX) + "*(x-" + std::to_string(centerX) + ")^2-" +
+               std::to_string(widthY) + "*(y-" + std::to_string(centerY) + ")^2)";
+    const double dx = values[0]-centerX;
+    const double dy = values[1]-centerY;
+    const double term = amplitude*std::exp(-widthX*dx*dx-widthY*dy*dy);
+    expectedValue += term;
+    expectedDerivative -= 2*widthX*dx*term;
+  }
+  const auto parsed = Parser::parse(formula);
+  const auto derivative = parsed.differentiate("x");
+  const CompiledArgumentExpression valueCode(parsed, {"x","y"});
+  const CompiledArgumentExpression derivativeCode(derivative, {"x","y"});
+  const auto check = [&](const CompiledArgumentExpression& compiled, double expected) {
+    if((compiled.workspaceSize()==0)!=jit) {
+      throw std::runtime_error("Unexpected backend for the Gaussian sum");
+    }
+    const auto evaluate = [&](double* work, double* args) {
+      return compiled.evaluate(values,work,args);
+    };
+    const double observed = jit ? evaluate(nullptr,nullptr)
+                            : PLMD::LeptonWorkspace::withScratch(compiled.workspaceSize(),compiled.argumentBufferSize(),evaluate);
+    if(!same(expected,observed)) {
+      throw std::runtime_error("Gaussian sum produced an incorrect result");
+    }
+  };
+  check(valueCode,expectedValue);
+  check(derivativeCode,expectedDerivative);
 }
 #endif
 
@@ -685,6 +729,7 @@ int main(int argc,char** argv) {
         checkLargeJitStack(false);
         checkLargeJitStack(true);
       }
+      checkGaussianSum(expectJit);
 #endif
     }
     std::ofstream("output") << "Lepton differential tests passed\n";
