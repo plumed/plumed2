@@ -115,7 +115,15 @@ void EvaluateGridFunction::calc( const EvaluateGridFunction& func, bool noderiv,
         ind[j] = indices[j];
       }
       ind[i] = getNextIndex( gridobject, i, ind[i] );
-      if( ind[i]==indices[i] || (noderiv && X<epsilon) ) {
+      if( ind[i]==indices[i] ) {
+        // Use the last interval's slope at the endpoint of a nonperiodic axis.
+        if( !noderiv && X<epsilon && indices[i]>0 ) {
+          ind[i] = indices[i]-1;
+          funcout.derivs[0][i] = (y1-func.function->get( gridobject.getIndex(ind) ))/ddx;
+        }
+        continue;
+      }
+      if( noderiv && X<epsilon ) {
         continue ;
       }
       const double dy=func.function->get( gridobject.getIndex(ind) ) - y1;

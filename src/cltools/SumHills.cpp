@@ -730,17 +730,17 @@ bool CLToolSumHills::findCvsAndPeriodic(const std::string & filename,
   ifile.open(filename);
   std::vector<std::string> fields;
   ifile.scanFieldList(fields,false);
-  auto hasField=[&](const std::string & name) {
-    return std::find(fields.begin(),fields.end(),name)!=fields.end();
+  auto hasWidth=[&](const std::string & name) {
+    return ifile.FieldExist("sigma_"+name) || ifile.FieldExist("sigma_"+name+"_"+name);
   };
   // In a hills file a column X is a collective variable if its width is also
-  // there (sigma_X, or sigma_X_X for multivariate kernels). Names are compared
+  // there (sigma_X, or sigma_X_X for multivariate kernels), as a column or a SET field. Names are compared
   // exactly, so that variables such as sigma_1 or lifetime are accepted (see #1226).
   // In a file without widths (e.g. a COLVAR file used with --histo) all the
   // columns but time are variables.
   bool hasSigma=false;
   for(const auto & f : fields) {
-    if(f!="time" && (hasField("sigma_"+f) || hasField("sigma_"+f+"_"+f))) {
+    if(f!="time" && hasWidth(f)) {
       hasSigma=true;
       break;
     }
@@ -749,7 +749,7 @@ bool CLToolSumHills::findCvsAndPeriodic(const std::string & filename,
     if(f=="time") {
       continue;
     }
-    if(hasSigma && !hasField("sigma_"+f) && !hasField("sigma_"+f+"_"+f)) {
+    if(hasSigma && !hasWidth(f)) {
       continue;
     }
     // separate the components

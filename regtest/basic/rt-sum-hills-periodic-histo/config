@@ -1,2 +1,17 @@
 type=sum_hills
 arg="--histo COLVAR --sigma 0.15 --kt 1 --bin 8 --fmt %12.6f"
+
+function plumed_regtest_after(){
+  # Check the periodic histogram values and bounds.
+  awk '$2=="FIELDS" {print $1, $2, $3, $4; next} $1!~ /^#/ {print $1, $2; next} {print}' histo.dat > histo-values
+  for variant in COLUMNS CONSTANT; do
+    if ! $plumed_nompi sum_hills --hills "HILLS_$variant" --min 0 --max 1 --bin 8 --outfile "$variant.dat" > "$variant.log" 2>&1 ; then
+      echo "FAILURE: sum_hills could not read HILLS_$variant"
+      cat "$variant.log"
+      return 1
+    fi
+  done
+  if ! diff -u COLUMNS.dat CONSTANT.dat ; then
+    echo "FAILURE: constant and tabular HILLS widths give different free energies"
+  fi
+}

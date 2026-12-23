@@ -77,6 +77,7 @@ public:
   IFile& open(const std::string&mypath) override;
 /// Gets the list of all fields
   IFile& scanFieldList(std::vector<std::string>&);
+/// Gets the list of fields, optionally including constant fields from #! SET records
   IFile& scanFieldList(std::vector<std::string>&, bool includeConstants);
 /// Read a double field
   IFile& scanField(const std::string&,double&);

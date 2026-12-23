@@ -327,8 +327,13 @@ Path::Path( const ActionOptions& ao ):
   std::vector<std::string> argnames;
   parseVector("ARG",argnames);
   parse("TYPE",type);
+  const bool drmsd=type.find("DRMSD")!=std::string::npos;
   if( gpath ) {
-    std::string geometric = getShortcutLabel() + "_gpath: GPATH REFERENCE=" + reference + " TYPE=" + type;
+    std::string geometric = getShortcutLabel() + "_gpath: GPATH REFERENCE=" + reference;
+    // DRMSD applies to the conventional path. The geometric path uses its default RMSD fit.
+    if( !drmsd ) {
+      geometric += " TYPE=" + type;
+    }
     if( !argnames.empty() ) {
       geometric += " ARG=" + argnames[0];
       for(std::size_t i=1; i<argnames.size(); ++i) {
@@ -350,7 +355,7 @@ Path::Path( const ActionOptions& ao ):
     parseVector("PROPERTY",pnames);
     properties.resize( pnames.size() );
   }
-  if( type.find("DRMSD")!=std::string::npos ) {
+  if( drmsd ) {
     readInputLine( getShortcutLabel() + "_data: DRMSD SQUARED TYPE=" + type + " REFERENCE=" + reference );
   } else {
     readInputFrames( reference, type, argnames, false, this, reference_data );

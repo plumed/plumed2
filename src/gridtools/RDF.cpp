@@ -278,7 +278,8 @@ RDF::RDF(const ActionOptions&ao):
     }
   } else {
     if( clear==1 ) {
-      func_str += "," + refstr + "_vol FUNC=x*y/(" + shape_str[1] + "*" + shape_str[0] + ")";
+      // The volume is positive, so zeros of the normalized grid come from the histogram.
+      func_str += "," + refstr + "_vol FUNC=x/(" + shape_str[1] + "*" + shape_str[0] + "/y)";
     } else {
       func_str += "," + getShortcutLabel() + "_norm FUNC=x/(y*" + shape_str[1] + "*" + shape_str[0] + ")";
     }

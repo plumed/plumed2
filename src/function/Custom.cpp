@@ -648,12 +648,19 @@ static bool findMultiplicativeFactors( const lepton::ExpressionTreeNode& node, s
     return findMultiplicativeFactors( node.getChildren()[0], factors );
   case lepton::Operation::MULTIPLY_CONSTANT: {
     const double multiplier = dynamic_cast<const lepton::Operation::MultiplyConstant&>(op).getValue();
-    return std::isfinite(multiplier) && findMultiplicativeFactors( node.getChildren()[0], factors )
-           && multiplier!=0.;
+    if( !std::isfinite(multiplier) ) {
+      return false;
+    }
+    const bool found=findMultiplicativeFactors( node.getChildren()[0], factors );
+    return found && multiplier!=0.;
   }
   case lepton::Operation::POWER_CONSTANT: {
     const double power = dynamic_cast<const lepton::Operation::PowerConstant&>(op).getValue();
-    return power>0. && findMultiplicativeFactors( node.getChildren()[0], factors ) && power>=1.;
+    if( !(power>0.) ) {
+      return false;
+    }
+    const bool found=findMultiplicativeFactors( node.getChildren()[0], factors );
+    return found && power>=1.;
   }
   default:
     return false;

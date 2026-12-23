@@ -4,4 +4,6 @@ d: DISTANCE ATOMS=1,2 NOPBC
 e: DISTANCE ATOMS=1,3 NOPBC
 c: GPATH REFERENCE=arguments.pdb ARG=d,e TYPE=EUCLIDEAN
 p: PATH REFERENCE=arguments.pdb ARG=d,e TYPE=EUCLIDEAN GPATH NOSPATH NOZPATH
-PRINT ARG=a.s,a.z,b.gspath,b.gzpath,c.s,c.z,p.gspath,p.gzpath FILE=colvar
+default_fit: GPATH REFERENCE=atoms.pdb
+legacy: PATH REFERENCE=atoms.pdb TYPE=DRMSD GPATH NOSPATH NOZPATH
+PRINT ARG=a.s,a.z,b.gspath,b.gzpath,c.s,c.z,p.gspath,p.gzpath,default_fit.s,default_fit.z,legacy.gspath,legacy.gzpath FILE=colvar

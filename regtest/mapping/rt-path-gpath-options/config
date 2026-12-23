@@ -1,3 +1,16 @@
 plumed_modules=mapping
 type=driver
 arg="--ixyz trajectory.xyz"
+export PLUMED_STACK_TRACE=no
+
+function plumed_regtest_after(){
+  awk '/^ATOM +1 / {print "REMARK d=0.37 e=0.30"} {print}' atoms.pdb > mixed.pdb
+  if $plumed_nompi driver --plumed mixed.dat --ixyz trajectory.xyz > mixed.log 2>&1 ; then
+    echo "FAILURE: mixed GPATH reference was accepted"
+    return 1
+  fi
+  if ! grep -q -F 'GPATH requires a reference with either atom coordinates or ARG values' mixed.log ; then
+    echo "FAILURE: missing diagnostic for the mixed GPATH reference"
+    cat mixed.log
+  fi
+}
