@@ -729,7 +729,7 @@ bool CLToolSumHills::findCvsAndPeriodic(const std::string & filename,
   pmax.clear();
   ifile.open(filename);
   std::vector<std::string> fields;
-  ifile.scanFieldList(fields);
+  ifile.scanFieldList(fields,false);
   auto hasField=[&](const std::string & name) {
     return std::find(fields.begin(),fields.end(),name)!=fields.end();
   };

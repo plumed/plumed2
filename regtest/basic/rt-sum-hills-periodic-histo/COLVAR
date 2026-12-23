@@ -1,0 +1,7 @@
+#! FIELDS time x
+#! SET min_x 0
+#! SET max_x 1
+0 0.05
+1 0.15
+2 0.3
+3 0.75

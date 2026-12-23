@@ -1,0 +1,2 @@
+type=sum_hills
+arg="--histo COLVAR --sigma 0.15 --kt 1 --bin 8 --fmt %12.6f"
