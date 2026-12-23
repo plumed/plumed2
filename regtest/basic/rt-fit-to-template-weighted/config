@@ -1,0 +1,16 @@
+type=driver
+arg="--plumed plumed.dat --ixyz traj.xyz --dump-forces forces.xyz --dump-full-virial --dump-forces-fmt=%13.8f"
+plumed_tolerance=(colvar:1e-7 colvar-fast:1e-7 forces.xyz:1e-7 forces-fast.xyz:1e-7)
+
+# Run the same weighted fit and bias with both optimal alignment methods.
+function plumed_regtest_before() {
+    sed -e 's/TYPE=OPTIMAL/TYPE=OPTIMAL-FAST/' -e 's/FILE=colvar /FILE=colvar-fast /' plumed.dat > plumed-fast.dat
+}
+
+function plumed_regtest_after() {
+    if ! $plumed_nompi driver --plumed plumed-fast.dat --ixyz traj.xyz \
+        --dump-forces forces-fast.xyz --dump-full-virial --dump-forces-fmt=%13.8f > fast.out 2>&1; then
+        cat fast.out
+        echo "FAILURE: OPTIMAL-FAST driver"
+    fi
+}

@@ -54,6 +54,8 @@ plumed_needs_device=
 plumed_long=
 # Optional filename:absolute-tolerance entries. Other files use exact diffs.
 plumed_tolerance=()
+# Input basenames to unpack from staged .gz files before the test runs.
+plumed_gzip_inputs=()
 
 plumed_language=c++
 plumed_mpi_harness=no
@@ -69,7 +71,25 @@ esac
 
 for file in $extra_files
 do
-  cp -f ../$file .
+  # File patterns in extra_files are expanded relative to the test directory.
+  staged_files=(../$file)
+  if ! cp -f -- "${staged_files[@]}" .; then
+    echo "FAILURE: could not stage extra file $file"
+    exit 1
+  fi
+  if [[ ${PLUMED_REGTEST_RESET:-no} == yes ]]; then
+    for staged_file in "${staged_files[@]}"; do
+      case "$staged_file" in
+        *.reference|*.reference.gz)
+          [[ "${staged_file%/*}" -ef .. ]] && continue
+          if ! printf '%s\0' "${staged_file#../}" >> .reset-shared-references; then
+            echo "FAILURE: could not record shared reference $file"
+            exit 1
+          fi
+          ;;
+      esac
+    done
+  fi
 done
 
 echo "++ Test type: $type"
@@ -319,6 +339,17 @@ for archive in *.reference.gz ; do
   fi
 done
 
+for input in "${plumed_gzip_inputs[@]}"; do
+  if [[ -e "$input" || -L "$input" ]]; then
+    echo "FAILURE: input $input already exists before gzip extraction"
+    exit 1
+  fi
+  if ! gzip -d -- "$input.gz"; then
+    echo "FAILURE: could not decompress $input.gz"
+    exit 1
+  fi
+done
+
 # For the hooks of a test: run plumed on n ranks instead of mpiprocs, with the launcher
 # of this build (native MPI, or internal thread-MPI where mpi=env), e.g.
 #   plumed_with_ranks 2 driver --plumed plumed.dat --multi 2 ...
@@ -505,20 +536,21 @@ fi
 
 cat err
 
+# On Windows, some outputs have CRLF line endings (stdout, some cltools).
+output_normalization=(--stdout)
+case "$(uname -s)" in
+  (MINGW*|MSYS*|CYGWIN*) output_normalization+=(--strip-cr) ;;
+esac
 
 if ls *.reference > /dev/null
 then
 for file in *.reference ; do
   new="${file%.reference}"
   if test -f "$new" ; then
-    ../../../scripts/fixzeroes.sh "$file"
-    cp "$new" "$new.zfix"
-    # on Windows, outputs not written through OFile (stdout, some cltools)
-    # have CRLF line endings: compare them as if they were LF
-    case "$(uname -s)" in
-      (MINGW*|MSYS*|CYGWIN*) sed -i 's/\r$//' "$new.zfix" ;;
-    esac
-    ../../../scripts/fixzeroes.sh "$new.zfix"
+    if ! ../../../scripts/fixzeroes.sh "$file"; then
+      echo "FAILURE: could not normalize $file"
+      continue
+    fi
     DIFFOPT=""
 # this is to enforce ASCII check
 # I add this option since sometime on travis some of the diff files are not shown
@@ -532,12 +564,29 @@ for file in *.reference ; do
         tolerance="${entry##*:}"
       fi
     done
-    if [[ -n "$tolerance" ]]; then
-      out="$(../../../scripts/numeric-diff "$file" "$new.zfix" "$tolerance" 2>&1)"
-    else
-      out="$(diff $DIFFOPT "$file" "$new.zfix" 2>&1)"
-    fi
-    if [[ $? -ne 0 ]]; then
+    normalize_actual=(../../../scripts/fixzeroes.sh "${output_normalization[@]}" "$new")
+    if ! out="$(
+      set -o pipefail
+      {
+        if [[ -n "$tolerance" ]]; then
+          "${normalize_actual[@]}" | ../../../scripts/numeric-diff "$file" - "$tolerance"
+        else
+          # cmp can compare a stream without the scratch file used by some diffs.
+          "${normalize_actual[@]}" | (
+            cmp -s -- "$file" -
+            status=$?
+            # Drain a mismatch so that a short read cannot hide a producer error.
+            if ((status != 0)); then cat >/dev/null; fi
+            exit "$status"
+          )
+          comparison_status=("${PIPESTATUS[@]}")
+          if ((comparison_status[0] != 0 || comparison_status[1] == 0)); then
+            exit "${comparison_status[0]}"
+          fi
+          "${normalize_actual[@]}" | diff $DIFFOPT -- "$file" -
+        fi
+      } 2>&1
+    )"; then
       echo FAILURE
       echo "Diff for ${file%.reference}:"
       echo "$out"

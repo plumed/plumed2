@@ -1,0 +1,10 @@
+mpiprocs=2
+type=driver
+arg="--plumed plumed.dat --ixyz short.xyz --dump-forces forces --dump-full-virial --dump-forces-fmt=%16.9e"
+extra_files="../../trajectories/diala_traj_nm.xyz ../../trajectories/path_msd/all.pdb"
+plumed_tolerance=("colvar:1e-8" "forces.0:1e-8")
+
+function plumed_regtest_before() {
+    # The first 72 frames refresh and reuse the rotation cache repeatedly.
+    head -n "$((72 * (22 + 2)))" diala_traj_nm.xyz > short.xyz
+}

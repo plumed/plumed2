@@ -1,7 +1,8 @@
 type=driver
 mpiprocs=2
 plumed_modules=maze
-extra_files="../traj/trajectory.gro"
+extra_files="../traj/trajectory.gro.gz"
+plumed_gzip_inputs=(trajectory.gro)
 arg="--plumed plumed.dat --timestep 1 --igro traj.gro --multi 2 --debug-grex 2 --debug-grex-log grex"
 function plumed_regtest_before() {
   cp trajectory.gro traj.0.gro

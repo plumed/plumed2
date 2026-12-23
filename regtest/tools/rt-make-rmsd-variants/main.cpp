@@ -112,6 +112,7 @@ struct Results {
   Matrix<std::vector<Vector> > rotdref_drotdpos,rotdref_drotdref;
   double rr01=0.0;
   Tensor rr01_rot;
+  Vector rr01_center;
   std::array<std::array<Tensor,3>,3> rr01_drot;
   double rot=0.0;
   std::vector<Vector> rot_dpos;
@@ -127,6 +128,7 @@ struct Results {
   Matrix<std::vector<Vector> > fit_drotdpos;
   std::vector<Vector> fit_cpos;
   Vector fit_center;
+  double fitDerivativeError=0.0;
 };
 
 static Results compute(RMSD& r,const std::vector<Vector>& pos,bool squared) {
@@ -136,7 +138,7 @@ static Results compute(RMSD& r,const std::vector<Vector>& pos,bool squared) {
   o.ddistdref=r.calc_DDistDRef(pos,o.ddistdref_dpos,o.ddistdref_dref,squared);
   o.rotdpos=r.calc_DDistDRef_Rot_DRotDPos(pos,o.rotdpos_dpos,o.rotdpos_dref,o.rotdpos_rot,o.rotdpos_drotdpos,squared);
   o.rotdref=r.calc_DDistDRef_Rot_DRotDPos_DRotDRef(pos,o.rotdref_dpos,o.rotdref_dref,o.rotdref_rot,o.rotdref_drotdpos,o.rotdref_drotdref,squared);
-  o.rr01=r.calc_Rot_DRotDRr01(pos,o.rr01_rot,o.rr01_drot,squared);
+  o.rr01=r.calc_Rot_DRotDRr01(pos,o.rr01_rot,o.rr01_drot,squared,&o.rr01_center);
   o.rot_dpos.resize(pos.size());
   o.rot=r.calc_Rot(pos,o.rot_dpos,o.rot_rot,squared);
   // the close structure is the reference itself (rotation from the reference to the close structure: identity),
@@ -146,6 +148,16 @@ static Results compute(RMSD& r,const std::vector<Vector>& pos,bool squared) {
   o.pca_dpos.resize(pos.size());
   o.pca=r.calc_PCAelements(pos,o.pca_dpos,o.pca_rot,o.pca_drotdpos,o.pca_aligned,o.pca_cpos,o.pca_cref,squared);
   o.fit=r.calc_FitElements(pos,o.fit_rot,o.fit_drotdpos,o.fit_cpos,o.fit_center,squared);
+  const auto correlationDerivatives=r.getCorrelationDerivatives();
+  for(unsigned a=0; a<3; ++a) {
+    for(unsigned b=0; b<3; ++b) {
+      // calc_FitElements differentiates the transposed rotation.
+      for(std::size_t i=0; i<pos.size(); ++i) {
+        const Vector expected=matmul(o.rr01_drot[b][a],correlationDerivatives[i]);
+        o.fitDerivativeError=worst(o.fitDerivativeError,modulo(expected-o.fit_drotdpos(a,b)[i]));
+      }
+    }
+  }
   return o;
 }
 
@@ -200,6 +212,8 @@ static void consistency(const std::string& what,const Results& a,double tol) {
   checkSmall(what+": same DDistDPos from calculate and calculateWithCloseStructure",diff(a.der,a.close_dpos),tol);
   // calc_FitElements gives the rotation from the positions to the reference
   checkSmall(what+": same rotation from calc_Rot and calc_FitElements",diff(a.rot_rot,a.fit_rot.transpose()),tol);
+  checkSmall(what+": same center from calc_Rot_DRotDRr01 and calc_FitElements",modulo(a.rr01_center-a.fit_center),tol);
+  checkSmall(what+": correlation derivatives reproduce DRotDPos",a.fitDerivativeError,tol);
   // rotation matrix: orthogonal with determinant one
   checkSmall(what+": rotation is orthogonal",diff(matmul(a.rot_rot,a.rot_rot.transpose()),Tensor::identity()),tol);
   checkSmall(what+": rotation has determinant one",std::fabs(a.rot_rot.determinant()-1.0),tol);
@@ -287,7 +301,9 @@ static void testCollinear() {
   }
   // centered coordinates along the line: -1.5,-0.5,0.5,1.5 (mean square 1.25)
   const double expected=0.2*std::sqrt(1.25);
-  for(const std::string type : {"OPTIMAL","OPTIMAL-FAST"}) {
+  for(const std::string type : {
+        "OPTIMAL","OPTIMAL-FAST"
+      }) {
     RMSD r;
     r.set(std::vector<double>(n,1.0),std::vector<double>(n,1.0),ref,type);
     std::vector<Vector> der(n);

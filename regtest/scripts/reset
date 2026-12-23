@@ -1,16 +1,29 @@
 #! /usr/bin/env bash
 
 # on the command line: it overrides a PLUMED_REGTEST_CLEAN=yes given to make
-make PLUMED_REGTEST_CLEAN=no || exit 1
+make PLUMED_REGTEST_CLEAN=no PLUMED_REGTEST_RESET=yes || exit 1
 if grep -Eq '^(FAILURE:|NOT_APPLICABLE|DEFERRED)' report.txt; then
   echo "Cannot reset references after an unsuccessful test run" >&2
   exit 1
+fi
+
+shared_references=()
+if [[ -f tmp/.reset-shared-references ]]; then
+  while IFS= read -r -d '' source; do
+    name="${source##*/}"
+    shared_references+=("${name%.gz}")
+    printf 'Shared reference %s comes from %s. Update it at its source.\n' "$name" "$source"
+  done < tmp/.reset-shared-references
 fi
 
 shopt -s nullglob
 for file in *.reference *.reference.gz
 do
   reference="${file%.gz}"
+  for shared in "${shared_references[@]}"; do
+    # A staged reference can replace a local reference for this run.
+    [[ "$reference" = "$shared" ]] && continue 2
+  done
   output="tmp/${reference%.reference}"
   if [[ ! -f "$output" ]]; then
     echo "Cannot reset $file: $output is missing" >&2
