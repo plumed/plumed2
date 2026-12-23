@@ -114,6 +114,7 @@ int main() {
   checkValueAndDerivatives("0.1*x+y", {"x", "y"}, {"x", "y"});
   checkValueAndDerivatives("t+u*v+x*y+sin(z)", {"z", "x", "y", "t", "v", "u", "x"},
                            {"t", "u", "v", "x", "y", "z"});
+  checkValueAndDerivatives("select(step(x-0.4),y*y,x+z)", {"z", "y", "x"}, {"x", "y", "z"});
   std::vector<std::string> sparse(5002, "unused");
   sparse[0] = "x";
   sparse[1] = "y";

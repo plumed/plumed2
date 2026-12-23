@@ -146,12 +146,38 @@ CompiledInputExpression::CompiledInputExpression(const ExpressionTreeNode& expre
 #ifdef __PLUMED_HAS_ASMJIT
     if (useAsmJit()) program.generateJitCode(this);
 #endif
+    if (!code) {
+        interpreterWorkspaceSize = program.workspace.size();
+        interpreterScratchSize = interpreterWorkspaceSize + program.argValues.size();
+        // Keep the data read for each interpreter step together. The original
+        // plan encodes a contiguous range as a single starting slot.
+        steps.reserve(program.operation.size());
+        for (size_t i = 0; i < program.operation.size(); ++i) {
+            const auto& arguments = program.arguments[i];
+            if (arguments.size() == 1)
+                steps.push_back({program.operation[i], nullptr, program.target[i], arguments.front()});
+            else
+                steps.push_back({program.operation[i], arguments.data(), program.target[i], static_cast<int>(arguments.size())});
+        }
+    }
 }
 
 double CompiledInputExpression::interpret(const double* values, double* scratch) const {
     for (const auto& location : inputLocations)
         scratch[location.first] = values[location.second];
-    return program.evaluateInWorkspace(scratch, scratch + program.workspace.size());
+    double* const argsBuffer = scratch + interpreterWorkspaceSize;
+    for (const InterpreterStep& step : steps) {
+        double* args;
+        if (step.inputSlots == nullptr) {
+            args = scratch + step.offsetOrCount;
+        } else {
+            for (int i = 0; i < step.offsetOrCount; ++i)
+                argsBuffer[i] = scratch[step.inputSlots[i]];
+            args = argsBuffer;
+        }
+        scratch[step.target] = step.operation->evaluate(args, program.dummyVariables);
+    }
+    return scratch[interpreterWorkspaceSize-1];
 }
 
 CompiledExpression::~CompiledExpression() {

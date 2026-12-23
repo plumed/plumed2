@@ -175,7 +175,7 @@ public:
 
     /** Number of doubles required in scratch. Generated code requires zero. */
     std::size_t scratchSize() const {
-        return code ? 0 : program.workspace.size() + program.argValues.size();
+        return code ? 0 : interpreterScratchSize;
     }
     /** Supply values in constructor order and at least scratchSize() private doubles that do not overlap values. */
     double evaluate(const double* values, double* scratch) const {
@@ -188,7 +188,17 @@ public:
 private:
     friend class CompiledExpression;
     double interpret(const double* values, double* scratch) const;
+    struct InterpreterStep {
+        const Operation* operation;
+        // Null for a contiguous range in the workspace.
+        const int* inputSlots;
+        int target;
+        int offsetOrCount;
+    };
     CompiledExpression program;
+    std::vector<InterpreterStep> steps;
+    std::size_t interpreterWorkspaceSize = 0;
+    std::size_t interpreterScratchSize = 0;
     std::vector<std::pair<int, std::size_t>> inputLocations;
     double (*code)(const double*) = nullptr;
 };
