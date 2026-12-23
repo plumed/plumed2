@@ -1,0 +1,4 @@
+PRECISION=3: size 40, same positions
+PRECISION=5: size 60, same positions
+PRECISION=6: size 70, same positions
+PRECISION=7: size 72, same positions
