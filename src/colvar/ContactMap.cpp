@@ -561,9 +561,11 @@ ContactMap::ContactMap(const ActionOptions&ao):
     if( scale==0. ) {
       error("NORMALIZE_WEIGHTS cannot be used when the weights sum to zero");
     }
+    // Scale by a power of two to avoid a subnormal reciprocal for large weights.
+    const int exponent=std::ilogb(scale);
     double wsum=0.;
     for(auto& w : weight) {
-      w/=scale;
+      w=std::scalbn(w,-exponent);
       wsum+=w;
     }
     if( wsum==0. ) {
