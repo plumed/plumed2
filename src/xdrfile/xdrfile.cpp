@@ -1180,14 +1180,14 @@ xdrfile_compress_coord_float_long(float   *ptr,
 								  XDRFILE* xfp,
 								  int      long_format)
 {
-	int minint[3], maxint[3], mindiff, *lip, diff;
+	int minint[3], maxint[3], *lip;
 	int lint1, lint2, lint3, oldlint1, oldlint2, oldlint3, smallidx;
 	int minidx, maxidx;
 	unsigned sizeint[3], sizesmall[3], bitsizeint[3], size3, *luip;
 	int k, *buf1, *buf2;
 	int smallnum, smaller, larger, i, j, is_small, is_smaller, run, prevrun;
 	float *lfp, lf;
-	long long tmpsum;
+	long long mindiff, tmpsum;
 	int tmp, *thiscoord,  prevcoord[3];
 	unsigned int tmpcoord[30];
 	int errval=1;
@@ -1234,7 +1234,7 @@ xdrfile_compress_coord_float_long(float   *ptr,
 	prevrun = -1;
 	lfp = ptr;
 	lip = buf1;
-	mindiff = INT_MAX;
+	mindiff = LLONG_MAX;
 	oldlint1 = oldlint2 = oldlint3 = 0;
 	while(lfp < ptr + size3 )
     {
@@ -1282,9 +1282,13 @@ xdrfile_compress_coord_float_long(float   *ptr,
 		if (lint3 > maxint[2]) maxint[2] = lint3;
 		*lip++ = lint3;
 		lfp++;
-		diff = abs(oldlint1-lint1)+abs(oldlint2-lint2)+abs(oldlint3-lint3);
-		if (diff < mindiff && lfp > ptr + 3)
-			mindiff = diff;
+		if (lfp > ptr + 3) {
+			const long long diff = llabs(static_cast<long long>(oldlint1) - lint1)
+			                     + llabs(static_cast<long long>(oldlint2) - lint2)
+			                     + llabs(static_cast<long long>(oldlint3) - lint3);
+			if (diff < mindiff)
+				mindiff = diff;
+		}
 		oldlint1 = lint1;
 		oldlint2 = lint2;
 		oldlint3 = lint3;
@@ -1671,7 +1675,7 @@ xdrfile_compress_coord_double(double   *ptr,
 							  double    precision,
 							  XDRFILE* xfp)
 {
-	int minint[3], maxint[3], mindiff, *lip, diff;
+	int minint[3], maxint[3], *lip;
 	int lint1, lint2, lint3, oldlint1, oldlint2, oldlint3, smallidx;
 	int minidx, maxidx;
 	unsigned sizeint[3], sizesmall[3], bitsizeint[3], size3, *luip;
@@ -1679,7 +1683,7 @@ xdrfile_compress_coord_double(double   *ptr,
 	int smallnum, smaller, larger, i, j, is_small, is_smaller, run, prevrun;
 	double *lfp;
 	float float_prec, lf,tmpdata[30];
-	long long tmpsum;
+	long long mindiff, tmpsum;
 	int tmp, *thiscoord,  prevcoord[3];
 	unsigned int tmpcoord[30];
 	int errval=1;
@@ -1728,7 +1732,7 @@ xdrfile_compress_coord_double(double   *ptr,
 	prevrun = -1;
 	lfp = ptr;
 	lip = buf1;
-	mindiff = INT_MAX;
+	mindiff = LLONG_MAX;
 	oldlint1 = oldlint2 = oldlint3 = 0;
 	while(lfp < ptr + size3 ) {
 		/* find nearest integer */
@@ -1772,9 +1776,13 @@ xdrfile_compress_coord_double(double   *ptr,
 		if (lint3 > maxint[2]) maxint[2] = lint3;
 		*lip++ = lint3;
 		lfp++;
-		diff = abs(oldlint1-lint1)+abs(oldlint2-lint2)+abs(oldlint3-lint3);
-		if (diff < mindiff && lfp > ptr + 3)
-			mindiff = diff;
+		if (lfp > ptr + 3) {
+			const long long diff = llabs(static_cast<long long>(oldlint1) - lint1)
+			                     + llabs(static_cast<long long>(oldlint2) - lint2)
+			                     + llabs(static_cast<long long>(oldlint3) - lint3);
+			if (diff < mindiff)
+				mindiff = diff;
+		}
 		oldlint1 = lint1;
 		oldlint2 = lint2;
 		oldlint3 = lint3;
