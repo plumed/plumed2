@@ -551,8 +551,19 @@ ContactMap::ContactMap(const ActionOptions&ao):
   bool normalize=false;
   parseFlag("NORMALIZE_WEIGHTS",normalize);
   if(normalize) {
+    double scale=0.;
+    for(const double w : weight) {
+      if( !std::isfinite(w) ) {
+        error("NORMALIZE_WEIGHTS requires finite weights");
+      }
+      scale=std::max(scale,std::abs(w));
+    }
+    if( scale==0. ) {
+      error("NORMALIZE_WEIGHTS cannot be used when the weights sum to zero");
+    }
     double wsum=0.;
-    for(const auto w : weight) {
+    for(auto& w : weight) {
+      w/=scale;
       wsum+=w;
     }
     if( wsum==0. ) {
