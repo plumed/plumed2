@@ -201,7 +201,7 @@ PairEntropy::PairEntropy(const ActionOptions&ao):
     int iatoms;
     Tools::convert( shape_str[0], iatoms );
     std::string num;
-    Tools::convert( iatoms-1, num );
+    Tools::convert( std::max(1,iatoms-1), num );
     // Now integrate using trapezium rule
     readInputLine( getShortcutLabel() + "_midp: INTERPOLATE_GRID ARG=" + getShortcutLabel() + "_conv INTERPOLATION_TYPE=linear GRID_MIN=" + fmid + ",0 GRID_MAX=" + lmid + "," + num + " GRID_BIN=" + nbins + "," + num ); // First interpolate onto midpoints
     readInputLine( getShortcutLabel() + "_int: MARGINAL ARG=" + getShortcutLabel() + "_midp DIR=2");

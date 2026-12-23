@@ -1,0 +1,3 @@
+plumed_modules=adjmat
+type=driver
+arg="--ixyz trajectory.xyz"
