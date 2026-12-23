@@ -14,3 +14,4 @@ Empty reference file: OK
 Two empty files: OK
 Invalid tolerance: OK
 Overflowing tolerance: OK
+Binary CRLF bytes preserved: OK
