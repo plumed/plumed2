@@ -39,11 +39,13 @@ namespace colvar {
 
 template <typename T=double>
 struct ColvarInput {
+  using PositionView = View2D<const T,helpers::dynamic_extent,3>;
+
   unsigned mode;
 /// if true, the derivatives (and the virial) are not needed
   bool noderiv=false;
   const Pbc& pbc;
-  View2D<const T,helpers::dynamic_extent,3> pos;
+  PositionView pos;
   View<const T> mass;
   View<const T> charges;
   ColvarInput( unsigned m,
@@ -58,21 +60,24 @@ struct ColvarInput {
     mass(w,natoms),
     charges(q,natoms) {
   }
+  static ColvarInput createColvarInput( unsigned m, PositionView p, const Colvar* colv );
   static ColvarInput createColvarInput( unsigned m, const std::vector<Vector>& p, const Colvar* colv );
   static void setBoxDerivativesNoPbc( const ColvarInput<T>& inpt, ColvarOutput<T>& out );
 };
 
 template <typename T>
-ColvarInput<T>  ColvarInput<T>::createColvarInput( unsigned m,
+ColvarInput<T> ColvarInput<T>::createColvarInput( unsigned m, PositionView p, const Colvar* colv ) {
+  // The atom data supplied by Colvar are double precision.
+  return ColvarInput( m, p.size(), p.data(), colv->getMasses().data(),
+                      colv->getCharges(true).data(), colv->getPbc() );
+}
+
+template <typename T>
+ColvarInput<T> ColvarInput<T>::createColvarInput( unsigned m,
     const std::vector<Vector>& p,
     const Colvar* colv ) {
-  //this won't work with floating point
-  return ColvarInput( m,
-                      p.size(),
-                      &p[0][0],
-                      colv->getMasses().data(),
-                      colv->getCharges(true).data(),
-                      colv->getPbc() );
+  const PositionView positions(p.empty() ? nullptr : p.front().data(),p.size());
+  return createColvarInput(m,positions,colv);
 }
 
 template <typename T>

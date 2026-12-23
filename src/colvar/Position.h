@@ -142,8 +142,9 @@ void Position<T>::calculate() {
   const Vector distance=pbc ? pbcDistance(origin,getPosition(0)) : delta(origin,getPosition(0));
 
   ColvarOutput<double> cvout = ColvarOutput<double>::createColvarOutput(value,derivs,this);
-  const ColvarInput<double> input(mode,1,distance.data(),getMasses().data(),
-                                  getCharges(true).data(),getPbc());
+  using CVInput = ColvarInput<double>;
+  const CVInput::PositionView positions(distance.data(),1);
+  const auto input=CVInput::createColvarInput(mode,positions,this);
   Position<double>::calculateCV(input,cvout);
   if(mode==components::scaled) {
     setAtomsDerivatives (valuea,0,cvout.getAtomDerivatives(0,0));
