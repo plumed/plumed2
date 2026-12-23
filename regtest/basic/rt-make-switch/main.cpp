@@ -337,5 +337,18 @@ int main() {
   }
   testExact();
 
+  // the powers returned by get_data(), also when they are known by the compiler (NN from 2 to 12, even, MM=2*NN)
+  std::ofstream powers("powers");
+  for (int nn=2; nn<=14; ++nn) {
+    const std::string definition="RATIONAL R_0=1.3 D_MAX=2.6 NN="+std::to_string(nn);
+    std::string error;
+    SwitchingFunction sw;
+    sw.set(definition,error);
+    SwitchingFunctionAccelerable swa;
+    swa.set(definition,error);
+    powers << definition << ": " << error << sw.get_data().nn << " " << sw.get_data().mm
+           << " accelerable " << swa.get_data().nn << " " << swa.get_data().mm << "\n";
+  }
+
   return 0;
 }

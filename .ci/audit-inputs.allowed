@@ -19,7 +19,6 @@ src/gridtools/Gradient.cpp 1
 src/gridtools/MultiColvarDensity.cpp 1
 src/isdb/NOE.cpp 3
 src/isdb/PRE.cpp 6
-src/kenref/KEnRefBias.cpp 1
 src/logmfd/LogMFD.cpp 6
 src/matrixtools/DiagonalizeMatrix.cpp 1
 src/maze/Loss.cpp 1

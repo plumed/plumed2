@@ -97,6 +97,9 @@ The following example instructs plumed to calculate the total coordination numbe
 COORDINATION GROUPA=1-10 GROUPB=20-100 SWITCH={RATIONAL R_0=0.3 D_MAX=0.4} NLIST NL_CUTOFF=0.5 NL_STRIDE=10
 ```
 
+With USEGPU the pairs are computed on a GPU, with the module [gpu_openacc](module_gpu_openacc.md) (that page explains when it is faster).
+Neighbor lists are not needed, and their keywords are ignored. All the switching functions can be used but CUSTOM.
+
 With larger groups the neighbor list is built faster with link cells:
 
 ```plumed
@@ -138,6 +141,8 @@ class Coordination : public CoordinationBase {
 /// With a rational switching function (the default) the pairs are computed without virtual calls
   bool rational=false;
   CoordinationPair<double> rationalPair;
+/// Only with USEGPU and a switching function that is not rational
+  AccelerableSwitchPair acceleratedPair;
 
 public:
   explicit Coordination(const ActionOptions&);
@@ -189,6 +194,12 @@ Coordination::Coordination(const ActionOptions&ao):
     switchingFunction.set(nn,mm,r0,d0);
   }
   rational=switchingFunction.getRational(rationalPair.switchingFunction);
+  if(usingGpu() && !rational) {
+    acceleratedPair.switchingFunction.set(sw,errors);
+    if( errors.length()!=0 ) {
+      error("this switching function cannot be used with USEGPU : " + errors );
+    }
+  }
 
   checkRead();
 
@@ -198,6 +209,8 @@ Coordination::Coordination(const ActionOptions&ao):
 void Coordination::calculate() {
   if(rational) {
     calculatePairs(rationalPair);
+  } else if(usingGpu()) {
+    calculateOnGpu(acceleratedPair);
   } else {
     CoordinationBase::calculate();
   }
