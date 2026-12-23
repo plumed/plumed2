@@ -1,2 +1,12 @@
 type=driver
 arg="--ixyz trajectory.xyz --dump-forces forces --dump-forces-fmt=%10.6f"
+export PLUMED_STACK_TRACE=no
+
+function plumed_regtest_after(){
+  sed 's/WEIGHT=2/WEIGHT=1e308/' plumed.dat > overflow.dat
+  if $plumed_nompi driver --plumed overflow.dat --ixyz trajectory.xyz > overflow.log 2>&1 ||
+     ! grep -Fq 'NORMALIZE_WEIGHTS requires a finite weight sum' overflow.log; then
+    echo "FAILURE: CONTACTMAP with an overflowing weight sum did not give the expected error"
+    cat overflow.log
+  fi
+}

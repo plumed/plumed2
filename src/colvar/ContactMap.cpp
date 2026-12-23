@@ -28,6 +28,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdlib>
 #include <limits>
 #include <sstream>
@@ -56,6 +57,7 @@ The weights are 1 and the reference values 0 unless they are given with WEIGHT a
 With NORMALIZE_WEIGHTS the weights (the default ones or those given with WEIGHT) are divided by their sum, so that
 they sum to one: with SUM the CV is then the weighted average of the contacts, and with CMDIST it is
 $\sum_i w_i^2 (s_i(r_i) - s_i^0)^2 / (\sum_j w_j)^2$.
+The weight sum must be finite and nonzero.
 The individual contacts can be accessed as components
 named `cm.contact-1`, `cm.contact-2`, etc, assuming that the label of the CONTACTMAP is `cm`.
 
@@ -551,25 +553,15 @@ ContactMap::ContactMap(const ActionOptions&ao):
   bool normalize=false;
   parseFlag("NORMALIZE_WEIGHTS",normalize);
   if(normalize) {
-    double scale=0.;
-    for(const double w : weight) {
-      if( !std::isfinite(w) ) {
-        error("NORMALIZE_WEIGHTS requires finite weights");
-      }
-      scale=std::max(scale,std::abs(w));
-    }
-    if( scale==0. ) {
-      error("NORMALIZE_WEIGHTS cannot be used when the weights sum to zero");
-    }
-    // Scale by a power of two to avoid a subnormal reciprocal for large weights.
-    const int exponent=std::ilogb(scale);
     double wsum=0.;
-    for(auto& w : weight) {
-      w=std::scalbn(w,-exponent);
+    for(const auto w : weight) {
       wsum+=w;
     }
     if( wsum==0. ) {
       error("NORMALIZE_WEIGHTS cannot be used when the weights sum to zero");
+    }
+    if( !std::isfinite(wsum) ) {
+      error("NORMALIZE_WEIGHTS requires a finite weight sum");
     }
     for(auto & w : weight) {
       w/=wsum;

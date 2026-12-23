@@ -117,10 +117,6 @@ IFile& IFile::open(const std::string&mypath) {
   return *this;
 }
 
-IFile& IFile::scanFieldList(std::vector<std::string>&s) {
-  return scanFieldList(s,true);
-}
-
 IFile& IFile::scanFieldList(std::vector<std::string>&s, bool includeConstants) {
   if(!inMiddleOfField) {
     advanceField();
