@@ -267,8 +267,9 @@ public:
 
 /// Set the minimum value of the grid to zero and translates accordingly
   void setMinToZero();
-/// apply function: takes  pointer to  function that accepts a double and apply
-  void applyFunctionAllValuesAndDerivatives( double (*func)(double val), double (*funcder)(double valder) );
+/// Apply a function to all the values. funcder is the derivative of func: it is evaluated on
+/// the original values and multiplies the derivatives (chain rule)
+  void applyFunctionAllValuesAndDerivatives( double (*func)(double val), double (*funcder)(double val) );
 /// Since this method returns a concrete Grid, it should be here and not in GridBase - GB
 /// project a high dimensional grid onto a low dimensional one: this should be changed at some time
 /// to enable many types of weighting

@@ -340,12 +340,17 @@ void Grid::setMinToZero() {
   }
 }
 
-void Grid::applyFunctionAllValuesAndDerivatives( double (*func)(double val), double (*funcder)(double valder) ) {
+void Grid::applyFunctionAllValuesAndDerivatives( double (*func)(double val), double (*funcder)(double val) ) {
   if(usederiv_) {
     for(index_t i=0; i<grid_.size(); ++i) {
+      // chain rule: funcder is evaluated on the original value
+      const double dfunc=funcder(grid_[i]);
       grid_[i]=func(grid_[i]);
       for(unsigned j=0; j<dimension_; ++j) {
-        der_[i*dimension_+j]=funcder(der_[i*dimension_+j]);
+        // zero derivatives stay zero even if dfunc is not finite (e.g. the log of an empty histogram bin)
+        if(der_[i*dimension_+j]!=0.0) {
+          der_[i*dimension_+j]*=dfunc;
+        }
       }
     }
   } else {
