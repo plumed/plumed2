@@ -928,7 +928,7 @@ xdrfile_decompress_coord_float_long(float     *ptr,
 	int smallidx, minidx, maxidx;
 	unsigned sizeint[3], sizesmall[3], bitsizeint[3], size3;
 	int k, *buf1, *buf2, lsize, flag, datalen;
-	int smallnum, smaller, larger, i, is_smaller, run;
+	int smallnum, smaller, larger, i, is_smaller, run, nosmall;
 	float *lfp, inv_precision;
 	int tmp, *thiscoord,  prevcoord[3];
 	unsigned int bitsize;
@@ -1005,6 +1005,11 @@ xdrfile_decompress_coord_float_long(float     *ptr,
 	
 	if (xdrfile_read_int(&smallidx,1,xfp) == 0)	
 		return 0; /* not sure what has happened here or why we return... */
+	/* PLUMED: when consecutive atoms are very far from each other GROMACS stores LASTIDX, one past
+	 * the last entry of magicints. The frame is valid if it has no small differences: checked below */
+	nosmall = (smallidx == (int) LASTIDX);
+	if (nosmall)
+		smallidx--;
 	/* PLUMED: smallidx indexes magicints */
 	if (smallidx < FIRSTIDX || smallidx >= (int) LASTIDX)
     {
@@ -1079,6 +1084,11 @@ xdrfile_decompress_coord_float_long(float     *ptr,
 			is_smaller = run % 3;
 			run -= is_smaller;
 			is_smaller--;
+		}
+		if (nosmall && (run > 0 || is_smaller != 0))
+        {
+			fprintf(stderr,"XTC corrupted, smallidx out of range\n");
+			return -1;
 		}
 		if (run > 0)
         {

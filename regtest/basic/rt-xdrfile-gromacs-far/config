@@ -1,0 +1,4 @@
+type=driver
+# traj.xtc was written by GROMACS 2026.3 (gmx trjconv -ndec 6): 20 atoms, at least 17 nm from each other.
+# For such a frame GROMACS stores size 73, one past the end of the table of sizes, and no small differences.
+arg="--plumed plumed.dat --ixtc traj.xtc"
