@@ -845,6 +845,8 @@ static const int magicints[] =
 #define FIRSTIDX 9
 /* note that magicints[FIRSTIDX-1] == 0 */
 #define LASTIDX (sizeof(magicints) / sizeof(*magicints))
+/* PLUMED: LASTIDX is the number of entries, the last one that can be read is magicints[MAXIDX] */
+#define MAXIDX ((int) LASTIDX - 1)
 
 /* PLUMED: spare ints at the end of the buffer used to decompress coordinates.
  * The decoder checks that the data are not exhausted once per atom, and an
@@ -1010,7 +1012,7 @@ xdrfile_decompress_coord_float_long(float     *ptr,
 		return -1;
 	}
 	tmp=smallidx+8;
-	maxidx = (LASTIDX<tmp) ? LASTIDX : tmp;
+	maxidx = (MAXIDX<tmp) ? MAXIDX : tmp;
 	minidx = maxidx - 8; /* often this equal smallidx */
 	tmp = smallidx-1;
 	tmp = (FIRSTIDX>tmp) ? FIRSTIDX : tmp;
@@ -1176,7 +1178,8 @@ xdrfile_compress_coord_float_long(float   *ptr,
 	int k, *buf1, *buf2;
 	int smallnum, smaller, larger, i, j, is_small, is_smaller, run, prevrun;
 	float *lfp, lf;
-	int tmp, tmpsum, *thiscoord,  prevcoord[3];
+	long long tmpsum;
+	int tmp, *thiscoord,  prevcoord[3];
 	unsigned int tmpcoord[30];
 	int errval=1;
 	unsigned int bitsize;
@@ -1308,13 +1311,13 @@ xdrfile_compress_coord_float_long(float   *ptr,
 	lip = buf1;
 	luip = (unsigned int *) buf1;
 	smallidx = FIRSTIDX;
-	while (smallidx < LASTIDX && magicints[smallidx] < mindiff)
+	while (smallidx < MAXIDX && magicints[smallidx] < mindiff)
     {
 		smallidx++;
 	}
 	xdrfile_write_int(&smallidx,1,xfp);
 	tmp=smallidx+8;
-	maxidx = (LASTIDX<tmp) ? LASTIDX : tmp;
+	maxidx = (MAXIDX<tmp) ? MAXIDX : tmp;
 	minidx = maxidx - 8; /* often this equal smallidx */
 	tmp=smallidx-1;
 	tmp= (FIRSTIDX>tmp) ? FIRSTIDX : tmp;
@@ -1387,9 +1390,9 @@ xdrfile_compress_coord_float_long(float   *ptr,
 			for(j=0;j<3;j++) 
             {
 				tmp=thiscoord[j] - prevcoord[j];
-				tmpsum+=tmp*tmp;
+				tmpsum+=static_cast<long long>(tmp)*tmp;
 			}
-			if (is_smaller == -1 && tmpsum >= smaller * smaller)
+			if (is_smaller == -1 && tmpsum >= static_cast<long long>(smaller) * smaller)
             {
 				is_smaller = 0;
 			}
@@ -1543,7 +1546,7 @@ xdrfile_decompress_coord_double(double     *ptr,
 	if (xdrfile_read_int(&smallidx,1,xfp) == 0)	
 		return 0;
 	tmp=smallidx+8;
-	maxidx = (LASTIDX<tmp) ? LASTIDX : tmp;
+	maxidx = (MAXIDX<tmp) ? MAXIDX : tmp;
 	minidx = maxidx - 8; /* often this equal smallidx */
 	tmp = smallidx-1;
 	tmp = (FIRSTIDX>tmp) ? FIRSTIDX : tmp;
@@ -1667,7 +1670,8 @@ xdrfile_compress_coord_double(double   *ptr,
 	int smallnum, smaller, larger, i, j, is_small, is_smaller, run, prevrun;
 	double *lfp;
 	float float_prec, lf,tmpdata[30];
-	int tmp, tmpsum, *thiscoord,  prevcoord[3];
+	long long tmpsum;
+	int tmp, *thiscoord,  prevcoord[3];
 	unsigned int tmpcoord[30];
 	int errval=1;
 	unsigned int bitsize;
@@ -1794,12 +1798,12 @@ xdrfile_compress_coord_double(double   *ptr,
 	lip = buf1;
 	luip = (unsigned int *) buf1;
 	smallidx = FIRSTIDX;
-	while (smallidx < LASTIDX && magicints[smallidx] < mindiff) {
+	while (smallidx < MAXIDX && magicints[smallidx] < mindiff) {
 		smallidx++;
 	}
 	xdrfile_write_int(&smallidx,1,xfp);
 	tmp=smallidx+8;
-	maxidx = (LASTIDX<tmp) ? LASTIDX : tmp;
+	maxidx = (MAXIDX<tmp) ? MAXIDX : tmp;
 	minidx = maxidx - 8; /* often this equal smallidx */
 	tmp=smallidx-1;
 	tmp= (FIRSTIDX>tmp) ? FIRSTIDX : tmp;
@@ -1860,9 +1864,9 @@ xdrfile_compress_coord_double(double   *ptr,
 			tmpsum=0;
 			for(j=0;j<3;j++) {
 				tmp=thiscoord[j] - prevcoord[j];
-				tmpsum+=tmp*tmp;
+				tmpsum+=static_cast<long long>(tmp)*tmp;
 			}
-			if (is_smaller == -1 && tmpsum >= smaller * smaller) {
+			if (is_smaller == -1 && tmpsum >= static_cast<long long>(smaller) * smaller) {
 				is_smaller = 0;
 			}
       
