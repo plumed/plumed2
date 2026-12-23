@@ -56,6 +56,8 @@ It has a fast initial exploration phase, and then becomes extremely conservative
 For this reason, it is possible to use standard umbrella sampling reweighting (see [REWEIGHT_BIAS](REWEIGHT_BIAS.md)) to analyse the trajectory.
 At <a href="https://github.com/invemichele/opes/tree/master/postprocessing">this link</a> you can find some python scripts that work in a similar way to [sum_hills](sum_hills.md), but the preferred way to obtain a FES with OPES is via reweighting
 (this is discussed in the tutorials you can access by clicking the button above).
+The script that gets the FES from the bias needs a STATE file.
+If it was not written during the simulation, the command line tool [opes_metad_state](opes_metad_state.md) can build one from the KERNELS file, for analysis only.
 The estimated $c(t)$ is printed for reference only, since it should converge to a fixed value as the bias converges.
 This $c(t)$ should NOT be used for reweighting.
 Similarly, the $Z_n$ factor is printed only for reference, and it should converge when no new region of the CV-space is explored.
@@ -89,7 +91,7 @@ However, this should be useful only in very specific cases.
 It is possible to take into account also of other bias potentials besides the one of OPES_METAD during the internal reweighting for $P(\mathbf{s})$ estimation.
 To do so, one has to add those biases with the EXTRA_BIAS keyword, as in the example below.
 This allows one to define a custom target distribution by adding another bias potential equal to the desired target free energy and setting BIASFACTOR=inf (see example below).
-Another possible usage of EXTRA_BIAS is to make sure that OPES_METAD does not push against another fixed bias added to restrain the CVs range (e.g. [UPPER_WALLS](UPPER_WALLS.md)).
+Another possible usage of EXTRA_BIAS is to make sure that OPES_METAD does not push against another fixed bias applied on the same CVs, e.g. an [UPPER_WALLS](UPPER_WALLS.md) added to restrain the CVs range.
 
 Through the EXCLUDED_REGION keywork, it is possible to specify a region of CV space where no kernels will be deposited.
 This can be useful for example for making sure the bias does not modify the transition region, thus allowing for rate calculation.
@@ -354,6 +356,7 @@ Similarly to [OPES_METAD](OPES_METAD.md), also OPES_METAD_EXPLORE uses a kernel 
 The only difference is that the kernels are not weighted, since it estimates the sampled distribution and not the reweighted unbiased one.
 
 All the options of [OPES_METAD](OPES_METAD.md) are also available in OPES_METAD_EXPLORE, except for those that modify the target distribution, since only a well-tempered target is allowed in this case.
+Also here, if no STATE file was written during the simulation, the command line tool [opes_metad_state](opes_metad_state.md) can build one from the KERNELS file, for analysis only.
 
 ## Examples
 

@@ -1,0 +1,13 @@
+# restart when it is not easy to recognize the states from their labels in the DELTAFS file: a CUT_CORNER that
+# removes pressures from all the temperatures, a very narrow pressure range, and umbrellas or lambdas that differ only by the sigma or by the last digits.
+# StateOld.data was written by PLUMED 2.11 at the end of the first run of ouf (here renamed to us), with repeated labels: oso must be equal to ouf
+plumed_modules=opes
+type=driver
+arg="--plumed plumed.dat --ixyz traj.xyz"
+
+function plumed_regtest_before() {
+  awk 'BEGIN{for(f=0;f<30;f++){print 1; print "9 9 9"; printf "X %f %f 0\n", 2*sin(0.3*f), 2*cos(0.5*f)}}' > traj.xyz
+  # the first run has the same input, without RESTART
+  sed 's/^RESTART//; s/Colvar/First/' plumed.dat > first.dat
+  $plumed driver --plumed first.dat --ixyz traj.xyz > first.out 2> first.err
+}

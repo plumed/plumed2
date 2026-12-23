@@ -11,7 +11,8 @@
  *
  * Here the caller has 4 threads, PLUMED computes a COORDINATION with a neighbor list of
  * 3000 atoms (cells, lists, copies of the atoms), and the threads of the caller must be the
- * same after it. With other runtimes, or without OpenMP, the test passes in any case.
+ * same after it. The same is done with an OPES_EXPANDED with 3000 states, if the opes module is
+ * installed. With other runtimes, or without OpenMP, the test passes in any case.
  */
 #include "plumed/wrapper/Plumed.h"
 #include <fstream>
@@ -75,5 +76,32 @@ int main() {
   }
   const std::set<long> after=team();
   ofs<<"the threads of the caller are the same after PLUMED: "<<(before==after ? "yes" : "no")<<"\n";
+
+  int has_opes=0;
+  {
+    PLMD::Plumed p;
+    int nt=4;
+    p.cmd("setNumOMPthreads",&nt);
+    p.cmd("setNatoms",&natoms);
+    p.cmd("setLogFile","plumed_opes.log");
+    p.cmd("init");
+    p.cmd("checkAction OPES_EXPANDED",&has_opes);
+    if(has_opes>0) {
+      p.cmd("readInputLine","d: DISTANCE ATOMS=1,2");
+      p.cmd("readInputLine","ecv: ECV_LINEAR ARG=d TEMP=300 LAMBDA_STEPS=3000");
+      p.cmd("readInputLine","OPES_EXPANDED ARG=ecv.* PACE=1 OBSERVATION_STEPS=1 FILE=/dev/null");
+      for(int step=0; step<3; ++step) {
+        p.cmd("setStep",&step);
+        p.cmd("setPositions",positions.data());
+        p.cmd("setMasses",masses.data());
+        p.cmd("setCharges",charges.data());
+        p.cmd("setBox",&box[0]);
+        p.cmd("setForces",forces.data());
+        p.cmd("setVirial",&virial[0]);
+        p.cmd("calc");
+      }
+    }
+  }
+  ofs<<"the threads of the caller are the same after OPES_EXPANDED: "<<(team()==after ? "yes" : "no")<<"\n";
   return 0;
 }

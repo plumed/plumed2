@@ -16,7 +16,7 @@
    You should have received a copy of the GNU Lesser General Public License
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
-#include "ExpansionCVs.h"
+#include "LinearExpansion.h"
 #include "core/ActionRegister.h"
 
 namespace PLMD {
@@ -72,23 +72,19 @@ Notice that by default LAMBDA=0, LAMBDA_MIN=0 and LAMBDA_MAX=1, which is the typ
 //+ENDPLUMEDOC
 
 class ECVlinear :
-  public ExpansionCVs {
+  public LinearExpansion {
 private:
   bool todoAutomatic_;
   bool geom_spacing_;
   double beta0_;
   double lambda0_;
-  std::vector<double> ECVs_;
   std::vector<double> derECVs_; //beta0*(lambda_k-lambda0)
   void initECVs();
 
 public:
   explicit ECVlinear(const ActionOptions&);
   static void registerKeywords(Keywords& keys);
-  void calculateECVs(const double *) override;
-  const double * getPntrToECVs(unsigned) override;
-  const double * getPntrToDerECVs(unsigned) override;
-  std::vector<std::string> getLambdas() const override;
+  std::vector<std::string> getLambdas(const bool old_labels) const override;
   void initECVs_observ(const std::vector<double>&,const unsigned,const unsigned) override;
   void initECVs_restart(const std::vector<std::string>&) override;
 };
@@ -96,7 +92,7 @@ public:
 PLUMED_REGISTER_ACTION(ECVlinear,"ECV_LINEAR")
 
 void ECVlinear::registerKeywords(Keywords& keys) {
-  ExpansionCVs::registerKeywords(keys);
+  LinearExpansion::registerKeywords(keys);
   keys.addInputKeyword("compulsory","ARG","scalar","the label of the Hamiltonian difference. Delta U");
   keys.add("compulsory","LAMBDA","0","the lambda at which the underlying simulation runs");
   keys.add("optional","LAMBDA_MIN","( default=0 ) the minimum of the lambda range");
@@ -110,7 +106,7 @@ void ECVlinear::registerKeywords(Keywords& keys) {
 
 ECVlinear::ECVlinear(const ActionOptions&ao)
   : Action(ao)
-  , ExpansionCVs(ao)
+  , LinearExpansion(ao)
   , todoAutomatic_(false)
   , beta0_(1./kbt_) {
   plumed_massert(getNumberOfArguments()==1,"only DeltaU should be given as ARG");
@@ -174,6 +170,7 @@ ECVlinear::ECVlinear(const ActionOptions&ao)
       todoAutomatic_=true;
     }
   }
+  states_.size=todoAutomatic_?0:derECVs_.size();
   if(lambda0_<lambda_min || lambda0_>lambda_max) {
     log.printf(" +++ WARNING +++ running at LAMBDA=%g which is outside the chosen lambda range\n",lambda0_);
   }
@@ -189,43 +186,21 @@ ECVlinear::ECVlinear(const ActionOptions&ao)
   }
 }
 
-void ECVlinear::calculateECVs(const double * DeltaU) {
-  for(unsigned k=0; k<derECVs_.size(); k++) {
-    ECVs_[k]=derECVs_[k]*DeltaU[0];
-  }
-// derivatives never change: derECVs_k=beta0*(lambda_k-lambda0)
-}
-
-const double * ECVlinear::getPntrToECVs(unsigned j) {
-  plumed_massert(isReady_,"cannot access ECVs before initialization");
-  plumed_massert(j==0,getName()+" has only one CV, the DeltaU");
-  return &ECVs_[0];
-}
-
-const double * ECVlinear::getPntrToDerECVs(unsigned j) {
-  plumed_massert(isReady_,"cannot access ECVs before initialization");
-  plumed_massert(j==0,getName()+" has only one CV, the DeltaU");
-  return &derECVs_[0];
-}
-
-std::vector<std::string> ECVlinear::getLambdas() const {
+std::vector<std::string> ECVlinear::getLambdas(const bool old_labels) const {
   plumed_massert(!todoAutomatic_,"cannot access lambdas before initializing them");
-  std::vector<std::string> lambdas(derECVs_.size());
+  std::vector<double> lambdas(derECVs_.size());
   for(unsigned k=0; k<derECVs_.size(); k++) {
-    std::ostringstream subs;
-    subs<<derECVs_[k]/beta0_+lambda0_; //lambda_k
-    lambdas[k]=subs.str();
+    lambdas[k]=derECVs_[k]/beta0_+lambda0_;
   }
-  return lambdas;
+  return makeLabels({lambdas},old_labels);
 }
 
 void ECVlinear::initECVs() {
-  plumed_massert(!isReady_,"initialization should not be called twice");
   plumed_massert(!todoAutomatic_,"this should not happen");
-  totNumECVs_=derECVs_.size();
-  ECVs_.resize(derECVs_.size());
-  isReady_=true;
-  log.printf("  *%4lu lambdas for %s\n",derECVs_.size(),getName().c_str());
+  states_.size=derECVs_.size();
+  states_.par=derECVs_;
+  setReady();
+  log.printf("  *%4u lambdas for %s\n",states_.size,getName().c_str());
 }
 
 void ECVlinear::initECVs_observ(const std::vector<double>& all_obs_cvs,const unsigned ncv,const unsigned index_j) {
@@ -243,20 +218,14 @@ void ECVlinear::initECVs_observ(const std::vector<double>& all_obs_cvs,const uns
     todoAutomatic_=false;
   }
   initECVs();
-  calculateECVs(&all_obs_cvs[index_j]);
 }
 
 void ECVlinear::initECVs_restart(const std::vector<std::string>& lambdas) {
-  std::size_t pos=lambdas[0].find("_");
-  plumed_massert(pos==std::string::npos,"this should not happen, only one CV is used in "+getName());
   if(todoAutomatic_) {
     derECVs_=getSteps(derECVs_[0],derECVs_[1],lambdas.size(),"LAMBDA",geom_spacing_,beta0_*lambda0_);
     todoAutomatic_=false;
   }
-  std::vector<std::string> myLambdas=getLambdas();
-  plumed_massert(myLambdas.size()==lambdas.size(),"RESTART - mismatch in number of "+getName());
-  plumed_massert(std::equal(myLambdas.begin(),myLambdas.end(),lambdas.begin()),"RESTART - mismatch in lambda values of "+getName());
-
+  checkLambdas(lambdas);
   initECVs();
 }
 

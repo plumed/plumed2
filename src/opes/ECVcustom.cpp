@@ -40,6 +40,7 @@ Use the DIMENSIONLESS flag to avoid this multiplication.
 
 The flag ADD_P0 adds also the unbiased distribution to the target.
 It is possible to specify a BARRIER as in [ECV_UMBRELLAS_LINE](ECV_UMBRELLAS_LINE.md), to avoid a too high initial bias.
+If you do not set it, the initial guess for these ECVs is not limited, even if they are combined with umbrellas that have a BARRIER.
 
 ## Examples
 
@@ -69,17 +70,18 @@ private:
   double barrier_;
   double beta0_;
 
-  std::vector< std::vector<double> > ECVs_;
-  std::vector< std::vector<double> > derECVs_;
-  void initECVs();
-
 public:
   explicit ECVcustom(const ActionOptions&);
   static void registerKeywords(Keywords& keys);
-  void calculateECVs(const double *) override;
-  const double * getPntrToECVs(unsigned) override;
-  const double * getPntrToDerECVs(unsigned) override;
-  std::vector<std::string> getLambdas() const override;
+  void calculateDeltaU(const ExpansionStates&,const unsigned,const unsigned,const double*,double*) const override;
+  void addForces(const ExpansionStates&,const unsigned,const unsigned,const double*,const double*,double*) const override;
+  bool hasBarrier() const override { //the ARGs could be anything, so the initial DeltaFs are limited only if requested
+    return barrier_!=std::numeric_limits<double>::infinity();
+  };
+  double getBarrier() const override {
+    return barrier_*beta0_;
+  };
+  std::vector<std::string> getLambdas(const bool) const override;
   void initECVs_observ(const std::vector<double>&,const unsigned,const unsigned) override;
   void initECVs_restart(const std::vector<std::string>&) override;
 };
@@ -91,7 +93,7 @@ void ECVcustom::registerKeywords(Keywords& keys) {
   keys.addInputKeyword("compulsory","ARG","scalar","the labels of the single ECVs. Delta U_i, in energy units");
   keys.addFlag("ADD_P0",false,"add the unbiased Boltzmann distribution to the target distribution, to make sure to sample it");
   keys.addFlag("DIMENSIONLESS",false,"consider ARG as dimensionless rather than an energy, thus do not multiply it by beta");
-  keys.add("optional","BARRIER","a guess of the free energy barrier to be overcome (better to stay higher than lower)");
+  keys.add("optional","BARRIER","a guess of the free energy barrier to be overcome (better to stay higher than lower). It limits the total initial bias, thus it must be the same for all the ECVs with a BARRIER used by the same OPES_EXPANDED");
 }
 
 ECVcustom::ECVcustom(const ActionOptions&ao)
@@ -121,12 +123,7 @@ ECVcustom::ECVcustom(const ActionOptions&ao)
   checkRead();
 
 //set ECVs stuff
-  totNumECVs_=getNumberOfArguments()+P0_contribution_;
-  ECVs_.resize(getNumberOfArguments(),std::vector<double>(totNumECVs_));
-  derECVs_.resize(getNumberOfArguments(),std::vector<double>(totNumECVs_));
-  for(unsigned j=0; j<getNumberOfArguments(); j++) {
-    derECVs_[j][j+P0_contribution_]=beta0_;  //always constant
-  }
+  states_.size=getNumberOfArguments()+P0_contribution_; //one for each ARG, no parameters are needed
 
 //print some info
   if(dimensionless) {
@@ -143,27 +140,21 @@ ECVcustom::ECVcustom(const ActionOptions&ao)
   }
 }
 
-void ECVcustom::calculateECVs(const double * cv) {
-  for(unsigned j=0; j<getNumberOfArguments(); j++) {
-    ECVs_[j][j+P0_contribution_]=beta0_*cv[j];
+//each state depends on a single ARG, and it does not support the neighbor list, thus the states are always all of them
+void ECVcustom::calculateDeltaU(const ExpansionStates&,const unsigned begin,const unsigned end,const double* cv,double* deltaU) const {
+  for(unsigned k=begin; k<end; k++) {
+    deltaU[k]=k<P0_contribution_?0.:beta0_*cv[k-P0_contribution_];
   }
-  //derivative is constant
 }
 
-const double * ECVcustom::getPntrToECVs(unsigned j) {
-  plumed_massert(isReady_,"cannot access ECVs before initialization");
-  plumed_massert(j<getNumberOfArguments(),getName()+" has fewer CVs");
-  return &ECVs_[j][0];
+void ECVcustom::addForces(const ExpansionStates&,const unsigned begin,const unsigned end,const double*,const double* weight,double* force) const {
+  for(unsigned k=std::max(begin,P0_contribution_); k<end; k++) {
+    force[k-P0_contribution_]-=beta0_*weight[k];
+  }
 }
 
-const double * ECVcustom::getPntrToDerECVs(unsigned j) {
-  plumed_massert(isReady_,"cannot access ECVs before initialization");
-  plumed_massert(j<getNumberOfArguments(),getName()+" has fewer CVs");
-  return &derECVs_[j][0];
-}
-
-std::vector<std::string> ECVcustom::getLambdas() const {
-  std::vector<std::string> lambdas(totNumECVs_);
+std::vector<std::string> ECVcustom::getLambdas(const bool) const { //always unique
+  std::vector<std::string> lambdas(states_.size);
   if(P0_contribution_==1) {
     std::ostringstream subs;
     subs<<"P0";
@@ -179,7 +170,7 @@ std::vector<std::string> ECVcustom::getLambdas() const {
     std::replace(name.begin(),name.end(),'_','-');
     return name;
   };
-  for(unsigned k=P0_contribution_; k<totNumECVs_; k++) {
+  for(unsigned k=P0_contribution_; k<states_.size; k++) {
     const unsigned kk=k-P0_contribution_;
     std::ostringstream subs;
     if(kk==0) {
@@ -199,34 +190,15 @@ std::vector<std::string> ECVcustom::getLambdas() const {
   return lambdas;
 }
 
-void ECVcustom::initECVs() {
-  plumed_massert(!isReady_,"initialization should not be called twice");
-  isReady_=true;
-  log.printf("  *%4u ECVs for %s\n",totNumECVs_,getName().c_str());
-}
-
-void ECVcustom::initECVs_observ(const std::vector<double>& all_obs_cvs,const unsigned ncv,const unsigned index_j) {
-  initECVs();
-  calculateECVs(&all_obs_cvs[index_j]);
-  for(unsigned j=0; j<getNumberOfArguments(); j++) {
-    ECVs_[j][j+P0_contribution_]=std::min(barrier_*beta0_,ECVs_[j][j+P0_contribution_]);
-  }
+void ECVcustom::initECVs_observ(const std::vector<double>&,const unsigned,const unsigned) {
+  setReady();
+  log.printf("  *%4u ECVs for %s\n",states_.size,getName().c_str());
 }
 
 void ECVcustom::initECVs_restart(const std::vector<std::string>& lambdas) {
-  std::size_t pos=0;
-  for(unsigned j=0; j<getNumberOfArguments()-1; j++) {
-    pos=lambdas[0].find("_",pos+1);  //checking only lambdas[0] is hopefully enough
-  }
-  plumed_massert(pos<lambdas[0].length(),"this should not happen, fewer '_' than expected in "+getName());
-  pos=lambdas[0].find("_",pos+1);
-  plumed_massert(pos>lambdas[0].length(),"this should not happen, more '_' than expected in "+getName());
-
-  std::vector<std::string> myLambdas=getLambdas();
-  plumed_massert(myLambdas.size()==lambdas.size(),"RESTART - mismatch in number of "+getName());
-  plumed_massert(std::equal(myLambdas.begin(),myLambdas.end(),lambdas.begin()),"RESTART - mismatch in lambda values of "+getName());
-
-  initECVs();
+  checkLambdas(lambdas);
+  setReady();
+  log.printf("  *%4u ECVs for %s\n",states_.size,getName().c_str());
 }
 
 }
