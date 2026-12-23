@@ -63,8 +63,8 @@ private:
     std::vector<double> deltaF; //contiguous, for all the combinations
   };
   struct Partial { //contribution to the sum from some of the states
-    double max; //the terms are scaled with exp(-max), to avoid over/underflow
-    double sum;
+    double max=0; //the terms are scaled with exp(-max), to avoid over/underflow
+    double sum=0;
     std::vector<double> force;
     std::vector<std::vector<double>> weight; //buffer, for each ECV
     std::vector<unsigned> k; //buffer

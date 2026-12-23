@@ -181,7 +181,7 @@ ECVmultiThermalBaric::ECVmultiThermalBaric(const ActionOptions&ao)
     plumed_massert(cut_corner.size()==0,"cannot set both SET_ALL_TEMP_PRESSURE and CUT_CORNER");
 //setup the target temperature-pressure grid
     states_.size=custom_lambdas.size();
-    states_.par.resize(2*states_.size);
+    states_.par.resize(2*custom_lambdas.size());
     const std::string error_msg="SET_ALL_TEMP_PRESSURE: two underscore-separated values are expected for each comma-separated point, cannot understand: ";
     for(unsigned i=0; i<custom_lambdas.size(); i++) {
       try {

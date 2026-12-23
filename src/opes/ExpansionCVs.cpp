@@ -27,9 +27,9 @@ namespace opes {
 ExpansionStates ExpansionStates::select(const std::vector<unsigned>& index) const {
   ExpansionStates selected;
   selected.size=index.size();
-  const unsigned npar=size>0?par.size()/size:0;
+  const std::size_t npar=size>0?par.size()/size:0;
   selected.par.resize(npar*selected.size);
-  for(unsigned p=0; p<npar; p++) {
+  for(std::size_t p=0; p<npar; p++) {
     for(unsigned k=0; k<selected.size; k++) {
       selected.par[p*selected.size+k]=par[p*size+index[k]];
     }
@@ -110,7 +110,7 @@ void ExpansionCVs::calculateDerivatives(const double*,std::vector<double>&) cons
 void ExpansionCVs::calculateMaxGain(const double*,const std::vector<double>& der,const std::vector<double>& skin,const unsigned m,std::vector<double>& gain) const {
   const unsigned size=states_.size;
   gain.assign(size,0.);
-  for(unsigned j=0; j<getNumberOfArguments(); j++) {
+  for(std::size_t j=0; j<getNumberOfArguments(); j++) {
     const double* der_j=&der[j*size];
     for(unsigned k=0; k<size; k++) {
       gain[k]+=std::abs(der_j[k]-der_j[m])*skin[j];

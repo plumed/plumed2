@@ -33,7 +33,7 @@ LinearExpansion::LinearExpansion(const ActionOptions&ao)
 
 void LinearExpansion::calculateDeltaU(const ExpansionStates& states,const unsigned begin,const unsigned end,const double* cv,double* deltaU) const {
   std::fill(deltaU+begin,deltaU+end,0.);
-  for(unsigned j=0; j<getNumberOfArguments(); j++) {
+  for(std::size_t j=0; j<getNumberOfArguments(); j++) {
     const double* slope=&states.par[j*states.size];
     const double cv_j=cv[j];
     for(unsigned k=begin; k<end; k++) {
@@ -43,7 +43,7 @@ void LinearExpansion::calculateDeltaU(const ExpansionStates& states,const unsign
 }
 
 void LinearExpansion::addForces(const ExpansionStates& states,const unsigned begin,const unsigned end,const double*,const double* weight,double* force) const {
-  for(unsigned j=0; j<getNumberOfArguments(); j++) {
+  for(std::size_t j=0; j<getNumberOfArguments(); j++) {
     const double* slope=&states.par[j*states.size];
     double sum=0;
     #pragma omp simd reduction(+:sum)

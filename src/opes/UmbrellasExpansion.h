@@ -41,8 +41,8 @@ private:
   std::vector<std::string> addLabelP0(std::vector<std::string>) const;
 /// Distance from the center in units of sigma, zero if it should not contribute. PBC might be present
   template<bool periodic> inline double distance(const unsigned j,const double cv_j,const double center,const double inv_sigma) const;
-  template<bool periodic> void addDeltaU(const ExpansionStates&,const unsigned,const unsigned,const unsigned,const double,double*) const;
-  template<bool periodic> double sumForces(const ExpansionStates&,const unsigned,const unsigned,const unsigned,const double,const double*) const;
+  template<bool periodic> void addDeltaU(const ExpansionStates&,const std::size_t,const unsigned,const unsigned,const double,double*) const;
+  template<bool periodic> double sumForces(const ExpansionStates&,const std::size_t,const unsigned,const unsigned,const double,const double*) const;
 
 protected:
   std::vector<std::vector<double>> centers_; //centers_[cv][umbrella]

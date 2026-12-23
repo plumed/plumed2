@@ -262,7 +262,7 @@ double ExpandedSum::calculate(const Combination& comb,const double* cvs,double* 
     merge(partial_[t].max,partial_[t].sum,partial_[t].force.data(),total.max,total.sum,total.force.data());
   }
   if(NumRanks>1) {
-    const unsigned size=2+(with_force?ncv_:0);
+    const std::size_t size=2+(with_force?ncv_:0);
     std::vector<double> my_part(size);
     my_part[0]=total.max;
     my_part[1]=total.sum;
@@ -339,7 +339,7 @@ void ExpandedSum::addSamples(const std::vector<double>& cvs,const std::vector<do
   const unsigned begin=getBegin(rank);
   const std::size_t size=getBegin(rank+1)-begin;
   const unsigned nt=getNumThreads(size);
-  for(unsigned s=0; s<log_weight.size(); s++) {
+  for(std::size_t s=0; s<log_weight.size(); s++) {
     const double* cvs_s=&cvs[s*ncv_];
     const double log_w=log_weight[s];
     const double increment=softplus(log_w);
@@ -426,7 +426,7 @@ void ExpandedSum::buildEcvNlist(const unsigned l,const double* cvs) {
   for(unsigned ll=l+1; ll<ecvs_.size(); ll++) {
     n_after*=all_.states[ll].size;
   }
-  const unsigned n_before=all_.size/n/n_after;
+  const std::size_t n_before=all_.size/n/n_after;
   EcvNlist& list=ecv_nlist_[l];
   list.center.assign(cvs,cvs+ncv);
 
@@ -438,7 +438,7 @@ void ExpandedSum::buildEcvNlist(const unsigned l,const double* cvs) {
 //find the largest contribution for each combination
   std::vector<double> max(n_before*n_after,-std::numeric_limits<double>::max());
   std::vector<unsigned> k_max(n_before*n_after,0);
-  for(unsigned b=0; b<n_before; b++) {
+  for(std::size_t b=0; b<n_before; b++) {
     double* max_b=&max[b*n_after];
     unsigned* k_max_b=&k_max[b*n_after];
     for(unsigned k=0; k<n; k++) {
@@ -457,7 +457,7 @@ void ExpandedSum::buildEcvNlist(const unsigned l,const double* cvs) {
 //the same width, the farthest ones that contribute are at sqrt(2*cutoff) widths from the center
   std::vector<double> max_slope(ncv,0.); //difference of the derivative, between states that contribute
   std::vector<double> min_slope(ncv,std::numeric_limits<double>::max()); //in case only one contributes
-  for(unsigned b=0; b<n_before; b++) {
+  for(std::size_t b=0; b<n_before; b++) {
     for(unsigned k=0; k<n; k++) {
       const double* deltaF_k=&all_.deltaF[(b*n+k)*n_after];
       for(unsigned a=0; a<n_after; a++) {
@@ -488,7 +488,7 @@ void ExpandedSum::buildEcvNlist(const unsigned l,const double* cvs) {
 //select the states that might contribute when the CVs are within the skin
   std::vector<char> selected(n,0);
   std::vector<std::vector<double>> gain(n); //only few of them are needed
-  for(unsigned b=0; b<n_before; b++) {
+  for(std::size_t b=0; b<n_before; b++) {
     for(unsigned a=0; a<n_after; a++) {
       const unsigned m=k_max[b*n_after+a];
       if(gain[m].size()==0) {
@@ -501,7 +501,7 @@ void ExpandedSum::buildEcvNlist(const unsigned l,const double* cvs) {
       }
       const double* deltaF_k=&all_.deltaF[(b*n+k)*n_after];
       for(unsigned a=0; a<n_after; a++) {
-        const unsigned ba=b*n_after+a;
+        const std::size_t ba=b*n_after+a;
         if(deltaF_k[a]-deltaU[k]+gain[k_max[ba]][k]>=max[ba]-nlist_cutoff_) {
           selected[k]=1;
           break;

@@ -40,11 +40,11 @@ UmbrellasExpansion::UmbrellasExpansion(const ActionOptions&ao)
 }
 
 void UmbrellasExpansion::setUmbrellas(const std::vector<std::vector<double>>& sigmas) {
-  const unsigned ncv=getNumberOfArguments();
+  const std::size_t ncv=getNumberOfArguments();
   const unsigned P0=add_P0_?1:0;
   states_.size=centers_[0].size()+P0;
   states_.par.assign(2*ncv*states_.size,0.);
-  for(unsigned j=0; j<ncv; j++) {
+  for(std::size_t j=0; j<ncv; j++) {
     for(unsigned kk=0; kk<centers_[j].size(); kk++) {
       states_.par[j*states_.size+P0+kk]=centers_[j][kk];
       states_.par[(ncv+j)*states_.size+P0+kk]=1./sigmas[j][kk];
@@ -76,7 +76,7 @@ inline double UmbrellasExpansion::distance(const unsigned j,const double cv_j,co
 }
 
 template<bool periodic>
-void UmbrellasExpansion::addDeltaU(const ExpansionStates& states,const unsigned j,const unsigned begin,const unsigned end,const double cv_j,double* deltaU) const {
+void UmbrellasExpansion::addDeltaU(const ExpansionStates& states,const std::size_t j,const unsigned begin,const unsigned end,const double cv_j,double* deltaU) const {
   const double* center=&states.par[j*states.size];
   const double* inv_sigma=&states.par[(getNumberOfArguments()+j)*states.size];
   if(lower_only_) {
@@ -93,7 +93,7 @@ void UmbrellasExpansion::addDeltaU(const ExpansionStates& states,const unsigned 
 }
 
 template<bool periodic>
-double UmbrellasExpansion::sumForces(const ExpansionStates& states,const unsigned j,const unsigned begin,const unsigned end,const double cv_j,const double* weight) const {
+double UmbrellasExpansion::sumForces(const ExpansionStates& states,const std::size_t j,const unsigned begin,const unsigned end,const double cv_j,const double* weight) const {
   const double* center=&states.par[j*states.size];
   const double* inv_sigma=&states.par[(getNumberOfArguments()+j)*states.size];
   const double max_dist=lower_only_?0.:std::numeric_limits<double>::max();
@@ -137,10 +137,10 @@ bool UmbrellasExpansion::hasNlist() const {
 }
 
 void UmbrellasExpansion::calculateDerivatives(const double* cv,std::vector<double>& der) const {
-  const unsigned ncv=getNumberOfArguments();
+  const std::size_t ncv=getNumberOfArguments();
   const unsigned size=states_.size;
   der.resize(ncv*size);
-  for(unsigned j=0; j<ncv; j++) {
+  for(std::size_t j=0; j<ncv; j++) {
     for(unsigned k=0; k<size; k++) {
       const double inv_sigma=states_.par[(ncv+j)*size+k];
       double dist=period_[j]>0?distance<true>(j,cv[j],states_.par[j*size+k],inv_sigma):distance<false>(j,cv[j],states_.par[j*size+k],inv_sigma);
@@ -157,10 +157,10 @@ void UmbrellasExpansion::calculateMaxGain(const double*,const std::vector<double
   // - with LOWER_HALF_ONLY it can be just der_k*t
   // - with PBC it can be less than this, if the distance from the center gets larger than half a period.
   //   Moving towards the center is still the worst case, thus Delta u_k cannot decrease more than |der_k*t|
-  const unsigned ncv=getNumberOfArguments();
+  const std::size_t ncv=getNumberOfArguments();
   const unsigned size=states_.size;
   gain.assign(size,0.);
-  for(unsigned j=0; j<ncv; j++) {
+  for(std::size_t j=0; j<ncv; j++) {
     const double* der_j=&der[j*size];
     const double* inv_sigma=&states_.par[(ncv+j)*size];
     const double der_m=der_j[m];
