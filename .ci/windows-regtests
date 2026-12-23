@@ -14,7 +14,8 @@
 #
 # Only tests that run the plumed executable (driver, plumed, sum_hills,
 # simplemd) are selected: "make" tests need Plumed.inc and a Unix toolchain.
-# Each test has a timeout (TEST_TIMEOUT, seconds); no test is started after
+# The serial run builds the differential Lepton test with CMake before the CLI tests.
+# Each CLI test has a timeout (TEST_TIMEOUT, seconds); no test is started after
 # TIME_BUDGET seconds and the remaining ones are reported as NOT_RUN, so that
 # the script always ends with a summary.
 #
@@ -45,6 +46,15 @@ out="$root/regtest-results/$mode"
 progress="$out/progress.txt"
 mkdir -p "$out"
 : > "$progress"
+
+if [[ $mode = serial ]]; then
+  cmake --build "$root/build" --target lepton-differential || exit 1
+  (
+    cd "$out" || exit 1
+    PLUMED_USE_ASMJIT=no timeout -k 10 "$TEST_TIMEOUT" "$root/build/lepton-differential.exe" &&
+      PLUMED_USE_ASMJIT=yes timeout -k 10 "$TEST_TIMEOUT" "$root/build/lepton-differential.exe"
+  ) || exit 1
+fi
 
 cd "$root/regtest"
 base_modules="basic gridtools isdb liquid_crystal multicolvar opes refdist secondarystructure"

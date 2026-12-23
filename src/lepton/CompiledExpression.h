@@ -64,6 +64,7 @@
 
 #include "ExpressionTreeNode.h"
 #include "windowsIncludes.h"
+#include <cstddef>
 #include <map>
 #include <set>
 #include <string>
@@ -74,6 +75,8 @@ namespace PLMD {
 namespace lepton {
 
 bool useAsmJit();
+// Whether this build and the host CPU and OS can run generated code.
+bool isAsmJitAvailable();
 
 // Utility class.
 // Implement an unique pointer to asmjit::JitRuntime.
@@ -98,6 +101,8 @@ public:
 
 class Operation;
 class ParsedExpression;
+class CompiledUnaryExpression;
+class CompiledArgumentExpression;
 
 /**
  * A CompiledExpression is a highly optimized representation of an expression for cases when you want to evaluate
@@ -137,7 +142,23 @@ public:
     double evaluate() const;
 private:
     friend class ParsedExpression;
-    CompiledExpression(const ParsedExpression& expression);
+    friend class CompiledUnaryExpression;
+    friend class CompiledArgumentExpression;
+    enum class InputMode { bound, scalar, array };
+    explicit CompiledExpression(const ParsedExpression& expression);
+    explicit CompiledExpression(const ExpressionTreeNode& optimized, InputMode input,
+                                const std::vector<std::string>& argumentNames = {});
+    // The test for generated code is inline and the interpreter is out of line, so that
+    // the calls to generated code do not save the registers used by the interpreter.
+    double evaluateUnary(double x, double* callerWorkspace, double* callerArgs) const {
+        return unaryCode ? unaryCode(x) : interpretUnary(x, callerWorkspace, callerArgs);
+    }
+    double evaluateArguments(const double* values, double* callerWorkspace, double* callerArgs) const {
+        return argumentCode ? argumentCode(values) : interpretArguments(values, callerWorkspace, callerArgs);
+    }
+    double interpretUnary(double x, double* callerWorkspace, double* callerArgs) const;
+    double interpretArguments(const double* values, double* callerWorkspace, double* callerArgs) const;
+    double evaluateInWorkspace(double* workspace, double* argValues) const;
     void compileExpression(const ExpressionTreeNode& node, std::vector<std::pair<ExpressionTreeNode, int> >& temps);
     int findTempIndex(const ExpressionTreeNode& node, std::vector<std::pair<ExpressionTreeNode, int> >& temps);
     std::map<std::string, double*> variablePointers;
@@ -150,11 +171,80 @@ private:
     mutable std::vector<double> workspace;
     mutable std::vector<double> argValues;
     std::map<std::string, double> dummyVariables;
+    InputMode inputMode = InputMode::bound;
+    int unaryIndex = -1;
+    std::vector<std::pair<int, std::size_t>> inputLocations;
     double (*jitCode)();
+    double (*unaryCode)(double) = nullptr;
+    double (*argumentCode)(const double*) = nullptr;
     void generateJitCode();
     void findPowerGroups(std::vector<std::vector<int> >& groups, std::vector<std::vector<int> >& groupPowers, std::vector<int>& stepGroup);
     std::vector<double> constants;
     AsmJitRuntimePtr runtimeptr;
+};
+
+/**
+ * A compiled expression with at most one variable. Evaluation takes its value
+ * explicitly and uses only caller-owned scratch. One expression can be shared
+ * by concurrent callers, each supplying its own workspace and arguments buffers.
+ * Any custom operations used in the expression must also permit concurrent calls.
+ */
+class LEPTON_EXPORT CompiledUnaryExpression {
+public:
+    explicit CompiledUnaryExpression(const ParsedExpression& expression);
+    /** Compile this already optimized tree without changing its variables. */
+    explicit CompiledUnaryExpression(const ExpressionTreeNode& optimized)
+        : compiled(optimized, CompiledExpression::InputMode::scalar) {}
+    CompiledUnaryExpression(const CompiledUnaryExpression&) = delete;
+    CompiledUnaryExpression& operator=(const CompiledUnaryExpression&) = delete;
+
+    /** Interpreter workspace size. It is zero with generated code, that needs no caller scratch. */
+    std::size_t workspaceSize() const { return compiled.unaryCode ? 0 : compiled.workspace.size(); }
+    /** Size of the arguments buffer, used only by the interpreter. */
+    std::size_t argumentBufferSize() const { return compiled.argValues.size(); }
+
+    /** The two buffers must have workspaceSize() and argumentBufferSize() elements, respectively.
+        If workspaceSize() is zero they are not used and can be null. */
+    double evaluate(double value, double* workspace, double* arguments) const {
+        return compiled.evaluateUnary(value, workspace, arguments);
+    }
+private:
+    const CompiledExpression compiled;
+};
+
+/**
+ * A compiled expression whose inputs are supplied in the order specified at
+ * construction. The expression can be shared by concurrent callers, each
+ * supplying its own workspace and arguments buffers. Custom operations must
+ * also permit concurrent calls.
+ */
+class LEPTON_EXPORT CompiledArgumentExpression {
+public:
+    CompiledArgumentExpression(const ParsedExpression& expression, const std::vector<std::string>& argumentNames);
+    /** Compile this already optimized tree without changing its variables. */
+    CompiledArgumentExpression(const ExpressionTreeNode& optimized, const std::vector<std::string>& argumentNames)
+        : compiled(optimized, argumentNames.size() == 1 ? CompiledExpression::InputMode::scalar : CompiledExpression::InputMode::array,
+                   argumentNames) {}
+
+    CompiledArgumentExpression(const CompiledArgumentExpression&) = delete;
+    CompiledArgumentExpression& operator=(const CompiledArgumentExpression&) = delete;
+
+    /** Interpreter workspace size. It is zero with generated code, that needs no caller scratch. */
+    std::size_t workspaceSize() const {
+        return compiled.unaryCode || compiled.argumentCode ? 0 : compiled.workspace.size();
+    }
+    /** Size of the arguments buffer, used only by the interpreter. */
+    std::size_t argumentBufferSize() const { return compiled.argValues.size(); }
+
+    /** The input array follows the construction order. The scratch buffers must have the reported sizes.
+        If workspaceSize() is zero they are not used and can be null. */
+    double evaluate(const double* values, double* workspace, double* arguments) const {
+        if (compiled.inputMode == CompiledExpression::InputMode::scalar)
+            return compiled.evaluateUnary(compiled.unaryIndex >= 0 ? values[0] : 0, workspace, arguments);
+        return compiled.evaluateArguments(values, workspace, arguments);
+    }
+private:
+    const CompiledExpression compiled;
 };
 
 } // namespace lepton

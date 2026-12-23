@@ -482,7 +482,18 @@ ASMJIT_FAVOR_SIZE Error EmitHelper::emitProlog(const FuncFrame& frame) {
 
   // Emit: 'sub zsp, StackAdjustment'.
   if (frame.hasStackAdjustment()) {
-    ASMJIT_PROPAGATE(emitter->sub(zsp, frame.stackAdjustment()));
+    if (frame.finalStackSize() >= 4096u) {
+      // Check each stack range before lowering SP, leaving room for alignment.
+      for (uint32_t remaining = frame.stackAdjustment(); remaining != 0;) {
+        uint32_t step = Support::min(remaining, 2048u);
+        ASMJIT_PROPAGATE(emitter->test(byte_ptr(zsp, -int32_t(step)), 0));
+        ASMJIT_PROPAGATE(emitter->sub(zsp, step));
+        remaining -= step;
+      }
+    }
+    else {
+      ASMJIT_PROPAGATE(emitter->sub(zsp, frame.stackAdjustment()));
+    }
   }
 
   // Emit: 'mov [zsp + DAOffset], saReg'.

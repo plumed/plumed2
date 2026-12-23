@@ -4,7 +4,9 @@
 from pathlib import Path
 import argparse
 import re
+import subprocess
 import sys
+import tempfile
 
 MODULE = Path(__file__).resolve().parent
 sys.path.insert(0, str(MODULE.parent / "maketools"))
@@ -13,6 +15,7 @@ from normalize_headers import NO_GUARD, normalize  # noqa: E402
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("source", type=Path)
 parser.add_argument("--output-dir", type=Path, default=Path(__file__).resolve().parent)
+parser.add_argument("--unpatched", action="store_true")
 args = parser.parse_args()
 source = args.source.resolve()
 for candidate in (source / "asmjit", source / "src/asmjit", source):
@@ -89,7 +92,18 @@ for path in files:
     if name in ("asmjit-scope-begin.h", "asmjit-scope-end.h"):
         data = NO_GUARD + b"\n" + data
     outputs[name], _ = normalize(MODULE / name, data, copyright_notice)
-# Validate all inputs before replacing vendored sources.
+# Validate all inputs and the patch before replacing vendored sources.
+if not args.unpatched:
+    with tempfile.TemporaryDirectory() as stage:
+        staging = Path(stage)
+        for name, data in outputs.items():
+            (staging / name).write_bytes(data)
+        subprocess.run(
+            ["patch", "--batch", "--fuzz=0", "-p1", "-i", str(MODULE / "plumed.patch")],
+            cwd=staging,
+            check=True,
+        )
+        outputs = {name: (staging / name).read_bytes() for name in outputs}
 dest.mkdir(parents=True, exist_ok=True)
 for path in list(dest.glob("*.h")) + list(dest.glob("*.cpp")):
     path.unlink()

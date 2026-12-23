@@ -1,0 +1,5 @@
+source ../../rt20-switch-lepton/config
+export PLUMED_USE_ASMJIT=no
+for file in plumed.dat COLVAR.reference COLVAR1.reference deriv.reference deriv1.reference; do
+  extra_files+=" ../rt20-switch-lepton/$file"
+done

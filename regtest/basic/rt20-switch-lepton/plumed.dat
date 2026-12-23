@@ -10,7 +10,8 @@ DUMPDERIVATIVES ARG=c,cs FILE=deriv FMT=%8.4f
 
 # this is just to make sure that stretching is correct with the optimized x2 implementation
 c1:   COORDINATION GROUPA=1 GROUPB=2 SWITCH={MATHEVAL R_0=1.3 D_MAX=2.6 FUNC=1/(1+x2^3) NOSTRETCH}
-cs1:  COORDINATION GROUPA=1 GROUPB=2 SWITCH={CUSTOM R_0=1.3 D_MAX=2.6 FUNC=1/(1+x2^3)}
+# The extra x disappears when a second optimization pass evaluates sin(0).
+cs1:  COORDINATION GROUPA=1 GROUPB=2 SWITCH={CUSTOM R_0=1.3 D_MAX=2.6 FUNC=1/(1+x2^3)+x*sin(x2-x2)}
 
 PRINT ...
   ARG=c1,cs1

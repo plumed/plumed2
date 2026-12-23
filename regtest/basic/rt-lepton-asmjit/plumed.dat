@@ -1,7 +1,8 @@
 aa: POSITION ATOM=1
 a: COMBINE ARG=aa.z PERIODIC=NO
 
-f0: MATHEVAL ARG=a FUNC=x PERIODIC=NO
+# Constant folding eliminates the unbound y after simplifying x-x.
+f0: MATHEVAL ARG=a FUNC=x+y*sin(x-x) PERIODIC=NO
 
 # Not available in libmatheval, should be commented out for comparisons:
 f1: MATHEVAL ARG=a FUNC={x+sin+sin(0); sin=0} PERIODIC=NO

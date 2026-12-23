@@ -66,6 +66,7 @@
     #include "asmjit/a64.h"
     #include "asmjit/x86.h"
 #endif
+#include <algorithm>
 #include <utility>
 #include <cstdlib>
 #include <limits>
@@ -94,6 +95,19 @@ bool lepton::useAsmJit() {
 #endif
 }
 
+bool lepton::isAsmJitAvailable() {
+#ifdef __PLUMED_HAS_ASMJIT
+#if defined(__aarch64__) || defined(_M_ARM64)
+    return true;
+#else
+    // AsmJit's host detection requires the CPU feature and OS support for AVX.
+    return CpuInfo::host().hasFeature(CpuFeatures::X86::kAVX);
+#endif
+#else
+    return false;
+#endif
+}
+
 AsmJitRuntimePtr::AsmJitRuntimePtr()
 #ifdef __PLUMED_HAS_ASMJIT
   : ptr(useAsmJit()?new asmjit::JitRuntime:nullptr)
@@ -110,17 +124,46 @@ AsmJitRuntimePtr::~AsmJitRuntimePtr()
 CompiledExpression::CompiledExpression() : jitCode(NULL) {
 }
 
-CompiledExpression::CompiledExpression(const ParsedExpression& expression) : jitCode(NULL) {
-    ParsedExpression expr = expression.optimize(); // Just in case it wasn't already optimized.
+CompiledExpression::CompiledExpression(const ParsedExpression& expression)
+    : CompiledExpression(expression.optimize().getRootNode(), InputMode::bound) {
+}
+
+CompiledUnaryExpression::CompiledUnaryExpression(const ParsedExpression& expression)
+    : CompiledUnaryExpression(expression.optimize().getRootNode()) {
+}
+
+CompiledArgumentExpression::CompiledArgumentExpression(const ParsedExpression& expression, const vector<string>& argumentNames)
+    : CompiledArgumentExpression(expression.optimize().getRootNode(), argumentNames) {
+}
+
+CompiledExpression::CompiledExpression(const ExpressionTreeNode& optimized, InputMode input,
+                                       const vector<string>& argumentNames) : CompiledExpression() {
+    inputMode = input;
     vector<pair<ExpressionTreeNode, int> > temps;
-    compileExpression(expr.getRootNode(), temps);
+    compileExpression(optimized, temps);
+    if (inputMode == InputMode::scalar) {
+        if (variableIndices.size() > 1)
+            throw Exception("Expected a unary expression");
+        if (!variableIndices.empty()) {
+            if (!argumentNames.empty() && variableIndices.begin()->first != argumentNames.front())
+                throw Exception("No input was specified for variable '" + variableIndices.begin()->first + "'");
+            unaryIndex = variableIndices.begin()->second;
+        }
+    } else if (inputMode == InputMode::array) {
+        for (const auto& entry : variableIndices) {
+            auto inputPosition = find(argumentNames.rbegin(), argumentNames.rend(), entry.first);
+            if (inputPosition == argumentNames.rend())
+                throw Exception("No input was specified for variable '" + entry.first + "'");
+            inputLocations.emplace_back(entry.second, inputPosition.base() - argumentNames.begin() - 1);
+        }
+    }
     int maxArguments = 1;
     for (int i = 0; i < (int) operation.size(); i++)
         if (operation[i]->getNumArguments() > maxArguments)
             maxArguments = operation[i]->getNumArguments();
     argValues.resize(maxArguments);
 #ifdef __PLUMED_HAS_ASMJIT
-    if(useAsmJit()) generateJitCode();
+    if (useAsmJit()) generateJitCode();
 #endif
 }
 
@@ -239,6 +282,21 @@ double CompiledExpression::evaluate() const {
     for (int i = 0; i < variablesToCopy.size(); i++)
         *variablesToCopy[i].first = *variablesToCopy[i].second;
 
+    return evaluateInWorkspace(workspace.data(), argValues.data());
+}
+
+double CompiledExpression::interpretUnary(double x, double* callerWorkspace, double* callerArgs) const {
+    if (unaryIndex >= 0) callerWorkspace[unaryIndex] = x;
+    return evaluateInWorkspace(callerWorkspace, callerArgs);
+}
+
+double CompiledExpression::interpretArguments(const double* values, double* callerWorkspace, double* callerArgs) const {
+    for (const auto& [slot, input] : inputLocations)
+        callerWorkspace[slot] = values[input];
+    return evaluateInWorkspace(callerWorkspace, callerArgs);
+}
+
+inline double CompiledExpression::evaluateInWorkspace(double* workspace, double* argValues) const {
     // Loop over the operations and evaluate each one.
 
     for (int step = 0; step < operation.size(); step++) {
@@ -251,7 +309,7 @@ double CompiledExpression::evaluate() const {
             workspace[target[step]] = operation[step]->evaluate(&argValues[0], dummyVariables);
         }
     }
-    return workspace[workspace.size()-1];
+    return workspace[this->workspace.size()-1];
 }
 
 #ifdef __PLUMED_HAS_ASMJIT
@@ -319,23 +377,50 @@ void CompiledExpression::generateJitCode() {
     CodeHolder code;
     code.init(runtime.environment());
     a64::Compiler c(&code);
-    c.addFunc(FuncSignatureT<double>());
+    const bool scalar = inputMode == InputMode::scalar;
+    const bool array = inputMode == InputMode::array;
+    FuncNode* func = scalar ? c.addFunc(FuncSignatureT<double, double>())
+                            : array ? c.addFunc(FuncSignatureT<double, const double*>())
+                                    : c.addFunc(FuncSignatureT<double>());
     vector<arm::Vec> workspaceVar(workspace.size());
     for (int i = 0; i < (int) workspaceVar.size(); i++)
         workspaceVar[i] = c.newVecD();
     arm::Gp argsPointer = c.newIntPtr();
-    c.mov(argsPointer, imm(&argValues[0]));
+    arm::Mem argsStack;
+    if (scalar || array) argsStack = c.newStack(argValues.size()*sizeof(double), 16);
+    if (scalar) {
+        if (unaryIndex >= 0) {
+            func->setArg(0, workspaceVar[unaryIndex]);
+        } else {
+            func->setArg(0, c.newVecD());
+        }
+    } else if (array) {
+        arm::Gp values = c.newIntPtr();
+        func->setArg(0, values);
+        for (const auto& [slot, input] : inputLocations) {
+            if (input < 4096) {
+                c.ldr(workspaceVar[slot], arm::ptr(values, static_cast<int32_t>(input * sizeof(double))));
+            } else {
+                arm::Gp offset = c.newIntPtr();
+                c.mov(offset, imm(input * sizeof(double)));
+                c.ldr(workspaceVar[slot], arm::ptr(values, offset));
+            }
+        }
+    } else {
+        c.mov(argsPointer, imm(&argValues[0]));
+    }
     vector<vector<int> > groups, groupPowers;
     vector<int> stepGroup;
     findPowerGroups(groups, groupPowers, stepGroup);
 
     // Load the arguments into variables.
 
-    for (set<string>::const_iterator iter = variableNames.begin(); iter != variableNames.end(); ++iter) {
-        map<string, int>::iterator index = variableIndices.find(*iter);
-        arm::Gp variablePointer = c.newIntPtr();
-        c.mov(variablePointer, imm(&getVariableReference(index->first)));
-        c.ldr(workspaceVar[index->second], arm::ptr(variablePointer, 0));
+    if (!scalar && !array) {
+        for (const auto& [name, slot] : variableIndices) {
+            arm::Gp variablePointer = c.newIntPtr();
+            c.mov(variablePointer, imm(&getVariableReference(name)));
+            c.ldr(workspaceVar[slot], arm::ptr(variablePointer, 0));
+        }
     }
 
     // Make a list of all constants that will be needed for evaluation.
@@ -559,6 +644,7 @@ void CompiledExpression::generateJitCode() {
                 break;
             default:
                 // Just invoke evaluateOperation().
+                if (scalar || array) c.loadAddressOf(argsPointer, argsStack);
 
                 for (int i = 0; i < (int) args.size(); i++)
                     c.str(workspaceVar[args[i]], arm::ptr(argsPointer, 8*i));
@@ -567,15 +653,22 @@ void CompiledExpression::generateJitCode() {
                 InvokeNode* invoke;
                 c.invoke(&invoke, fn, FuncSignatureT<double, Operation*, double*>());
                 invoke->setArg(0, imm(&op));
-                invoke->setArg(1, imm(&argValues[0]));
+                if (scalar || array) {
+                    invoke->setArg(1, argsPointer);
+                } else {
+                    invoke->setArg(1, imm(&argValues[0]));
+                }
                 invoke->setRet(0, workspaceVar[target[step]]);
         }
     }
     c.ret(workspaceVar[workspace.size()-1]);
     c.endFunc();
     Error error = c.finalize();
-    if (!error)
-        error = runtime.add(&jitCode, &code);
+    if (!error) {
+        if (scalar) error = runtime.add(&unaryCode, &code);
+        else if (array) error = runtime.add(&argumentCode, &code);
+        else error = runtime.add(&jitCode, &code);
+    }
     if (error)
         throw Exception(string("AsmJit compilation failed: ") + DebugUtils::errorAsString(error));
 }
@@ -600,8 +693,7 @@ static void generateTwoArgCall(a64::Compiler& c, arm::Vec& dest, arm::Vec& arg1,
 }
 #else
 void CompiledExpression::generateJitCode() {
-    const CpuInfo& cpu = CpuInfo::host();
-    if (!cpu.hasFeature(CpuFeatures::X86::kAVX))
+    if (!isAsmJitAvailable())
         return;
     auto& runtime = *static_cast<asmjit::JitRuntime*>(runtimeptr.get());
     if (jitCode) {
@@ -611,24 +703,51 @@ void CompiledExpression::generateJitCode() {
     CodeHolder code;
     code.init(runtime.environment());
     x86::Compiler c(&code);
-    FuncNode* funcNode = c.addFunc(FuncSignatureT<double>());
+    const bool scalar = inputMode == InputMode::scalar;
+    const bool array = inputMode == InputMode::array;
+    FuncNode* funcNode = scalar ? c.addFunc(FuncSignatureT<double, double>())
+                                : array ? c.addFunc(FuncSignatureT<double, const double*>())
+                                        : c.addFunc(FuncSignatureT<double>());
     funcNode->frame().setAvxEnabled();
     vector<x86::Xmm> workspaceVar(workspace.size());
     for (int i = 0; i < (int) workspaceVar.size(); i++)
         workspaceVar[i] = c.newXmmSd();
     x86::Gp argsPointer = c.newIntPtr();
-    c.mov(argsPointer, imm(&argValues[0]));
+    x86::Mem argsStack;
+    if (scalar || array) argsStack = c.newStack(argValues.size()*sizeof(double), 16);
+    if (scalar) {
+        if (unaryIndex >= 0) {
+            funcNode->setArg(0, workspaceVar[unaryIndex]);
+        } else {
+            funcNode->setArg(0, c.newXmmSd());
+        }
+    } else if (array) {
+        x86::Gp values = c.newIntPtr();
+        funcNode->setArg(0, values);
+        for (const auto& [slot, input] : inputLocations) {
+            if (input <= std::numeric_limits<int32_t>::max() / sizeof(double)) {
+                c.vmovsd(workspaceVar[slot], x86::ptr(values, static_cast<int32_t>(input * sizeof(double))));
+            } else {
+                x86::Gp offset = c.newIntPtr();
+                c.mov(offset, imm(input * sizeof(double)));
+                c.vmovsd(workspaceVar[slot], x86::ptr(values, offset));
+            }
+        }
+    } else {
+        c.mov(argsPointer, imm(&argValues[0]));
+    }
     vector<vector<int> > groups, groupPowers;
     vector<int> stepGroup;
     findPowerGroups(groups, groupPowers, stepGroup);
 
     // Load the arguments into variables.
 
-    x86::Gp variablePointer = c.newIntPtr();
-    for (set<string>::const_iterator iter = variableNames.begin(); iter != variableNames.end(); ++iter) {
-        map<string, int>::iterator index = variableIndices.find(*iter);
-        c.mov(variablePointer, imm(&getVariableReference(index->first)));
-        c.vmovsd(workspaceVar[index->second], x86::ptr(variablePointer, 0, 0));
+    if (!scalar && !array) {
+        x86::Gp variablePointer = c.newIntPtr();
+        for (const auto& [name, slot] : variableIndices) {
+            c.mov(variablePointer, imm(&getVariableReference(name)));
+            c.vmovsd(workspaceVar[slot], x86::ptr(variablePointer, 0, 0));
+        }
     }
 
     // Make a list of all constants that will be needed for evaluation.
@@ -863,6 +982,7 @@ void CompiledExpression::generateJitCode() {
             }
             default:
                 // Just invoke evaluateOperation().
+                if (scalar || array) c.lea(argsPointer, argsStack);
 
                 for (int i = 0; i < (int) args.size(); i++)
                     c.vmovsd(x86::ptr(argsPointer, 8*i, 0), workspaceVar[args[i]]);
@@ -871,15 +991,22 @@ void CompiledExpression::generateJitCode() {
                 InvokeNode* invoke;
                 c.invoke(&invoke, fn, FuncSignatureT<double, Operation*, double*>());
                 invoke->setArg(0, imm(&op));
-                invoke->setArg(1, imm(&argValues[0]));
+                if (scalar || array) {
+                    invoke->setArg(1, argsPointer);
+                } else {
+                    invoke->setArg(1, imm(&argValues[0]));
+                }
                 invoke->setRet(0, workspaceVar[target[step]]);
         }
     }
     c.ret(workspaceVar[workspace.size()-1]);
     c.endFunc();
     Error error = c.finalize();
-    if (!error)
-        error = runtime.add(&jitCode, &code);
+    if (!error) {
+        if (scalar) error = runtime.add(&unaryCode, &code);
+        else if (array) error = runtime.add(&argumentCode, &code);
+        else error = runtime.add(&jitCode, &code);
+    }
     if (error)
         throw Exception(string("AsmJit compilation failed: ") + DebugUtils::errorAsString(error));
 }
