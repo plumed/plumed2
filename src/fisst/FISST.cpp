@@ -412,6 +412,7 @@ void FISST::readCheckpoint(CheckpointReader& r) {
   const auto checkSetting=[&](const char* field,const char* keyword,auto expected) {
     decltype(expected) saved;
     r.read(field,saved);
+    // exact on purpose: the checkpoint stores the doubles without rounding
     if(saved!=expected) {
       error(std::string("the checkpoint was written with a different ")+keyword);
     }
