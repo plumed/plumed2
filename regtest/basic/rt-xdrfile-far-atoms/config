@@ -16,18 +16,39 @@ function plumed_regtest_before(){
     }
   }' >> traj.xyz
   echo "DUMPATOMS ATOMS=1-20 FILE=back.xyz PRECISION=4" > plumed_read.dat
+
+  # At PRECISION=7, the sum of the three scaled differences exceeds INT_MAX.
+  awk 'BEGIN {
+    print 20; print "250.0 250.0 250.0";
+    for (i=0; i<20; i++) {
+      x = (i%2)*100;
+      printf "X %.3f %.3f %.3f\n", x, x, x;
+    }
+  }' > wide.xyz
+  cat > plumed_wide.dat <<'EOF'
+DUMPATOMS ATOMS=1-20 FILE=wide.xtc PRECISION=7
+DUMPATOMS ATOMS=1-20 FILE=wide_reference.xyz PRECISION=4
+EOF
+}
+
+function xtc_check_round_trip(){
+  local label="$1" trajectory="$2" reference="$3" size
+  local output="read_${trajectory%.xtc}"
+  # Initial compression index: four big-endian bytes at byte 84.
+  size=$(od -A n -t u1 -j 84 -N 4 "$trajectory" | awk 'NF == 4 {print (($1*256+$2)*256+$3)*256+$4; exit}')
+  if $plumed driver --plumed plumed_read.dat --ixtc "$trajectory" > "$output.out" 2>&1 &&
+     mv back.xyz "$output.xyz" && cmp -s "$reference" "$output.xyz" ; then
+    echo "$label: size $size, same positions" >> result
+  else
+    echo "$label: size $size, DIFFERENT positions" >> result
+  fi
 }
 
 function plumed_regtest_after(){
   rm -f result
   for p in 3 5 6 7 ; do
-    # first size of the first frame: 4 bytes (big endian) at byte 84
-    size=$(od -A n -t u1 -j 84 -N 4 "far_$p.xtc" | awk 'NF == 4 {print (($1*256+$2)*256+$3)*256+$4; exit}')
-    $plumed driver --plumed plumed_read.dat --ixtc far_$p.xtc > read_$p.out 2>&1 && mv back.xyz read_$p.xyz
-    if cmp -s ok.xyz read_$p.xyz ; then
-      echo "PRECISION=$p: size $size, same positions" >> result
-    else
-      echo "PRECISION=$p: size $size, DIFFERENT positions" >> result
-    fi
+    xtc_check_round_trip "PRECISION=$p" "far_$p.xtc" ok.xyz
   done
+  $plumed driver --plumed plumed_wide.dat --ixyz wide.xyz > write_wide.out 2>&1 || return 1
+  xtc_check_round_trip "PRECISION=7, wide jumps" wide.xtc wide_reference.xyz
 }
