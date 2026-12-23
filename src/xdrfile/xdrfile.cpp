@@ -845,6 +845,8 @@ static const int magicints[] =
 #define FIRSTIDX 9
 /* note that magicints[FIRSTIDX-1] == 0 */
 #define LASTIDX (sizeof(magicints) / sizeof(*magicints))
+/* PLUMED: LASTIDX is the number of entries, the last one that can be read is magicints[MAXIDX] */
+#define MAXIDX ((int) LASTIDX - 1)
 
 /* PLUMED: spare ints at the end of the buffer used to decompress coordinates.
  * The decoder checks that the data are not exhausted once per atom, and an
@@ -923,10 +925,10 @@ xdrfile_decompress_coord_float_long(float     *ptr,
 									int        long_format)
 {
 	int minint[3], maxint[3], *lip;
-	int smallidx, minidx, maxidx;
+	int smallidx;
 	unsigned sizeint[3], sizesmall[3], bitsizeint[3], size3;
 	int k, *buf1, *buf2, lsize, flag, datalen;
-	int smallnum, smaller, larger, i, is_smaller, run;
+	int smallnum, smaller, i, is_smaller, run, nosmall;
 	float *lfp, inv_precision;
 	int tmp, *thiscoord,  prevcoord[3];
 	unsigned int bitsize;
@@ -1003,21 +1005,22 @@ xdrfile_decompress_coord_float_long(float     *ptr,
 	
 	if (xdrfile_read_int(&smallidx,1,xfp) == 0)	
 		return 0; /* not sure what has happened here or why we return... */
+	/* PLUMED: when consecutive atoms are very far from each other GROMACS stores LASTIDX, one past
+	 * the last entry of magicints. The frame is valid if it has no small differences: checked below */
+	nosmall = (smallidx == (int) LASTIDX);
+	if (nosmall)
+		smallidx--;
 	/* PLUMED: smallidx indexes magicints */
 	if (smallidx < FIRSTIDX || smallidx >= (int) LASTIDX)
     {
 		fprintf(stderr,"XTC corrupted, smallidx out of range\n");
 		return -1;
 	}
-	tmp=smallidx+8;
-	maxidx = (LASTIDX<tmp) ? LASTIDX : tmp;
-	minidx = maxidx - 8; /* often this equal smallidx */
 	tmp = smallidx-1;
 	tmp = (FIRSTIDX>tmp) ? FIRSTIDX : tmp;
 	smaller = magicints[tmp] / 2;
 	smallnum = magicints[smallidx] / 2;
 	sizesmall[0] = sizesmall[1] = sizesmall[2] = magicints[smallidx] ;
-	larger = magicints[maxidx];
 
 	/* buf2[0] holds the length in bytes */
   
@@ -1077,6 +1080,11 @@ xdrfile_decompress_coord_float_long(float     *ptr,
 			is_smaller = run % 3;
 			run -= is_smaller;
 			is_smaller--;
+		}
+		if (nosmall && (run > 0 || is_smaller != 0))
+        {
+			fprintf(stderr,"XTC corrupted, smallidx out of range\n");
+			return -1;
 		}
 		if (run > 0)
         {
@@ -1176,7 +1184,8 @@ xdrfile_compress_coord_float_long(float   *ptr,
 	int k, *buf1, *buf2;
 	int smallnum, smaller, larger, i, j, is_small, is_smaller, run, prevrun;
 	float *lfp, lf;
-	int tmp, tmpsum, *thiscoord,  prevcoord[3];
+	long long tmpsum;
+	int tmp, *thiscoord,  prevcoord[3];
 	unsigned int tmpcoord[30];
 	int errval=1;
 	unsigned int bitsize;
@@ -1308,13 +1317,13 @@ xdrfile_compress_coord_float_long(float   *ptr,
 	lip = buf1;
 	luip = (unsigned int *) buf1;
 	smallidx = FIRSTIDX;
-	while (smallidx < LASTIDX && magicints[smallidx] < mindiff)
+	while (smallidx < MAXIDX && magicints[smallidx] < mindiff)
     {
 		smallidx++;
 	}
 	xdrfile_write_int(&smallidx,1,xfp);
 	tmp=smallidx+8;
-	maxidx = (LASTIDX<tmp) ? LASTIDX : tmp;
+	maxidx = (MAXIDX<tmp) ? MAXIDX : tmp;
 	minidx = maxidx - 8; /* often this equal smallidx */
 	tmp=smallidx-1;
 	tmp= (FIRSTIDX>tmp) ? FIRSTIDX : tmp;
@@ -1387,9 +1396,9 @@ xdrfile_compress_coord_float_long(float   *ptr,
 			for(j=0;j<3;j++) 
             {
 				tmp=thiscoord[j] - prevcoord[j];
-				tmpsum+=tmp*tmp;
+				tmpsum+=static_cast<long long>(tmp)*tmp;
 			}
-			if (is_smaller == -1 && tmpsum >= smaller * smaller)
+			if (is_smaller == -1 && tmpsum >= static_cast<long long>(smaller) * smaller)
             {
 				is_smaller = 0;
 			}
@@ -1543,7 +1552,7 @@ xdrfile_decompress_coord_double(double     *ptr,
 	if (xdrfile_read_int(&smallidx,1,xfp) == 0)	
 		return 0;
 	tmp=smallidx+8;
-	maxidx = (LASTIDX<tmp) ? LASTIDX : tmp;
+	maxidx = (MAXIDX<tmp) ? MAXIDX : tmp;
 	minidx = maxidx - 8; /* often this equal smallidx */
 	tmp = smallidx-1;
 	tmp = (FIRSTIDX>tmp) ? FIRSTIDX : tmp;
@@ -1667,7 +1676,8 @@ xdrfile_compress_coord_double(double   *ptr,
 	int smallnum, smaller, larger, i, j, is_small, is_smaller, run, prevrun;
 	double *lfp;
 	float float_prec, lf,tmpdata[30];
-	int tmp, tmpsum, *thiscoord,  prevcoord[3];
+	long long tmpsum;
+	int tmp, *thiscoord,  prevcoord[3];
 	unsigned int tmpcoord[30];
 	int errval=1;
 	unsigned int bitsize;
@@ -1794,12 +1804,12 @@ xdrfile_compress_coord_double(double   *ptr,
 	lip = buf1;
 	luip = (unsigned int *) buf1;
 	smallidx = FIRSTIDX;
-	while (smallidx < LASTIDX && magicints[smallidx] < mindiff) {
+	while (smallidx < MAXIDX && magicints[smallidx] < mindiff) {
 		smallidx++;
 	}
 	xdrfile_write_int(&smallidx,1,xfp);
 	tmp=smallidx+8;
-	maxidx = (LASTIDX<tmp) ? LASTIDX : tmp;
+	maxidx = (MAXIDX<tmp) ? MAXIDX : tmp;
 	minidx = maxidx - 8; /* often this equal smallidx */
 	tmp=smallidx-1;
 	tmp= (FIRSTIDX>tmp) ? FIRSTIDX : tmp;
@@ -1860,9 +1870,9 @@ xdrfile_compress_coord_double(double   *ptr,
 			tmpsum=0;
 			for(j=0;j<3;j++) {
 				tmp=thiscoord[j] - prevcoord[j];
-				tmpsum+=tmp*tmp;
+				tmpsum+=static_cast<long long>(tmp)*tmp;
 			}
-			if (is_smaller == -1 && tmpsum >= smaller * smaller) {
+			if (is_smaller == -1 && tmpsum >= static_cast<long long>(smaller) * smaller) {
 				is_smaller = 0;
 			}
       
