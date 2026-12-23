@@ -17,11 +17,11 @@ function plumed_regtest_before(){
   }' >> traj.xyz
   echo "DUMPATOMS ATOMS=1-20 FILE=back.xyz PRECISION=4" > plumed_read.dat
 
-  # At PRECISION=7, the sum of the three scaled differences exceeds INT_MAX.
+  # At PRECISION=7, each axis needs 31 bits and the sum of the differences exceeds INT_MAX.
   awk 'BEGIN {
     print 20; print "250.0 250.0 250.0";
     for (i=0; i<20; i++) {
-      x = (i%2)*100;
+      x = (i%2)*110;
       printf "X %.3f %.3f %.3f\n", x, x, x;
     }
   }' > wide.xyz
