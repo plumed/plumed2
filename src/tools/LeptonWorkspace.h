@@ -25,10 +25,12 @@
 
 #include <array>
 #include <cstddef>
+#include <limits>
 #include <memory>
+#include <new>
 
-// Functions that own a LeptonWorkspace are kept out of line: otherwise the
-// evaluations with generated code, that need no scratch, pay for its stack frame.
+// Keep interpreter entry points out of line so generated calls can bypass
+// their scratch allocation. Inline only the small-buffer selection inside them.
 #if defined(_MSC_VER)
 #define __PLUMED_LEPTON_NOINLINE __declspec(noinline)
 #define PLUMED_LEPTON_SCRATCH_INLINE __forceinline
@@ -50,31 +52,17 @@ class LeptonWorkspace {
   using LocalWorkspace = std::array<double,workspaceCapacity>;
   using LocalArguments = std::array<double,argumentCapacity>;
 
-  LocalWorkspace localWorkspace;
-  LocalArguments localArguments;
-  std::unique_ptr<double[]> largeWorkspace;
-  std::unique_ptr<double[]> largeArguments;
-
   template<class Evaluate>
   static __PLUMED_LEPTON_NOINLINE auto withLargeScratch(
     std::size_t workspaceSize, std::size_t argumentBufferSize, const Evaluate& evaluate) {
-    LeptonWorkspace scratch(workspaceSize, argumentBufferSize);
-    return evaluate(scratch.workspace(), scratch.arguments());
+    if(argumentBufferSize>std::numeric_limits<std::size_t>::max()-workspaceSize) {
+      throw std::bad_array_new_length();
+    }
+    std::unique_ptr<double[]> scratch(new double[workspaceSize+argumentBufferSize]);
+    return evaluate(scratch.get(), scratch.get()+workspaceSize);
   }
 
 public:
-  // The evaluator writes each scratch entry before reading it.
-  // cppcheck-suppress uninitMemberVar
-  LeptonWorkspace(std::size_t workspaceSize, std::size_t argumentBufferSize)
-    : largeWorkspace(workspaceSize > localWorkspace.size() ? new double[workspaceSize] : nullptr),
-      largeArguments(argumentBufferSize > localArguments.size() ? new double[argumentBufferSize] : nullptr) {}
-  double* workspace() {
-    return largeWorkspace ? largeWorkspace.get() : localWorkspace.data();
-  }
-  double* arguments() {
-    return largeArguments ? largeArguments.get() : localArguments.data();
-  }
-
   // Keep the small buffer dispatch in the interpreter caller. GCC can
   // otherwise outline it and introduce a second stack frame.
   template<class Evaluate>
