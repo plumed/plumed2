@@ -630,6 +630,8 @@ void ContactMap::calculate() {
   }
 
   const bool distributed=stride>1;
+  // On one rank, direct writes save a second parallel loop.
+  // With one thread, the separate loop is faster for small contact maps.
   const bool writeDirectly=!distributed && nt>1;
   if(distributed) {
     // each rank sets only its own contacts
