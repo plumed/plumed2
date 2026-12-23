@@ -11,16 +11,22 @@ export PLUMED_STACK_TRACE=no
 # rt-nogpu-no-gpu. (timeout is always present on Linux, the only system where this module is built)
 
 plumed_regtest_after() {
-  echo "gpu: CUDACOORDINATION GROUPA=1-108 NOPBC R_0=1.1" > nogpu.dat
-  rc=0
   export CUDA_VISIBLE_DEVICES=-1 HIP_VISIBLE_DEVICES=-1
-  timeout 60 $mpi $plumed driver --plumed nogpu.dat --ixyz traj-nopbc.xyz > nogpu.out 2> nogpu.err || rc=$?
-  if test $rc -eq 124 ; then
-    echo "DID NOT STOP" > errors
-  elif test $rc -ne 0 && grep -q -F "no GPU available" nogpu.out nogpu.err ; then
-    echo "stopped with an error" > errors
-  else
-    echo "DID NOT STOP PROPERLY (exit code $rc)" > errors
-  fi
+  rm -f errors
+  while read -r action keywords ; do
+    echo "gpu: $action GROUPA=1-108 NOPBC R_0=1.1 $keywords" > nogpu.dat
+    rc=0
+    timeout 60 $mpi $plumed driver --plumed nogpu.dat --ixyz traj-nopbc.xyz > nogpu.out 2> nogpu.err < /dev/null || rc=$?
+    if test $rc -eq 124 ; then
+      echo "$action: DID NOT STOP" >> errors
+    elif test $rc -ne 0 && grep -q -F "no GPU available" nogpu.out nogpu.err ; then
+      echo "$action: stopped with an error" >> errors
+    else
+      echo "$action: DID NOT STOP PROPERLY (exit code $rc)" >> errors
+    fi
+  done <<'EOT'
+CUDACOORDINATION
+COORDINATION USEGPU GPU_BACKEND=CUDA
+EOT
 }
 extra_files="../trajectories/traj-nopbc.xyz"

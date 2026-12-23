@@ -257,7 +257,8 @@ c: COORDINATION GROUPA=1-2000 GROUPB=2001-20000 SWITCH={RATIONAL R_0=0.3 D_MAX=0
   then the distances of all the pairs are computed.
 - [COORDINATION](COORDINATION.md) can use all the switching functions but `CUSTOM`.
 - With MPI the first rank computes everything, on its GPU: there is no `MULTIGPU`.
-- `GPU_BACKEND=OPENACC` is needed only if another backend for these actions is loaded too.
+- `GPU_BACKEND=OPENACC` is needed only if another backend for these actions is available too: that of the module
+  [gpu_cuda_hip](module_gpu_cuda_hip.md), `GPU_BACKEND=CUDA`, that has only the rational switching functions but also the single precision.
 
 Each GPU thread computes the pairs of one atom (or some of them, when there are few atoms), so each pair is computed twice, once from
 each of its atoms, but there are no atomic operations. The positions are uploaded and the derivatives downloaded at every step, which

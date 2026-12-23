@@ -1,2 +1,3 @@
 the test backend fails
 on the GPU failed on the first process
+PRECISION=FLOAT is not available with this GPU backend

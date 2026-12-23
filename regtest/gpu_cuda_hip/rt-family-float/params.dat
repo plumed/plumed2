@@ -1,0 +1,10 @@
+#! FIELDS itype jtype eta
+type0 type0 1.0
+type0 type1 -2.0
+type0 type2 0.5
+type1 type0 3.0
+type1 type1 -1.0
+type1 type2 2.0
+type2 type0 -0.5
+type2 type1 1.5
+type2 type2 -3.0

@@ -21,5 +21,12 @@ function plumed_regtest_after(){
       grep -q "$text" failure.out && echo "$text"
     done > failure
   fi
+  # the test backend has only double precision
+  sed 's/GPU_BACKEND=TEST/GPU_BACKEND=TEST PRECISION=FLOAT/' plumed.dat > plumed_float.dat
+  if plumed_with_ranks 2 driver --plumed plumed_float.dat --ixyz trajectory.xyz > float.out 2>&1 ; then
+    echo "NO ERROR"
+  else
+    grep -o -F "PRECISION=FLOAT is not available with this GPU backend" float.out | head -n 1
+  fi >> failure
   return 0
 }

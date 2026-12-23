@@ -51,6 +51,7 @@ class SAXSDebyeBackend :
   public GpuBackend {
 public:
   static constexpr const char* actions="SAXS/SANS";
+  static constexpr const char* backends="OPENACC";
   /// Queues (e.g. on a GPU) the contributions of the rows i = first, first+stride, ... < pos.size(),
   /// without waiting for them (see Action::launch()). ff[i*q.size()+k] is the form factor of particle i
   /// at q[k]. pos must not change until finish(). The derivatives are kept for the next call to contract().

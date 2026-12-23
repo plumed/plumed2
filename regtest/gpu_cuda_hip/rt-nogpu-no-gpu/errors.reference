@@ -3,3 +3,5 @@ self_dmax: stopped with an error
 dual: stopped with an error
 pair: stopped with an error
 float: stopped with an error
+backend: stopped with an error
+backend_float: stopped with an error
