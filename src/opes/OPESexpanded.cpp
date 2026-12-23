@@ -309,6 +309,7 @@ OPESexpanded::OPESexpanded(const ActionOptions&ao)
       barrier_=ecv->getBarrier();
       first_barrier=false;
     }
+    //they are equal also if both are infinite, then the difference is NaN
     plumed_massert(barrier_==ecv->getBarrier() || std::abs(barrier_-ecv->getBarrier())<1e-4,
                    "must set same BARRIER for each umbrellas ECV, and for ECV_CUSTOM if it has one. It limits the total initial bias, thus it should be at least the highest free energy barrier expected along any of the CVs");
   }

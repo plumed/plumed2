@@ -56,6 +56,7 @@ private:
   static constexpr double nlist_tolerance=1e-10;
   static constexpr double negligible=40; //exp(-negligible) is below the double precision
   static constexpr unsigned min_states_per_worker=1000; //with less than this, more threads or MPI processes are slower than serial
+  static constexpr unsigned nlist_retry_steps=500; //when the list is not used
 
   struct Combination {
     std::vector<ExpansionStates> states; //for each ECV
@@ -88,7 +89,8 @@ private:
 //neighbor list
   bool nlist_on_;
   bool nlist_outdated_; //DeltaFs changed since last build
-  bool nlist_skip_; //the list is not used, because it would contain most of the states, or none
+  bool nlist_skip_; //the list is not used until the next update or retry, because it would contain most of the states, or none
+  unsigned nlist_skipped_steps_;
   double nlist_cutoff_;
   std::vector<double> nlist_cvs_;
   Combination nlist_;

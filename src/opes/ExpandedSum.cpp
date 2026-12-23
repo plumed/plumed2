@@ -31,6 +31,7 @@ ExpandedSum::ExpandedSum()
   , nlist_on_(false)
   , nlist_outdated_(true)
   , nlist_skip_(false)
+  , nlist_skipped_steps_(0)
   , nlist_cutoff_(0) {
 }
 
@@ -115,7 +116,8 @@ inline unsigned ExpandedSum::getNumRanks(const unsigned size) const {
 }
 
 inline unsigned ExpandedSum::getNumThreads(const unsigned size) const {
-  return std::max(1u,std::min(NumOMP_,size/min_states_per_worker));
+//all the threads or one, never some of them: it could slow down the MD code, see OpenMP::getGoodNumThreads
+  return size/min_states_per_worker>=NumOMP_?NumOMP_:1;
 }
 
 template<class F>
@@ -381,18 +383,19 @@ void ExpandedSum::addSamples(const std::vector<double>& cvs,const std::vector<do
 }
 
 void ExpandedSum::checkNlist(const double* cvs) {
-  if(nlist_outdated_) {
+  if(nlist_outdated_ || (nlist_skip_ && ++nlist_skipped_steps_>=nlist_retry_steps)) {
     for(unsigned l=0; l<ecvs_.size(); l++) {
       if(ecvs_[l]->hasNlist()) {
         buildEcvNlist(l,&cvs[first_cv_[l]]);
       }
     }
     nlist_outdated_=false;
+    nlist_skipped_steps_=0;
     combineEcvNlists();
     return;
   }
   if(nlist_skip_) {
-    return; //until next DeltaFs update
+    return;
   }
   bool changed=false;
   for(unsigned l=0; l<ecvs_.size(); l++) {

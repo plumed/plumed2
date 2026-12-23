@@ -55,6 +55,8 @@ It has a fast initial exploration phase, and then becomes extremely conservative
 For this reason, it is possible to use standard umbrella sampling reweighting (see [REWEIGHT_BIAS](REWEIGHT_BIAS.md)) to analyse the trajectory.
 At <a href="https://github.com/invemichele/opes/tree/master/postprocessing">this link</a> you can find some python scripts that work in a similar way to [sum_hills](sum_hills.md), but the preferred way to obtain a FES with OPES is via reweighting
 (this is discussed in the tutorials you can access by clicking the button above).
+The script that gets the FES from the bias needs a STATE file.
+If it was not written during the simulation, the command line tool [opes_metad_state](opes_metad_state.md) can build one from the KERNELS file, for analysis only.
 The estimated $c(t)$ is printed for reference only, since it should converge to a fixed value as the bias converges.
 This $c(t)$ should NOT be used for reweighting.
 Similarly, the $Z_n$ factor is printed only for reference, and it should converge when no new region of the CV-space is explored.
@@ -101,8 +103,6 @@ With [CHECKPOINT](CHECKPOINT.md) the restart is exact without STATE_RFILE: the f
 the KERNELS file is truncated at the checkpointing step and STATE_RFILE is not read.
 To save such checkpoints, define a STATE_WFILE and choose how often to print them with STATE_WSTRIDE.
 By default this file is overwritten, but you can instead append to it using the flag STORE_STATES.
-If no STATE file was written, the command line tool [opes_metad_state](opes_metad_state.md) can build one from the KERNELS file,
-but only for analysis: see its page for how it differs from a STATE file written during the simulation.
 
 Use `LEGACY_KERNEL` to continue a bias generated with the value-shifted kernels of PLUMED 2.9 or 2.10.
 Keep the flag on subsequent restarts, including restarts from a binary checkpoint.
@@ -355,6 +355,7 @@ Similarly to [OPES_METAD](OPES_METAD.md), also OPES_METAD_EXPLORE uses a kernel 
 The only difference is that the kernels are not weighted, since it estimates the sampled distribution and not the reweighted unbiased one.
 
 All the options of [OPES_METAD](OPES_METAD.md) are also available in OPES_METAD_EXPLORE, except for those that modify the target distribution, since only a well-tempered target is allowed in this case.
+Also here, if no STATE file was written during the simulation, the command line tool [opes_metad_state](opes_metad_state.md) can build one from the KERNELS file, for analysis only.
 
 ## Examples
 
