@@ -164,7 +164,7 @@ private:
 /**
  * A compiled expression with inputs supplied at evaluation time. An instance can
  * be shared between threads when each call has its own interpreter scratch.
- * User-supplied CustomFunction operations are only supported by CompiledExpression.
+ * This interface rejects user-supplied CustomFunction operations.
  */
 class LEPTON_EXPORT CompiledInputExpression {
 public:
@@ -174,13 +174,20 @@ public:
     CompiledInputExpression& operator=(const CompiledInputExpression&) = delete;
 
     /** Number of doubles required in scratch. Generated code requires zero. */
-    std::size_t scratchSize() const;
-    /** Supply values in constructor order and private scratch of at least scratchSize() doubles. */
-    double evaluate(const double* values, double* scratch) const;
+    std::size_t scratchSize() const {
+        return code ? 0 : program.workspace.size() + program.argValues.size();
+    }
+    /** Supply values in constructor order and at least scratchSize() private doubles that do not overlap values. */
+    double evaluate(const double* values, double* scratch) const {
+        return code ? code(values) : interpret(values, scratch);
+    }
     /** Evaluate an expression constructed with at most one input slot. */
-    double evaluate(double value, double* scratch) const;
+    double evaluate(double value, double* scratch) const {
+        return evaluate(&value, scratch);
+    }
 private:
     friend class CompiledExpression;
+    double interpret(const double* values, double* scratch) const;
     CompiledExpression program;
     std::vector<std::pair<int, std::size_t>> inputLocations;
     double (*code)(const double*) = nullptr;

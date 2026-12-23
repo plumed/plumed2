@@ -14,7 +14,7 @@
  
  namespace PLMD {
  using namespace lepton;
-@@ -39,21 +45,90 @@
+@@ -39,21 +45,81 @@
      using namespace asmjit;
  #endif
  
@@ -92,23 +92,14 @@
 +#endif
 +}
 +
-+size_t CompiledInputExpression::scratchSize() const {
-+    return code ? 0 : program.workspace.size() + program.argValues.size();
-+}
-+
-+double CompiledInputExpression::evaluate(const double* values, double* scratch) const {
-+    if (code) return code(values);
++double CompiledInputExpression::interpret(const double* values, double* scratch) const {
 +    for (const auto& location : inputLocations)
 +        scratch[location.first] = values[location.second];
 +    return program.evaluateInWorkspace(scratch, scratch + program.workspace.size());
-+}
-+
-+double CompiledInputExpression::evaluate(double value, double* scratch) const {
-+    return evaluate(&value, scratch);
  }
  
  CompiledExpression::~CompiledExpression() {
-@@ -144,13 +219,16 @@
+@@ -144,13 +210,16 @@
  }
  
  void CompiledExpression::setVariableLocations(map<string, double*>& variableLocations) {
@@ -126,7 +117,7 @@
      // Make a list of all variables we will need to copy before evaluating the expression.
  
      variablesToCopy.clear();
-@@ -162,27 +240,39 @@
+@@ -162,27 +231,39 @@
  }
  
  double CompiledExpression::evaluate() const {
@@ -174,7 +165,7 @@
  static double evaluateOperation(Operation* op, double* args) {
      static map<string, double> dummyVariables;
      return op->evaluate(args, dummyVariables);
-@@ -230,28 +320,50 @@
+@@ -230,28 +311,50 @@
      }
  }
  
@@ -234,7 +225,7 @@
      }
  
      // Make a list of all constants that will be needed for evaluation.
-@@ -273,7 +385,7 @@
+@@ -273,7 +376,7 @@
          else if (op.getId() == Operation::STEP)
              value = 1.0;
          else if (op.getId() == Operation::DELTA)
@@ -243,7 +234,7 @@
          else if (op.getId() == Operation::POWER_CONSTANT) {
              if (stepGroup[step] == -1)
                  value = dynamic_cast<Operation::PowerConstant&>(op).getValue();
-@@ -428,11 +540,11 @@
+@@ -428,11 +531,11 @@
                  generateSingleArgCall(c, workspaceVar[target[step]], workspaceVar[args[0]], tanh);
                  break;
              case Operation::STEP:
@@ -257,7 +248,7 @@
                  c.and_(workspaceVar[target[step]], workspaceVar[target[step]], constantVar[operationConstantIndex[step]]);
                  break;
              case Operation::SQUARE:
-@@ -476,6 +588,10 @@
+@@ -476,6 +579,10 @@
              default:
                  // Just invoke evaluateOperation().
  
@@ -268,7 +259,7 @@
                  for (int i = 0; i < (int) args.size(); i++)
                      c.str(workspaceVar[args[i]], arm::ptr(argsPointer, 8*i));
                  arm::Gp fn = c.newIntPtr();
-@@ -483,17 +599,21 @@
+@@ -483,17 +590,21 @@
                  InvokeNode* invoke;
                  c.invoke(&invoke, fn, FuncSignatureT<double, Operation*, double*>());
                  invoke->setArg(0, imm(&op));
@@ -296,7 +287,7 @@
      arm::Gp fn = c.newIntPtr();
      c.mov(fn, imm((void*) function));
      InvokeNode* invoke;
-@@ -502,7 +622,7 @@
+@@ -502,7 +613,7 @@
      invoke->setRet(0, dest);
  }
  
@@ -305,7 +296,7 @@
      arm::Gp fn = c.newIntPtr();
      c.mov(fn, imm((void*) function));
      InvokeNode* invoke;
-@@ -512,31 +632,53 @@
+@@ -512,31 +623,53 @@
      invoke->setRet(0, dest);
  }
  #else
@@ -367,7 +358,7 @@
      }
  
      // Make a list of all constants that will be needed for evaluation.
-@@ -558,7 +700,7 @@
+@@ -558,7 +691,7 @@
          else if (op.getId() == Operation::STEP)
              value = 1.0;
          else if (op.getId() == Operation::DELTA)
@@ -376,7 +367,7 @@
          else if (op.getId() == Operation::ABS) {
              long long mask = 0x7FFFFFFFFFFFFFFF;
              value = *reinterpret_cast<double*>(&mask);
-@@ -772,6 +914,10 @@
+@@ -772,6 +905,10 @@
              default:
                  // Just invoke evaluateOperation().
  
@@ -387,7 +378,7 @@
                  for (int i = 0; i < (int) args.size(); i++)
                      c.vmovsd(x86::ptr(argsPointer, 8*i, 0), workspaceVar[args[i]]);
                  x86::Gp fn = c.newIntPtr();
-@@ -779,17 +925,21 @@
+@@ -779,17 +916,21 @@
                  InvokeNode* invoke;
                  c.invoke(&invoke, fn, FuncSignatureT<double, Operation*, double*>());
                  invoke->setArg(0, imm(&op));
@@ -415,7 +406,7 @@
      x86::Gp fn = c.newIntPtr();
      c.mov(fn, imm((void*) function));
      InvokeNode* invoke;
-@@ -798,7 +948,7 @@
+@@ -798,7 +939,7 @@
      invoke->setRet(0, dest);
  }
  
@@ -481,7 +472,7 @@
      void compileExpression(const ExpressionTreeNode& node, std::vector<std::pair<ExpressionTreeNode, int> >& temps);
      int findTempIndex(const ExpressionTreeNode& node, std::vector<std::pair<ExpressionTreeNode, int> >& temps);
      std::map<std::string, double*> variablePointers;
-@@ -103,19 +123,35 @@
+@@ -103,19 +123,42 @@
      mutable std::vector<double> argValues;
      std::map<std::string, double> dummyVariables;
      double (*jitCode)();
@@ -505,7 +496,7 @@
 +/**
 + * A compiled expression with inputs supplied at evaluation time. An instance can
 + * be shared between threads when each call has its own interpreter scratch.
-+ * User-supplied CustomFunction operations are only supported by CompiledExpression.
++ * This interface rejects user-supplied CustomFunction operations.
 + */
 +class LEPTON_EXPORT CompiledInputExpression {
 +public:
@@ -515,13 +506,20 @@
 +    CompiledInputExpression& operator=(const CompiledInputExpression&) = delete;
 +
 +    /** Number of doubles required in scratch. Generated code requires zero. */
-+    std::size_t scratchSize() const;
-+    /** Supply values in constructor order and private scratch of at least scratchSize() doubles. */
-+    double evaluate(const double* values, double* scratch) const;
++    std::size_t scratchSize() const {
++        return code ? 0 : program.workspace.size() + program.argValues.size();
++    }
++    /** Supply values in constructor order and at least scratchSize() private doubles that do not overlap values. */
++    double evaluate(const double* values, double* scratch) const {
++        return code ? code(values) : interpret(values, scratch);
++    }
 +    /** Evaluate an expression constructed with at most one input slot. */
-+    double evaluate(double value, double* scratch) const;
++    double evaluate(double value, double* scratch) const {
++        return evaluate(&value, scratch);
++    }
 +private:
 +    friend class CompiledExpression;
++    double interpret(const double* values, double* scratch) const;
 +    CompiledExpression program;
 +    std::vector<std::pair<int, std::size_t>> inputLocations;
 +    double (*code)(const double*) = nullptr;

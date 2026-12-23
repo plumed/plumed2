@@ -148,19 +148,10 @@ CompiledInputExpression::CompiledInputExpression(const ExpressionTreeNode& expre
 #endif
 }
 
-size_t CompiledInputExpression::scratchSize() const {
-    return code ? 0 : program.workspace.size() + program.argValues.size();
-}
-
-double CompiledInputExpression::evaluate(const double* values, double* scratch) const {
-    if (code) return code(values);
+double CompiledInputExpression::interpret(const double* values, double* scratch) const {
     for (const auto& location : inputLocations)
         scratch[location.first] = values[location.second];
     return program.evaluateInWorkspace(scratch, scratch + program.workspace.size());
-}
-
-double CompiledInputExpression::evaluate(double value, double* scratch) const {
-    return evaluate(&value, scratch);
 }
 
 CompiledExpression::~CompiledExpression() {

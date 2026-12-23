@@ -38,17 +38,25 @@ std::set<std::string> getLeptonVariables(const lepton::ParsedExpression& express
   return variables;
 }
 
-double evaluateLepton(const lepton::CompiledInputExpression& expression, const double* values) {
-  const auto size = expression.scratchSize();
-  if(size == 0) {
-    return expression.evaluate(values, nullptr);
-  }
+// Keep the interpreter's stack frame off the generated-code path.
+#if defined(_MSC_VER)
+__declspec(noinline)
+#elif defined(__GNUC__)
+__attribute__((noinline))
+#endif
+static double evaluateWithScratch(const lepton::CompiledInputExpression& expression, const double* values,
+                                  std::size_t size) {
   std::array<double, 128> scratch;
   if(size <= scratch.size()) {
     return expression.evaluate(values, scratch.data());
   }
   std::unique_ptr<double[]> large(new double[size]);
   return expression.evaluate(values, large.get());
+}
+
+double evaluateLepton(const lepton::CompiledInputExpression& expression, const double* values) {
+  const auto size = expression.scratchSize();
+  return size ? evaluateWithScratch(expression, values, size) : expression.evaluate(values, nullptr);
 }
 
 void LeptonCall::set(const std::string& func,
