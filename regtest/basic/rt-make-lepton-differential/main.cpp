@@ -501,7 +501,7 @@ void checkReentrant(const Options& options, bool jit) {
   }
 }
 
-void checkJitStackFallback(bool spill) {
+void checkLargeJitStack(bool spill) {
   // 512 doubles fill a page by themselves. With 510 distinct arguments, the
   // scratch is slightly smaller but keeping the arguments live adds spills.
   const int arity = spill ? 510 : 512;
@@ -520,18 +520,15 @@ void checkJitStackFallback(bool spill) {
   const auto parsed = Parser::parse(formula, {{"probe",&probe}});
   const CompiledUnaryExpression unary(parsed);
   const CompiledArgumentExpression array(parsed, {"unused","x"});
-  if(unary.workspaceSize()==0 || array.workspaceSize()==0) {
-    throw std::runtime_error("An oversized JIT frame must use the interpreter");
+  if(unary.workspaceSize()!=0 || array.workspaceSize()!=0) {
+    throw std::runtime_error("A large JIT frame must still use generated code");
   }
-  GuardedBuffer work(std::max(unary.workspaceSize(),array.workspaceSize())), args(arity);
   const double values[] = {7.0,0.25};
   const auto expected = parsed.evaluate({{"x",values[1]}});
-  if(!same(expected,unary.evaluate(values[1],work.reset(-5.0),args.reset(31.0))) ||
-      !same(expected,array.evaluate(values,work.reset(-5.0),args.reset(31.0)))) {
-    throw std::runtime_error("Large JIT frame fallback produced an incorrect result");
+  if(!same(expected,unary.evaluate(values[1],nullptr,nullptr)) ||
+      !same(expected,array.evaluate(values,nullptr,nullptr))) {
+    throw std::runtime_error("Large JIT frame produced an incorrect result");
   }
-  work.check();
-  args.check();
 }
 #endif
 
@@ -684,8 +681,10 @@ int main(int argc,char** argv) {
       checkLegacyLifetime(options,expectJit);
 #ifndef LEPTON_DIFFERENTIAL_LEGACY
       checkReentrant(options,expectJit);
-      checkJitStackFallback(false);
-      checkJitStackFallback(true);
+      if(expectJit) {
+        checkLargeJitStack(false);
+        checkLargeJitStack(true);
+      }
 #endif
     }
     std::ofstream("output") << "Lepton differential tests passed\n";

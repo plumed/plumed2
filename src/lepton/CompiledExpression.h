@@ -177,6 +177,12 @@ private:
     double (*jitCode)();
     double (*unaryCode)(double) = nullptr;
     double (*argumentCode)(const double*) = nullptr;
+    // Generated code with a stack frame larger than a page
+    double (*largeUnaryCode)(double) = nullptr;
+    double (*largeArgumentCode)(const double*) = nullptr;
+    std::size_t largeFrameSize = 0;
+    // Zero with generated code
+    std::size_t callerWorkspaceSize = 0;
     void generateJitCode();
     void findPowerGroups(std::vector<std::vector<int> >& groups, std::vector<std::vector<int> >& groupPowers, std::vector<int>& stepGroup);
     std::vector<double> constants;
@@ -199,7 +205,7 @@ public:
     CompiledUnaryExpression& operator=(const CompiledUnaryExpression&) = delete;
 
     /** Interpreter workspace size. It is zero with generated code, that needs no caller scratch. */
-    std::size_t workspaceSize() const { return compiled.unaryCode ? 0 : compiled.workspace.size(); }
+    std::size_t workspaceSize() const { return compiled.unaryCode ? 0 : compiled.callerWorkspaceSize; }
     /** Size of the arguments buffer, used only by the interpreter. */
     std::size_t argumentBufferSize() const { return compiled.argValues.size(); }
 
@@ -231,7 +237,7 @@ public:
 
     /** Interpreter workspace size. It is zero with generated code, that needs no caller scratch. */
     std::size_t workspaceSize() const {
-        return compiled.unaryCode || compiled.argumentCode ? 0 : compiled.workspace.size();
+        return compiled.unaryCode || compiled.argumentCode ? 0 : compiled.callerWorkspaceSize;
     }
     /** Size of the arguments buffer, used only by the interpreter. */
     std::size_t argumentBufferSize() const { return compiled.argValues.size(); }

@@ -41,8 +41,8 @@ excluded: PLUMED uses the scalar API and does not expose the separate upstream
   a scalar fast path and an ordered array for multiple variables. The interpreter
   and both JIT backends support both forms. The interpreter uses caller scratch.
   Generated code stores its C++ callback arguments in its own stack frame.
-  The explicit-input forms use the interpreter when the generated frame would
-  reach 4 KiB, including register spills, because AsmJit does not probe stack pages.
+  AsmJit does not probe the stack: with the explicit-input forms, when the generated
+  frame reaches 4 KiB (including register spills) its pages are touched before the call.
 
 To inspect or update the patch, generate an unpatched baseline:
 
