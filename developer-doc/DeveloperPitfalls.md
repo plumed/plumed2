@@ -168,8 +168,38 @@ runtimes may impose additional, separately documented retention requirements.
 - The job page of GitHub Actions shows only the end of a long step. The whole log of a job is at
   `https://github.com/plumed/plumed2/commit/<sha>/checks/<job id>/logs`.
 - A workflow step runs with `bash -e`, but a command written as `! cmd` never stops it: check the result explicitly.
-- CodeQL runs only for PRs to `master` and on `master` (C++ built with `./configure --enable-modules=all --disable-asmjit`,
-  Python and JavaScript without a build, queries `security-and-quality`). For a fix on a `v2.x` branch, look at the
-  code scanning results of the PR that merges it into `master`, or run the CodeQL CLI with `.github/codeql/codeql-config.yml`
-  before. `.github/codeql/filter-sarif.py` removes the quality results of the imported code listed in that file.
+- CodeQL runs on `master` and on the PRs whose branch starts from `master` (there the job summary lists all the results on
+  the changed lines), not on the PRs to a `v2.x` branch: see the next section.
 - A push to the base branch of a PR does not run the CI of the PR again: push the branch of the PR.
+
+\section DeveloperPitfallsCodeQL CodeQL alerts
+
+The C++ code is built with `./configure --enable-modules=all --disable-asmjit` (the GPU modules are not analyzed), Python and
+JavaScript are read without a build; the queries are `security-and-quality`. For a fix on a `v2.x` branch, look at the results of
+the PR that merges it into `master`, or run the CodeQL CLI with `.github/codeql/codeql-config.yml` before
+(with `CCACHE_DISABLE=1`, or ccache hides the compiler from the analysis).
+
+Alerts that come back often, and what we do:
+
+- **Size computed in 32 bits** (`integer-multiplication-cast-to-long`: `v.resize(n*n)` with `unsigned n`): declare `n` as
+  `std::size_t`, or convert the first factor, `std::size_t(n)*n`.
+- **Path injection, world-writable file**: opening the files named in the input is what PLUMED does. Open them with `fopenUTF8`
+  (`tools/FileTools.h`, with `unique_FILE` to close them), not with `std::ifstream`: its `fopen` is the only one that
+  `filter-sarif.py` accepts for path injection, and the names work on Windows. Do not set the permissions of the output files:
+  they follow the umask.
+- **Pointer used without a check** (`inconsistent-null-check`, often after a `dynamic_cast` or `getInputActionWithGrid`): `error()` if
+  a wrong input can make it null, `plumed_assert` if it cannot be.
+- **Equality of floating-point numbers**: if it breaks a tie, let the first element win; if it looks for a removed maximum, use
+  `!(old<max)`. A comparison that is exact on purpose (a copied value) stays, with a comment. Do not add a tolerance only for CodeQL.
+- **`x>=0` on an unsigned number** is always true: here CodeQL found a real out-of-bounds read. Test before subtracting.
+- **Unused variable**: a structured binding can be reported even if all its fields are used: read the fields directly. In a
+  template, call e.g. `getPbc()` where it is used, not before a branch that may ignore it. A function used only in `plumed_dbg_assert` is unused in a release build: write the check inside it.
+- **Poorly documented large function**: split the constructor into named functions (as in `colvar/HBonds.cpp`).
+- **Commented-out code**: delete it. A comment that is a formula or ends with `;` can look like code: write it as a sentence.
+- **Large parameter**: pass it by const reference. **Rule of two**: define or default both the copy constructor and the assignment.
+- **Python**: files opened with `with`, `tar.extractall(path, filter="data")`, no empty `except`.
+
+A false positive, or something done by design, is dismissed on GitHub with the reason by a maintainer. A dismissal is tied to the
+line, so it comes back when the line changes: if that is likely, add an exception to `.github/codeql/filter-sarif.py`, as narrow as
+possible (rule, file and text of the line), with a test in `test-filter-sarif.py`. That script also removes the quality alerts of the
+third-party code, but not the security ones.

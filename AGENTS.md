@@ -98,10 +98,13 @@ A checkout takes about 420 MB on disk, and the full history about 210 MB more.
 - Use the versions the CI uses, as other versions report other problems: ruff from
   `.ci/requirements-codecheck.txt` (`pip install -r` it), cppcheck from `.github/workflows/codecheckWF.yml`.
 - CodeQL (`.github/workflows/codeql.yml`, queries `security-and-quality`, configuration in
-  `.github/codeql/`) analyzes the C++ and the Python code, on PRs to `master` and on `master` only:
-  a PR to a `v2.x` branch gets no CodeQL check, and its alerts appear when the fix is merged into
-  `master`. New code must not add alerts. Third-party code listed in `codeql-config.yml` is kept
-  as upstream: do not fix its quality alerts.
+  `.github/codeql/`) analyzes the C++ and the Python code on `master` and on the PRs of branches
+  that start from `master`: a PR to a `v2.x` branch gets no CodeQL check, and its alerts appear when
+  the fix is merged into `master`. New code must not add alerts. Third-party code listed in
+  `codeql-config.yml` is kept as upstream: do not fix its quality alerts. Most alerts have a known
+  answer, listed in `DeveloperPitfalls.md`: e.g. open files with `fopenUTF8`, compute sizes in
+  `std::size_t`, assert a pointer that cannot be null. Do not make the code worse to silence a
+  false positive: say in the PR that it should be dismissed.
 - `make codecheck-local` runs cppcheck and plumedcheck on the files that differ from master
   (`PLMD_CODECHECK_REV=origin/v2.11` for another base); needs cppcheck and gawk.
 
