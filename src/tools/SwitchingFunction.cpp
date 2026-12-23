@@ -23,7 +23,7 @@
 #include "RationalSwitch.h"
 #include "Tools.h"
 #include "Keywords.h"
-#include "OpenMP.h"
+#include "LeptonCall.h"
 #include <cmath>
 #include <vector>
 #include <limits>
@@ -495,164 +495,40 @@ struct nativeqSwitch: public baseSwitch<nativeqSwitch> {
 };
 
 class leptonSwitch {
-/// Lepton expression.
-  class funcAndDeriv {
-    lepton::CompiledExpression expression;
-    lepton::CompiledExpression deriv;
-    double* varRef=nullptr;
-    double* varDevRef=nullptr;
-  public:
-    funcAndDeriv(const std::string &func) {
-      lepton::ParsedExpression pe=lepton::Parser::parse(func).optimize(lepton::Constants());
-      expression=pe.createCompiledExpression();
-      std::string arg="x";
+  struct Expressions {
+    lepton::CompiledInputExpression value;
+    lepton::CompiledInputExpression derivative;
 
-      {
-        auto vars=expression.getVariables();
-        bool found_x=std::find(vars.begin(),vars.end(),"x")!=vars.end();
-        bool found_x2=std::find(vars.begin(),vars.end(),"x2")!=vars.end();
-
-        if(found_x2) {
-          arg="x2";
-        }
-        if (vars.size()==0) {
-// this is necessary since in some cases lepton thinks a variable is not present even though it is present
-// e.g. func=0*x
-          varRef=nullptr;
-        } else if(vars.size()==1 && (found_x || found_x2)) {
-          varRef=&expression.getVariableReference(arg);
-        } else {
-          plumed_error()
-              <<"Please declare a function with only ONE argument that can only be x or x2. Your function is: "
-              << func;
-        }
-      }
-
-      lepton::ParsedExpression ped=lepton::Parser::parse(func).differentiate(arg).optimize(lepton::Constants());
-      deriv=ped.createCompiledExpression();
-      {
-        auto vars=deriv.getVariables();
-        if (vars.size()==0) {
-          varDevRef=nullptr;
-        } else {
-          varDevRef=&deriv.getVariableReference(arg);
-        }
-      }
-
-    }
-    funcAndDeriv (const funcAndDeriv& other):
-      expression(other.expression),
-      deriv(other.deriv) {
-      std::string arg="x";
-
-      {
-        auto vars=expression.getVariables();
-        bool found_x=std::find(vars.begin(),vars.end(),"x")!=vars.end();
-        bool found_x2=std::find(vars.begin(),vars.end(),"x2")!=vars.end();
-
-        if(found_x2) {
-          arg="x2";
-        }
-        if (vars.size()==0) {
-          varRef=nullptr;
-        } else if(vars.size()==1 && (found_x || found_x2)) {
-          varRef=&expression.getVariableReference(arg);
-        }// UB: I assume that the function is already correct
-      }
-
-      {
-        auto vars=deriv.getVariables();
-        if (vars.size()==0) {
-          varDevRef=nullptr;
-        } else {
-          varDevRef=&deriv.getVariableReference(arg);
-        }
-      }
-    }
-
-    funcAndDeriv& operator= (const funcAndDeriv& other) {
-      if(this != &other) {
-        expression = other.expression;
-        deriv = other.deriv;
-        std::string arg="x";
-
-        {
-          auto vars=expression.getVariables();
-          bool found_x=std::find(vars.begin(),vars.end(),"x")!=vars.end();
-          bool found_x2=std::find(vars.begin(),vars.end(),"x2")!=vars.end();
-
-          if(found_x2) {
-            arg="x2";
-          }
-          if (vars.size()==0) {
-            varRef=nullptr;
-          } else if(vars.size()==1 && (found_x || found_x2)) {
-            varRef=&expression.getVariableReference(arg);
-          }// UB: I assume that the function is already correct
-        }
-
-        {
-          auto vars=deriv.getVariables();
-          if (vars.size()==0) {
-            varDevRef=nullptr;
-          } else {
-            varDevRef=&deriv.getVariableReference(arg);
-          }
-        }
-      }
-      return *this;
-    }
-
-    std::pair<double,double> operator()(double const x) const {
-      //FAQ: why this works? this thing is const and you are modifying things!
-      //Actually I am modifying something that is pointed at, not my pointers,
-      //so I am not mutating the state of this!
-      if(varRef) {
-        *varRef=x;
-      }
-      if(varDevRef) {
-        *varDevRef=x;
-      }
-      return std::make_pair(
-               expression.evaluate(),
-               deriv.evaluate());
-    }
-
-    auto& getVariables() const {
-      return expression.getVariables();
-    }
-    auto& getVariables_derivative() const {
-      return deriv.getVariables();
-    }
+    Expressions(const lepton::ExpressionTreeNode& function, const lepton::ExpressionTreeNode& deriv,
+                const std::vector<std::string>& input)
+      : value(function, input), derivative(deriv, input) {}
   };
-  /// Function for lepton
+  std::shared_ptr<const Expressions> expressions;
   std::string lepton_func;
-  /// \warning Since lepton::CompiledExpression is mutable, a vector is necessary for multithreading!
-  std::vector <funcAndDeriv> expressions{};
-  /// Set to true if lepton only uses x2
   bool leptonx2=false;
   Data data;
+
+  std::pair<double,double> evaluate(double x) const {
+    return {evaluateLepton(expressions->value, &x), evaluateLepton(expressions->derivative, &x)};
+  }
+
 public:
-  leptonSwitch(double D0, double DMAX, double R0, const std::string & func)
-    :lepton_func(func),
-     expressions(OpenMP::getNumThreads(), lepton_func),
-     data(Data::init(D0,DMAX,R0)) {
-    //this is a bit odd, but it works
-    auto vars=expressions[0].getVariables();
-    leptonx2=std::find(vars.begin(),vars.end(),"x2")!=vars.end();
+  leptonSwitch(double D0, double DMAX, double R0, const std::string& func)
+    : lepton_func(func), data(Data::init(D0,DMAX,R0)) {
+    const auto parsed = lepton::Parser::parse(func);
+    const auto optimized = parsed.optimize(lepton::Constants()).optimize();
+    const auto variables = getLeptonVariables(optimized);
+    leptonx2 = variables.count("x2") != 0;
+    if(variables.size() > 1 || (variables.size() == 1 && !leptonx2 && !variables.count("x"))) {
+      plumed_error()
+          <<"Please declare a function with only ONE argument that can only be x or x2. Your function is: "
+          << func;
+    }
+    const std::string argument = leptonx2 ? "x2" : "x";
+    const auto derivative = parsed.differentiate(argument).optimize(lepton::Constants()).optimize();
+    expressions = std::make_shared<const Expressions>(optimized.getRootNode(), derivative.getRootNode(),
+                  std::vector<std::string> {argument});
   }
-
-  leptonSwitch(const leptonSwitch& other)
-    :lepton_func(other.lepton_func),
-     expressions(OpenMP::getNumThreads(), lepton_func),
-     data(other.data) {
-    //this is a bit odd, but it works
-    auto vars=expressions[0].getVariables();
-    leptonx2=std::find(vars.begin(),vars.end(),"x2")!=vars.end();
-  }
-
-  // the implicit assignment is what is needed (the copy constructor above only rebuilds the expressions)
-  leptonSwitch& operator=(const leptonSwitch& other) = default;
 
   inline double calculate(const double distance,double&dfunc) const  {
     double res = 0.0;
@@ -664,9 +540,7 @@ public:
         res = 1.0;
         const double rdist = (distance-data.d0)*data.invr0;
         if(rdist > 0.0) {
-          const unsigned t=OpenMP::getThreadNum();
-          plumed_assert(t<expressions.size());
-          std::tie(res,dfunc) = expressions[t](rdist);
+          std::tie(res,dfunc) = evaluate(rdist);
           dfunc *= data.invr0;
           dfunc /= distance;
         }
@@ -682,10 +556,8 @@ public:
     dfunc=0.0;
     if(leptonx2) {
       if(distance2<=data.dmax_2) {
-        const unsigned t=OpenMP::getThreadNum();
         const double rdist_2 = distance2*data.invr0_2;
-        plumed_assert(t<expressions.size());
-        std::tie(result,dfunc) = expressions[t](rdist_2);
+        std::tie(result,dfunc) = evaluate(rdist_2);
         // chain rule:
         dfunc*=2*data.invr0_2;
         // stretch:
