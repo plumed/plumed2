@@ -40,6 +40,7 @@
 #include <cub/block/block_load.cuh>
 #include <cub/block/block_reduce.cuh>
 #endif
+#include <exception>
 #include <limits>
 #include <memory>
 #include <numeric>
@@ -1028,6 +1029,33 @@ class CudaCoordination : public Colvar {
   bool pbc{true};
   /// THis is used to not launch 3 times the same thing with MPI
   bool const mpiActive{true};
+  /// an error in the work queued by launch(), kept for calculate()
+  std::exception_ptr launchFailure;
+  /// Runs f on the process that uses the GPU. If it fails the error is raised on all the
+  /// processes, that otherwise would wait for its results forever
+  template <typename F>
+  void onGPUProcess (F &&f) {
+    std::exception_ptr failure;
+    if (mpiActive) {
+      try {
+        f();
+      } catch (...) {
+        failure = std::current_exception();
+      }
+    }
+    int failed = failure ? 1 : 0;
+    comm.Bcast (failed, 0);
+    if (failed) {
+      // the lists may not have been built
+      firstNLUpdate = true;
+    }
+    if (failure) {
+      std::rethrow_exception (failure);
+    }
+    if (failed) {
+      plumed_merror ("the calculation of " + getLabel() + " on the GPU failed on the first process, that has the details");
+    }
+  }
   void setUpPermanentGPUMemory();
 
   enum class calculationMode { self, dual, pair, none };
@@ -1325,19 +1353,25 @@ void CudaCoordination<calculateFloat>::updateNeighborLists() {
 
 template <typename calculateFloat>
 void CudaCoordination<calculateFloat>::launch() {
-  // all the GPU work of the step is done on the GPU of the action
-  CUDAHELPERS::deviceGuard guard (gpu);
-  if (needsListUpdate()) {
-    updateNeighborLists();
-    firstNLUpdate=false;
-  }
-
+  const bool updateLists = needsListUpdate();
+  // until they are built, also if there is an error
+  firstNLUpdate = updateLists;
   // on all the processes, so that the error for a box that is too small
   // is raised everywhere and not only on the process that owns the GPU
   if (pbc) {
     setupPBC();
   }
-  if(mpiActive) {
+  firstNLUpdate = false;
+  if (!mpiActive) {
+    return;
+  }
+  // the other processes learn about an error here only in calculate()
+  try {
+    // all the GPU work of the step is done on the GPU of the action
+    CUDAHELPERS::deviceGuard guard (gpu);
+    if (updateLists) {
+      updateNeighborLists();
+    }
     /***************************copying data on the GPU**************************/
     // only the active atoms (the ones in the cell lists) are needed on the GPU
     const auto & positions = getPositions();
@@ -1388,6 +1422,8 @@ void CudaCoordination<calculateFloat>::launch() {
                             cudaMemcpyDeviceToHost,
                             stream),
                             "copying the results from the GPU");
+  } catch (...) {
+    launchFailure = std::current_exception();
   }
 }
 
@@ -1397,10 +1433,15 @@ void CudaCoordination<calculateFloat>::cancelLaunch() {
   // another action moved them: they are built again (on all the processes)
   firstNLUpdate=true;
   // the queued work reads the buffers that are about to be written again
-  if (mpiActive) {
+  if (!mpiActive) {
+    return;
+  }
+  try {
     CUDAHELPERS::deviceGuard guard (gpu);
     CUDAHELPERS::cudaCheck (cudaStreamSynchronize (stream),
                             "running the CUDACOORDINATION kernels");
+  } catch (...) {
+    launchFailure = std::current_exception();
   }
 }
 
@@ -1412,7 +1453,10 @@ void CudaCoordination<calculateFloat>::calculate() {
   }
   Tensor virial;
   double coordination=0.0;
-  if(mpiActive) {
+  onGPUProcess ([&] {
+    if (launchFailure) {
+      std::rethrow_exception (std::exchange (launchFailure, nullptr));
+    }
     CUDAHELPERS::deviceGuard guard (gpu);
     // the only synchronization point: waits only for the work of this action,
     // not for the other work on the device (like GROMACS' kernels)
@@ -1432,7 +1476,7 @@ void CudaCoordination<calculateFloat>::calculate() {
         virial[i][j] = results[1 + 3 * i + j];
       }
     }
-  }
+  });
   comm.Bcast (coordination, 0);
   comm.Bcast (virial, 0);
   comm.Bcast (deriv, 0);
@@ -1732,14 +1776,15 @@ CudaCoordination<calculateFloat>::CudaCoordination (const ActionOptions &ao)
 
   // the GPU is chosen only now, after the whole input has been read, so that
   // input errors are reported (and can be tested) also on a machine without GPUs
-  if (mpiActive) {
+  // All the GPU work of the constructor is done on the GPU of the action
+  CUDAHELPERS::deviceGuard guard;
+  onGPUProcess ([&] {
     gpu = CUDAHELPERS::chooseGPU (*this);
     if (gpu < 0) {
       error ("no GPU available");
     }
-  }
-  // all the GPU work of the constructor is done on the GPU of the action
-  CUDAHELPERS::deviceGuard guard (gpu);
+    guard.enter (gpu);
+  });
 
   nat = getPositions().size();
   //these are needed by all the MPI processes
@@ -1749,7 +1794,7 @@ CudaCoordination<calculateFloat>::CudaCoordination (const ActionOptions &ao)
   int registers=0;
   int register_dv=0;
   int streamPriority=0;
-  if (mpiActive) {
+  onGPUProcess ([&] {
     // only the process that owns the GPU runs the kernels and queries their attributes
     runner = make_worker<calculateFloat>(pbc);
     //non blocking streams with the highest priority:
@@ -1804,7 +1849,7 @@ CudaCoordination<calculateFloat>::CudaCoordination (const ActionOptions &ao)
       maxNumberOfNeighborsPerCell_dv = maxDynamicSharedMemory_dualDev / (3*sizeof(calculateFloat)+sizeof(unsigned));
       register_dv = attr.numRegs;
     }
-  }
+  });
   maxNumberOfNeighborsPerCell = maxDynamicSharedMemory / (3*sizeof(calculateFloat)+sizeof(unsigned));
   comm.Bcast (maxNumThreads, 0);
   comm.Bcast (maxNumThreads_dv, 0);
