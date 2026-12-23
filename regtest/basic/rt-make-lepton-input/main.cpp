@@ -1,0 +1,123 @@
+#include "plumed/lepton/Lepton.h"
+#include <atomic>
+#include <cmath>
+#include <fstream>
+#include <limits>
+#include <map>
+#include <stdexcept>
+#include <string>
+#include <thread>
+#include <vector>
+
+using namespace PLMD::lepton;
+
+static bool same(double actual, double expected) {
+  if (std::isnan(expected)) return std::isnan(actual);
+  if (expected == 0 && actual == 0) return std::signbit(expected) == std::signbit(actual);
+  if (std::isinf(expected)) return actual == expected;
+  return std::abs(actual - expected) <= 1e-12 * (1 + std::abs(expected));
+}
+
+static void check(const ParsedExpression& expression, const std::vector<std::string>& names) {
+  const auto tree = expression.optimize();
+  const CompiledInputExpression program(tree.getRootNode(), names);
+  auto legacy = expression.createCompiledExpression();
+  const auto scratchSize = program.scratchSize();
+  if (!useAsmJit() && scratchSize == 0)
+    throw std::runtime_error("Interpreter did not request scratch");
+#if defined(__aarch64__) || defined(_M_ARM64)
+  if (useAsmJit() && scratchSize != 0)
+    throw std::runtime_error("Generated code requested caller scratch");
+#endif
+  std::map<std::string, std::size_t> offsets;
+  for (std::size_t i = 0; i < names.size(); ++i) offsets[names[i]] = i;
+  std::vector<std::pair<double*, std::size_t>> bindings;
+  for (const auto& name : legacy.getVariables())
+    bindings.emplace_back(&legacy.getVariableReference(name), offsets.at(name));
+
+  constexpr std::size_t sampleCount = 32;
+  constexpr unsigned maxThreads = 6;
+  struct Sample {
+    std::vector<double> input;
+    double expected;
+  };
+  std::vector<Sample> samples(maxThreads * sampleCount);
+  for (std::size_t i = 0; i < samples.size(); ++i) {
+    auto& sample = samples[i];
+    for (std::size_t j = 0; j < names.size(); ++j)
+      sample.input.push_back((1.0 + ((11*i + 7*j) % 211)) / 250.0);
+    for (const auto& binding : bindings) *binding.first = sample.input[binding.second];
+    sample.expected = legacy.evaluate();
+  }
+
+  for (unsigned count : {1u, 2u, maxThreads}) {
+    std::atomic<unsigned> ready{0};
+    std::atomic<bool> failed{false};
+    std::vector<std::thread> threads;
+    for (unsigned t = 0; t < count; ++t) {
+      threads.emplace_back([&, t] {
+        std::vector<double> scratch(scratchSize + 2, std::numeric_limits<double>::quiet_NaN());
+        scratch.front() = 17.0;
+        scratch.back() = -13.0;
+        double* buffer = scratchSize ? scratch.data() + 1 : nullptr;
+        ++ready;
+        while (ready.load() != count) std::this_thread::yield();
+        for (std::size_t i = t * sampleCount; i < (t + 1) * sampleCount; ++i) {
+          const auto& sample = samples[i];
+          if (!same(program.evaluate(sample.input.data(), buffer), sample.expected)) failed = true;
+          if (names.size() <= 1) {
+            const double x = names.empty() ? 5.0 : sample.input.front();
+            if (!same(program.evaluate(x, buffer), sample.expected)) failed = true;
+          }
+        }
+        if (scratch.front() != 17.0 || scratch.back() != -13.0) failed = true;
+      });
+    }
+    for (auto& thread : threads) thread.join();
+    if (failed) throw std::runtime_error("Concurrent Lepton result or scratch mismatch");
+  }
+}
+
+static void checkValueAndDerivatives(const std::string& formula, const std::vector<std::string>& inputs,
+                                    const std::vector<std::string>& differentiate) {
+  const auto expression = Parser::parse(formula);
+  check(expression, inputs);
+  for (const auto& name : differentiate) check(expression.differentiate(name), inputs);
+}
+
+int main() {
+  checkValueAndDerivatives("step(x)+erf(x)+exp(-0.2*x^2)", {"x"}, {"x"});
+  checkValueAndDerivatives("1/(1+x2^3)", {"x2"}, {"x2"});
+  checkValueAndDerivatives("2.5", {}, {"x"});
+  checkValueAndDerivatives("0.1*x+y", {"x", "y"}, {"x", "y"});
+  checkValueAndDerivatives("t+u*v+x*y+sin(z)", {"z", "x", "y", "t", "v", "u", "x"},
+                           {"t", "u", "v", "x", "y", "z"});
+  std::vector<std::string> sparse(5002, "unused");
+  sparse[0] = "x";
+  sparse[1] = "y";
+  sparse.back() = "x";
+  checkValueAndDerivatives("x*y+erf(x)", sparse, {"x", "y"});
+
+  std::string gaussians = "0";
+  for (int i = 1; i <= 96; ++i) {
+    gaussians += "+" + std::to_string(0.5 + 0.001*i) + "*exp(-" + std::to_string(0.8 + 0.002*i) +
+                 "*(x-" + std::to_string(0.01*i) + ")^2-" + std::to_string(0.7 + 0.001*i) +
+                 "*(y-" + std::to_string(0.015*i) + ")^2)";
+  }
+  checkValueAndDerivatives(gaussians, {"x", "y"}, {"x", "y"});
+
+  PlaceholderFunction callback(1);
+  const auto custom = Parser::parse("callback(x)", {{"callback", &callback}});
+  try {
+    const CompiledInputExpression unsupported(custom.getRootNode(), {"x"});
+    throw std::runtime_error("Accepted a user-supplied callback");
+  } catch (const Exception&) {
+  }
+  const auto missing = Parser::parse("x+y");
+  try {
+    const CompiledInputExpression incomplete(missing.getRootNode(), {"x"});
+    throw std::runtime_error("Accepted an unbound variable");
+  } catch (const Exception&) {
+  }
+  std::ofstream("output") << "Concurrent explicit-input Lepton checks passed\n";
+}
