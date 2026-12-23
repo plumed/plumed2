@@ -755,10 +755,11 @@ static int
 decodebits(int buf[], int num_of_bits) 
 {
 
-    int cnt, num; 
-    unsigned int lastbits, lastbyte;
+    int cnt;
+    unsigned int num, lastbits, lastbyte;
     unsigned char * cbuf;
-    int mask = (1 << num_of_bits) -1;
+    const unsigned int mask = num_of_bits == static_cast<int>(sizeof(num) * CHAR_BIT)
+                            ? UINT_MAX : (1U << num_of_bits) - 1U;
 
     cbuf = ((unsigned char *)buf) + 3 * sizeof(*buf);
     cnt = buf[0];
@@ -780,7 +781,7 @@ decodebits(int buf[], int num_of_bits)
 			lastbyte = (lastbyte << 8) | cbuf[cnt++];
 		}
 		lastbits -= num_of_bits;
-		num |= (lastbyte >> lastbits) & ((1 << num_of_bits) -1);
+		num |= (lastbyte >> lastbits) & ((1U << num_of_bits) - 1U);
     }
     num &= mask;
     buf[0] = cnt;
@@ -931,7 +932,7 @@ xdrfile_decompress_coord_float_long(float     *ptr,
 	int smallidx;
 	unsigned sizeint[3], sizesmall[3], bitsizeint[3], size3;
 	int k, *buf1, *buf2, lsize, flag, datalen;
-	int smallnum, smaller, i, is_smaller, run, nosmall;
+	int smallnum, smaller, i, is_smaller, run;
 	float *lfp, inv_precision;
 	int tmp, *thiscoord,  prevcoord[3];
 	unsigned int bitsize;
@@ -1008,14 +1009,10 @@ xdrfile_decompress_coord_float_long(float     *ptr,
 	
 	if (xdrfile_read_int(&smallidx,1,xfp) == 0)	
 		return 0; /* not sure what has happened here or why we return... */
-	/* PLUMED: when consecutive atoms are very far from each other GROMACS stores LASTIDX, one past
-	 * the last entry of magicints. The frame is valid if it has no small differences: checked below */
-	nosmall = (smallidx == (int) LASTIDX);
-	if (nosmall)
-		smallidx--;
-	/* PLUMED: smallidx indexes magicints */
-	if (smallidx < FIRSTIDX || smallidx >= (int) LASTIDX)
-    {
+	/* GROMACS can store a one-past-end initial index for absolute-only frames. */
+	const bool nosmall = smallidx == static_cast<int>(LASTIDX);
+	if (nosmall) --smallidx;
+	if (smallidx < FIRSTIDX || smallidx > MAXIDX) {
 		fprintf(stderr,"XTC corrupted, smallidx out of range\n");
 		return -1;
 	}
@@ -1084,8 +1081,8 @@ xdrfile_decompress_coord_float_long(float     *ptr,
 			run -= is_smaller;
 			is_smaller--;
 		}
-		if (nosmall && (run > 0 || is_smaller != 0))
-        {
+		const int nextidx = smallidx + is_smaller;
+		if (nextidx < FIRSTIDX || nextidx > MAXIDX || (nosmall && (run > 0 || is_smaller != 0))) {
 			fprintf(stderr,"XTC corrupted, smallidx out of range\n");
 			return -1;
 		}
@@ -1134,13 +1131,7 @@ xdrfile_decompress_coord_float_long(float     *ptr,
 			*lfp++ = thiscoord[1] * inv_precision;
 			*lfp++ = thiscoord[2] * inv_precision;		
 		}
-		smallidx += is_smaller;
-		/* PLUMED: smallidx indexes magicints */
-		if (smallidx < FIRSTIDX || smallidx >= (int) LASTIDX)
-        {
-			fprintf(stderr,"XTC corrupted, smallidx out of range\n");
-			return -1;
-		}
+		smallidx = nextidx;
 		if (is_smaller < 0) 
         {
 			smallnum = smaller;
@@ -1478,10 +1469,10 @@ xdrfile_decompress_coord_double(double     *ptr,
 								XDRFILE*   xfp)
 {
 	int minint[3], maxint[3], *lip;
-	int smallidx, minidx, maxidx;
+	int smallidx;
 	unsigned sizeint[3], sizesmall[3], bitsizeint[3], size3;
 	int k, *buf1, *buf2, lsize, flag;
-	int smallnum, smaller, larger, i, is_smaller, run;
+	int smallnum, smaller, i, is_smaller, run;
 	double *lfp, inv_precision;
 	float float_prec, tmpdata[30];
 	int tmp, *thiscoord,  prevcoord[3];
@@ -1558,16 +1549,18 @@ xdrfile_decompress_coord_double(double     *ptr,
 	
 	if (xdrfile_read_int(&smallidx,1,xfp) == 0)	
 		return 0;
-	tmp=smallidx+8;
-	maxidx = (MAXIDX<tmp) ? MAXIDX : tmp;
-	minidx = maxidx - 8; /* often this equal smallidx */
+	/* GROMACS can store a one-past-end initial index for absolute-only frames. */
+	const bool nosmall = smallidx == static_cast<int>(LASTIDX);
+	if (nosmall) --smallidx;
+	if (smallidx < FIRSTIDX || smallidx > MAXIDX) {
+		fprintf(stderr,"XTC corrupted, smallidx out of range\n");
+		return -1;
+	}
 	tmp = smallidx-1;
 	tmp = (FIRSTIDX>tmp) ? FIRSTIDX : tmp;
 	smaller = magicints[tmp] / 2;
 	smallnum = magicints[smallidx] / 2;
 	sizesmall[0] = sizesmall[1] = sizesmall[2] = magicints[smallidx] ;
-	larger = magicints[maxidx];
-
 	/* buf2[0] holds the length in bytes */
   
 	if (xdrfile_read_int(buf2,1,xfp) == 0)
@@ -1612,6 +1605,11 @@ xdrfile_decompress_coord_double(double     *ptr,
 			run -= is_smaller;
 			is_smaller--;
 		}
+		const int nextidx = smallidx + is_smaller;
+		if (nextidx < FIRSTIDX || nextidx > MAXIDX || (nosmall && (run > 0 || is_smaller != 0))) {
+			fprintf(stderr,"XTC corrupted, smallidx out of range\n");
+			return -1;
+		}
 		if (run > 0) 
         {
 			thiscoord += 3;
@@ -1652,7 +1650,7 @@ xdrfile_decompress_coord_double(double     *ptr,
 			*lfp++ = thiscoord[1] * inv_precision;
 			*lfp++ = thiscoord[2] * inv_precision;		
 		}
-		smallidx += is_smaller;
+		smallidx = nextidx;
 		if (is_smaller < 0) {
 			smallnum = smaller;
 			if (smallidx > FIRSTIDX) {
