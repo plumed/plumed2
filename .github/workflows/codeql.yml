@@ -3,11 +3,12 @@ name: "CodeQL"
 on:
   push:
     branches: [ "master" ]
+  # every pull request, whatever its target branch (release branches, stacked pull requests):
+  # the report step below does not need an analysis of the target branch
   pull_request:
     # closed is listed only so that closing or merging a PR starts a run that, through the concurrency
     # group below, cancels the CI still running for it; all the jobs of that run are skipped.
     types: [opened, synchronize, reopened, closed]
-    branches: [ "master" ]
   schedule:
     - cron: "59 1 * * 2"
 
@@ -41,6 +42,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+        with:
+          # a pull request checks out its merge commit: its first parent is the target branch,
+          # which the report compares with to find the changed lines
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
 
       - name: Install Packages (cpp)
         if: ${{ matrix.language == 'cpp' }}
@@ -78,7 +83,25 @@ jobs:
         if: matrix.language == 'cpp'
         run: |
           python3 .github/codeql/test-filter-sarif.py
+          python3 .github/codeql/test-report-sarif.py
           python3 .github/codeql/filter-sarif.py "$RUNNER_TEMP/codeql-results"
+
+      # Code scanning shows a pull request only the new alerts on its diff, and only when the target
+      # branch has been analyzed. This report lists all the results, notes included, on the lines
+      # changed by the pull request (as annotations and in the job summary), the other results in the
+      # changed files, and the number of results per rule in the whole code. It never fails the job.
+      - name: Report CodeQL results
+        continue-on-error: true
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+        run: python3 .github/codeql/report-sarif.py "$RUNNER_TEMP/codeql-results" "$BASE"
+
+      - name: Keep the CodeQL report
+        uses: actions/upload-artifact@v6
+        with:
+          name: codeql-${{ matrix.language }}-sarif
+          path: ${{ runner.temp }}/codeql-results/*.sarif
+          retention-days: 14
 
       - name: Upload CodeQL results
         uses: github/codeql-action/upload-sarif@v4

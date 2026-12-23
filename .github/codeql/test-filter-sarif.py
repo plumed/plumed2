@@ -146,6 +146,25 @@ class FilterTests(unittest.TestCase):
             other = result("cpp/uncontrolled-process-operation", other_path, load)
             self.assertFalse(module.excluded(other, ROOT))
 
+    def test_only_marked_headers_without_guard(self):
+        marked = ["src/wrapper/Plumed.h", "src/thread_mpi/tmpi_ops.h"]
+        for path in marked:
+            with self.subTest(path=path):
+                self.assertTrue(
+                    module.excluded(result("cpp/missing-header-guard", path), ROOT)
+                )
+        for rule, path in [
+            # headers without the marker keep the rule
+            ("cpp/missing-header-guard", "src/core/Action.h"),
+            ("cpp/missing-header-guard", "src/thread_mpi/tmpi.h"),
+            ("cpp/missing-header-guard", "src/does/not/exist.h"),
+            # other rules stay on in the marked headers
+            ("cpp/buffer-overflow", "src/wrapper/Plumed.h"),
+            ("cpp/buffer-overflow", "src/thread_mpi/tmpi_ops.h"),
+        ]:
+            with self.subTest(rule=rule, path=path):
+                self.assertFalse(module.excluded(result(rule, path), ROOT))
+
     def test_only_utf8_fopen_path_injection(self):
         path = "src/tools/FileTools.cpp"
         lines = (ROOT / path).read_text().splitlines()
