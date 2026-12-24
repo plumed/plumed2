@@ -340,14 +340,18 @@ void Collect::update() {
     return ;
   }
   usefirstconf=false;
+  Value* myout=getPntrToComponent(0);
   if( clearnextstep ) {
-    std::vector<std::size_t> ss( getPntrToComponent(0)->getRank(), 0 );
-    getPntrToComponent(0)->setShape( ss );
+    auto shape = myout->getShape();
+    shape[0] = 0;
+    myout->setShape( shape );
+    if( shape.size()==2 ) {
+      myout->reshapeMatrixStore( shape[1] );
+    }
     clearnextstep = false;
   }
 
   Value* myin=getPntrToArgument(0);
-  Value* myout=getPntrToComponent(0);
   unsigned nargs=myin->getNumberOfValues();
   if( clearstride==getStride() ) {
     for(unsigned i=0; i<nargs; ++i) {

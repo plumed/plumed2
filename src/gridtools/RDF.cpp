@@ -184,19 +184,37 @@ RDF::RDF(const ActionOptions&ao):
 
   // Setup the grid
   std::string grid_setup = "GRID_MIN=0 GRID_MAX=" + maxr + " GRID_BIN=" + nbins;
+  std::string indexPeriodic = "NO";
   if( noaverage ) {
-    int iatoms;
-    std::string num, str_values;
-    Tools::convert( 0, str_values );
+    int iatoms, neighbors;
     Tools::convert( shape_str[0], iatoms );
-    for(int i=1; i<iatoms; ++i) {
-      Tools::convert( i, num );
-      str_values += "," + num;
+    Tools::convert( shape_str[1], neighbors );
+    std::string num;
+    if( iatoms==1 ) {
+      // One index occupies a single periodic grid point of unit width.
+      std::string zeros = "0";
+      for(int i=1; i<neighbors; ++i) {
+        zeros += ",0";
+      }
+      readInputLine( getShortcutLabel() + "_atno: CONSTANT NROWS=1 NCOLS=" + shape_str[1]
+                     + " VALUES=" + zeros + " PERIODIC=0,1" );
+      num = "1";
+      indexPeriodic = "YES";
+    } else {
+      std::string str_values = "0";
+      for(int i=1; i<iatoms; ++i) {
+        Tools::convert( i, num );
+        str_values += "," + num;
+      }
+      if( neighbors==1 ) {
+        readInputLine( getShortcutLabel() + "_atno: CONSTANT NROWS=" + shape_str[0]
+                       + " NCOLS=1 VALUES=" + str_values );
+      } else {
+        readInputLine( getShortcutLabel() + "_ones: ONES SIZE=" + shape_str[1] );
+        readInputLine( getShortcutLabel() + "_index: CONSTANT VALUES=" + str_values );
+        readInputLine( getShortcutLabel() + "_atno: OUTER_PRODUCT ARG=" + getShortcutLabel() + "_index," + getShortcutLabel() + "_ones" );
+      }
     }
-    Tools::convert( iatoms-1, num );
-    readInputLine( getShortcutLabel() + "_ones: ONES SIZE=" + shape_str[1] );
-    readInputLine( getShortcutLabel() + "_index: CONSTANT VALUES=" + str_values );
-    readInputLine( getShortcutLabel() + "_atno: OUTER_PRODUCT ARG=" + getShortcutLabel() + "_index," + getShortcutLabel() + "_ones" );
     grid_setup = "GRID_MIN=0,0 GRID_MAX=" + maxr + "," + num + " GRID_BIN=" + nbins + "," + num;
     shape_str[0] = "1";
   }
@@ -205,7 +223,7 @@ RDF::RDF(const ActionOptions&ao):
   parse("REFERENCE",refstr);
   if( refstr.length()==0 ) {
     if( noaverage ) {
-      readInputLine( getShortcutLabel() + "_x2: REFERENCE_GRID PERIODIC=NO,NO FUNC=x*x+0*y " + grid_setup );
+      readInputLine( getShortcutLabel() + "_x2: REFERENCE_GRID PERIODIC=NO," + indexPeriodic + " FUNC=x*x+0*y " + grid_setup );
     } else {
       readInputLine( getShortcutLabel() + "_x2: REFERENCE_GRID PERIODIC=NO FUNC=x*x " + grid_setup );
     }
@@ -260,7 +278,8 @@ RDF::RDF(const ActionOptions&ao):
     }
   } else {
     if( clear==1 ) {
-      func_str += "," + refstr + "_vol FUNC=x*y/(" + shape_str[1] + "*" + shape_str[0] + ")";
+      // The volume is positive, so zeros of the normalized grid come from the histogram.
+      func_str += "," + refstr + "_vol FUNC=x/(" + shape_str[1] + "*" + shape_str[0] + "/y)";
     } else {
       func_str += "," + getShortcutLabel() + "_norm FUNC=x/(y*" + shape_str[1] + "*" + shape_str[0] + ")";
     }
