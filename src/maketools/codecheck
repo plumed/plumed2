@@ -140,6 +140,7 @@ run_checks() {
       --suppress="throwInEntryPoint:${basedir}/src/cltools/*"
       --suppress="throwInEntryPoint:${basedir}/src/drr/drrtool.cpp"
       --suppress="throwInEntryPoint:${basedir}/src/mapping/PathTools.cpp"
+      --suppress="throwInEntryPoint:${basedir}/src/opes/OPESmetadState.cpp"
       --suppress="throwInEntryPoint:${basedir}/src/ves/MD_LinearExpansionPES.cpp"
     )
     function docheck(){

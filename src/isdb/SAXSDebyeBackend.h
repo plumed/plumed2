@@ -22,16 +22,14 @@
 #ifndef __PLUMED_isdb_SAXSDebyeBackend_h
 #define __PLUMED_isdb_SAXSDebyeBackend_h
 
-#include "core/RegisterBase.h"
+// PLUMED_HEADER_ONLY
+
+#include "core/GpuBackend.h"
 #include "tools/Vector.h"
 
-#include <memory>
-#include <string>
 #include <vector>
 
 namespace PLMD {
-
-class Action;
 
 namespace isdb {
 
@@ -49,9 +47,10 @@ namespace isdb {
 /// respect to the positions. The work is split over the ranks: each rank computes
 /// the contributions of the rows i = first, first+stride, ... and SAXS sums the
 /// results of all the ranks.
-class SAXSDebyeBackend {
+class SAXSDebyeBackend :
+  public GpuBackend {
 public:
-  virtual ~SAXSDebyeBackend() = default;
+  static constexpr const char* actions="SAXS/SANS";
   /// Queues (e.g. on a GPU) the contributions of the rows i = first, first+stride, ... < pos.size(),
   /// without waiting for them (see Action::launch()). ff[i*q.size()+k] is the form factor of particle i
   /// at q[k]. pos must not change until finish(). The derivatives are kept for the next call to contract().
@@ -68,48 +67,6 @@ public:
   /// contracted with the weights w (q.size() elements): sum_k w[k] dI_k/dr_i.
   virtual void contract(const std::vector<double>& w,
                         std::vector<Vector>& forces) = 0;
-};
-
-/// Content of the register of the backends
-struct SAXSDebyeBackendPointers {
-  /// creates a backend for an action (SAXS or SANS), from which it can take e.g.
-  /// the GPU assigned to PLUMED by the MD code, the log and the label
-  typedef std::unique_ptr<SAXSDebyeBackend>(*creator_pointer)(Action& action);
-  creator_pointer create;
-};
-
-/// Register of the backends of SAXS/SANS.
-class SAXSDebyeBackendRegister :
-  public RegisterBase<SAXSDebyeBackendPointers> {
-public:
-  /// Names of the available backends
-  std::vector<std::string> getBackendNames(const std::vector<void*>& images) const;
-  /// Creates a backend. If name is empty and only one backend is available, that one is used.
-  std::unique_ptr<SAXSDebyeBackend> create(const std::vector<void*>& images, const std::string& name, Action& action) const;
-};
-
-/// The register of the backends of SAXS/SANS
-SAXSDebyeBackendRegister& saxsDebyeBackendRegister();
-
-/// Registers a backend while it is in scope: to be used in a plugin as
-/// `static SAXSDebyeBackendRegistration<MyBackend> reg("name");`
-/// where MyBackend has a constructor taking the action (Action&) that uses it,
-/// which outlives the backend.
-template<typename Backend>
-class SAXSDebyeBackendRegistration {
-  SAXSDebyeBackendRegister::ID id;
-  static std::unique_ptr<SAXSDebyeBackend> create(Action& action) {
-    return std::make_unique<Backend>(action);
-  }
-public:
-  explicit SAXSDebyeBackendRegistration(const std::string& name):
-    // this object is in the library that registers the backend (see ActionRegistration)
-    id(saxsDebyeBackendRegister().add(name,SAXSDebyeBackendPointers{create},this)) {}
-  ~SAXSDebyeBackendRegistration() {
-    saxsDebyeBackendRegister().remove(id);
-  }
-  SAXSDebyeBackendRegistration(const SAXSDebyeBackendRegistration&) = delete;
-  SAXSDebyeBackendRegistration& operator=(const SAXSDebyeBackendRegistration&) = delete;
 };
 
 }

@@ -74,7 +74,8 @@ alone.
 
 To compute an action on the GPU, add the `USEGPU` keyword. With the default
 `PLUMED_AUTOLOAD=AUTO`, this loads the installed OpenACC extension when the
-shortcut requests an OpenACC action or SAXS/SANS requests the OpenACC backend.
+shortcut requests an OpenACC action, or when an action requests the OpenACC backend
+(SAXS, SANS, COORDINATION, DHENERGY, LENNARD_JONES and GHBFIX).
 For example, to calculate a contact matrix
 using the GPU, use the following input:
 
@@ -214,6 +215,11 @@ The next section contains a list of the actions that can take the USEGPU command
 - matrixtools
    - [MATRIX_PRODUCT](MATRIX_PRODUCT.md)
    - [MATRIX_VECTOR_PRODUCT](MATRIX_VECTOR_PRODUCT.md)
+- colvar (see below)
+   - [COORDINATION](COORDINATION.md)
+   - [DHENERGY](DHENERGY.md)
+   - [LENNARD_JONES](LENNARD_JONES.md)
+   - [GHBFIX](GHBFIX.md)
 - isdb
    - [SAXS](SAXS.md) and [SANS](SANS.md), see below
 - symfunc
@@ -232,6 +238,32 @@ The next section contains a list of the actions that can take the USEGPU command
    - [LOCAL_Q3](LOCAL_Q3.md)
    - [LOCAL_Q4](LOCAL_Q4.md)
    - [LOCAL_Q6](LOCAL_Q6.md)
+
+## COORDINATION, DHENERGY, LENNARD_JONES and GHBFIX
+
+These actions do not use the task manager: the module provides the `OPENACC` backend for their sum over the pairs, with the same
+interactions as on the CPU.
+
+````
+LOAD MODULE=gpu_openacc
+c: COORDINATION GROUPA=1-2000 GROUPB=2001-20000 SWITCH={RATIONAL R_0=0.3 D_MAX=0.9} USEGPU
+````
+
+(This example is not highlighted only because the manual is built without the module.)
+
+- The keywords of the neighbor lists (`NLIST`, `NLISTCELLS`, `NL_CUTOFF` and `NL_STRIDE`) are accepted and ignored, with a line in the log:
+  all the pairs within the cutoff are found at every step, with link cells built on the CPU and searched on the GPU.
+  The cells are not used if one of the groups has at most 512 atoms, without a cutoff, or when the box is too small for them:
+  then the distances of all the pairs are computed.
+- [COORDINATION](COORDINATION.md) can use all the switching functions but `CUSTOM`.
+- With MPI the first rank computes everything, on its GPU: there is no `MULTIGPU`.
+- `GPU_BACKEND=OPENACC` is needed only if another backend for these actions is loaded too.
+
+Each GPU thread computes the pairs of one atom (or some of them, when there are few atoms), so each pair is computed twice, once from
+each of its atoms, but there are no atomic operations. The positions are uploaded and the derivatives downloaded at every step, which
+costs about as much as the calculation itself for small groups. The GPU is convenient when there are many
+pairs: groups of thousands of atoms, or [DHENERGY](DHENERGY.md) without `CUTOFF`. With a few atoms in one of the groups the CPU
+is normally faster.
 
 ## SAXS and SANS
 

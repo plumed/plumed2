@@ -30,11 +30,13 @@ The loops over the pairs of CoordinationBase, compiled in the source file of eac
 */
 
 #include "CoordinationBase.h"
+#include "CoordinationBackend.h"
 #include "tools/NeighborList.h"
 #include "tools/Communicator.h"
 #include "tools/OpenMP.h"
 #include <algorithm>
 #include <array>
+#include <exception>
 #include <vector>
 
 namespace PLMD {
@@ -45,6 +47,28 @@ inline constexpr unsigned coordinationBatch=1024;
 
 template<class Pair>
 void CoordinationBase::calculatePairs(const Pair& pair) {
+  if(useGpu) {
+    calculateOnGpu(pair);
+  } else {
+    calculateOnCpu(pair);
+  }
+}
+
+template<class Pair>
+void CoordinationBase::calculateOnGpu(const Pair& pair) {
+  std::exception_ptr failure;
+  if(backend) {
+    try {
+      backend->calculate(gpuInput(),pair,*gpuResult);
+    } catch(...) {
+      failure=std::current_exception();
+    }
+  }
+  setGpuResult(failure);
+}
+
+template<class Pair>
+void CoordinationBase::calculateOnCpu(const Pair& pair) {
   if(nl) {
     if(pbc) {
       calculateList<true>(pair);

@@ -49,18 +49,33 @@ where dfunc is the derivative with respect to the argument. p has the parameters
 switchContainers::Data.
 */
 
-/// Half width of the window around x=1 where (1-x^N)/(1-x^M) is computed with its second order Taylor
-/// expansion, since the numerator and the denominator go both to zero.
-/// At a distance t from 1 the derivative has the largest error: about epsilon/(N*t^2) from the formula and (N*t)^2 from
-/// the expansion. In single precision it is about 1e-3 at the borders of the window (5e-2 with a window of 1e-3)
-template<typename T>
-PLUMED_HOST_DEVICE constexpr T rationalWindow() {
-  if constexpr (std::is_same_v<T,float>) {
-    return 5.0e-3f;
-  } else {
-    // not numeric_limits, whose functions cannot be called on the GPU
-    return 5.0e10*DBL_EPSILON;
+/// Half width of the window around x=1 where, in double precision, (1-x^N)/(1-x^M) is computed with its second order
+/// Taylor expansion, since the numerator and the denominator go both to zero.
+/// (not numeric_limits, whose functions cannot be called on the GPU)
+inline constexpr double rationalWindow=5.0e10*DBL_EPSILON;
+
+/// z/(1-exp(-z))-1-z/2, which is z^2/12 for small z
+PLUMED_HOST_DEVICE inline float rationalNearOneTerm(const float z) {
+  if(std::fabs(z)<1.0f) {
+    const float z2=z*z;
+    return z2*(1.0f/12.0f-z2*(1.0f/720.0f-z2*(1.0f/30240.0f)));
   }
+  return z/(-std::expm1(-z))-1.0f-0.5f*z;
+}
+
+/// (1-x^N)/(1-x^M) and its derivative around x=1 in single precision, where no window is good for the expansion and for the
+/// direct formula. With L=log(x) the value is expm1(N*L)/expm1(M*L), and the derivative is the value times
+/// (N-M)/2+(h(N*L)-h(M*L))/L, divided by x, where h is rationalNearOneTerm: nothing is lost in the differences, whatever the powers
+PLUMED_HOST_DEVICE inline float rationalNearOne(const float x, const int N, const int M, float& dfunc) {
+  const float t=x-1.0f;
+  if(t==0.0f) {
+    dfunc=0.5f*N*(N-M)/M;
+    return static_cast<float>(N)/M;
+  }
+  const float L=std::log1p(t);
+  const float result=std::expm1(N*L)/std::expm1(M*L);
+  dfunc=result/x*(0.5f*(N-M)+(rationalNearOneTerm(N*L)-rationalNearOneTerm(M*L))/L);
+  return result;
 }
 
 /// In single precision x^M can overflow where the function is still representable (x^16 at x=256), and the results would be
@@ -115,7 +130,12 @@ struct RationalGeneral {
       dfunc=-N*xNm1*result*result;
       return result;
     } else {
-      if(x>T(1.0)-rationalWindow<T>() && x<T(1.0)+rationalWindow<T>()) {
+      if constexpr (std::is_same_v<T,float>) {
+        // the errors of the direct formula at the border of this region are less than 2e-4
+        if(std::fabs(x-1.0f)*(50+(N>M ? N : M))<1.0f) {
+          return rationalNearOne(x,N,M,dfunc);
+        }
+      } else if(x>T(1.0)-rationalWindow && x<T(1.0)+rationalWindow) {
         const T t=x-T(1.0);
         dfunc=dfunc1+t*secDev1;
         return res1+t*(dfunc1+T(0.5)*t*secDev1);

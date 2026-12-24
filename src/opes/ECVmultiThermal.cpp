@@ -16,7 +16,7 @@
    You should have received a copy of the GNU Lesser General Public License
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
-#include "ExpansionCVs.h"
+#include "LinearExpansion.h"
 #include "core/ActionRegister.h"
 
 namespace PLMD {
@@ -79,21 +79,17 @@ Notice that $p=0.06022140857$ corresponds to 1 bar when using the default PLUMED
 //+ENDPLUMEDOC
 
 class ECVmultiThermal :
-  public ExpansionCVs {
+  public LinearExpansion {
 private:
   bool todoAutomatic_;
   bool geom_spacing_;
-  std::vector<double> ECVs_;
   std::vector<double> derECVs_; //(beta_k-beta0) or (temp0/temp_k-1)/kbt
   void initECVs();
 
 public:
   explicit ECVmultiThermal(const ActionOptions&);
   static void registerKeywords(Keywords& keys);
-  void calculateECVs(const double *) override;
-  const double * getPntrToECVs(unsigned) override;
-  const double * getPntrToDerECVs(unsigned) override;
-  std::vector<std::string> getLambdas() const override;
+  std::vector<std::string> getLambdas(const bool old_labels) const override;
   void initECVs_observ(const std::vector<double>&,const unsigned,const unsigned) override;
   void initECVs_restart(const std::vector<std::string>&) override;
 };
@@ -101,7 +97,7 @@ public:
 PLUMED_REGISTER_ACTION(ECVmultiThermal,"ECV_MULTITHERMAL")
 
 void ECVmultiThermal::registerKeywords(Keywords& keys) {
-  ExpansionCVs::registerKeywords(keys);
+  LinearExpansion::registerKeywords(keys);
   keys.addInputKeyword("compulsory","ARG","scalar","the label of the internal energy of the system. If volume is fixed it is calculated by the ENERGY colvar");
   keys.add("optional","TEMP_MIN","the minimum of the temperature range");
   keys.add("optional","TEMP_MAX","the maximum of the temperature range");
@@ -113,7 +109,7 @@ void ECVmultiThermal::registerKeywords(Keywords& keys) {
 
 ECVmultiThermal::ECVmultiThermal(const ActionOptions&ao)
   : Action(ao)
-  , ExpansionCVs(ao)
+  , LinearExpansion(ao)
   , todoAutomatic_(false) {
   plumed_massert(getNumberOfArguments()==1,"only the internal energy should be given as ARG");
 
@@ -174,6 +170,7 @@ ECVmultiThermal::ECVmultiThermal(const ActionOptions&ao)
       todoAutomatic_=true;
     }
   }
+  states_.size=todoAutomatic_?0:derECVs_.size();
   const double tol=1e-3; //if temp is taken from MD engine it might be numerically slightly different
   if(temp0<(1-tol)*temp_min || temp0>(1+tol)*temp_max) {
     log.printf(" +++ WARNING +++ running at TEMP=%g which is outside the chosen temperature range\n",temp0);
@@ -186,44 +183,22 @@ ECVmultiThermal::ECVmultiThermal(const ActionOptions&ao)
   }
 }
 
-void ECVmultiThermal::calculateECVs(const double * ene) {
-  for(unsigned k=0; k<derECVs_.size(); k++) {
-    ECVs_[k]=derECVs_[k]*ene[0];
-  }
-// derivatives never change: derECVs_k=(beta_k-beta0)
-}
-
-const double * ECVmultiThermal::getPntrToECVs(unsigned j) {
-  plumed_massert(isReady_,"cannot access ECVs before initialization");
-  plumed_massert(j==0,getName()+" has only one CV, the ENERGY");
-  return &ECVs_[0];
-}
-
-const double * ECVmultiThermal::getPntrToDerECVs(unsigned j) {
-  plumed_massert(isReady_,"cannot access ECVs before initialization");
-  plumed_massert(j==0,getName()+" has only one CV, the ENERGY");
-  return &derECVs_[0];
-}
-
-std::vector<std::string> ECVmultiThermal::getLambdas() const {
+std::vector<std::string> ECVmultiThermal::getLambdas(const bool old_labels) const {
   plumed_massert(!todoAutomatic_,"cannot access lambdas before initializing them");
   const double temp0=kbt_/getKBoltzmann();
-  std::vector<std::string> lambdas(derECVs_.size());
+  std::vector<double> temps(derECVs_.size());
   for(unsigned k=0; k<derECVs_.size(); k++) {
-    std::ostringstream subs;
-    subs<<temp0/(derECVs_[k]*kbt_+1); //temp_k
-    lambdas[k]=subs.str();
+    temps[k]=temp0/(derECVs_[k]*kbt_+1);
   }
-  return lambdas;
+  return makeLabels({temps},old_labels);
 }
 
 void ECVmultiThermal::initECVs() {
-  plumed_massert(!isReady_,"initialization should not be called twice");
   plumed_massert(!todoAutomatic_,"this should not happen");
-  totNumECVs_=derECVs_.size();
-  ECVs_.resize(derECVs_.size());
-  isReady_=true;
-  log.printf("  *%4lu temperatures for %s\n",derECVs_.size(),getName().c_str());
+  states_.size=derECVs_.size();
+  states_.par=derECVs_;
+  setReady();
+  log.printf("  *%4u temperatures for %s\n",states_.size,getName().c_str());
 }
 
 void ECVmultiThermal::initECVs_observ(const std::vector<double>& all_obs_cvs,const unsigned ncv,const unsigned index_j) {
@@ -239,20 +214,14 @@ void ECVmultiThermal::initECVs_observ(const std::vector<double>& all_obs_cvs,con
     todoAutomatic_=false;
   }
   initECVs();
-  calculateECVs(&all_obs_cvs[index_j]);
 }
 
 void ECVmultiThermal::initECVs_restart(const std::vector<std::string>& lambdas) {
-  std::size_t pos=lambdas[0].find("_");
-  plumed_massert(pos==std::string::npos,"this should not happen, only one CV is used in "+getName());
   if(todoAutomatic_) {
     derECVs_=getSteps(derECVs_[0],derECVs_[1],lambdas.size(),"TEMP",geom_spacing_,1./kbt_);
     todoAutomatic_=false;
   }
-  std::vector<std::string> myLambdas=getLambdas();
-  plumed_massert(myLambdas.size()==lambdas.size(),"RESTART - mismatch in number of "+getName());
-  plumed_massert(std::equal(myLambdas.begin(),myLambdas.end(),lambdas.begin()),"RESTART - mismatch in lambda values of "+getName());
-
+  checkLambdas(lambdas);
   initECVs();
 }
 

@@ -27,6 +27,7 @@ from setuptools import Extension
 from setuptools import find_namespace_packages
 from setuptools.command.build_py import build_py
 from pathlib import Path
+import importlib
 import shutil
 import os
 import os.path
@@ -153,7 +154,7 @@ bundle_kernel = os.environ.get("PLUMED_BUILD_KERNEL", bundle_default).lower() no
 if USE_CYTHON:
     # without Cython, setuptools would silently compile plumed.c instead of plumed.pyx
     try:
-        import Cython  # noqa: F401
+        importlib.import_module("Cython")
     except ImportError:
         sys.exit(
             "Cython is needed to compile plumed.pyx (plumed_force_cython=yes, or plumed.c missing): "
