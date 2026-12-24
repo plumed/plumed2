@@ -1,17 +1,27 @@
 mpiprocs=4
 type=driver
 plumed_modules=isdb
-# with NOENSEMBLE each replica is independent and has a single weight, equal to 1: in the status files of the replicas
-# after the first one it was read outside of the array
+# with NOENSEMBLE each replica is independent and has a single weight, equal to 1: in the replicas after the first one
+# it was read from the status file, and written there, using an element outside of the array
 arg="--plumed plumed.dat --ixyz trajectory.xyz --multi 4"
 plumed_regtest_before(){
   for replica in 0 1 2 3 ; do
     printf '2\n10 10 10\nX 0 0 0\nX 0 0 %d\n' $((replica+1)) > trajectory.$replica.xyz
   done
 }
-plumed_regtest_after(){
+weights(){
   for replica in 0 1 2 3 ; do
-    awk '$2=="FIELDS"{for(i=3; i<=NF; i++) if($i=="weight_0") column=i-2; next}
-         $1!="#!"{printf("weight %.6f\n",$column)}' statusmi.$replica
-  done > weights
+    awk -v run="$1" '$2=="FIELDS"{for(i=3; i<=NF; i++) if($i=="weight_0") column=i-2; next}
+         $1!="#!"{weight=$column} END{printf("%s, weight %.6f\n",run,weight)}' statusmi.$replica
+  done
+}
+plumed_regtest_after(){
+  weights "first run" > weights
+  # the same coordinates, starting from the status files: the biases are the same
+  { echo RESTART ; sed 's/FILE=colvar/FILE=restarted/' plumed.dat ; } > restart.dat
+  plumed_with_ranks 4 driver --plumed restart.dat --ixyz trajectory.xyz --multi 4 > restart.out 2>&1 || return 1
+  weights "restart" >> weights
+  for replica in 0 1 2 3 ; do
+    cmp -s colvar.$replica restarted.$replica && echo "replica $replica: same bias"
+  done > biases
 }
