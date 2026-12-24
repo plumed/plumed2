@@ -71,7 +71,8 @@ Result compute(const System& s,const std::vector<double>& q,const DebyeGrid& gri
   return r;
 }
 
-void check(std::ofstream& out,const std::string& name,const std::vector<double>& q) {
+// toleranceG is larger for very small q r, where the derivatives are the differences of nearly equal terms
+void check(std::ofstream& out,const std::string& name,const std::vector<double>& q,const double toleranceG=1e-11) {
   const std::size_t n=60;
   const std::size_t numq=q.size();
   const auto s=makeSystem(n,3.0,q);
@@ -96,6 +97,12 @@ void check(std::ofstream& out,const std::string& name,const std::vector<double>&
   // for each q the largest error, relative to the self term and to the largest derivative
   double errorI=0.0;
   double errorG=0.0;
+  // a nan would not change the maxima below
+  const auto finite=[](const double x) {
+    return std::isfinite(x);
+  };
+  const bool finiteI=std::all_of(r.intensity.begin(),r.intensity.end(),finite);
+  const bool finiteG=std::all_of(r.gradient.begin(),r.gradient.end(),finite);
   for(std::size_t k=0; k<numq; ++k) {
     long double intensity=0.0;
     long double self=0.0;
@@ -129,7 +136,7 @@ void check(std::ofstream& out,const std::string& name,const std::vector<double>&
     errorI=std::max(errorI,static_cast<double>(std::fabs(intensity-r.intensity[k])/self));
     errorG=std::max(errorG,static_cast<double>(difference/largest));
   }
-  out<<", intensities "<<(errorI<1e-12 ? "ok" : "WRONG")<<", derivatives "<<(errorG<1e-11 ? "ok" : "WRONG")<<"\n";
+  out<<", intensities "<<(finiteI && errorI<1e-12 ? "ok" : "WRONG")<<", derivatives "<<(finiteG && errorG<toleranceG ? "ok" : "WRONG")<<"\n";
 }
 
 int main() {
@@ -150,5 +157,10 @@ int main() {
   check(out,"irregular",irregular);
   check(out,"three values",std::vector<double>(even.begin(),even.begin()+3));
   check(out,"one value",std::vector<double>(1,0.3));
+  // small q values: a deviation from the grid must be small in comparison with its own q value
+  check(out,"very small, evenly spaced", {1e-5,2e-5,3e-5,4e-5},1e-4);
+  check(out,"very small, with a deviation of 5e-14", {1e-5,2e-5+5e-14,3e-5,4e-5},1e-4);
+  check(out,"small, with a relative deviation of 5e-13", {0.01,0.02*(1.0+5e-13),0.03,0.04});
+  check(out,"small, with a relative deviation of 2e-12", {0.01,0.02*(1.0+2e-12),0.03,0.04});
   return 0;
 }

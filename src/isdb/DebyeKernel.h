@@ -51,6 +51,9 @@ struct DebyeGrid {
   double dq=0.0;
   std::vector<double> eps;
   double maxeps=0.0;
+/// Each deviation is a rounding error of its own q value: at small q r the derivatives are differences
+/// of nearly equal terms, a deviation that is small only in comparison with the largest q value is not enough
+  bool evenlySpaced=true;
   explicit DebyeGrid(const std::vector<double>& q):
     eps(q.size()) {
     const std::size_t numq=q.size();
@@ -62,6 +65,7 @@ struct DebyeGrid {
     for(std::size_t k=0; k<numq; ++k) {
       eps[k]=q[k]-(q0+k*dq);
       maxeps=std::max(maxeps,std::fabs(eps[k]));
+      evenlySpaced = evenlySpaced && std::fabs(eps[k])<=1e-12*std::fabs(q[k]);
     }
   }
 /// The cheapest variant that is accurate for all the pairs, with distances up to rmax
@@ -71,7 +75,7 @@ struct DebyeGrid {
     }
     // evenly spaced q values are on the grid but for their last digits, which
     // change the arguments of sin and cos by no more than their own rounding
-    return maxeps*rmax>1e-13 ? DebyeVariant::taylor : DebyeVariant::uniform;
+    return evenlySpaced && maxeps*rmax<=1e-13 ? DebyeVariant::uniform : DebyeVariant::taylor;
   }
 };
 
@@ -110,7 +114,8 @@ public:
     for(std::size_t l=0; l<nq; ++l) {
       const std::size_t k = l<nk ? k0+l : k0;
       fi[l] = l<nk ? ffi[k] : T(0.0);
-      invq[l]=T(1.0)/q[k];
+      // the same q value in sin(q r), cos(q r) and 1/(q r): their differences are small when q r is small
+      invq[l]=T(1.0)/(variant==DebyeVariant::uniform ? q0+k*dq_ : q[k]);
       qk[l] = variant==DebyeVariant::exact ? q[k] : eps[k];
       intensity[l]=T(0.0);
       gx[l]=T(0.0);
