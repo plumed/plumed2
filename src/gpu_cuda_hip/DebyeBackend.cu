@@ -34,14 +34,15 @@ The kernels have no communication between the threads (but for the last sum), so
 #include "isdb/SAXSDebyeBackend.h"
 #include "core/Action.h"
 #include "tools/Exception.h"
+#include "tools/Log.h"
 
 #include "cudaHelpers.cuh"
 
 #include <algorithm>
 #include <cstddef>
-#include <cstring>
 #include <limits>
 #include <memory>
+#include <string>
 #include <type_traits>
 #include <vector>
 
@@ -193,28 +194,36 @@ __global__ void contractGradients (const std::size_t nmine,
   forces[3 * m + 2] = z;
 }
 
-/// An array of the CPU copied to the GPU, in the precision of the kernels, only when its content has changed
-/// (the form factors change only when the solvation is updated, the q values never)
+/// An array of the CPU copied to the GPU, in the precision of the kernels
 template <typename T>
-class CachedUpload {
+class Upload {
   std::vector<double> last;
   CUDAHELPERS::pinnedBuffer<T> host;
   CUDAHELPERS::deviceBuffer<T> device;
 public:
   /// data cannot be empty. The copy is queued: the next call must be after the stream has been waited for
-  const T *update (const std::vector<double> &data, cudaStream_t stream) {
-    if (last.size() != data.size() || std::memcmp (last.data(), data.data(), data.size() * sizeof (double)) != 0) {
+  const T *copy (const std::vector<double> &data, cudaStream_t stream) {
+    host.resize (data.size());
+    device.resize (data.size());
+    std::transform (data.begin(), data.end(), host.begin(), [] (const double x) {
+      return static_cast<T> (x);
+    });
+    CUDAHELPERS::cudaCheck (cudaMemcpyAsync (device.data(), host.data(), data.size() * sizeof (T),
+                            cudaMemcpyHostToDevice, stream), "cudaMemcpyAsync");
+    return device.data();
+  }
+  /// The same, only if data has changed since the last call
+  const T *copyIfChanged (const std::vector<double> &data, cudaStream_t stream) {
+    if (last != data) {
       // if something fails the content is not valid
       last.clear();
-      host.resize (data.size());
-      device.resize (data.size());
-      std::transform (data.begin(), data.end(), host.begin(), [] (const double x) {
-        return static_cast<T> (x);
-      });
-      CUDAHELPERS::cudaCheck (cudaMemcpyAsync (device.data(), host.data(), data.size() * sizeof (T),
-                              cudaMemcpyHostToDevice, stream), "cudaMemcpyAsync");
+      copy (data, stream);
       last = data;
     }
+    return device.data();
+  }
+  /// The content of the last copy
+  const T *data() const {
     return device.data();
   }
 };
@@ -226,9 +235,9 @@ class DebyeSum {
   CUDAHELPERS::deviceGuard destructorGuard;
   const int gpu;
   CUDAHELPERS::deviceStream stream;
-  CachedUpload<T> formFactors;
-  CachedUpload<T> q;
-  CachedUpload<T> eps;
+  Upload<T> formFactors;
+  Upload<T> q;
+  Upload<T> eps;
   CUDAHELPERS::pinnedBuffer<T> hostPositions;
   CUDAHELPERS::deviceBuffer<T> positions;
   /// the results of the rows, and those of the tiles when there is more than one
@@ -271,15 +280,16 @@ public:
     // the queued work must end before its buffers are freed
     cudaStreamSynchronize (stream);
   }
-  void start (const std::vector<Vector> &pos, const std::vector<double> &ff, const std::vector<double> &qValues, unsigned first,
-              unsigned stride, bool deriv);
+  /// newFormFactors is false if ff has not changed since the last call
+  void start (const std::vector<Vector> &pos, const std::vector<double> &ff, bool newFormFactors, const std::vector<double> &qValues,
+              unsigned first, unsigned stride, bool deriv);
   void finish (std::vector<double> &result, std::vector<Vector> *deriv);
   void contract (const std::vector<double> &w, std::vector<Vector> &result);
 };
 
 template <typename T>
-void DebyeSum<T>::start (const std::vector<Vector> &pos, const std::vector<double> &ff, const std::vector<double> &qValues,
-                         const unsigned first, const unsigned stride, const bool deriv) {
+void DebyeSum<T>::start (const std::vector<Vector> &pos, const std::vector<double> &ff, const bool newFormFactors,
+                         const std::vector<double> &qValues, const unsigned first, const unsigned stride, const bool deriv) {
   constexpr std::size_t nq = qPerThread<T>;
   work.n = pos.size();
   work.numq = qValues.size();
@@ -318,9 +328,9 @@ void DebyeSum<T>::start (const std::vector<Vector> &pos, const std::vector<doubl
     }
   }
   upload (positions, hostPositions);
-  const T *devFormFactors = formFactors.update (ff, stream);
-  const T *devQ = q.update (qValues, stream);
-  const T *devEps = eps.update (grid.eps, stream);
+  const T *devFormFactors = newFormFactors ? formFactors.copy (ff, stream) : formFactors.data();
+  const T *devQ = q.copyIfChanged (qValues, stream);
+  const T *devEps = eps.copyIfChanged (grid.eps, stream);
 
   intensities.resize (work.results());
   gradients.resize (3 * work.results());
@@ -403,9 +413,17 @@ void DebyeSum<T>::contract (const std::vector<double> &w, std::vector<Vector> &r
 
 class CudaDebyeBackend :
   public SAXSDebyeBackend {
+  Log& log;
+  const std::string label;
   const int gpu;
+/// PRECISION=FLOAT
   bool singlePrecision=false;
-/// One of the two is created by start()
+/// The form factors of the last call to start(). They change only when the solvation is updated
+  std::vector<double> formFactors;
+/// Their sum in single precision would not be accurate (written in the log the first time)
+  bool cancellation=false;
+  bool logged=false;
+/// The one in use is created by start()
   std::unique_ptr<DebyeSum<double>> doubleSum;
   std::unique_ptr<DebyeSum<float>> floatSum;
 /// Calls f with the calculation in use. After an error nothing is kept: the next call to start() creates everything again
@@ -414,8 +432,7 @@ class CudaDebyeBackend :
   void run(F&& f) {
     CUDAHELPERS::deviceGuard guard(gpu);
     try {
-      if(singlePrecision) {
-        plumed_massert(floatSum,"the calculation was not started");
+      if(floatSum) {
         f(*floatSum);
       } else {
         plumed_massert(doubleSum,"the calculation was not started");
@@ -424,11 +441,14 @@ class CudaDebyeBackend :
     } catch(...) {
       floatSum.reset();
       doubleSum.reset();
+      formFactors.clear();
       throw;
     }
   }
 public:
   explicit CudaDebyeBackend(const Action& action):
+    log(action.log),
+    label(action.getLabel()),
     gpu(CUDAHELPERS::chooseGPU(action)) {
     if(gpu<0) {
       plumed_merror("no GPU available");
@@ -442,17 +462,35 @@ public:
              const unsigned first,const unsigned stride,const bool deriv) override {
     plumed_assert(ff.size()==pos.size()*q.size());
     plumed_assert(stride>0);
+    const bool changed=ff!=formFactors;
+    if(changed) {
+      formFactors.clear();
+      cancellation=singlePrecision && !debyeSinglePrecisionIsEnough(ff,q.size());
+      if(cancellation && !logged) {
+        log.printf("  %s: the positive and negative form factors nearly cancel: calculated in double precision\n",label.c_str());
+        logged=true;
+      }
+    }
     {
       CUDAHELPERS::deviceGuard guard(gpu);
-      if(singlePrecision && !floatSum) {
-        floatSum=std::make_unique<DebyeSum<float>>(gpu);
-      } else if(!singlePrecision && !doubleSum) {
-        doubleSum=std::make_unique<DebyeSum<double>>(gpu);
+      if(singlePrecision && !cancellation) {
+        doubleSum.reset();
+        if(!floatSum) {
+          floatSum=std::make_unique<DebyeSum<float>>(gpu);
+        }
+      } else {
+        floatSum.reset();
+        if(!doubleSum) {
+          doubleSum=std::make_unique<DebyeSum<double>>(gpu);
+        }
       }
     }
     run([&](auto& sum) {
-      sum.start(pos,ff,q,first,stride,deriv);
+      sum.start(pos,ff,changed,q,first,stride,deriv);
     });
+    if(changed) {
+      formFactors=ff;
+    }
   }
   void finish(std::vector<double>& result,std::vector<Vector>* deriv) override {
     run([&](auto& sum) {

@@ -80,6 +80,27 @@ struct DebyeGrid {
   }
 };
 
+/// If the Debye sum can be computed in single precision with these form factors (ff[i*numq+k] for the particle i and the q value k).
+/// The error of an intensity is up to about 2e-8 (sum_i |f_i|)^2. At small q values the intensity is close to (sum_i f_i)^2,
+/// that can be much smaller if there are form factors of both signs, as for SANS near a contrast match.
+/// With the limit used here the relative error is less than about 1e-5
+inline bool debyeSinglePrecisionIsEnough(const std::vector<double>& ff,const std::size_t numq) {
+  std::vector<double> sum(numq,0.0);
+  std::vector<double> absolute(numq,0.0);
+  for(std::size_t i=0; i+numq<=ff.size(); i+=numq) {
+    for(std::size_t k=0; k<numq; ++k) {
+      sum[k]+=ff[i+k];
+      absolute[k]+=std::fabs(ff[i+k]);
+    }
+  }
+  for(std::size_t k=0; k<numq; ++k) {
+    if(!(sum[k]*sum[k]>=1e-3*absolute[k]*absolute[k])) {
+      return false;
+    }
+  }
+  return true;
+}
+
 /// The sine and the cosine of x: with CUDA and HIP it is cheaper to compute them together
 template<typename T>
 PLUMED_HOST_DEVICE inline void debyeSinCos(const T x,T& s,T& c) {
@@ -103,8 +124,8 @@ PLUMED_HOST_DEVICE inline void debyeSinCos(const T x,T& s,T& c) {
 /// so that the compilers unroll them and keep everything in registers: a kernel where this does not
 /// happen is much slower.
 ///
-/// With T=float the relative errors are about 1e-6, also at small q r, where the derivatives are
-/// differences of nearly equal terms and a series is used in place of them.
+/// With T=float the relative errors of the terms are about 1e-6, also at small q r, where the derivatives are
+/// differences of nearly equal terms and a series is used in place of them. For the sum see debyeSinglePrecisionIsEnough.
 template<typename T,std::size_t nq,DebyeVariant variant>
 class DebyeSums {
   static constexpr bool single=std::is_same<T,float>::value;

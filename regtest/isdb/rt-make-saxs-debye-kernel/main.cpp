@@ -145,6 +145,41 @@ void check(std::ofstream& out,const std::string& name,const std::vector<double>&
   out<<"\n";
 }
 
+// Form factors of both signs, as for SANS near a contrast match: the error relative to the intensity itself, that is small.
+// The backends use the double precision if debyeSinglePrecisionIsEnough is false. ratio is (sum f)^2/(sum |f|)^2
+void checkContrast(std::ofstream& out,const std::string& name,const double ratio,const std::size_t n,const double radius,const std::vector<double>& q) {
+  System s=makeSystem(n,radius,q);
+  const double positive=(1.0+std::sqrt(ratio))/(1.0-std::sqrt(ratio));
+  for(std::size_t i=0; i<n; ++i) {
+    for(std::size_t k=0; k<q.size(); ++k) {
+      s.ff[i*q.size()+k] = 1e4*(i%2==0 ? positive : -1.0);
+    }
+  }
+  const bool single=debyeSinglePrecisionIsEnough(s.ff,q.size());
+  const DebyeGrid grid(q);
+  const auto r = single ? compute<float>(grid.variant(s.diameter),s,q,grid) : compute<double>(grid.variant(s.diameter),s,q,grid);
+  double error=0.0;
+  for(std::size_t k=0; k<q.size(); ++k) {
+    long double pairs=0.0;
+    long double self=0.0;
+    for(std::size_t i=0; i<n; ++i) {
+      const long double fi=s.ff[i*q.size()+k];
+      self+=fi*fi;
+      for(std::size_t j=0; j<i; ++j) {
+        const long double x=s.pos[3*j]-s.pos[3*i];
+        const long double y=s.pos[3*j+1]-s.pos[3*i+1];
+        const long double z=s.pos[3*j+2]-s.pos[3*i+2];
+        const long double qr=q[k]*std::sqrt(x*x+y*y+z*z);
+        pairs+=2.0*fi*s.ff[j*q.size()+k]*std::sin(qr)/qr;
+      }
+    }
+    // SAXS adds the terms with i=j in double precision
+    const double intensity=static_cast<double>(self)+r.intensity[k];
+    error=std::max(error,static_cast<double>(std::fabs(intensity/(self+pairs)-1.0L)));
+  }
+  out<<name<<": "<<(single ? "single" : "double")<<" precision, intensities "<<(error<2e-5 ? "ok" : "WRONG")<<"\n";
+}
+
 int main() {
   std::ofstream out("output");
   // the q values as SAXS has them: read as decimal numbers in 1/A and converted to 1/nm
@@ -177,5 +212,12 @@ int main() {
   const double taylorLimit=0.1/DebyeGrid(almost).maxeps;
   check(out,"just below the limit of the correction",almost,1e-11,0.99*taylorLimit);
   check(out,"just above the limit of the correction",almost,1e-11,1.01*taylorLimit);
+  const std::vector<double> small {1e-3,0.02,0.1,0.4};
+  checkContrast(out,"no contrast match",0.1,200,2.0,small);
+  checkContrast(out,"close to a contrast match",2e-3,200,2.0,small);
+  checkContrast(out,"closer to a contrast match",5e-4,200,2.0,small);
+  checkContrast(out,"at a contrast match",1e-9,200,2.0,small);
+  checkContrast(out,"two atoms at a contrast match",2.5e-9,2,0.1,std::vector<double>(1,1e-3));
+  checkContrast(out,"sum equal to zero",0.0,200,2.0, {0.1,0.4,1.0});
   return 0;
 }

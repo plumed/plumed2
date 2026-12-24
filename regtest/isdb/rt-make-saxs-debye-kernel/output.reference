@@ -13,3 +13,9 @@ just below the limit of the uniform grid: uniform, intensities ok, derivatives o
 just above the limit of the uniform grid: taylor, intensities ok, derivatives ok; single precision, intensities ok, derivatives ok
 just below the limit of the correction: taylor, intensities ok, derivatives ok; single precision, intensities ok, derivatives ok
 just above the limit of the correction: exact, intensities ok, derivatives ok; single precision, intensities ok, derivatives ok
+no contrast match: single precision, intensities ok
+close to a contrast match: single precision, intensities ok
+closer to a contrast match: double precision, intensities ok
+at a contrast match: double precision, intensities ok
+two atoms at a contrast match: double precision, intensities ok
+sum equal to zero: double precision, intensities ok

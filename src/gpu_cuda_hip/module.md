@@ -49,9 +49,13 @@ SAXS ...
 The Debye sum, the expensive part of the calculation, is computed on the GPU. Everything else is computed by PLUMED as usual.
 
 - `GPU_BACKEND=CUDA` is the name also on AMD GPUs. It can be omitted if the module [gpu_openacc](module_gpu_openacc.md) is not installed.
-- In double precision the results are the same as those of the CPU but for the last digits. With `PRECISION=FLOAT` the intensities have
+- In double precision the results are the same as those of the CPU but for the last digits. With `PRECISION=FLOAT` the intensities normally have
   a relative error of about 1e-6, and the error of the derivatives is less than about 1e-5 of the largest ones for the same q value.
   The error grows with the product of the q value and the size of the system.
+- In single precision the intensities that are much smaller than the terms of their sum are less accurate: the error can be up to about 2e-8 times the
+  square of the sum of the absolute values of the form factors. When the positive and negative form factors nearly cancel (e.g. SANS close to a contrast match),
+  the calculation is done in double precision also with `PRECISION=FLOAT`, with a line in the log. Use the double precision also if the intensities at very deep
+  minima matter, as those of a spherical shell.
 - With MPI each process computes a part of the sum on its own GPU, or shares one with other processes (see below how the GPU is chosen).
   With `SERIAL` only the first process computes, on its GPU: use it to leave the other GPUs to the MD code.
 - The kernel is the one of [gpu_openacc](module_gpu_openacc.md) (`src/isdb/DebyeKernel.h`): it is faster with evenly spaced q values,
