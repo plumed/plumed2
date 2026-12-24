@@ -519,7 +519,7 @@ public:
       allocate();
     } catch(...) {
       // the members allocated so far are freed on their GPU (see destructorGuard_)
-      destructorGuard_.enter(device_);
+      destructorGuard_.enterNoThrow(device_);
       if(stream_) {
         cudaStreamDestroy(stream_);
       }
@@ -529,8 +529,7 @@ public:
 
   ~ReactiveVoronoiCuda() override {
     // Keep the correct device current until the member buffers are freed.
-    // cppcheck-suppress throwInNoexceptFunction
-    destructorGuard_.enter(device_);
+    destructorGuard_.enterNoThrow(device_);
     // wait for any pending work before releasing the resources
     cudaStreamSynchronize(stream_);
     cudaStreamDestroy(stream_);

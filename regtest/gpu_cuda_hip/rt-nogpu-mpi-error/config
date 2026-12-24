@@ -17,9 +17,10 @@ plumed_regtest_after() {
   timeout 60 $mpi $plumed driver --plumed nogpu.dat --ixyz traj-nopbc.xyz > nogpu.out 2> nogpu.err || rc=$?
   if test $rc -eq 124 ; then
     echo "DID NOT STOP" > errors
-  elif test $rc -ne 0 && grep -q -F "no GPU available" nogpu.out nogpu.err \
+  elif test $rc -ne 0 && test $rc -lt 128 && grep -q -F "no GPU available" nogpu.out nogpu.err \
        && grep -q -F "the calculation of gpu on the GPU failed on the first process" nogpu.out nogpu.err ; then
-    # the second message is that of the other process: it knows about the error, and was not just stopped by mpirun
+    # the second message is that of the other process: it knows about the error, and was not just stopped by mpirun.
+    # From 128 on the exit code is that of a crash
     echo "stopped with an error on both processes" > errors
   else
     echo "DID NOT STOP PROPERLY (exit code $rc)" > errors

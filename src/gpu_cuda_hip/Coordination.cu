@@ -1233,8 +1233,7 @@ void CudaCoordination<calculateFloat>::registerKeywords (Keywords &keys) {
 template <typename calculateFloat>
 CudaCoordination<calculateFloat>::~CudaCoordination() {
   // Keep the correct device current until the member buffers are freed.
-  // cppcheck-suppress throwInNoexceptFunction
-  destructorGuard.enter (gpu);
+  destructorGuard.enterNoThrow (gpu);
   if(mpiActive) {
     //wait for any pending work before releasing the resources
     if (stream) {
