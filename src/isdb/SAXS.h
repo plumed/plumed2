@@ -104,9 +104,11 @@ private:
   void onGpu(F&& f);
   // the replicas communicate in calculate(), and at least one of them uses the GPU: an error must stop all of them
   bool gpuErrorStopsReplicas_;
-  // if backend_ failed on a rank stops with an error on all of them (and on those of the other replicas, see above):
+  // the same, and at least one of them also calculates a score with the GPU
+  bool gpuScoreErrorStopsReplicas_;
+  // if backend_ failed on a rank stops with an error on all of them, and with replicas=true also on those of the other replicas:
   // they must not wait for its results. To be called by all the ranks
-  void checkGpu();
+  void checkGpu(bool replicas);
   // the form factors as a single array, ff_flat_[i*numq+k], for the backend
   std::vector<double> ff_flat_;
   // the positions of the beads (of the atoms without ONEBEAD), computed in launch()

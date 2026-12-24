@@ -22,7 +22,7 @@
 namespace PLMD {
 namespace saxs_backend_regtest {
 
-// the function that fails on each process (two for each replica), and at which call of start()
+// the function that fails on each process (two for each replica), and at which call of start() (-1: the constructor)
 struct Failure {
   std::string function;
   int step=0;
@@ -43,7 +43,9 @@ class TestBackend :
   }
 public:
   explicit TestBackend(const Action & action):
-    process(2*action.getReplicaIndex()+action.comm.Get_rank()) {}
+    process(2*action.getReplicaIndex()+action.comm.Get_rank()) {
+    fail("create");
+  }
   void start(const std::vector<Vector> & pos,const std::vector<double> & ff,const std::vector<double> & q,unsigned first,unsigned stride,bool) override {
     ++step;
     const std::size_t n=pos.size();
@@ -91,7 +93,8 @@ public:
 static GpuBackendRegistration<isdb::SAXSDebyeBackend,TestBackend> registration("TEST");
 
 const std::string expint=" EXPINT1=1.0 EXPINT2=0.8 EXPINT3=0.3";
-const std::string score=expint+" DOSCORE NOISETYPE=GAUSS SIGMA0=0.05 DSIGMA=0 SIGMA_MEAN0=0.0001 TEMP=300";
+const std::string doscoreOnly=" DOSCORE NOISETYPE=GAUSS SIGMA0=0.05 DSIGMA=0 SIGMA_MEAN0=0.0001 TEMP=300";
+const std::string score=expint+doscoreOnly;
 const std::string chi2=expint+" EXPERR1=0.1 EXPERR2=0.1 EXPERR3=0.1 CHI2 CHI2ENSEMBLE";
 
 // the processes of a replica, and the first ones of all the replicas (used only if there is more than one)
@@ -172,6 +175,19 @@ std::string messages(const std::exception & e) {
   return all;
 }
 
+std::string reason(const std::exception & e,const std::string & function) {
+  const std::string message(messages(e));
+  if(message.find("the backend fails in "+function)!=std::string::npos) {
+    return "error of the backend";
+  }
+  // the second one is that of the processes of the same replica when the backend is created
+  if(message.find("the calculation of s on the GPU failed on another process")!=std::string::npos ||
+      message.find("cannot use the GPU (failure on another rank)")!=std::string::npos) {
+    return "error on another process";
+  }
+  return message;
+}
+
 // three steps, the second one with the failure
 void steps(std::ostream & out,Simulation & simulation,const std::string & function) {
   for(int step=0; step<3; ++step) {
@@ -179,10 +195,7 @@ void steps(std::ostream & out,Simulation & simulation,const std::string & functi
       simulation.calculate();
       out<<" ok";
     } catch(const Exception & e) {
-      const std::string message(messages(e));
-      const bool here=message.find("the backend fails in "+function)!=std::string::npos;
-      const bool elsewhere=message.find("the calculation of s on the GPU failed on another process")!=std::string::npos;
-      out<<" ["<<(here ? "error of the backend" : elsewhere ? "error on another process" : message)<<"]";
+      out<<" ["<<reason(e,function)<<"]";
     }
   }
   out<<"\n";
@@ -257,32 +270,43 @@ int runRank(MPI_Comm world,int,char**) {
     }
   }
 
-  // two replicas: the second process of the first one fails. With NOENSEMBLE they are independent.
-  // The last case has a replica that uses the CPU
+  // two replicas, that can have different inputs: the second process of the first one fails.
+  // With NOENSEMBLE they are independent
   p.multi=true;
+  const std::string independent=" NOENSEMBLE";
+  struct Input {
+    std::string options,biased;
+  };
   struct {
-    std::string name,options,biased;
-    bool cpu;
+    std::string name;
+    Input replica[2];
   } const cases[]= {
-    {"DOSCORE",score,"score",false},
-    {"DOSCORE NOENSEMBLE",score+" NOENSEMBLE","score",false},
-    {"CHI2ENSEMBLE",chi2,"chi2",false},
-    {"DOSCORE, replica 1 on the CPU",score,"score",true}
+    {"DOSCORE",{{score+gpu,"score"},{score+gpu,"score"}}},
+    {"DOSCORE, replica 1 on the CPU",{{score+gpu,"score"},{score,"score"}}},
+    {"DOSCORE NOENSEMBLE",{{score+independent+gpu,"score"},{score+independent+gpu,"score"}}},
+    {"CHI2ENSEMBLE",{{chi2+gpu,"chi2"},{chi2+gpu,"chi2"}}},
+    {"CHI2ENSEMBLE, replica 1 on the CPU",{{chi2+gpu,"chi2"},{chi2,"chi2"}}},
+    {"CHI2ENSEMBLE, DOSCORE NOENSEMBLE only in replica 0",{{chi2+doscoreOnly+independent+gpu,"score"},{chi2,"chi2"}}}
   };
   for(const auto & c : cases) {
+    const auto & input=c.replica[p.replica];
     for(const std::string function : {
-          "start","finish","contract"
+          "nothing","create","start","finish","contract"
         }) {
-      if(function=="contract" && c.biased!="score") {
+      if(function=="contract" && c.replica[0].biased!="score") {
         continue;
       }
       if(worldRank==1) {
         failures[worldRank].function=function;
-        failures[worldRank].step=1;
+        failures[worldRank].step=function=="create" ? -1 : 1;
       }
       out<<"2 replicas, "<<c.name<<", "<<function<<" fails in replica 0:";
-      Simulation simulation(p,"SAXS",c.options+(c.cpu && p.replica==1 ? "" : gpu),c.biased);
-      steps(out,simulation,function);
+      try {
+        Simulation simulation(p,"SAXS",input.options,input.biased);
+        steps(out,simulation,function);
+      } catch(const Exception & e) {
+        out<<" not created ["<<reason(e,function)<<"]\n";
+      }
       failures[worldRank]=Failure();
     }
   }

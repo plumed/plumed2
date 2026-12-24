@@ -335,6 +335,7 @@ SAXS::SAXS(const ActionOptions&ao):
   reduce_(false),
   usegpu_(false),
   gpuErrorStopsReplicas_(false),
+  gpuScoreErrorStopsReplicas_(false),
   onebead(false),
   chi2(false),
   chi2ensemble(false),
@@ -383,12 +384,7 @@ SAXS::SAXS(const ActionOptions&ao):
     has_rows_ = false;
   }
   reduce_ = (!serial || usegpu) && comm.Get_size()>1;
-  if(usegpu) {
-    backend_ = createGpuBackend<SAXSDebyeBackend>(*this,gpu_backend,precision,has_rows_);
-    log.printf("  using GPU to calculate the Debye sum%s\n",precision=="FLOAT" ? " in single precision" : "");
-    // the Debye sum is queued on the GPU as soon as the atoms are available
-    setLaunchable();
-  } else if(!gpu_backend.empty()) {
+  if(!usegpu && !gpu_backend.empty()) {
     error("GPU_BACKEND can only be used together with USEGPU");
   }
 
@@ -499,12 +495,26 @@ SAXS::SAXS(const ActionOptions&ao):
   }
   if(getScoreReplicas()>1 || chi2ensemble_replicas>1) {
     // the replicas can have different inputs
-    int gpus=usegpu ? 1 : 0;
+    std::vector<int> gpus {usegpu ? 1 : 0, usegpu && getDoScore() ? 1 : 0};
     if(comm.Get_rank()==0) {
       multi_sim_comm.Sum(gpus);
     }
     comm.Bcast(gpus,0);
-    gpuErrorStopsReplicas_=gpus>0;
+    gpuErrorStopsReplicas_=gpus[0]>0;
+    gpuScoreErrorStopsReplicas_=gpus[1]>0;
+  }
+  if(usegpu) {
+    try {
+      backend_ = createGpuBackend<SAXSDebyeBackend>(*this,gpu_backend,precision,has_rows_);
+    } catch(...) {
+      gpuFailure_=std::current_exception();
+    }
+  }
+  checkGpu(gpuErrorStopsReplicas_);
+  if(usegpu) {
+    log.printf("  using GPU to calculate the Debye sum%s\n",precision=="FLOAT" ? " in single precision" : "");
+    // the Debye sum is queued on the GPU as soon as the atoms are available
+    setLaunchable();
   }
 
   if((!atomistic&&absolute)||(absolute&&scale_expint!=1)) {
@@ -1374,12 +1384,15 @@ void SAXS::onGpu(F&& f) {
   }
 }
 
-void SAXS::checkGpu() {
+void SAXS::checkGpu(const bool replicas) {
+  if(!usegpu_ && !replicas) {
+    return;
+  }
   int failed=gpuFailure_ ? 1 : 0;
   if(comm.Get_size()>1) {
     comm.Sum(failed);
   }
-  if(gpuErrorStopsReplicas_) {
+  if(replicas) {
     if(comm.Get_rank()==0) {
       multi_sim_comm.Sum(failed);
     }
@@ -1416,9 +1429,7 @@ void SAXS::calculate_cpu(std::vector<Vector> &pos, std::vector<Vector> &deriv, c
   } else if(has_rows_) {
     debye_cpu(pos, sum, deriv);
   }
-  if(usegpu_ || gpuErrorStopsReplicas_) {
-    checkGpu();
-  }
+  checkGpu(gpuErrorStopsReplicas_);
 
   if(reduce_) {
     comm.Sum(&sum[0], numq);
@@ -1938,9 +1949,7 @@ void SAXS::calculate() {
         }
       });
     }
-    if(usegpu_ || gpuErrorStopsReplicas_) {
-      checkGpu();
-    }
+    checkGpu(gpuScoreErrorStopsReplicas_);
     // calculate_cpu does not sum the derivatives over the ranks with DOSCORE
     if(reduce_) {
       comm.Sum(&score_deriv[0][0], 3*score_deriv.size());
@@ -1956,6 +1965,9 @@ void SAXS::calculate() {
       deriv_box += Tensor(beads_pos[b], score_deriv[b]);
     }
     setBoxDerivatives(val, -deriv_box);
+  } else if(gpuScoreErrorStopsReplicas_) {
+    // the replicas can have different inputs: the check of those that calculate a score
+    checkGpu(true);
   }
 
   if(chi2 && !getDoScore()) {
