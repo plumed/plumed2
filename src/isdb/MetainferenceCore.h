@@ -458,6 +458,10 @@ public:
   unsigned getWriteStride() const {
     return write_stride_;
   }
+/// The number of replicas that are averaged (1 with NOENSEMBLE)
+  unsigned getNumberOfAveragedReplicas() const {
+    return nrep_;
+  }
   unsigned getNarg() const {
     return narg;
   }

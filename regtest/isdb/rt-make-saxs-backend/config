@@ -1,6 +1,6 @@
 type=make
 plumed_modules=isdb
-mpiprocs=2
+mpiprocs=4
 # the messages of the exceptions are compared
 export PLUMED_STACK_TRACE=no
 plumed_mpi_harness=yes

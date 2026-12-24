@@ -1,0 +1,11 @@
+2 replicas, DOSCORE, start fails in replica 0: ok [error on another process] ok
+2 replicas, DOSCORE, finish fails in replica 0: ok [error on another process] ok
+2 replicas, DOSCORE, contract fails in replica 0: ok [error on another process] ok
+2 replicas, DOSCORE NOENSEMBLE, start fails in replica 0: ok ok ok
+2 replicas, DOSCORE NOENSEMBLE, finish fails in replica 0: ok ok ok
+2 replicas, DOSCORE NOENSEMBLE, contract fails in replica 0: ok ok ok
+2 replicas, CHI2ENSEMBLE, start fails in replica 0: ok [error on another process] ok
+2 replicas, CHI2ENSEMBLE, finish fails in replica 0: ok [error on another process] ok
+2 replicas, DOSCORE, replica 1 on the CPU, start fails in replica 0: ok [error on another process] ok
+2 replicas, DOSCORE, replica 1 on the CPU, finish fails in replica 0: ok [error on another process] ok
+2 replicas, DOSCORE, replica 1 on the CPU, contract fails in replica 0: ok [error on another process] ok

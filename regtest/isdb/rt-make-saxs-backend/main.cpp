@@ -10,38 +10,40 @@
 #include <fstream>
 #include <string>
 #include <vector>
+#include <unistd.h>
 
 // USEGPU of SAXS and SANS with a backend that runs on the CPU: this tests the part of SAXS that
-// uses the backends of the GPU modules (isdb/SAXSDebyeBackend.h), with 2 processes.
+// uses the backends of the GPU modules (isdb/SAXSDebyeBackend.h). There are 2 replicas with 2 processes each,
+// or a single simulation with 2 processes.
 // - The results are those of the CPU, with the work on both processes or (SERIAL) on the first.
-// - When the backend fails on one process both of them stop with an error, and none waits for the other.
-//   After that, the next step is calculated as usual.
+// - When the backend fails on one process the others stop with an error too, and none waits for it, also in the
+//   other replica if the replicas communicate. After that, the next step is calculated as usual.
 
 namespace PLMD {
 namespace saxs_backend_regtest {
 
-// the function that fails on each process, and at which call of start()
+// the function that fails on each process (two for each replica), and at which call of start()
 struct Failure {
   std::string function;
   int step=0;
 };
-static Failure failures[2];
+static Failure failures[4];
 
 class TestBackend :
   public isdb::SAXSDebyeBackend {
-  const int rank;
+  const int process;
   int step=-1;
   std::vector<double> intensity;
   // for each particle and q value
   std::vector<Vector> gradient;
   void fail(const std::string & function) const {
-    if(failures[rank].function==function && failures[rank].step==step) {
+    if(failures[process].function==function && failures[process].step==step) {
       plumed_merror("the backend fails in "+function);
     }
   }
 public:
   explicit TestBackend(const Action & action):
-    rank(action.comm.Get_rank()) {}
+    process(2*action.getReplicaIndex()+action.comm.Get_rank()) {}
   void start(const std::vector<Vector> & pos,const std::vector<double> & ff,const std::vector<double> & q,unsigned first,unsigned stride,bool) override {
     ++step;
     const std::size_t n=pos.size();
@@ -88,7 +90,18 @@ public:
 
 static GpuBackendRegistration<isdb::SAXSDebyeBackend,TestBackend> registration("TEST");
 
-const std::string score=" DOSCORE NOISETYPE=GAUSS SIGMA0=0.05 DSIGMA=0 SIGMA_MEAN0=0.0001 TEMP=300 EXPINT1=1.0 EXPINT2=0.8 EXPINT3=0.3";
+const std::string expint=" EXPINT1=1.0 EXPINT2=0.8 EXPINT3=0.3";
+const std::string score=expint+" DOSCORE NOISETYPE=GAUSS SIGMA0=0.05 DSIGMA=0 SIGMA_MEAN0=0.0001 TEMP=300";
+const std::string chi2=expint+" EXPERR1=0.1 EXPERR2=0.1 EXPERR3=0.1 CHI2 CHI2ENSEMBLE";
+
+// the processes of a replica, and the first ones of all the replicas (used only if there is more than one)
+struct Processes {
+  MPI_Comm intra;
+  MPI_Comm inter=MPI_COMM_NULL;
+  int replica=0;
+  int rank=0;
+  bool multi=false;
+};
 
 // a plumed with one SAXS or SANS and a bias on it
 class Simulation {
@@ -99,25 +112,33 @@ class Simulation {
 public:
   double bias=0.0;
   std::vector<double> forces,virial;
-  Simulation(MPI_Comm comm,const std::string & action,const std::string & options,const bool doscore):
+  // biased is the component with the bias
+  Simulation(Processes p,const std::string & action,const std::string & options,const std::string & biased):
     positions(3*natoms),
     masses(natoms,1.0),
     forces(3*natoms),
     virial(9) {
     int n=natoms;
-    plumed.cmd("setMPIComm",&comm);
+    if(p.multi) {
+      if(p.rank==0) {
+        plumed.cmd("GREX setMPIIntercomm",&p.inter);
+      }
+      plumed.cmd("GREX setMPIIntracomm",&p.intra);
+      plumed.cmd("GREX init");
+    }
+    plumed.cmd("setMPIComm",&p.intra);
     plumed.cmd("setNatoms",&n);
     plumed.cmd("setNoVirial");
-    plumed.cmd("setLogFile","test.log");
+    plumed.cmd("setLogFile",("test"+std::to_string(p.replica)+".log").c_str());
     plumed.cmd("init");
     std::string common=" NOPBC ATOMS=1-10 QVALUE1=0.5 QVALUE2=1.0 QVALUE3=1.7";
     for(int i=0; i<natoms; ++i) {
       // the scattering centers are different, and one of them is negative
       common+=" PARAMETERS"+std::to_string(i+1)+"="+std::to_string(i==3 ? -0.7 : 1.0+0.1*i)+(action=="SAXS" ? ",0.1,-0.2" : "");
     }
-    plumed.readInputLine("s: "+action+common+(doscore ? score : "")+options);
-    if(doscore) {
-      plumed.readInputLine("BIASVALUE ARG=s.score");
+    plumed.readInputLine("s: "+action+common+options);
+    if(!biased.empty()) {
+      plumed.readInputLine("BIASVALUE ARG=s."+biased);
     } else {
       plumed.readInputLine("c: CUSTOM ARG=s.q-0,s.q-1,s.q-2 FUNC=100*(x+2*y+3*z) PERIODIC=NO");
       plumed.readInputLine("BIASVALUE ARG=c");
@@ -151,75 +172,122 @@ std::string messages(const std::exception & e) {
   return all;
 }
 
+// three steps, the second one with the failure
+void steps(std::ostream & out,Simulation & simulation,const std::string & function) {
+  for(int step=0; step<3; ++step) {
+    try {
+      simulation.calculate();
+      out<<" ok";
+    } catch(const Exception & e) {
+      const std::string message(messages(e));
+      const bool here=message.find("the backend fails in "+function)!=std::string::npos;
+      const bool elsewhere=message.find("the calculation of s on the GPU failed on another process")!=std::string::npos;
+      out<<" ["<<(here ? "error of the backend" : elsewhere ? "error on another process" : message)<<"]";
+    }
+  }
+  out<<"\n";
+}
+
 int runRank(MPI_Comm world,int,char**) {
-  int rank;
-  MPI_Comm_rank(world,&rank);
-  std::ofstream out("output"+std::to_string(rank));
+  // a process that waits for another one forever is a failure
+  alarm(200);
+  int worldRank;
+  MPI_Comm_rank(world,&worldRank);
+  std::ofstream out("output"+std::to_string(worldRank));
+  Processes p;
+  p.replica=worldRank/2;
+  p.rank=worldRank%2;
+  MPI_Comm_split(world,p.replica,p.rank,&p.intra);
+  MPI_Comm_split(world,p.rank,p.replica,&p.inter);
   const std::string gpu=" USEGPU GPU_BACKEND=TEST";
 
-  for(const std::string action : {
-        "SAXS","SANS"
-      }) {
-    for(const bool doscore : {
-          false,true
+  // a single simulation, on the first two processes
+  if(p.replica==0) {
+    for(const std::string action : {
+          "SAXS","SANS"
         }) {
-      for(const std::string options : {
-            "",
-            " SERIAL"
+      for(const bool doscore : {
+            false,true
           }) {
-        Simulation reference(world,action,"",doscore);
-        Simulation simulation(world,action,gpu+options,doscore);
-        out<<action<<(doscore ? " DOSCORE" : "")<<options<<":";
-        for(int step=0; step<3; ++step) {
-          reference.calculate();
-          simulation.calculate();
-          double error=std::abs(simulation.bias-reference.bias);
-          double largest=0.0;
-          for(std::size_t i=0; i<reference.forces.size(); ++i) {
-            error=std::max(error,std::abs(simulation.forces[i]-reference.forces[i]));
-            largest=std::max(largest,std::abs(reference.forces[i]));
+        for(const std::string options : {
+              "",
+              " SERIAL"
+            }) {
+          const std::string base=doscore ? score : "";
+          const std::string biased=doscore ? "score" : "";
+          Simulation reference(p,action,base,biased);
+          Simulation simulation(p,action,base+gpu+options,biased);
+          out<<action<<(doscore ? " DOSCORE" : "")<<options<<":";
+          for(int step=0; step<3; ++step) {
+            reference.calculate();
+            simulation.calculate();
+            double error=std::abs(simulation.bias-reference.bias);
+            double largest=0.0;
+            for(std::size_t i=0; i<reference.forces.size(); ++i) {
+              error=std::max(error,std::abs(simulation.forces[i]-reference.forces[i]));
+              largest=std::max(largest,std::abs(reference.forces[i]));
+            }
+            out<<(largest>0.1 && error<1e-9*largest ? " ok" : " WRONG");
           }
-          out<<(largest>0.1 && error<1e-9*largest ? " ok" : " WRONG");
+          out<<"\n";
         }
-        out<<"\n";
       }
+    }
+    for(const std::string function : {
+          "start","finish","contract"
+        }) {
+      for(int failing=0; failing<2; ++failing) {
+        out<<function<<" fails on process "<<failing<<":";
+        if(p.rank==failing) {
+          failures[p.rank].function=function;
+          failures[p.rank].step=1;
+        }
+        Simulation simulation(p,"SAXS",score+gpu,"score");
+        steps(out,simulation,function);
+        failures[p.rank]=Failure();
+      }
+    }
+    // this backend has only double precision
+    try {
+      Simulation simulation(p,"SAXS",gpu+" PRECISION=FLOAT","");
+      out<<"PRECISION=FLOAT: no error\n";
+    } catch(const Exception & e) {
+      const bool found=messages(e).find("PRECISION=FLOAT is not available with this GPU backend")!=std::string::npos;
+      out<<"PRECISION=FLOAT: "<<(found ? "not available" : messages(e))<<"\n";
     }
   }
 
-  for(const std::string function : {
-        "start","finish","contract"
-      }) {
-    for(int failing=0; failing<2; ++failing) {
-      out<<function<<" fails on process "<<failing<<":\n";
-      failures[rank]=Failure();
-      if(rank==failing) {
-        failures[rank].function=function;
-        failures[rank].step=1;
+  // two replicas: the second process of the first one fails. With NOENSEMBLE they are independent.
+  // The last case has a replica that uses the CPU
+  p.multi=true;
+  struct {
+    std::string name,options,biased;
+    bool cpu;
+  } const cases[]= {
+    {"DOSCORE",score,"score",false},
+    {"DOSCORE NOENSEMBLE",score+" NOENSEMBLE","score",false},
+    {"CHI2ENSEMBLE",chi2,"chi2",false},
+    {"DOSCORE, replica 1 on the CPU",score,"score",true}
+  };
+  for(const auto & c : cases) {
+    for(const std::string function : {
+          "start","finish","contract"
+        }) {
+      if(function=="contract" && c.biased!="score") {
+        continue;
       }
-      Simulation simulation(world,"SAXS",gpu,true);
-      for(int step=0; step<3; ++step) {
-        try {
-          simulation.calculate();
-          out<<"  step "<<step<<": ok\n";
-        } catch(const Exception & e) {
-          const std::string message(messages(e));
-          const bool here=message.find("the backend fails in "+function)!=std::string::npos;
-          const bool elsewhere=message.find("the calculation of s on the GPU failed on another process")!=std::string::npos;
-          out<<"  step "<<step<<": "<<(here ? "error of the backend" : elsewhere ? "error on another process" : message)<<"\n";
-        }
+      if(worldRank==1) {
+        failures[worldRank].function=function;
+        failures[worldRank].step=1;
       }
-      failures[rank]=Failure();
+      out<<"2 replicas, "<<c.name<<", "<<function<<" fails in replica 0:";
+      Simulation simulation(p,"SAXS",c.options+(c.cpu && p.replica==1 ? "" : gpu),c.biased);
+      steps(out,simulation,function);
+      failures[worldRank]=Failure();
     }
   }
-
-  // this backend has only double precision
-  try {
-    Simulation simulation(world,"SAXS",gpu+" PRECISION=FLOAT",false);
-    out<<"PRECISION=FLOAT: no error\n";
-  } catch(const Exception & e) {
-    const bool found=messages(e).find("PRECISION=FLOAT is not available with this GPU backend")!=std::string::npos;
-    out<<"PRECISION=FLOAT: "<<(found ? "not available" : messages(e))<<"\n";
-  }
+  MPI_Comm_free(&p.inter);
+  MPI_Comm_free(&p.intra);
   return 0;
 }
 
@@ -227,5 +295,5 @@ int runRank(MPI_Comm world,int,char**) {
 } // namespace PLMD
 
 int main(int argc,char** argv) {
-  return PLMD::mpi_test::run(argc,argv,2,PLMD::saxs_backend_regtest::runRank);
+  return PLMD::mpi_test::run(argc,argv,4,PLMD::saxs_backend_regtest::runRank);
 }

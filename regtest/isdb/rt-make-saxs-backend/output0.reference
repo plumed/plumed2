@@ -6,28 +6,21 @@ SANS: ok ok ok
 SANS SERIAL: ok ok ok
 SANS DOSCORE: ok ok ok
 SANS DOSCORE SERIAL: ok ok ok
-start fails on process 0:
-  step 0: ok
-  step 1: error of the backend
-  step 2: ok
-start fails on process 1:
-  step 0: ok
-  step 1: error on another process
-  step 2: ok
-finish fails on process 0:
-  step 0: ok
-  step 1: error of the backend
-  step 2: ok
-finish fails on process 1:
-  step 0: ok
-  step 1: error on another process
-  step 2: ok
-contract fails on process 0:
-  step 0: ok
-  step 1: error of the backend
-  step 2: ok
-contract fails on process 1:
-  step 0: ok
-  step 1: error on another process
-  step 2: ok
+start fails on process 0: ok [error of the backend] ok
+start fails on process 1: ok [error on another process] ok
+finish fails on process 0: ok [error of the backend] ok
+finish fails on process 1: ok [error on another process] ok
+contract fails on process 0: ok [error of the backend] ok
+contract fails on process 1: ok [error on another process] ok
 PRECISION=FLOAT: not available
+2 replicas, DOSCORE, start fails in replica 0: ok [error on another process] ok
+2 replicas, DOSCORE, finish fails in replica 0: ok [error on another process] ok
+2 replicas, DOSCORE, contract fails in replica 0: ok [error on another process] ok
+2 replicas, DOSCORE NOENSEMBLE, start fails in replica 0: ok [error on another process] ok
+2 replicas, DOSCORE NOENSEMBLE, finish fails in replica 0: ok [error on another process] ok
+2 replicas, DOSCORE NOENSEMBLE, contract fails in replica 0: ok [error on another process] ok
+2 replicas, CHI2ENSEMBLE, start fails in replica 0: ok [error on another process] ok
+2 replicas, CHI2ENSEMBLE, finish fails in replica 0: ok [error on another process] ok
+2 replicas, DOSCORE, replica 1 on the CPU, start fails in replica 0: ok [error on another process] ok
+2 replicas, DOSCORE, replica 1 on the CPU, finish fails in replica 0: ok [error on another process] ok
+2 replicas, DOSCORE, replica 1 on the CPU, contract fails in replica 0: ok [error on another process] ok

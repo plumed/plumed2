@@ -155,7 +155,7 @@ that are built separately: `GPU_BACKEND=OPENACC`, in [gpu_openacc](module_gpu_op
 `GPU_BACKEND` can be omitted if only one of them is installed.
 Use `LOAD MODULE=gpu_openacc` or `LOAD MODULE=gpu_cuda_hip` before SAXS/SANS or set `PLUMED_AUTOLOAD=AUTO` to activate
 the installed backend when requested. With `GPU_BACKEND=CUDA` the sum can also be computed in single precision, with `PRECISION=FLOAT`:
-the relative error of the intensities is about 1e-6. The GPU is the one
+the relative error of the intensities is normally about 1e-6 (see the documentation of the module). The GPU is the one
 assigned to PLUMED by the MD code, otherwise the one the MD code is using, or the first one (see the
 documentation of the module). With MPI each rank computes a share
 of the sum on its own GPU; with SERIAL only the first rank uses its GPU and the results are shared with the others.
@@ -334,6 +334,7 @@ SAXS::SAXS(const ActionOptions&ao):
   has_rows_(true),
   reduce_(false),
   usegpu_(false),
+  gpuErrorStopsReplicas_(false),
   onebead(false),
   chi2(false),
   chi2ensemble(false),
@@ -495,6 +496,15 @@ SAXS::SAXS(const ActionOptions&ao):
   if(chi2ensemble) {
     chi2ensemble_replicas = comm.Get_rank()==0 ? multi_sim_comm.Get_size() : 0;
     comm.Sum(&chi2ensemble_replicas,1);
+  }
+  if(getScoreReplicas()>1 || chi2ensemble_replicas>1) {
+    // the replicas can have different inputs
+    int gpus=usegpu ? 1 : 0;
+    if(comm.Get_rank()==0) {
+      multi_sim_comm.Sum(gpus);
+    }
+    comm.Bcast(gpus,0);
+    gpuErrorStopsReplicas_=gpus>0;
   }
 
   if((!atomistic&&absolute)||(absolute&&scale_expint!=1)) {
@@ -1369,6 +1379,12 @@ void SAXS::checkGpu() {
   if(comm.Get_size()>1) {
     comm.Sum(failed);
   }
+  if(gpuErrorStopsReplicas_) {
+    if(comm.Get_rank()==0) {
+      multi_sim_comm.Sum(failed);
+    }
+    comm.Bcast(failed,0);
+  }
   if(gpuFailure_) {
     const auto failure=gpuFailure_;
     gpuFailure_=nullptr;
@@ -1397,9 +1413,11 @@ void SAXS::calculate_cpu(std::vector<Vector> &pos, std::vector<Vector> &deriv, c
     onGpu([&]() {
       backend_->finish(sum, getDoScore() ? nullptr : &deriv);
     });
-    checkGpu();
   } else if(has_rows_) {
     debye_cpu(pos, sum, deriv);
+  }
+  if(usegpu_ || gpuErrorStopsReplicas_) {
+    checkGpu();
   }
 
   if(reduce_) {
@@ -1913,13 +1931,15 @@ void SAXS::calculate() {
       onGpu([&]() {
         backend_->contract(w, score_deriv);
       });
-      checkGpu();
     } else {
       OpenMP::parallelFor(beads_size,OpenMP::getNumThreads(),[&](unsigned i) {
         for(unsigned k=0; k<numq; ++k) {
           score_deriv[i] += getMetaDer(k)*bd_deriv[k*beads_size+i];
         }
       });
+    }
+    if(usegpu_ || gpuErrorStopsReplicas_) {
+      checkGpu();
     }
     // calculate_cpu does not sum the derivatives over the ranks with DOSCORE
     if(reduce_) {
