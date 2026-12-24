@@ -121,8 +121,12 @@ GeometricPathShortcut::GeometricPathShortcut( const ActionOptions& ao ):
     error("could not open reference file " + reference );
   }
   bool do_read=mypdb.readFromFilepointer(fp,false,0.1);
+  std::fclose(fp);
   if( !do_read ) {
     error("missing file " + reference );
+  }
+  if( !mypdb.getPositions().empty() && !argnames.empty() ) {
+    error("GPATH requires a reference with either atom coordinates or ARG values");
   }
   Path::readInputFrames( reference, mtype, argnames, true, this, reference_data );
   // Now get coordinates on spath

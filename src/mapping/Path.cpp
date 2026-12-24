@@ -25,6 +25,7 @@
 #include "core/ActionWithArguments.h"
 #include "core/PlumedMain.h"
 #include "core/ActionSet.h"
+#include "tools/FileTools.h"
 #include "tools/PDB.h"
 
 //+PLUMEDOC COLVAR PATH
@@ -323,17 +324,39 @@ Path::Path( const ActionOptions& ao ):
   if( lambda.length()==0 && !(nospath && nozpath) ) {
     error("LAMBDA is required to calculate the spath and zpath (use NOSPATH and NOZPATH if you do not need them)");
   }
-  if( gpath ) {
-    readInputLine( getShortcutLabel() + "_gpath: GPATH REFERENCE=" + reference );
-    readInputLine( getShortcutLabel() + "_gspath: COMBINE ARG=" + getShortcutLabel() + "_gpath.s PERIODIC=NO");
-    readInputLine( getShortcutLabel() + "_gzpath: COMBINE ARG=" + getShortcutLabel() + "_gpath.z PERIODIC=NO");
-  }
-  // the reference frames are read with these keywords (even if only the geometric path is calculated,
-  // so that they are not reported as unknown keywords)
   std::string type, reference_data;
   std::vector<std::string> argnames;
   parseVector("ARG",argnames);
   parse("TYPE",type);
+  const bool drmsd=type.find("DRMSD")!=std::string::npos;
+  if( gpath ) {
+    std::string geometric = getShortcutLabel() + "_gpath: GPATH REFERENCE=" + reference;
+    bool legacy_atomic_fit = false;
+    if( !argnames.empty() ) {
+      const unique_FILE input(std::fopen(reference.c_str(),"r"));
+      PDB first_frame;
+      legacy_atomic_fit = input && first_frame.readFromFilepointer(input.get(),false,0.1)
+                          && !first_frame.getPositions().empty();
+    }
+    if( legacy_atomic_fit ) {
+      // Earlier PATH versions used only the atoms and the default fit in this case.
+      warning("The geometric path ignores ARG for an atomic reference and uses the default OPTIMAL-FAST fit.");
+    } else {
+      // DRMSD applies to the conventional path. The geometric path uses its default RMSD fit.
+      if( !drmsd ) {
+        geometric += " TYPE=" + type;
+      }
+      if( !argnames.empty() ) {
+        geometric += " ARG=" + argnames[0];
+        for(std::size_t i=1; i<argnames.size(); ++i) {
+          geometric += "," + argnames[i];
+        }
+      }
+    }
+    readInputLine( geometric );
+    readInputLine( getShortcutLabel() + "_gspath: COMBINE ARG=" + getShortcutLabel() + "_gpath.s PERIODIC=NO");
+    readInputLine( getShortcutLabel() + "_gzpath: COMBINE ARG=" + getShortcutLabel() + "_gpath.z PERIODIC=NO");
+  }
   if( nospath && nozpath ) {
     return;
   }
@@ -345,7 +368,7 @@ Path::Path( const ActionOptions& ao ):
     parseVector("PROPERTY",pnames);
     properties.resize( pnames.size() );
   }
-  if( type.find("DRMSD")!=std::string::npos ) {
+  if( drmsd ) {
     readInputLine( getShortcutLabel() + "_data: DRMSD SQUARED TYPE=" + type + " REFERENCE=" + reference );
   } else {
     readInputFrames( reference, type, argnames, false, this, reference_data );

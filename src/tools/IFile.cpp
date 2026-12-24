@@ -117,7 +117,7 @@ IFile& IFile::open(const std::string&mypath) {
   return *this;
 }
 
-IFile& IFile::scanFieldList(std::vector<std::string>&s) {
+IFile& IFile::scanFieldList(std::vector<std::string>&s, bool includeConstants) {
   if(!inMiddleOfField) {
     advanceField();
   }
@@ -126,8 +126,10 @@ IFile& IFile::scanFieldList(std::vector<std::string>&s) {
     return *this;
   }
   s.clear();
-  for(unsigned i=0; i<fields.size(); i++) {
-    s.push_back(fields[i].name);
+  for(const auto& field : fields) {
+    if( includeConstants || !field.constant ) {
+      s.push_back(field.name);
+    }
   }
   return *this;
 }
