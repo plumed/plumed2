@@ -211,6 +211,7 @@ void Opt_BachAveragedSGD::registerKeywords(Keywords& keys) {
   Optimizer::registerKeywords(keys);
   Optimizer::useFixedStepSizeKeywords(keys);
   Optimizer::useMultipleWalkersKeywords(keys);
+  Optimizer::useReweightFactorKeywords(keys);
   Optimizer::useHessianKeywords(keys);
   Optimizer::useMaskKeywords(keys);
   Optimizer::useRestartKeywords(keys);

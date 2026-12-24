@@ -118,6 +118,7 @@ private:
   std::vector< std::vector<std::string> > projection_args_;
   //
   bool calc_reweightfactor_;
+  double reweight_factor_;
   //
   double optimization_threshold_;
 private:
@@ -421,6 +422,10 @@ public:
   virtual double calculateReweightFactor() const;
   bool isReweightFactorCalculated() const {
     return calc_reweightfactor_;
+  }
+  // the value computed by the last updateReweightFactor(), for the component rct
+  double getReweightFactor() const {
+    return reweight_factor_;
   }
 };
 

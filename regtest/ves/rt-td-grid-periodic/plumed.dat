@@ -1,0 +1,18 @@
+# TD_GRID with periodic grids (1D, 60 points, and 2D, 20x20 points), written on grids with
+# twice as many points: the points in between are linear interpolations of their neighbors,
+# also between the last grid point and the first one (across the periodic boundary).
+# Before, the values between the last grid point and the maximum were the value of the last point.
+# config checks the interpolation.
+
+t1: TD_GRID FILE=grid-1d.data
+t2: TD_GRID FILE=grid-2d.data
+
+VES_OUTPUT_TARGET_DISTRIBUTION ...
+ GRID_MIN=-pi GRID_MAX=pi GRID_BINS=120 GRID_PERIODICITY=YES
+ TARGET_DISTRIBUTION=t1 TARGETDIST_FILE=targetdist-1d.data FMT_GRIDS=%14.9f
+... VES_OUTPUT_TARGET_DISTRIBUTION
+
+VES_OUTPUT_TARGET_DISTRIBUTION ...
+ GRID_MIN=-pi,-pi GRID_MAX=pi,pi GRID_BINS=40,40 GRID_PERIODICITY=YES,YES
+ TARGET_DISTRIBUTION=t2 TARGETDIST_FILE=targetdist-2d.data FMT_GRIDS=%14.9f
+... VES_OUTPUT_TARGET_DISTRIBUTION

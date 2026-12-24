@@ -12,11 +12,22 @@ function expect_error(){
   local rc=$?
   echo "$what: exit code $rc" >> errors
   if grep -q "^PLUMED: +++ assertion failed" bad.out ; then
-    grep -m1 -A1 "^PLUMED: +++ assertion failed" bad.out | sed -e 's/^PLUMED: //' >> errors
+    grep -m1 -A1 "^PLUMED: +++ assertion failed" bad.out | sed -e 's/^PLUMED: //' -e 's/-nan/nan/g' >> errors
   else
     # an error: the message is the line after the location
-    awk '/^ERROR : in input for command line tool driver/{getline; getline; print; exit}' bad.out >> errors
+    awk '/^ERROR : in input for command line tool driver/{getline; getline; print; exit}' bad.out | sed -e 's/-nan/nan/g' >> errors
   fi
+}
+
+function expect_md_error(){
+# expect_md_error "description" "input line" : ves_md_linearexpansion with this line should fail with exit code 1
+  local what="$1"
+  printf "nstep 10\ntstep 0.005\ntemperature 1.0\nfriction 10.0\nrandom_seed 4525\nplumed_input plumed.dat\ndimension 1\nreplicas 1\nbasis_functions_1 BF_LEGENDRE ORDER=6 MINIMUM=-5.0 MAXIMUM=+5.0\ninitial_position 0.0\n" |
+    awk -v k="${2%% *}" -v l="$2" '$1==k{print l; next} {print}' > bad.in
+  $plumed_nompi ves_md_linearexpansion bad.in > bad.out 2>&1
+  echo "$what: exit code $?" >> errors
+  grep -m1 "^ERROR : in input for command line tool ves_md_linearexpansion : ." bad.out |
+    sed -e 's/^ERROR : in input for command line tool ves_md_linearexpansion : //' >> errors
 }
 
 function plumed_regtest_after(){
@@ -63,5 +74,216 @@ td: $td DISTRIBUTIONS=td1"
 td: TD_LINEAR_COMBINATION DISTRIBUTIONS=td1,td2 WEIGHTS=1.0"
   expect_error "TD_PRODUCT_DISTRIBUTION with an undefined label" "$td1
 td: TD_PRODUCT_DISTRIBUTION DISTRIBUTIONS=td1,tdx"
+  # the reweight factor c(t): the flag of the bias and the stride of the optimizer go together
+  expect_error "CALC_REWEIGHT_FACTOR without REWEIGHT_FACTOR_STRIDE" "arg1: READ FILE=arg.in VALUES=arg IGNORE_TIME IGNORE_FORCES
+bf: BF_CHEBYSHEV ORDER=3 MINIMUM=-4.0 MAXIMUM=4.0
+VES_LINEAR_EXPANSION ARG=arg1 BASIS_FUNCTIONS=bf TEMP=300.0 GRID_BINS=20 LABEL=ves1 CALC_REWEIGHT_FACTOR
+OPT_AVERAGED_SGD BIAS=ves1 STRIDE=1000 STEPSIZE=0.1 LABEL=o1 COEFFS_FILE=coeffs.data"
+  expect_error "REWEIGHT_FACTOR_STRIDE without CALC_REWEIGHT_FACTOR" "arg1: READ FILE=arg.in VALUES=arg IGNORE_TIME IGNORE_FORCES
+bf: BF_CHEBYSHEV ORDER=3 MINIMUM=-4.0 MAXIMUM=4.0
+VES_LINEAR_EXPANSION ARG=arg1 BASIS_FUNCTIONS=bf TEMP=300.0 GRID_BINS=20 LABEL=ves1
+OPT_AVERAGED_SGD BIAS=ves1 STRIDE=1000 STEPSIZE=0.1 LABEL=o1 COEFFS_FILE=coeffs.data REWEIGHT_FACTOR_STRIDE=1"
+  # VES biases and optimizers
+  A="arg1: READ FILE=arg.in VALUES=arg IGNORE_TIME IGNORE_FORCES
+bf: BF_CHEBYSHEV ORDER=3 MINIMUM=-4.0 MAXIMUM=4.0"
+  VES="VES_LINEAR_EXPANSION ARG=arg1 BASIS_FUNCTIONS=bf TEMP=300.0 GRID_BINS=20 LABEL=ves1"
+  OPT="OPT_AVERAGED_SGD BIAS=ves1 STRIDE=1000 STEPSIZE=0.1 LABEL=o1 COEFFS_FILE=coeffs.data"
+  TWO="bf2: BF_CHEBYSHEV ORDER=4 MINIMUM=-4.0 MAXIMUM=4.0
+$VES
+VES_LINEAR_EXPANSION ARG=arg1 BASIS_FUNCTIONS=bf2 TEMP=300.0 GRID_BINS=20 LABEL=ves2"
+  printf "#! FIELDS idx_arg1 wrong index\n 0 1.0 0\n" > nofield.data
+  expect_error "VES_LINEAR_EXPANSION with two TARGET_DISTRIBUTION labels" "$A
+td1: TD_UNIFORM
+td2: TD_UNIFORM
+$VES TARGET_DISTRIBUTION=td1,td2"
+  expect_error "VES_LINEAR_EXPANSION with an undefined TARGET_DISTRIBUTION" "$A
+$VES TARGET_DISTRIBUTION=tdx"
+  expect_error "VES_LINEAR_EXPANSION with a negative BIAS_CUTOFF" "$A
+$VES BIAS_CUTOFF=-1.0"
+  expect_error "VES_LINEAR_EXPANSION with a negative BIAS_CUTOFF_FERMI_LAMBDA" "$A
+$VES BIAS_CUTOFF=10.0 BIAS_CUTOFF_FERMI_LAMBDA=-1.0"
+  expect_error "VES_LINEAR_EXPANSION with a PROJ_ARG that is not in ARG" "$A
+arg2: READ FILE=arg2.in VALUES=arg2 IGNORE_TIME IGNORE_FORCES
+$VES PROJ_ARG1=arg2"
+  expect_error "VES_LINEAR_EXPANSION with a negative OPTIMIZATION_THRESHOLD" "$A
+$VES OPTIMIZATION_THRESHOLD=-1.0"
+  expect_error "VES_LINEAR_EXPANSION without TEMP" "$A
+VES_LINEAR_EXPANSION ARG=arg1 BASIS_FUNCTIONS=bf GRID_BINS=20 LABEL=ves1"
+  expect_error "VES_LINEAR_EXPANSION with a COEFFS file without the coefficients" "$A
+$VES COEFFS=nofield.data"
+  expect_error "a VES bias in two optimizers" "$A
+$VES
+$OPT
+OPT_AVERAGED_SGD BIAS=ves1 STRIDE=1000 STEPSIZE=0.1 LABEL=o2 COEFFS_FILE=coeffs2.data"
+  expect_error "an optimizer with an undefined BIAS" "$A
+$VES
+OPT_AVERAGED_SGD BIAS=vesx STRIDE=1000 STEPSIZE=0.1 LABEL=o1"
+  expect_error "MULTIPLE_WALKERS with a single simulation" "$A
+$VES
+$OPT MULTIPLE_WALKERS"
+  expect_error "a dynamic target distribution without TARGETDIST_STRIDE" "$A
+td: TD_WELLTEMPERED BIASFACTOR=10
+$VES TARGET_DISTRIBUTION=td
+$OPT"
+  expect_error "TARGETDIST_STRIDE without a dynamic target distribution" "$A
+$VES
+$OPT TARGETDIST_STRIDE=10"
+  expect_error "COEFFS_SET_ID_PREFIX with one coefficient set" "$A
+$VES
+$OPT COEFFS_SET_ID_PREFIX=c"
+  expect_error "START_OPTIMIZATION_AFRESH without a restart" "$A
+$VES
+$OPT START_OPTIMIZATION_AFRESH"
+  expect_error "a restart without the coefficients file" "RESTART
+$A
+$VES
+OPT_AVERAGED_SGD BIAS=ves1 STRIDE=1000 STEPSIZE=0.1 LABEL=o1 COEFFS_FILE=missing.data"
+  expect_error "three MASK_FILE for two biases" "$A
+$TWO
+OPT_AVERAGED_SGD BIAS=ves1,ves2 STRIDE=1000 STEPSIZE=0.1 LABEL=o1 COEFFS_FILE=c1.data,c2.data MASK_FILE=m1,m2,m3"
+  expect_error "one MASK_FILE for two biases with different numbers of coefficients" "$A
+$TWO
+OPT_AVERAGED_SGD BIAS=ves1,ves2 STRIDE=1000 STEPSIZE=0.1 LABEL=o1 COEFFS_FILE=c1.data,c2.data MASK_FILE=m1"
+  expect_error "TARGETDIST_OUTPUT without a dynamic target distribution" "$A
+$VES
+$OPT TARGETDIST_OUTPUT=10"
+  expect_error "TARGETDIST_OUTPUT not a multiple of TARGETDIST_STRIDE" "$A
+td: TD_WELLTEMPERED BIASFACTOR=10
+$VES TARGET_DISTRIBUTION=td
+$OPT TARGETDIST_STRIDE=10 TARGETDIST_OUTPUT=15"
+  expect_error "TARGETDIST_PROJ_OUTPUT without a dynamic target distribution" "$A
+$VES
+$OPT TARGETDIST_PROJ_OUTPUT=10"
+  expect_error "TARGETDIST_PROJ_OUTPUT not a multiple of TARGETDIST_STRIDE" "$A
+td: TD_WELLTEMPERED BIASFACTOR=10
+$VES TARGET_DISTRIBUTION=td
+$OPT TARGETDIST_STRIDE=10 TARGETDIST_PROJ_OUTPUT=15"
+  expect_error "INITIAL_COEFFS of an optimizer without the coefficients" "$A
+$VES
+$OPT INITIAL_COEFFS=nofield.data"
+  # target distributions and basis functions
+  expect_error "a negative WELLTEMPERED_FACTOR" "td: TD_GAUSSIAN CENTER1=0.0 SIGMA1=0.5 WELLTEMPERED_FACTOR=-2"
+  expect_error "NORMALIZE with SHIFT_TO_ZERO" "td: TD_GAUSSIAN CENTER1=0.0 SIGMA1=0.5 SHIFT_TO_ZERO NORMALIZE"
+  expect_error "a bias cutoff with a WELLTEMPERED_FACTOR" "$A
+td: TD_GAUSSIAN CENTER1=0.0 SIGMA1=0.5 WELLTEMPERED_FACTOR=2
+$VES BIAS_CUTOFF=10.0 TARGET_DISTRIBUTION=td
+$OPT TARGETDIST_STRIDE=1"
+  expect_error "TD_PRODUCT_DISTRIBUTION of a two-dimensional distribution" "a1: READ FILE=arg.in VALUES=arg IGNORE_TIME IGNORE_FORCES
+a2: READ FILE=arg2.in VALUES=arg2 IGNORE_TIME IGNORE_FORCES
+bf: BF_CHEBYSHEV ORDER=3 MINIMUM=-4.0 MAXIMUM=4.0
+g2: TD_GAUSSIAN CENTER1=0.0,0.0 SIGMA1=0.5,0.5
+g1: TD_GAUSSIAN CENTER1=0.0 SIGMA1=0.5
+td: TD_PRODUCT_DISTRIBUTION DISTRIBUTIONS=g2,g1
+VES_LINEAR_EXPANSION ARG=a1,a2 BASIS_FUNCTIONS=bf,bf TEMP=300.0 GRID_BINS=20 LABEL=ves1 TARGET_DISTRIBUTION=td"
+  expect_error "TD_PRODUCT_COMBINATION with negative values" "$A
+c: TD_CUSTOM FUNCTION=s1-1
+g: TD_GAUSSIAN CENTER1=0.0 SIGMA1=0.5
+td: TD_PRODUCT_COMBINATION DISTRIBUTIONS=c,g
+$VES TARGET_DISTRIBUTION=td"
+  expect_error "TD_PRODUCT_COMBINATION that cannot be normalized" "$A
+c: TD_CUSTOM FUNCTION=0*s1
+g: TD_GAUSSIAN CENTER1=0.0 SIGMA1=0.5
+td: TD_PRODUCT_COMBINATION DISTRIBUTIONS=c,g
+$VES TARGET_DISTRIBUTION=td"
+  expect_error "basis functions with a MINIMUM that is not a number" "bf: BF_CHEBYSHEV ORDER=3 MINIMUM=abc MAXIMUM=4.0"
+  expect_error "basis functions with MINIMUM larger than MAXIMUM" "bf: BF_CHEBYSHEV ORDER=3 MINIMUM=4.0 MAXIMUM=-4.0"
+  expect_error "BF_CUSTOM without FUNC" "bf: BF_CUSTOM MINIMUM=-4.0 MAXIMUM=4.0"
+  for k in FUNC1 TRANSFORM ; do
+    f=x; v=t; test $k = FUNC1 && f="" && v=x
+    expect_error "BF_CUSTOM with a $k that cannot be parsed" "bf: BF_CUSTOM ${f:+FUNC1=$f} $k=$v*(2 MINIMUM=-4.0 MAXIMUM=4.0"
+    expect_error "BF_CUSTOM with a $k of two variables" "bf: BF_CUSTOM ${f:+FUNC1=$f} $k=$v*y MINIMUM=-4.0 MAXIMUM=4.0"
+    expect_error "BF_CUSTOM with a $k of another variable" "bf: BF_CUSTOM ${f:+FUNC1=$f} $k=y^2 MINIMUM=-4.0 MAXIMUM=4.0"
+    expect_error "BF_CUSTOM with CHECK_NAN_INF and a $k that is nan" "bf: BF_CUSTOM ${f:+FUNC1=$f} $k=sqrt($v) MINIMUM=-4.0 MAXIMUM=4.0 CHECK_NAN_INF
+VES_OUTPUT_BASISFUNCTIONS BASIS_FUNCTIONS=bf GRID_BINS=20"
+    expect_error "BF_CUSTOM with CHECK_NAN_INF and a $k with an infinite derivative" "bf: BF_CUSTOM ${f:+FUNC1=$f} $k=sqrt($v+4) MINIMUM=-4.0 MAXIMUM=4.0 CHECK_NAN_INF
+VES_OUTPUT_BASISFUNCTIONS BASIS_FUNCTIONS=bf GRID_BINS=20"
+  done
+  expect_error "SHIFT_TO_ZERO with a bias cutoff" "$A
+td: TD_GAUSSIAN CENTER1=0.0 SIGMA1=0.5 SHIFT_TO_ZERO
+$VES BIAS_CUTOFF=10.0 TARGET_DISTRIBUTION=td
+$OPT TARGETDIST_STRIDE=1"
+  expect_error "TD_PRODUCT_DISTRIBUTION with a dynamic distribution" "a1: READ FILE=arg.in VALUES=arg IGNORE_TIME IGNORE_FORCES
+a2: READ FILE=arg2.in VALUES=arg2 IGNORE_TIME IGNORE_FORCES
+bf: BF_CHEBYSHEV ORDER=3 MINIMUM=-4.0 MAXIMUM=4.0
+wt: TD_WELLTEMPERED BIASFACTOR=10
+g1: TD_GAUSSIAN CENTER1=0.0 SIGMA1=0.5
+td: TD_PRODUCT_DISTRIBUTION DISTRIBUTIONS=wt,g1
+VES_LINEAR_EXPANSION ARG=a1,a2 BASIS_FUNCTIONS=bf,bf TEMP=300.0 GRID_BINS=20 LABEL=ves1 TARGET_DISTRIBUTION=td"
+  # parameters of the target distributions, the output actions
+  printf "#! FIELDS phi tg\n#! SET min_phi -pi\n#! SET max_phi pi\n#! SET nbins_phi  4\n#! SET periodic_phi true\n -3.14159265 1.0\n -1.57079633 2.0\n 0.0 3.0\n 1.57079633 2.0\n" > grid-periodic.data
+  printf "#! FIELDS a b\n 1 2\n" > notagrid.data
+  expect_error "TD_GAUSSIAN without CENTER" "td: TD_GAUSSIAN SIGMA1=0.5"
+  expect_error "TD_GAUSSIAN with more SIGMA than CENTER" "td: TD_GAUSSIAN CENTER1=0.0 SIGMA1=0.5 SIGMA2=0.5"
+  expect_error "TD_GAUSSIAN with a CENTER of another dimension" "td: TD_GAUSSIAN CENTER1=0.0 SIGMA1=0.5 CENTER2=0.0,0.0 SIGMA2=0.5"
+  expect_error "TD_GAUSSIAN with a SIGMA of another dimension" "td: TD_GAUSSIAN CENTER1=0.0 SIGMA1=0.5 CENTER2=0.0 SIGMA2=0.5,0.5"
+  expect_error "TD_GAUSSIAN with CORRELATION in one dimension" "td: TD_GAUSSIAN CENTER1=0.0 SIGMA1=0.5 CORRELATION1=0.5"
+  expect_error "TD_GAUSSIAN with two values in CORRELATION" "td: TD_GAUSSIAN CENTER1=0.0,0.0 SIGMA1=0.5,0.5 CORRELATION1=0.5,0.5"
+  expect_error "TD_GAUSSIAN with CORRELATION larger than 1" "td: TD_GAUSSIAN CENTER1=0.0,0.0 SIGMA1=0.5,0.5 CORRELATION1=1.5"
+  expect_error "TD_GAUSSIAN with fewer WEIGHTS than CENTER" "td: TD_GAUSSIAN CENTER1=0.0 SIGMA1=0.5 CENTER2=1.0 SIGMA2=0.5 WEIGHTS=1.0"
+  for td in "TD_GENERALIZED_NORMAL ALPHA BETA" "TD_EXPONENTIALLY_MODIFIED_GAUSSIAN SIGMA LAMBDA"; do
+    set -- $td
+    expect_error "$1 with a negative $2" "td: $1 CENTER1=0.0 $21=-0.5 $31=1.0"
+    expect_error "$1 with a negative $3" "td: $1 CENTER1=0.0 $21=0.5 $31=-1.0"
+    expect_error "$1 without CENTER" "td: $1 $21=0.5 $31=1.0"
+    expect_error "$1 with more $3 than CENTER" "td: $1 CENTER1=0.0 $21=0.5 $31=1.0 $32=1.0"
+    expect_error "$1 with a CENTER of another dimension" "td: $1 CENTER1=0.0 $21=0.5 $31=1.0 CENTER2=0.0,0.0 $2""2=0.5 $3""2=1.0"
+    expect_error "$1 with a $2 of another dimension" "td: $1 CENTER1=0.0 $2""1=0.5 $3""1=1.0 CENTER2=0.0 $2""2=0.5,0.5 $3""2=1.0"
+    expect_error "$1 with a $3 of another dimension" "td: $1 CENTER1=0.0 $2""1=0.5 $3""1=1.0 CENTER2=0.0 $2""2=0.5 $3""2=1.0,1.0"
+    expect_error "$1 with fewer WEIGHTS than CENTER" "td: $1 CENTER1=0.0 $2""1=0.5 $3""1=1.0 CENTER2=1.0 $2""2=0.5 $3""2=1.0 WEIGHTS=1.0"
+  done
+  expect_error "TD_MULTICANONICAL with a negative THRESHOLD" "td: TD_MULTICANONICAL MIN_TEMP=300 MAX_TEMP=400 THRESHOLD=-1"
+  expect_error "TD_MULTICANONICAL with three values in SIGMA" "td: TD_MULTICANONICAL MIN_TEMP=300 MAX_TEMP=400 SIGMA=0.1,0.1,0.1"
+  expect_error "TD_MULTICANONICAL with EPSILON smaller than 1" "td: TD_MULTICANONICAL MIN_TEMP=300 MAX_TEMP=400 EPSILON=0.5"
+  expect_error "TD_MULTICANONICAL with three arguments" "a1: READ FILE=arg.in VALUES=arg IGNORE_TIME IGNORE_FORCES
+bf: BF_CHEBYSHEV ORDER=3 MINIMUM=-4.0 MAXIMUM=4.0
+td: TD_MULTICANONICAL MIN_TEMP=300 MAX_TEMP=400
+VES_LINEAR_EXPANSION ARG=a1,a1,a1 BASIS_FUNCTIONS=bf,bf,bf TEMP=300.0 GRID_BINS=10 LABEL=ves1 TARGET_DISTRIBUTION=td"
+  expect_error "TD_MULTICANONICAL with two SIGMA for one argument" "$A
+td: TD_MULTICANONICAL MIN_TEMP=300 MAX_TEMP=400 SIGMA=0.1,0.1
+$VES TARGET_DISTRIBUTION=td"
+  expect_error "TD_GRID with SHIFT and SHIFT_TO_ZERO" "td: TD_GRID FILE=grid-periodic.data SHIFT=1.0 SHIFT_TO_ZERO"
+  expect_error "TD_GRID with SHIFT and DO_NOT_NORMALIZE" "td: TD_GRID FILE=grid-periodic.data SHIFT=1.0 DO_NOT_NORMALIZE"
+  expect_error "TD_GRID with a file that is not a grid" "td: TD_GRID FILE=notagrid.data"
+  expect_error "TD_CUSTOM with a FUNCTION that cannot be parsed" "td: TD_CUSTOM FUNCTION=s1*(2"
+  expect_error "TD_CUSTOM with a FUNCTION of another variable" "td: TD_CUSTOM FUNCTION=y^2"
+  expect_error "TD_CUSTOM with a FUNCTION of s2 for one argument" "$A
+td: TD_CUSTOM FUNCTION=s1*s2
+$VES TARGET_DISTRIBUTION=td"
+  expect_error "VES_OUTPUT_FES with two biases" "$A
+$VES
+VES_LINEAR_EXPANSION ARG=arg1 BASIS_FUNCTIONS=bf TEMP=300.0 GRID_BINS=20 LABEL=ves2
+VES_OUTPUT_FES BIAS=ves1,ves2 COEFFS_INPUT=c1,c2 FES_OUTPUT=1"
+  expect_error "VES_OUTPUT_FES with an undefined BIAS" "$A
+$VES
+VES_OUTPUT_FES BIAS=vesx COEFFS_INPUT=c1 FES_OUTPUT=1"
+  expect_error "VES_OUTPUT_FES with two COEFFS_INPUT files for one bias" "$A
+$VES
+VES_OUTPUT_FES BIAS=ves1 COEFFS_INPUT=c1,c2 FES_OUTPUT=1"
+  expect_error "VES_OUTPUT_FES without any output" "$A
+$VES
+VES_OUTPUT_FES BIAS=ves1 COEFFS_INPUT=c1"
+  expect_error "VES_OUTPUT_FES with a dynamic target distribution" "$A
+td: TD_WELLTEMPERED BIASFACTOR=10
+$VES TARGET_DISTRIBUTION=td
+VES_OUTPUT_FES BIAS=ves1 COEFFS_INPUT=c1 FES_OUTPUT=1"
+  expect_error "VES_OUTPUT_TARGET_DISTRIBUTION with the same file twice" "td: TD_UNIFORM
+VES_OUTPUT_TARGET_DISTRIBUTION GRID_MIN=-1 GRID_MAX=1 GRID_BINS=10 TARGET_DISTRIBUTION=td TARGETDIST_FILE=a.data LOG_TARGETDIST_FILE=a.data"
+  expect_error "VES_OUTPUT_TARGET_DISTRIBUTION with DO_1D_PROJECTIONS in one dimension" "td: TD_UNIFORM
+VES_OUTPUT_TARGET_DISTRIBUTION GRID_MIN=-1 GRID_MAX=1 GRID_BINS=10 TARGET_DISTRIBUTION=td TARGETDIST_FILE=a.data DO_1D_PROJECTIONS"
+  expect_error "VES_OUTPUT_TARGET_DISTRIBUTION with a wrong GRID_PERIODICITY" "td: TD_UNIFORM
+VES_OUTPUT_TARGET_DISTRIBUTION GRID_MIN=-1 GRID_MAX=1 GRID_BINS=10 TARGET_DISTRIBUTION=td TARGETDIST_FILE=a.data GRID_PERIODICITY=MAYBE"
+  expect_error "VES_OUTPUT_TARGET_DISTRIBUTION with an undefined TARGET_DISTRIBUTION" "VES_OUTPUT_TARGET_DISTRIBUTION GRID_MIN=-1 GRID_MAX=1 GRID_BINS=10 TARGET_DISTRIBUTION=tdx TARGETDIST_FILE=a.data"
+  expect_error "VES_OUTPUT_TARGET_DISTRIBUTION with a dynamic target distribution" "td: TD_WELLTEMPERED BIASFACTOR=10
+VES_OUTPUT_TARGET_DISTRIBUTION GRID_MIN=-1 GRID_MAX=1 GRID_BINS=10 TARGET_DISTRIBUTION=td TARGETDIST_FILE=a.data"
+  rm -f grid-periodic.data notagrid.data
+  # input of ves_md_linearexpansion
+  expect_md_error "ves_md_linearexpansion with two replicas on one process" "replicas 2"
+  expect_md_error "ves_md_linearexpansion with two temperatures for one replica" "temperature 1.0,2.0"
+  expect_md_error "ves_md_linearexpansion with two frictions for one replica" "friction 10.0,5.0"
+  expect_md_error "ves_md_linearexpansion with two random seeds for one replica" "random_seed 1,2"
+  expect_md_error "ves_md_linearexpansion with two plumed inputs for one replica" "plumed_input a.dat,b.dat"
+  expect_md_error "ves_md_linearexpansion with two initial positions in one dimension" "initial_position 0.0,1.0"
+  rm -f bad.in
+  rm -f nofield.data coeffs2.data c1.data c2.data
   rm -f bad.dat bad.out coeffs.data gradient.data hessian.data mask.data
 }

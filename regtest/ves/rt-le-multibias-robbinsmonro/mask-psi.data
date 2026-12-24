@@ -1,0 +1,15 @@
+#! FIELDS idx_psi mask index description
+#! SET time 0.000000
+#! SET iteration  0
+#! SET type LinearBasisSet
+#! SET ndimensions  1
+#! SET ncoeffs_total  7
+#! SET shape_psi  7
+       0 1.000000       0  1
+       1 1.000000       1  cos(1*s)
+       2 1.000000       2  sin(1*s)
+       3 1.000000       3  cos(2*s)
+       4 0.000000       4  sin(2*s)
+       5 1.000000       5  cos(3*s)
+       6 1.000000       6  sin(3*s)
+#!-------------------

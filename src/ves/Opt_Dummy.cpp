@@ -90,6 +90,7 @@ void Opt_Dummy::registerKeywords(Keywords& keys) {
   Optimizer::registerKeywords(keys);
   //
   Optimizer::useMultipleWalkersKeywords(keys);
+  Optimizer::useReweightFactorKeywords(keys);
   Optimizer::useHessianKeywords(keys);
   Optimizer::useMonitorAverageGradientKeywords(keys);
   keys.addFlag("MONITOR_HESSIAN",false,"also monitor the Hessian");
