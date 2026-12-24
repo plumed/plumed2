@@ -149,10 +149,13 @@ QVALUE10=0.30 EXPINT10=0.00880634
 PRINT ARG=(SAXS\.q-.*),(SAXS\.exp-.*) FILE=saxsdata STRIDE=1
 ```
 
-The Debye sum can be computed on a GPU with the USEGPU flag. The GPU implementation is provided by
-the [gpu_openacc](module_gpu_openacc.md) module, which is built separately with the NVIDIA HPC SDK.
-Use `LOAD MODULE=gpu_openacc` before SAXS/SANS or set `PLUMED_AUTOLOAD=AUTO` to activate
-the installed backend when requested. The GPU is the one
+The Debye sum can be computed on a GPU with the USEGPU flag. There are two implementations, in modules
+that are built separately: `GPU_BACKEND=OPENACC`, in [gpu_openacc](module_gpu_openacc.md), needs the NVIDIA HPC SDK;
+`GPU_BACKEND=CUDA`, in [gpu_cuda_hip](module_gpu_cuda_hip.md), needs CUDA or, for AMD GPUs, ROCm.
+`GPU_BACKEND` can be omitted if only one of them is installed.
+Use `LOAD MODULE=gpu_openacc` or `LOAD MODULE=gpu_cuda_hip` before SAXS/SANS or set `PLUMED_AUTOLOAD=AUTO` to activate
+the installed backend when requested. With `GPU_BACKEND=CUDA` the sum can also be computed in single precision, with `PRECISION=FLOAT`:
+the relative error of the intensities is about 1e-6. The GPU is the one
 assigned to PLUMED by the MD code, otherwise the one the MD code is using, or the first one (see the
 documentation of the module). With MPI each rank computes a share
 of the sum on its own GPU; with SERIAL only the first rank uses its GPU and the results are shared with the others.
@@ -270,7 +273,8 @@ PRINT ARG=(SANS\.q-.*),(SANS\.exp-.*) FILE=sansdata STRIDE=1
 ```
 
 As for [SAXS](SAXS.md), the Debye sum can be computed on a GPU with the USEGPU flag (and
-GPU_BACKEND), using the backend provided by the [gpu_openacc](module_gpu_openacc.md) module.
+GPU_BACKEND and PRECISION), using the backends provided by the [gpu_openacc](module_gpu_openacc.md) and
+[gpu_cuda_hip](module_gpu_cuda_hip.md) modules.
 Everything else, including the deuteration and the solvation correction, is computed as usual.
 
 */
@@ -285,7 +289,8 @@ void SAXS::registerKeywords(Keywords& keys) {
   keys.addFlag("NOPBC",false,"Ignore the periodic boundary conditions when calculating distances");
   keys.addFlag("SERIAL",false,"Perform the calculation in serial - for debug purpose. With USEGPU only the first rank uses its GPU");
   keys.addFlag("USEGPU",false,"Calculate the Debye sum on the GPU using an installed backend");
-  keys.add("optional","GPU_BACKEND","The GPU backend to be used with USEGPU, needed only if more than one is loaded");
+  keys.add("optional","GPU_BACKEND","The GPU implementation to be used with USEGPU, needed only if more than one is available: OPENACC (module gpu_openacc) or CUDA (module gpu_cuda_hip, also for AMD GPUs)");
+  keys.add("optional","PRECISION","The floating point precision of the calculation on the GPU: DOUBLE (default) or FLOAT, only with GPU_BACKEND=CUDA");
   keys.addFlag("ABSOLUTE",false,"Absolute intensity: the intensities for each q-value are not normalised for the intensity at q=0.");
   keys.addFlag("ATOMISTIC",false,"Calculate SAXS for an atomistic model");
   keys.addFlag("MARTINI",false,"Calculate SAXS for a Martini model");
@@ -363,6 +368,11 @@ SAXS::SAXS(const ActionOptions&ao):
   const bool usegpu=usegpu_;
   std::string gpu_backend;
   parse("GPU_BACKEND",gpu_backend);
+  std::string precision;
+  parse("PRECISION",precision);
+  if(!precision.empty() && !usegpu) {
+    error("PRECISION can only be used together with USEGPU");
+  }
   // rows of the Debye sum of this rank: on the CPU, with SERIAL every rank computes
   // everything; on the GPU, with SERIAL only the first rank does
   if(!serial) {
@@ -373,8 +383,8 @@ SAXS::SAXS(const ActionOptions&ao):
   }
   reduce_ = (!serial || usegpu) && comm.Get_size()>1;
   if(usegpu) {
-    backend_ = createGpuBackend<SAXSDebyeBackend>(*this,gpu_backend,has_rows_);
-    log.printf("  using GPU to calculate the Debye sum\n");
+    backend_ = createGpuBackend<SAXSDebyeBackend>(*this,gpu_backend,precision,has_rows_);
+    log.printf("  using GPU to calculate the Debye sum%s\n",precision=="FLOAT" ? " in single precision" : "");
     // the Debye sum is queued on the GPU as soon as the atoms are available
     setLaunchable();
   } else if(!gpu_backend.empty()) {
@@ -1342,6 +1352,33 @@ void SAXS::debye_cpu(const std::vector<Vector> &pos, std::vector<double> &sum, s
   }
 }
 
+template<class F>
+void SAXS::onGpu(F&& f) {
+  if(!has_rows_ || gpuFailure_) {
+    return;
+  }
+  try {
+    f();
+  } catch(...) {
+    gpuFailure_=std::current_exception();
+  }
+}
+
+void SAXS::checkGpu() {
+  int failed=gpuFailure_ ? 1 : 0;
+  if(comm.Get_size()>1) {
+    comm.Sum(failed);
+  }
+  if(gpuFailure_) {
+    const auto failure=gpuFailure_;
+    gpuFailure_=nullptr;
+    std::rethrow_exception(failure);
+  }
+  if(failed>0) {
+    plumed_merror("the calculation of "+getLabel()+" on the GPU failed on another process");
+  }
+}
+
 void SAXS::calculate_cpu(std::vector<Vector> &pos, std::vector<Vector> &deriv, const bool reduce_deriv) {
   unsigned size;
   if(onebead) {
@@ -1355,13 +1392,14 @@ void SAXS::calculate_cpu(std::vector<Vector> &pos, std::vector<Vector> &deriv, c
   }
 
   std::vector<double> sum(numq,0);
-  if(has_rows_) {
-    if(usegpu_) {
-      // the work was queued by launch(); with DOSCORE the derivatives stay on the GPU and are contracted later
+  if(usegpu_) {
+    // the work was queued by launch(); with DOSCORE the derivatives stay on the GPU and are contracted later
+    onGpu([&]() {
       backend_->finish(sum, getDoScore() ? nullptr : &deriv);
-    } else {
-      debye_cpu(pos, sum, deriv);
-    }
+    });
+    checkGpu();
+  } else if(has_rows_) {
+    debye_cpu(pos, sum, deriv);
   }
 
   if(reduce_) {
@@ -1647,21 +1685,28 @@ void SAXS::launch() {
     }
   }
 
-  // the Debye sum on the GPU is queued here, and waited for in calculate()
+  // the Debye sum on the GPU is queued here, and waited for in calculate(), where all the ranks know if it failed
+  gpuFailure_=nullptr;
   if(usegpu_ && has_rows_) {
     ff_flat_.resize(beads_size*numq);
     for(unsigned i=0; i<beads_size; ++i) {
       std::copy(FF_value[i].begin(), FF_value[i].end(), ff_flat_.begin()+i*numq);
     }
-    backend_->start(beads_pos, ff_flat_, q_list, first_row_, row_stride_, !getDoScore());
+    onGpu([&]() {
+      backend_->start(beads_pos, ff_flat_, q_list, first_row_, row_stride_, !getDoScore());
+    });
   }
 }
 
 void SAXS::cancelLaunch() {
   // the queued work reads beads_pos_, that is about to be computed again
-  if(usegpu_ && has_rows_) {
+  // (an error of the work that is thrown away does not matter)
+  if(usegpu_) {
     std::vector<double> sum(q_list.size());
-    backend_->finish(sum, nullptr);
+    onGpu([&]() {
+      backend_->finish(sum, nullptr);
+    });
+    gpuFailure_=nullptr;
   }
   isFirstStep=launchFirstStep_;
   random_deut_=launchRandomDeut_;
@@ -1865,9 +1910,10 @@ void SAXS::calculate() {
           }
         }
       }
-      if(has_rows_) {
+      onGpu([&]() {
         backend_->contract(w, score_deriv);
-      }
+      });
+      checkGpu();
     } else {
       OpenMP::parallelFor(beads_size,OpenMP::getNumThreads(),[&](unsigned i) {
         for(unsigned k=0; k<numq; ++k) {

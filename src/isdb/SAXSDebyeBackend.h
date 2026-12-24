@@ -35,7 +35,7 @@ namespace isdb {
 
 /// Interface of an accelerated (e.g. GPU) implementation of the Debye sum of SAXS/SANS.
 ///
-/// The backends live in other modules (see src/gpu_openacc) and are selected
+/// The backends live in other modules (see src/gpu_openacc and src/gpu_cuda_hip) and are selected
 /// with the USEGPU keyword of SAXS/SANS. All the rest of the calculation
 /// (form factors, self term, resolution function, metainference) stays in SAXS.
 ///
@@ -47,11 +47,14 @@ namespace isdb {
 /// respect to the positions. The work is split over the ranks: each rank computes
 /// the contributions of the rows i = first, first+stride, ... and SAXS sums the
 /// results of all the ranks.
+///
+/// If one of the functions below throws an exception, SAXS stops with an error on all the ranks. The next
+/// call, if there is one (after an error in launch(), or if the caller goes on), is start().
 class SAXSDebyeBackend :
   public GpuBackend {
 public:
   static constexpr const char* actions="SAXS/SANS";
-  static constexpr const char* backends="OPENACC";
+  static constexpr const char* backends="OPENACC CUDA";
   /// Queues (e.g. on a GPU) the contributions of the rows i = first, first+stride, ... < pos.size(),
   /// without waiting for them (see Action::launch()). ff[i*q.size()+k] is the form factor of particle i
   /// at q[k]. pos must not change until finish(). The derivatives are kept for the next call to contract().
