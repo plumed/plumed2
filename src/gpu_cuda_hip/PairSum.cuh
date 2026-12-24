@@ -156,17 +156,18 @@ __device__ __forceinline__ T modulo2 (const T (&v)[3]) {
   return product (v[0], v[0]) + product (v[1], v[1]) + product (v[2], v[2]);
 }
 
-/// Brings x between -1/2 (included) and 1/2. In double precision it is Tools::pbc without its conversions to integers,
-/// with the same result for |x|<100, last digits included: a pair at the cutoff, or at half of the box, is treated as on the CPU
+/// Brings x between -1/2 and 1/2. In double precision it is Tools::pbc without its conversions to integers, with the same
+/// result, last digits included: a pair at the cutoff, or at half of the box, is treated as on the CPU
 template <typename T>
 __device__ __forceinline__ T pbcClamp (T x) {
   if constexpr (std::is_same_v<T, double>) {
     x += 100.0;
-    return x - std::floor (x + 0.5);
+    return x - std::trunc (x + std::copysign (0.5, x));
   } else {
     // x+0.5 would be rounded to 1 for the largest number below 0.5. This difference is exact
     const T f = x - std::rint (x);
-    return f == T (0.5) ? -f : f;
+    // at half of the box the image is that of Tools::pbc in double precision
+    return std::abs (f) == T (0.5) ? (x < T (-100.0) ? T (0.5) : T (-0.5)) : f;
   }
 }
 

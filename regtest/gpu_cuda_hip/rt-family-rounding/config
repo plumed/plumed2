@@ -4,7 +4,8 @@ plumed_modules=gpu_cuda_hip
 # - 300 pairs at the cutoff (1.275, the interaction there is not zero), with and without periodic images, in boxes of the three kinds:
 #   which of them are taken depends on the last digit of the distance, that must not change with fused multiply-add operations.
 #   (The references are those of a CPU code that does not use them, as on x86 with the default options)
-# - in half.dat a pair in single precision just below, at, and just above half of the box: the direction of the force
+# - in half.dat a pair just below, at, and just above half of the box, also with atoms that are more than 100 boxes apart: the direction
+#   of the force. The last two columns are pairs so far apart that the powers of the distance are too large for single precision
 arg="--plumed plumed.dat --ixyz pairs.xyz --dump-forces forces --dump-forces-fmt %9.4f --dump-full-virial"
 # skipped on the CI where gpu_cuda_hip is not built (e.g. --enable-modules=all with PLUMED_ALL_TESTS=yes)
 # or there is no GPU: the GPU workflow checks that the tests run when they can (.ci/check-nogpu-regtests)
@@ -35,8 +36,8 @@ function plumed_regtest_after(){
   # the largest force, and component of the virial, of the differences: must be zero
   awk 'NF==4 || NF==9{for(i=(NF==4?2:1);i<=NF;i++){v=$i<0?-$i:$i; if(v>m)m=v}; n++} END{printf("%d lines, the largest value is %.4f\n",n,m)}' forces > maxforce
   $plumed driver --plumed half.dat --ixyz half.xyz > half.out 2>&1 || echo FAILED >> half
-  # only the x component of the first atom
-  awk '/^#/ || $2==0' derivatives >> half
+  # only the x component of the first atom, and what is not a number
+  awk '/^#/ || $2==0 || tolower($0)~/nan|inf/' derivatives | sed 's/-0\.0000/ 0.0000/g' >> half
   rm -f derivatives
   rm -f forces pairs.xyz
 }
