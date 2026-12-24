@@ -21,3 +21,5 @@ two atoms at a contrast match: double precision, intensities ok
 sum equal to zero: double precision, intensities ok
 tiny q values among larger ones: single precision, intensities ok
 tiny q values among larger ones, 200 particles: single precision, intensities ok
+two particles with the same position in single precision, 1 q values: ok
+two particles with the same position in single precision, 4 q values: ok

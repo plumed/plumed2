@@ -176,7 +176,11 @@ public:
 /// @param dx,dy,dz r_j-r_i, not zero
 /// @param ffj the form factors of particle j, from the q value k0
   PLUMED_HOST_DEVICE void add(const T dx,const T dy,const T dz,const T* ffj) {
-    const T r2=dx*dx+dy*dy+dz*dz;
+    T r2=dx*dx+dy*dy+dz*dz;
+    if constexpr(single) {
+      // the positions of two particles can become the same in single precision: sinc is 1 and the derivatives are zero
+      r2 = r2>T(1e-20) ? r2 : T(1e-20);
+    }
     const T r=std::sqrt(r2);
     const T invr=T(1.0)/r;
     const T twoinvr2=T(2.0)*invr*invr;
@@ -236,6 +240,17 @@ public:
       gz[l]+=dz*scale;
     }
   }
+/// Sets the sums to zero. In single precision a sum of many terms loses digits: the threads add their sums
+/// to a total in double precision every pairsInSinglePrecision pairs
+  PLUMED_HOST_DEVICE void clear() {
+    for(std::size_t l=0; l<nq; ++l) {
+      intensity[l]=T(0.0);
+      gx[l]=T(0.0);
+      gy[l]=T(0.0);
+      gz[l]=T(0.0);
+    }
+  }
+  static constexpr std::size_t pairsInSinglePrecision=256;
 /// The number of q values that are used
   PLUMED_HOST_DEVICE std::size_t size() const {
     return nk;

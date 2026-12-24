@@ -47,9 +47,25 @@ function plumed_regtest_after(){
     local saxs="SAXS ATOMS=1,2 NOPBC PARAMETERS1=1 PARAMETERS2=1 QVALUE1=1e-11 QVALUE2=1e-10 QVALUE3=0.0125 QVALUE4=0.01875"
     echo "tiny: $saxs USEGPU GPU_BACKEND=CUDA"
     echo "tinyfloat: $saxs USEGPU GPU_BACKEND=CUDA PRECISION=FLOAT"
-    echo "PRINT ARG=cpu.q-0,float.q-0,tiny.q-0,tiny.q-1,tinyfloat.q-0,tinyfloat.q-1 FILE=contrast FMT=%8.4f"
+    # and two scattering centers that have the same position in single precision
+    echo "three: SANS ATOMS=1,3,4 NOPBC PARAMETERS1=1 PARAMETERS2=1 PARAMETERS3=1 QVALUE1=0.01 USEGPU GPU_BACKEND=CUDA"
+    echo "threefloat: SANS ATOMS=1,3,4 NOPBC PARAMETERS1=1 PARAMETERS2=1 PARAMETERS3=1 QVALUE1=0.01 USEGPU GPU_BACKEND=CUDA PRECISION=FLOAT"
+    echo "PRINT ARG=cpu.q-0,float.q-0,tiny.q-0,tiny.q-1,tinyfloat.q-0,tinyfloat.q-1,three.q-0,threefloat.q-0 FILE=contrast FMT=%8.4f"
+    echo "DUMPDERIVATIVES ARG=three.q-0,threefloat.q-0 FILE=three FMT=%8.4f"
   } > contrast.dat
-  printf '2\n0 0 0\nC 0 0 0\nC 1.25 0 0\n' > contrast.xyz
+  printf '4\n0 0 0\nC 0 0 0\nC 1.25 0 0\nC 1e-6 0 0\nC 100 0 0\n' > contrast.xyz
   plumed_with_ranks 2 driver --plumed contrast.dat --ixyz contrast.xyz --length-units A > contrast.out 2>&1 || return 1
   grep -o "nearly cancel: calculated in double precision" contrast.out >> contrast
+  # the sign of a zero is not relevant
+  sed 's/-0\.0000/ 0.0000/g' three > three.tmp
+  mv three.tmp three
+
+  # 50000 identical atoms, with q r close to zero: the intensity is 1. In single precision each GPU thread sums 50000 equal terms
+  awk 'BEGIN{for(i=0; i<50000; i++) printf("ATOM  %5d  CA  ALA A%4d    %8.3f%8.3f%8.3f  1.00  0.00           C\n",i+1,i%9999+1,i%37,int(i/37)%37,int(i/1369)); print "END"}' > many.pdb
+  { grep "^LOAD" plumed.dat
+    echo "MOLINFO STRUCTURE=many.pdb"
+    awk 'BEGIN{printf("many: SAXS ATOMS=1-50000 NOPBC ATOMISTIC USEGPU GPU_BACKEND=CUDA PRECISION=FLOAT"); for(k=1; k<=48; k++) printf(" QVALUE%d=%.6f",k,k*1e-6); print ""}'
+    echo "PRINT ARG=many.q-0,many.q-47 FILE=many FMT=%8.5f"
+  } > many.dat
+  plumed_with_ranks 1 driver --plumed many.dat --ipdb many.pdb > many.out 2>&1 || return 1
 }

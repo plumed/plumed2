@@ -180,6 +180,27 @@ void checkContrast(std::ofstream& out,const std::string& name,const double ratio
   out<<name<<": "<<(single ? "single" : "double")<<" precision, intensities "<<(error<2e-5 ? "ok" : "WRONG")<<"\n";
 }
 
+// Two particles at a distance of 1e-7 and a far one: in single precision the positions of the first two are the same
+void checkSamePosition(std::ofstream& out,const std::vector<double>& q) {
+  System s;
+  s.pos= {-5.0,0.0,0.0,1e-7-5.0,0.0,0.0,5.0,0.0,0.0};
+  s.ff.assign(3*q.size(),1.0);
+  s.diameter=10.0;
+  const DebyeGrid grid(q);
+  const auto variant=grid.variant(s.diameter);
+  const auto a=compute<double>(variant,s,q,grid);
+  const auto b=compute<float>(variant,s,q,grid);
+  bool ok=true;
+  // written so that nan is an error
+  for(std::size_t i=0; i<a.intensity.size(); ++i) {
+    ok = ok && std::fabs(a.intensity[i]-b.intensity[i])<1e-5;
+  }
+  for(std::size_t i=0; i<a.gradient.size(); ++i) {
+    ok = ok && std::fabs(a.gradient[i]-b.gradient[i])<1e-5;
+  }
+  out<<"two particles with the same position in single precision, "<<q.size()<<" q values: "<<(ok ? "ok" : "WRONG")<<"\n";
+}
+
 int main() {
   std::ofstream out("output");
   // the q values as SAXS has them: read as decimal numbers in 1/A and converted to 1/nm
@@ -222,5 +243,7 @@ int main() {
   // the point of the grid is much larger than the q value: the correction would cancel all the digits
   checkContrast(out,"tiny q values among larger ones",0.25,2,0.5, {1e-10,1e-9,0.125,0.1875});
   checkContrast(out,"tiny q values among larger ones, 200 particles",0.25,200,0.2, {1e-10,1.5e-9,0.125,0.1875});
+  checkSamePosition(out, {1.0});
+  checkSamePosition(out, {0.5,1.0,1.5,2.0});
   return 0;
 }

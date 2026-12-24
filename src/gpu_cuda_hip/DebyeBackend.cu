@@ -104,8 +104,8 @@ __global__ void sumPairs (const Work work,
                           const T *eps,
                           const T q0,
                           const T dq,
-                          T *intensities,
-                          T *gradients) {
+                          double *intensities,
+                          double *gradients) {
   const std::size_t t = globalThread();
   if (t >= work.threads()) {
     return;
@@ -122,26 +122,45 @@ __global__ void sumPairs (const Work work,
   const T y = positions[3 * i + 1];
   const T z = positions[3 * i + 2];
   DebyeSums<T, nq, variant> sums (formFactors + i * work.numq, q, eps, work.numq, k0, q0, dq);
-  for (std::size_t j = jbegin; j < jend; ++j) {
-    if (j == i) {
-      continue;
-    }
-    sums.add (positions[3 * j] - x, positions[3 * j + 1] - y, positions[3 * j + 2] - z, formFactors + j * work.numq + k0);
-  }
   const std::size_t base = tile * work.results() + m * work.numq + k0;
-  for (std::size_t l = 0; l < nq; ++l) {
-    if (l < sums.size()) {
-      intensities[base + l] = sums.intensity[l];
-      gradients[3 * (base + l)] = sums.gx[l];
-      gradients[3 * (base + l) + 1] = sums.gy[l];
-      gradients[3 * (base + l) + 2] = sums.gz[l];
+  const auto addPairs = [&] (const std::size_t begin, const std::size_t end) {
+    for (std::size_t j = begin; j < end; ++j) {
+      if (j == i) {
+        continue;
+      }
+      sums.add (positions[3 * j] - x, positions[3 * j + 1] - y, positions[3 * j + 2] - z, formFactors + j * work.numq + k0);
     }
+  };
+  const auto store = [&] (const bool add) {
+    for (std::size_t l = 0; l < nq; ++l) {
+      if (l < sums.size()) {
+        double *g = gradients + 3 * (base + l);
+        intensities[base + l] = (add ? intensities[base + l] : 0.0) + sums.intensity[l];
+        g[0] = (add ? g[0] : 0.0) + sums.gx[l];
+        g[1] = (add ? g[1] : 0.0) + sums.gy[l];
+        g[2] = (add ? g[2] : 0.0) + sums.gz[l];
+      }
+    }
+  };
+  if constexpr (std::is_same<T, float>::value) {
+    constexpr std::size_t length = decltype (sums)::pairsInSinglePrecision;
+    std::size_t begin = jbegin;
+    bool add = false;
+    do {
+      addPairs (begin, begin + length < jend ? begin + length : jend);
+      store (add);
+      sums.clear();
+      add = true;
+      begin += length;
+    } while (begin < jend);
+  } else {
+    addPairs (jbegin, jend);
+    store (false);
   }
 }
 
 /// Sum of the tiles: in[tile*n+r] in out[r]
-template <typename T>
-__global__ void sumTiles (const std::size_t n, const std::size_t ntile, const T *in, T *out) {
+__global__ void sumTiles (const std::size_t n, const std::size_t ntile, const double *in, double *out) {
   const std::size_t r = globalThread();
   if (r >= n) {
     return;
@@ -150,13 +169,12 @@ __global__ void sumTiles (const std::size_t n, const std::size_t ntile, const T 
   for (std::size_t tile = 0; tile < ntile; ++tile) {
     sum += in[tile * n + r];
   }
-  out[r] = static_cast<T> (sum);
+  out[r] = sum;
 }
 
 /// Sum of the rows, with a block for each q value
 constexpr unsigned sumRowsThreads = 256;
-template <typename T>
-__global__ void sumRows (const std::size_t nmine, const std::size_t numq, const T *in, double *out) {
+__global__ void sumRows (const std::size_t nmine, const std::size_t numq, const double *in, double *out) {
   using BlockReduce = cub::BlockReduce<double, sumRowsThreads>;
   __shared__ typename BlockReduce::TempStorage storage;
   double sum = 0.0;
@@ -170,11 +188,10 @@ __global__ void sumRows (const std::size_t nmine, const std::size_t numq, const 
 }
 
 /// forces[m] = sum_k weights[k] gradients[m*numq+k]
-template <typename T>
 __global__ void contractGradients (const std::size_t nmine,
                                    const std::size_t numq,
                                    const double *weights,
-                                   const T *gradients,
+                                   const double *gradients,
                                    double *forces) {
   const std::size_t m = globalThread();
   if (m >= nmine) {
@@ -184,7 +201,7 @@ __global__ void contractGradients (const std::size_t nmine,
   double y = 0.0;
   double z = 0.0;
   for (std::size_t k = 0; k < numq; ++k) {
-    const T *g = gradients + 3 * (m * numq + k);
+    const double *g = gradients + 3 * (m * numq + k);
     x += weights[k] * g[0];
     y += weights[k] * g[1];
     z += weights[k] * g[2];
@@ -241,11 +258,11 @@ class DebyeSum {
   CUDAHELPERS::pinnedBuffer<T> hostPositions;
   CUDAHELPERS::deviceBuffer<T> positions;
   /// the results of the rows, and those of the tiles when there is more than one
-  CUDAHELPERS::deviceBuffer<T> intensities;
-  CUDAHELPERS::deviceBuffer<T> gradients;
-  CUDAHELPERS::deviceBuffer<T> tileIntensities;
-  CUDAHELPERS::deviceBuffer<T> tileGradients;
-  CUDAHELPERS::pinnedBuffer<T> hostGradients;
+  CUDAHELPERS::deviceBuffer<double> intensities;
+  CUDAHELPERS::deviceBuffer<double> gradients;
+  CUDAHELPERS::deviceBuffer<double> tileIntensities;
+  CUDAHELPERS::deviceBuffer<double> tileGradients;
+  CUDAHELPERS::pinnedBuffer<double> hostGradients;
   CUDAHELPERS::deviceBuffer<double> sum;
   CUDAHELPERS::pinnedBuffer<double> hostSum;
   CUDAHELPERS::deviceBuffer<double> weights;
@@ -335,8 +352,8 @@ void DebyeSum<T>::start (const std::vector<Vector> &pos, const std::vector<doubl
   intensities.resize (work.results());
   gradients.resize (3 * work.results());
   sum.resize (work.numq);
-  T *rowIntensities = intensities.data();
-  T *rowGradients = gradients.data();
+  double *rowIntensities = intensities.data();
+  double *rowGradients = gradients.data();
   if (work.ntile > 1) {
     tileIntensities.resize (work.ntile * work.results());
     tileGradients.resize (3 * work.ntile * work.results());
@@ -351,14 +368,14 @@ void DebyeSum<T>::start (const std::vector<Vector> &pos, const std::vector<doubl
     work, positions.data(), devFormFactors, devQ, devEps, static_cast<T> (grid.q0), static_cast<T> (grid.dq), rowIntensities, rowGradients);
   CUDAHELPERS::cudaCheck (cudaGetLastError(), "sumPairs");
   if (work.ntile > 1) {
-    sumTiles<T><<<blocksFor (work.results()), threadsPerBlock, 0, stream>>> (
+    sumTiles<<<blocksFor (work.results()), threadsPerBlock, 0, stream>>> (
       work.results(), work.ntile, tileIntensities.data(), intensities.data());
     CUDAHELPERS::cudaCheck (cudaGetLastError(), "sumTiles");
-    sumTiles<T><<<blocksFor (3 * work.results()), threadsPerBlock, 0, stream>>> (
+    sumTiles<<<blocksFor (3 * work.results()), threadsPerBlock, 0, stream>>> (
       3 * work.results(), work.ntile, tileGradients.data(), gradients.data());
     CUDAHELPERS::cudaCheck (cudaGetLastError(), "sumTiles");
   }
-  sumRows<T><<<static_cast<unsigned> (work.numq), sumRowsThreads, 0, stream>>> (work.nmine, work.numq, intensities.data(), sum.data());
+  sumRows<<<static_cast<unsigned> (work.numq), sumRowsThreads, 0, stream>>> (work.nmine, work.numq, intensities.data(), sum.data());
   CUDAHELPERS::cudaCheck (cudaGetLastError(), "sumRows");
   // the host memory is pinned: these copies are queued too
   download (hostSum, sum);
@@ -382,7 +399,7 @@ void DebyeSum<T>::finish (std::vector<double> &result, std::vector<Vector> *deri
     for (std::size_t m = 0; m < work.nmine; ++m) {
       const std::size_t i = work.first + m * work.stride;
       for (std::size_t k = 0; k < work.numq; ++k) {
-        const T *g = hostGradients.data() + 3 * (m * work.numq + k);
+        const double *g = hostGradients.data() + 3 * (m * work.numq + k);
         (*deriv)[k * work.n + i] += Vector (g[0], g[1], g[2]);
       }
     }
@@ -401,7 +418,7 @@ void DebyeSum<T>::contract (const std::vector<double> &w, std::vector<Vector> &r
   std::copy (w.begin(), w.end(), hostWeights.begin());
   upload (weights, hostWeights);
   forces.resize (3 * work.nmine);
-  contractGradients<T><<<blocksFor (work.nmine), threadsPerBlock, 0, stream>>> (
+  contractGradients<<<blocksFor (work.nmine), threadsPerBlock, 0, stream>>> (
     work.nmine, work.numq, weights.data(), gradients.data(), forces.data());
   CUDAHELPERS::cudaCheck (cudaGetLastError(), "contractGradients");
   download (hostForces, forces);
