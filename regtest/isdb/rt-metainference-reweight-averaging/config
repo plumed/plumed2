@@ -2,6 +2,8 @@ mpiprocs=2
 type=driver
 plumed_modules=isdb
 arg="--plumed plumed.dat --ixyz traj.xyz --length-units nm --timestep 1 --multi 2"
+# COLVAR is printed with all the digits for the central differences: compilers change the last ones
+plumed_tolerance=("COLVAR.0:1e-12" "COLVAR.1:1e-12")
 
 function plumed_regtest_before() {
   # a different trajectory of three atoms for each replica (traj.0.xyz and traj.1.xyz)
