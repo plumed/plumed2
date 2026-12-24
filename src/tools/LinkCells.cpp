@@ -197,7 +197,12 @@ std::array<unsigned,3> LinkCells::findMyCell( const Vector& pos ) const {
   }
   Vector fpos=mypbc.realToScaled( pos );
   for(unsigned j=0; j<3; ++j) {
-    celn[j] = std::floor( ( Tools::pbc(fpos[j]) + 0.5 ) * ncells[j] );
+    double scaled = Tools::pbc(fpos[j]);
+    // when the scaled coordinate is below -100 Tools::pbc can return 0.5: the same point as -0.5, but not in a cell
+    if( scaled>=0.5 ) {
+      scaled=-0.5;
+    }
+    celn[j] = std::floor( ( scaled + 0.5 ) * ncells[j] );
     plumed_assert( celn[j]>=0 && celn[j]<ncells[j] ); // Check that atom is in box
   }
   return celn;
