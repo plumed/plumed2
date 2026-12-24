@@ -155,7 +155,7 @@ that are built separately: `GPU_BACKEND=OPENACC`, in [gpu_openacc](module_gpu_op
 `GPU_BACKEND` can be omitted if only one of them is installed.
 Use `LOAD MODULE=gpu_openacc` or `LOAD MODULE=gpu_cuda_hip` before SAXS/SANS or set `PLUMED_AUTOLOAD=AUTO` to activate
 the installed backend when requested. With `GPU_BACKEND=CUDA` the sum can also be computed in single precision, with `PRECISION=FLOAT`:
-the relative error of the intensities is normally about 1e-6 (see the documentation of the module). The GPU is the one
+the relative error of the intensities is normally less than about 1e-5 (see the documentation of the module). The GPU is the one
 assigned to PLUMED by the MD code, otherwise the one the MD code is using, or the first one (see the
 documentation of the module). With MPI each rank computes a share
 of the sum on its own GPU; with SERIAL only the first rank uses its GPU and the results are shared with the others.

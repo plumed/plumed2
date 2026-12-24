@@ -307,7 +307,7 @@ q values. This loop is in `src/isdb/DebyeKernel.h` (`DebyeSums`) and has three v
 - when they are not far from a uniform grid sin(qr) and cos(qr) are corrected with a Taylor expansion, as on the CPU;
 - otherwise sin and cos are computed for every q value, which is the slowest.
 
-On one A100, for 54648 atoms and 50 q values, a step takes 920, 1331 and 2544 ms.
+On one A100, for 54648 atoms and 50 q values, a step takes 919, 1331 and 1563 ms.
 
 The results are equally accurate, so with many particles it is convenient to give evenly spaced q values.
 

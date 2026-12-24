@@ -50,7 +50,7 @@ The Debye sum, the expensive part of the calculation, is computed on the GPU. Ev
 
 - `GPU_BACKEND=CUDA` is the name also on AMD GPUs. It can be omitted if the module [gpu_openacc](module_gpu_openacc.md) is not installed.
 - In double precision the results are the same as those of the CPU but for the last digits. With `PRECISION=FLOAT` the intensities normally have
-  a relative error of about 1e-6, and the error of the derivatives is less than about 1e-5 of the largest ones for the same q value.
+  a relative error of less than about 1e-5, and the error of the derivatives is less than about 1e-5 of the largest ones for the same q value.
   The error grows with the product of the q value and the size of the system.
 - In single precision the intensities that are much smaller than the terms of their sum are less accurate: the error can be up to about 2e-8 times the
   square of the sum of the absolute values of the form factors. When the positive and negative form factors nearly cancel (e.g. SANS close to a contrast match),
@@ -60,6 +60,20 @@ The Debye sum, the expensive part of the calculation, is computed on the GPU. Ev
   With `SERIAL` only the first process computes, on its GPU: use it to leave the other GPUs to the MD code.
 - The kernel is the one of [gpu_openacc](module_gpu_openacc.md) (`src/isdb/DebyeKernel.h`): it is faster with evenly spaced q values,
   see the documentation of that module.
+
+Time per step of SAXS (ms) on a Leonardo Booster node (4 A100), with 50 evenly spaced q values and `DOSCORE`:
+
+| atoms | GPUs | `OPENACC` | `CUDA` | `CUDA`, `PRECISION=FLOAT` |
+|---|---|---|---|---|
+| 3960 | 1 | 5.2 | 4.8 | 3.7 |
+| 3960 | 4 | 2.0 | 1.9 | 1.6 |
+| 13464 | 1 | 55 | 50 | 40 |
+| 13464 | 4 | 17 | 15 | 13 |
+| 54648 | 1 | 919 | 819 | 626 |
+| 54648 | 4 | 247 | 224 | 169 |
+
+Without `DOSCORE` the derivatives of all the intensities are summed over the processes, and more GPUs help only with large systems:
+one GPU takes 6.0, 55 and 842 ms, four take 8.5, 41 and 339 ms (double precision).
 
 ## Installation
 
