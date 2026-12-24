@@ -5,8 +5,8 @@ plumed_modules=gpu_cuda_hip
 PLUMED_ALLOW_SKIP_ON_CI=yes
 arg="--plumed plumed.dat --ixyz traj-nopbc.xyz"
 export PLUMED_STACK_TRACE=no
-# Wrong inputs must be errors with a message. They are all detected before the GPU
-# is chosen, so this test runs also on machines without a GPU (e.g. in CI).
+# Wrong inputs must be errors with a message. These are detected before the GPU is chosen, so this test runs
+# also on machines without a GPU (e.g. in CI). See rt-input-errors for those that COORDINATION finds after it.
 # Each line of the table below is: name|action|expected message|keywords
 
 plumed_regtest_after() {
@@ -25,17 +25,11 @@ nn_eq_mm|CUDACOORDINATION|NN and MM should be different|GROUPA=1-108 NOPBC R_0=1
 nn_neg|CUDACOORDINATION|NN and MM should be positive|GROUPA=1-108 NOPBC R_0=1.1 NN=-6
 mm_neg|CUDACOORDINATION|NN and MM should be positive|GROUPA=1-108 NOPBC R_0=1.1 MM=-12
 nn_zero|CUDACOORDINATION|NN and MM should be positive|GROUPA=1-108 NOPBC R_0=1.1 NN=0 MM=0
-r0_neg|CUDACOORDINATION|R_0 should be explicitly specified and positive|GROUPA=1-108 NOPBC R_0=-1.1
 r0_missing|CUDACOORDINATION|keyword R_0 is compulsory for this action|GROUPA=1-108 NOPBC NN=6
 r0_missing_dmax|CUDACOORDINATION|keyword R_0 is compulsory for this action|GROUPA=1-108 NOPBC D_MAX=1.0
 nn_eq_mm_dmax|CUDACOORDINATION|NN and MM should be different|GROUPA=1-108 NOPBC R_0=1.1 D_MAX=2.0 NN=6 MM=6
-threads_zero|CUDACOORDINATION|THREADS should be positive|GROUPA=1-108 NOPBC R_0=1.1 THREADS=0
-pair_sizes|CUDACOORDINATION|GROUPA and GROUPB must have the same number of atoms|GROUPA=1-10 GROUPB=11-30 PAIR NOPBC R_0=1.1
-nl_stride_zero|CUDACOORDINATION|NL_STRIDE must be positive|GROUPA=1-108 NOPBC R_0=1.1 D_MAX=2.0 NL_STRIDE=0
-nl_stride_noskin|CUDACOORDINATION|cutoff of the neigbor list to be higher than DMAX|GROUPA=1-108 NOPBC R_0=1.1 D_MAX=2.0 NL_STRIDE=10
-unknown_keyword|CUDACOORDINATION|cannot understand the following words|GROUPA=1-108 NOPBC R_0=1.1 NOTAKEYWORD=1
+groupa_missing|CUDACOORDINATION|GROUPA must contain at least one atom|NOPBC R_0=1.1
 float_nn_eq_mm|CUDACOORDINATIONFLOAT|NN and MM should be different|GROUPA=1-108 NOPBC R_0=1.1 NN=6 MM=6
-float_unknown_keyword|CUDACOORDINATIONFLOAT|cannot understand the following words|GROUPA=1-108 NOPBC R_0=1.1 NOTAKEYWORD=1
 EOT
 }
 extra_files="../trajectories/traj-nopbc.xyz"

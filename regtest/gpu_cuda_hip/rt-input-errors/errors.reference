@@ -1,0 +1,5 @@
+r0_neg: rejected
+pair_sizes: rejected
+dmax_wrong: rejected
+unknown_keyword: rejected
+float_unknown_keyword: rejected

@@ -24,7 +24,7 @@
 /*
 The sum of an interaction over the pairs of two groups of atoms (or of one), with its derivatives and the virial, on a GPU.
 
-PairSum is used by CUDACOORDINATION (Coordination.cu) and by the CUDA backend of COORDINATION, DHENERGY, LENNARD_JONES and GHBFIX
+PairSum is used by the CUDA backend of COORDINATION, DHENERGY, LENNARD_JONES and GHBFIX
 (CoordinationBackend.cu). The interactions are those of the CPU (colvar/CoordinationPairs.h), in double or single precision.
 
 The candidates of each atom are those in the cells around its own (LinkCells, on the CPU), or all the atoms of the other
@@ -601,13 +601,13 @@ inline unsigned countBlocks (const std::size_t nCells, const std::size_t maxAtom
   return nCells * chunks;
 }
 
-/// The number of threads per block for a kernel: at most maxThreads, less if the kernel needs many registers,
+/// The number of threads per block for a kernel: at most 512, less if the kernel needs many registers,
 /// and a multiple of the warp size
 template <class Kernel>
-unsigned threadsPerBlock (Kernel *kernel, const unsigned maxThreads) {
+unsigned threadsPerBlock (Kernel *kernel) {
   cudaFuncAttributes attr;
   CUDAHELPERS::cudaCheck (cudaFuncGetAttributes (&attr, kernel), "cudaFuncGetAttributes");
-  const unsigned threads = std::min<unsigned> (attr.maxThreadsPerBlock, maxThreads);
+  const unsigned threads = std::min<unsigned> (attr.maxThreadsPerBlock, 512);
   return std::max (32u, (threads / 32u) * 32u);
 }
 
@@ -664,8 +664,6 @@ public:
     double skin = 0.0;
     /// The absolute index of each atom, if the same atom can be twice in a pair
     std::vector<unsigned> absoluteIndexes;
-    /// The upper limit of the number of threads per block
-    unsigned maxThreads = 512;
   };
 private:
   /// Declared first, so that it is destroyed last: the destructor enters it, so
@@ -740,10 +738,6 @@ public:
   /// Compiles the kernels for an interaction, if needed, and finds how many threads they can use
   template <class Pair>
   void prepareKernels();
-  /// The numbers of threads per block
-  unsigned getThreads() const {
-    return settings.pairs ? threads : std::min (cellKernelThreads, threads);
-  }
   /// The arrays of the interaction, on the GPU: to be called before launch()
   const unsigned *copyTypes (const unsigned *values, const std::size_t n) {
     return types.update (values, n, stream);
@@ -813,12 +807,12 @@ template <typename T>
 template <class Pair>
 void PairSum<T>::prepareKernels() {
   if (settings.pairs) {
-    threads = threadsPerBlock (&sumPairs<Pair, T>, settings.maxThreads);
+    threads = threadsPerBlock (&sumPairs<Pair, T>);
   } else if (singleGroup()) {
-    threads = threadsPerBlock (&sumCells<pairOrder::lowerFirst, Pair, T>, settings.maxThreads);
+    threads = threadsPerBlock (&sumCells<pairOrder::lowerFirst, Pair, T>);
   } else {
-    threads = threadsPerBlock (&sumCells<pairOrder::targetFirst, Pair, T>, settings.maxThreads);
-    threadsB = threadsPerBlock (&sumCells<pairOrder::partnerFirst, Pair, T>, settings.maxThreads);
+    threads = threadsPerBlock (&sumCells<pairOrder::targetFirst, Pair, T>);
+    threadsB = threadsPerBlock (&sumCells<pairOrder::partnerFirst, Pair, T>);
   }
 }
 

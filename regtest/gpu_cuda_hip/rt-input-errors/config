@@ -1,0 +1,31 @@
+type=driver
+plumed_modules=gpu_cuda_hip
+# skipped on the CI where gpu_cuda_hip is not built (e.g. --enable-modules=all with PLUMED_ALL_TESTS=yes)
+# or there is no GPU: the GPU workflow checks that the tests run when they can (.ci/check-nogpu-regtests)
+PLUMED_ALLOW_SKIP_ON_CI=yes
+plumed_needs_device=cuda
+arg="--plumed plumed.dat --ixyz traj-nopbc.xyz"
+export PLUMED_STACK_TRACE=no
+# As rt-nogpu-input-errors, for the wrong inputs that are found by COORDINATION, after it has chosen the GPU.
+# Each line of the table below is: name|action|expected message|keywords
+
+plumed_regtest_after() {
+  rm -f errors
+  while IFS='|' read -r name action text keywords ; do
+    printf 'gpu: %s %s\n' "$action" "$keywords" > bad_$name.dat
+    rc=0
+    $plumed driver --plumed bad_$name.dat --ixyz traj-nopbc.xyz > bad_$name.out 2> bad_$name.err || rc=$?
+    if test $rc -ne 0 && test $rc -lt 128 && grep -q -F "$text" bad_$name.out bad_$name.err ; then
+      echo "$name: rejected" >> errors
+    else
+      echo "$name: NOT REJECTED PROPERLY" >> errors
+    fi
+  done <<'EOT'
+r0_neg|CUDACOORDINATION|R_0 should be explicitly specified and positive|GROUPA=1-108 NOPBC R_0=-1.1
+pair_sizes|CUDACOORDINATION|GROUPA and GROUPB must have the same number of atoms|GROUPA=1-10 GROUPB=11-30 PAIR NOPBC R_0=1.1
+dmax_wrong|CUDACOORDINATION|D_MAX|GROUPA=1-108 NOPBC R_0=1.1 D_MAX=large
+unknown_keyword|CUDACOORDINATION|cannot understand the following words|GROUPA=1-108 NOPBC R_0=1.1 NOTAKEYWORD=1
+float_unknown_keyword|CUDACOORDINATIONFLOAT|cannot understand the following words|GROUPA=1-108 NOPBC R_0=1.1 NOTAKEYWORD=1
+EOT
+}
+extra_files="../trajectories/traj-nopbc.xyz"
