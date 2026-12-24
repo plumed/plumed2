@@ -17,6 +17,7 @@
 #include <string>
 #include <thread>
 #include <vector>
+#include "guarded-stack.h"
 
 #if defined(_MSC_VER) && defined(_M_X64)
 #include <intrin.h>
@@ -175,6 +176,10 @@ int main() {
   const auto large = Parser::parse(gaussians);
   checkLargeExpression(large, values, expectedValue);
   checkLargeExpression(large.differentiate("x"), values, expectedDerivative);
+
+#if defined(_WIN32) || defined(__linux__) || defined(__APPLE__)
+  if (expectGeneratedCode()) leptonStackTest::run();
+#endif
 
   PlaceholderFunction callback(1);
   const auto custom = Parser::parse("callback(x)", {{"callback", &callback}});
