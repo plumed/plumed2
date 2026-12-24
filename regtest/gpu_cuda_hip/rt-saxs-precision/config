@@ -43,7 +43,11 @@ function plumed_regtest_after(){
   { grep "^LOAD" plumed.dat
     echo "cpu: $sans"
     echo "float: $sans USEGPU GPU_BACKEND=CUDA PRECISION=FLOAT"
-    echo "PRINT ARG=cpu.q-0,float.q-0 FILE=contrast FMT=%8.4f"
+    # and tiny q values among larger ones, far from the points of a uniform grid: the intensity is 1
+    local saxs="SAXS ATOMS=1,2 NOPBC PARAMETERS1=1 PARAMETERS2=1 QVALUE1=1e-11 QVALUE2=1e-10 QVALUE3=0.0125 QVALUE4=0.01875"
+    echo "tiny: $saxs USEGPU GPU_BACKEND=CUDA"
+    echo "tinyfloat: $saxs USEGPU GPU_BACKEND=CUDA PRECISION=FLOAT"
+    echo "PRINT ARG=cpu.q-0,float.q-0,tiny.q-0,tiny.q-1,tinyfloat.q-0,tinyfloat.q-1 FILE=contrast FMT=%8.4f"
   } > contrast.dat
   printf '2\n0 0 0\nC 0 0 0\nC 1.25 0 0\n' > contrast.xyz
   plumed_with_ranks 2 driver --plumed contrast.dat --ixyz contrast.xyz --length-units A > contrast.out 2>&1 || return 1

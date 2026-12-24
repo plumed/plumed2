@@ -1,3 +1,3 @@
-#! FIELDS time cpu.q-0 float.q-0
- 0.000000   1.4970   1.4970
+#! FIELDS time cpu.q-0 float.q-0 tiny.q-0 tiny.q-1 tinyfloat.q-0 tinyfloat.q-1
+ 0.000000   1.4970   1.4970   1.0000   1.0000   1.0000   1.0000
 nearly cancel: calculated in double precision

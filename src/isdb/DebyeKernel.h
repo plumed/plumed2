@@ -55,6 +55,9 @@ struct DebyeGrid {
 /// Each deviation is a rounding error of its own q value: at small q r the derivatives are differences
 /// of nearly equal terms, a deviation that is small only in comparison with the largest q value is not enough
   bool evenlySpaced=true;
+/// The deviations are smaller than their own q values. Otherwise sin(q r) would be the small difference of large terms,
+/// with few correct digits (none in single precision): this happens with a tiny q value among much larger ones
+  bool wellConditioned=true;
   explicit DebyeGrid(const std::vector<double>& q):
     eps(q.size()) {
     const std::size_t numq=q.size();
@@ -67,11 +70,12 @@ struct DebyeGrid {
       eps[k]=q[k]-(q0+k*dq);
       maxeps=std::max(maxeps,std::fabs(eps[k]));
       evenlySpaced = evenlySpaced && std::fabs(eps[k])<=1e-12*std::fabs(q[k]);
+      wellConditioned = wellConditioned && std::fabs(eps[k])<=0.5*std::fabs(q[k]);
     }
   }
 /// The cheapest variant that is accurate for all the pairs, with distances up to rmax
   DebyeVariant variant(const double rmax) const {
-    if(eps.size()<4 || maxeps*rmax>0.1) {
+    if(eps.size()<4 || !wellConditioned || maxeps*rmax>0.1) {
       return DebyeVariant::exact;
     }
     // evenly spaced q values are on the grid but for their last digits, which

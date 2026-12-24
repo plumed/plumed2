@@ -219,5 +219,8 @@ int main() {
   checkContrast(out,"at a contrast match",1e-9,200,2.0,small);
   checkContrast(out,"two atoms at a contrast match",2.5e-9,2,0.1,std::vector<double>(1,1e-3));
   checkContrast(out,"sum equal to zero",0.0,200,2.0, {0.1,0.4,1.0});
+  // the point of the grid is much larger than the q value: the correction would cancel all the digits
+  checkContrast(out,"tiny q values among larger ones",0.25,2,0.5, {1e-10,1e-9,0.125,0.1875});
+  checkContrast(out,"tiny q values among larger ones, 200 particles",0.25,200,0.2, {1e-10,1.5e-9,0.125,0.1875});
   return 0;
 }
