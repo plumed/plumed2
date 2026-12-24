@@ -24,7 +24,6 @@
 #include "core/Colvar.h"
 #include "core/PlumedMain.h"
 #include "tools/Communicator.h"
-#include "tools/OpenMP.h"
 #include "tools/SwitchingFunction.h"
 #include "tools/Tools.h"
 
@@ -213,9 +212,9 @@ void CudaCoordination<calculateFloat>::calculate() {
   comm.Bcast (coordination, 0);
   comm.Bcast (virial, 0);
   comm.Bcast (deriv, 0);
-  OpenMP::parallelFor (deriv.size(), OpenMP::getGoodNumThreads (deriv), [&] (const std::size_t i) {
+  for (unsigned i = 0; i < deriv.size(); ++i) {
     setAtomsDerivatives (i, deriv[i]);
-  });
+  }
 
   setValue (coordination);
   setBoxDerivatives (virial);
