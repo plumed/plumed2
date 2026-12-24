@@ -68,7 +68,7 @@ class TestAsynchronousBackend :
   std::function<void(CoordinationResult&)> queued;
   void write(const char* what) {
     std::FILE* f=std::fopen("order","a");
-    std::fprintf(f,"%ld %s %s\n",action.getStep(),action.getLabel().c_str(),what);
+    std::fprintf(f,"%lld %s %s\n",action.getStep(),action.getLabel().c_str(),what);
     std::fclose(f);
   }
   template<class Pair>

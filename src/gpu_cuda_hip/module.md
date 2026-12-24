@@ -59,6 +59,9 @@ The CPU uses `NLISTCELLS` with `NL_STRIDE=10` when there is a cutoff, and the up
 - CUDA was faster than OpenACC in all these cases. The switching functions that are not rational can be used only with OpenACC, except
   `CUSTOM`, that is computed only on the CPU.
 
+With more than one action the work on the GPU overlaps. For example, the COORDINATION with 512 atoms, the one with 34785 in one group, the DHENERGY
+without a cutoff and the LENNARD_JONES took 2.6 ms together with CUDA, and 3.5 ms with `PLUMED_LAUNCH=no`.
+
 These numbers are for the case in which the GPU and the CPU have nothing else to do: see
 [PLUMED with GPU-resident MD codes](gpu-resident.md) for a simulation.
 

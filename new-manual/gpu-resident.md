@@ -41,17 +41,18 @@ On the funnel input (three [COORDINATION](COORDINATION.md) between one atom and 
 600 ns/day and the CUDA version at 460 ns/day: here the CPU is the better choice. Without the overlap the CUDA version
 ran at 317 ns/day.
 
-The balance changes with large groups. With GROMACS 2026.4 on an A100 with 8 CPU threads, and 96267 atoms (a box of water, 384 ns/day
+The balance changes with large groups. With GROMACS 2026.4 on an A100 with 8 CPU threads, and 96267 atoms (a box of water, 382 ns/day
 without PLUMED), a [COORDINATION](COORDINATION.md) and a [LENNARD_JONES](LENNARD_JONES.md) between 1000 and 31089 oxygens (1 nm) and a
 [DHENERGY](DHENERGY.md) between 1500 and 4500 atoms (1.2 nm), at every step, ran at
 
 | | ns/day |
 |---|---|
-| CPU, with `NLISTCELLS` | 58 |
-| `USEGPU GPU_BACKEND=CUDA` | 106 |
-| `USEGPU GPU_BACKEND=CUDA PRECISION=FLOAT` | 113 |
+| CPU, with `NLISTCELLS` | 56 |
+| `USEGPU GPU_BACKEND=CUDA` | 129 |
+| `USEGPU GPU_BACKEND=CUDA PRECISION=FLOAT` | 129 |
 | `USEGPU GPU_BACKEND=OPENACC` | 21 |
 
+With CUDA the three actions overlap: with `PLUMED_LAUNCH=no`, that computes one at a time, the two runs were at 97 and 109 ns/day.
 The page of the module [gpu_cuda_hip](module_gpu_cuda_hip.md) has the times of these actions for groups of different size.
 
 ## Groups that span the box: NOPBC or PHASES

@@ -2,7 +2,7 @@ type=driver
 plumed_modules=gpu_cuda_hip
 mpiprocs=2
 # The work of the actions with USEGPU GPU_BACKEND=CUDA is queued by Action::launch() (see basic/rt-coordination-backend-launch):
-# the first four before any of them is waited for, the other two when FIT_TO_TEMPLATE has moved the atoms and rotated the box. At
+# the first five before any of them is waited for, the other three when FIT_TO_TEMPLATE has moved the atoms and rotated the box. At
 # the first step they are queued with the others, and that work is discarded. The results must be those of the CPU, also with PLUMED_LAUNCH=no.
 arg="--plumed plumed.dat --ixyz traj-rotating.xyz --pdb charges.pdb --dump-forces forces --dump-forces-fmt %9.4f --dump-full-virial"
 extra_files="../trajectories/traj-rotating.xyz ../trajectories/template-rotating.pdb ../rt-family/params.dat"
@@ -18,7 +18,7 @@ function plumed_regtest_before(){
 }
 
 function plumed_regtest_after(){
-  sed 's/FILE=colvar/FILE=colvar_nolaunch/; s/FILE=differences/FILE=differences_nolaunch/' plumed.dat > plumed_nolaunch.dat
+  sed 's/FILE=colvar/FILE=colvar_nolaunch/; s/FILE=differences/FILE=nolaunch_differences/' plumed.dat > plumed_nolaunch.dat
   PLUMED_LAUNCH=no plumed_with_ranks 2 driver --plumed plumed_nolaunch.dat --ixyz traj-rotating.xyz --pdb charges.pdb \
     --dump-forces forces_nolaunch --dump-forces-fmt %9.4f --dump-full-virial > nolaunch.out 2>&1 || echo "FAILED" > colvar_nolaunch
   # the largest force, and component of the virial, of the differences on each process: must be zero
