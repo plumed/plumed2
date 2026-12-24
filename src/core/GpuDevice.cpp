@@ -101,7 +101,14 @@ GpuDevice GpuDevice::choose(const int mdDevice, const Runtime& runtime) {
   return d;
 }
 
-int GpuDevice::choose(const Action& action, const Runtime& runtime) {
+int GpuDevice::choose(const Action& action, const Runtime& runtime_) {
+  Runtime runtime(runtime_);
+  const auto & engine=action.plumed.getMDEngine();
+  if(engine=="driver" || engine=="benchmarks") {
+    // These tools do not use GPUs: with HIP, where the runtime always has a current GPU,
+    // the first one would seem to be their choice, and all the processes would use it
+    runtime.callerDevice=-1;
+  }
   const GpuDevice d=choose(action.plumed.getGpuDeviceId(),runtime);
   if(d.id>=0) {
     action.log.printf("  %s runs on GPU %d (%s)\n",action.getLabel().c_str(),d.id,d.why.c_str());
