@@ -24,9 +24,11 @@ int main() {
   Pbc pbc;
   pbc.setBox(Tensor(box,0.0,0.0, 0.0,box,0.0, 0.0,0.0,box));
 
+  // the first call reads PLUMED_NUM_THREADS, that otherwise would replace the numbers set below
+  OpenMP::getNumThreads();
   for(const unsigned threads : {1,2,3}) {
     OpenMP::setNumThreads(threads);
-    out<<"threads "<<threads<<"\n";
+    out<<"threads "<<OpenMP::getNumThreads()<<"\n";
     for(const bool periodic : {false,true}) {
       const Pbc* const usedPbc=periodic ? &pbc : nullptr;
       // an atom can move by 0.1 before the list is rebuilt
