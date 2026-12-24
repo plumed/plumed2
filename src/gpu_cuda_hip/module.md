@@ -52,9 +52,10 @@ The CPU uses `NLISTCELLS` with `NL_STRIDE=10` when there is a cutoff, and the up
 | GHBFIX, 2176 with 2173 | 0.8 | 0.27 | 0.42 | 0.26 | 0.25 | 1.37 |
 
 - Without a cutoff, and with many thousands of atoms in the groups, use the GPU.
-- With a cutoff and a few thousand atoms in both groups the CPU is as fast.
+- With a short cutoff and about two thousand atoms in both groups the CPU is as fast.
 - With one or a few hundred atoms in one of the groups, or with `PAIR`, use the CPU: the time on the GPU is mostly that of the transfers.
-- CUDA was faster than OpenACC in all these cases. Use OpenACC for the switching functions that are not rational.
+- CUDA was faster than OpenACC in all these cases. The switching functions that are not rational can be used only with OpenACC, except
+  `CUSTOM`, that is computed only on the CPU.
 
 These numbers are for the case in which the GPU and the CPU have nothing else to do: see
 [PLUMED with GPU-resident MD codes](gpu-resident.md) for a simulation.
