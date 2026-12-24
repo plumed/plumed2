@@ -37,7 +37,7 @@ parameters of the interaction are not symmetric.
 #include "cudaHelpers.cuh"
 
 #include "tools/Communicator.h"
-#include "tools/LatticeReduction.h"
+#include "tools/CubicLattice.h"
 #include "tools/LinkCells.h"
 #include "tools/NeighborListSkin.h"
 #include "tools/Pbc.h"
@@ -47,6 +47,7 @@ parameters of the interaction are not symmetric.
 #include <exception>
 #include <limits>
 #include <numeric>
+#include <string>
 #include <type_traits>
 #include <vector>
 
@@ -66,7 +67,7 @@ constexpr unsigned cellKernelThreads = 256;
 /// for the kernel of the option PAIR
 constexpr unsigned pairsPerThread = 8;
 
-/// The periodic box as seen by the kernels
+/// The periodic box as seen by the kernels: a copy of what Pbc uses, so that the images are those of the CPU
 ///
 /// The box vectors are the rows of `box` (the PLMD::Tensor convention, stored
 /// row-major) and `invBox` is its inverse.
@@ -75,11 +76,21 @@ struct pbcData {
   /// ortho: the vectors are along the cartesian axes, and only the diagonals are used.
   /// scaled: the minimum image is taken in scaled coordinates. It is exact for the
   /// distances up to half the smallest height of the box.
-  /// search: exact for any distance, the box is reduced and the images around the one of `scaled` are compared
+  /// search: exact for any distance, the images around the one of `scaled` are compared.
+  /// For the last two the box is the reduced one
   enum class boxType {none, ortho, scaled, search};
+  /// The lattices for which the image is found without a search, see CubicLattice.h
+  enum class cubicType {none, fcc, bcc};
   boxType type = boxType::none;
+  cubicType cubic = cubicType::none;
   T box[9] = {1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0};
   T invBox[9] = {1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0};
+  T cubicHalf[9] = {};
+  T toCubic[9] = {};
+  /// The images to be compared, for each octant of the scaled coordinates, in the order of the CPU: with two images
+  /// at the same distance the first one is taken
+  unsigned nShifts[8] = {};
+  T shifts[8][Pbc::maxshiftsize][3] = {};
   pbcData() = default;
   /// @param pbc a null pointer without periodic boundary conditions
   /// @param cutoff the distance beyond which the pairs are skipped
@@ -87,26 +98,39 @@ struct pbcData {
     if (!pbc || !pbc->isSet()) {
       return;
     }
-    Tensor b = pbc->getBox();
-    Tensor inv = pbc->getInvBox();
-    type = boxType::ortho;
-    if (!pbc->isOrthorombic()) {
-      LatticeReduction::reduce (b);
-      inv = b.inverse();
-      // the heights are the inverse of the norms of the reciprocal vectors
-      double minHeight = std::numeric_limits<double>::max();
-      for (unsigned i = 0; i < 3; ++i) {
-        minHeight = std::min (minHeight, 1.0 / inv.getCol (i).modulo());
+    auto copy = [] (const Tensor &from, T (&to)[9]) {
+      for (unsigned i = 0; i < 9; ++i) {
+        to[i] = from (i / 3, i % 3);
       }
-      // No exception for a box that is orthogonal within a tolerance: also a very small angle can change which image is the closest
-      type = 2.0 * cutoff <= minHeight ? boxType::scaled : boxType::search;
+    };
+    if (pbc->isOrthorombic()) {
+      type = boxType::ortho;
+      copy (pbc->getBox(), box);
+      copy (pbc->getInvBox(), invBox);
+      return;
     }
+    const auto images = pbc->getImageSearch();
+    copy (images.reduced, box);
+    copy (images.invReduced, invBox);
+    cubic = images.isFcc ? cubicType::fcc : images.isBcc ? cubicType::bcc : cubicType::none;
+    copy (images.cubicHalf, cubicHalf);
+    copy (images.toCubic, toCubic);
+    for (unsigned octant = 0; octant < 8; ++octant) {
+      const unsigned i = octant / 4, j = octant / 2 % 2, k = octant % 2;
+      nShifts[octant] = images.nShiftsPerOctant[i][j][k];
+      for (unsigned l = 0; l < nShifts[octant]; ++l) {
+        for (unsigned m = 0; m < 3; ++m) {
+          shifts[octant][l][m] = images.shifts[i][j][k][l][m];
+        }
+      }
+    }
+    // the heights are the inverse of the norms of the reciprocal vectors
+    double minHeight = std::numeric_limits<double>::max();
     for (unsigned i = 0; i < 3; ++i) {
-      for (unsigned j = 0; j < 3; ++j) {
-        box[3 * i + j] = b (i, j);
-        invBox[3 * i + j] = inv (i, j);
-      }
+      minHeight = std::min (minHeight, 1.0 / images.invReduced.getCol (i).modulo());
     }
+    // No exception for a box that is orthogonal within a tolerance: also a very small angle can change which image is the closest
+    type = 2.0 * cutoff <= minHeight ? boxType::scaled : boxType::search;
   }
 };
 
@@ -120,11 +144,21 @@ __device__ __forceinline__ T pbcClamp (T x) {
   return x - std::floor (x + T (0.5));
 }
 
-/// applies the minimum image convention to the distance vector d (in place)
+/// row vector times matrix
+template <typename T>
+__device__ __forceinline__ void matmul (const T (&v)[3], const T (&matrix)[9], T (&result)[3]) {
+#pragma unroll
+  for (unsigned i = 0; i < 3; ++i) {
+    result[i] = v[0] * matrix[i] + v[1] * matrix[3 + i] + v[2] * matrix[6 + i];
+  }
+}
+
+/// Applies the minimum image convention to the distance vector d (in place), as Pbc::distance does
 template <typename T>
 __device__ __forceinline__ void minimumImage (T (&d)[3], const pbcData<T> &pbc) {
-  // pbc is a kernel argument: the branches are uniform
+  // pbc is a kernel argument: the branches on the types are uniform
   using boxType = typename pbcData<T>::boxType;
+  using cubicType = typename pbcData<T>::cubicType;
   if (pbc.type == boxType::none) {
     return;
   }
@@ -134,34 +168,44 @@ __device__ __forceinline__ void minimumImage (T (&d)[3], const pbcData<T> &pbc) 
     d[2] = pbcClamp (d[2] * pbc.invBox[8]) * pbc.box[8];
     return;
   }
-  // scaled coordinates: s = d * invBox, with d a row vector (PLMD convention)
-  const T s0 = pbcClamp (d[0] * pbc.invBox[0] + d[1] * pbc.invBox[3] + d[2] * pbc.invBox[6]);
-  const T s1 = pbcClamp (d[0] * pbc.invBox[1] + d[1] * pbc.invBox[4] + d[2] * pbc.invBox[7]);
-  const T s2 = pbcClamp (d[0] * pbc.invBox[2] + d[1] * pbc.invBox[5] + d[2] * pbc.invBox[8]);
-  d[0] = s0 * pbc.box[0] + s1 * pbc.box[3] + s2 * pbc.box[6];
-  d[1] = s0 * pbc.box[1] + s1 * pbc.box[4] + s2 * pbc.box[7];
-  d[2] = s0 * pbc.box[2] + s1 * pbc.box[5] + s2 * pbc.box[8];
-  if (pbc.type == boxType::search) {
-    // the closest image can also be one or two box vectors away from this one, each
-    // in the direction that makes its scaled coordinate change sign (see Pbc::buildShifts)
-    const T n0 = s0 > T (0.0) ? T (-1.0) : T (1.0);
-    const T n1 = s1 > T (0.0) ? T (-1.0) : T (1.0);
-    const T n2 = s2 > T (0.0) ? T (-1.0) : T (1.0);
+  if (pbc.cubic != cubicType::none) {
+    T u[3];
+    matmul (d, pbc.toCubic, u);
+    int n0 = 0;
+    int n1 = 0;
+    int n2 = 0;
+    if (pbc.cubic == cubicType::fcc ? CubicLattice::fccLatticeVector<T> (u, n0, n1, n2)
+        : CubicLattice::bccLatticeVector<T> (u, n0, n1, n2)) {
+      // a vector that is already the minimum image is not changed
+      if ((n0 | n1 | n2) != 0) {
+        const T n[3] = {T (n0), T (n1), T (n2)};
+        T image[3];
+        matmul (n, pbc.cubicHalf, image);
+        d[0] -= image[0];
+        d[1] -= image[1];
+        d[2] -= image[2];
+      }
+      return;
+    }
+  }
+  T s[3];
+  matmul (d, pbc.invBox, s);
+  s[0] = pbcClamp (s[0]);
+  s[1] = pbcClamp (s[1]);
+  s[2] = pbcClamp (s[2]);
+  matmul (s, pbc.box, d);
+  if (pbc.type == boxType::search && std::abs (s[0]) + std::abs (s[1]) + std::abs (s[2]) > T (0.5)) {
+    const unsigned octant = (s[0] > T (0.0) ? 4u : 0u) + (s[1] > T (0.0) ? 2u : 0u) + (s[2] > T (0.0) ? 1u : 0u);
     const T start[3] = {d[0], d[1], d[2]};
     T shortest = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
-    for (unsigned vectors = 1; vectors < 7; ++vectors) {
-      const T m0 = (vectors & 1u) ? n0 : T (0.0);
-      const T m1 = (vectors & 2u) ? n1 : T (0.0);
-      const T m2 = (vectors & 4u) ? n2 : T (0.0);
-      const T x = start[0] + m0 * pbc.box[0] + m1 * pbc.box[3] + m2 * pbc.box[6];
-      const T y = start[1] + m0 * pbc.box[1] + m1 * pbc.box[4] + m2 * pbc.box[7];
-      const T z = start[2] + m0 * pbc.box[2] + m1 * pbc.box[5] + m2 * pbc.box[8];
-      const T length2 = x * x + y * y + z * z;
+    for (unsigned i = 0; i < pbc.nShifts[octant]; ++i) {
+      const T trial[3] = {start[0] + pbc.shifts[octant][i][0], start[1] + pbc.shifts[octant][i][1], start[2] + pbc.shifts[octant][i][2]};
+      const T length2 = trial[0] * trial[0] + trial[1] * trial[1] + trial[2] * trial[2];
       if (length2 < shortest) {
         shortest = length2;
-        d[0] = x;
-        d[1] = y;
-        d[2] = z;
+        d[0] = trial[0];
+        d[1] = trial[1];
+        d[2] = trial[2];
       }
     }
   }
@@ -518,6 +562,18 @@ public:
   }
 };
 
+/// The number of blocks for the cells, each with the same number of chunks. All the indexes of the kernels (blocks and threads of the
+/// grid, partial sums) are 32 bit integers: there is an error if they are not enough, before anything is launched
+inline unsigned countBlocks (const std::size_t nCells, const std::size_t maxAtomsInCell, const std::size_t warps) {
+  constexpr std::size_t maxIndex = std::numeric_limits<unsigned>::max();
+  const std::size_t chunks = (maxAtomsInCell + warps - 1) / warps;
+  if (nCells > maxIndex / chunks || nCells * chunks > maxIndex / std::max<std::size_t> (32 * warps, nAccumulators)) {
+    plumed_merror ("the pairs cannot be split in blocks for the GPU: there are " + std::to_string (nCells) + " cells with atoms, and up to "
+                   + std::to_string (maxAtomsInCell) + " atoms in one of them");
+  }
+  return nCells * chunks;
+}
+
 /// The number of threads per block for a kernel: at most maxThreads, less if the kernel needs many registers,
 /// and a multiple of the warp size
 template <class Kernel>
@@ -720,8 +776,7 @@ PairSum<T>::PairSum (const int device, Communicator &comm, const Settings &setti
 template <typename T>
 PairSum<T>::~PairSum() {
   // Keep the correct device current until the member buffers are freed.
-  // cppcheck-suppress throwInNoexceptFunction
-  destructorGuard.enter (gpu);
+  destructorGuard.enterNoThrow (gpu);
   // any pending work must end before its buffers are freed
   cudaStreamSynchronize (streamAux);
   cudaStreamSynchronize (stream);
@@ -814,10 +869,9 @@ unsigned PairSum<T>::launchCells (const cellSetup &setup, const unsigned maxThre
   if (view.nCells == 0) {
     return 0;
   }
-  // a warp per atom: the atoms of a cell are spread over `chunks` blocks
+  // a warp per atom: the atoms of a cell are spread over many blocks
   const unsigned warps = std::min (std::min (cellKernelThreads, maxThreads) / 32u, view.maxAtomsInCell);
-  const unsigned chunks = (view.maxAtomsInCell + warps - 1u) / warps;
-  const unsigned nBlocks = view.nCells * chunks;
+  const unsigned nBlocks = countBlocks (view.nCells, view.maxAtomsInCell, warps);
   size_t memory = 0;
   if constexpr (order != pairOrder::partnerFirst) {
     devPartials.resize (nAccumulators * nBlocks, 1.2);
