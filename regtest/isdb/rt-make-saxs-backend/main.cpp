@@ -45,6 +45,9 @@ public:
   explicit TestBackend(const Action & action):
     process(2*action.getReplicaIndex()+action.comm.Get_rank()) {
     fail("create");
+    if(failures[process].function=="create, with an exception that is an integer") {
+      throw 1;
+    }
   }
   void start(const std::vector<Vector> & pos,const std::vector<double> & ff,const std::vector<double> & q,unsigned first,unsigned stride,bool) override {
     ++step;
@@ -177,7 +180,7 @@ std::string messages(const std::exception & e) {
 
 std::string reason(const std::exception & e,const std::string & function) {
   const std::string message(messages(e));
-  if(message.find("the backend fails in "+function)!=std::string::npos) {
+  if(message.find("the backend fails in "+function)!=std::string::npos || message.find("cannot use the GPU: unknown error")!=std::string::npos) {
     return "error of the backend";
   }
   // the second one is that of the processes of the same replica when the backend is created
@@ -291,7 +294,7 @@ int runRank(MPI_Comm world,int,char**) {
   for(const auto & c : cases) {
     const auto & input=c.replica[p.replica];
     for(const std::string function : {
-          "nothing","create","start","finish","contract"
+          "nothing","create","create, with an exception that is an integer","start","finish","contract"
         }) {
       if(function=="contract" && c.replica[0].biased!="score") {
         continue;

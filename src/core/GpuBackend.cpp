@@ -163,6 +163,8 @@ std::unique_ptr<GpuBackend> GpuBackendRegister::create(Action& action,const std:
       if(failure.empty()) {
         failure="unknown error";
       }
+    } catch(...) {
+      failure="unknown error";
     }
   }
   int failed=failure.empty() ? 0 : 1;

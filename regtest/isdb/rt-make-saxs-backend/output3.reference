@@ -1,28 +1,34 @@
 2 replicas, DOSCORE, nothing fails in replica 0: ok ok ok
 2 replicas, DOSCORE, create fails in replica 0: not created [error on another process]
+2 replicas, DOSCORE, create, with an exception that is an integer fails in replica 0: not created [error on another process]
 2 replicas, DOSCORE, start fails in replica 0: ok [error on another process] ok
 2 replicas, DOSCORE, finish fails in replica 0: ok [error on another process] ok
 2 replicas, DOSCORE, contract fails in replica 0: ok [error on another process] ok
 2 replicas, DOSCORE, replica 1 on the CPU, nothing fails in replica 0: ok ok ok
 2 replicas, DOSCORE, replica 1 on the CPU, create fails in replica 0: not created [error on another process]
+2 replicas, DOSCORE, replica 1 on the CPU, create, with an exception that is an integer fails in replica 0: not created [error on another process]
 2 replicas, DOSCORE, replica 1 on the CPU, start fails in replica 0: ok [error on another process] ok
 2 replicas, DOSCORE, replica 1 on the CPU, finish fails in replica 0: ok [error on another process] ok
 2 replicas, DOSCORE, replica 1 on the CPU, contract fails in replica 0: ok [error on another process] ok
 2 replicas, DOSCORE NOENSEMBLE, nothing fails in replica 0: ok ok ok
 2 replicas, DOSCORE NOENSEMBLE, create fails in replica 0: ok ok ok
+2 replicas, DOSCORE NOENSEMBLE, create, with an exception that is an integer fails in replica 0: ok ok ok
 2 replicas, DOSCORE NOENSEMBLE, start fails in replica 0: ok ok ok
 2 replicas, DOSCORE NOENSEMBLE, finish fails in replica 0: ok ok ok
 2 replicas, DOSCORE NOENSEMBLE, contract fails in replica 0: ok ok ok
 2 replicas, CHI2ENSEMBLE, nothing fails in replica 0: ok ok ok
 2 replicas, CHI2ENSEMBLE, create fails in replica 0: not created [error on another process]
+2 replicas, CHI2ENSEMBLE, create, with an exception that is an integer fails in replica 0: not created [error on another process]
 2 replicas, CHI2ENSEMBLE, start fails in replica 0: ok [error on another process] ok
 2 replicas, CHI2ENSEMBLE, finish fails in replica 0: ok [error on another process] ok
 2 replicas, CHI2ENSEMBLE, replica 1 on the CPU, nothing fails in replica 0: ok ok ok
 2 replicas, CHI2ENSEMBLE, replica 1 on the CPU, create fails in replica 0: not created [error on another process]
+2 replicas, CHI2ENSEMBLE, replica 1 on the CPU, create, with an exception that is an integer fails in replica 0: not created [error on another process]
 2 replicas, CHI2ENSEMBLE, replica 1 on the CPU, start fails in replica 0: ok [error on another process] ok
 2 replicas, CHI2ENSEMBLE, replica 1 on the CPU, finish fails in replica 0: ok [error on another process] ok
 2 replicas, CHI2ENSEMBLE, DOSCORE NOENSEMBLE only in replica 0, nothing fails in replica 0: ok ok ok
 2 replicas, CHI2ENSEMBLE, DOSCORE NOENSEMBLE only in replica 0, create fails in replica 0: not created [error on another process]
+2 replicas, CHI2ENSEMBLE, DOSCORE NOENSEMBLE only in replica 0, create, with an exception that is an integer fails in replica 0: not created [error on another process]
 2 replicas, CHI2ENSEMBLE, DOSCORE NOENSEMBLE only in replica 0, start fails in replica 0: ok [error on another process] ok
 2 replicas, CHI2ENSEMBLE, DOSCORE NOENSEMBLE only in replica 0, finish fails in replica 0: ok [error on another process] ok
 2 replicas, CHI2ENSEMBLE, DOSCORE NOENSEMBLE only in replica 0, contract fails in replica 0: ok [error on another process] ok
