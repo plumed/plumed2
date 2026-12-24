@@ -6,7 +6,8 @@ mpiprocs=2
 # g1, g2 and g3 are queued before any of them is waited for. g5 comes after FIT_TO_TEMPLATE: at the first step it is queued
 # with the others, and that work is discarded because the atoms have moved. g4 also depends on a virtual atom, so it is never discarded.
 # Then the same with PLUMED_LAUNCH=no: the results are the same, and each action is queued when it is computed.
-# Then the backend fails at the third step: both processes must stop with an error, and not wait for each other.
+# Then the backend fails at the third step, when the work is queued or when its results are collected: both processes must stop with
+# an error, and not wait for each other.
 arg="--plumed plumed.dat --ixyz trajectory.xyz --dump-forces forces --dump-forces-fmt %9.4f --dump-full-virial"
 extra_files="../../trajectories/trajectory.xyz ../rt-coordination-backend/TestBackend.cpp ../rt-launch-hooks/align.pdb"
 export PLUMED_STACK_TRACE=no
@@ -23,12 +24,15 @@ function plumed_regtest_after(){
   PLUMED_LAUNCH=no plumed_with_ranks 2 driver --plumed plumed_nolaunch.dat --ixyz trajectory.xyz > nolaunch.out 2>&1 || echo "FAILED" > colvar_nolaunch
   awk '$1<1' order > order_nolaunch
   sed 's/FILE=colvar/FILE=colvar_failure/' plumed.dat > plumed_failure.dat
-  if TEST_BACKEND_FAILS=2 plumed_with_ranks 2 driver --plumed plumed_failure.dat --ixyz trajectory.xyz > failure.out 2>&1 ; then
-    echo "NO ERROR" > failure
-  else
-    for text in "the test backend fails" "on the GPU failed on the first process" ; do
-      grep -q "$text" failure.out && echo "$text"
-    done > failure
-  fi
+  for when in "" _LATER ; do
+    rc=0
+    ( export TEST_BACKEND_FAILS$when=2 ; plumed_with_ranks 2 driver --plumed plumed_failure.dat --ixyz trajectory.xyz ) > failure$when.out 2>&1 || rc=$?
+    if test $rc -eq 0 ; then
+      echo "NO ERROR"
+    else
+      grep -o -h "the test backend fails.*" failure$when.out | head -n 1
+      grep -o -h "on the GPU failed on the first process" failure$when.out | head -n 1
+    fi
+  done > failure
   return 0
 }

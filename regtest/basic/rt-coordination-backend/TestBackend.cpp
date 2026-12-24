@@ -1,5 +1,5 @@
 /* A backend for USEGPU that runs on the CPU, to test core/GpuBackend.h and the part of CoordinationBase that uses it.
-   It fails at the step given by TEST_BACKEND_FAILS.
+   It fails at the step given by TEST_BACKEND_FAILS (TESTASYNC also at that given by TEST_BACKEND_FAILS_LATER, in finish()).
    TESTASYNC is asynchronous: it copies its input and computes in finish(). It writes in the file "order" what is called */
 #include "colvar/CoordinationBackend.h"
 #include "core/Action.h"
@@ -90,6 +90,8 @@ public:
   void finish(CoordinationResult& result) override {
     plumed_assert(queued);
     write("finish");
+    const char* fails=std::getenv("TEST_BACKEND_FAILS_LATER");
+    plumed_massert(!fails || action.getStep()<std::atoi(fails),"the test backend fails later");
     queued(result);
     queued=nullptr;
   }
