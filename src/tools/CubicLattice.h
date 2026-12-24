@@ -19,6 +19,7 @@
    You should have received a copy of the GNU Lesser General Public License
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
+// PLUMED_HEADER_ONLY
 #ifndef __PLUMED_tools_CubicLattice_h
 #define __PLUMED_tools_CubicLattice_h
 #include "HostDevice.h"
