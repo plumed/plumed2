@@ -21,3 +21,12 @@ float_r0_zero_dmax: rejected
 float_d0_neg: rejected
 float_groupa_empty: rejected
 float_pair_no_groupb: rejected
+pair_sizes: rejected
+unknown_keyword: rejected
+switch: rejected
+precision: rejected
+backend: rejected
+usegpu: rejected
+nlist: rejected
+float_unknown_keyword: rejected
+float_precision: rejected

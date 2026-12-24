@@ -5,8 +5,8 @@ plumed_modules=gpu_cuda_hip
 PLUMED_ALLOW_SKIP_ON_CI=yes
 arg="--plumed plumed.dat --ixyz traj-nopbc.xyz"
 export PLUMED_STACK_TRACE=no
-# Wrong inputs must be errors with a message. These are detected before the GPU is chosen, so this test runs
-# also on machines without a GPU (e.g. in CI). See rt-cudacoordination-inputs for those that COORDINATION finds after it.
+# Wrong inputs must be errors with a message. They are all detected by the shortcut, before the GPU is chosen, so this
+# test runs also on machines without a GPU (e.g. in CI).
 # Each line of the table below is: name|action|expected message|keywords
 
 plumed_regtest_after() {
@@ -44,6 +44,15 @@ float_r0_zero_dmax|CUDACOORDINATIONFLOAT|R_0 should be explicitly specified and 
 float_d0_neg|CUDACOORDINATIONFLOAT|D_0 should not be negative|GROUPA=1-108 NOPBC R_0=1.1 D_0=-0.1
 float_groupa_empty|CUDACOORDINATIONFLOAT|the selection in GROUPA contains no atoms|GROUPA=empty GROUPB=2-4 NOPBC R_0=1.1
 float_pair_no_groupb|CUDACOORDINATIONFLOAT|PAIR needs the atoms of GROUPB|GROUPA=1-4 PAIR NOPBC R_0=1.1
+pair_sizes|CUDACOORDINATION|GROUPA and GROUPB must have the same number of atoms|GROUPA=1-10 GROUPB=11-30 PAIR NOPBC R_0=1.1
+unknown_keyword|CUDACOORDINATION|cannot understand the following words from the input line : NOTAKEYWORD|GROUPA=1-4 NOPBC R_0=1.1 D_MAX=2.0 NOTAKEYWORD=1
+switch|CUDACOORDINATION|cannot understand the following words from the input line : SWITCH|GROUPA=1-4 NOPBC R_0=1.1 D_MAX=2.0 SWITCH={RATIONAL R_0=0.6 D_MAX=1.8}
+precision|CUDACOORDINATION|cannot understand the following words from the input line : PRECISION|GROUPA=1-4 NOPBC R_0=1.1 D_MAX=2.0 PRECISION=FLOAT
+backend|CUDACOORDINATION|cannot understand the following words from the input line : GPU_BACKEND|GROUPA=1-4 NOPBC R_0=1.1 D_MAX=2.0 GPU_BACKEND=OPENACC
+usegpu|CUDACOORDINATION|cannot understand the following words from the input line : USEGPU|GROUPA=1-4 NOPBC R_0=1.1 D_MAX=2.0 USEGPU
+nlist|CUDACOORDINATION|cannot understand the following words from the input line : NLIST|GROUPA=1-4 NOPBC R_0=1.1 D_MAX=2.0 NLIST NL_CUTOFF=2.5
+float_unknown_keyword|CUDACOORDINATIONFLOAT|cannot understand the following words from the input line : NOTAKEYWORD|GROUPA=1-4 NOPBC R_0=1.1 D_MAX=2.0 NOTAKEYWORD=1
+float_precision|CUDACOORDINATIONFLOAT|cannot understand the following words from the input line : PRECISION|GROUPA=1-4 NOPBC R_0=1.1 D_MAX=2.0 PRECISION=DOUBLE
 EOT
 }
 extra_files="../trajectories/traj-nopbc.xyz"

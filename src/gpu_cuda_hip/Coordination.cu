@@ -66,11 +66,11 @@ public:
   explicit CudaCoordination(const ActionOptions &);
 };
 
-/// The words of a list as a single value of the input. Those with a space, e.g. @ndx:{file group}, have lost their braces
+/// The words of a list as a single value of the input. Each has its own braces, as those of e.g. @ndx:{file group} have been removed
 static std::string list(const std::vector<std::string> &words) {
   std::string result = "{";
   for (const auto & word : words) {
-    result += (result.size() > 1 ? "," : "") + (word.find(' ') == std::string::npos ? word : "{" + word + "}");
+    result += "{" + word + "} ";
   }
   return result + "}";
 }
@@ -113,7 +113,7 @@ CudaCoordination::CudaCoordination(const ActionOptions &ao) :
 
   // these inputs are errors here, while COORDINATION runs with them: an empty first group (after the selections are expanded),
   // PAIR without a second group, and some wrong parameters of the switching function
-  std::vector<std::string> groupa, groupb, atoms;
+  std::vector<std::string> groupa, groupb, atoms, partners;
   parseVector("GROUPA", groupa);
   expandAtomList("GROUPA", groupa, atoms);
   if (atoms.empty()) {
@@ -123,10 +123,12 @@ CudaCoordination::CudaCoordination(const ActionOptions &ao) :
   bool pair = false;
   parseFlag("PAIR", pair);
   if (pair) {
-    atoms.clear();
-    expandAtomList("GROUPB", groupb, atoms);
-    if (atoms.empty()) {
+    expandAtomList("GROUPB", groupb, partners);
+    if (partners.empty()) {
       error("PAIR needs the atoms of GROUPB");
+    }
+    if (partners.size() != atoms.size()) {
+      error("GROUPA and GROUPB must have the same number of atoms if the PAIR keyword is present");
     }
   }
   int nn = 6;
@@ -151,6 +153,12 @@ CudaCoordination::CudaCoordination(const ActionOptions &ao) :
     error("D_0 should not be negative");
   }
   parse("D_MAX", dmax);
+  bool nopbc = false;
+  parseFlag("NOPBC", nopbc);
+  bool numerical = false;
+  parseFlag("NUMERICAL_DERIVATIVES", numerical);
+  // the other keywords of COORDINATION are not accepted: they could replace those written below
+  checkRead();
   const bool withDmax = dmax != -1.0;
   if (withDmax && !(dmax > 0.0)) {
     error("D_MAX should be positive");
@@ -158,7 +166,8 @@ CudaCoordination::CudaCoordination(const ActionOptions &ao) :
 
   std::ostringstream input;
   input << std::setprecision(17) << getShortcutLabel() << ": COORDINATION USEGPU GPU_BACKEND=CUDA PRECISION="
-        << (getName() == "CUDACOORDINATIONFLOAT" ? "FLOAT" : "DOUBLE") << (pair ? " PAIR" : "") << " GROUPA=" << list(groupa);
+        << (getName() == "CUDACOORDINATIONFLOAT" ? "FLOAT" : "DOUBLE") << (pair ? " PAIR" : "") << (nopbc ? " NOPBC" : "")
+        << (numerical ? " NUMERICAL_DERIVATIVES" : "") << " GROUPA=" << list(groupa);
   if (!groupb.empty()) {
     input << " GROUPB=" << list(groupb);
   }
@@ -166,7 +175,7 @@ CudaCoordination::CudaCoordination(const ActionOptions &ao) :
   if (withDmax) {
     input << " D_MAX=" << dmax << "}";
   }
-  readInputLine(input.str() + " " + convertInputLineToString());
+  readInputLine(input.str());
 }
 
 }
