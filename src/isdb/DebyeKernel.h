@@ -1,0 +1,178 @@
+/* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+   Copyright (c) 2026 The plumed team
+   (see the PEOPLE file at the root of the distribution for a list of names)
+
+   See http://www.plumed.org for more information.
+
+   This file is part of plumed, version 2.
+
+   plumed is free software: you can redistribute it and/or modify
+   it under the terms of the GNU Lesser General Public License as published by
+   the Free Software Foundation, either version 3 of the License, or
+   (at your option) any later version.
+
+   plumed is distributed in the hope that it will be useful,
+   but WITHOUT ANY WARRANTY; without even the implied warranty of
+   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+   GNU Lesser General Public License for more details.
+
+   You should have received a copy of the GNU Lesser General Public License
+   along with plumed.  If not, see <http://www.gnu.org/licenses/>.
++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
+#ifndef __PLUMED_isdb_DebyeKernel_h
+#define __PLUMED_isdb_DebyeKernel_h
+
+// PLUMED_HEADER_ONLY
+
+#include "tools/HostDevice.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <vector>
+
+namespace PLMD {
+
+namespace isdb {
+
+/// How the GPU versions of the Debye sum compute sin(q_k r) and cos(q_k r) for consecutive q values, see DebyeGrid
+enum class DebyeVariant {
+/// by angle addition on the uniform grid, that has the q values themselves
+  uniform,
+/// by angle addition on the uniform grid, with a Taylor correction for the deviations of the q values from it
+  taylor,
+/// directly
+  exact
+};
+
+/// The q values as a uniform grid q0+k*dq plus the deviations eps_k=q_k-q0-k*dq (as in SAXS::sincos_q)
+struct DebyeGrid {
+  double q0=0.0;
+  double dq=0.0;
+  std::vector<double> eps;
+  double maxeps=0.0;
+  explicit DebyeGrid(const std::vector<double>& q):
+    eps(q.size()) {
+    const std::size_t numq=q.size();
+    if(numq==0) {
+      return;
+    }
+    q0=q[0];
+    dq = numq>1 ? (q[numq-1]-q[0])/static_cast<double>(numq-1) : 0.0;
+    for(std::size_t k=0; k<numq; ++k) {
+      eps[k]=q[k]-(q0+k*dq);
+      maxeps=std::max(maxeps,std::fabs(eps[k]));
+    }
+  }
+/// The cheapest variant that is accurate for all the pairs, with distances up to rmax
+  DebyeVariant variant(const double rmax) const {
+    if(eps.size()<4 || maxeps*rmax>0.1) {
+      return DebyeVariant::exact;
+    }
+    // evenly spaced q values are on the grid but for their last digits, which
+    // change the arguments of sin and cos by no more than their own rounding
+    return maxeps*rmax>1e-13 ? DebyeVariant::taylor : DebyeVariant::uniform;
+  }
+};
+
+/// The contributions to the intensities I_k, and to their derivatives with respect to r_i, of the pairs
+/// of a particle i with the particles j, for nq consecutive q values: the inner loop of the Debye sum on a GPU
+/// (see SAXSDebyeBackend.h). Each thread has one of these objects.
+///
+/// The loops over the q values have a fixed length and contain no branches or function calls that depend on k,
+/// so that the compilers unroll them and keep everything in registers: a kernel where this does not
+/// happen is much slower.
+template<typename T,std::size_t nq,DebyeVariant variant>
+class DebyeSums {
+  /// the q values that are used: the others (at the end of the list) have a form factor equal to zero
+  std::size_t nk;
+  /// the first point of the grid, and its step
+  T qbase;
+  T dq;
+  T fi[nq];
+  T invq[nq];
+  /// the q values with DebyeVariant::exact, otherwise their deviations from the grid
+  T qk[nq];
+public:
+  T intensity[nq];
+  T gx[nq];
+  T gy[nq];
+  T gz[nq];
+/// @param ffi the form factors of particle i, for all the q values
+/// @param q the q values
+/// @param eps DebyeGrid::eps
+/// @param k0 the first of the q values of this object
+/// @param q0 DebyeGrid::q0
+  PLUMED_HOST_DEVICE DebyeSums(const T* ffi,const T* q,const T* eps,const std::size_t numq,const std::size_t k0,const T q0,const T dq_):
+    nk(numq-k0<nq ? numq-k0 : nq),
+    qbase(q0+k0*dq_),
+    dq(dq_) {
+    for(std::size_t l=0; l<nq; ++l) {
+      const std::size_t k = l<nk ? k0+l : k0;
+      fi[l] = l<nk ? ffi[k] : T(0.0);
+      invq[l]=T(1.0)/q[k];
+      qk[l] = variant==DebyeVariant::exact ? q[k] : eps[k];
+      intensity[l]=T(0.0);
+      gx[l]=T(0.0);
+      gy[l]=T(0.0);
+      gz[l]=T(0.0);
+    }
+  }
+/// Adds the pair with a particle j
+/// @param dx,dy,dz r_j-r_i, not zero
+/// @param ffj the form factors of particle j, from the q value k0
+  PLUMED_HOST_DEVICE void add(const T dx,const T dy,const T dz,const T* ffj) {
+    const T r=std::sqrt(dx*dx+dy*dy+dz*dz);
+    const T invr=T(1.0)/r;
+    const T twoinvr2=T(2.0)*invr*invr;
+    T sk[nq];
+    T ck[nq];
+    if constexpr(variant==DebyeVariant::exact) {
+      for(std::size_t l=0; l<nq; ++l) {
+        sk[l]=std::sin(qk[l]*r);
+        ck[l]=std::cos(qk[l]*r);
+      }
+    } else {
+      T sg=std::sin(qbase*r);
+      T cg=std::cos(qbase*r);
+      const T sd=std::sin(dq*r);
+      const T cd=std::cos(dq*r);
+      for(std::size_t l=0; l<nq; ++l) {
+        if constexpr(variant==DebyeVariant::taylor) {
+          // |x|<=0.1, error smaller than 1e-16
+          const T x=qk[l]*r;
+          const T x2=x*x;
+          const T cx=T(1.0)-x2*(T(1.0/2)-x2*(T(1.0/24)-x2*(T(1.0/720)-x2*T(1.0/40320))));
+          const T sx=x*(T(1.0)-x2*(T(1.0/6)-x2*(T(1.0/120)-x2*(T(1.0/5040)-x2*T(1.0/362880)))));
+          sk[l]=sg*cx+cg*sx;
+          ck[l]=cg*cx-sg*sx;
+        } else {
+          sk[l]=sg;
+          ck[l]=cg;
+        }
+        const T s2=sg*cd+cg*sd;
+        cg=cg*cd-sg*sd;
+        sg=s2;
+      }
+    }
+    for(std::size_t l=0; l<nq; ++l) {
+      const T sinc=sk[l]*invq[l]*invr;
+      const T weight=fi[l]*ffj[l<nk ? l : 0];
+      intensity[l]+=weight*sinc;
+      // d/dr_i of 2 f_i f_j sinc(q r_ij): the pair appears twice in the sum
+      const T scale=weight*(sinc-ck[l])*twoinvr2;
+      gx[l]+=dx*scale;
+      gy[l]+=dy*scale;
+      gz[l]+=dz*scale;
+    }
+  }
+/// The number of q values that are used
+  PLUMED_HOST_DEVICE std::size_t size() const {
+    return nk;
+  }
+};
+
+}
+}
+
+#endif

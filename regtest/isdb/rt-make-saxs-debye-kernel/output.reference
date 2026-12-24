@@ -1,0 +1,7 @@
+evenly spaced: uniform, intensities ok, derivatives ok
+evenly spaced, 8 values: uniform, intensities ok, derivatives ok
+almost evenly spaced: taylor, intensities ok, derivatives ok
+almost evenly spaced, 9 values: taylor, intensities ok, derivatives ok
+irregular: exact, intensities ok, derivatives ok
+three values: exact, intensities ok, derivatives ok
+one value: exact, intensities ok, derivatives ok

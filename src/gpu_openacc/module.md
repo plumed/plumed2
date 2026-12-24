@@ -298,7 +298,16 @@ The form factors and the q values are uploaded only when they change; the positi
 Each GPU thread computes the rows of particle i for a chunk of 8 q values, looping over all the other particles, so
 each pair is computed twice, but there are no atomic operations and the derivative of particle i is complete in its thread.
 For each pair the distance is computed once per chunk and sin(qr) and cos(qr) are obtained by angle addition along the
-q values, as on the CPU (exact sin and cos when the q values are far from a uniform grid or there are fewer than 4).
+q values. This loop is in `src/isdb/DebyeKernel.h` (`DebyeSums`) and has three versions, chosen at each step from the q values:
+
+- evenly spaced q values (at least 4, equal to a uniform grid to machine precision) are the cheapest: e.g. 0.01, 0.02, 0.03, ...,
+  but not a grid with values rounded to a few decimals, such as 0.0133, 0.0267, 0.04, ...;
+- when they are not far from a uniform grid sin(qr) and cos(qr) are corrected with a Taylor expansion, as on the CPU, which takes about
+  60% more floating-point operations;
+- otherwise sin and cos are computed for every q value, which is the slowest.
+
+The results are equally accurate, so with many particles it is convenient to give evenly spaced q values.
+
 For small systems the loop over the other particles is also split in tiles, whose results are summed in a fixed order,
 to have enough threads. The result does not depend on the scheduling, and the rows are summed on the GPU for each q value.
 The chunk size and the number of threads below which tiles are used can be changed at compile time with
