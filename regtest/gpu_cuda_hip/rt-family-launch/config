@@ -21,6 +21,14 @@ function plumed_regtest_after(){
   sed 's/FILE=colvar/FILE=colvar_nolaunch/; s/FILE=differences/FILE=nolaunch_differences/' plumed.dat > plumed_nolaunch.dat
   PLUMED_LAUNCH=no plumed_with_ranks 2 driver --plumed plumed_nolaunch.dat --ixyz traj-rotating.xyz --pdb charges.pdb \
     --dump-forces forces_nolaunch --dump-forces-fmt %9.4f --dump-full-virial > nolaunch.out 2>&1 || echo "FAILED" > colvar_nolaunch
+  # the forces in single precision, separately as their errors are larger
+  sed '/^PRINT/d; s/^BIASVALUE.*/BIASVALUE ARG=ds,dt/' plumed.dat > plumed_float.dat
+  for launch in yes no ; do
+    PLUMED_LAUNCH=$launch plumed_with_ranks 2 driver --plumed plumed_float.dat --ixyz traj-rotating.xyz --pdb charges.pdb \
+      --dump-forces forces_float --dump-forces-fmt %12.7f --dump-full-virial > float.out 2>&1 || echo "FAILED"
+    awk -v launch=$launch 'NF==4{for(i=2;i<=4;i++){v=$i<0?-$i:$i; if(v>f)f=v}} NF==9{for(i=1;i<=9;i++){v=$i<0?-$i:$i; if(v>w)w=v}; n++}
+      END{printf("launch=%s: %d steps, forces %s, virial %s\n",launch,n,(f<2e-4?"ok":f),(w<2e-4?"ok":w))}' forces_float.0
+  done > float_errors
   # the largest force, and component of the virial, of the differences on each process: must be zero
   for f in forces forces_nolaunch ; do
     for rank in 0 1 ; do
