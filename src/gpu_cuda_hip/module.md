@@ -31,7 +31,33 @@ e: DHENERGY GROUPA=1-2000 GROUPB=2001-20000 USEGPU GPU_BACKEND=CUDA PRECISION=FL
 - Without a cutoff ([DHENERGY](DHENERGY.md) without `CUTOFF`) all the pairs are computed.
 - With MPI the first rank computes everything, on its GPU.
 
-The GPU is convenient when there are many pairs: with a few atoms in one of the groups the CPU is normally faster.
+### When the GPU is faster
+
+The GPU is convenient when there are many pairs. These are the times in ms per step for a system of 115459 atoms (a protein with DNA, in water),
+on a node of Leonardo Booster (32 cores, one A100, of which a calculation on the GPU uses 8 cores), measured with `plumed benchmark`.
+The CPU uses `NLISTCELLS` with `NL_STRIDE=10` when there is a cutoff, and the updates of the list are included in the average.
+
+| Action and number of atoms | cutoff (nm) | CPU, 8 threads | CPU, 32 threads | CUDA | CUDA, `FLOAT` | OpenACC |
+|---|---|---|---|---|---|---|
+| COORDINATION, 1 with 34785 | 1.2 | 0.15 | 0.15 | 0.74 | 0.74 | 1.18 |
+| COORDINATION, 512 with 34785 | 1.0 | 0.47 | 0.67 | 0.83 | 0.81 | 3.55 |
+| COORDINATION, 2176 with 2173 | 0.8 | 0.27 | 0.37 | 0.26 | 0.24 | 1.55 |
+| COORDINATION, 2176 with 2173 | none | 8.32 | 2.64 | 0.38 | 0.32 | 1.67 |
+| COORDINATION, 34785 in one group | 0.6 | 3.06 | 2.04 | 1.18 | 0.99 | 1.95 |
+| the same with an `EXP` switching function | 0.6 | 3.89 | 2.29 | - | - | 2.07 |
+| COORDINATION with `PAIR`, 2000 pairs | none | 0.20 | 0.09 | 0.25 | 0.23 | 0.35 |
+| DHENERGY, 8687 with 2417 | none | 55.63 | 15.56 | 1.09 | 0.65 | 4.31 |
+| DHENERGY, 8687 with 2417 | 1.5 | 1.47 | 0.94 | 0.44 | 0.40 | 5.05 |
+| LENNARD_JONES, 8687 with 34785 | 1.0 | 1.87 | 1.23 | 1.09 | 1.00 | 3.70 |
+| GHBFIX, 2176 with 2173 | 0.8 | 0.27 | 0.42 | 0.26 | 0.25 | 1.37 |
+
+- Without a cutoff, and with many thousands of atoms in the groups, use the GPU.
+- With a cutoff and a few thousand atoms in both groups the CPU is as fast.
+- With one or a few hundred atoms in one of the groups, or with `PAIR`, use the CPU: the time on the GPU is mostly that of the transfers.
+- CUDA was faster than OpenACC in all these cases. Use OpenACC for the switching functions that are not rational.
+
+These numbers are for the case in which the GPU and the CPU have nothing else to do: see
+[PLUMED with GPU-resident MD codes](gpu-resident.md) for a simulation.
 
 ## Installation
 
