@@ -1,0 +1,25 @@
+type=driver
+plumed_needs="tools:dlopen"
+mpiprocs=2
+# USEGPU with a backend loaded by the test, that runs on the CPU: the results are compared with those of the CPU.
+# Then the backend fails at the second step: both the processes must stop with an error, and not wait for each other.
+arg="--plumed plumed.dat --ixyz trajectory.xyz --dump-forces forces --dump-forces-fmt %9.4f --dump-full-virial"
+extra_files="../../trajectories/trajectory.xyz"
+export PLUMED_STACK_TRACE=no
+
+function plumed_regtest_after(){
+  for rank in 0 1 ; do
+    awk 'NF==4 || NF==9{for(i=(NF==4?2:1);i<=NF;i++){v=$i<0?-$i:$i; if(v>m)m=v}} END{printf("the largest value is %.4f\n",m)}' forces.$rank
+  done > maxforce
+  rm -f forces.0 forces.1
+  export TEST_BACKEND_FAILS=1
+  sed 's/FILE=colvar/FILE=colvar_failure/' plumed.dat > plumed_failure.dat
+  if plumed_with_ranks 2 driver --plumed plumed_failure.dat --ixyz trajectory.xyz > failure.out 2>&1 ; then
+    echo "NO ERROR" > failure
+  else
+    for text in "the test backend fails" "on the GPU failed on the first process" ; do
+      grep -q "$text" failure.out && echo "$text"
+    done > failure
+  fi
+  return 0
+}

@@ -23,9 +23,11 @@
 #include "core/Colvar.h"
 #include "core/PlumedMain.h"
 #include "tools/Communicator.h"
+#include "tools/RationalSwitch.h"
 #include "tools/SwitchingFunction.h"
 #include "tools/LinkCells.h"
 #include "tools/NeighborListSkin.h"
+#include "tools/Tools.h"
 
 
 #include "cudaHelpers.cuh"
@@ -38,46 +40,18 @@
 #include <cub/block/block_load.cuh>
 #include <cub/block/block_reduce.cuh>
 #endif
+#include <limits>
 #include <memory>
-#include <thrust/device_vector.h>
-#include <thrust/host_vector.h>
+#include <numeric>
 
 #ifndef __HIP__
 #include "cuda_runtime.h"
 #include "device_launch_parameters.h"
 #endif
 
-// cfloat for DLB_EPSILON and FLT_EPSILON
-#include <cfloat>
-
 #include <utility>
 
 namespace PLMD {
-
-//this trio of things is used to keep the backward compatibility of this:
-//get_data can be used to drop all the weight of setting up the parameter to SwitchingFunction in future iterations
-template<typename, typename = void>
-constexpr bool has_get_data = false;
-
-template<typename T>
-constexpr bool has_get_data <T, std::void_t<decltype(std::declval<T>().get_data())> > = true;
-
-template <typename T>
-std::pair<int,int> getNNandMM(T sf, std::string_view NNs, std::string_view MMs) {
-  int nn_ = 6;
-  int mm_ = 0;
-  if constexpr (has_get_data<T>) {
-    nn_=sf.get_data().nn;
-    mm_=sf.get_data().mm;
-  } else {
-    Tools::parse(NNs,nn_);
-    Tools::parse(MMs,mm_);
-    if (mm_ == 0) {
-      mm_ = 2 * nn_;
-    }
-  }
-  return {nn_,mm_};
-}
 
 namespace colvar {
 //+PLUMEDOC COLVAR CUDACOORDINATION
@@ -175,7 +149,7 @@ struct worker {
     unsigned threads,
     unsigned chunks,
     cudaStream_t mystream,
-    PLMD::GPU::rationalSwitchParameters<precision> switchingParameters,
+    switchContainers::RationalSwitch<precision> switchingFunction,
     PLMD::GPU::pbcData<precision> myPBC,
     cellListsDevice const& lists,
     precision const * coordinates,
@@ -188,7 +162,7 @@ struct worker {
     unsigned threads,
     unsigned chunks,
     cudaStream_t mystream,
-    PLMD::GPU::rationalSwitchParameters<precision> switchingParameters,
+    switchContainers::RationalSwitch<precision> switchingFunction,
     PLMD::GPU::pbcData<precision> myPBC,
     cellListsDevice const& lists,
     precision const * coordinates,
@@ -201,7 +175,7 @@ struct worker {
     unsigned  threads,
     unsigned  chunks,
     cudaStream_t mystream,
-    PLMD::GPU::rationalSwitchParameters<precision> switchingParameters,
+    switchContainers::RationalSwitch<precision> switchingFunction,
     PLMD::GPU::pbcData<precision> myPBC,
     cellListsDevice const& lists,
     precision const * coordinates,
@@ -215,7 +189,7 @@ struct worker {
     cudaStream_t mystream,
     unsigned couples,
     unsigned totThreads,
-    PLMD::GPU::rationalSwitchParameters<precision> switchingParameters,
+    switchContainers::RationalSwitch<precision> switchingFunction,
     PLMD::GPU::pbcData<precision> myPBC,
     precision const * coordinatesI, // const pointer to const values
     precision const * coordinatesJ, // const pointer to const values
@@ -277,7 +251,7 @@ __device__ __forceinline__ void warpReduce3 (calculateFloat (&v)[3]) {
 // blockDim.x must be a multiple of 32
 template <typename calcType,typename calculateFloat>
 __global__ void getCoord (const unsigned tile_size,
-                          const PLMD::GPU::rationalSwitchParameters<calculateFloat> switchingParameters,
+                          const switchContainers::RationalSwitch<calculateFloat> switchingFunction,
                           const PLMD::GPU::pbcData<calculateFloat> myPBC,
                           // a kernel argument: a reference would point to host memory
                           // cppcheck-suppress passedByValue
@@ -348,7 +322,7 @@ __global__ void getCoord (const unsigned tile_size,
                                           myVirial,
                                           mydev,
                                           myPBC,
-                                          switchingParameters);
+                                          switchingFunction);
           }
         }
       }
@@ -379,11 +353,11 @@ __global__ void getCoord (const unsigned tile_size,
 
 // same structure of getCoord, but calculates only the derivatives
 // (used for the atoms of the second group in dual mode)
-template <bool usePBC, typename mySwitch, typename calculateFloat>
+template <bool usePBC, typename calculateFloat>
 __global__ void
 getDualDev (
   const unsigned tile_size,
-  const PLMD::GPU::rationalSwitchParameters<calculateFloat> switchingParameters,
+  const switchContainers::RationalSwitch<calculateFloat> switchingFunction,
   const PLMD::GPU::pbcData<calculateFloat> myPBC,
   // a kernel argument: a reference would point to host memory
   // cppcheck-suppress passedByValue
@@ -449,10 +423,7 @@ getDualDev (
           minimumImage<usePBC> (d, myPBC);
 
           dfunc = 0.;
-          GPU::calculateSqr<mySwitch> (
-            d[0] * d[0] + d[1] * d[1] + d[2] * d[2],
-            switchingParameters,
-            dfunc);
+          switchingFunction.calculateSqr (d[0] * d[0] + d[1] * d[1] + d[2] * d[2], dfunc);
 
           mydev[0] -= dfunc * d[0];
           mydev[1] -= dfunc * d[1];
@@ -473,11 +444,11 @@ getDualDev (
 }
 
 constexpr unsigned couplesPerThreads = 8;
-template <bool usePBC, typename mySwitch, typename calculateFloat>
+template <bool usePBC, typename calculateFloat>
 __global__ void getCoordPair (
   const unsigned couples,
   const unsigned totThreads,
-  const PLMD::GPU::rationalSwitchParameters<calculateFloat> switchingParameters,
+  const switchContainers::RationalSwitch<calculateFloat> switchingFunction,
   const PLMD::GPU::pbcData<calculateFloat> myPBC,
   const calculateFloat *const coordinatesI, // const pointer to const values
   const calculateFloat *const coordinatesJ, // const pointer to const values
@@ -515,8 +486,7 @@ __global__ void getCoordPair (
     minimumImage<usePBC> (d, myPBC);
     dfunc = 0.;
     if (trueIndexes[i] != trueIndexes[i + couples]) {
-      myCoord += GPU::calculateSqr<mySwitch> (
-                   d[0] * d[0] + d[1] * d[1] + d[2] * d[2], switchingParameters, dfunc);
+      myCoord += switchingFunction.calculateSqr (d[0] * d[0] + d[1] * d[1] + d[2] * d[2], dfunc);
     } else {
       d[0] = d[1] = d[2] = 0.0;
     }
@@ -553,7 +523,7 @@ __global__ void getCoordPair (
   CUDAHELPERS::blockReduceToPartials (acc, smem, partials, blockIdx.x, gridDim.x);
 }
 
-template <bool usePBC, typename mySwitch, typename calculateFloat>
+template <bool usePBC, typename calculateFloat>
 struct selfCalc {
   /// idx is the true index of the atom and trueIndexes the true indexes of
   /// the candidates in the tile (in shared memory): idx != trueIndexes[j]
@@ -566,7 +536,7 @@ struct selfCalc {
     calculateFloat * myVirial,
     calculateFloat * myDev,
     const PLMD::GPU::pbcData<calculateFloat> myPBC,
-    const PLMD::GPU::rationalSwitchParameters<calculateFloat> switchingParameters
+    const switchContainers::RationalSwitch<calculateFloat> switchingFunction
   ) {
     calculateFloat d[3],t[3];
 
@@ -576,10 +546,7 @@ struct selfCalc {
     minimumImage<usePBC> (d, myPBC);
 
     calculateFloat dfunc = 0.;
-    calculateFloat coord = GPU::calculateSqr<mySwitch> (
-                             d[0] * d[0] + d[1] * d[1] + d[2] * d[2],
-                             switchingParameters,
-                             dfunc);
+    calculateFloat coord = switchingFunction.calculateSqr (d[0] * d[0] + d[1] * d[1] + d[2] * d[2], dfunc);
 
     t[0] = -dfunc * d[0];
     t[1] = -dfunc * d[1];
@@ -606,7 +573,7 @@ struct selfCalc {
   }
 };
 
-template <bool usePBC, typename mySwitch, typename calculateFloat>
+template <bool usePBC, typename calculateFloat>
 struct dualCalc {
   static __device__ __forceinline__ calculateFloat coordLoop(
     unsigned const j,
@@ -617,7 +584,7 @@ struct dualCalc {
     calculateFloat * myVirial,
     calculateFloat * myDev,
     const PLMD::GPU::pbcData<calculateFloat> myPBC,
-    const PLMD::GPU::rationalSwitchParameters<calculateFloat> switchingParameters
+    const switchContainers::RationalSwitch<calculateFloat> switchingFunction
   ) {
     calculateFloat d[3],t;
 
@@ -627,10 +594,7 @@ struct dualCalc {
     minimumImage<usePBC> (d, myPBC);
 
     calculateFloat dfunc = 0.;
-    calculateFloat coord = GPU::calculateSqr<mySwitch> (
-                             d[0] * d[0] + d[1] * d[1] + d[2] * d[2],
-                             switchingParameters,
-                             dfunc);
+    calculateFloat coord = switchingFunction.calculateSqr (d[0] * d[0] + d[1] * d[1] + d[2] * d[2], dfunc);
 
     t = -dfunc * d[0];
     myDev[0] += t;
@@ -656,7 +620,7 @@ struct dualCalc {
   }
 };
 
-template <bool pbc, typename function, typename precision>
+template <bool pbc, typename precision>
 class runFunction:
   public worker<precision> {
 // these are called "maxXperCell" but are used for the tiling settings
@@ -664,8 +628,8 @@ class runFunction:
   const unsigned maxAtomsPerCell_dual;
   const unsigned maxAtomsPerCell_dualdv;
 public:
-  using self = selfCalc<pbc,function,precision>;
-  using dual = dualCalc<pbc,function,precision>;
+  using self = selfCalc<pbc,precision>;
+  using dual = dualCalc<pbc,precision>;
   runFunction(): worker<precision>(),
     //getting the tiling informations
     maxAtomsPerCell{[this]{
@@ -694,7 +658,7 @@ public:
     unsigned const threads,
     unsigned const chunks,
     cudaStream_t mystream,
-    PLMD::GPU::rationalSwitchParameters<precision> switchingParameters,
+    switchContainers::RationalSwitch<precision> switchingFunction,
     PLMD::GPU::pbcData<precision> myPBC,
     cellListsDevice const& lists,
     precision const * coordinates,
@@ -713,7 +677,7 @@ public:
     memSize,
     mystream
     >>> (tile_size,
-         switchingParameters,
+         switchingFunction,
          myPBC,
          lists,
          coordinates,
@@ -727,7 +691,7 @@ public:
     unsigned const threads,
     unsigned const chunks,
     cudaStream_t mystream,
-    PLMD::GPU::rationalSwitchParameters<precision> switchingParameters,
+    switchContainers::RationalSwitch<precision> switchingFunction,
     PLMD::GPU::pbcData<precision> myPBC,
     cellListsDevice const& lists,
     precision const * coordinates,
@@ -746,7 +710,7 @@ public:
     memSize,
     mystream
     >>> (tile_size,
-         switchingParameters,
+         switchingFunction,
          myPBC,
          lists,
          coordinates,
@@ -760,7 +724,7 @@ public:
     unsigned const threads,
     unsigned const chunks,
     cudaStream_t mystream,
-    PLMD::GPU::rationalSwitchParameters<precision> switchingParameters,
+    switchContainers::RationalSwitch<precision> switchingFunction,
     PLMD::GPU::pbcData<precision> myPBC,
     cellListsDevice const& lists,
     precision const * coordinates,
@@ -771,13 +735,13 @@ public:
     const auto tile_size= std::min({maxAtomsPerCell_dualdv, lists.maxNeighbours, maxTileSize});
     const auto memSize=tile_size
                        * (3*sizeof(precision) + sizeof(unsigned));
-    getDualDev<pbc,function,precision>
+    getDualDev<pbc,precision>
     <<<dim3(lists.nCells,chunks),threads,
     memSize,
     mystream
     >>> (
       tile_size,
-      switchingParameters,
+      switchingFunction,
       myPBC,
       lists,
       coordinates,
@@ -792,7 +756,7 @@ public:
     cudaStream_t mystream,
     unsigned const couples,
     unsigned const totThreads,
-    PLMD::GPU::rationalSwitchParameters<precision> const switchingParameters,
+    switchContainers::RationalSwitch<precision> const switchingFunction,
     PLMD::GPU::pbcData<precision> const myPBC,
     precision const *const coordinatesI,
     precision const *const coordinatesJ,
@@ -800,13 +764,13 @@ public:
     precision *const devOutI,
     precision *const devOutJ,
     precision *const partials) override {
-    getCoordPair<pbc,function,precision>
+    getCoordPair<pbc,precision>
     <<<ngroups, threads,
     CUDAHELPERS::blockReduceMemory<nAccumulators,precision>(threads),
     mystream>>> (
       couples,
       totThreads,
-      switchingParameters,
+      switchingFunction,
       myPBC,
       coordinatesI,
       coordinatesJ,
@@ -825,24 +789,21 @@ public:
                             "cudaFuncGetAttributes");
   }
   void getDualDevAttr(cudaFuncAttributes& attr) override {
-    CUDAHELPERS::cudaCheck (cudaFuncGetAttributes (&attr, &getDualDev<pbc,function,precision>),
+    CUDAHELPERS::cudaCheck (cudaFuncGetAttributes (&attr, &getDualDev<pbc,precision>),
                             "cudaFuncGetAttributes");
   }
   void getPairAttr(cudaFuncAttributes& attr) override {
-    CUDAHELPERS::cudaCheck (cudaFuncGetAttributes (&attr, &getCoordPair<pbc,function,precision>),
+    CUDAHELPERS::cudaCheck (cudaFuncGetAttributes (&attr, &getCoordPair<pbc,precision>),
                             "cudaFuncGetAttributes");
   }
 };
 
 template <typename calculateFloat>
-std::unique_ptr<worker<calculateFloat>> make_worker(bool usePBC,
-                                     //for now this is here for deducing the precision
-                                     PLMD::GPU::rationalSwitchParameters<calculateFloat> /*switchingParameters*/
-) {
+std::unique_ptr<worker<calculateFloat>> make_worker(bool usePBC) {
   if (usePBC) {
-    return std::make_unique<runFunction<true,GPU::Rational,calculateFloat>>();
+    return std::make_unique<runFunction<true,calculateFloat>>();
   } else {
-    return std::make_unique<runFunction<false,GPU::Rational,calculateFloat>>();
+    return std::make_unique<runFunction<false,calculateFloat>>();
   }
 }
 
@@ -1061,7 +1022,7 @@ class CudaCoordination : public Colvar {
 
   std::unique_ptr<worker<calculateFloat>> runner=nullptr;
 
-  PLMD::GPU::rationalSwitchParameters<calculateFloat> switchingParameters;
+  switchContainers::RationalSwitch<calculateFloat> switchingFunction;
   PLMD::GPU::pbcData<calculateFloat> myPBC;
 
   bool pbc{true};
@@ -1271,7 +1232,7 @@ void CudaCoordination<calculateFloat>::setupPBC() {
         const Vector reciprocal (invBox (0, j), invBox (1, j), invBox (2, j));
         minHeight = std::min (minHeight, 1.0 / reciprocal.modulo());
       }
-      const double dmax = std::sqrt (static_cast<double> (switchingParameters.dmaxSQ));
+      const double dmax = switchingFunction.dmax;
       if (2.0 * dmax > minHeight) {
         error ("with a skewed (non orthogonal) box D_MAX must be smaller than half the smallest "
                "height of the box (" + std::to_string (0.5 * minHeight) + ") for the minimum image "
@@ -1505,7 +1466,7 @@ unsigned CudaCoordination<calculateFloat>::doSelf() {
     threads,
     chunks,
     stream,
-    switchingParameters,
+    switchingFunction,
     myPBC,
     lists,
     devPositions.data(),
@@ -1542,7 +1503,7 @@ unsigned CudaCoordination<calculateFloat>::doDual() {
       threads_dv,
       chunks_dv,
       streamAux,
-      switchingParameters,
+      switchingFunction,
       myPBC,
       lists_dv,
       devPositions.data(),
@@ -1557,7 +1518,7 @@ unsigned CudaCoordination<calculateFloat>::doDual() {
       threads_coord,
       chunks_coord,
       stream,
-      switchingParameters,
+      switchingFunction,
       myPBC,
       lists_coord,
       devPositions.data(),
@@ -1585,7 +1546,7 @@ unsigned CudaCoordination<calculateFloat>::doPair() {
     stream,
     couples,
     neededThreads,
-    switchingParameters,
+    switchingFunction,
     myPBC,
     devPositions.data(),
     devPositions.data() + 3 * couples,
@@ -1662,8 +1623,8 @@ CudaCoordination<calculateFloat>::CudaCoordination (const ActionOptions &ao)
   int nn_ = 6;
   int mm_ = 0;
   calculateFloat dmax;
-  calculateFloat d0 = 0.0;
-  calculateFloat r0_ = 0.0;
+  double d0 = 0.0;
+  double r0_ = 0.0;
   std::string dmaxs = "-1.0";
   parse ("D_MAX", dmaxs);
   if (dmaxs==D_MAXdefault) {
@@ -1709,9 +1670,19 @@ CudaCoordination<calculateFloat>::CudaCoordination (const ActionOptions &ao)
     }
     r0_ = sf.get_r0();
     d0=sf.get_d0();
-    std::tie (nn_,mm_) = getNNandMM(sf,NNs,MMs);
+    // already checked by sf.set
+    Tools::convert (NNs,nn_);
+    Tools::convert (MMs,mm_);
+    if (mm_ == 0) {
+      mm_ = 2 * nn_;
+    }
   }
   dmax = sf.get_dmax();
+  // the same function as COORDINATION, with the stretch, in the precision of this action
+  switchContainers::RationalSwitch<double> rational;
+  const bool isRational = sf.getRational (rational);
+  plumed_assert (isRational);
+  switchingFunction = rational.template convert<calculateFloat>();
 
   if (r0_ <= 0.0) {
     error ("R_0 should be explicitly specified and positive");
@@ -1724,19 +1695,6 @@ CudaCoordination<calculateFloat>::CudaCoordination (const ActionOptions &ao)
   }
 
   plumed_assert (!(d0<0.0)) << "d0 should be >=0, d0="<<d0;
-  switchingParameters.nn = nn_;
-  switchingParameters.mm = mm_;
-  switchingParameters.stretch = 1.0;
-  switchingParameters.shift = 0.0;
-  switchingParameters.calcSquared= (d0 == calculateFloat(0.0)) && (nn_%2 == 0 && mm_%2 == 0);
-  switchingParameters.d0=d0;
-  switchingParameters.dmaxSQ=sf.get_dmax2();
-  calculateFloat invr0 = 1.0 / r0_;
-  if (switchingParameters.calcSquared) {
-    switchingParameters.invr0_2 = invr0 * invr0;
-  } else {
-    switchingParameters.invr0_2 = invr0;
-  }
   parse("NL_CUTOFF",NL.cutoff);
   parse("NL_STRIDE",NL.stride);
   if(NL.stride == 0) {
@@ -1783,35 +1741,6 @@ CudaCoordination<calculateFloat>::CudaCoordination (const ActionOptions &ao)
   // all the GPU work of the constructor is done on the GPU of the action
   CUDAHELPERS::deviceGuard guard (gpu);
 
-  // the switching function is stretched so that it is 1 in 0 and 0 in dmax
-  if (mpiActive) {
-    std::vector<calculateFloat> inputs = {0.0, (dmax-switchingParameters.d0) * invr0};
-
-    thrust::device_vector<calculateFloat> inputZeroMax = inputs;
-    thrust::device_vector<calculateFloat> dummydfunc (2);
-    thrust::device_vector<calculateFloat> resZeroMax (2);
-
-    PLMD::GPU::getpcuda_func<PLMD::GPU::Rational><<<1, 2>>> (
-      thrust::raw_pointer_cast (inputZeroMax.data()),
-      switchingParameters,
-      thrust::raw_pointer_cast (dummydfunc.data()),
-      thrust::raw_pointer_cast (resZeroMax.data()));
-
-    switchingParameters.stretch = 1.0 / (resZeroMax[0] - resZeroMax[1]);
-    switchingParameters.shift = -resZeroMax[1] * switchingParameters.stretch;
-  }
-  if (switchingParameters.calcSquared) {
-    switchingParameters.nn/=2;
-    switchingParameters.mm/=2;
-  }
-  comm.Bcast (switchingParameters.dmaxSQ,0);
-  comm.Bcast (switchingParameters.invr0_2,0);
-  comm.Bcast (switchingParameters.d0,0);
-  comm.Bcast (switchingParameters.stretch,0);
-  comm.Bcast (switchingParameters.shift,0);
-  comm.Bcast (switchingParameters.nn,0);
-  comm.Bcast (switchingParameters.mm,0);
-
   nat = getPositions().size();
   //these are needed by all the MPI processes
   deriv.resize(nat);
@@ -1822,7 +1751,7 @@ CudaCoordination<calculateFloat>::CudaCoordination (const ActionOptions &ao)
   int streamPriority=0;
   if (mpiActive) {
     // only the process that owns the GPU runs the kernels and queries their attributes
-    runner = make_worker(pbc,switchingParameters);
+    runner = make_worker<calculateFloat>(pbc);
     //non blocking streams with the highest priority:
     // - they do not synchronize implicitly with the legacy default stream
     // - our (small) kernels get scheduled as soon as possible even if the GPU
@@ -1882,12 +1811,12 @@ CudaCoordination<calculateFloat>::CudaCoordination (const ActionOptions &ao)
   comm.Bcast (maxDynamicSharedMemory, 0);
 
   log << "  contacts are counted with cutoff (dmax)="
-      << sqrt (switchingParameters.dmaxSQ)
+      << dmax
       << ", with a rational switch with parameters: "
-      "d0="<< switchingParameters.d0
-      <<", r0="<< 1.0 / ((switchingParameters.calcSquared)?(sqrt (switchingParameters.invr0_2)):switchingParameters.invr0_2)
-      << ", N=" << switchingParameters.nn * ((switchingParameters.calcSquared)?2:1)
-      << ", M=" << switchingParameters.mm * ((switchingParameters.calcSquared)?2:1)
+      "d0="<< d0
+      <<", r0="<< r0_
+      << ", N=" << nn_
+      << ", M=" << mm_
       << ".\n";
 
   log << "Neighbor list info:\n"

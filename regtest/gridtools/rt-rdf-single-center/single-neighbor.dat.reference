@@ -1,0 +1,24 @@
+#! FIELDS single_neighbor_mat single_neighbor_atno single_neighbor dsingle_neighbor_single_neighbor_mat dsingle_neighbor_single_neighbor_atno
+#! SET min_single_neighbor_mat 0
+#! SET max_single_neighbor_mat 1
+#! SET nbins_single_neighbor_mat  6
+#! SET periodic_single_neighbor_mat false
+#! SET min_single_neighbor_atno 0
+#! SET max_single_neighbor_atno 1
+#! SET nbins_single_neighbor_atno  1
+#! SET periodic_single_neighbor_atno false
+    0.00000    0.00000    0.00000    0.00000    0.00000
+    0.16667    0.00000    0.00000    0.00000    0.00000
+    0.33333    0.00000    0.56648    8.38339    0.00000
+    0.50000    0.00000    1.41097   -5.64388    0.00000
+    0.66667    0.00000    0.14162   -3.37042    0.00000
+    0.83333    0.00000    0.00000    0.00000    0.00000
+    1.00000    0.00000    0.00000    0.00000    0.00000
+
+    0.00000    1.00000    0.00000    0.00000    0.00000
+    0.16667    1.00000    0.00000    0.00000    0.00000
+    0.33333    1.00000    0.00000    0.00000    0.00000
+    0.50000    1.00000    0.00550    0.27138    0.00000
+    0.66667    1.00000    0.31544    3.83051    0.00000
+    0.83333    1.00000    0.44914   -3.55642    0.00000
+    1.00000    1.00000    0.02180   -0.62985    0.00000

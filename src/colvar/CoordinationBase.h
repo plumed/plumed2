@@ -22,6 +22,7 @@
 #ifndef __PLUMED_colvar_CoordinationBase_h
 #define __PLUMED_colvar_CoordinationBase_h
 #include "Colvar.h"
+#include <exception>
 #include <memory>
 #include <vector>
 #include "tools/Tensor.h"
@@ -31,6 +32,10 @@ namespace PLMD {
 class NeighborList;
 
 namespace colvar {
+
+class CoordinationBackend;
+struct CoordinationInput;
+struct CoordinationResult;
 
 class CoordinationBase : public Colvar {
   bool pbc;
@@ -69,11 +74,24 @@ class CoordinationBase : public Colvar {
   std::vector<char> threadUsed;
 /// Derivatives summed over the MPI processes
   std::vector<Vector> mpiDeriv;
+/// With USEGPU: the implementation on the GPU (only on the first process), the options that it needs,
+/// the absolute indexes of the atoms (only if samePairsPossible) and its results
+  bool useGpu=false;
+  bool pairOption=false;
+  std::unique_ptr<CoordinationBackend> backend;
+  std::vector<unsigned> absoluteIndexes;
+  std::unique_ptr<CoordinationResult> gpuResult;
 
   template<bool usePbc,class Pair>
   void calculateBlocks(const Pair&);
   template<bool usePbc,class Pair>
   void calculateList(const Pair&);
+  template<class Pair>
+  void calculateOnCpu(const Pair&);
+  CoordinationInput gpuInput() const;
+/// Send the results of the GPU to the other processes, and set the value and the derivatives.
+/// If the calculation failed on the first process this is an error on all of them
+  void setGpuResult(const std::exception_ptr& failure);
 /// Add d to the derivatives of atom i: to the value, or to mpiDeriv when the processes have to sum them
   void addAtomDerivatives(bool toBuffer,unsigned i,const Vector& d) {
     if(toBuffer) {
@@ -90,9 +108,16 @@ protected:
 /// The source file of the action should include CoordinationBaseLoops.h
   template<class Pair>
   void calculatePairs(const Pair&);
+/// The same on the GPU only (with USEGPU), for the interactions that are not used on the CPU
+  template<class Pair>
+  void calculateOnGpu(const Pair&);
 /// The atoms of the action, and so their indexes, can change from a step to the next: this happens only with
 /// NL_STRIDE, when between the updates of the list only the atoms in the list are requested (at most two per pair)
   bool requestedAtomsChange() const;
+/// The pairs are computed on a GPU (USEGPU)
+  bool usingGpu() const {
+    return useGpu;
+  }
 
 public:
   explicit CoordinationBase(const ActionOptions&);

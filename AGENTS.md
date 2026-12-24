@@ -23,6 +23,10 @@ make -j4                    # library, python interface, syntax files
 source sourceme.sh          # use the plumed of this tree (PATH, PLUMED_KERNEL, ...)
 ```
 
+Which modules are there: `plumed config module NAME` (compiled into the kernel) and `plumed modules`
+(available at run time, extensions included); `plumed config has NAME` is for features such as
+`mpi`, `dlopen` or `zlib`.
+
 `make lib` rebuilds only the library. A full build takes tens of minutes on a laptop:
 rebuild incrementally and never `make clean` without a reason.
 
@@ -40,6 +44,7 @@ Passing tests do not keep `tmp/`; for failing tests the differences are printed.
 All results are written as JSON (the path is printed at the end).
 The selection is a heuristic: run `make check` (or let the CI run) before asking for review.
 When citing CI, link to the job that ran the relevant tests and record the revision it tested.
+A push to the base branch of a PR does not run its CI again: push the PR's own branch (e.g. rebase it).
 
 ## Regression tests by hand
 
@@ -94,6 +99,16 @@ A checkout takes about 420 MB on disk, and the full history about 210 MB more.
   the changed files. `make astyle` formats the whole tree and `git add`s what it changes:
   check `git status` afterwards and revert files you did not mean to touch.
 - Python: `ruff format` and `ruff check` with `ruff.toml`.
+- Use the versions the CI uses, as other versions report other problems: ruff from
+  `.ci/requirements-codecheck.txt` (`pip install -r` it), cppcheck from `.github/workflows/codecheckWF.yml`.
+- CodeQL (`.github/workflows/codeql.yml`, queries `security-and-quality`, configuration in
+  `.github/codeql/`) analyzes the C++ and the Python code on `master` and on the PRs of branches
+  that start from `master`: a PR to a `v2.x` branch gets no CodeQL check, and its alerts appear when
+  the fix is merged into `master`. New code must not add alerts. Third-party code listed in
+  `codeql-config.yml` is kept as upstream: do not fix its quality alerts. Most alerts have a known
+  answer, listed in `DeveloperPitfalls.md`: e.g. open files with `fopenUTF8`, compute sizes in
+  `std::size_t`, assert a pointer that cannot be null. Do not make the code worse to silence a
+  false positive: say in the PR that it should be dismissed.
 - `make codecheck-local` runs cppcheck and plumedcheck on the files that differ from master
   (`PLMD_CODECHECK_REV=origin/v2.11` for another base); needs cppcheck and gawk.
 
@@ -120,15 +135,97 @@ both together take a few minutes on 2 cores.
 
 - Read the issue and the discussion of related PRs before writing code, and look for an
   existing mechanism (a function in `src/tools`, a keyword, a script) before adding one.
-- Results must not depend on the number of OpenMP threads or MPI processes. Tests of parallel
-  code `export PLUMED_NUM_THREADS=2` (without `export` the setting is lost) or set `mpiprocs`.
-- A speed-up of one case must not slow down the general case: time both, before and after,
-  on the same machine (best of a few runs), and put the numbers in the PR.
+- Back compatibility: an input that ran with the last release must still run, or stop with a
+  message that says what to write instead. Register a renamed keyword with
+  `Keywords::addDeprecatedKeyword`. Error messages are part of the interface: tests, tutorials
+  and scripts look for them.
+- A wrong input stops with `error()` naming the action and the keyword, never at an assertion or
+  with an exception of the standard library. For an input that can only be a user error, prefer
+  a check of the input to a change of the formulas.
+- Parallel code reuses the existing tools:
+  - OpenMP (`src/tools/OpenMP.h`): a loop uses all the threads or one. Write it with
+    `OpenMP::parallelFor` or `OpenMP::parallel`, with the number of threads from
+    `getGoodNumThreads(array)` for a few operations per element, `getGoodNumThreads(n,minPerThread)`
+    for costly elements, or a `TimedLoop` when the cost is not known. Use `OpenMPLock` and
+    `OpenMP::getNumThreads()`/`getThreadNum()`, not the `omp_*` functions. No `thread_local`.
+  - Floating-point sums over the threads must not follow the order in which the threads finish:
+    no atomic, lock, critical section or `reduction` clause for them. Sum scalars (a value, an
+    energy, a virial, a few derivatives) with `ChunkedSum` or `chunkedSum`, which also make them
+    independent of the number of threads, and long arrays (the forces on the atoms) in per-thread
+    buffers added with `addThreadBuffers`, in thread order. The loops that fill them use
+    `schedule(static)`. The chunk size is fixed (never computed from the number of threads) and is
+    also the minimum number of elements per thread: about 10 µs of serial work. Exact merges
+    (integers, max, min, a logical or) can still use an atomic or a local `OpenMPLock`.
+  - When the threads or the ranks each find a best element (the closest kernel, the minimum of a
+    distance), break ties by the smallest index, as the serial loop does. "The lowest rank wins" is
+    not the same when the elements are split cyclically among the ranks.
+  - MPI: the ranks of a replica share the work through `comm` (`src/tools/Communicator.h`:
+    `Sum`, `Bcast`, `Allgatherv`...), never with raw MPI calls (`comm` also works without MPI).
+    Split a loop by rank (`for(i=rank; i<n; i+=stride)`, with `stride=1, rank=0` when the
+    `SERIAL` flag is set), then `comm.Sum`.
+  - OpenMP and MPI together: estimate the threads from the share of each rank
+    (`getGoodNumThreads(n/stride,minPerThread)`, or `getNumThreads(n/stride)` of a `TimedLoop`),
+    not from `n`. Call `comm` only outside the parallel regions (the MD code may start MPI without
+    thread support), and on every rank the same collectives in the same order, also on a rank with
+    no elements or with another number of threads. `PLUMED_NUM_THREADS` counts per rank (also with
+    internal thread-MPI, where the ranks are threads of one process): in benchmarks, ranks times
+    threads must fit the cores.
+  - Replicas: `getNumberOfReplicas()` and `getReplicaIndex()`, not `multi_sim_comm.Get_size()`
+    and `Get_rank()`; exchange data over `multi_sim_comm` on rank 0 of `comm` only, then
+    `comm.Bcast` (see `src/core/Action.h`).
+  - Actions on vectors and matrices get MPI, OpenMP and the GPU path of `gpu_openacc` from
+    `ParallelTaskManager` (`src/core/ParallelTaskManager.h`): do not write their loops by hand.
+- GPU code lives only in the GPU modules (`gpu_cuda_hip`, `gpu_voronoi`, `gpu_openacc`), built as
+  extensions with their own toolchain: not in the core or in other modules. CUDA code is written
+  once for CUDA and HIP, through `src/gpu_cuda_hip/cuda_to_hip.cuh` and the shared helpers there.
+- The CI has no GPU: it compiles the GPU modules and runs only the tests that need no device.
+  A PR that changes GPU code says on which machine the `plumed_needs_device` tests ran, or that
+  they did not run.
+- Replica exchange: at an exchange PLUMED evaluates the bias on the coordinates of another replica
+  (GREX), and MD codes add other evaluations that must not change the state (shell relaxation,
+  lambda moves). There `calculate()` leaves the state of the action unchanged (histories, adaptive
+  widths, neighbor lists): change it only in `update()`, and check `isCalculationOnly()` and
+  `isGeometryTrial()` (`src/core/Action.h`). Communication between replicas outside `update()`
+  works only in ordinary evaluations: keep it in `update()` when possible. Test with
+  `driver --multi 2 --debug-grex N` against a run without exchanges (see
+  `regtest/basic/rt-neighbor-trials`); details in `developer-doc/explicit-auxiliary-context.md`.
+- Results must not depend on the number of OpenMP threads or MPI processes, except in the last
+  digits, and must be the same in every run with the same numbers. Tests of parallel code
+  `export PLUMED_NUM_THREADS=2` (without `export` the setting is lost) or set `mpiprocs`. To check
+  the order of a sum use 3 threads or more: with 2, `a+b==b+a` hides it (see
+  `regtest/basic/rt-openmp-sum-order`, which compares 1, 2 and 3 threads at `%.17g`).
+- Compilers round differently: a fused multiply-add (`a+b*c` with one rounding) is the default on
+  arm64 with gcc and clang, and on x86 with `-march=native`; icpx also reorders sums and flushes
+  denormals to zero. Do not let a last digit decide a branch, a `floor` or an index at a boundary
+  (`x<=max`, `pow` or `sqrt` of a number that can become -1e-17): use a tolerance, or clamp. Compare
+  two code paths within a tolerance, not bit by bit. Never build with `-ffast-math`: it removes the
+  `std::isnan` and `std::isfinite` checks. A failure with one compiler only is first of all a bug of
+  ours (run the test under valgrind). See `DeveloperPitfalls.md`.
 - Tests of error messages run the bad inputs in `plumed_regtest_after` and compare a file of
   results with its reference (see `regtest/basic/rt-colvar-input-errors`): a nonzero exit
   of the main command fails the test.
 - Do not change the last digits of existing references without a reason given in the PR.
 - In the PR description, say what you ran (build, tests, machine) and what you did not run.
+
+## Performance
+
+We want the code faster, but not at all costs.
+
+- Profile before optimizing (`DEBUG DETAILED_TIMERS` in the input, or `perf`): the time often goes
+  somewhere else than expected, e.g. into the setup or into the work around a GPU kernel.
+- Compare the old and the new code in the same run, on the same machine:
+  `plumed benchmark --kernel old/libplumedKernel.so:new/libplumedKernel.so`. Runs in different
+  jobs differ by a few percent, and a small virtual machine is too noisy to decide gains below
+  about 10%. Put the absolute times, the number of runs and the noise in the PR.
+- Measure more than the case you optimize: 1 thread, a few and many, MPI ranks, small inputs
+  (where the overhead dominates) and large ones, and how the time grows with the size (10 times
+  more pairs taking 90 times longer was an O(n^2) loop). A speed-up of one case must not slow
+  down the general case. Look at the setup time too.
+- No measurable gain means no change, unless the code is simpler. Results stay the same (byte for
+  byte, or within a tolerance given in the PR, forces included), do not depend on the number of
+  threads, and are the same on CPU and GPU. A new special-case path or tuning option needs numbers
+  that justify it. See `DeveloperPitfalls.md` for how to make `plumed benchmark` closer to MD (density, precision,
+  a real trajectory) and what it does not model.
 
 ## Pitfalls
 

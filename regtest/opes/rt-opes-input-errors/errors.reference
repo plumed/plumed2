@@ -12,3 +12,6 @@ multibaric_set_all_temp: rejected
 linear_geom: rejected
 expanded_print_stride: rejected
 expanded_restart_empty: rejected
+expanded_restart_repeated: rejected
+expanded_barrier_different: rejected
+expanded_barrier_missing: rejected

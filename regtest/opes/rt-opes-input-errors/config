@@ -28,6 +28,11 @@ function plumed_regtest_before(){
   printf "${d}${ecv}o: OPES_EXPANDED ARG=e.* PACE=10 PRINT_STRIDE=0\n" > bad_expanded_print_stride.dat
   printf "#! FIELDS time counter rct d DeltaF\n" > state_empty.data
   printf "RESTART\n${d}${ecv}o: OPES_EXPANDED ARG=e.* PACE=10 STATE_RFILE=state_empty.data\n" > bad_expanded_restart_empty.dat
+  printf "#! FIELDS time rct DeltaF_300 DeltaF_300 print_stride\n0 0 1 2 10\n" > deltafs_repeated.data
+  printf "RESTART\n${d}${ecv}o: OPES_EXPANDED ARG=e.* PACE=10 FILE=deltafs_repeated.data\n" > bad_expanded_restart_repeated.dat
+  umb="ECV_UMBRELLAS_LINE TEMP=300 CV_MIN=0 CV_MAX=1 SIGMA=0.1"
+  printf "${d}e: $umb ARG=d BARRIER=20\nf: $umb ARG=v BARRIER=30\no: OPES_EXPANDED ARG=e.*,f.* PACE=10\n" > bad_expanded_barrier_different.dat
+  printf "${d}e: $umb ARG=d BARRIER=20\nf: $umb ARG=v\no: OPES_EXPANDED ARG=e.*,f.* PACE=10\n" > bad_expanded_barrier_missing.dat
   echo "d: DISTANCE ATOMS=1,2" > plumed.dat
   echo "PRINT ARG=d FILE=colvar" >> plumed.dat
 }
@@ -55,5 +60,8 @@ multibaric_set_all_temp cannot understand: 0_1
 linear_geom cannot use GEOM_SPACING when LAMBDA_MIN is not greater than zero
 expanded_print_stride PRINT_STRIDE must be greater than zero
 expanded_restart_empty no DeltaF values found
+expanded_restart_repeated have the same name
+expanded_barrier_different must set same BARRIER for each umbrellas ECV
+expanded_barrier_missing must set same BARRIER for each umbrellas ECV
 EOT
 }

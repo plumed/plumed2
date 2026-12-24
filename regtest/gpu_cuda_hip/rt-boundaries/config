@@ -1,0 +1,20 @@
+type=driver
+plumed_modules=gpu_cuda_hip
+# skipped on the CI where gpu_cuda_hip is not built (e.g. --enable-modules=all with PLUMED_ALL_TESTS=yes)
+# or there is no GPU: the GPU workflow checks that the tests run when they can (.ci/check-nogpu-regtests)
+PLUMED_ALLOW_SKIP_ON_CI=yes
+plumed_needs_device=cuda
+arg="--plumed plumed.dat --ixyz two.xyz"
+
+# compares the columns of the CPU (cNAME) with those of the GPU (gNAME)
+plumed_regtest_after() {
+  for file in values derivatives ; do
+    awk -v file=$file -v first=$(test $file = values && echo 4 || echo 5) '
+      function abs(v) {return v<0 ? -v : v}
+      $1=="#!" {for(i=first; i<=NF; i+=2) name[i-2]=substr($i,2); next}
+      {for(i=first-2; i<=NF; i+=2) if(!(abs($i-$(i+1))<=1e-3*(1+abs($i)))) bad[i]=1}
+      END {for(i=first-2; i in name; i+=2) print file, name[i], (i in bad ? "DIFFERENT" : "ok")}' $file
+  done > comparison
+  # the derivative on the second atom at the first step, on the CPU
+  awk '$2==3 {printf("%.3f", $3); for(i=5; i<=NF; i+=2) printf(" %.3f", $i); print ""; exit}' derivatives > cutoff_derivative
+}

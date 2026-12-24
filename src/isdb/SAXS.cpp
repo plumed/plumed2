@@ -373,36 +373,7 @@ SAXS::SAXS(const ActionOptions&ao):
   }
   reduce_ = (!serial || usegpu) && comm.Get_size()>1;
   if(usegpu) {
-    // a rank that fails to create the backend must not leave the others waiting
-    std::string failure;
-    if(has_rows_) {
-      try {
-        auto& backends=saxsDebyeBackendRegister();
-        const auto& images=plumed.getLoadedLibraryHandles();
-        if(plumed.isOnDemandLoadingEnabled()) {
-          static const std::map<std::string,std::string> backendModules{{"OPENACC","gpu_openacc"}};
-          const auto candidate=gpu_backend.empty() && backends.getBackendNames(images).empty() && backendModules.size()==1
-                               ? backendModules.begin() : backendModules.find(gpu_backend);
-          if(candidate!=backendModules.end() && !backends.check(images,candidate->first)) {
-            const auto installed=ModuleLoader::installedModules();
-            if(std::binary_search(installed.begin(),installed.end(),candidate->second)) {
-              plumed.loadModule(candidate->second);
-            }
-          }
-        }
-        backend_ = backends.create(images,gpu_backend,*this);
-      } catch(const std::exception & e) {
-        failure = e.what();
-        if(failure.empty()) {
-          failure = "unknown error";
-        }
-      }
-    }
-    int failed = failure.empty() ? 0 : 1;
-    comm.Sum(failed);
-    if(failed>0) {
-      error("cannot use the GPU" + (failure.empty() ? std::string(" (failure on another rank)") : ": " + failure));
-    }
+    backend_ = createGpuBackend<SAXSDebyeBackend>(*this,gpu_backend,has_rows_);
     log.printf("  using GPU to calculate the Debye sum\n");
     // the Debye sum is queued on the GPU as soon as the atoms are available
     setLaunchable();
@@ -1450,6 +1421,7 @@ void SAXS::calculate_cpu(std::vector<Vector> &pos, std::vector<Vector> &deriv, c
 }
 
 bool SAXS::solventCheckpoint() const {
+  // exact on purpose: rho_corr is equal to rho when SOLVATION_CORRECTION is zero
   return onebead && (rho_corr!=rho || (!saxs && deuter_conc!=0.));
 }
 

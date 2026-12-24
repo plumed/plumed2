@@ -469,7 +469,7 @@ void OpenACCDebye::contract(const std::vector<double>& w,
   }
 }
 
-SAXSDebyeBackendRegistration<OpenACCDebye> registration("OPENACC");
+GpuBackendRegistration<SAXSDebyeBackend,OpenACCDebye> registration("OPENACC");
 
 }
 
