@@ -28,5 +28,16 @@ function plumed_regtest_after(){
   else
     grep -o -F "PRECISION=FLOAT is not available with this GPU backend" float.out | head -n 1
   fi >> failure
+  # two backends are available: an action must always say which one, also after another action that does
+  cat > plumed_unnamed.dat <<'EOT'
+LOAD FILE=TestBackend.cpp
+a: COORDINATION GROUPA=1-10 GROUPB=11-20 R_0=0.3 USEGPU GPU_BACKEND=TEST
+b: COORDINATION GROUPA=1-10 GROUPB=11-20 R_0=0.3 USEGPU
+EOT
+  if $plumed_nompi driver --plumed plumed_unnamed.dat --ixyz trajectory.xyz > unnamed.out 2>&1 ; then
+    echo "NO ERROR"
+  else
+    grep -o -F "is available, select one with GPU_BACKEND:" unnamed.out | head -n 1
+  fi >> failure
   return 0
 }

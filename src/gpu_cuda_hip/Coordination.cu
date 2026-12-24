@@ -85,7 +85,7 @@ class CudaCoordination : public Colvar {
   bool pbc{true};
   /// Only the first process uses the GPU
   bool const mpiActive{true};
-  /// an error in the work queued by launch(), kept for calculate()
+  /// an error in the work queued by launch(), or in throwing it away, kept for calculate()
   std::exception_ptr launchFailure;
   /// the derivatives, kept here to avoid reallocating them each step
   std::vector<Vector> deriv;
@@ -161,7 +161,8 @@ void CudaCoordination<calculateFloat>::registerKeywords (Keywords &keys) {
 
 template <typename calculateFloat>
 void CudaCoordination<calculateFloat>::launch() {
-  if (!mpiActive) {
+  if (!mpiActive || launchFailure) {
+    // with an error, the work of a canceled launch may still be using the buffers: nothing is queued, and calculate() raises it
     return;
   }
   // the other processes learn about an error here only in calculate()
@@ -183,12 +184,12 @@ void CudaCoordination<calculateFloat>::cancelLaunch() {
   if (!mpiActive) {
     return;
   }
-  // the neighbor lists may have been built with the atoms as they were before
-  // another action moved them: they are built again
-  pairSum->invalidateLists();
-  // the queued work reads the buffers that are about to be written again
+  // An error in the work that is thrown away does not matter for the one that replaces it
+  launchFailure = nullptr;
+  // the queued work reads the buffers that are about to be written again, and the neighbor lists may have
+  // been built with the atoms as they were before another action moved them
   try {
-    pairSum->wait();
+    pairSum->cancel();
   } catch (...) {
     launchFailure = std::current_exception();
   }

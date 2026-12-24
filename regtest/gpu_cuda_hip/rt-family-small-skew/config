@@ -1,0 +1,9 @@
+type=driver
+plumed_modules=gpu_cuda_hip
+# The box is almost orthogonal: the small angle still changes which image is the closest, and in these frames it moves
+# the pair across the cutoff (that is larger than half the smallest height of the box)
+arg="--plumed plumed.dat --ixyz trajectory.xyz --dump-forces forces --dump-forces-fmt %9.4f --dump-full-virial"
+# skipped on the CI where gpu_cuda_hip is not built (e.g. --enable-modules=all with PLUMED_ALL_TESTS=yes)
+# or there is no GPU: the GPU workflow checks that the tests run when they can (.ci/check-nogpu-regtests)
+PLUMED_ALLOW_SKIP_ON_CI=yes
+plumed_needs_device=cuda

@@ -67,7 +67,9 @@ public:
   explicit CudaCoordinationBackend(Action& action):
     action(action),
     gpu(CUDAHELPERS::chooseGPU(action)) {
-    plumed_massert(gpu>=0,"no GPU available");
+    if(gpu<0) {
+      plumed_merror("no GPU available");
+    }
   }
   bool setSinglePrecision() override {
     singlePrecision=true;
@@ -134,8 +136,14 @@ void CudaCoordinationBackend::run(std::unique_ptr<GPU::PairSum<T>>& sum,const Co
     settings.absoluteIndexes=in.absoluteIndexes;
     sum=std::make_unique<GPU::PairSum<T>>(gpu,action.comm,settings);
   }
-  sum->launch(in.positions,in.pbc,makePair(*sum));
-  sum->collect(result.value,result.virial,result.derivatives);
+  try {
+    sum->launch(in.positions,in.pbc,makePair(*sum));
+    sum->collect(result.value,result.virial,result.derivatives);
+  } catch(...) {
+    // everything is created again if there is a next step: the destructor waits for the queued work
+    sum.reset();
+    throw;
+  }
 }
 
 GpuBackendRegistration<CoordinationBackend,CudaCoordinationBackend> registration("CUDA");

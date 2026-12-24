@@ -84,25 +84,40 @@ std::vector<std::string> availableBackends(const GpuBackendRegister& reg,const s
   return names;
 }
 
+/// An error if there is more than one backend, sorted so that the message is always the same
+void requireOne(const std::string& actions,std::vector<std::string> names) {
+  if(names.size()>1) {
+    std::sort(names.begin(),names.end());
+    std::string list;
+    for(const auto & n : names) {
+      list+=" "+n;
+    }
+    throw ExceptionRegisterError()<<"more than one GPU backend for "<<actions<<" is available, select one with GPU_BACKEND:"<<list;
+  }
+}
+
 std::unique_ptr<GpuBackend> createOnThisProcess(const GpuBackendRegister& reg,Action& action,const std::string& actions,const std::string& backends,const std::string& name) {
   const auto & images=action.plumed.getLoadedLibraryHandles();
   const auto modules=backendModules(backends);
-  if(action.plumed.isOnDemandLoadingEnabled() && (name.empty() ? availableBackends(reg,images,actions).empty() : !reg.check(images,GpuBackendRegister::key(actions,name)))) {
-    // the installed modules that have the backend or, without a name, any backend
+  if(action.plumed.isOnDemandLoadingEnabled()) {
     const auto installed=ModuleLoader::installedModules();
-    std::vector<BackendModule> candidates;
-    std::copy_if(modules.begin(),modules.end(),std::back_inserter(candidates),[&](const BackendModule& m) {
-      return (name.empty() || name==m.name) && std::binary_search(installed.begin(),installed.end(),m.module);
-    });
-    if(candidates.size()>1) {
-      std::string list;
-      for(const auto & m : candidates) {
-        list+=" "+m.name;
+    // without a name both the backends that are available and the installed ones count, so that the choice does not depend
+    // on the modules that were loaded by the actions before this one
+    auto choices=availableBackends(reg,images,actions);
+    for(const auto & m : modules) {
+      if(std::binary_search(installed.begin(),installed.end(),m.module) && std::find(choices.begin(),choices.end(),m.name)==choices.end()) {
+        choices.push_back(m.name);
       }
-      throw ExceptionRegisterError()<<"more than one GPU backend for "<<actions<<" is installed, select one with GPU_BACKEND:"<<list;
     }
-    if(candidates.size()==1) {
-      action.plumed.loadModule(candidates[0].module);
+    if(name.empty()) {
+      requireOne(actions,choices);
+    }
+    const auto selected=name.empty() && !choices.empty() ? choices[0] : name;
+    const auto m=std::find_if(modules.begin(),modules.end(),[&](const BackendModule& b) {
+      return b.name==selected;
+    });
+    if(m!=modules.end() && std::find(choices.begin(),choices.end(),selected)!=choices.end() && !reg.check(images,GpuBackendRegister::key(actions,selected))) {
+      action.plumed.loadModule(m->module);
     }
   }
   const auto names=availableBackends(reg,images,actions);
@@ -119,9 +134,7 @@ std::unique_ptr<GpuBackend> createOnThisProcess(const GpuBackendRegister& reg,Ac
       }
       throw ExceptionRegisterError()<<"no GPU backend for "<<actions<<" is available:"<<where<<", against an installed PLUMED (see the documentation of the module): load it with LOAD MODULE="<<modules.at(0).module<<" before this action";
     }
-    if(names.size()>1) {
-      throw ExceptionRegisterError()<<"more than one GPU backend for "<<actions<<" is available, select one with GPU_BACKEND:"<<list;
-    }
+    requireOne(actions,names);
     selected=names[0];
   }
   const auto key=GpuBackendRegister::key(actions,selected);

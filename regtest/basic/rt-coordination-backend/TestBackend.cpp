@@ -57,6 +57,8 @@ public:
 };
 
 static GpuBackendRegistration<CoordinationBackend,TestBackend> registration("TEST");
+/// to test an action that does not say which one it needs
+static GpuBackendRegistration<CoordinationBackend,TestBackend> registrationOther("OTHER");
 
 }
 }

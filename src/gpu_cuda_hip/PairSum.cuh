@@ -44,6 +44,7 @@ parameters of the interaction are not symmetric.
 
 #include <algorithm>
 #include <cmath>
+#include <exception>
 #include <limits>
 #include <numeric>
 #include <type_traits>
@@ -62,8 +63,6 @@ constexpr unsigned maxTileSize = 512;
 /// enough warps to load the tiles efficiently, small enough to spread the
 /// atoms of a crowded cell over many blocks
 constexpr unsigned cellKernelThreads = 256;
-/// the chunks of a cell go in gridDim.y, that is limited to 65535 blocks
-constexpr unsigned maxCellChunks = 65535u;
 /// for the kernel of the option PAIR
 constexpr unsigned pairsPerThread = 8;
 
@@ -74,9 +73,8 @@ constexpr unsigned pairsPerThread = 8;
 template <typename T>
 struct pbcData {
   /// ortho: the vectors are along the cartesian axes, and only the diagonals are used.
-  /// scaled: the minimum image is taken in scaled coordinates. It is exact if the vectors are orthogonal
-  /// (e.g. after FIT_TO_TEMPLATE, that rotates the box), otherwise for the
-  /// distances smaller than half the smallest height of the box.
+  /// scaled: the minimum image is taken in scaled coordinates. It is exact for the
+  /// distances up to half the smallest height of the box.
   /// search: exact for any distance, the box is reduced and the images around the one of `scaled` are compared
   enum class boxType {none, ortho, scaled, search};
   boxType type = boxType::none;
@@ -95,16 +93,13 @@ struct pbcData {
     if (!pbc->isOrthorombic()) {
       LatticeReduction::reduce (b);
       inv = b.inverse();
-      bool orthogonal = true;
+      // the heights are the inverse of the norms of the reciprocal vectors
       double minHeight = std::numeric_limits<double>::max();
       for (unsigned i = 0; i < 3; ++i) {
-        const Vector a = b.getRow (i);
-        const Vector c = b.getRow ((i + 1) % 3);
-        orthogonal = orthogonal && std::abs (dotProduct (a, c)) <= 1e-6 * a.modulo() * c.modulo();
-        // the heights are the inverse of the norms of the reciprocal vectors
         minHeight = std::min (minHeight, 1.0 / inv.getCol (i).modulo());
       }
-      type = (orthogonal || 2.0 * cutoff <= minHeight) ? boxType::scaled : boxType::search;
+      // No exception for a box that is orthogonal within a tolerance: also a very small angle can change which image is the closest
+      type = 2.0 * cutoff <= minHeight ? boxType::scaled : boxType::search;
     }
     for (unsigned i = 0; i < 3; ++i) {
       for (unsigned j = 0; j < 3; ++j) {
@@ -265,7 +260,8 @@ struct cellListsDevice {
 };
 
 // Each block works on a chunk of (blockDim.x/32) atoms of a (non empty) cell:
-// blockIdx.x is the cell, blockIdx.y the chunk. Each warp takes one atom of the
+// the blocks are numbered cell by cell, first the first chunk of each cell, then the second (a single dimension of the
+// grid, as the others are limited to 65535 blocks). Each warp takes one atom of the
 // chunk and its 32 lanes split the atoms in the neighbourhood of the cell, that
 // are loaded in shared memory in tiles of `tileSize` atoms. In this way the
 // work of a single atom is spread over the lanes and cells with many atoms are
@@ -286,7 +282,8 @@ __global__ void sumCells (const unsigned tileSize,
                           const cellListsDevice lists,
                           T *const derivatives,
                           T *const partials) {
-  const unsigned cellId = blockIdx.x;
+  const unsigned cellId = blockIdx.x % lists.nCells;
+  const unsigned chunk = blockIdx.x / lists.nCells;
   const unsigned nWarps = blockDim.x / 32u;
   const unsigned warp = threadIdx.x / 32u;
   const unsigned lane = threadIdx.x % 32u;
@@ -300,7 +297,7 @@ __global__ void sumCells (const unsigned tileSize,
   const unsigned nNeigh = lists.neighStart[cellId + 1] - neighStart;
   const unsigned *neighbours = lists.neighAtoms + neighStart;
   // the atoms of the cell processed by this block
-  const unsigned base = blockIdx.y * nWarps;
+  const unsigned base = chunk * nWarps;
 
   threadSums<T> sums;
   // uniform within the block (the __syncthreads() inside are safe)
@@ -342,9 +339,7 @@ __global__ void sumCells (const unsigned tileSize,
   if constexpr (order != pairOrder::partnerFirst) {
     // the inactive threads contribute zeros. The shared memory used for the tiles is reused:
     // the last iteration of the tile loop ended with a __syncthreads()
-    CUDAHELPERS::blockReduceToPartials (sums.totals, tilePositions, partials,
-                                        blockIdx.y * gridDim.x + blockIdx.x,
-                                        gridDim.x * gridDim.y);
+    CUDAHELPERS::blockReduceToPartials (sums.totals, tilePositions, partials, blockIdx.x, gridDim.x);
   }
 }
 
@@ -538,11 +533,16 @@ template <typename T>
 class arrayCopy {
   CUDAHELPERS::deviceBuffer<T> device;
   CUDAHELPERS::pinnedBuffer<T> host;
+  bool valid = false;
 public:
+  /// The next update() uploads the array also if it is the same
+  void invalidate() {
+    valid = false;
+  }
   /// The previous upload must have been completed: the stream has been synchronized
   template <typename U>
   const T *update (const U *values, const std::size_t n, cudaStream_t stream) {
-    bool changed = n != host.size();
+    bool changed = !valid || n != host.size();
     host.resize (n);
     device.resize (n);
     for (std::size_t i = 0; i < n; ++i) {
@@ -553,9 +553,11 @@ public:
       }
     }
     if (changed && n > 0) {
+      valid = false;
       CUDAHELPERS::cudaCheck (cudaMemcpyAsync (device.data(), host.data(), n * sizeof (T), cudaMemcpyHostToDevice, stream),
                               "copying the parameters to the GPU");
     }
+    valid = true;
     return device.data();
   }
 };
@@ -598,14 +600,11 @@ private:
   unsigned threads = 0;
   unsigned threadsB = 0;
 
-  /// the main stream: non-blocking (does not synchronize with the legacy
-  /// default stream, and so with other codes, like GROMACS, that may be using
-  /// the same GPU) and with the highest priority
-  cudaStream_t stream = nullptr;
+  CUDAHELPERS::deviceStream stream;
   /// an auxiliary stream, used to overlap the two kernels with two groups
-  cudaStream_t streamAux = nullptr;
-  cudaEvent_t inputReady = nullptr;
-  cudaEvent_t auxDone = nullptr;
+  CUDAHELPERS::deviceStream streamAux;
+  CUDAHELPERS::deviceEvent inputReady;
+  CUDAHELPERS::deviceEvent auxDone;
 
   /// Only the "active atoms", i.e. the ones that appear in the cell lists,
   /// are moved to/from the GPU: activeAtoms[k] is the index (in the action)
@@ -641,6 +640,9 @@ private:
   bool singleGroup() const {
     return settings.natomsB == 0;
   }
+  /// The body of launch()
+  template <class Pair>
+  void queueStep (const std::vector<Vector> &positions, const Pbc *pbc, const Pair &pair);
   void updateLists (const std::vector<Vector> &positions, const Pbc *pbc);
   void uploadActiveAtoms();
   /// Runs a kernel on the cells
@@ -670,14 +672,15 @@ public:
   void invalidateLists() {
     listsReady = listsReady && !useCells;
   }
-  /// Queues all the work of a step, without waiting for it
+  /// Queues all the work of a step, without waiting for it. If there is an error nothing is left in the queue
   /// @param pair the interaction, in the precision T and with its arrays on the GPU
   /// @param pbc a null pointer without periodic boundary conditions
   template <class Pair>
   void launch (const std::vector<Vector> &positions, const Pbc *pbc, const Pair &pair);
-  /// Waits for the queued work (if there is any). It does not wait for the other work on the GPU (e.g. the kernels of GROMACS)
-  void wait();
-  /// Waits, and takes the results of launch()
+  /// Throws away the queued work, if there is any, also after an error of launch() that queued only a part of it. Everything will be
+  /// computed again and copied again. The buffers cannot be used again if this fails
+  void cancel();
+  /// Waits for the work queued by launch(), and takes the results. It does not wait for the other work on the GPU (e.g. the kernels of GROMACS)
   void collect (double &value, Tensor &virial, std::vector<Vector> &derivatives);
 };
 
@@ -689,18 +692,6 @@ PairSum<T>::PairSum (const int device, Communicator &comm, const Settings &setti
     cutoff (std::sqrt (settings_.cutoff2)),
     useCells (!settings_.pairs && settings_.cutoff2 < 0.25 * std::numeric_limits<double>::max()),
     cells (comm) {
-  // non blocking streams with the highest priority:
-  // - they do not synchronize implicitly with the legacy default stream
-  // - our (small) kernels get scheduled as soon as possible even if the GPU
-  //   is busy with the work of the MD code
-  int leastPriority = 0;
-  int streamPriority = 0;
-  CUDAHELPERS::cudaCheck (cudaDeviceGetStreamPriorityRange (&leastPriority, &streamPriority), "cudaDeviceGetStreamPriorityRange");
-  CUDAHELPERS::cudaCheck (cudaStreamCreateWithPriority (&stream, cudaStreamNonBlocking, streamPriority), "cudaStreamCreateWithPriority");
-  CUDAHELPERS::cudaCheck (cudaStreamCreateWithPriority (&streamAux, cudaStreamNonBlocking, streamPriority), "cudaStreamCreateWithPriority");
-  CUDAHELPERS::cudaCheck (cudaEventCreateWithFlags (&inputReady, cudaEventDisableTiming), "cudaEventCreateWithFlags");
-  CUDAHELPERS::cudaCheck (cudaEventCreateWithFlags (&auxDone, cudaEventDisableTiming), "cudaEventCreateWithFlags");
-
   devPositions.resize (3 * natoms);
   hostPositions.resize (3 * natoms);
   devOutput.resize (3 * natoms + nAccumulators);
@@ -731,23 +722,9 @@ PairSum<T>::~PairSum() {
   // Keep the correct device current until the member buffers are freed.
   // cppcheck-suppress throwInNoexceptFunction
   destructorGuard.enter (gpu);
-  // wait for any pending work before releasing the resources
-  if (stream) {
-    cudaStreamSynchronize (stream);
-  }
-  if (streamAux) {
-    cudaStreamSynchronize (streamAux);
-    cudaStreamDestroy (streamAux);
-  }
-  if (stream) {
-    cudaStreamDestroy (stream);
-  }
-  if (inputReady) {
-    cudaEventDestroy (inputReady);
-  }
-  if (auxDone) {
-    cudaEventDestroy (auxDone);
-  }
+  // any pending work must end before its buffers are freed
+  cudaStreamSynchronize (streamAux);
+  cudaStreamSynchronize (stream);
 }
 
 template <typename T>
@@ -777,7 +754,7 @@ void PairSum<T>::uploadActiveAtoms() {
 
 template <typename T>
 void PairSum<T>::updateLists (const std::vector<Vector> &positions, const Pbc *pbc) {
-  // The stream is idle here: the previous step ended with wait(), so the buffers rewritten below are not in use
+  // The stream is idle here: the previous step ended with collect() or cancel(), so the buffers rewritten below are not in use
   const bool periodic = pbc && pbc->isSet();
   // LinkCells builds the cells locally (no MPI collectives)
   if (periodic && useCells) {
@@ -840,8 +817,6 @@ unsigned PairSum<T>::launchCells (const cellSetup &setup, const unsigned maxThre
   // a warp per atom: the atoms of a cell are spread over `chunks` blocks
   const unsigned warps = std::min (std::min (cellKernelThreads, maxThreads) / 32u, view.maxAtomsInCell);
   const unsigned chunks = (view.maxAtomsInCell + warps - 1u) / warps;
-  plumed_assert (chunks <= maxCellChunks) << "too many atoms in a single cell (" << view.maxAtomsInCell
-                                          << "): use a smaller cutoff, or more threads per block";
   const unsigned nBlocks = view.nCells * chunks;
   size_t memory = 0;
   if constexpr (order != pairOrder::partnerFirst) {
@@ -853,7 +828,7 @@ unsigned PairSum<T>::launchCells (const cellSetup &setup, const unsigned maxThre
   const unsigned tileSize = std::min (view.maxNeighbours, maxTileSize);
   memory = std::max (memory, tileSize * (3 * sizeof (T) + sizeof (unsigned)));
   sumCells<order, Pair, T>
-  <<<dim3 (view.nCells, chunks), 32u * warps, memory, kernelStream>>> (
+  <<<nBlocks, 32u * warps, memory, kernelStream>>> (
     tileSize, pair, data, view, devOutput.data(), devPartials.data());
   return nBlocks;
 }
@@ -863,6 +838,22 @@ template <class Pair>
 void PairSum<T>::launch (const std::vector<Vector> &positions, const Pbc *pbc, const Pair &pair) {
   // all the GPU work of the step is done on the GPU of the action
   CUDAHELPERS::deviceGuard guard (gpu);
+  try {
+    queueStep (positions, pbc, pair);
+  } catch (...) {
+    const std::exception_ptr failure = std::current_exception();
+    try {
+      cancel();
+    } catch (...) {
+      // the first error is the one to be reported
+    }
+    std::rethrow_exception (failure);
+  }
+}
+
+template <typename T>
+template <class Pair>
+void PairSum<T>::queueStep (const std::vector<Vector> &positions, const Pbc *pbc, const Pair &pair) {
   if (threads == 0) {
     prepareKernels<Pair>();
   }
@@ -942,14 +933,34 @@ void PairSum<T>::launch (const std::vector<Vector> &positions, const Pbc *pbc, c
 }
 
 template <typename T>
-void PairSum<T>::wait() {
+void PairSum<T>::cancel() {
   CUDAHELPERS::deviceGuard guard (gpu);
-  CUDAHELPERS::cudaCheck (cudaStreamSynchronize (stream), "running the kernels");
+  // the positions may change, and after an error the arrays may not have been copied
+  invalidateLists();
+  absoluteIndexes.invalidate();
+  types.invalidate();
+  for (auto & p : parameters) {
+    p.invalidate();
+  }
+  // both the streams, as the main one may not be waiting for the auxiliary one yet
+  const cudaError_t errorAux = cudaStreamSynchronize (streamAux);
+  const cudaError_t error = cudaStreamSynchronize (stream);
+  CUDAHELPERS::cudaCheck (errorAux, "waiting for the kernels");
+  CUDAHELPERS::cudaCheck (error, "waiting for the kernels");
 }
 
 template <typename T>
 void PairSum<T>::collect (double &value, Tensor &virial, std::vector<Vector> &derivatives) {
-  wait();
+  CUDAHELPERS::deviceGuard guard (gpu);
+  const cudaError_t error = cudaStreamSynchronize (stream);
+  if (error != cudaSuccess) {
+    try {
+      cancel();
+    } catch (...) {
+      // the first error is the one to be reported
+    }
+    CUDAHELPERS::cudaCheck (error, "running the kernels");
+  }
   // the derivatives of the atoms that are not active are zero
   derivatives.assign (natoms, Vector (0.0, 0.0, 0.0));
   for (unsigned k = 0; k < nActive; ++k) {
