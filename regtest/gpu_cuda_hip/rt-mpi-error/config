@@ -12,19 +12,20 @@ export PLUMED_STACK_TRACE=no
 
 plumed_regtest_after() {
   for launch in yes no ; do
-    for groups in "GROUPA=1-8" "GROUPA=1-4 GROUPB=5-8" ; do
-      printf 'gpu: CUDACOORDINATION %s R_0=0.3 D_MAX=0.9\nPRINT ARG=gpu FILE=bad.colvar\nFLUSH STRIDE=1\n' "$groups" > bad.dat
+    for action in "CUDACOORDINATION GROUPA=1-8 R_0=0.3 D_MAX=0.9" "CUDACOORDINATION GROUPA=1-4 GROUPB=5-8 R_0=0.3 D_MAX=0.9" \
+                  "COORDINATION USEGPU GPU_BACKEND=CUDA GROUPA=1-8 SWITCH={RATIONAL R_0=0.3 D_MAX=0.9}" ; do
+      printf 'gpu: %s\nPRINT ARG=gpu FILE=bad.colvar\nFLUSH STRIDE=1\n' "$action" > bad.dat
       rm -f bad.colvar
       rc=0
       PLUMED_LAUNCH=$launch timeout 60 $mpi $plumed driver --plumed bad.dat --ixyz bad.xyz > bad.out 2> bad.err < /dev/null || rc=$?
       if test $rc -eq 124 ; then
-        echo "launch=$launch $groups: DID NOT STOP" >> errors
+        echo "launch=$launch $action: DID NOT STOP" >> errors
       elif test $rc -ne 0 && test $rc -lt 128 && test "$(grep -c -v '^#' bad.colvar)" -eq 1 \
            && grep -q -F "Cell lists cannot be built" bad.out bad.err \
-           && grep -q -F "the calculation of gpu on the GPU failed on the first process" bad.out bad.err ; then
-        echo "launch=$launch $groups: stopped with an error on both processes, after the first step" >> errors
+           && grep -q "failed on the first process\|failure on another rank" bad.out bad.err ; then
+        echo "launch=$launch $action: stopped with an error on both processes, after the first step" >> errors
       else
-        echo "launch=$launch $groups: DID NOT STOP PROPERLY (exit code $rc)" >> errors
+        echo "launch=$launch $action: DID NOT STOP PROPERLY (exit code $rc)" >> errors
       fi
     done
   done

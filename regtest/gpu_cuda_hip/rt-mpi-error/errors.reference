@@ -1,4 +1,6 @@
-launch=yes GROUPA=1-8: stopped with an error on both processes, after the first step
-launch=yes GROUPA=1-4 GROUPB=5-8: stopped with an error on both processes, after the first step
-launch=no GROUPA=1-8: stopped with an error on both processes, after the first step
-launch=no GROUPA=1-4 GROUPB=5-8: stopped with an error on both processes, after the first step
+launch=yes CUDACOORDINATION GROUPA=1-8 R_0=0.3 D_MAX=0.9: stopped with an error on both processes, after the first step
+launch=yes CUDACOORDINATION GROUPA=1-4 GROUPB=5-8 R_0=0.3 D_MAX=0.9: stopped with an error on both processes, after the first step
+launch=yes COORDINATION USEGPU GPU_BACKEND=CUDA GROUPA=1-8 SWITCH={RATIONAL R_0=0.3 D_MAX=0.9}: stopped with an error on both processes, after the first step
+launch=no CUDACOORDINATION GROUPA=1-8 R_0=0.3 D_MAX=0.9: stopped with an error on both processes, after the first step
+launch=no CUDACOORDINATION GROUPA=1-4 GROUPB=5-8 R_0=0.3 D_MAX=0.9: stopped with an error on both processes, after the first step
+launch=no COORDINATION USEGPU GPU_BACKEND=CUDA GROUPA=1-8 SWITCH={RATIONAL R_0=0.3 D_MAX=0.9}: stopped with an error on both processes, after the first step
