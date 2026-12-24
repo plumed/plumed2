@@ -1,0 +1,4 @@
+type=make
+plumed_needs="lepton:asmjit"
+export PLUMED_USE_ASMJIT=yes
+extra_files="../rt-make-lepton-input/main.cpp ../rt-make-lepton-input/guarded-stack.h ../rt-make-lepton-input/output.reference"

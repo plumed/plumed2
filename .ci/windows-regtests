@@ -46,6 +46,22 @@ progress="$out/progress.txt"
 mkdir -p "$out"
 : > "$progress"
 
+if [[ $mode = serial ]]; then
+  cmake --build "$root/build" --target lepton-input-test || exit 1
+  for backend in yes no; do
+    (
+      cd "$out"
+      export PLUMED_USE_ASMJIT=$backend
+      timeout "${TEST_TIMEOUT}s" "$root/build/lepton-input-test.exe"
+    ) > "$out/lepton-input-$backend.log" 2>&1 || {
+      cat "$out/lepton-input-$backend.log"
+      exit 1
+    }
+    echo "Lepton explicit-input regression passed with PLUMED_USE_ASMJIT=$backend"
+    cat "$out/lepton-input-$backend.log"
+  done
+fi
+
 cd "$root/regtest"
 base_modules="basic gridtools isdb liquid_crystal multicolvar opes refdist secondarystructure"
 if [[ $mode = modules ]]; then
