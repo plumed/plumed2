@@ -19,6 +19,7 @@
    You should have received a copy of the GNU Lesser General Public License
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
+#include "isdb/DebyeKernel.h"
 #include "isdb/SAXSDebyeBackend.h"
 #include "tools/OpenACC.h"
 #include "tools/Exception.h"
@@ -27,7 +28,6 @@
 #include <openacc.h>
 
 #include <algorithm>
-#include <cmath>
 #include <cstddef>
 #include <cstring>
 #include <memory>
@@ -80,12 +80,8 @@ constexpr std::size_t maxTiles=64;
 /// Rows of the Debye sum, see OpenACCDebye. Thread t deals with row i=f+m*s,
 /// q values k0..k0+qchunk-1 and particles j of a tile; consecutive threads have
 /// consecutive rows and the same chunk and tile, so they read the same j at the same time.
-/// With Exact=false sin(q_k r) and cos(q_k r) come from angle addition on the grid
-/// q0+k*dq plus a Taylor correction for eps_k=q_k-q0-k*dq (|eps_k r|<=0.1 for all pairs);
-/// with Exact=true they are computed directly. The loops over the chunk contain no
-/// function calls, so that the compiler can unroll them and keep the per-q
-/// accumulators in registers.
-template<bool Exact>
+/// The loop over the q values of the thread is in DebyeSums.
+template<DebyeVariant variant>
 void debyeRows(const double* dpos, const double* dff, const double* dq_list, const double* deps,
                double* outpartial, double* outgrad,
                const std::size_t n, const std::size_t numq, const std::size_t nmine,
@@ -102,89 +98,26 @@ void debyeRows(const double* dpos, const double* dff, const double* dq_list, con
     const std::size_t tile=ct/nchunk;
     const std::size_t i=f+m*s;
     const std::size_t k0=c*qchunk;
-    const std::size_t nk = numq-k0<qchunk ? numq-k0 : qchunk;
     const std::size_t jbegin=tile*tilesize;
     const std::size_t jend = jbegin+tilesize<n ? jbegin+tilesize : n;
     const double xi=dpos[3*i];
     const double yi=dpos[3*i+1];
     const double zi=dpos[3*i+2];
-    const double qbase=q0+k0*dq;
-    // beyond the last q value (l>=nk) fi is zero and the other values are those of k0
-    double fi[qchunk];
-    double qk[qchunk];
-    double invq[qchunk];
-    double ek[qchunk];
-    double intensity[qchunk];
-    double gx[qchunk];
-    double gy[qchunk];
-    double gz[qchunk];
-    for(std::size_t l=0; l<qchunk; ++l) {
-      const std::size_t k = l<nk ? k0+l : k0;
-      fi[l] = l<nk ? dff[i*numq+k] : 0.0;
-      qk[l]=dq_list[k];
-      invq[l]=1./dq_list[k];
-      ek[l]=deps[k];
-      intensity[l]=0.;
-      gx[l]=0.;
-      gy[l]=0.;
-      gz[l]=0.;
-    }
+    DebyeSums<double,qchunk,variant> sums(dff+i*numq,dq_list,deps,numq,k0,q0,dq);
 #pragma acc loop seq
     for(std::size_t j=jbegin; j<jend; ++j) {
       if(j==i) {
         continue;
       }
-      const double dx=dpos[3*j]-xi;
-      const double dy=dpos[3*j+1]-yi;
-      const double dz=dpos[3*j+2]-zi;
-      const double r2=dx*dx+dy*dy+dz*dz;
-      const double r=std::sqrt(r2);
-      const double invr=1./r;
-      const double twoinvr2=2.*invr*invr;
-      const double* ffj=dff+j*numq+k0;
-      double sk[qchunk];
-      double ck[qchunk];
-      if(Exact) {
-        for(std::size_t l=0; l<qchunk; ++l) {
-          sk[l]=std::sin(qk[l]*r);
-          ck[l]=std::cos(qk[l]*r);
-        }
-      } else {
-        // sin and cos on the grid, from the first q of the chunk by angle addition
-        double sg=std::sin(qbase*r);
-        double cg=std::cos(qbase*r);
-        const double sd=std::sin(dq*r);
-        const double cd=std::cos(dq*r);
-        for(std::size_t l=0; l<qchunk; ++l) {
-          const double x=ek[l]*r;
-          const double x2=x*x;
-          const double cx=1.-x2*(1./2-x2*(1./24-x2*(1./720-x2*(1./40320))));
-          const double sx=x*(1.-x2*(1./6-x2*(1./120-x2*(1./5040-x2*(1./362880)))));
-          sk[l]=sg*cx+cg*sx;
-          ck[l]=cg*cx-sg*sx;
-          const double s2=sg*cd+cg*sd;
-          cg=cg*cd-sg*sd;
-          sg=s2;
-        }
-      }
-      for(std::size_t l=0; l<qchunk; ++l) {
-        const double sinc=sk[l]*invq[l]*invr;
-        const double weight=fi[l]*ffj[l<nk ? l : 0];
-        intensity[l]+=weight*sinc;
-        // d/dr_i of 2 f_i f_j sinc(q r_ij): the pair appears twice in the sum
-        const double scale=weight*(sinc-ck[l])*twoinvr2;
-        gx[l]+=dx*scale;
-        gy[l]+=dy*scale;
-        gz[l]+=dz*scale;
-      }
+      sums.add(dpos[3*j]-xi,dpos[3*j+1]-yi,dpos[3*j+2]-zi,dff+j*numq+k0);
     }
     const std::size_t base=tile*nrows+m*numq+k0;
     for(std::size_t l=0; l<qchunk; ++l) {
-      if(l<nk) {
-        outpartial[base+l]=intensity[l];
-        outgrad[3*(base+l)]=gx[l];
-        outgrad[3*(base+l)+1]=gy[l];
-        outgrad[3*(base+l)+2]=gz[l];
+      if(l<sums.size()) {
+        outpartial[base+l]=sums.intensity[l];
+        outgrad[3*(base+l)]=sums.gx[l];
+        outgrad[3*(base+l)+1]=sums.gy[l];
+        outgrad[3*(base+l)+2]=sums.gz[l];
       }
     }
   }
@@ -196,10 +129,8 @@ void debyeRows(const double* dpos, const double* dff, const double* dq_list, con
 /// on the scheduling, and the derivative of row i is complete in its thread
 /// (or in the sum of its tiles).
 /// For every pair the distance is computed once per chunk and, as in SAXS::sincos_q,
-/// sin(q_k r) and cos(q_k r) are obtained by angle addition from the first q of the
-/// chunk on the uniform grid q0+k*dq, corrected for the deviations eps_k of the
-/// actual q values with a Taylor expansion (exact sin and cos, in another version of
-/// the kernel, when |eps_k r|>0.1 is possible for some pair or there are less than 4 q values).
+/// sin(q_k r) and cos(q_k r) are obtained by angle addition from the first q of the chunk,
+/// when the q values allow it: there is a version of the kernel for each DebyeVariant.
 ///
 /// Every call works on the GPU of the instance and leaves the GPU of the caller
 /// unchanged, see ACCDevice.h.
@@ -226,7 +157,6 @@ class OpenACCDebye :
     OpenACC::memoryManager<double> forces;
   };
   std::unique_ptr<Buffers> buf_;
-  std::vector<double> heps_;
   std::vector<double> hsum_;
   std::vector<double> hgrad_;
   std::vector<double> hforces_;
@@ -289,17 +219,8 @@ void OpenACCDebye::start(const std::vector<Vector>& pos,
   ACC::DeviceScope scope(device_.resolve(action_));
   auto & b=*buf_;
 
-  // q values as a uniform grid q0+k*dq plus deviations eps_k (as in SAXS)
-  const double q0=q[0];
-  const double dq = numq>1 ? (q[numq-1]-q[0])/static_cast<double>(numq-1) : 0.0;
-  heps_.resize(numq);
-  double maxeps=0.0;
-  for(std::size_t k=0; k<numq; ++k) {
-    heps_[k]=q[k]-(q0+k*dq);
-    maxeps=std::max(maxeps,std::fabs(heps_[k]));
-  }
-  // the angle addition with the Taylor correction is used if |eps_k r|<=0.1 for all the
-  // pairs (r is at most the diagonal of the bounding box) and there are at least 4 q values
+  // r is at most the diagonal of the bounding box
+  const DebyeGrid grid(q);
   Vector lo=pos[0];
   Vector hi=pos[0];
   for(const auto & p : pos) {
@@ -308,7 +229,7 @@ void OpenACCDebye::start(const std::vector<Vector>& pos,
       hi[d]=std::max(hi[d],p[d]);
     }
   }
-  const bool exact = numq<4 || maxeps*(hi-lo).modulo()>0.1;
+  const DebyeVariant variant=grid.variant((hi-lo).modulo());
 
   // work split: chunks of q values and, for small systems, tiles of j
   const std::size_t nchunk=(numq+qchunk-1)/qchunk;
@@ -322,7 +243,7 @@ void OpenACCDebye::start(const std::vector<Vector>& pos,
   const double* dpos=b.pos.devicePtr();
   const double* dff=b.ff.update(ff);
   const double* dq_list=b.q.update(q);
-  const double* deps=b.eps.update(heps_);
+  const double* deps=b.eps.update(grid.eps);
   b.partial.resize(nrows);
   b.grad.resize(3*nrows);
   b.sum.resize(numq);
@@ -342,11 +263,10 @@ void OpenACCDebye::start(const std::vector<Vector>& pos,
   const std::size_t s=stride;
   const std::size_t ntot=ntile*nthreads;
 
-  if(exact) {
-    debyeRows<true>(dpos,dff,dq_list,deps,outpartial,outgrad,n,numq,nmine,nchunk,nrows,tilesize,f,s,ntot,q0,dq);
-  } else {
-    debyeRows<false>(dpos,dff,dq_list,deps,outpartial,outgrad,n,numq,nmine,nchunk,nrows,tilesize,f,s,ntot,q0,dq);
-  }
+  const auto rows = variant==DebyeVariant::uniform ? debyeRows<DebyeVariant::uniform>
+                    : variant==DebyeVariant::taylor ? debyeRows<DebyeVariant::taylor>
+                    : debyeRows<DebyeVariant::exact>;
+  rows(dpos,dff,dq_list,deps,outpartial,outgrad,n,numq,nmine,nchunk,nrows,tilesize,f,s,ntot,grid.q0,grid.dq);
 
   // sum of the tiles, in a fixed order
   if(ntile>1) {

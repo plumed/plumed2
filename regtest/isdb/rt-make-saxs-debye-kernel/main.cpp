@@ -1,0 +1,175 @@
+// The inner loop of the Debye sum of the GPU backends of SAXS and SANS (isdb/DebyeKernel.h), run on the CPU:
+// the way sin(q r) and cos(q r) are computed depends on the q values, the results are compared with
+// the direct formula in long double.
+#include "plumed/isdb/DebyeKernel.h"
+#include <algorithm>
+#include <cmath>
+#include <fstream>
+#include <string>
+#include <vector>
+
+using namespace PLMD::isdb;
+
+struct System {
+  std::vector<double> pos;
+  std::vector<double> ff;
+  double diameter;
+};
+
+// n particles in a sphere, with form factors of both signs that depend on q
+System makeSystem(const std::size_t n,const double radius,const std::vector<double>& q) {
+  System s;
+  s.diameter=2.0*radius;
+  unsigned long long seed=2026;
+  auto random=[&seed]() {
+    seed=(16807*seed)%2147483647;
+    return 2.0*seed/2147483647.0-1.0;
+  };
+  while(s.pos.size()<3*n) {
+    const double x=random();
+    const double y=random();
+    const double z=random();
+    if(x*x+y*y+z*z<1.0) {
+      s.pos.insert(s.pos.end(), {radius*x,radius*y,radius*z});
+    }
+  }
+  for(std::size_t i=0; i<n; ++i) {
+    for(const auto k : q) {
+      s.ff.push_back((i%3==0 ? -0.6 : 1.0+i%3)*std::exp(-0.01*k*k));
+    }
+  }
+  return s;
+}
+
+struct Result {
+  std::vector<double> intensity;
+  std::vector<double> gradient;
+};
+
+template<DebyeVariant variant>
+Result compute(const System& s,const std::vector<double>& q,const DebyeGrid& grid) {
+  constexpr std::size_t nq=8;
+  const std::size_t n=s.pos.size()/3;
+  const std::size_t numq=q.size();
+  Result r{std::vector<double>(numq,0.0),std::vector<double>(3*n*numq,0.0)};
+  for(std::size_t i=0; i<n; ++i) {
+    for(std::size_t k0=0; k0<numq; k0+=nq) {
+      DebyeSums<double,nq,variant> sums(&s.ff[i*numq],q.data(),grid.eps.data(),numq,k0,grid.q0,grid.dq);
+      for(std::size_t j=0; j<n; ++j) {
+        if(j!=i) {
+          sums.add(s.pos[3*j]-s.pos[3*i],s.pos[3*j+1]-s.pos[3*i+1],s.pos[3*j+2]-s.pos[3*i+2],&s.ff[j*numq+k0]);
+        }
+      }
+      for(std::size_t l=0; l<sums.size(); ++l) {
+        r.intensity[k0+l]+=sums.intensity[l];
+        r.gradient[3*(i*numq+k0+l)]=sums.gx[l];
+        r.gradient[3*(i*numq+k0+l)+1]=sums.gy[l];
+        r.gradient[3*(i*numq+k0+l)+2]=sums.gz[l];
+      }
+    }
+  }
+  return r;
+}
+
+// toleranceG is larger for very small q r, where the derivatives are the differences of nearly equal terms
+void check(std::ofstream& out,const std::string& name,const std::vector<double>& q,const double toleranceG=1e-11,const double diameter=6.0) {
+  const std::size_t n=60;
+  const std::size_t numq=q.size();
+  const auto s=makeSystem(n,0.5*diameter,q);
+  const DebyeGrid grid(q);
+  const auto variant=grid.variant(s.diameter);
+  Result r;
+  out<<name<<": ";
+  switch(variant) {
+  case DebyeVariant::uniform:
+    out<<"uniform";
+    r=compute<DebyeVariant::uniform>(s,q,grid);
+    break;
+  case DebyeVariant::taylor:
+    out<<"taylor";
+    r=compute<DebyeVariant::taylor>(s,q,grid);
+    break;
+  case DebyeVariant::exact:
+    out<<"exact";
+    r=compute<DebyeVariant::exact>(s,q,grid);
+    break;
+  }
+  // for each q the largest error, relative to the self term and to the largest derivative
+  double errorI=0.0;
+  double errorG=0.0;
+  // a nan would not change the maxima below
+  const auto finite=[](const double x) {
+    return std::isfinite(x);
+  };
+  const bool finiteI=std::all_of(r.intensity.begin(),r.intensity.end(),finite);
+  const bool finiteG=std::all_of(r.gradient.begin(),r.gradient.end(),finite);
+  for(std::size_t k=0; k<numq; ++k) {
+    long double intensity=0.0;
+    long double self=0.0;
+    long double largest=0.0;
+    long double difference=0.0;
+    for(std::size_t i=0; i<n; ++i) {
+      self+=s.ff[i*numq+k]*s.ff[i*numq+k];
+      long double g[3]= {0.0,0.0,0.0};
+      for(std::size_t j=0; j<n; ++j) {
+        if(j==i) {
+          continue;
+        }
+        long double d[3];
+        long double r2=0.0;
+        for(unsigned a=0; a<3; ++a) {
+          d[a]=static_cast<long double>(s.pos[3*j+a])-s.pos[3*i+a];
+          r2+=d[a]*d[a];
+        }
+        const long double x=q[k]*std::sqrt(r2);
+        const long double w=static_cast<long double>(s.ff[i*numq+k])*s.ff[j*numq+k];
+        intensity+=w*std::sin(x)/x;
+        for(unsigned a=0; a<3; ++a) {
+          g[a]+=2.0*w*(std::sin(x)/x-std::cos(x))/r2*d[a];
+        }
+      }
+      for(unsigned a=0; a<3; ++a) {
+        largest=std::max(largest,std::fabs(g[a]));
+        difference=std::max(difference,std::fabs(g[a]-r.gradient[3*(i*numq+k)+a]));
+      }
+    }
+    errorI=std::max(errorI,static_cast<double>(std::fabs(intensity-r.intensity[k])/self));
+    errorG=std::max(errorG,static_cast<double>(difference/largest));
+  }
+  out<<", intensities "<<(finiteI && errorI<1e-12 ? "ok" : "WRONG")<<", derivatives "<<(finiteG && errorG<toleranceG ? "ok" : "WRONG")<<"\n";
+}
+
+int main() {
+  std::ofstream out("output");
+  // the q values as SAXS has them: read as decimal numbers in 1/A and converted to 1/nm
+  std::vector<double> even;
+  std::vector<double> almost;
+  std::vector<double> irregular;
+  for(unsigned k=0; k<19; ++k) {
+    even.push_back(10.0*std::stod("0."+std::string(k<3 ? "0" : "")+std::to_string(3*(k+1))));
+    almost.push_back(even.back()+(k%3==1 ? 1e-3 : 0.0));
+    irregular.push_back(0.1+0.015*k*k);
+  }
+  check(out,"evenly spaced",even);
+  check(out,"evenly spaced, 8 values",std::vector<double>(even.begin(),even.begin()+8));
+  check(out,"almost evenly spaced",almost);
+  check(out,"almost evenly spaced, 9 values",std::vector<double>(almost.begin(),almost.begin()+9));
+  check(out,"irregular",irregular);
+  check(out,"three values",std::vector<double>(even.begin(),even.begin()+3));
+  check(out,"one value",std::vector<double>(1,0.3));
+  // small q values: a deviation from the grid must be small in comparison with its own q value
+  check(out,"very small, evenly spaced", {1e-5,2e-5,3e-5,4e-5},1e-4);
+  check(out,"very small, with a deviation of 5e-14", {1e-5,2e-5+5e-14,3e-5,4e-5},1e-4);
+  check(out,"small, with a relative deviation of 5e-13", {0.01,0.02*(1.0+5e-13),0.03,0.04});
+  check(out,"small, with a relative deviation of 2e-12", {0.01,0.02*(1.0+2e-12),0.03,0.04});
+  // the same q values with a larger system: a deviation that can be neglected at short distances
+  // needs the correction, and one that is corrected needs the direct calculation
+  const std::vector<double> large {0.01,0.02*(1.0+5e-13),0.03,0.04};
+  const double uniformLimit=1e-13/DebyeGrid(large).maxeps;
+  check(out,"just below the limit of the uniform grid",large,1e-11,0.99*uniformLimit);
+  check(out,"just above the limit of the uniform grid",large,1e-11,1.01*uniformLimit);
+  const double taylorLimit=0.1/DebyeGrid(almost).maxeps;
+  check(out,"just below the limit of the correction",almost,1e-11,0.99*taylorLimit);
+  check(out,"just above the limit of the correction",almost,1e-11,1.01*taylorLimit);
+  return 0;
+}
