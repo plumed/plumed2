@@ -1,0 +1,25 @@
+type=driver
+plumed_modules=gpu_cuda_hip
+# skipped on the CI where gpu_cuda_hip is not built (e.g. --enable-modules=all with PLUMED_ALL_TESTS=yes)
+# or there is no GPU: the GPU workflow checks that the tests run when they can (.ci/check-nogpu-regtests)
+PLUMED_ALLOW_SKIP_ON_CI=yes
+plumed_needs_device=cuda
+mpiprocs=2
+# the input of regtest/gpu_openacc/rt-GPU-saxs-q-values with the other backend
+arg="--plumed cuda.dat --ixyz traj.xyz --length-units A --dump-forces forces --dump-forces-fmt %10.5f"
+extra_files="../../isdb/rt-saxs-onebead-lcpo/protein.pdb ../../isdb/rt-saxs-onebead-lcpo/traj.xyz ../../gpu_openacc/rt-GPU-saxs-q-values/plumed.dat ../../gpu_openacc/rt-GPU-saxs-q-values/colvar.reference ../../gpu_openacc/rt-GPU-saxs-q-values/differences.reference ../../gpu_openacc/rt-GPU-saxs-q-values/maxforce.reference"
+
+function plumed_regtest_before(){
+  sed 's/GPU_BACKEND=OPENACC/GPU_BACKEND=CUDA/' plumed.dat > cuda.dat
+}
+
+function plumed_regtest_after(){
+  # the largest force, and component of the virial, of the differences: must be zero
+  for rank in 0 1 ; do
+    awk 'NF==4 || NF==3{for(i=NF-2;i<=NF;i++){v=$i<0?-$i:$i; if(v>m)m=v}; n++} END{printf("%d lines, the largest value is %.4f\n",n,m)}' forces.$rank
+  done > maxforce
+  rm -f forces.?
+  # the sign of a zero is not relevant
+  sed 's/-0\.0000/ 0.0000/g' differences > differences.tmp
+  mv differences.tmp differences
+}

@@ -29,6 +29,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <type_traits>
 #include <vector>
 
 namespace PLMD {
@@ -79,6 +80,21 @@ struct DebyeGrid {
   }
 };
 
+/// The sine and the cosine of x: with CUDA and HIP it is cheaper to compute them together
+template<typename T>
+PLUMED_HOST_DEVICE inline void debyeSinCos(const T x,T& s,T& c) {
+#if defined(__CUDACC__) || defined(__HIPCC__)
+  if constexpr(std::is_same<T,float>::value) {
+    sincosf(x,&s,&c);
+  } else {
+    sincos(x,&s,&c);
+  }
+#else
+  s=std::sin(x);
+  c=std::cos(x);
+#endif
+}
+
 /// The contributions to the intensities I_k, and to their derivatives with respect to r_i, of the pairs
 /// of a particle i with the particles j, for nq consecutive q values: the inner loop of the Debye sum on a GPU
 /// (see SAXSDebyeBackend.h). Each thread has one of these objects.
@@ -86,8 +102,12 @@ struct DebyeGrid {
 /// The loops over the q values have a fixed length and contain no branches or function calls that depend on k,
 /// so that the compilers unroll them and keep everything in registers: a kernel where this does not
 /// happen is much slower.
+///
+/// With T=float the relative errors are about 1e-6, also at small q r, where the derivatives are
+/// differences of nearly equal terms and a series is used in place of them.
 template<typename T,std::size_t nq,DebyeVariant variant>
 class DebyeSums {
+  static constexpr bool single=std::is_same<T,float>::value;
   /// the q values that are used: the others (at the end of the list) have a form factor equal to zero
   std::size_t nk;
   /// the first point of the grid, and its step
@@ -97,6 +117,8 @@ class DebyeSums {
   T invq[nq];
   /// the q values with DebyeVariant::exact, otherwise their deviations from the grid
   T qk[nq];
+  /// the squares of the q values, only in single precision
+  T q2[nq];
 public:
   T intensity[nq];
   T gx[nq];
@@ -115,7 +137,9 @@ public:
       const std::size_t k = l<nk ? k0+l : k0;
       fi[l] = l<nk ? ffi[k] : T(0.0);
       // the same q value in sin(q r), cos(q r) and 1/(q r): their differences are small when q r is small
-      invq[l]=T(1.0)/(variant==DebyeVariant::uniform ? q0+k*dq_ : q[k]);
+      const T qvalue = variant==DebyeVariant::uniform ? q0+k*dq_ : q[k];
+      invq[l]=T(1.0)/qvalue;
+      q2[l]=qvalue*qvalue;
       qk[l] = variant==DebyeVariant::exact ? q[k] : eps[k];
       intensity[l]=T(0.0);
       gx[l]=T(0.0);
@@ -127,28 +151,37 @@ public:
 /// @param dx,dy,dz r_j-r_i, not zero
 /// @param ffj the form factors of particle j, from the q value k0
   PLUMED_HOST_DEVICE void add(const T dx,const T dy,const T dz,const T* ffj) {
-    const T r=std::sqrt(dx*dx+dy*dy+dz*dz);
+    const T r2=dx*dx+dy*dy+dz*dz;
+    const T r=std::sqrt(r2);
     const T invr=T(1.0)/r;
     const T twoinvr2=T(2.0)*invr*invr;
     T sk[nq];
     T ck[nq];
     if constexpr(variant==DebyeVariant::exact) {
       for(std::size_t l=0; l<nq; ++l) {
-        sk[l]=std::sin(qk[l]*r);
-        ck[l]=std::cos(qk[l]*r);
+        debyeSinCos(qk[l]*r,sk[l],ck[l]);
       }
     } else {
-      T sg=std::sin(qbase*r);
-      T cg=std::cos(qbase*r);
-      const T sd=std::sin(dq*r);
-      const T cd=std::cos(dq*r);
+      T sg;
+      T cg;
+      debyeSinCos(qbase*r,sg,cg);
+      T sd;
+      T cd;
+      debyeSinCos(dq*r,sd,cd);
       for(std::size_t l=0; l<nq; ++l) {
         if constexpr(variant==DebyeVariant::taylor) {
-          // |x|<=0.1, error smaller than 1e-16
+          // |x|<=0.1, error smaller than 1e-16 (2e-9 in single precision)
           const T x=qk[l]*r;
           const T x2=x*x;
-          const T cx=T(1.0)-x2*(T(1.0/2)-x2*(T(1.0/24)-x2*(T(1.0/720)-x2*T(1.0/40320))));
-          const T sx=x*(T(1.0)-x2*(T(1.0/6)-x2*(T(1.0/120)-x2*(T(1.0/5040)-x2*T(1.0/362880)))));
+          T cx;
+          T sx;
+          if constexpr(single) {
+            cx=T(1.0)-x2*(T(1.0/2)-x2*T(1.0/24));
+            sx=x*(T(1.0)-x2*(T(1.0/6)-x2*T(1.0/120)));
+          } else {
+            cx=T(1.0)-x2*(T(1.0/2)-x2*(T(1.0/24)-x2*(T(1.0/720)-x2*T(1.0/40320))));
+            sx=x*(T(1.0)-x2*(T(1.0/6)-x2*(T(1.0/120)-x2*(T(1.0/5040)-x2*T(1.0/362880)))));
+          }
           sk[l]=sg*cx+cg*sx;
           ck[l]=cg*cx-sg*sx;
         } else {
@@ -165,7 +198,14 @@ public:
       const T weight=fi[l]*ffj[l<nk ? l : 0];
       intensity[l]+=weight*sinc;
       // d/dr_i of 2 f_i f_j sinc(q r_ij): the pair appears twice in the sum
-      const T scale=weight*(sinc-ck[l])*twoinvr2;
+      T difference=sinc-ck[l];
+      if constexpr(single) {
+        // sinc(x)-cos(x) for x<0.5, where the difference would lose digits
+        const T x2=q2[l]*r2;
+        const T series=x2*(T(1.0/3)-x2*(T(1.0/30)-x2*T(1.0/840)));
+        difference = x2<T(0.25) ? series : difference;
+      }
+      const T scale=weight*difference*twoinvr2;
       gx[l]+=dx*scale;
       gy[l]+=dy*scale;
       gz[l]+=dz*scale;

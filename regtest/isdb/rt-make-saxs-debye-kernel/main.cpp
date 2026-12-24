@@ -1,6 +1,6 @@
 // The inner loop of the Debye sum of the GPU backends of SAXS and SANS (isdb/DebyeKernel.h), run on the CPU:
 // the way sin(q r) and cos(q r) are computed depends on the q values, the results are compared with
-// the direct formula in long double.
+// the direct formula in long double. Then the same in single precision.
 #include "plumed/isdb/DebyeKernel.h"
 #include <algorithm>
 #include <cmath>
@@ -46,18 +46,23 @@ struct Result {
   std::vector<double> gradient;
 };
 
-template<DebyeVariant variant>
-Result compute(const System& s,const std::vector<double>& q,const DebyeGrid& grid) {
-  constexpr std::size_t nq=8;
+template<typename T,DebyeVariant variant>
+Result compute(const System& s,const std::vector<double>& q_,const DebyeGrid& grid) {
+  // the numbers of q values that are used on the GPUs
+  constexpr std::size_t nq=sizeof(T)==sizeof(float) ? 16 : 8;
+  const std::vector<T> q(q_.begin(),q_.end());
+  const std::vector<T> eps(grid.eps.begin(),grid.eps.end());
+  const std::vector<T> pos(s.pos.begin(),s.pos.end());
+  const std::vector<T> ff(s.ff.begin(),s.ff.end());
   const std::size_t n=s.pos.size()/3;
   const std::size_t numq=q.size();
   Result r{std::vector<double>(numq,0.0),std::vector<double>(3*n*numq,0.0)};
   for(std::size_t i=0; i<n; ++i) {
     for(std::size_t k0=0; k0<numq; k0+=nq) {
-      DebyeSums<double,nq,variant> sums(&s.ff[i*numq],q.data(),grid.eps.data(),numq,k0,grid.q0,grid.dq);
+      DebyeSums<T,nq,variant> sums(&ff[i*numq],q.data(),eps.data(),numq,k0,T(grid.q0),T(grid.dq));
       for(std::size_t j=0; j<n; ++j) {
         if(j!=i) {
-          sums.add(s.pos[3*j]-s.pos[3*i],s.pos[3*j+1]-s.pos[3*i+1],s.pos[3*j+2]-s.pos[3*i+2],&s.ff[j*numq+k0]);
+          sums.add(pos[3*j]-pos[3*i],pos[3*j+1]-pos[3*i+1],pos[3*j+2]-pos[3*i+2],&ff[j*numq+k0]);
         }
       }
       for(std::size_t l=0; l<sums.size(); ++l) {
@@ -71,6 +76,13 @@ Result compute(const System& s,const std::vector<double>& q,const DebyeGrid& gri
   return r;
 }
 
+template<typename T>
+Result compute(const DebyeVariant variant,const System& s,const std::vector<double>& q,const DebyeGrid& grid) {
+  return variant==DebyeVariant::uniform ? compute<T,DebyeVariant::uniform>(s,q,grid) :
+         variant==DebyeVariant::taylor ? compute<T,DebyeVariant::taylor>(s,q,grid) :
+         compute<T,DebyeVariant::exact>(s,q,grid);
+}
+
 // toleranceG is larger for very small q r, where the derivatives are the differences of nearly equal terms
 void check(std::ofstream& out,const std::string& name,const std::vector<double>& q,const double toleranceG=1e-11,const double diameter=6.0) {
   const std::size_t n=60;
@@ -78,65 +90,59 @@ void check(std::ofstream& out,const std::string& name,const std::vector<double>&
   const auto s=makeSystem(n,0.5*diameter,q);
   const DebyeGrid grid(q);
   const auto variant=grid.variant(s.diameter);
-  Result r;
-  out<<name<<": ";
-  switch(variant) {
-  case DebyeVariant::uniform:
-    out<<"uniform";
-    r=compute<DebyeVariant::uniform>(s,q,grid);
-    break;
-  case DebyeVariant::taylor:
-    out<<"taylor";
-    r=compute<DebyeVariant::taylor>(s,q,grid);
-    break;
-  case DebyeVariant::exact:
-    out<<"exact";
-    r=compute<DebyeVariant::exact>(s,q,grid);
-    break;
-  }
-  // for each q the largest error, relative to the self term and to the largest derivative
-  double errorI=0.0;
-  double errorG=0.0;
-  // a nan would not change the maxima below
-  const auto finite=[](const double x) {
-    return std::isfinite(x);
-  };
-  const bool finiteI=std::all_of(r.intensity.begin(),r.intensity.end(),finite);
-  const bool finiteG=std::all_of(r.gradient.begin(),r.gradient.end(),finite);
-  for(std::size_t k=0; k<numq; ++k) {
-    long double intensity=0.0;
-    long double self=0.0;
-    long double largest=0.0;
-    long double difference=0.0;
-    for(std::size_t i=0; i<n; ++i) {
-      self+=s.ff[i*numq+k]*s.ff[i*numq+k];
-      long double g[3]= {0.0,0.0,0.0};
-      for(std::size_t j=0; j<n; ++j) {
-        if(j==i) {
-          continue;
+  const std::size_t precisions=2;
+  const Result results[precisions]= {compute<double>(variant,s,q,grid),compute<float>(variant,s,q,grid)};
+  out<<name<<": "<<(variant==DebyeVariant::uniform ? "uniform" : variant==DebyeVariant::taylor ? "taylor" : "exact");
+  for(std::size_t p=0; p<precisions; ++p) {
+    const auto & r=results[p];
+    // for each q the largest error, relative to the self term and to the largest derivative
+    double errorI=0.0;
+    double errorG=0.0;
+    // a nan would not change the maxima below
+    const auto finite=[](const double x) {
+      return std::isfinite(x);
+    };
+    const bool finiteI=std::all_of(r.intensity.begin(),r.intensity.end(),finite);
+    const bool finiteG=std::all_of(r.gradient.begin(),r.gradient.end(),finite);
+    for(std::size_t k=0; k<numq; ++k) {
+      long double intensity=0.0;
+      long double self=0.0;
+      long double largest=0.0;
+      long double difference=0.0;
+      for(std::size_t i=0; i<n; ++i) {
+        self+=s.ff[i*numq+k]*s.ff[i*numq+k];
+        long double g[3]= {0.0,0.0,0.0};
+        for(std::size_t j=0; j<n; ++j) {
+          if(j==i) {
+            continue;
+          }
+          long double d[3];
+          long double r2=0.0;
+          for(unsigned a=0; a<3; ++a) {
+            d[a]=static_cast<long double>(s.pos[3*j+a])-s.pos[3*i+a];
+            r2+=d[a]*d[a];
+          }
+          const long double x=q[k]*std::sqrt(r2);
+          const long double w=static_cast<long double>(s.ff[i*numq+k])*s.ff[j*numq+k];
+          intensity+=w*std::sin(x)/x;
+          for(unsigned a=0; a<3; ++a) {
+            g[a]+=2.0*w*(std::sin(x)/x-std::cos(x))/r2*d[a];
+          }
         }
-        long double d[3];
-        long double r2=0.0;
         for(unsigned a=0; a<3; ++a) {
-          d[a]=static_cast<long double>(s.pos[3*j+a])-s.pos[3*i+a];
-          r2+=d[a]*d[a];
-        }
-        const long double x=q[k]*std::sqrt(r2);
-        const long double w=static_cast<long double>(s.ff[i*numq+k])*s.ff[j*numq+k];
-        intensity+=w*std::sin(x)/x;
-        for(unsigned a=0; a<3; ++a) {
-          g[a]+=2.0*w*(std::sin(x)/x-std::cos(x))/r2*d[a];
+          largest=std::max(largest,std::fabs(g[a]));
+          difference=std::max(difference,std::fabs(g[a]-r.gradient[3*(i*numq+k)+a]));
         }
       }
-      for(unsigned a=0; a<3; ++a) {
-        largest=std::max(largest,std::fabs(g[a]));
-        difference=std::max(difference,std::fabs(g[a]-r.gradient[3*(i*numq+k)+a]));
-      }
+      errorI=std::max(errorI,static_cast<double>(std::fabs(intensity-r.intensity[k])/self));
+      errorG=std::max(errorG,static_cast<double>(difference/largest));
     }
-    errorI=std::max(errorI,static_cast<double>(std::fabs(intensity-r.intensity[k])/self));
-    errorG=std::max(errorG,static_cast<double>(difference/largest));
+    // in single precision there is no cancellation at small q r, but the phases q r have the relative error of the distances
+    const double limitI = p==0 ? 1e-12 : 1e-5;
+    const double limitG = p==0 ? toleranceG : std::max(1e-5,1.2e-7*q.back()*diameter);
+    out<<(p==0 ? "" : "; single precision")<<", intensities "<<(finiteI && errorI<limitI ? "ok" : "WRONG")<<", derivatives "<<(finiteG && errorG<limitG ? "ok" : "WRONG");
   }
-  out<<", intensities "<<(finiteI && errorI<1e-12 ? "ok" : "WRONG")<<", derivatives "<<(finiteG && errorG<toleranceG ? "ok" : "WRONG")<<"\n";
+  out<<"\n";
 }
 
 int main() {

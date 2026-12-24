@@ -293,7 +293,8 @@ SAXS ...
   are shared with the others.
 - With `DOSCORE` the derivatives of the intensities stay on the GPU and only the forces are copied back. Without it the
   derivatives of every intensity with respect to every particle are copied back, which costs more for many q values.
-- `GPU_BACKEND=OPENACC` is needed only if another backend for SAXS/SANS (from another module or plugin) is loaded too.
+- `GPU_BACKEND=OPENACC` is needed only if another backend for SAXS/SANS is available too: that of the module
+  [gpu_cuda_hip](module_gpu_cuda_hip.md), `GPU_BACKEND=CUDA`, that works also on AMD GPUs and in single precision.
 
 The form factors and the q values are uploaded only when they change; the positions are uploaded at every step.
 Each GPU thread computes the rows of particle i for a chunk of 8 q values, looping over all the other particles, so

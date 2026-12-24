@@ -2,6 +2,7 @@ This module contains the code that runs on a GPU with CUDA (NVIDIA GPUs) or HIP 
 
 - the `CUDA` backend of [COORDINATION](COORDINATION.md), [DHENERGY](DHENERGY.md), [LENNARD_JONES](LENNARD_JONES.md) and
   [GHBFIX](GHBFIX.md), used with `USEGPU` (see below);
+- the `CUDA` backend of [SAXS](SAXS.md) and [SANS](SANS.md), used with `USEGPU` too, on one or more GPUs;
 - `CUDACOORDINATION` and `CUDACOORDINATIONFLOAT`, a version of
   [COORDINATION](COORDINATION.md) in double and single precision with its own keywords for the switching function and for the neighbor list.
 
@@ -32,6 +33,29 @@ e: DHENERGY GROUPA=1-2000 GROUPB=2001-20000 USEGPU GPU_BACKEND=CUDA PRECISION=FL
 - With MPI the first rank computes everything, on its GPU.
 
 The GPU is convenient when there are many pairs: with a few atoms in one of the groups the CPU is normally faster.
+
+## SAXS and SANS
+
+````
+SAXS ...
+  LABEL=saxs
+  ATOMS=1-3708
+  ATOMISTIC
+  USEGPU GPU_BACKEND=CUDA PRECISION=FLOAT
+  QVALUE1=0.03 QVALUE2=0.06 QVALUE3=0.09
+... SAXS
+````
+
+The Debye sum, the expensive part of the calculation, is computed on the GPU. Everything else is computed by PLUMED as usual.
+
+- `GPU_BACKEND=CUDA` is the name also on AMD GPUs. It can be omitted if the module [gpu_openacc](module_gpu_openacc.md) is not installed.
+- In double precision the results are the same as those of the CPU but for the last digits. With `PRECISION=FLOAT` the intensities have
+  a relative error of about 1e-6, and the error of the derivatives is less than about 1e-5 of the largest ones for the same q value.
+  The error grows with the product of the q value and the size of the system.
+- With MPI each process computes a part of the sum on its own GPU, or shares one with other processes (see below how the GPU is chosen).
+  With `SERIAL` only the first process computes, on its GPU: use it to leave the other GPUs to the MD code.
+- The kernel is the one of [gpu_openacc](module_gpu_openacc.md) (`src/isdb/DebyeKernel.h`): it is faster with evenly spaced q values,
+  see the documentation of that module.
 
 ## Installation
 
@@ -76,6 +100,7 @@ On a node with GPUs, `regtest/gpucheck` checks that the actions leave the GPU of
 
 `PairSum.cuh` has the kernels, the cell lists and the transfers of the sum over the pairs, for any of the interactions of
 `src/colvar/CoordinationPairs.h` and in both precisions. `Coordination.cu` (`CUDACOORDINATION`) and `CoordinationBackend.cu` (the backend) use it.
+`DebyeBackend.cu` has the backend of SAXS and SANS.
 
 ## Code shared with other modules
 
@@ -101,11 +126,11 @@ do when GROMACS or NAMD use CUDA), otherwise the GPU the MD code is using (the o
 action is created), otherwise, with several GPUs, the rank of the process in its node modulo the number of GPUs, otherwise
 the current one of the CUDA runtime (by default the first one; with `CUDA_VISIBLE_DEVICES` each rank can be given its own GPU).
 It is written in the log with the rule that was applied (e.g. `c runs on GPU 1 (assigned by the MD code)` for an action
-labelled `c`). With MPI only the first rank uses the GPU. Every step runs on that GPU, and the MD code finds its own GPU as it
+labelled `c`). With MPI only the first rank uses the GPU, except for SAXS and SANS. Every step runs on that GPU, and the MD code finds its own GPU as it
 left it, also when it is using another one.
 With HIP (AMD GPUs) the module shares the runtime with the MD code, and the GPU the MD code is using is the current one of
-the HIP runtime: the rank is not used, and without an MD code (`plumed driver`) every process uses the first GPU, unless
-`HIP_VISIBLE_DEVICES` gives each rank its own GPU.
+the HIP runtime: the rank is not used, unless `HIP_VISIBLE_DEVICES` gives each rank its own GPU. With `plumed driver` and
+`plumed benchmark`, that do not use GPUs, the processes of a node share the GPUs in turn, as with CUDA.
 
 ## Performance notes
 

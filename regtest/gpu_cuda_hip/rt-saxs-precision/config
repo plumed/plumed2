@@ -1,0 +1,40 @@
+type=driver
+plumed_modules=gpu_cuda_hip
+# skipped on the CI where gpu_cuda_hip is not built (e.g. --enable-modules=all with PLUMED_ALL_TESTS=yes)
+# or there is no GPU: the GPU workflow checks that the tests run when they can (.ci/check-nogpu-regtests)
+PLUMED_ALLOW_SKIP_ON_CI=yes
+plumed_needs_device=cuda
+# SAXS on the GPU in double and single precision compared with the CPU, with 1, 2 and 4 processes
+# that share the work or (SERIAL) with the first one that does it all
+mpiprocs=2
+arg="--plumed plumed.dat --ixyz traj.xyz --length-units A"
+extra_files="../../isdb/rt-saxs-onebead-lcpo/protein.pdb ../../isdb/rt-saxs-onebead-lcpo/traj.xyz"
+
+function plumed_regtest_after(){
+  for ranks in 1 2 4 ; do
+    rm -f intensities derivatives
+    plumed_with_ranks $ranks driver $arg > out.$ranks 2>&1 || return 1
+    # five columns for each q value: CPU, double, double with SERIAL, float, float with SERIAL.
+    # The errors are relative to the largest value of the CPU for the same q value
+    for file in intensities derivatives ; do
+      awk -v ranks=$ranks -v file=$file '
+        function abs(v) {return v<0 ? -v : v}
+        BEGIN {split("double double_serial float float_serial",name); skip=(file=="derivatives" ? 2 : 1)}
+        $1=="#!" {next}
+        {for(q=0; skip+5*q<NF; q++) {
+          cpu=$(skip+5*q+1); if(abs(cpu)>largest[q]) largest[q]=abs(cpu)
+          for(k=1; k<=4; k++) {e=abs($(skip+5*q+1+k)-cpu); if(e>error[q,k]) error[q,k]=e}
+          nq=q+1
+        }}
+        END {for(k=1; k<=4; k++) {
+          worst=0
+          for(q=0; q<nq; q++) {e=(largest[q]>0 ? error[q,k]/largest[q] : 1); if(e>worst) worst=e}
+          result=(worst<(k<=2 ? 1e-10 : 1e-5) ? "ok" : "WRONG")
+          # the single precision must have been used
+          if(k>2 && worst<1e-10) result="NOT SINGLE PRECISION"
+          print ranks, "processes,", file, name[k] ":", nq, "q values", result
+        }}' $file
+    done
+  done > comparison
+  rm -f intensities derivatives
+}

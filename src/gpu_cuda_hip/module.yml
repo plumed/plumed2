@@ -2,7 +2,7 @@ name: gpu_cuda_hip
 type: default-on
 placement: extension
 use: [core, tools, cltools]
-include: [colvar]
+include: [colvar, isdb]
 toolchain: cuda
 authors: Daniele Rapetti
 description: actions that run on NVIDIA GPUs (CUDA) and AMD GPUs (HIP), with the CUDA/HIP code they share
