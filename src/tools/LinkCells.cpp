@@ -34,6 +34,13 @@
 namespace PLMD {
 
 namespace {
+/// Tools::pbc for a position to be assigned to a cell. When the scaled coordinate is below -100 it can return 0.5:
+/// the same point as -0.5, but not in a cell
+inline double wrapInCells( const double x ) noexcept {
+  const double wrapped=Tools::pbc(x);
+  return (wrapped<0.5 ? wrapped : -0.5);
+}
+
 /// The index of the cell of a position from its scaled coordinates fpos, which are
 /// wrapped in the box (between -0.5 and 0.5) in place. Returns the number of cells if
 /// the position is not in a cell. The same operations are in forEachCandidate (LinkCellsView.h)
@@ -41,7 +48,7 @@ inline unsigned cellOfScaled( Vector& fpos, const std::array<unsigned,3>& ncells
                               const std::array<unsigned,3>& nstride ) noexcept {
   unsigned index=0;
   for(unsigned j=0; j<3; ++j) {
-    fpos[j]=Tools::pbc(fpos[j]);
+    fpos[j]=wrapInCells(fpos[j]);
     const double x=( fpos[j] + 0.5 ) * ncells[j];
     // as floor(x) in [0,ncells) (also false for NaN); then floor(x) is the truncation
     if(!(x>=0.0 && x<ncells[j])) {
@@ -486,7 +493,7 @@ std::array<unsigned,3> LinkCells::findMyCell( Vector mypos ) const {
   }
   Vector fpos=mypbc.realToScaled( mypos );
   for(unsigned j=0; j<3; ++j) {
-    const double scaled = ( Tools::pbc(fpos[j]) + 0.5 ) * ncells[j];
+    const double scaled = ( wrapInCells(fpos[j]) + 0.5 ) * ncells[j];
     // check before converting: a negative value cannot be stored in an unsigned
     plumed_assert( scaled>=0 && scaled<ncells[j] ) <<"in link cell "<<std::floor(scaled)
         <<" but should be between 0 and "<<ncells[j]
