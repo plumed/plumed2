@@ -98,7 +98,7 @@ COORDINATION GROUPA=1-10 GROUPB=20-100 SWITCH={RATIONAL R_0=0.3 D_MAX=0.4} NLIST
 ```
 
 With USEGPU the pairs are computed on a GPU, with the module [gpu_openacc](module_gpu_openacc.md)
-(that page explains when it is faster) or, with `GPU_BACKEND=CUDA`, [gpu_cuda_hip](module_gpu_cuda_hip.md).
+or, with `GPU_BACKEND=CUDA`, [gpu_cuda_hip](module_gpu_cuda_hip.md) (that page has a table that shows when the GPU is faster).
 Neighbor lists are not needed, and their keywords are ignored. With OPENACC all the switching functions can be used but CUSTOM, with CUDA only the RATIONAL ones.
 
 With larger groups the neighbor list is built faster with link cells:
