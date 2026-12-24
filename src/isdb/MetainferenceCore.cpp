@@ -173,6 +173,7 @@ MetainferenceCore::MetainferenceCore(Action& action, const bool active):
   replica_ = action_.getReplicaIndex();
   if(noensemble) {
     nrep_ = 1;
+    replica_ = 0;
   }
 
   action_.parse("SELECTOR", selector_);
@@ -450,7 +451,7 @@ MetainferenceCore::MetainferenceCore(Action& action, const bool active):
     iseed = fixedSeed(0,ireplica);
   } else if(master) {
     auto ts = std::chrono::time_point_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now()).time_since_epoch().count();
-    iseed = static_cast<unsigned>(ts)+replica_;
+    iseed = static_cast<unsigned>(ts)+ireplica;
   } else {
     iseed = 0;
   }
@@ -480,7 +481,7 @@ MetainferenceCore::MetainferenceCore(Action& action, const bool active):
     iseed = fixedSeed(2,ireplica);
   } else if(master) {
     auto ts = std::chrono::time_point_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now()).time_since_epoch().count();
-    iseed = static_cast<unsigned>(ts)+replica_;
+    iseed = static_cast<unsigned>(ts)+ireplica;
   } else {
     iseed = 0;
   }
