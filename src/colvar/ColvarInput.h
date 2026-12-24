@@ -39,6 +39,7 @@ namespace colvar {
 
 template <typename T=double>
 struct ColvarInput {
+/// Non-owning view. The coordinates must outlive the ColvarInput.
   using PositionView = View2D<const T,helpers::dynamic_extent,3>;
 
   unsigned mode;
@@ -67,7 +68,7 @@ struct ColvarInput {
 
 template <typename T>
 ColvarInput<T> ColvarInput<T>::createColvarInput( unsigned m, PositionView p, const Colvar* colv ) {
-  // The atom data supplied by Colvar are double precision.
+  // Only for T=double because Colvar supplies double-precision masses and charges.
   return ColvarInput( m, p.size(), p.data(), colv->getMasses().data(),
                       colv->getCharges(true).data(), colv->getPbc() );
 }
