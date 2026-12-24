@@ -35,6 +35,8 @@ excluded: PLUMED uses the scalar API and does not expose the separate upstream
 - Interpreter fallback when x86 AVX is unavailable, and error reporting for JIT
   compilation failures.
 - Releasing generated code before rebuilding it on variable rebinding.
+- Stack probing for large generated frames in both compiled expression APIs.
+- Bitwise x86 JIT negation to preserve the sign of zero.
 - Floating-point ARM64 step/delta comparisons, including negative zero and NaN.
 
 To inspect or update the patch, generate an unpatched baseline:
@@ -52,20 +54,19 @@ Future upstream updates require reviewing patch application and semantics.
 ## Explicit inputs
 
 `CompiledInputExpression` compiles the supplied tree and binds input offsets
-once, with the last occurrence winning for duplicate names. A scalar call uses
-the same program as an ordered array call with one input. Each interpreter call
+once, with the last occurrence winning for duplicate names. Each interpreter call
 needs a private buffer of `scratchSize()` doubles. Generated code reports zero
 and keeps arguments to built-in callbacks private to the call. User-supplied
 callbacks remain on the bound-variable API because they can own mutable state.
 `CompiledExpression` continues to provide bound variables and its existing
 evaluation interface.
 
+## Validation on Apple Silicon
+
 Native ARM64 validation includes `rt-lepton`, `rt-lepton-asmjit`,
 `rt-make-lepton-jit`, and the switching-function tests. `rt42` provides detailed
 C++ versus Lepton timings. Configure accepts x86/x64 and AArch64; other
 architectures continue to use the interpreter.
-
-## Validation on Apple Silicon
 
 With this port, the basic regression suite completed with 241 passing tests,
 59 dependency-related skips, and no failures. The focused JIT regression also

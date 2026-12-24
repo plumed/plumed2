@@ -141,8 +141,7 @@ private:
     friend class CompiledInputExpression;
     CompiledExpression(const ParsedExpression& expression);
     void compile(const ExpressionTreeNode& expression);
-    double evaluateInWorkspace(double* values, double* argsBuffer) const;
-    void compileExpression(const ExpressionTreeNode& node, std::vector<std::pair<ExpressionTreeNode, int> >& temps);
+    int compileExpression(const ExpressionTreeNode& node, std::vector<std::pair<ExpressionTreeNode, int> >& temps);
     int findTempIndex(const ExpressionTreeNode& node, std::vector<std::pair<ExpressionTreeNode, int> >& temps);
     std::map<std::string, double*> variablePointers;
     std::vector<std::pair<double*, double*> > variablesToCopy;
@@ -155,6 +154,7 @@ private:
     mutable std::vector<double> argValues;
     std::map<std::string, double> dummyVariables;
     double (*jitCode)();
+    std::size_t jitFrameSize = 0;
     void generateJitCode(CompiledInputExpression* input = nullptr);
     void findPowerGroups(std::vector<std::vector<int> >& groups, std::vector<std::vector<int> >& groupPowers, std::vector<int>& stepGroup);
     std::vector<double> constants;
@@ -175,19 +175,16 @@ public:
 
     /** Number of doubles required in scratch. Generated code requires zero. */
     std::size_t scratchSize() const {
-        return code ? 0 : interpreterScratchSize;
+        return interpreterScratchSize;
     }
     /** Supply values in constructor order and at least scratchSize() private doubles that do not overlap values. */
     double evaluate(const double* values, double* scratch) const {
-        return code ? code(values) : interpret(values, scratch);
-    }
-    /** Evaluate an expression constructed with at most one input slot. */
-    double evaluate(double value, double* scratch) const {
-        return evaluate(&value, scratch);
+        return code ? code(values) : evaluateSlow(values, scratch);
     }
 private:
     friend class CompiledExpression;
-    double interpret(const double* values, double* scratch) const;
+    // The interpreter, and generated code with a stack frame larger than a page.
+    double evaluateSlow(const double* values, double* scratch) const;
     struct InterpreterStep {
         const Operation* operation;
         // Null for a contiguous range in the workspace.
@@ -201,6 +198,8 @@ private:
     std::size_t interpreterScratchSize = 0;
     std::vector<std::pair<int, std::size_t>> inputLocations;
     double (*code)(const double*) = nullptr;
+    double (*largeCode)(const double*) = nullptr;
+    std::size_t largeFrameSize = 0;
 };
 
 } // namespace lepton

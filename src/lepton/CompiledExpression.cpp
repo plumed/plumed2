@@ -77,6 +77,20 @@ using namespace std;
     using namespace asmjit;
 #endif
 
+#ifdef __PLUMED_HAS_ASMJIT
+static constexpr size_t stackPageSize = 4096;
+
+// AsmJit does not probe the stack. Touch it in increments smaller than the
+// minimum supported page size before entering JIT code with a large frame.
+static void touchStack(size_t size) {
+    volatile char block[stackPageSize / 2];
+    // A runtime index keeps the whole block allocated in optimized builds.
+    block[size % sizeof(block)] = 0;
+    if (size > sizeof(block)) touchStack(size - sizeof(block));
+    block[0] = 1; // after the call, so that it is not a tail call
+}
+#endif
+
 bool lepton::useAsmJit() {
 #ifdef __PLUMED_HAS_ASMJIT
   static const bool use=[](){
@@ -146,7 +160,7 @@ CompiledInputExpression::CompiledInputExpression(const ExpressionTreeNode& expre
 #ifdef __PLUMED_HAS_ASMJIT
     if (useAsmJit()) program.generateJitCode(this);
 #endif
-    if (!code) {
+    if (!code && !largeCode) {
         interpreterWorkspaceSize = program.workspace.size();
         interpreterScratchSize = interpreterWorkspaceSize + program.argValues.size();
         // Keep the data read for each interpreter step together. The original
@@ -162,7 +176,13 @@ CompiledInputExpression::CompiledInputExpression(const ExpressionTreeNode& expre
     }
 }
 
-double CompiledInputExpression::interpret(const double* values, double* scratch) const {
+double CompiledInputExpression::evaluateSlow(const double* values, double* scratch) const {
+#ifdef __PLUMED_HAS_ASMJIT
+    if (largeCode) {
+        touchStack(largeFrameSize + stackPageSize);
+        return largeCode(values);
+    }
+#endif
     for (const auto& location : inputLocations)
         scratch[location.first] = values[location.second];
     double* const argsBuffer = scratch + interpreterWorkspaceSize;
@@ -204,28 +224,28 @@ CompiledExpression& CompiledExpression::operator=(const CompiledExpression& expr
     return *this;
 }
 
-void CompiledExpression::compileExpression(const ExpressionTreeNode& node, vector<pair<ExpressionTreeNode, int> >& temps) {
-    if (findTempIndex(node, temps) != -1)
-        return; // We have already processed a node identical to this one.
+int CompiledExpression::compileExpression(const ExpressionTreeNode& node, vector<pair<ExpressionTreeNode, int> >& temps) {
+    const int existing = findTempIndex(node, temps);
+    if (existing != -1)
+        return existing;
 
     // Process the child nodes.
 
     vector<int> args;
-    for (int i = 0; i < node.getChildren().size(); i++) {
-        compileExpression(node.getChildren()[i], temps);
-        args.push_back(findTempIndex(node.getChildren()[i], temps));
-    }
+    for (const auto& child : node.getChildren())
+        args.push_back(compileExpression(child, temps));
 
     // Process this node.
 
+    const int slot = static_cast<int>(workspace.size());
     if (node.getOperation().getId() == Operation::VARIABLE) {
-        variableIndices[node.getOperation().getName()] = (int) workspace.size();
+        variableIndices[node.getOperation().getName()] = slot;
         variableNames.insert(node.getOperation().getName());
     }
     else {
         int stepIndex = (int) arguments.size();
         arguments.push_back(vector<int>());
-        target.push_back((int) workspace.size());
+        target.push_back(slot);
         operation.push_back(node.getOperation().clone());
         if (args.size() == 0)
             arguments[stepIndex].push_back(0); // The value won't actually be used.  We just need something there.
@@ -242,14 +262,15 @@ void CompiledExpression::compileExpression(const ExpressionTreeNode& node, vecto
                 arguments[stepIndex] = args;
         }
     }
-    temps.push_back(make_pair(node, (int) workspace.size()));
+    temps.emplace_back(node, slot);
     workspace.push_back(0.0);
+    return slot;
 }
 
 int CompiledExpression::findTempIndex(const ExpressionTreeNode& node, vector<pair<ExpressionTreeNode, int> >& temps) {
     for (int i = 0; i < (int) temps.size(); i++)
         if (temps[i].first == node)
-            return i;
+            return temps[i].second;
     return -1;
 }
 
@@ -290,28 +311,28 @@ void CompiledExpression::setVariableLocations(map<string, double*>& variableLoca
 
 double CompiledExpression::evaluate() const {
 #ifdef __PLUMED_HAS_ASMJIT
-    if(jitCode) return jitCode();
+    if (jitCode) {
+        if (jitFrameSize >= stackPageSize)
+            touchStack(jitFrameSize + stackPageSize);
+        return jitCode();
+    }
 #endif
     for (int i = 0; i < variablesToCopy.size(); i++)
         *variablesToCopy[i].first = *variablesToCopy[i].second;
 
-    return evaluateInWorkspace(workspace.data(), argValues.data());
-}
-
-double CompiledExpression::evaluateInWorkspace(double* values, double* argsBuffer) const {
     // Loop over the operations and evaluate each one.
 
     for (int step = 0; step < operation.size(); step++) {
         const vector<int>& args = arguments[step];
         if (args.size() == 1)
-            values[target[step]] = operation[step]->evaluate(&values[args[0]], dummyVariables);
+            workspace[target[step]] = operation[step]->evaluate(&workspace[args[0]], dummyVariables);
         else {
             for (int i = 0; i < args.size(); i++)
-                argsBuffer[i] = values[args[i]];
-            values[target[step]] = operation[step]->evaluate(argsBuffer, dummyVariables);
+                argValues[i] = workspace[args[i]];
+            workspace[target[step]] = operation[step]->evaluate(&argValues[0], dummyVariables);
         }
     }
-    return values[workspace.size()-1];
+    return workspace[workspace.size()-1];
 }
 
 #ifdef __PLUMED_HAS_ASMJIT
@@ -656,8 +677,16 @@ void CompiledExpression::generateJitCode(CompiledInputExpression* input) {
     c.ret(workspaceVar[workspace.size()-1]);
     c.endFunc();
     Error error = c.finalize();
-    if (!error)
-        error = input ? runtime.add(&input->code, &code) : runtime.add(&jitCode, &code);
+    if (!error) {
+        const size_t frameSize = func->frame().finalStackSize();
+        if (input) {
+            input->largeFrameSize = frameSize;
+            error = runtime.add(frameSize < stackPageSize ? &input->code : &input->largeCode, &code);
+        } else {
+            jitFrameSize = frameSize;
+            error = runtime.add(&jitCode, &code);
+        }
+    }
     if (error)
         throw Exception(string("AsmJit compilation failed: ") + DebugUtils::errorAsString(error));
 }
@@ -750,6 +779,8 @@ void CompiledExpression::generateJitCode(CompiledInputExpression* input) {
             value = 1.0;
         else if (op.getId() == Operation::DELTA)
             value = std::numeric_limits<double>::infinity();
+        else if (op.getId() == Operation::NEGATE)
+            value = -0.0; // Sign-bit mask for VXORPD.
         else if (op.getId() == Operation::ABS) {
             long long mask = 0x7FFFFFFFFFFFFFFF;
             value = *reinterpret_cast<double*>(&mask);
@@ -766,7 +797,7 @@ void CompiledExpression::generateJitCode(CompiledInputExpression* input) {
         // See if we already have a variable for this constant.
 
         for (int i = 0; i < (int) constants.size(); i++)
-            if (value == constants[i]) {
+            if (value == constants[i] && (value != 0.0 || signbit(value) == signbit(constants[i]))) {
                 operationConstantIndex[step] = i;
                 break;
             }
@@ -866,8 +897,7 @@ void CompiledExpression::generateJitCode(CompiledInputExpression* input) {
                 generateTwoArgCall(c, workspaceVar[target[step]], workspaceVar[args[0]], workspaceVar[args[1]], pow);
                 break;
             case Operation::NEGATE:
-                c.vxorps(workspaceVar[target[step]], workspaceVar[target[step]], workspaceVar[target[step]]);
-                c.vsubsd(workspaceVar[target[step]], workspaceVar[target[step]], workspaceVar[args[0]]);
+                c.vxorpd(workspaceVar[target[step]], workspaceVar[args[0]], constantVar[operationConstantIndex[step]]);
                 break;
             case Operation::SQRT:
                 c.vsqrtsd(workspaceVar[target[step]], workspaceVar[args[0]], workspaceVar[args[0]]);
@@ -982,8 +1012,16 @@ void CompiledExpression::generateJitCode(CompiledInputExpression* input) {
     c.ret(workspaceVar[workspace.size()-1]);
     c.endFunc();
     Error error = c.finalize();
-    if (!error)
-        error = input ? runtime.add(&input->code, &code) : runtime.add(&jitCode, &code);
+    if (!error) {
+        const size_t frameSize = funcNode->frame().finalStackSize();
+        if (input) {
+            input->largeFrameSize = frameSize;
+            error = runtime.add(frameSize < stackPageSize ? &input->code : &input->largeCode, &code);
+        } else {
+            jitFrameSize = frameSize;
+            error = runtime.add(&jitCode, &code);
+        }
+    }
     if (error)
         throw Exception(string("AsmJit compilation failed: ") + DebugUtils::errorAsString(error));
 }

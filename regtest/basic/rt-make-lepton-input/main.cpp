@@ -1,7 +1,11 @@
 #ifdef PLUMED_LEPTON_TEST_SOURCE_HEADERS
 #include "lepton/Lepton.h"
+#include "lepton/Operation.h"
+#include "tools/LeptonCall.h"
 #else
 #include "plumed/lepton/Lepton.h"
+#include "plumed/lepton/Operation.h"
+#include "plumed/tools/LeptonCall.h"
 #endif
 #include <atomic>
 #include <cmath>
@@ -86,10 +90,6 @@ static void check(const ParsedExpression& expression, const std::vector<std::str
         for (std::size_t i = t * sampleCount; i < (t + 1) * sampleCount; ++i) {
           const auto& sample = samples[i];
           if (!same(program.evaluate(sample.input.data(), buffer), sample.expected)) failed = true;
-          if (names.size() <= 1) {
-            const double x = names.empty() ? 5.0 : sample.input.front();
-            if (!same(program.evaluate(x, buffer), sample.expected)) failed = true;
-          }
         }
         if (scratch.front() != 17.0 || scratch.back() != -13.0) failed = true;
       });
@@ -106,8 +106,43 @@ static void checkValueAndDerivatives(const std::string& formula, const std::vect
   for (const auto& name : differentiate) check(expression.differentiate(name), inputs);
 }
 
+static void checkRawTrees() {
+  const ExpressionTreeNode nan(new Operation::Constant(std::numeric_limits<double>::quiet_NaN()));
+  const ExpressionTreeNode negateNan(new Operation::Negate(), nan);
+  const CompiledInputExpression nanProgram(negateNan, {});
+  std::vector<double> scratch(nanProgram.scratchSize());
+  if (!std::isnan(nanProgram.evaluate(nullptr, scratch.data())))
+    throw std::runtime_error("Negating a NaN constant did not produce NaN");
+
+  const auto angle = Parser::parse("atan2(-0,x)");
+  const CompiledInputExpression angleProgram(angle.getRootNode(), {"x"});
+  scratch.resize(angleProgram.scratchSize());
+  const double x = -1.0;
+  if (!same(angleProgram.evaluate(&x, scratch.data()), -std::acos(-1.0)))
+    throw std::runtime_error("Negating zero gave the wrong angle");
+}
+
+static void checkLargeExpression(const ParsedExpression& expression, const double* values, double expected) {
+  const auto optimized = expression.optimize();
+  const CompiledInputExpression explicitInputs(optimized.getRootNode(), {"x", "y"});
+  auto bound = expression.createCompiledExpression();
+  bound.getVariableReference("x") = values[0];
+  bound.getVariableReference("y") = values[1];
+  if (!expectGeneratedCode() && explicitInputs.scratchSize() <= 128)
+    throw std::runtime_error("Large expression no longer exercises heap scratch");
+  double explicitResult = 0.0, boundResult = 0.0;
+  std::thread freshStack([&] {
+    explicitResult = PLMD::evaluateLepton(explicitInputs, values);
+    boundResult = bound.evaluate();
+  });
+  freshStack.join();
+  if (!same(explicitResult, expected) || !same(boundResult, expected))
+    throw std::runtime_error("Large Lepton expression gave the wrong result");
+}
+
 int main() {
   std::cout << "Lepton backend: " << (expectGeneratedCode() ? "generated code" : "interpreter") << '\n';
+  checkRawTrees();
   checkValueAndDerivatives("step(x)+erf(x)+exp(-0.2*x^2)", {"x"}, {"x"});
   checkValueAndDerivatives("1/(1+x2^3)", {"x2"}, {"x2"});
   checkValueAndDerivatives("2.5", {}, {"x"});
@@ -122,12 +157,24 @@ int main() {
   checkValueAndDerivatives("x*y+erf(x)", sparse, {"x", "y"});
 
   std::string gaussians = "0";
-  for (int i = 1; i <= 96; ++i) {
-    gaussians += "+" + std::to_string(0.5 + 0.001*i) + "*exp(-" + std::to_string(0.8 + 0.002*i) +
-                 "*(x-" + std::to_string(0.01*i) + ")^2-" + std::to_string(0.7 + 0.001*i) +
-                 "*(y-" + std::to_string(0.015*i) + ")^2)";
+  const double values[] = {0.3, 0.4};
+  double expectedValue = 0.0, expectedDerivative = 0.0;
+  for (int i = 1; i <= 384; ++i) {
+    const double amplitude = 0.5 + 0.001*i;
+    const double xCoeff = 0.8 + 0.002*i, yCoeff = 0.7 + 0.001*i;
+    const double xCenter = 0.01*i, yCenter = 0.015*i;
+    gaussians += "+" + std::to_string(amplitude) + "*exp(-" + std::to_string(xCoeff) +
+                 "*(x-" + std::to_string(xCenter) + ")^2-" + std::to_string(yCoeff) +
+                 "*(y-" + std::to_string(yCenter) + ")^2)";
+    const double dx = values[0] - xCenter, dy = values[1] - yCenter;
+    const double term = amplitude * std::exp(-xCoeff*dx*dx - yCoeff*dy*dy);
+    expectedValue += term;
+    expectedDerivative -= 2*xCoeff*dx*term;
+    if (i == 96) checkValueAndDerivatives(gaussians, {"x", "y"}, {"x", "y"});
   }
-  checkValueAndDerivatives(gaussians, {"x", "y"}, {"x", "y"});
+  const auto large = Parser::parse(gaussians);
+  checkLargeExpression(large, values, expectedValue);
+  checkLargeExpression(large.differentiate("x"), values, expectedDerivative);
 
   PlaceholderFunction callback(1);
   const auto custom = Parser::parse("callback(x)", {{"callback", &callback}});

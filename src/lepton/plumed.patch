@@ -11,13 +11,27 @@
  #include <utility>
 +#include <cstdlib>
 +#include <limits>
- 
+
  namespace PLMD {
  using namespace lepton;
-@@ -39,21 +45,107 @@
+@@ -39,21 +45,127 @@
      using namespace asmjit;
  #endif
- 
+
++#ifdef __PLUMED_HAS_ASMJIT
++static constexpr size_t stackPageSize = 4096;
++
++// AsmJit does not probe the stack. Touch it in increments smaller than the
++// minimum supported page size before entering JIT code with a large frame.
++static void touchStack(size_t size) {
++    volatile char block[stackPageSize / 2];
++    // A runtime index keeps the whole block allocated in optimized builds.
++    block[size % sizeof(block)] = 0;
++    if (size > sizeof(block)) touchStack(size - sizeof(block));
++    block[0] = 1; // after the call, so that it is not a tail call
++}
++#endif
++
 +bool lepton::useAsmJit() {
 +#ifdef __PLUMED_HAS_ASMJIT
 +  static const bool use=[](){
@@ -50,7 +64,7 @@
 +
  CompiledExpression::CompiledExpression() : jitCode(NULL) {
  }
- 
+
  CompiledExpression::CompiledExpression(const ParsedExpression& expression) : jitCode(NULL) {
      ParsedExpression expr = expression.optimize(); // Just in case it wasn't already optimized.
 +    compile(expr.getRootNode());
@@ -68,6 +82,9 @@
          if (operation[i]->getNumArguments() > maxArguments)
              maxArguments = operation[i]->getNumArguments();
      argValues.resize(maxArguments);
+-#ifdef __PLUMED_HAS_ASMJIT
+-    generateJitCode();
+-#endif
 +}
 +
 +CompiledInputExpression::CompiledInputExpression(const ExpressionTreeNode& expression, const vector<string>& inputNames) {
@@ -85,12 +102,10 @@
 +            throw Exception("No input was specified for variable '" + entry.first + "'");
 +        inputLocations.emplace_back(entry.second, offset->second);
 +    }
- #ifdef __PLUMED_HAS_ASMJIT
--    generateJitCode();
--#endif
++#ifdef __PLUMED_HAS_ASMJIT
 +    if (useAsmJit()) program.generateJitCode(this);
 +#endif
-+    if (!code) {
++    if (!code && !largeCode) {
 +        interpreterWorkspaceSize = program.workspace.size();
 +        interpreterScratchSize = interpreterWorkspaceSize + program.argValues.size();
 +        // Keep the data read for each interpreter step together. The original
@@ -106,7 +121,13 @@
 +    }
 +}
 +
-+double CompiledInputExpression::interpret(const double* values, double* scratch) const {
++double CompiledInputExpression::evaluateSlow(const double* values, double* scratch) const {
++#ifdef __PLUMED_HAS_ASMJIT
++    if (largeCode) {
++        touchStack(largeFrameSize + stackPageSize);
++        return largeCode(values);
++    }
++#endif
 +    for (const auto& location : inputLocations)
 +        scratch[location.first] = values[location.second];
 +    double* const argsBuffer = scratch + interpreterWorkspaceSize;
@@ -123,11 +144,67 @@
 +    }
 +    return scratch[interpreterWorkspaceSize-1];
  }
- 
+
  CompiledExpression::~CompiledExpression() {
-@@ -144,13 +236,16 @@
+@@ -80,28 +192,28 @@
+     return *this;
  }
- 
+
+-void CompiledExpression::compileExpression(const ExpressionTreeNode& node, vector<pair<ExpressionTreeNode, int> >& temps) {
+-    if (findTempIndex(node, temps) != -1)
+-        return; // We have already processed a node identical to this one.
++int CompiledExpression::compileExpression(const ExpressionTreeNode& node, vector<pair<ExpressionTreeNode, int> >& temps) {
++    const int existing = findTempIndex(node, temps);
++    if (existing != -1)
++        return existing;
+
+     // Process the child nodes.
+
+     vector<int> args;
+-    for (int i = 0; i < node.getChildren().size(); i++) {
+-        compileExpression(node.getChildren()[i], temps);
+-        args.push_back(findTempIndex(node.getChildren()[i], temps));
+-    }
++    for (const auto& child : node.getChildren())
++        args.push_back(compileExpression(child, temps));
+
+     // Process this node.
+
++    const int slot = static_cast<int>(workspace.size());
+     if (node.getOperation().getId() == Operation::VARIABLE) {
+-        variableIndices[node.getOperation().getName()] = (int) workspace.size();
++        variableIndices[node.getOperation().getName()] = slot;
+         variableNames.insert(node.getOperation().getName());
+     }
+     else {
+         int stepIndex = (int) arguments.size();
+         arguments.push_back(vector<int>());
+-        target.push_back((int) workspace.size());
++        target.push_back(slot);
+         operation.push_back(node.getOperation().clone());
+         if (args.size() == 0)
+             arguments[stepIndex].push_back(0); // The value won't actually be used.  We just need something there.
+@@ -118,14 +230,15 @@
+                 arguments[stepIndex] = args;
+         }
+     }
+-    temps.push_back(make_pair(node, (int) workspace.size()));
++    temps.emplace_back(node, slot);
+     workspace.push_back(0.0);
++    return slot;
+ }
+
+ int CompiledExpression::findTempIndex(const ExpressionTreeNode& node, vector<pair<ExpressionTreeNode, int> >& temps) {
+     for (int i = 0; i < (int) temps.size(); i++)
+         if (temps[i].first == node)
+-            return i;
++            return temps[i].second;
+     return -1;
+ }
+
+@@ -144,13 +257,16 @@
+ }
+
  void CompiledExpression::setVariableLocations(map<string, double*>& variableLocations) {
 -    variablePointers = variableLocations;
 +  variablePointers = variableLocations;
@@ -135,51 +212,32 @@
 +  if(asmjit) {
  #ifdef __PLUMED_HAS_ASMJIT
      // Rebuild the JIT code.
- 
+
      if (workspace.size() > 0)
          generateJitCode();
  #endif
 +  }
      // Make a list of all variables we will need to copy before evaluating the expression.
- 
+
      variablesToCopy.clear();
-@@ -162,27 +257,39 @@
+@@ -162,8 +278,13 @@
  }
- 
+
  double CompiledExpression::evaluate() const {
 -    if (jitCode)
--        return jitCode();
 +#ifdef __PLUMED_HAS_ASMJIT
-+    if(jitCode) return jitCode();
++    if (jitCode) {
++        if (jitFrameSize >= stackPageSize)
++            touchStack(jitFrameSize + stackPageSize);
+         return jitCode();
++    }
 +#endif
      for (int i = 0; i < variablesToCopy.size(); i++)
          *variablesToCopy[i].first = *variablesToCopy[i].second;
- 
-+    return evaluateInWorkspace(workspace.data(), argValues.data());
-+}
-+
-+double CompiledExpression::evaluateInWorkspace(double* values, double* argsBuffer) const {
-     // Loop over the operations and evaluate each one.
- 
-     for (int step = 0; step < operation.size(); step++) {
-         const vector<int>& args = arguments[step];
-         if (args.size() == 1)
--            workspace[target[step]] = operation[step]->evaluate(&workspace[args[0]], dummyVariables);
-+            values[target[step]] = operation[step]->evaluate(&values[args[0]], dummyVariables);
-         else {
-             for (int i = 0; i < args.size(); i++)
--                argValues[i] = workspace[args[i]];
--            workspace[target[step]] = operation[step]->evaluate(&argValues[0], dummyVariables);
--        }
--    }
--    return workspace[workspace.size()-1];
-+                argsBuffer[i] = values[args[i]];
-+            values[target[step]] = operation[step]->evaluate(argsBuffer, dummyVariables);
-+        }
-+    }
-+    return values[workspace.size()-1];
+
+@@ -183,6 +304,13 @@
  }
- 
+
  #ifdef __PLUMED_HAS_ASMJIT
 +#if defined(__aarch64__) || defined(_M_ARM64)
 +static void generateSingleArgCall(a64::Compiler&, arm::Vec&, arm::Vec&, double (*)(double));
@@ -191,10 +249,10 @@
  static double evaluateOperation(Operation* op, double* args) {
      static map<string, double> dummyVariables;
      return op->evaluate(args, dummyVariables);
-@@ -230,28 +337,50 @@
+@@ -230,28 +358,50 @@
      }
  }
- 
+
 -#if defined(__ARM__) || defined(__ARM64__)
 -void CompiledExpression::generateJitCode() {
 +#if defined(__aarch64__) || defined(_M_ARM64)
@@ -220,9 +278,9 @@
      vector<vector<int> > groups, groupPowers;
      vector<int> stepGroup;
      findPowerGroups(groups, groupPowers, stepGroup);
- 
+
      // Load the arguments into variables.
- 
+
 -    for (set<string>::const_iterator iter = variableNames.begin(); iter != variableNames.end(); ++iter) {
 -        map<string, int>::iterator index = variableIndices.find(*iter);
 -        arm::Gp variablePointer = c.newIntPtr();
@@ -249,9 +307,9 @@
 +            c.ldr(workspaceVar[index->second], arm::ptr(variablePointer, 0));
 +        }
      }
- 
+
      // Make a list of all constants that will be needed for evaluation.
-@@ -273,7 +402,7 @@
+@@ -273,7 +423,7 @@
          else if (op.getId() == Operation::STEP)
              value = 1.0;
          else if (op.getId() == Operation::DELTA)
@@ -260,7 +318,7 @@
          else if (op.getId() == Operation::POWER_CONSTANT) {
              if (stepGroup[step] == -1)
                  value = dynamic_cast<Operation::PowerConstant&>(op).getValue();
-@@ -428,11 +557,11 @@
+@@ -428,11 +578,11 @@
                  generateSingleArgCall(c, workspaceVar[target[step]], workspaceVar[args[0]], tanh);
                  break;
              case Operation::STEP:
@@ -274,10 +332,10 @@
                  c.and_(workspaceVar[target[step]], workspaceVar[target[step]], constantVar[operationConstantIndex[step]]);
                  break;
              case Operation::SQUARE:
-@@ -476,6 +605,10 @@
+@@ -476,6 +626,10 @@
              default:
                  // Just invoke evaluateOperation().
- 
+
 +                if (input) {
 +                    if (!argsStack.hasBase()) argsStack = c.newStack(argValues.size()*sizeof(double), alignof(double));
 +                    c.loadAddressOf(argsPointer, argsStack);
@@ -285,7 +343,7 @@
                  for (int i = 0; i < (int) args.size(); i++)
                      c.str(workspaceVar[args[i]], arm::ptr(argsPointer, 8*i));
                  arm::Gp fn = c.newIntPtr();
-@@ -483,17 +616,21 @@
+@@ -483,17 +637,29 @@
                  InvokeNode* invoke;
                  c.invoke(&invoke, fn, FuncSignatureT<double, Operation*, double*>());
                  invoke->setArg(0, imm(&op));
@@ -303,8 +361,16 @@
 -
 -void CompiledExpression::generateSingleArgCall(a64::Compiler& c, arm::Vec& dest, arm::Vec& arg, double (*function)(double)) {
 +    Error error = c.finalize();
-+    if (!error)
-+        error = input ? runtime.add(&input->code, &code) : runtime.add(&jitCode, &code);
++    if (!error) {
++        const size_t frameSize = func->frame().finalStackSize();
++        if (input) {
++            input->largeFrameSize = frameSize;
++            error = runtime.add(frameSize < stackPageSize ? &input->code : &input->largeCode, &code);
++        } else {
++            jitFrameSize = frameSize;
++            error = runtime.add(&jitCode, &code);
++        }
++    }
 +    if (error)
 +        throw Exception(string("AsmJit compilation failed: ") + DebugUtils::errorAsString(error));
 +}
@@ -313,16 +379,16 @@
      arm::Gp fn = c.newIntPtr();
      c.mov(fn, imm((void*) function));
      InvokeNode* invoke;
-@@ -502,7 +639,7 @@
+@@ -502,7 +668,7 @@
      invoke->setRet(0, dest);
  }
- 
+
 -void CompiledExpression::generateTwoArgCall(a64::Compiler& c, arm::Vec& dest, arm::Vec& arg1, arm::Vec& arg2, double (*function)(double, double)) {
 +static void generateTwoArgCall(a64::Compiler& c, arm::Vec& dest, arm::Vec& arg1, arm::Vec& arg2, double (*function)(double, double)) {
      arm::Gp fn = c.newIntPtr();
      c.mov(fn, imm((void*) function));
      InvokeNode* invoke;
-@@ -512,31 +649,53 @@
+@@ -512,31 +678,53 @@
      invoke->setRet(0, dest);
  }
  #else
@@ -353,9 +419,9 @@
      vector<vector<int> > groups, groupPowers;
      vector<int> stepGroup;
      findPowerGroups(groups, groupPowers, stepGroup);
- 
+
      // Load the arguments into variables.
- 
+
 -    x86::Gp variablePointer = c.newIntPtr();
 -    for (set<string>::const_iterator iter = variableNames.begin(); iter != variableNames.end(); ++iter) {
 -        map<string, int>::iterator index = variableIndices.find(*iter);
@@ -382,21 +448,42 @@
 +            c.vmovsd(workspaceVar[index->second], x86::ptr(variablePointer, 0, 0));
 +        }
      }
- 
+
      // Make a list of all constants that will be needed for evaluation.
-@@ -558,7 +717,7 @@
+@@ -558,7 +746,9 @@
          else if (op.getId() == Operation::STEP)
              value = 1.0;
          else if (op.getId() == Operation::DELTA)
 -            value = 1.0;
 +            value = std::numeric_limits<double>::infinity();
++        else if (op.getId() == Operation::NEGATE)
++            value = -0.0; // Sign-bit mask for VXORPD.
          else if (op.getId() == Operation::ABS) {
              long long mask = 0x7FFFFFFFFFFFFFFF;
              value = *reinterpret_cast<double*>(&mask);
-@@ -772,6 +931,10 @@
+@@ -575,7 +765,7 @@
+         // See if we already have a variable for this constant.
+
+         for (int i = 0; i < (int) constants.size(); i++)
+-            if (value == constants[i]) {
++            if (value == constants[i] && (value != 0.0 || signbit(value) == signbit(constants[i]))) {
+                 operationConstantIndex[step] = i;
+                 break;
+             }
+@@ -675,8 +865,7 @@
+                 generateTwoArgCall(c, workspaceVar[target[step]], workspaceVar[args[0]], workspaceVar[args[1]], pow);
+                 break;
+             case Operation::NEGATE:
+-                c.vxorps(workspaceVar[target[step]], workspaceVar[target[step]], workspaceVar[target[step]]);
+-                c.vsubsd(workspaceVar[target[step]], workspaceVar[target[step]], workspaceVar[args[0]]);
++                c.vxorpd(workspaceVar[target[step]], workspaceVar[args[0]], constantVar[operationConstantIndex[step]]);
+                 break;
+             case Operation::SQRT:
+                 c.vsqrtsd(workspaceVar[target[step]], workspaceVar[args[0]], workspaceVar[args[0]]);
+@@ -772,6 +961,10 @@
              default:
                  // Just invoke evaluateOperation().
- 
+
 +                if (input) {
 +                    if (!argsStack.hasBase()) argsStack = c.newStack(argValues.size()*sizeof(double), alignof(double));
 +                    c.lea(argsPointer, argsStack);
@@ -404,7 +491,7 @@
                  for (int i = 0; i < (int) args.size(); i++)
                      c.vmovsd(x86::ptr(argsPointer, 8*i, 0), workspaceVar[args[i]]);
                  x86::Gp fn = c.newIntPtr();
-@@ -779,17 +942,21 @@
+@@ -779,17 +972,29 @@
                  InvokeNode* invoke;
                  c.invoke(&invoke, fn, FuncSignatureT<double, Operation*, double*>());
                  invoke->setArg(0, imm(&op));
@@ -422,8 +509,16 @@
 -
 -void CompiledExpression::generateSingleArgCall(x86::Compiler& c, x86::Xmm& dest, x86::Xmm& arg, double (*function)(double)) {
 +    Error error = c.finalize();
-+    if (!error)
-+        error = input ? runtime.add(&input->code, &code) : runtime.add(&jitCode, &code);
++    if (!error) {
++        const size_t frameSize = funcNode->frame().finalStackSize();
++        if (input) {
++            input->largeFrameSize = frameSize;
++            error = runtime.add(frameSize < stackPageSize ? &input->code : &input->largeCode, &code);
++        } else {
++            jitFrameSize = frameSize;
++            error = runtime.add(&jitCode, &code);
++        }
++    }
 +    if (error)
 +        throw Exception(string("AsmJit compilation failed: ") + DebugUtils::errorAsString(error));
 +}
@@ -432,10 +527,10 @@
      x86::Gp fn = c.newIntPtr();
      c.mov(fn, imm((void*) function));
      InvokeNode* invoke;
-@@ -798,7 +965,7 @@
+@@ -798,7 +1003,7 @@
      invoke->setRet(0, dest);
  }
- 
+
 -void CompiledExpression::generateTwoArgCall(x86::Compiler& c, x86::Xmm& dest, x86::Xmm& arg1, x86::Xmm& arg2, double (*function)(double, double)) {
 +static void generateTwoArgCall(x86::Compiler& c, x86::Xmm& dest, x86::Xmm& arg1, x86::Xmm& arg2, double (*function)(double, double)) {
      x86::Gp fn = c.newIntPtr();
@@ -454,10 +549,10 @@
 -#include "asmjit/x86.h"
 -#endif
 -#endif
- 
+
  namespace PLMD {
  namespace lepton {
- 
+
 +bool useAsmJit();
 +
 +// Utility class.
@@ -484,25 +579,27 @@
  class Operation;
  class ParsedExpression;
 +class CompiledInputExpression;
- 
+
  /**
   * A CompiledExpression is a highly optimized representation of an expression for cases when you want to evaluate
-@@ -89,7 +106,10 @@
+@@ -89,8 +106,10 @@
      double evaluate() const;
  private:
      friend class ParsedExpression;
 +    friend class CompiledInputExpression;
      CompiledExpression(const ParsedExpression& expression);
+-    void compileExpression(const ExpressionTreeNode& node, std::vector<std::pair<ExpressionTreeNode, int> >& temps);
 +    void compile(const ExpressionTreeNode& expression);
-+    double evaluateInWorkspace(double* values, double* argsBuffer) const;
-     void compileExpression(const ExpressionTreeNode& node, std::vector<std::pair<ExpressionTreeNode, int> >& temps);
++    int compileExpression(const ExpressionTreeNode& node, std::vector<std::pair<ExpressionTreeNode, int> >& temps);
      int findTempIndex(const ExpressionTreeNode& node, std::vector<std::pair<ExpressionTreeNode, int> >& temps);
      std::map<std::string, double*> variablePointers;
-@@ -103,19 +123,52 @@
+     std::vector<std::pair<double*, double*> > variablesToCopy;
+@@ -103,19 +122,52 @@
      mutable std::vector<double> argValues;
      std::map<std::string, double> dummyVariables;
      double (*jitCode)();
 -#ifdef __PLUMED_HAS_ASMJIT
++    std::size_t jitFrameSize = 0;
 +    void generateJitCode(CompiledInputExpression* input = nullptr);
      void findPowerGroups(std::vector<std::vector<int> >& groups, std::vector<std::vector<int> >& groupPowers, std::vector<int>& stepGroup);
 -    void generateJitCode();
@@ -533,19 +630,16 @@
 +
 +    /** Number of doubles required in scratch. Generated code requires zero. */
 +    std::size_t scratchSize() const {
-+        return code ? 0 : interpreterScratchSize;
++        return interpreterScratchSize;
 +    }
 +    /** Supply values in constructor order and at least scratchSize() private doubles that do not overlap values. */
 +    double evaluate(const double* values, double* scratch) const {
-+        return code ? code(values) : interpret(values, scratch);
-+    }
-+    /** Evaluate an expression constructed with at most one input slot. */
-+    double evaluate(double value, double* scratch) const {
-+        return evaluate(&value, scratch);
++        return code ? code(values) : evaluateSlow(values, scratch);
 +    }
 +private:
 +    friend class CompiledExpression;
-+    double interpret(const double* values, double* scratch) const;
++    // The interpreter, and generated code with a stack frame larger than a page.
++    double evaluateSlow(const double* values, double* scratch) const;
 +    struct InterpreterStep {
 +        const Operation* operation;
 +        // Null for a contiguous range in the workspace.
@@ -559,8 +653,10 @@
 +    std::size_t interpreterScratchSize = 0;
 +    std::vector<std::pair<int, std::size_t>> inputLocations;
 +    double (*code)(const double*) = nullptr;
++    double (*largeCode)(const double*) = nullptr;
++    std::size_t largeFrameSize = 0;
  };
- 
+
  } // namespace lepton
 --- a/CustomFunction.h
 +++ b/CustomFunction.h

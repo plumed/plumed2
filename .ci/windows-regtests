@@ -47,6 +47,7 @@ mkdir -p "$out"
 : > "$progress"
 
 if [[ $mode = serial ]]; then
+  cmake --build "$root/build" --target lepton-input-test || exit 1
   for backend in yes no; do
     (
       cd "$out"
