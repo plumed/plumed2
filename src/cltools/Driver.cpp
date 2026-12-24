@@ -1072,14 +1072,17 @@ int Driver<real>::main(FILE* in,FILE*out,Communicator& pc) {
         if(trajectory_fmt=="xdr-trr") {
           ret=xdrfile::read_trr(xd,natoms,&localstep,&time,&lambda,box,pos.get(),NULL,NULL);
         }
-        if(stride==0) {
-          step=localstep;
-        }
         if(ret==xdrfile::exdrENDOFFILE) {
           break;
         }
         if(ret!=xdrfile::exdrOK) {
+          if(trajectory_fmt=="xdr-xtc") {
+            error("cannot read a frame from XTC trajectory " + trajectoryFile + " (" + xdrfile::exdr_message[ret] + ")");
+          }
           break;
+        }
+        if(stride==0) {
+          step=localstep;
         }
         for(unsigned i=0; i<3; i++)
           for(unsigned j=0; j<3; j++) {
