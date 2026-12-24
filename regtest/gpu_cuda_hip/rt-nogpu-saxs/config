@@ -1,0 +1,25 @@
+type=driver
+plumed_modules="gpu_cuda_hip isdb"
+# skipped on the CI where gpu_cuda_hip is not built (e.g. --enable-modules=all with PLUMED_ALL_TESTS=yes)
+# or there is no GPU: the GPU workflow checks that the tests run when they can (.ci/check-nogpu-regtests)
+PLUMED_ALLOW_SKIP_ON_CI=yes
+arg="--plumed plumed.dat --ixyz traj-nopbc.xyz"
+export PLUMED_STACK_TRACE=no
+extra_files="../trajectories/traj-nopbc.xyz"
+# SAXS and SANS without a GPU stop with a clear error, as the actions of rt-nogpu-no-gpu (see its config)
+plumed_regtest_after() {
+  rm -f errors
+  while read -r action keywords ; do
+    echo "gpu: $action ATOMS=1,2 NOPBC PARAMETERS1=1 PARAMETERS2=2 QVALUE1=0.1 USEGPU GPU_BACKEND=CUDA $keywords" > nogpu.dat
+    rc=0
+    CUDA_VISIBLE_DEVICES=-1 HIP_VISIBLE_DEVICES=-1 $plumed driver --plumed nogpu.dat --ixyz traj-nopbc.xyz > nogpu.out 2>&1 || rc=$?
+    if test $rc -ne 0 && test $rc -lt 128 && grep -q -F "no GPU available" nogpu.out ; then
+      echo "$action $keywords: stopped with an error" >> errors
+    else
+      echo "$action $keywords: DID NOT STOP PROPERLY (exit code $rc)" >> errors
+    fi
+  done <<'EOT'
+SAXS PRECISION=DOUBLE
+SANS PRECISION=FLOAT
+EOT
+}

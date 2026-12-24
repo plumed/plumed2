@@ -1,5 +1,5 @@
 type=driver
-plumed_modules=gpu_cuda_hip
+plumed_modules="gpu_cuda_hip isdb"
 # skipped on the CI where gpu_cuda_hip is not built (e.g. --enable-modules=all with PLUMED_ALL_TESTS=yes)
 # or there is no GPU: the GPU workflow checks that the tests run when they can (.ci/check-nogpu-regtests)
 PLUMED_ALLOW_SKIP_ON_CI=yes
@@ -37,4 +37,15 @@ function plumed_regtest_after(){
     done
   done > comparison
   rm -f intensities derivatives
+
+  # a contrast match: PRECISION=FLOAT uses the double precision, because in single precision the intensity would be negative
+  local sans="SANS ATOMS=1,2 NOPBC PARAMETERS1=10003 PARAMETERS2=-10002 QVALUE1=0.00009765625"
+  { grep "^LOAD" plumed.dat
+    echo "cpu: $sans"
+    echo "float: $sans USEGPU GPU_BACKEND=CUDA PRECISION=FLOAT"
+    echo "PRINT ARG=cpu.q-0,float.q-0 FILE=contrast FMT=%8.4f"
+  } > contrast.dat
+  printf '2\n0 0 0\nC 0 0 0\nC 1.25 0 0\n' > contrast.xyz
+  plumed_with_ranks 2 driver --plumed contrast.dat --ixyz contrast.xyz --length-units A > contrast.out 2>&1 || return 1
+  grep -o "nearly cancel: calculated in double precision" contrast.out >> contrast
 }
