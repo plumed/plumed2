@@ -1,0 +1,12 @@
+type=driver
+plumed_needs=molfile_plugins
+# GROMACS 2026.3 wrote these 20-atom frames with gmx trjconv -ndec 6.
+# For each consecutive pair, |dx| + |dy| + |dz| is at least 17 nm.
+# All frames store compression index 73 and contain only absolute coordinate records.
+arg="--plumed plumed.dat --mf_xtc traj.xtc"
+
+function plumed_regtest_after(){
+  mv pos.xyz molfile.xyz || return 1
+  $plumed driver --plumed plumed.dat --ixtc traj.xtc > native.out 2>&1 || return 1
+  cmp -s molfile.xyz pos.xyz
+}

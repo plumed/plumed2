@@ -1898,7 +1898,14 @@ static int xtc_3dfcoord(md_file *mf, float *fp, int *size, float *precision) {
 		bitsize = xtc_sizeofints(3, sizeint);
 	}
 
-	xtc_int(mf, &smallidx);
+	if (xtc_int(mf, &smallidx) < 0) return -1;
+	/* GROMACS can store LASTIDX for a frame with no small differences. */
+	const bool nosmall = smallidx == static_cast<int>(LASTIDX);
+	if (nosmall) --smallidx;
+	if (smallidx < FIRSTIDX || smallidx >= static_cast<int>(LASTIDX)) {
+		printf("XTC corrupted, smallidx out of range\n");
+		return mdio_seterror(MDIO_BADFORMAT);
+	}
 	smaller = xtc_magicints[FIRSTIDX > smallidx - 1 ? FIRSTIDX : smallidx - 1] / 2;
 	small = xtc_magicints[smallidx] / 2;
 	sizesmall[0] = sizesmall[1] = sizesmall[2] = xtc_magicints[smallidx];
@@ -1951,6 +1958,10 @@ static int xtc_3dfcoord(md_file *mf, float *fp, int *size, float *precision) {
 			run -= is_smaller;
 			is_smaller--;
 		}
+		if (nosmall && (run > 0 || is_smaller != 0)) {
+			printf("XTC corrupted, smallidx out of range\n");
+			return mdio_seterror(MDIO_BADFORMAT);
+		}
 		if (run > 0) {
 			thiscoord += 3;
 			for (k = 0; k < run; k+=3) {
@@ -1993,6 +2004,10 @@ static int xtc_3dfcoord(md_file *mf, float *fp, int *size, float *precision) {
 			*lfp++ = thiscoord[2] * inv_precision;		
 		}
 		smallidx += is_smaller;
+		if (smallidx < FIRSTIDX || smallidx >= static_cast<int>(LASTIDX)) {
+			printf("XTC corrupted, smallidx out of range\n");
+			return mdio_seterror(MDIO_BADFORMAT);
+		}
 		if (is_smaller < 0) {
 			small = smaller;
 			if (smallidx > FIRSTIDX) {
