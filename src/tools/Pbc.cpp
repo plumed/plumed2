@@ -389,8 +389,12 @@ Pbc::ImageSearch Pbc::getImageSearch() const {
   ImageSearch images;
   images.reduced=reduced;
   images.invReduced=invReduced;
-  std::copy(&shifts[0][0][0][0],&shifts[0][0][0][0]+8*maxshiftsize,&images.shifts[0][0][0][0]);
-  std::copy(&nShiftsPerOctant[0][0][0],&nShiftsPerOctant[0][0][0]+8,&images.nShiftsPerOctant[0][0][0]);
+  for(unsigned i=0; i<2; ++i)
+    for(unsigned j=0; j<2; ++j)
+      for(unsigned k=0; k<2; ++k) {
+        std::copy_n(shifts[i][j][k],maxshiftsize,images.shifts[i][j][k]);
+        images.nShiftsPerOctant[i][j][k]=nShiftsPerOctant[i][j][k];
+      }
   images.isFcc=(cubic==fcc);
   images.isBcc=(cubic==bcc);
   images.cubicHalf=cubicHalf;

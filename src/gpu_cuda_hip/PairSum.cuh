@@ -134,14 +134,40 @@ struct pbcData {
   }
 };
 
-/// Brings x between -1/2 and 1/2. In double precision it is Tools::pbc without its conversions to integers,
+/// a*b, in double precision never fused with a following sum (compilers do it by default for the GPUs). It is used for all that
+/// decides the image and the distance of a pair: with other last digits a pair at the cutoff could be taken only on the CPU, or
+/// only on the GPU. A CPU code compiled with fused operations (e.g. -march=native) can still decide in another way
+template <typename T>
+__device__ __forceinline__ T product (const T a, const T b) {
+#ifdef __HIP__
+#pragma clang fp contract(off)
+  return a * b;
+#else
+  if constexpr (std::is_same_v<T, double>) {
+    return __dmul_rn (a, b);
+  } else {
+    return a * b;
+  }
+#endif
+}
+
+template <typename T>
+__device__ __forceinline__ T modulo2 (const T (&v)[3]) {
+  return product (v[0], v[0]) + product (v[1], v[1]) + product (v[2], v[2]);
+}
+
+/// Brings x between -1/2 (included) and 1/2. In double precision it is Tools::pbc without its conversions to integers,
 /// with the same result for |x|<100, last digits included: a pair at the cutoff, or at half of the box, is treated as on the CPU
 template <typename T>
 __device__ __forceinline__ T pbcClamp (T x) {
   if constexpr (std::is_same_v<T, double>) {
     x += 100.0;
+    return x - std::floor (x + 0.5);
+  } else {
+    // x+0.5 would be rounded to 1 for the largest number below 0.5. This difference is exact
+    const T f = x - std::rint (x);
+    return f == T (0.5) ? -f : f;
   }
-  return x - std::floor (x + T (0.5));
 }
 
 /// row vector times matrix
@@ -149,7 +175,7 @@ template <typename T>
 __device__ __forceinline__ void matmul (const T (&v)[3], const T (&matrix)[9], T (&result)[3]) {
 #pragma unroll
   for (unsigned i = 0; i < 3; ++i) {
-    result[i] = v[0] * matrix[i] + v[1] * matrix[3 + i] + v[2] * matrix[6 + i];
+    result[i] = product (v[0], matrix[i]) + product (v[1], matrix[3 + i]) + product (v[2], matrix[6 + i]);
   }
 }
 
@@ -163,9 +189,9 @@ __device__ __forceinline__ void minimumImage (T (&d)[3], const pbcData<T> &pbc) 
     return;
   }
   if (pbc.type == boxType::ortho) {
-    d[0] = pbcClamp (d[0] * pbc.invBox[0]) * pbc.box[0];
-    d[1] = pbcClamp (d[1] * pbc.invBox[4]) * pbc.box[4];
-    d[2] = pbcClamp (d[2] * pbc.invBox[8]) * pbc.box[8];
+    d[0] = product (pbcClamp (product (d[0], pbc.invBox[0])), pbc.box[0]);
+    d[1] = product (pbcClamp (product (d[1], pbc.invBox[4])), pbc.box[4]);
+    d[2] = product (pbcClamp (product (d[2], pbc.invBox[8])), pbc.box[8]);
     return;
   }
   if (pbc.cubic != cubicType::none) {
@@ -197,10 +223,10 @@ __device__ __forceinline__ void minimumImage (T (&d)[3], const pbcData<T> &pbc) 
   if (pbc.type == boxType::search && std::abs (s[0]) + std::abs (s[1]) + std::abs (s[2]) > T (0.5)) {
     const unsigned octant = (s[0] > T (0.0) ? 4u : 0u) + (s[1] > T (0.0) ? 2u : 0u) + (s[2] > T (0.0) ? 1u : 0u);
     const T start[3] = {d[0], d[1], d[2]};
-    T shortest = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+    T shortest = modulo2 (d);
     for (unsigned i = 0; i < pbc.nShifts[octant]; ++i) {
       const T trial[3] = {start[0] + pbc.shifts[octant][i][0], start[1] + pbc.shifts[octant][i][1], start[2] + pbc.shifts[octant][i][2]};
-      const T length2 = trial[0] * trial[0] + trial[1] * trial[1] + trial[2] * trial[2];
+      const T length2 = modulo2 (trial);
       if (length2 < shortest) {
         shortest = length2;
         d[0] = trial[0];
@@ -251,7 +277,7 @@ struct threadSums {
               sign *(partnerPosition[2] - targetPosition[2])
              };
     minimumImage (d, data.pbc);
-    const T d2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+    const T d2 = modulo2 (d);
     if (d2 > data.cutoff2) {
       return;
     }
