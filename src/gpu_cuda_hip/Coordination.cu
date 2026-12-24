@@ -1068,8 +1068,10 @@ class CudaCoordination : public Colvar {
   bool pbc{true};
   /// THis is used to not launch 3 times the same thing with MPI
   bool const mpiActive{true};
-  /// an error in the work queued by launch(), kept for calculate()
+  /// an error in the work queued by launch(), or in throwing it away, kept for calculate()
   std::exception_ptr launchFailure;
+  /// Waits for all the queued work, also when launch() stopped halfway: its buffers can then be used again
+  void waitForQueuedWork();
   /// Runs f on the process that uses the GPU. If it fails the error is raised on all the
   /// processes, that otherwise would wait for its results forever
   template <typename F>
@@ -1404,6 +1406,10 @@ void CudaCoordination<calculateFloat>::launch() {
   if (!mpiActive) {
     return;
   }
+  if (launchFailure) {
+    // the work of a canceled launch may still be using the buffers: nothing is queued, and calculate() raises the error
+    return;
+  }
   // the other processes learn about an error here only in calculate()
   try {
     // all the GPU work of the step is done on the GPU of the action
@@ -1463,7 +1469,22 @@ void CudaCoordination<calculateFloat>::launch() {
                             "copying the results from the GPU");
   } catch (...) {
     launchFailure = std::current_exception();
+    try {
+      waitForQueuedWork();
+    } catch (...) {
+      // the first error is the one to be reported
+    }
   }
+}
+
+template <typename calculateFloat>
+void CudaCoordination<calculateFloat>::waitForQueuedWork() {
+  CUDAHELPERS::deviceGuard guard (gpu);
+  // both of them, as the main stream may not be waiting for the auxiliary one yet
+  const cudaError_t errorAux = cudaStreamSynchronize (streamAux);
+  const cudaError_t error = cudaStreamSynchronize (stream);
+  CUDAHELPERS::cudaCheck (errorAux, "running the CUDACOORDINATION kernels");
+  CUDAHELPERS::cudaCheck (error, "running the CUDACOORDINATION kernels");
 }
 
 template <typename calculateFloat>
@@ -1475,10 +1496,10 @@ void CudaCoordination<calculateFloat>::cancelLaunch() {
   if (!mpiActive) {
     return;
   }
+  // an error in the work that is thrown away does not matter for the one that replaces it
+  launchFailure = nullptr;
   try {
-    CUDAHELPERS::deviceGuard guard (gpu);
-    CUDAHELPERS::cudaCheck (cudaStreamSynchronize (stream),
-                            "running the CUDACOORDINATION kernels");
+    waitForQueuedWork();
   } catch (...) {
     launchFailure = std::current_exception();
   }
