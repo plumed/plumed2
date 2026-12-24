@@ -40,6 +40,7 @@ parameters of the interaction are not symmetric.
 #include "tools/CubicLattice.h"
 #include "tools/LinkCells.h"
 #include "tools/NeighborListSkin.h"
+#include "tools/OpenMP.h"
 #include "tools/Pbc.h"
 
 #include <algorithm>
@@ -950,12 +951,12 @@ void PairSum<T>::queueStep (const std::vector<Vector> &positions, const Pbc *pbc
     listsReady = true;
   }
   // only the active atoms (the ones in the cell lists) are needed on the GPU
-  for (unsigned k = 0; k < nActive; ++k) {
+  OpenMP::parallelFor (nActive, OpenMP::getGoodNumThreads (hostPositions.data(), 3 * nActive), [&] (const std::size_t k) {
     const Vector &position = positions[activeAtoms[k]];
     hostPositions[3 * k] = position[0];
     hostPositions[3 * k + 1] = position[1];
     hostPositions[3 * k + 2] = position[2];
-  }
+  });
   if (nActive > 0) {
     CUDAHELPERS::cudaCheck (cudaMemcpyAsync (devPositions.data(),
                             hostPositions.data(),
@@ -1042,11 +1043,17 @@ void PairSum<T>::collect (double &value, Tensor &virial, std::vector<Vector> &de
     }
     CUDAHELPERS::cudaCheck (error, "running the kernels");
   }
-  // the derivatives of the atoms that are not active are zero
-  derivatives.assign (natoms, Vector (0.0, 0.0, 0.0));
-  for (unsigned k = 0; k < nActive; ++k) {
-    derivatives[activeAtoms[k]] = Vector (hostOutput[3 * k], hostOutput[3 * k + 1], hostOutput[3 * k + 2]);
+  derivatives.resize (natoms);
+  const unsigned nt = OpenMP::getGoodNumThreads (derivatives);
+  if (nActive < natoms) {
+    // those of the atoms that are not active
+    OpenMP::parallelFor (natoms, nt, [&] (const std::size_t i) {
+      derivatives[i].zero();
+    });
   }
+  OpenMP::parallelFor (nActive, nt, [&] (const std::size_t k) {
+    derivatives[activeAtoms[k]] = Vector (hostOutput[3 * k], hostOutput[3 * k + 1], hostOutput[3 * k + 2]);
+  });
   const T *results = hostOutput.data() + 3 * nActive;
   value = results[0];
   for (unsigned i = 0; i < 3; ++i) {

@@ -334,9 +334,9 @@ void CoordinationBase::setGpuResult(const std::exception_ptr& failure) {
   comm.Bcast(r.value,0);
   comm.Bcast(r.virial,0);
   comm.Bcast(r.derivatives,0);
-  for(unsigned i=0; i<r.derivatives.size(); ++i) {
+  OpenMP::parallelFor(r.derivatives.size(),OpenMP::getGoodNumThreads(r.derivatives),[&](const std::size_t i) {
     setAtomsDerivatives(i,r.derivatives[i]);
-  }
+  });
   setValue(r.value);
   setBoxDerivatives(r.virial);
 }
