@@ -1,0 +1,13 @@
+RATIONAL R_0=1.3 D_MAX=2.6 NN=2: 2 4 accelerable 2 4
+RATIONAL R_0=1.3 D_MAX=2.6 NN=3: 3 6 accelerable 3 6
+RATIONAL R_0=1.3 D_MAX=2.6 NN=4: 4 8 accelerable 4 8
+RATIONAL R_0=1.3 D_MAX=2.6 NN=5: 5 10 accelerable 5 10
+RATIONAL R_0=1.3 D_MAX=2.6 NN=6: 6 12 accelerable 6 12
+RATIONAL R_0=1.3 D_MAX=2.6 NN=7: 7 14 accelerable 7 14
+RATIONAL R_0=1.3 D_MAX=2.6 NN=8: 8 16 accelerable 8 16
+RATIONAL R_0=1.3 D_MAX=2.6 NN=9: 9 18 accelerable 9 18
+RATIONAL R_0=1.3 D_MAX=2.6 NN=10: 10 20 accelerable 10 20
+RATIONAL R_0=1.3 D_MAX=2.6 NN=11: 11 22 accelerable 11 22
+RATIONAL R_0=1.3 D_MAX=2.6 NN=12: 12 24 accelerable 12 24
+RATIONAL R_0=1.3 D_MAX=2.6 NN=13: 13 26 accelerable 13 26
+RATIONAL R_0=1.3 D_MAX=2.6 NN=14: 14 28 accelerable 14 28

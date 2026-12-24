@@ -112,7 +112,7 @@ with tempfile.TemporaryDirectory() as tmp:
         path = os.path.join(tmp, name)
         with open(path, "w") as f:
             f.write(f"#!/bin/sh\necho '{text}' >&2\nexit {rc}\n")
-        os.chmod(path, 0o755)
+        os.chmod(path, 0o700)
         return path
 
     # plumed that cannot be started (a missing program, libraries that do not load), and a

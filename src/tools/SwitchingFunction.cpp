@@ -186,6 +186,15 @@ template<int N,
          std::enable_if_t< (N >0), bool> = true,
          std::enable_if_t< (N %2 == 0), bool> = true>
              struct fixedRational :public baseSwitch<fixedRational<N>> {
+  // the powers are known by the compiler: they are stored for those that read them with get_data() (CUDACOORDINATION)
+  static Data init(const double D0,const double DMAX, const double R0) {
+    Data data=Data::init(D0,DMAX,R0);
+    data.nn=N;
+    data.mm=2*N;
+    data.nnf=N/2;
+    data.mmf=N;
+    return data;
+  }
 
   template <int POW>
   static inline ValueDerivative doRational(const double rdist, double dfunc=0.0, double result=0.0) {
@@ -312,7 +321,7 @@ rationalFactory (double D0,double DMAX, double R0, int N, int M) {
   if(((2*N)==M || M == 0) && fast && N<=highestPrecompiledPower) {
 #define FIXEDRATIONALENUM(x) case x: \
 return std::make_unique<SwitchInterface<fixedRational<x>>>( \
-  std::pair <switchType,Data> {switchType::rationalfix##x,Data::init(D0,DMAX,R0)});
+  std::pair <switchType,Data> {switchType::rationalfix##x,fixedRational<x>::init(D0,DMAX,R0)});
     switch (N) {
       FIXEDRATIONALENUM(12)
       FIXEDRATIONALENUM(10)
@@ -354,7 +363,7 @@ initRational(double D0,double DMAX, double R0, int N, int M) {
   //precompiled rational
   if(((2*N)==M || M == 0) && fast && N<=highestPrecompiledPower) {
 #define FIXEDRATIONALENUM(x) case x: \
-return std::pair <switchType,Data> {switchType::rationalfix##x,Data::init(D0,DMAX,R0)};
+return std::pair <switchType,Data> {switchType::rationalfix##x,fixedRational<x>::init(D0,DMAX,R0)};
     switch (N) {
       FIXEDRATIONALENUM(12)
       FIXEDRATIONALENUM(10)
