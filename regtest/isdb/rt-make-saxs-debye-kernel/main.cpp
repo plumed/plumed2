@@ -72,10 +72,10 @@ Result compute(const System& s,const std::vector<double>& q,const DebyeGrid& gri
 }
 
 // toleranceG is larger for very small q r, where the derivatives are the differences of nearly equal terms
-void check(std::ofstream& out,const std::string& name,const std::vector<double>& q,const double toleranceG=1e-11) {
+void check(std::ofstream& out,const std::string& name,const std::vector<double>& q,const double toleranceG=1e-11,const double diameter=6.0) {
   const std::size_t n=60;
   const std::size_t numq=q.size();
-  const auto s=makeSystem(n,3.0,q);
+  const auto s=makeSystem(n,0.5*diameter,q);
   const DebyeGrid grid(q);
   const auto variant=grid.variant(s.diameter);
   Result r;
@@ -162,5 +162,14 @@ int main() {
   check(out,"very small, with a deviation of 5e-14", {1e-5,2e-5+5e-14,3e-5,4e-5},1e-4);
   check(out,"small, with a relative deviation of 5e-13", {0.01,0.02*(1.0+5e-13),0.03,0.04});
   check(out,"small, with a relative deviation of 2e-12", {0.01,0.02*(1.0+2e-12),0.03,0.04});
+  // the same q values with a larger system: a deviation that can be neglected at short distances
+  // needs the correction, and one that is corrected needs the direct calculation
+  const std::vector<double> large {0.01,0.02*(1.0+5e-13),0.03,0.04};
+  const double uniformLimit=1e-13/DebyeGrid(large).maxeps;
+  check(out,"just below the limit of the uniform grid",large,1e-11,0.99*uniformLimit);
+  check(out,"just above the limit of the uniform grid",large,1e-11,1.01*uniformLimit);
+  const double taylorLimit=0.1/DebyeGrid(almost).maxeps;
+  check(out,"just below the limit of the correction",almost,1e-11,0.99*taylorLimit);
+  check(out,"just above the limit of the correction",almost,1e-11,1.01*taylorLimit);
   return 0;
 }

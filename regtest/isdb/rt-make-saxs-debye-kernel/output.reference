@@ -9,3 +9,7 @@ very small, evenly spaced: uniform, intensities ok, derivatives ok
 very small, with a deviation of 5e-14: taylor, intensities ok, derivatives ok
 small, with a relative deviation of 5e-13: uniform, intensities ok, derivatives ok
 small, with a relative deviation of 2e-12: taylor, intensities ok, derivatives ok
+just below the limit of the uniform grid: uniform, intensities ok, derivatives ok
+just above the limit of the uniform grid: taylor, intensities ok, derivatives ok
+just below the limit of the correction: taylor, intensities ok, derivatives ok
+just above the limit of the correction: exact, intensities ok, derivatives ok
