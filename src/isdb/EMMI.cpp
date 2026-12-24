@@ -285,7 +285,7 @@ private:
   void calculate_Marginal();
 
   // See MetainferenceBase
-  void get_weights(double &weight, double &norm, double &neff);
+  double get_weights(double &weight, double &norm, double &neff);
 
 public:
   static void registerKeywords( Keywords& keys );
@@ -670,6 +670,8 @@ EMMI::EMMI(const ActionOptions&ao):
     error("SEED must be a non-negative integer");
   }
 
+  // Declare the atom dependencies before checkRead() checks for constant inputs.
+  requestAtoms(atoms, false);
   checkRead();
 
   log.printf("  atoms involved : ");
@@ -872,8 +874,6 @@ EMMI::EMMI(const ActionOptions&ao):
   }
   random_.setSeed(-static_cast<int>(iseed));
 
-  // request the atoms
-  requestAtoms(atoms);
   setDerivatives();
 
   // print bibliography
@@ -1739,7 +1739,8 @@ double EMMI::get_annealing(long long int step) {
   return fact;
 }
 
-void EMMI::get_weights(double &weight, double &norm, double &neff) {
+double EMMI::get_weights(double &weight, double &norm, double &neff) {
+  double bias_decay=decay_w_;
   const double dnrep = static_cast<double>(nrep_);
   // calculate the weights either from BIAS
   if(do_reweight_) {
@@ -1752,19 +1753,17 @@ void EMMI::get_weights(double &weight, double &norm, double &neff) {
     }
     comm.Sum(&bias[0], nrep_);
 
-    // accumulate weights
-    if(!first_time_w_ && !isCalculationOnly()) {
-      for(unsigned i=0; i<nrep_; ++i) {
-        const double delta=bias[i]-average_weights_[i];
-        // FIXME: multiplying by fractional decay here causes problems with numerical derivatives,
-        // probably because we're making several calls to calculate(), causing accumulation
-        // of epsilons. Maybe we can work on a temporary copy of the action instead?
-        average_weights_[i]+=decay_w_*delta;
-      }
-    } else if(!isCalculationOnly()) {
-      first_time_w_ = false;
-      for(unsigned i=0; i<nrep_; ++i) {
-        average_weights_[i] = bias[i];
+    if(!isCalculationOnly()) {
+      if(first_time_w_) {
+        // The first bias sets the average directly.
+        first_time_w_=false;
+        average_weights_=bias;
+        bias_decay=1.0;
+      } else {
+        for(unsigned i=0; i<nrep_; ++i) {
+          const double delta=bias[i]-average_weights_[i];
+          average_weights_[i]+=decay_w_*delta;
+        }
       }
     }
 
@@ -1789,6 +1788,7 @@ void EMMI::get_weights(double &weight, double &norm, double &neff) {
     norm = dnrep;
   }
   getPntrToComponent("neff")->set(neff);
+  return bias_decay;
 }
 
 void EMMI::calculate() {
@@ -1800,7 +1800,7 @@ void EMMI::calculate() {
   double weight = 0.;
   double neff = 0.;
   double norm = 0.;
-  get_weights(weight, norm, neff);
+  const double bias_decay=get_weights(weight,norm,neff);
 
   // in case of ensemble averaging, calculate average overlap
   if(!no_aver_ && nrep_>1) {
@@ -1960,7 +1960,7 @@ void EMMI::calculate() {
     for (unsigned i = 0; i < ovmd_.size(); ++i) {
       w_tmp += (ovmd_[i] - ovmd_ave_[i]) * GMMid_der_sum[i];
     }
-    w_tmp *= scale_ * dave / kbt_ * decay_w_ / anneal_;
+    w_tmp *= scale_ * dave / kbt_ * bias_decay / anneal_;
 
     setArgDerivatives(valueScore_, w_tmp);
     getPntrToComponent("biasDer")->set(w_tmp);
