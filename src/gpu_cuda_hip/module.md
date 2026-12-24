@@ -129,6 +129,9 @@ c2: COORDINATION GROUPA=1-1000 GROUPB=1001-9000 SWITCH={RATIONAL R_0=0.3 D_MAX=0
 The keywords `NL_CUTOFF`, `NL_STRIDE` and `THREADS` are accepted and ignored: the results do not depend on them, and the lists and
 the kernels are set up automatically. In new inputs use [COORDINATION](COORDINATION.md).
 
+As each shortcut counts as two actions, the automatic labels of an input change: where the values of three `CUDACOORDINATION` without a label
+were `@0`, `@1` and `@2`, now they are `@0`, `@2` and `@4`. If an input uses these labels, add explicit ones before updating.
+
 ## Which GPU is used
 
 The GPU is chosen by PLUMED (`PLMD::GpuDevice`, in `src/core/GpuDevice.h`), with the same rules as the other actions that
