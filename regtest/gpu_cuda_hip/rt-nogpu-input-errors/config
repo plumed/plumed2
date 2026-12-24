@@ -6,13 +6,13 @@ PLUMED_ALLOW_SKIP_ON_CI=yes
 arg="--plumed plumed.dat --ixyz traj-nopbc.xyz"
 export PLUMED_STACK_TRACE=no
 # Wrong inputs must be errors with a message. These are detected before the GPU is chosen, so this test runs
-# also on machines without a GPU (e.g. in CI). See rt-input-errors for those that COORDINATION finds after it.
+# also on machines without a GPU (e.g. in CI). See rt-cudacoordination-inputs for those that COORDINATION finds after it.
 # Each line of the table below is: name|action|expected message|keywords
 
 plumed_regtest_after() {
   rm -f errors
   while IFS='|' read -r name action text keywords ; do
-    printf 'gpu: %s %s\n' "$action" "$keywords" > bad_$name.dat
+    printf 'empty: GROUP ATOMS=1 REMOVE=1\ngpu: %s %s\n' "$action" "$keywords" > bad_$name.dat
     rc=0
     $plumed driver --plumed bad_$name.dat --ixyz traj-nopbc.xyz > bad_$name.out 2> bad_$name.err || rc=$?
     if test $rc -ne 0 && test $rc -lt 128 && grep -q -F "$text" bad_$name.out bad_$name.err ; then
@@ -28,8 +28,22 @@ nn_zero|CUDACOORDINATION|NN and MM should be positive|GROUPA=1-108 NOPBC R_0=1.1
 r0_missing|CUDACOORDINATION|keyword R_0 is compulsory for this action|GROUPA=1-108 NOPBC NN=6
 r0_missing_dmax|CUDACOORDINATION|keyword R_0 is compulsory for this action|GROUPA=1-108 NOPBC D_MAX=1.0
 nn_eq_mm_dmax|CUDACOORDINATION|NN and MM should be different|GROUPA=1-108 NOPBC R_0=1.1 D_MAX=2.0 NN=6 MM=6
+r0_neg|CUDACOORDINATION|R_0 should be explicitly specified and positive|GROUPA=1-108 NOPBC R_0=-1.1
+r0_neg_dmax|CUDACOORDINATION|R_0 should be explicitly specified and positive|GROUPA=1-108 NOPBC R_0=-1.1 D_MAX=2.0
+r0_zero_dmax|CUDACOORDINATION|R_0 should be explicitly specified and positive|GROUPA=1-108 NOPBC R_0=0 D_MAX=2.0
+d0_neg|CUDACOORDINATION|D_0 should not be negative|GROUPA=1-108 NOPBC R_0=1.1 D_0=-0.1
+d0_neg_dmax|CUDACOORDINATION|D_0 should not be negative|GROUPA=1-108 NOPBC R_0=1.1 D_0=-0.1 D_MAX=2.0
+dmax_wrong|CUDACOORDINATION|keyword D_MAX could not be read correctly|GROUPA=1-108 NOPBC R_0=1.1 D_MAX=large
+dmax_zero|CUDACOORDINATION|D_MAX should be positive|GROUPA=1-108 NOPBC R_0=1.1 D_MAX=0
 groupa_missing|CUDACOORDINATION|GROUPA must contain at least one atom|NOPBC R_0=1.1
+groupa_empty|CUDACOORDINATION|the selection in GROUPA contains no atoms|GROUPA=empty GROUPB=2-4 NOPBC R_0=1.1
+pair_no_groupb|CUDACOORDINATION|PAIR needs the atoms of GROUPB|GROUPA=1-4 PAIR NOPBC R_0=1.1
+pair_empty_groupb|CUDACOORDINATION|the selection in GROUPB contains no atoms|GROUPA=1-4 GROUPB=empty PAIR NOPBC R_0=1.1
 float_nn_eq_mm|CUDACOORDINATIONFLOAT|NN and MM should be different|GROUPA=1-108 NOPBC R_0=1.1 NN=6 MM=6
+float_r0_zero_dmax|CUDACOORDINATIONFLOAT|R_0 should be explicitly specified and positive|GROUPA=1-108 NOPBC R_0=0 D_MAX=2.0
+float_d0_neg|CUDACOORDINATIONFLOAT|D_0 should not be negative|GROUPA=1-108 NOPBC R_0=1.1 D_0=-0.1
+float_groupa_empty|CUDACOORDINATIONFLOAT|the selection in GROUPA contains no atoms|GROUPA=empty GROUPB=2-4 NOPBC R_0=1.1
+float_pair_no_groupb|CUDACOORDINATIONFLOAT|PAIR needs the atoms of GROUPB|GROUPA=1-4 PAIR NOPBC R_0=1.1
 EOT
 }
 extra_files="../trajectories/traj-nopbc.xyz"

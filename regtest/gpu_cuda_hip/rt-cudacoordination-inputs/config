@@ -6,7 +6,9 @@ PLUMED_ALLOW_SKIP_ON_CI=yes
 plumed_needs_device=cuda
 arg="--plumed plumed.dat --ixyz traj-nopbc.xyz"
 export PLUMED_STACK_TRACE=no
-# As rt-nogpu-input-errors, for the wrong inputs that are found by COORDINATION, after it has chosen the GPU.
+# plumed.dat: how the shortcuts CUDACOORDINATION and CUDACOORDINATIONFLOAT pass their keywords to COORDINATION (expressions with spaces,
+# lists of atoms, ignored keywords): each cNAME is compared with a COORDINATION, bNAME. And a cutoff of zero, that is not a pair.
+# Then, as rt-nogpu-input-errors, the wrong inputs that are found by COORDINATION, after it has chosen the GPU.
 # Each line of the table below is: name|action|expected message|keywords
 
 plumed_regtest_after() {
@@ -21,9 +23,7 @@ plumed_regtest_after() {
       echo "$name: NOT REJECTED PROPERLY" >> errors
     fi
   done <<'EOT'
-r0_neg|CUDACOORDINATION|R_0 should be explicitly specified and positive|GROUPA=1-108 NOPBC R_0=-1.1
 pair_sizes|CUDACOORDINATION|GROUPA and GROUPB must have the same number of atoms|GROUPA=1-10 GROUPB=11-30 PAIR NOPBC R_0=1.1
-dmax_wrong|CUDACOORDINATION|D_MAX|GROUPA=1-108 NOPBC R_0=1.1 D_MAX=large
 unknown_keyword|CUDACOORDINATION|cannot understand the following words|GROUPA=1-108 NOPBC R_0=1.1 NOTAKEYWORD=1
 float_unknown_keyword|CUDACOORDINATIONFLOAT|cannot understand the following words|GROUPA=1-108 NOPBC R_0=1.1 NOTAKEYWORD=1
 EOT

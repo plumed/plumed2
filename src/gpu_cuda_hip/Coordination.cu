@@ -22,7 +22,10 @@
 #include "core/ActionRegister.h"
 #include "core/ActionShortcut.h"
 
+#include <iomanip>
+#include <sstream>
 #include <string>
+#include <vector>
 
 namespace PLMD {
 namespace gpu_cuda_hip {
@@ -63,6 +66,15 @@ public:
   explicit CudaCoordination(const ActionOptions &);
 };
 
+/// The words of a list as a single value of the input. Those with a space, e.g. @ndx:{file group}, have lost their braces
+static std::string list(const std::vector<std::string> &words) {
+  std::string result = "{";
+  for (const auto & word : words) {
+    result += (result.size() > 1 ? "," : "") + (word.find(' ') == std::string::npos ? word : "{" + word + "}");
+  }
+  return result + "}";
+}
+
 PLUMED_REGISTER_ACTION(CudaCoordination,"CUDACOORDINATION")
 PLUMED_REGISTER_ACTION(CudaCoordination,"CUDACOORDINATIONFLOAT")
 
@@ -99,11 +111,23 @@ CudaCoordination::CudaCoordination(const ActionOptions &ao) :
     }
   }
 
-  // COORDINATION does not check the first group and the powers
-  std::string groupa;
-  parse("GROUPA", groupa);
-  if (groupa.empty()) {
+  // these inputs are errors here, while COORDINATION runs with them: an empty first group (after the selections are expanded),
+  // PAIR without a second group, and some wrong parameters of the switching function
+  std::vector<std::string> groupa, groupb, atoms;
+  parseVector("GROUPA", groupa);
+  expandAtomList("GROUPA", groupa, atoms);
+  if (atoms.empty()) {
     error("GROUPA must contain at least one atom");
+  }
+  parseVector("GROUPB", groupb);
+  bool pair = false;
+  parseFlag("PAIR", pair);
+  if (pair) {
+    atoms.clear();
+    expandAtomList("GROUPB", groupb, atoms);
+    if (atoms.empty()) {
+      error("PAIR needs the atoms of GROUPB");
+    }
   }
   int nn = 6;
   int mm = 0;
@@ -115,17 +139,34 @@ CudaCoordination::CudaCoordination(const ActionOptions &ao) :
   if (nn == mm) {
     error("NN and MM should be different");
   }
-  std::string r0, d0, dmax;
+  double r0 = 0.0;
+  double d0 = 0.0;
+  double dmax = -1.0;
   parse("R_0", r0);
-  parse("D_0", d0);
-  parse("D_MAX", dmax);
-  std::string function = "R_0=" + r0 + " NN=" + std::to_string(nn) + " MM=" + std::to_string(mm) + " D_0=" + d0;
-  if (dmax != "-1.0") {
-    function = "SWITCH={RATIONAL " + function + " D_MAX=" + dmax + "}";
+  if (!(r0 > 0.0)) {
+    error("R_0 should be explicitly specified and positive");
   }
-  const std::string precision = getName() == "CUDACOORDINATIONFLOAT" ? "FLOAT" : "DOUBLE";
-  readInputLine(getShortcutLabel() + ": COORDINATION GROUPA={" + groupa + "} " + function + " USEGPU GPU_BACKEND=CUDA PRECISION=" + precision
-                + " " + convertInputLineToString());
+  parse("D_0", d0);
+  if (!(d0 >= 0.0)) {
+    error("D_0 should not be negative");
+  }
+  parse("D_MAX", dmax);
+  const bool withDmax = dmax != -1.0;
+  if (withDmax && !(dmax > 0.0)) {
+    error("D_MAX should be positive");
+  }
+
+  std::ostringstream input;
+  input << std::setprecision(17) << getShortcutLabel() << ": COORDINATION USEGPU GPU_BACKEND=CUDA PRECISION="
+        << (getName() == "CUDACOORDINATIONFLOAT" ? "FLOAT" : "DOUBLE") << (pair ? " PAIR" : "") << " GROUPA=" << list(groupa);
+  if (!groupb.empty()) {
+    input << " GROUPB=" << list(groupb);
+  }
+  input << (withDmax ? " SWITCH={RATIONAL" : "") << " R_0=" << r0 << " D_0=" << d0 << " NN=" << nn << " MM=" << mm;
+  if (withDmax) {
+    input << " D_MAX=" << dmax << "}";
+  }
+  readInputLine(input.str() + " " + convertInputLineToString());
 }
 
 }
