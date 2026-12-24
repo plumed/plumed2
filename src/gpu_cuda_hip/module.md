@@ -30,6 +30,8 @@ e: DHENERGY GROUPA=1-2000 GROUPB=2001-20000 USEGPU GPU_BACKEND=CUDA PRECISION=FL
   when an atom has moved by more than half of the difference: no pair is lost.
 - Without a cutoff ([DHENERGY](DHENERGY.md) without `CUTOFF`) all the pairs are computed.
 - With MPI the first rank computes everything, on its GPU.
+- The work on the GPU is queued as soon as the atoms are available, and its results are collected later: it overlaps with that of the other
+  actions on the GPU and with the actions computed on the CPU. Set the environment variable `PLUMED_LAUNCH=no` to compute one action at a time.
 
 The GPU is convenient when there are many pairs: with a few atoms in one of the groups the CPU is normally faster.
 
