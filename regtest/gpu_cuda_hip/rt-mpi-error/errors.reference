@@ -1,0 +1,4 @@
+launch=yes GROUPA=1-8: stopped with an error on both processes, after the first step
+launch=yes GROUPA=1-4 GROUPB=5-8: stopped with an error on both processes, after the first step
+launch=no GROUPA=1-8: stopped with an error on both processes, after the first step
+launch=no GROUPA=1-4 GROUPB=5-8: stopped with an error on both processes, after the first step
