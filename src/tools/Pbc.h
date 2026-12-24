@@ -51,11 +51,13 @@ distances. It stores privately information about reduced lattice vectors
 class Pbc {
 /// Type of box
   enum {unset,orthorombic,generic} type;
+public:
 /// Maximum number of shifts to be tried for a given octant.
 /// This is an exact bound: buildShifts only keeps shifts whose nonzero
 /// components have the sign opposite to the octant, and with one or two
 /// nonzero components (out of three) there are 3+3=6 such shifts.
   static constexpr unsigned maxshiftsize=6;
+private:
 /// Box
   Tensor box;
 /// Inverse box
@@ -93,12 +95,6 @@ class Pbc {
   Tensor toCubic;
 /// The largest relative deviation of a lattice from fcc or bcc for which it is taken as such
   static constexpr double cubicTolerance=1e-5;
-/// fccLatticeVector and bccLatticeVector leave to the general search the vectors for which
-/// another image is longer by less than this (in squared length, units of 2 cubicHalf^2).
-/// It is much larger than cubicTolerance, so the image is the minimum one also for a lattice
-/// that is cubic only within the tolerance, and the vectors with two images at the same
-/// distance are treated as in the other boxes
-  static constexpr double cubicMargin=1e-3;
 /// Finds out if the lattice is fcc or bcc and sets cubic, cubicHalf and toCubic. Called by setBox for generic boxes
   void findCubic();
 /// Minimum image of a vector d in an fcc lattice, with the algorithm for the closest point
@@ -183,6 +179,19 @@ public:
   Vector scaledToReal(const Vector&)const;
 #pragma acc routine seq
   Vector3f scaledToReal(const Vector3f&)const;
+/// A copy of what searchImage uses for a generic box (see the members with the same names), for the codes that must find
+/// the same images in their own way: the CUDA kernels
+  struct ImageSearch {
+    Tensor reduced;
+    Tensor invReduced;
+    Vector shifts[2][2][2][maxshiftsize];
+    unsigned nShiftsPerOctant[2][2][2]= {};
+    bool isFcc=false;
+    bool isBcc=false;
+    Tensor cubicHalf;
+    Tensor toCubic;
+  };
+  ImageSearch getImageSearch() const;
 /// Returns true if the box vectors are orthogonal
 #pragma acc routine seq
   bool isOrthorombic()const;

@@ -6,5 +6,9 @@ hbond: rejected
 saxs: rejected
 saxs: rejected
 coordination: rejected
+coordination: rejected
 coordination_backend: rejected
+coordination_cuda: rejected
+coordination_precision: rejected
+coordination_precision_name: rejected
 vector: rejected

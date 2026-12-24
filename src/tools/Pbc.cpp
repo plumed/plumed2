@@ -20,10 +20,12 @@
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "Pbc.h"
+#include "CubicLattice.h"
 #include "Tools.h"
 #include "Exception.h"
 #include "LatticeReduction.h"
 #include "OpenMP.h"
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cmath>
@@ -327,88 +329,16 @@ double Pbc::distance( const bool pbc, const Vector& v1, const Vector& v2 ) const
 // The search of the minimum image is written once and used by all the versions of
 // distance and by apply. It must be inlined in them: a call for each vector of apply
 // costs 5-10% (clang does not inline it by itself), and the results do not depend on it.
-#if defined(__GNUC__)
-#define PLUMED_PBC_INLINE inline __attribute__((always_inline))
-#elif defined(_MSC_VER)
-#define PLUMED_PBC_INLINE __forceinline
-#else
-#define PLUMED_PBC_INLINE inline
-#endif
-
 template <typename T>
-PLUMED_PBC_INLINE bool Pbc::fccLatticeVector(const VectorTyped<T,3>& d, int& m0, int& m1, int& m2) const {
+PLUMED_PBC_INLINE bool Pbc::fccLatticeVector(const VectorTyped<T,3>& d, int& n0, int& n1, int& n2) const {
   const VectorTyped<T,3> u=matmul(d,toCubic);
-  {
-    // round to nearest without branches or library calls. With this offset the conversion
-    // to int is valid up to 2^30 (as in the other boxes, there is no check: a vector
-    // that is longer than a billion boxes is not expected), and the integer can be wrong
-    // only for values that are within 2e-7 from a half integer, that are not accepted below
-    constexpr double offset=1073741824.0;
-    int n0=static_cast<int>(u[0]+(offset+0.5))-1073741824;
-    int n1=static_cast<int>(u[1]+(offset+0.5))-1073741824;
-    int n2=static_cast<int>(u[2]+(offset+0.5))-1073741824;
-    const double f0=u[0]-n0, f1=u[1]-n1, f2=u[2]-n2;
-    const double a0=std::fabs(f0), a1=std::fabs(f1), a2=std::fabs(f2);
-    // The image is accepted if the second closest lattice point is farther by more than
-    // 2*cubicMargin in squared length. No minimum or maximum is used, since compilers
-    // may turn them into branches that cannot be predicted
-    const double limit=1.0-cubicMargin;
-    bool ok;
-    if((n0+n1+n2)&1) {
-      // odd sum: the worst coordinate is rounded the other way. The second closest point
-      // has another coordinate, or all of them, rounded the other way
-      if(a0>=a1 && a0>=a2) {
-        n0+=(f0>=0?1:-1);
-        ok=(a0-a1>cubicMargin) & (a0-a2>cubicMargin) & (a1+a2<limit);
-      } else if(a1>=a2) {
-        n1+=(f1>=0?1:-1);
-        ok=(a1-a0>cubicMargin) & (a1-a2>cubicMargin) & (a0+a2<limit);
-      } else {
-        n2+=(f2>=0?1:-1);
-        ok=(a2-a0>cubicMargin) & (a2-a1>cubicMargin) & (a0+a1<limit);
-      }
-    } else {
-      // even sum: the second closest point has two coordinates rounded the other way
-      ok=(a0+a1<limit) & (a0+a2<limit) & (a1+a2<limit);
-    }
-    m0=n0;
-    m1=n1;
-    m2=n2;
-    return ok;
-  }
-  return false;
+  return CubicLattice::fccLatticeVector<double>(u,n0,n1,n2);
 }
 
 template <typename T>
-PLUMED_PBC_INLINE bool Pbc::bccLatticeVector(const VectorTyped<T,3>& d, int& m0, int& m1, int& m2) const {
+PLUMED_PBC_INLINE bool Pbc::bccLatticeVector(const VectorTyped<T,3>& d, int& n0, int& n1, int& n2) const {
   const VectorTyped<T,3> u=matmul(d,toCubic);
-  // the closest even integers, rounding as in fccLatticeVector
-  constexpr double offset=1073741824.0;
-  int n0=2*(static_cast<int>(0.5*u[0]+(offset+0.5))-1073741824);
-  int n1=2*(static_cast<int>(0.5*u[1]+(offset+0.5))-1073741824);
-  int n2=2*(static_cast<int>(0.5*u[2]+(offset+0.5))-1073741824);
-  const double f0=u[0]-n0, f1=u[1]-n1, f2=u[2]-n2;
-  // distances from the even integers, between 0 and 1: those from the closest odd integers are 1-a
-  const double a0=std::fabs(f0), a1=std::fabs(f1), a2=std::fabs(f2);
-  const double sum=a0+a1+a2;
-  // The squared distance of the odd point is larger than that of the even one by 3-2*sum.
-  // The second closest lattice point is the other of the two, or the chosen one with a
-  // coordinate moved by two: the image is accepted as in fccLatticeVector
-  bool ok;
-  if(sum<1.5) {
-    const double limit=1.0-0.5*cubicMargin;
-    ok=(sum<1.5-cubicMargin) & (a0<limit) & (a1<limit) & (a2<limit);
-  } else {
-    n0+=(f0>=0?1:-1);
-    n1+=(f1>=0?1:-1);
-    n2+=(f2>=0?1:-1);
-    const double limit=0.5*cubicMargin;
-    ok=(sum>1.5+cubicMargin) & (a0>limit) & (a1>limit) & (a2>limit);
-  }
-  m0=n0;
-  m1=n1;
-  m2=n2;
-  return ok;
+  return CubicLattice::bccLatticeVector<double>(u,n0,n1,n2);
 }
 
 template <typename T>
@@ -453,6 +383,23 @@ PLUMED_PBC_INLINE VectorTyped<T,3> Pbc::searchImage(const VectorTyped<T,3>& d, i
     }
   }
   return best;
+}
+
+Pbc::ImageSearch Pbc::getImageSearch() const {
+  ImageSearch images;
+  images.reduced=reduced;
+  images.invReduced=invReduced;
+  for(unsigned i=0; i<2; ++i)
+    for(unsigned j=0; j<2; ++j)
+      for(unsigned k=0; k<2; ++k) {
+        std::copy_n(shifts[i][j][k],maxshiftsize,images.shifts[i][j][k]);
+        images.nShiftsPerOctant[i][j][k]=nShiftsPerOctant[i][j][k];
+      }
+  images.isFcc=(cubic==fcc);
+  images.isBcc=(cubic==bcc);
+  images.cubicHalf=cubicHalf;
+  images.toCubic=toCubic;
+  return images;
 }
 
 Vector Pbc::distanceNotOrthorhombic(const Vector&v1,const Vector&v2) const {

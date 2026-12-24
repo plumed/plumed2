@@ -97,8 +97,9 @@ The following example instructs plumed to calculate the total coordination numbe
 COORDINATION GROUPA=1-10 GROUPB=20-100 SWITCH={RATIONAL R_0=0.3 D_MAX=0.4} NLIST NL_CUTOFF=0.5 NL_STRIDE=10
 ```
 
-With USEGPU the pairs are computed on a GPU, with the module [gpu_openacc](module_gpu_openacc.md) (that page explains when it is faster).
-Neighbor lists are not needed, and their keywords are ignored. All the switching functions can be used but CUSTOM.
+With USEGPU the pairs are computed on a GPU, with the module [gpu_openacc](module_gpu_openacc.md)
+(that page explains when it is faster) or, with `GPU_BACKEND=CUDA`, [gpu_cuda_hip](module_gpu_cuda_hip.md).
+Neighbor lists are not needed, and their keywords are ignored. With OPENACC all the switching functions can be used but CUSTOM, with CUDA only the RATIONAL ones.
 
 With larger groups the neighbor list is built faster with link cells:
 
@@ -195,6 +196,9 @@ Coordination::Coordination(const ActionOptions&ao):
   }
   rational=switchingFunction.getRational(rationalPair.switchingFunction);
   if(usingGpu() && !rational) {
+    if(isGpuOnlyRational()) {
+      error("this switching function cannot be used with USEGPU : only the RATIONAL ones are available with this GPU backend");
+    }
     acceleratedPair.switchingFunction.set(sw,errors);
     if( errors.length()!=0 ) {
       error("this switching function cannot be used with USEGPU : " + errors );

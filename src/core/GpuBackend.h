@@ -34,8 +34,10 @@ class Action;
 /// Base of the interfaces of the GPU implementations (backends) of a part of an action.
 ///
 /// The backends are selected with the keywords USEGPU [GPU_BACKEND=name] of the actions, and are in other modules
-/// (see src/gpu_openacc). An interface derives from this class, is defined next to the actions that use it, and has a member
-/// `static constexpr const char* actions` with the names of these actions, for the messages and to identify the interface:
+/// (see src/gpu_openacc and src/gpu_cuda_hip). An interface derives from this class, is defined next to the actions that use it,
+/// and has two members: `static constexpr const char* actions`, with the names of these actions, for the messages and to
+/// identify the interface, and `static constexpr const char* backends`, with the names of the
+/// backends in the modules of PLUMED (separated by spaces), to load their modules on demand:
 /// see isdb/SAXSDebyeBackend.h and colvar/CoordinationBackend.h
 class GpuBackend {
 public:
@@ -59,7 +61,7 @@ public:
     return actions+"="+name;
   }
   /// See createGpuBackend
-  std::unique_ptr<GpuBackend> create(Action& action,const std::string& actions,const std::string& name,bool needed) const;
+  std::unique_ptr<GpuBackend> create(Action& action,const std::string& actions,const std::string& backends,const std::string& name,bool needed) const;
 };
 
 GpuBackendRegister& gpuBackendRegister();
@@ -70,7 +72,7 @@ GpuBackendRegister& gpuBackendRegister();
 /// a process is an error of the input on all of them.
 template<class Interface>
 std::unique_ptr<Interface> createGpuBackend(Action& action,const std::string& name,const bool needed) {
-  return std::unique_ptr<Interface>(static_cast<Interface*>(gpuBackendRegister().create(action,Interface::actions,name,needed).release()));
+  return std::unique_ptr<Interface>(static_cast<Interface*>(gpuBackendRegister().create(action,Interface::actions,Interface::backends,name,needed).release()));
 }
 
 /// Registers a backend while it is in scope: to be used in a plugin as

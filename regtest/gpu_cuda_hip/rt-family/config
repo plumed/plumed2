@@ -1,0 +1,53 @@
+type=driver
+plumed_modules=gpu_cuda_hip
+mpiprocs=2
+# COORDINATION, DHENERGY, LENNARD_JONES and GHBFIX with USEGPU GPU_BACKEND=CUDA compared with the CPU: with a cutoff and
+# without it (the search of the closest image, in a triclinic box), with groups that share some atoms, with a single group and with PAIR.
+# The coordinates, the charges and the types are written by plumed_regtest_before. In the second and third frames
+# the atoms move by less than half of the skin of the cell lists, so the lists are not updated, but they are wrapped in the box. In the
+# fourth they are all in new positions, and in the last one also the box changes.
+arg="--plumed plumed.dat --ixyz random.xyz --pdb charges.pdb --dump-forces forces --dump-forces-fmt %10.5f --dump-full-virial"
+# skipped on the CI where gpu_cuda_hip is not built (e.g. --enable-modules=all with PLUMED_ALL_TESTS=yes)
+# or there is no GPU: the GPU workflow checks that the tests run when they can (.ci/check-nogpu-regtests)
+PLUMED_ALLOW_SKIP_ON_CI=yes
+plumed_needs_device=cuda
+
+function plumed_regtest_before(){
+  # a lattice in the box, with random displacements (so that no atoms are too close) and the atoms in random order
+  awk 'function r(){s=(16807*s)%2147483647; return 2.0*s/2147483647-1.0}
+       BEGIN{s=2026; n=1500; for(f=0;f<5;f++){
+         print n; a=(f==4?1.02:1.0); print 5.0*a,0.0,0.0,1.2,4.8*a,0.0,-1.0,1.1,4.7
+         if(f==0 || f==3) {for(i=0;i<1584;i++) p[i]=i; for(i=1583;i>0;i--) {j=int((r()+1)/2*i); m=p[i]; p[i]=p[j]; p[j]=m}}
+         for(i=0;i<n;i++){
+           if(f==1 || f==2) for(k=0;k<3;k++) x[i,k]+=0.015*r()
+           else {
+             m=p[i]; u=(m%12)/12; v=(int(m/12)%12)/12; w=int(m/144)/11
+             x[i,0]=5.0*u+1.2*v-1.0*w+0.09*r(); x[i,1]=4.8*v+1.1*w+0.09*r(); x[i,2]=4.7*w+0.09*r()
+           }
+           wrap=(f==2 && i%3==0) ? 5.0 : 0.0
+           printf("X %.7f %.7f %.7f\n",x[i,0]+wrap,x[i,1],x[i,2])}}}' > random.xyz
+  awk 'BEGIN{for(i=1;i<=1500;i++) printf("ATOM  %5d  X   ALA A   1       0.000   0.000   0.000  1.00 %5.2f\n",i,(i%7-3)*0.3); print "END"}' > charges.pdb
+  awk 'BEGIN{print "#! FIELDS itype"; for(i=0;i<1500;i++) print "type" (i%3)}' > types.dat
+}
+
+function plumed_regtest_after(){
+  # the largest force, and component of the virial, of the differences on each process: must be zero
+  for rank in 0 1 ; do
+    awk 'NF==4 || NF==9{for(i=(NF==4?2:1);i<=NF;i++){v=$i<0?-$i:$i; if(v>m)m=v}; n++} END{printf("%d lines, the largest value is %.4f\n",n,m)}' forces.$rank
+  done > maxforce
+  # the inputs that this backend does not accept
+  export PLUMED_STACK_TRACE=no
+  rm -f errors
+  while IFS='|' read -r text keywords ; do
+    echo "c: COORDINATION GROUPA=1-10 USEGPU GPU_BACKEND=CUDA $keywords" > bad.dat
+    if $plumed_nompi driver --plumed bad.dat --ixyz random.xyz > bad.out 2>&1 ; then
+      echo "NOT REJECTED: $keywords" >> errors
+    else
+      grep -o -F "$text" bad.out | head -n 1 >> errors
+    fi
+  done <<'EOT'
+only the RATIONAL ones are available with this GPU backend|SWITCH={EXP R_0=0.3 D_MAX=1.0}
+only the RATIONAL ones are available with this GPU backend|SWITCH={CUSTOM FUNC=exp(-x) R_0=1.0 D_MAX=2.0}
+EOT
+  rm -f forces* random.xyz charges.pdb types.dat
+}

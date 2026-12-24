@@ -41,9 +41,11 @@
 #include <vector>
 namespace CUDAHELPERS {
 
-/// @brief throws a plumed exception if a CUDA runtime call failed
+/// @brief throws a plumed exception if a CUDA runtime call failed.
+/// The runtime also remembers the error for cudaGetLastError(): it is forgotten, not to be found again after launching the next kernels
 inline void cudaCheck (cudaError_t const err, const char *what) {
   if (err != cudaSuccess) {
+    cudaGetLastError();
     plumed_merror (std::string (what) + ": " + cudaGetErrorString (err));
   }
 }
@@ -121,10 +123,60 @@ public:
       previous_ = current;
     }
   }
+  /// The same for the destructors, where an exception would terminate the program, and hide the error that is being
+  /// handled: after an error of the GPU also these calls can fail. The caller goes on: the memory can be freed from any device
+  void enterNoThrow (int const device) noexcept {
+    int current = -1;
+    if (device < 0 || previous_ >= 0 || cudaGetDevice (&current) != cudaSuccess) {
+      return;
+    }
+    if (current != device && cudaSetDevice (device) == cudaSuccess) {
+      previous_ = current;
+    }
+  }
   ~deviceGuard() {
     if (previous_ >= 0) {
       cudaSetDevice (previous_);
     }
+  }
+};
+
+/// A stream of the current GPU. It is non-blocking (it does not synchronize with the legacy default stream, and so with
+/// other codes, like GROMACS, that may be using the same GPU) and has the highest priority, so that
+/// our (small) kernels are scheduled as soon as possible also when the GPU is busy with the work of the MD code
+class deviceStream {
+  cudaStream_t stream_ = nullptr;
+public:
+  deviceStream() {
+    int leastPriority = 0;
+    int priority = 0;
+    cudaCheck (cudaDeviceGetStreamPriorityRange (&leastPriority, &priority), "cudaDeviceGetStreamPriorityRange");
+    cudaCheck (cudaStreamCreateWithPriority (&stream_, cudaStreamNonBlocking, priority), "cudaStreamCreateWithPriority");
+  }
+  deviceStream (const deviceStream &) = delete;
+  deviceStream &operator= (const deviceStream &) = delete;
+  ~deviceStream() {
+    cudaStreamDestroy (stream_);
+  }
+  operator cudaStream_t() const {
+    return stream_;
+  }
+};
+
+/// An event, without timings
+class deviceEvent {
+  cudaEvent_t event_ = nullptr;
+public:
+  deviceEvent() {
+    cudaCheck (cudaEventCreateWithFlags (&event_, cudaEventDisableTiming), "cudaEventCreateWithFlags");
+  }
+  deviceEvent (const deviceEvent &) = delete;
+  deviceEvent &operator= (const deviceEvent &) = delete;
+  ~deviceEvent() {
+    cudaEventDestroy (event_);
+  }
+  operator cudaEvent_t() const {
+    return event_;
   }
 };
 

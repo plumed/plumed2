@@ -77,6 +77,7 @@ class CoordinationBase : public Colvar {
 /// With USEGPU: the implementation on the GPU (only on the first process), the options that it needs,
 /// the absolute indexes of the atoms (only if samePairsPossible) and its results
   bool useGpu=false;
+  bool gpuOnlyRational=false;
   bool pairOption=false;
   std::unique_ptr<CoordinationBackend> backend;
   std::vector<unsigned> absoluteIndexes;
@@ -117,6 +118,10 @@ protected:
 /// The pairs are computed on a GPU (USEGPU)
   bool usingGpu() const {
     return useGpu;
+  }
+/// With USEGPU: the switching functions that are not rational are not available
+  bool isGpuOnlyRational() const {
+    return gpuOnlyRational;
   }
 
 public:

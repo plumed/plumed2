@@ -80,7 +80,7 @@ PLUMED_HOST_DEVICE inline float rationalNearOne(const float x, const int N, cons
 
 /// In single precision x^M can overflow where the function is still representable (x^16 at x=256), and the results would be
 /// NaN: beyond x=1 RationalGeneral uses the powers of 1/x. Not in double precision, to keep the results and the speed.
-/// RationalFixed does not need it: with its largest powers the results are NaN only beyond 7000 r0
+/// RationalFixed limits x instead, that is faster
 template<typename T>
 PLUMED_HOST_DEVICE constexpr bool rationalInverse(const T x) {
   if constexpr (std::is_same_v<T,float>) {
@@ -93,8 +93,22 @@ PLUMED_HOST_DEVICE constexpr bool rationalInverse(const T x) {
 template<int N>
 struct RationalFixed {
   static_assert(N>0 && N%2==0,"RationalFixed is for even powers");
+  /// The largest power of two whose power POW is not too large for single precision
+  template<int POW>
+  PLUMED_HOST_DEVICE static constexpr float largest() {
+    float x=1.0f;
+    for(int i=0; i<126/POW; ++i) {
+      x*=2.0f;
+    }
+    return x;
+  }
   template<int POW,typename T>
-  PLUMED_HOST_DEVICE static T compute(const T x, T& dfunc) {
+  PLUMED_HOST_DEVICE static T compute(T x, T& dfunc) {
+    if constexpr (std::is_same_v<T,float>) {
+      // beyond it the value and the derivative are negligible: with the overflow the derivative would be NaN
+      constexpr float limit=largest<POW>();
+      x=(x>limit ? limit : x);
+    }
     const T xNm1=Tools::fastpow<POW-1>(x);
     const T result=T(1.0)/(T(1.0)+xNm1*x);
     dfunc=-POW*xNm1*result*result;

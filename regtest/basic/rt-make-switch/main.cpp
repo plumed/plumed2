@@ -235,6 +235,13 @@ static void testExact() {
   float dfunc;
   const float value=r.convert<float>().calculateSqr(1024.0f,dfunc);
   os << std::scientific << std::setprecision(4) << "30/32 at 32, float: " << value << " " << dfunc << "\n";
+  // the same with the precompiled powers, very far away: the value and the derivative must be negligible and not NaN
+  for(int n=2; n<=12; n+=2) {
+    sw.set("RATIONAL NN="+std::to_string(n)+" R_0=1 D_MAX=1e9 NOSTRETCH",error);
+    sw.getRational(r);
+    const float farValue=r.convert<float>().calculateSqr(1e16f,dfunc);
+    os << n << "/" << 2*n << " at 1e8, float: " << (r.fixedPower==n && std::fabs(farValue)<=1.1e-16 && std::fabs(dfunc)<=3e-32 ? "ok" : "WRONG") << "\n";
+  }
 }
 
 int main() {

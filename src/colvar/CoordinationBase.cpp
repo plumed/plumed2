@@ -44,7 +44,8 @@ void CoordinationBase::registerKeywords( Keywords& keys ) {
            "and the positions of all the atoms are requested at every step");
   keys.addFlag("USEGPU",false,"Calculate the sum over the pairs on a GPU. The neighbor list keywords are then ignored: all the pairs within the cutoff are found at every step");
   keys.addLinkInDocForFlag("USEGPU","module_gpu_openacc.md");
-  keys.add("optional","GPU_BACKEND","The GPU implementation to be used with USEGPU, needed only if more than one is loaded");
+  keys.add("optional","GPU_BACKEND","The GPU implementation to be used with USEGPU, needed only if more than one is available: OPENACC (module gpu_openacc) or CUDA (module gpu_cuda_hip, also for AMD GPUs)");
+  keys.add("optional","PRECISION","The floating point precision of the calculation on the GPU: DOUBLE (default) or FLOAT, only with GPU_BACKEND=CUDA");
   keys.add("atoms","GROUPA","First list of atoms");
   keys.add("atoms","GROUPB","Second list of atoms (if empty, N*(N-1)/2 pairs in GROUPA are counted)");
 }
@@ -99,9 +100,25 @@ CoordinationBase::CoordinationBase(const ActionOptions&ao):
   parseFlag("USEGPU",useGpu);
   std::string gpuBackend;
   parse("GPU_BACKEND",gpuBackend);
+  std::string precision;
+  parse("PRECISION",precision);
+  if(!precision.empty() && !useGpu) {
+    error("PRECISION can only be used together with USEGPU");
+  }
+  if(!precision.empty() && precision!="DOUBLE" && precision!="FLOAT") {
+    error("PRECISION should be DOUBLE or FLOAT");
+  }
   if(useGpu) {
     // only the first process computes
     backend=createGpuBackend<CoordinationBackend>(*this,gpuBackend,comm.Get_rank()==0);
+    int accepted=!backend || precision!="FLOAT" || backend->setSinglePrecision();
+    comm.Bcast(accepted,0);
+    if(!accepted) {
+      error("PRECISION=FLOAT is not available with this GPU backend, use GPU_BACKEND=CUDA");
+    }
+    int rational=backend && backend->onlyRational();
+    comm.Bcast(rational,0);
+    gpuOnlyRational=rational;
     gpuResult=Tools::make_unique<CoordinationResult>();
     pairOption=dopair && gb_lista.size()>0;
     if(pairOption && ga_lista.size()!=gb_lista.size()) {
@@ -201,7 +218,7 @@ CoordinationBase::CoordinationBase(const ActionOptions&ao):
     log.printf("  with PAIR option\n");
   }
   if(useGpu) {
-    log.printf("  the pairs are computed on a GPU, by the first process\n");
+    log.printf("  the pairs are computed on a GPU, by the first process, in %s precision\n",precision=="FLOAT" ? "single" : "double");
     if(doneigh) {
       log.printf("  the keywords of the neighbor list are ignored: on the GPU all the pairs within the cutoff are found at every step\n");
     }

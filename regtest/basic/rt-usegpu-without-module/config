@@ -27,7 +27,11 @@ hbond is provided by module "gpu_openacc", which is built separately with the NV
 saxs it is provided by the gpu_openacc module, which is built separately with the NVIDIA HPC SDK
 saxs load it with LOAD MODULE=gpu_openacc before this action
 coordination it is provided by the gpu_openacc module, which is built separately with the NVIDIA HPC SDK
+coordination or (GPU_BACKEND=CUDA) by the gpu_cuda_hip module, which is built separately with CUDA or ROCm
 coordination_backend GPU_BACKEND can only be used together with USEGPU
+coordination_cuda "CUDA" is not available
+coordination_precision PRECISION can only be used together with USEGPU
+coordination_precision_name PRECISION should be DOUBLE or FLOAT
 vector USEGPU can not be used here: the GPU versions of the actions are provided by the gpu_openacc module
 EOT
 }

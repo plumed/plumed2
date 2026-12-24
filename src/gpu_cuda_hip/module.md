@@ -1,11 +1,37 @@
-This module contains the actions that run on a GPU with CUDA (NVIDIA GPUs) or HIP (AMD GPUs):
-`CUDACOORDINATION` and `CUDACOORDINATIONFLOAT`, a version of
-[COORDINATION](COORDINATION.md) that runs on the GPU, in double and single precision.
+This module contains the code that runs on a GPU with CUDA (NVIDIA GPUs) or HIP (AMD GPUs):
+
+- the `CUDA` backend of [COORDINATION](COORDINATION.md), [DHENERGY](DHENERGY.md), [LENNARD_JONES](LENNARD_JONES.md) and
+  [GHBFIX](GHBFIX.md), used with `USEGPU` (see below);
+- `CUDACOORDINATION` and `CUDACOORDINATIONFLOAT`, a version of
+  [COORDINATION](COORDINATION.md) in double and single precision with its own keywords for the switching function and for the neighbor list.
+
 The same CUDA sources are compiled with nvcc for NVIDIA GPUs and with hipcc for AMD GPUs.
 
-These actions were developed in the lesson of the [PLUMED school](https://plumed-school.github.io/lessons/23/004/data/NAVIGATION.html)
-that presents them step by step. For inputs written for the PLUMED 2.10 plugin,
+`CUDACOORDINATION` was developed in the lesson of the [PLUMED school](https://plumed-school.github.io/lessons/23/004/data/NAVIGATION.html)
+that presents it step by step. For inputs written for the PLUMED 2.10 plugin,
 replace `LOAD FILE=CudaCoordination.so` with `LOAD MODULE=gpu_cuda_hip`.
+
+## COORDINATION, DHENERGY, LENNARD_JONES and GHBFIX
+
+````
+c: COORDINATION GROUPA=1-2000 GROUPB=2001-20000 SWITCH={RATIONAL R_0=0.3 D_MAX=0.9} USEGPU GPU_BACKEND=CUDA
+e: DHENERGY GROUPA=1-2000 GROUPB=2001-20000 USEGPU GPU_BACKEND=CUDA PRECISION=FLOAT
+````
+
+(This example is not highlighted only because the manual is built without the module.)
+
+- `GPU_BACKEND=CUDA` is the name also on AMD GPUs. It can be omitted if the module [gpu_openacc](module_gpu_openacc.md), that has
+  another backend for the same actions, is not installed.
+- The interactions are those of the CPU. In double precision the results are the same but for the last digits. With `PRECISION=FLOAT`
+  the value has a relative error of about 1e-6, and it is faster, in particular on the GPUs that are slow in double precision (the ones for desktops).
+- [COORDINATION](COORDINATION.md) can use only the rational switching functions: `R_0`, `NN`, `MM` and `D_0`, or `SWITCH={RATIONAL ...}`.
+- The keywords of the neighbor lists (`NLIST`, `NLISTCELLS`, `NL_CUTOFF` and `NL_STRIDE`) are accepted and ignored, with a line in the log.
+  The candidate pairs come from lists of cells, built on the CPU with a cutoff that is 15% larger than that of the interaction, and updated only
+  when an atom has moved by more than half of the difference: no pair is lost.
+- Without a cutoff ([DHENERGY](DHENERGY.md) without `CUTOFF`) all the pairs are computed.
+- With MPI the first rank computes everything, on its GPU.
+
+The GPU is convenient when there are many pairs: with a few atoms in one of the groups the CPU is normally faster.
 
 ## Installation
 
@@ -46,6 +72,11 @@ The tests are in `regtest/gpu_cuda_hip`. The tests in `nogpu` (input errors, the
 the module is compiled. The others need a GPU. Use `plumed --load-module=gpu_cuda_hip cuda-devices` to check availability.
 On a node with GPUs, `regtest/gpucheck` checks that the actions leave the GPU of the MD code alone.
 
+## Code of the module
+
+`PairSum.cuh` has the kernels, the cell lists and the transfers of the sum over the pairs, for any of the interactions of
+`src/colvar/CoordinationPairs.h` and in both precisions. `Coordination.cu` (`CUDACOORDINATION`) and `CoordinationBackend.cu` (the backend) use it.
+
 ## Code shared with other modules
 
 `cuda_to_hip.cuh` (the CUDA names mapped to HIP) and `cudaHelpers.cuh` (GPU choice, device guard, buffers, deterministic
@@ -58,9 +89,6 @@ must stay header-only (inline functions, templates and kernels, macros).
 `CUDACOORDINATION` and `CUDACOORDINATIONFLOAT` work as [COORDINATION](COORDINATION.md),
 except that:
 
-- the minimum image convention is applied in scaled coordinates: it is exact for an orthorhombic box in any orientation
-  (e.g. the box rotated by [FIT_TO_TEMPLATE](FIT_TO_TEMPLATE.md)); for a skewed (triclinic) box it is exact only up to half
-  the smallest height of the box, so `D_MAX` must be smaller than that (an error is raised otherwise);
 - the SWITCH keyword is not supported;
 - the THREADS keyword sets the maximum number of threads per block used by the kernels (rounded down to a multiple of 32,
   the cell kernels use at most 256); there is no limit on the number of atoms per cell.
@@ -81,7 +109,7 @@ the HIP runtime: the rank is not used, and without an MD code (`plumed driver`) 
 
 ## Performance notes
 
-These actions are designed to coexist with an MD code that keeps the GPU busy (e.g. GPU-resident GROMACS):
+The code is designed to coexist with an MD code that keeps the GPU busy (e.g. GPU-resident GROMACS):
 
 - all the work is enqueued on non-blocking, highest-priority streams, so it never implicitly synchronizes with the legacy
   default stream (and so with the other code's streams), and there are no device-wide synchronizations: each step waits
@@ -98,7 +126,7 @@ These actions are designed to coexist with an MD code that keeps the GPU busy (e
   most effective optimization;
 - the cell lists are built on the CPU, in a compact format with only the non-empty cells, and are uploaded only when the
   neighbor list is updated;
-- by default (`NL_CUTOFF` equal to `D_MAX`) the lists are rebuilt at every step. With `NL_CUTOFF` larger than `D_MAX` they
+- in `CUDACOORDINATION`, by default (`NL_CUTOFF` equal to `D_MAX`) the lists are rebuilt at every step. With `NL_CUTOFF` larger than `D_MAX` they
   are rebuilt only when an atom moved more than half of the skin (`NL_CUTOFF-D_MAX`) since the last update (or every
   `NL_STRIDE` steps, if given), with the same result;
 - always set `D_MAX`: the default cutoff of the rational switching function is very large (about 6.8 `R_0` for `NN=6 MM=12`).
