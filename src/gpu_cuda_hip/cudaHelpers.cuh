@@ -123,6 +123,17 @@ public:
       previous_ = current;
     }
   }
+  /// The same for the destructors, where an exception would terminate the program, and hide the error that is being
+  /// handled: after an error of the GPU also these calls can fail. The caller goes on: the memory can be freed from any device
+  void enterNoThrow (int const device) noexcept {
+    int current = -1;
+    if (device < 0 || previous_ >= 0 || cudaGetDevice (&current) != cudaSuccess) {
+      return;
+    }
+    if (current != device && cudaSetDevice (device) == cudaSuccess) {
+      previous_ = current;
+    }
+  }
   ~deviceGuard() {
     if (previous_ >= 0) {
       cudaSetDevice (previous_);
