@@ -38,6 +38,14 @@ dc_ab: COMBINE ARG=gc_ab,rc_ab COEFFICIENTS=11,-11 PERIODIC=NO
 rc_few: COORDINATION R_0=3.0 GROUPA=1-1900 GROUPB=1901-2048
 gc_few: COORDINATION R_0=3.0 GROUPA=1-1900 GROUPB=1901-2048 USEGPU GPU_BACKEND=OPENACC
 dc_few: COMBINE ARG=gc_few,rc_few COEFFICIENTS=12,-12 PERIODIC=NO
+# a cutoff of zero: only the pairs of atoms at the same position, here two virtual atoms with the atoms that define them
+va: CENTER ATOMS=1
+vb: CENTER ATOMS=1001
+rz_one: COORDINATION SWITCH={RATIONAL R_0=1.0 D_MAX=0.0 NOSTRETCH} GROUPA=1-2048,va,vb
+gz_one: COORDINATION SWITCH={RATIONAL R_0=1.0 D_MAX=0.0 NOSTRETCH} GROUPA=1-2048,va,vb USEGPU GPU_BACKEND=OPENACC
+rz_ab: COORDINATION SWITCH={RATIONAL R_0=1.0 D_MAX=0.0 NOSTRETCH} GROUPA=1-1000 GROUPB=1001-2048,va,vb
+gz_ab: COORDINATION SWITCH={RATIONAL R_0=1.0 D_MAX=0.0 NOSTRETCH} GROUPA=1-1000 GROUPB=1001-2048,va,vb USEGPU GPU_BACKEND=OPENACC
+PRINT ARG=rz_one,gz_one,rz_ab,gz_ab FILE=zero FMT=%6.2f
 
 PRINT ARG=rl_one,rl_ab,rl_few,rm_one,rm_ab,rm_few,rh_one,rh_ab,rh_few,rc_one,rc_ab,rc_few FILE=colvar FMT=%12.4f
 PRINT ARG=dl_one,dl_ab,dl_few,dm_one,dm_ab,dm_few,dh_one,dh_ab,dh_few,dc_one,dc_ab,dc_few FILE=differences FMT=%9.4f

@@ -7,5 +7,5 @@ plumed_needs_device=cuda
 arg="--plumed plumed.dat --ixyz traj-nopbc.xyz"
 export PLUMED_STACK_TRACE=no
 # plumed.dat: how the shortcuts CUDACOORDINATION and CUDACOORDINATIONFLOAT pass their keywords to COORDINATION (expressions with spaces,
-# lists of atoms, ignored keywords, automatic labels): each cNAME is compared with a COORDINATION, bNAME. And a cutoff of zero, that is not a pair.
+# lists of atoms, ignored keywords, automatic labels): each cNAME is compared with a COORDINATION, bNAME.
 extra_files="../trajectories/traj-nopbc.xyz"

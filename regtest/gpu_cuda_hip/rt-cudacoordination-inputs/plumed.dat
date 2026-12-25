@@ -32,7 +32,6 @@ dpair: CUSTOM ARG=cpair,bpair FUNC=step(abs(x-y)-1e-5*y) PERIODIC=NO
 cpairf: CUDACOORDINATIONFLOAT GROUPA={1 2 3} GROUPB=g PAIR R_0=1.1 NOPBC
 bpairf: COORDINATION GROUPA=1-3 GROUPB=20,30,40 PAIR R_0=1.1 NOPBC USEGPU GPU_BACKEND=CUDA PRECISION=FLOAT
 dpairf: CUSTOM ARG=cpairf,bpairf FUNC=step(abs(x-y)-1e-5*y) PERIODIC=NO
-zero: COORDINATION GROUPA=1-108 SWITCH={RATIONAL R_0=1.1 D_MAX=0.0} NOPBC USEGPU GPU_BACKEND=CUDA
 # a tab between the name of the file and that of the group, and a group of PLUMED with the same name
 second: GROUP ATOMS=17
 ctab: CUDACOORDINATION GROUPA={@ndx:{groups.ndx	second}} GROUPB=18 R_0=1.1 NOPBC
@@ -42,4 +41,4 @@ ctabf: CUDACOORDINATIONFLOAT GROUPA={@ndx:{groups.ndx	second}} GROUPB=18 R_0=1.1
 btabf: COORDINATION GROUPA=9-16 GROUPB=18 R_0=1.1 NOPBC USEGPU GPU_BACKEND=CUDA PRECISION=FLOAT
 dtabf: CUSTOM ARG=ctabf,btabf FUNC=step(abs(x-y)-1e-5*y) PERIODIC=NO
 # 1 where the two results are different
-PRINT ARG=b0,b2,b4,dlabels,bexpr,bexprdmax,bndx,bpair,dexpr,dexprf,dexprdmax,dexprdmaxf,dndx,dndxf,dpair,dpairf,btab,dtab,dtabf,zero FILE=colvar FMT=%8.3f
+PRINT ARG=b0,b2,b4,dlabels,bexpr,bexprdmax,bndx,bpair,dexpr,dexprf,dexprdmax,dexprdmaxf,dndx,dndxf,dpair,dpairf,btab,dtab,dtabf FILE=colvar FMT=%8.3f

@@ -674,7 +674,8 @@ private:
   const Settings settings;
   const unsigned natoms;
   const double cutoff;
-  /// Without a cutoff all the atoms are in a single cell, that never changes
+  /// Without a cutoff all the atoms are in a single cell, that never changes. The same with a cutoff of zero (only the atoms at the
+  /// same position), for which there would be infinite cells
   const bool useCells;
   /// The numbers of threads per block of the kernels: for the pairs (of the first group), and for the derivatives of the
   /// second group. They are 0 until prepareKernels() is called
@@ -767,7 +768,7 @@ PairSum<T>::PairSum (const int device, Communicator &comm, const Settings &setti
     settings (settings_),
     natoms (settings_.natomsA + settings_.natomsB),
     cutoff (std::sqrt (settings_.cutoff2)),
-    useCells (!settings_.pairs && settings_.cutoff2 < 0.25 * std::numeric_limits<double>::max()),
+    useCells (!settings_.pairs && settings_.cutoff2 > 0.0 && settings_.cutoff2 < 0.25 * std::numeric_limits<double>::max()),
     cells (comm) {
   devPositions.resize (3 * natoms);
   hostPositions.resize (3 * natoms);

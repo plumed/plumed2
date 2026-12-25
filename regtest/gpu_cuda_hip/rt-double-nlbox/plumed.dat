@@ -1,13 +1,13 @@
 # The neighbor lists must follow the changes of the box, not only the displacements of the atoms.
 # The two atoms do not move, and only the x side L of the box shrinks: their distance through
-# the periodic image is L-5. The skin is 15% of D_MAX=2 (NL_CUTOFF is ignored): the lists are kept while the
-# box vectors changed by less than the skin since the last update (the atoms do not move).
+# the periodic image is L-5. The skin is 15% of D_MAX=2 (NL_CUTOFF is ignored): the lists are kept while
+# the box changes by little since the last update (see tools/NeighborListSkin.cpp; the limit from frame 3 is about L=6.952).
 #  frame  L     distance  box change   lists
 #  0      9.5   4.5       -            built (the pair is beyond the skin: not in them)
 #  1      9.0   4.0       0.5          built
 #  2      7.9   2.9       1.1          built
 #  3      7.1   2.1       0.8          built (the pair is in them)
-#  4      6.95  1.95      0.15         kept: the pair is within D_MAX
+#  4      6.96  1.96      0.14         kept: the pair is within D_MAX
 #  5      6.3   1.3       0.8          built
 # With lists that follow only the displacements of the atoms they would never be built again,
 # and the GPU would miss the pair at the last two frames.

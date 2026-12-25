@@ -134,8 +134,8 @@ public:
 
 template<typename T,class MakePair>
 void CudaCoordinationBackend::run(std::unique_ptr<GPU::PairSum<T>>& sum,const CoordinationInput& in,MakePair&& makePair,CoordinationResult& result) {
-  if(in.natomsA==0 || in.cutoff2==0.0) {
-    // no pairs: nothing to be queued
+  if(in.natomsA==0) {
+    // nothing to be queued
     result.value=0.0;
     result.virial.zero();
     result.derivatives.assign(in.positions.size(),Vector(0.0,0.0,0.0));
