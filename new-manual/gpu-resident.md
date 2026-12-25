@@ -48,11 +48,12 @@ without PLUMED), a [COORDINATION](COORDINATION.md) and a [LENNARD_JONES](LENNARD
 | | ns/day |
 |---|---|
 | CPU, with `NLISTCELLS` | 56 |
-| `USEGPU GPU_BACKEND=CUDA` | 129 |
-| `USEGPU GPU_BACKEND=CUDA PRECISION=FLOAT` | 129 |
+| `USEGPU GPU_BACKEND=CUDA` | 169 |
+| `USEGPU GPU_BACKEND=CUDA PRECISION=FLOAT` | 176 |
 | `USEGPU GPU_BACKEND=OPENACC` | 21 |
 
-With CUDA the three actions overlap: with `PLUMED_LAUNCH=no`, that computes one at a time, the two runs were at 97 and 109 ns/day.
+With CUDA the three actions overlap, and the loops over the atoms that remain on the CPU use the 8 threads (`PLUMED_NUM_THREADS`).
+Both are needed: the double precision run was at 97 ns/day without either of them, and at 129 with the overlap only.
 The page of the module [gpu_cuda_hip](module_gpu_cuda_hip.md) has the times of these actions for groups of different size.
 
 ## Groups that span the box: NOPBC or PHASES
