@@ -12,6 +12,9 @@ finish fails on process 0: ok [error on another process] ok
 finish fails on process 1: ok [error of the backend] ok
 contract fails on process 0: ok [error on another process] ok
 contract fails on process 1: ok [error of the backend] ok
+work thrown away, nothing fails: ok ok ok
+work thrown away, start fails: ok ok ok
+work thrown away, finish fails: ok ok ok
 PRECISION=FLOAT: not available
 2 replicas, DOSCORE, nothing fails in replica 0: ok ok ok
 2 replicas, DOSCORE, create fails in replica 0: not created [error of the backend]

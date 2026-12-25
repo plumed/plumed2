@@ -119,7 +119,8 @@ public:
   double bias=0.0;
   std::vector<double> forces,virial;
   // biased is the component with the bias
-  Simulation(Processes p,const std::string & action,const std::string & options,const std::string & biased):
+  // and before is an action that comes first in the input
+  Simulation(Processes p,const std::string & action,const std::string & options,const std::string & biased,const std::string & before=""):
     positions(3*natoms),
     masses(natoms,1.0),
     forces(3*natoms),
@@ -142,6 +143,9 @@ public:
       // the scattering centers are different, and one of them is negative
       common+=" PARAMETERS"+std::to_string(i+1)+"="+std::to_string(i==3 ? -0.7 : 1.0+0.1*i)+(action=="SAXS" ? ",0.1,-0.2" : "");
     }
+    if(!before.empty()) {
+      plumed.readInputLine(before);
+    }
     plumed.readInputLine("s: "+action+common+options);
     if(!biased.empty()) {
       plumed.readInputLine("BIASVALUE ARG=s."+biased);
@@ -161,6 +165,9 @@ public:
     plumed.cmd("setStep",now);
     plumed.cmd("setPositions",positions.data(),positions.size());
     plumed.cmd("setMasses",masses.data(),masses.size());
+    // only WHOLEMOLECULES uses the periodic images: some of the distances between consecutive atoms are larger than half of the box
+    const double box[9]= {1.3,0.0,0.0,0.0,1.3,0.0,0.0,0.0,1.3};
+    plumed.cmd("setBox",box,9);
     plumed.cmd("setForces",forces.data(),forces.size());
     plumed.cmd("calc");
     plumed.cmd("getBias",&bias);
@@ -262,6 +269,29 @@ int runRank(MPI_Comm world,int,char**) {
         steps(out,simulation,function);
         failures[p.rank]=Failure();
       }
+    }
+    // WHOLEMOLECULES moves the atoms: at the first step PLUMED does not know it yet, the backend has already started, and its work
+    // is thrown away. An error of that work does not matter
+    for(const std::string function : {
+          "nothing","start","finish"
+        }) {
+      const std::string whole="WHOLEMOLECULES ENTITY0=1-10";
+      failures[p.rank].function=function;
+      failures[p.rank].step=0;
+      Simulation reference(p,"SAXS",score,"score",whole);
+      Simulation simulation(p,"SAXS",score+gpu,"score",whole);
+      out<<"work thrown away, "<<function<<" fails:";
+      for(int step=0; step<3; ++step) {
+        reference.calculate();
+        try {
+          simulation.calculate();
+          out<<(std::abs(simulation.bias-reference.bias)<1e-9*std::abs(reference.bias) ? " ok" : " WRONG");
+        } catch(const Exception & e) {
+          out<<" ["<<reason(e,function)<<"]";
+        }
+      }
+      out<<"\n";
+      failures[p.rank]=Failure();
     }
     // this backend has only double precision
     try {
