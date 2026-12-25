@@ -60,7 +60,7 @@ function plumed_regtest_after(){
   sed 's/-0\.0000/ 0.0000/g' three > three.tmp
   mv three.tmp three
 
-  # 50000 identical atoms, with q r close to zero: the intensity is 1. In single precision each GPU thread sums 50000 equal terms
+  # 50000 identical atoms, with q r close to zero: the intensity is 1. Each row is the sum of 50000 equal terms: with all of them in single precision it would be 1.0003
   awk 'BEGIN{for(i=0; i<50000; i++) printf("ATOM  %5d  CA  ALA A%4d    %8.3f%8.3f%8.3f  1.00  0.00           C\n",i+1,i%9999+1,i%37,int(i/37)%37,int(i/1369)); print "END"}' > many.pdb
   { grep "^LOAD" plumed.dat
     echo "MOLINFO STRUCTURE=many.pdb"

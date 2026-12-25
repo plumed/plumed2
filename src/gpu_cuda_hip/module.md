@@ -65,12 +65,12 @@ Time per step of SAXS (ms) on a Leonardo Booster node (4 A100), with 50 evenly s
 
 | atoms | GPUs | `OPENACC` | `CUDA` | `CUDA`, `PRECISION=FLOAT` |
 |---|---|---|---|---|
-| 3960 | 1 | 5.2 | 4.8 | 3.7 |
+| 3960 | 1 | 5.2 | 4.8 | 3.8 |
 | 3960 | 4 | 2.0 | 1.9 | 1.6 |
 | 13464 | 1 | 55 | 50 | 40 |
 | 13464 | 4 | 17 | 15 | 13 |
-| 54648 | 1 | 919 | 819 | 626 |
-| 54648 | 4 | 247 | 224 | 169 |
+| 54648 | 1 | 920 | 820 | 608 |
+| 54648 | 4 | 246 | 224 | 173 |
 
 Without `DOSCORE` the derivatives of all the intensities are summed over the processes, and more GPUs help only with large systems:
 one GPU takes 6.0, 55 and 842 ms, four take 8.5, 41 and 339 ms (double precision).

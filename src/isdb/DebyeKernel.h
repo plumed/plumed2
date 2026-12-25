@@ -240,17 +240,6 @@ public:
       gz[l]+=dz*scale;
     }
   }
-/// Sets the sums to zero. In single precision a sum of many terms loses digits: the threads add their sums
-/// to a total in double precision every pairsInSinglePrecision pairs
-  PLUMED_HOST_DEVICE void clear() {
-    for(std::size_t l=0; l<nq; ++l) {
-      intensity[l]=T(0.0);
-      gx[l]=T(0.0);
-      gy[l]=T(0.0);
-      gz[l]=T(0.0);
-    }
-  }
-  static constexpr std::size_t pairsInSinglePrecision=256;
 /// The number of q values that are used
   PLUMED_HOST_DEVICE std::size_t size() const {
     return nk;

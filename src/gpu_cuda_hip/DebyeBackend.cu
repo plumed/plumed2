@@ -57,6 +57,10 @@ constexpr std::size_t qPerThread = std::is_same<T, float>::value ? 16 : 8;
 /// When there are fewer threads than this the loop over j is split in tiles, whose results are then summed in a fixed order
 constexpr std::size_t targetThreads = 131072;
 constexpr std::size_t maxTiles = 64;
+/// The largest number of particles j in a tile, if it is not zero. In single precision a sum of many similar terms loses digits
+/// (up to about 7e-9 of the sum for each term): the threads sum a limited number of them, and the tiles are summed in double precision
+template <typename T>
+constexpr std::size_t maxTileSize = std::is_same<T, float>::value ? 1024 : 0;
 constexpr unsigned threadsPerBlock = 128;
 
 /// The work of a process: the rows i = first, first+stride, ... < n for numq q values
@@ -70,6 +74,8 @@ struct Work {
   std::size_t nchunk = 0;
   std::size_t ntile = 0;
   std::size_t tileSize = 0;
+  /// when more than ntile tiles are needed the kernels are launched again: the first tile of this launch
+  std::size_t firstTile = 0;
   /// elements of the results of a tile: the row m and the q value k are in m*numq+k
   __host__ __device__ std::size_t results() const {
     return nmine * numq;
@@ -104,8 +110,8 @@ __global__ void sumPairs (const Work work,
                           const T *eps,
                           const T q0,
                           const T dq,
-                          double *intensities,
-                          double *gradients) {
+                          T *intensities,
+                          T *gradients) {
   const std::size_t t = globalThread();
   if (t >= work.threads()) {
     return;
@@ -116,56 +122,37 @@ __global__ void sumPairs (const Work work,
   const std::size_t k0 = (ct % work.nchunk) * nq;
   const std::size_t tile = ct / work.nchunk;
   const std::size_t i = work.first + m * work.stride;
-  const std::size_t jbegin = tile * work.tileSize;
+  const std::size_t jbegin = (work.firstTile + tile) * work.tileSize;
   const std::size_t jend = jbegin + work.tileSize < work.n ? jbegin + work.tileSize : work.n;
   const T x = positions[3 * i];
   const T y = positions[3 * i + 1];
   const T z = positions[3 * i + 2];
   DebyeSums<T, nq, variant> sums (formFactors + i * work.numq, q, eps, work.numq, k0, q0, dq);
+  for (std::size_t j = jbegin; j < jend; ++j) {
+    if (j == i) {
+      continue;
+    }
+    sums.add (positions[3 * j] - x, positions[3 * j + 1] - y, positions[3 * j + 2] - z, formFactors + j * work.numq + k0);
+  }
   const std::size_t base = tile * work.results() + m * work.numq + k0;
-  const auto addPairs = [&] (const std::size_t begin, const std::size_t end) {
-    for (std::size_t j = begin; j < end; ++j) {
-      if (j == i) {
-        continue;
-      }
-      sums.add (positions[3 * j] - x, positions[3 * j + 1] - y, positions[3 * j + 2] - z, formFactors + j * work.numq + k0);
+  for (std::size_t l = 0; l < nq; ++l) {
+    if (l < sums.size()) {
+      intensities[base + l] = sums.intensity[l];
+      gradients[3 * (base + l)] = sums.gx[l];
+      gradients[3 * (base + l) + 1] = sums.gy[l];
+      gradients[3 * (base + l) + 2] = sums.gz[l];
     }
-  };
-  const auto store = [&] (const bool add) {
-    for (std::size_t l = 0; l < nq; ++l) {
-      if (l < sums.size()) {
-        double *g = gradients + 3 * (base + l);
-        intensities[base + l] = (add ? intensities[base + l] : 0.0) + sums.intensity[l];
-        g[0] = (add ? g[0] : 0.0) + sums.gx[l];
-        g[1] = (add ? g[1] : 0.0) + sums.gy[l];
-        g[2] = (add ? g[2] : 0.0) + sums.gz[l];
-      }
-    }
-  };
-  if constexpr (std::is_same<T, float>::value) {
-    constexpr std::size_t length = decltype (sums)::pairsInSinglePrecision;
-    std::size_t begin = jbegin;
-    bool add = false;
-    do {
-      addPairs (begin, begin + length < jend ? begin + length : jend);
-      store (add);
-      sums.clear();
-      add = true;
-      begin += length;
-    } while (begin < jend);
-  } else {
-    addPairs (jbegin, jend);
-    store (false);
   }
 }
 
-/// Sum of the tiles: in[tile*n+r] in out[r]
-__global__ void sumTiles (const std::size_t n, const std::size_t ntile, const double *in, double *out) {
+/// Sum of the tiles: in[tile*n+r] in out[r], added to its content or not
+template <typename T>
+__global__ void sumTiles (const std::size_t n, const std::size_t ntile, const bool add, const T *in, double *out) {
   const std::size_t r = globalThread();
   if (r >= n) {
     return;
   }
-  double sum = 0.0;
+  double sum = add ? out[r] : 0.0;
   for (std::size_t tile = 0; tile < ntile; ++tile) {
     sum += in[tile * n + r];
   }
@@ -257,11 +244,11 @@ class DebyeSum {
   Upload<T> eps;
   CUDAHELPERS::pinnedBuffer<T> hostPositions;
   CUDAHELPERS::deviceBuffer<T> positions;
-  /// the results of the rows, and those of the tiles when there is more than one
+  /// the results of the rows, and those of the tiles of a launch
   CUDAHELPERS::deviceBuffer<double> intensities;
   CUDAHELPERS::deviceBuffer<double> gradients;
-  CUDAHELPERS::deviceBuffer<double> tileIntensities;
-  CUDAHELPERS::deviceBuffer<double> tileGradients;
+  CUDAHELPERS::deviceBuffer<T> tileIntensities;
+  CUDAHELPERS::deviceBuffer<T> tileGradients;
   CUDAHELPERS::pinnedBuffer<double> hostGradients;
   CUDAHELPERS::deviceBuffer<double> sum;
   CUDAHELPERS::pinnedBuffer<double> hostSum;
@@ -322,6 +309,9 @@ void DebyeSum<T>::start (const std::vector<Vector> &pos, const std::vector<doubl
   const std::size_t rowThreads = work.nmine * work.nchunk;
   work.ntile = std::max<std::size_t> (1, std::min ((targetThreads + rowThreads - 1) / rowThreads, std::min (maxTiles, work.n)));
   work.tileSize = (work.n + work.ntile - 1) / work.ntile;
+  if (maxTileSize<T> > 0) {
+    work.tileSize = std::min (work.tileSize, maxTileSize<T>);
+  }
 
   Vector lo = pos[0];
   Vector hi = pos[0];
@@ -352,9 +342,16 @@ void DebyeSum<T>::start (const std::vector<Vector> &pos, const std::vector<doubl
   intensities.resize (work.results());
   gradients.resize (3 * work.results());
   sum.resize (work.numq);
-  double *rowIntensities = intensities.data();
-  double *rowGradients = gradients.data();
-  if (work.ntile > 1) {
+  // the tiles are summed in double precision, unless there is only one that has it already
+  T *rowIntensities = nullptr;
+  T *rowGradients = nullptr;
+  bool tiles = true;
+  if constexpr (std::is_same<T, double>::value) {
+    tiles = work.ntile > 1;
+    rowIntensities = intensities.data();
+    rowGradients = gradients.data();
+  }
+  if (tiles) {
     tileIntensities.resize (work.ntile * work.results());
     tileGradients.resize (3 * work.ntile * work.results());
     rowIntensities = tileIntensities.data();
@@ -364,16 +361,20 @@ void DebyeSum<T>::start (const std::vector<Vector> &pos, const std::vector<doubl
   const auto kernel = variant == DebyeVariant::uniform ? &sumPairs<DebyeVariant::uniform, T>
                       : variant == DebyeVariant::taylor ? &sumPairs<DebyeVariant::taylor, T>
                       : &sumPairs<DebyeVariant::exact, T>;
-  kernel<<<blocksFor (work.threads()), threadsPerBlock, 0, stream>>> (
-    work, positions.data(), devFormFactors, devQ, devEps, static_cast<T> (grid.q0), static_cast<T> (grid.dq), rowIntensities, rowGradients);
-  CUDAHELPERS::cudaCheck (cudaGetLastError(), "sumPairs");
-  if (work.ntile > 1) {
-    sumTiles<<<blocksFor (work.results()), threadsPerBlock, 0, stream>>> (
-      work.results(), work.ntile, tileIntensities.data(), intensities.data());
-    CUDAHELPERS::cudaCheck (cudaGetLastError(), "sumTiles");
-    sumTiles<<<blocksFor (3 * work.results()), threadsPerBlock, 0, stream>>> (
-      3 * work.results(), work.ntile, tileGradients.data(), gradients.data());
-    CUDAHELPERS::cudaCheck (cudaGetLastError(), "sumTiles");
+  // there is more than one launch only if the size of the tiles is limited
+  for (work.firstTile = 0; work.firstTile * work.tileSize < work.n; work.firstTile += work.ntile) {
+    kernel<<<blocksFor (work.threads()), threadsPerBlock, 0, stream>>> (
+      work, positions.data(), devFormFactors, devQ, devEps, static_cast<T> (grid.q0), static_cast<T> (grid.dq), rowIntensities, rowGradients);
+    CUDAHELPERS::cudaCheck (cudaGetLastError(), "sumPairs");
+    if (tiles) {
+      const bool add = work.firstTile > 0;
+      sumTiles<T><<<blocksFor (work.results()), threadsPerBlock, 0, stream>>> (
+        work.results(), work.ntile, add, tileIntensities.data(), intensities.data());
+      CUDAHELPERS::cudaCheck (cudaGetLastError(), "sumTiles");
+      sumTiles<T><<<blocksFor (3 * work.results()), threadsPerBlock, 0, stream>>> (
+        3 * work.results(), work.ntile, add, tileGradients.data(), gradients.data());
+      CUDAHELPERS::cudaCheck (cudaGetLastError(), "sumTiles");
+    }
   }
   sumRows<<<static_cast<unsigned> (work.numq), sumRowsThreads, 0, stream>>> (work.nmine, work.numq, intensities.data(), sum.data());
   CUDAHELPERS::cudaCheck (cudaGetLastError(), "sumRows");
