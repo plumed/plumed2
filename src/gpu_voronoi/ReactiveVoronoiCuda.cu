@@ -1759,7 +1759,7 @@ public:
   }
   ~ReactiveVoronoiEntmaxCuda() override {
     // Derived device buffers are destroyed before the base destructor runs.
-    destructorGuard_.enter(device_);
+    destructorGuard_.enterNoThrow(device_);
     cudaStreamSynchronize(stream_);
   }
   std::string statistics() const override {

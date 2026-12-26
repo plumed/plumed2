@@ -471,7 +471,7 @@ public:
       }
       cudaCheck(cudaStreamSynchronize(stream),"initialize groups");
     } catch(...) {
-      release.enter(device);
+      release.enterNoThrow(device);
       if(stream) {
         cudaStreamDestroy(stream);
       }
@@ -479,7 +479,7 @@ public:
     }
   }
   ~GroupDevice() override {
-    release.enter(device);
+    release.enterNoThrow(device);
     cudaStreamSynchronize(stream);
     cudaStreamDestroy(stream);
   }
