@@ -37,7 +37,7 @@
 #include <string>
 #include <map>
 #include <numeric>
-#include <ctime>
+#include <chrono>
 #include <algorithm>
 #include <utility>
 
@@ -460,7 +460,7 @@ void EMMI::registerKeywords( Keywords& keys ) {
   keys.add("optional","WRITE_OV_STRIDE","write model overlaps every N steps");
   keys.add("optional","WRITE_OV","write a file with model overlaps");
   keys.add("optional","AVERAGING", "Averaging window for weights");
-  keys.add("optional","SEED","seed of the random number generator used by the Monte Carlo sampling (by default it is taken from the clock at every run)");
+  keys.add("optional","SEED","seed of the random number generator used by the Monte Carlo sampling (by default it is taken from the clock at every run). Actions with the same SEED use the same random numbers: give a different SEED to each of them");
   keys.addFlag("NO_AVER",false,"don't do ensemble averaging in multi-replica mode");
   keys.addFlag("REWEIGHT",false,"simple REWEIGHT using the ARG as energy");
   keys.addOutputComponent("scoreb","default","scalar","Bayesian score");
@@ -865,14 +865,15 @@ EMMI::EMMI(const ActionOptions&ao):
     const unsigned long long nr = getNumberOfReplicas();
     iseed = static_cast<unsigned>(1 + (static_cast<unsigned long long>(seed)*nr+replica_) % 2147483646ULL);
   } else if(rank_==0) {
-    iseed = time(NULL)+replica_;
+    auto ts = std::chrono::time_point_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now()).time_since_epoch().count();
+    iseed = static_cast<unsigned>(ts)+replica_;
   } else {
     iseed = 0;
   }
   if(seed<0) {
     comm.Sum(&iseed, 1);
   }
-  random_.setSeed(-static_cast<int>(iseed));
+  random_.setSeed(-iseed);
 
   setDerivatives();
 
