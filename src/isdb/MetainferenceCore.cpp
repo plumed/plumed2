@@ -1782,7 +1782,9 @@ void MetainferenceCore::get_sigma_mean(const double weight, const double norm, c
         /* the standard error of the mean */
         valueSigmaMean[i]->set(std::sqrt(sigma_mean2_tmp[i]));
         if(noise_type_==GENERIC) {
-          sigma_min_[i] = std::sqrt(sigma_mean2_tmp[i]);
+          // sigma is in the units of the data (relative to the data with LOGN)
+          const double scale = (gen_likelihood_==LIKE_LOGN) ? 1. : std::fabs(scale_);
+          sigma_min_[i] = scale*std::sqrt(sigma_mean2_tmp[i]);
           if(sigma_[i] < sigma_min_[i]) {
             sigma_[i] = sigma_min_[i];
           }
