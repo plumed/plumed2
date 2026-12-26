@@ -37,7 +37,7 @@
 #include <string>
 #include <map>
 #include <numeric>
-#include <ctime>
+#include <chrono>
 #include <algorithm>
 #include <utility>
 
@@ -865,14 +865,15 @@ EMMI::EMMI(const ActionOptions&ao):
     const unsigned long long nr = getNumberOfReplicas();
     iseed = static_cast<unsigned>(1 + (static_cast<unsigned long long>(seed)*nr+replica_) % 2147483646ULL);
   } else if(rank_==0) {
-    iseed = time(NULL)+replica_;
+    auto ts = std::chrono::time_point_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now()).time_since_epoch().count();
+    iseed = static_cast<unsigned>(ts)+replica_;
   } else {
     iseed = 0;
   }
   if(seed<0) {
     comm.Sum(&iseed, 1);
   }
-  random_.setSeed(-static_cast<int>(iseed));
+  random_.setSeed(-iseed);
 
   setDerivatives();
 

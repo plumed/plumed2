@@ -38,7 +38,7 @@
 #include <cmath>
 #include <map>
 #include <numeric>
-#include <ctime>
+#include <chrono>
 #include <algorithm>
 #include <utility>
 #include "tools/Random.h"
@@ -595,9 +595,10 @@ EMMIVOX::EMMIVOX(const ActionOptions&ao):
     const unsigned long long nr = multi_sim_comm.Get_size();
     iseed = static_cast<unsigned>(1 + (static_cast<unsigned long long>(seed)*nr+replica_) % 2147483646ULL);
   } else {
-    iseed = time(NULL)+replica_;
+    auto ts = std::chrono::time_point_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now()).time_since_epoch().count();
+    iseed = static_cast<unsigned>(ts)+replica_;
   }
-  random_.setSeed(-static_cast<int>(iseed));
+  random_.setSeed(-iseed);
 
   // request atoms
   requestAtoms(atoms);
