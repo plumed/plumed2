@@ -1,4 +1,5 @@
 type=driver
+plumed_modules="symfunc adjmat"
 # The same atoms in different periodic images: the results must be the same in all the frames.
 # The first atom is exactly at the side of the box (-2 0 0), in the third frame 100 boxes away. It is at the border between
 # the link cells, and its coordinate in units of the box (-100.5) was wrapped to 0.5, outside of the cells: PLUMED stopped
