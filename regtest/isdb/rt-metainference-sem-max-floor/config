@@ -1,0 +1,13 @@
+plumed_modules=isdb
+mpiprocs=2
+type=driver
+arg="--plumed plumed.dat --ixyz traj.xyz --multi 2 --timestep 0.002"
+
+# the distance between atoms 1 and 2 and that between atoms 1 and 3 (first datum in the two replicas) differ by 0.00001,
+# those between atoms 1 and 4 and atoms 1 and 5 (second datum) are equal
+function plumed_regtest_before(){
+  local i
+  for ((i=0;i<50;i++)) ; do
+    printf "5\n10 10 10\nX 0 0 0\nX 1 0 0\nX 1.00001 0 0\nX 1.2 0 0\nX 1.2 0 0\n"
+  done > traj.xyz
+}

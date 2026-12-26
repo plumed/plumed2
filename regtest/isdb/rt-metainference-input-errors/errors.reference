@@ -12,6 +12,14 @@ SIGMA_MAX_STEPS without SEM_MAX: exit code 1
 ERROR in input to action METAINFERENCE : SIGMA_MAX_STEPS can only be used together with OPTSIGMAMEAN=SEM_MAX
 SIGMA_MAX_STEPS shorter than AVERAGING: exit code 1
 ERROR in input to action METAINFERENCE : SIGMA_MAX_STEPS must be greater than AVERAGING
+SIGMA_MAX_STEPS equal to AVERAGING: exit code 1
+ERROR in input to action METAINFERENCE : SIGMA_MAX_STEPS must be greater than AVERAGING
+SEM_MAX without AVERAGING and SIGMA_MAX_STEPS: exit code 1
+ERROR in input to action METAINFERENCE : OPTSIGMAMEAN=SEM_MAX needs AVERAGING or SIGMA_MAX_STEPS
+unknown OPTSIGMAMEAN: exit code 1
+ERROR in input to action METAINFERENCE : Unknown OPTSIGMAMEAN type! It should be NONE, SEM or SEM_MAX (without quotes)
+OPTSIGMAMEAN between quotes: exit code 1
+ERROR in input to action METAINFERENCE : Unknown OPTSIGMAMEAN type! It should be NONE, SEM or SEM_MAX (without quotes)
 no SIGMA_MEAN0: exit code 1
 ERROR in input to action METAINFERENCE : If you don't use OPTSIGMAMEAN and you are not RESTARTING then you MUST SET SIGMA_MEAN0
 two SIGMA_MEAN0 with GAUSS: exit code 1
