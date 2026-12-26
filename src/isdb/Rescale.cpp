@@ -190,7 +190,7 @@ void Rescale::registerKeywords(Keywords& keys) {
   keys.add("optional","MC_STEPS","number of Monte Carlo steps performed every MC_STRIDE");
   keys.add("optional","MC_STRIDE","stride for the Monte Carlo sampling of the rescaling parameter");
   keys.add("optional","PACE", "Pace for adding bias, in MC stride unit");
-  keys.add("optional","SEED","seed of the random number generator used by the Monte Carlo sampling (by default it is taken from the clock at every run)");
+  keys.add("optional","SEED","seed of the random number generator used by the Monte Carlo sampling (by default it is taken from the clock at every run). Actions with the same SEED use the same random numbers: give a different SEED to each of them");
   keys.addOutputComponent("igamma",  "default","scalar","gamma parameter");
   keys.addOutputComponent("accgamma","default","scalar","MC acceptance for gamma");
   keys.addOutputComponent("wtbias",  "default","scalar","well-tempered bias");
