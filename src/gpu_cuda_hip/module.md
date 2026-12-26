@@ -2,8 +2,8 @@ This module contains the code that runs on a GPU with CUDA (NVIDIA GPUs) or HIP 
 
 - the `CUDA` backend of [COORDINATION](COORDINATION.md), [DHENERGY](DHENERGY.md), [LENNARD_JONES](LENNARD_JONES.md) and
   [GHBFIX](GHBFIX.md), used with `USEGPU` (see below);
-- `CUDACOORDINATION` and `CUDACOORDINATIONFLOAT`, a version of
-  [COORDINATION](COORDINATION.md) in double and single precision with its own keywords for the switching function and for the neighbor list.
+- `CUDACOORDINATION` and `CUDACOORDINATIONFLOAT`, the names of [COORDINATION](COORDINATION.md) with this backend, in double and single
+  precision, in the inputs written for the previous versions of PLUMED (see below).
 
 The same CUDA sources are compiled with nvcc for NVIDIA GPUs and with hipcc for AMD GPUs.
 
@@ -107,7 +107,8 @@ On a node with GPUs, `regtest/gpucheck` checks that the actions leave the GPU of
 ## Code of the module
 
 `PairSum.cuh` has the kernels, the cell lists and the transfers of the sum over the pairs, for any of the interactions of
-`src/colvar/CoordinationPairs.h` and in both precisions. `Coordination.cu` (`CUDACOORDINATION`) and `CoordinationBackend.cu` (the backend) use it.
+`src/colvar/CoordinationPairs.h` and in both precisions. `CoordinationBackend.cu` (the backend) uses it.
+`Coordination.cu` has the shortcuts `CUDACOORDINATION` and `CUDACOORDINATIONFLOAT`.
 
 The loops on the CPU that use the OpenMP threads are in `HostCopies.cpp`, compiled as the rest of PLUMED, and not in the `.cu` files.
 
@@ -118,14 +119,20 @@ reductions) are also used by other CUDA/HIP modules (e.g. [gpu_voronoi](module_g
 `include: [gpu_cuda_hip]` in their `module.yml`: they use these headers without enabling or linking this module, so they
 must stay header-only (inline functions, templates and kernels, macros).
 
-## Limitations
+## CUDACOORDINATION and CUDACOORDINATIONFLOAT
 
-`CUDACOORDINATION` and `CUDACOORDINATIONFLOAT` work as [COORDINATION](COORDINATION.md),
-except that:
+They are shortcuts to [COORDINATION](COORDINATION.md), so that the old inputs still run. These two lines are the same:
 
-- the SWITCH keyword is not supported;
-- the THREADS keyword sets the maximum number of threads per block used by the kernels (rounded down to a multiple of 32,
-  the cell kernels use at most 256); there is no limit on the number of atoms per cell.
+````
+c1: CUDACOORDINATIONFLOAT GROUPA=1-1000 GROUPB=1001-9000 R_0=0.3 D_MAX=0.9 NL_CUTOFF=1.0
+c2: COORDINATION GROUPA=1-1000 GROUPB=1001-9000 SWITCH={RATIONAL R_0=0.3 D_MAX=0.9} USEGPU GPU_BACKEND=CUDA PRECISION=FLOAT
+````
+
+The keywords `NL_CUTOFF`, `NL_STRIDE` and `THREADS` are accepted and ignored: the results do not depend on them, and the lists and
+the kernels are set up automatically. In new inputs use [COORDINATION](COORDINATION.md).
+
+As each shortcut counts as two actions, the automatic labels of an input change: where the values of three `CUDACOORDINATION` without a label
+were `@0`, `@1` and `@2`, now they are `@0`, `@2` and `@4`. If an input uses these labels, add explicit ones before updating.
 
 ## Which GPU is used
 
@@ -155,14 +162,11 @@ The code is designed to coexist with an MD code that keeps the GPU busy (e.g. GP
 - the kernels use a warp per atom: the lanes split the candidate neighbours of the atom, and the atoms of a crowded cell
   are spread over several blocks, so that the GPU is fully used also with a few hundred atoms in a handful of cells;
 - only the atoms that appear in the cell lists are moved to and from the GPU: with a small `GROUPA` in a large `GROUPB`
-  (e.g. an ion in water) these are just the atoms within `NL_CUTOFF` of the `GROUPA` atoms. PLUMED itself still gathers the
+  (e.g. an ion in water) these are just the atoms within the cutoff (plus the 15%) of the `GROUPA` atoms. PLUMED itself still gathers the
   positions and scatters the forces of all the atoms in the groups at each step, so keeping the groups small is still the
   most effective optimization;
 - the cell lists are built on the CPU, in a compact format with only the non-empty cells, and are uploaded only when the
   neighbor list is updated;
-- in `CUDACOORDINATION`, by default (`NL_CUTOFF` equal to `D_MAX`) the lists are rebuilt at every step. With `NL_CUTOFF` larger than `D_MAX` they
-  are rebuilt only when an atom moved more than half of the skin (`NL_CUTOFF-D_MAX`) since the last update (or every
-  `NL_STRIDE` steps, if given), with the same result;
 - always set `D_MAX`: the default cutoff of the rational switching function is very large (about 6.8 `R_0` for `NN=6 MM=12`).
 
 Since PLUMED receives the positions and returns the forces through host memory, each step still pays for the data round
