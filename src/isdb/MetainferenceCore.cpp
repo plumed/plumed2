@@ -424,12 +424,11 @@ MetainferenceCore::MetainferenceCore(Action& action, const bool active):
   // monte carlo stuff
   action_.parse("MC_STEPS",MCsteps_);
   action_.parse("MC_CHUNKSIZE", MCchunksize_);
-  int seed=-1;
-  action_.parse("SEED",seed);
-  if(seed<-1) {
+  action_.parse("SEED",seed_);
+  if(seed_<-1) {
     action_.error("SEED must be a non-negative integer");
   }
-  const bool fixed_seed=(seed>=0);
+  const bool fixed_seed=(seed_>=0);
   // get temperature
   kbt_=action_.getkBT();
   if(kbt_==0.0&&active_) {
@@ -443,7 +442,7 @@ MetainferenceCore::MetainferenceCore(Action& action, const bool active):
   const unsigned nreplicas = action_.getNumberOfReplicas();
   const unsigned ireplica = action_.getReplicaIndex();
   auto fixedSeed=[&](const unsigned k, const unsigned r) {
-    const unsigned long long s = 3ULL*(static_cast<unsigned long long>(seed)*nreplicas+r)+k;
+    const unsigned long long s = 3ULL*(static_cast<unsigned long long>(seed_)*nreplicas+r)+k;
     return static_cast<unsigned>(1 + s % 2147483646ULL);
   };
   unsigned iseed;
