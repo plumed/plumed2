@@ -118,7 +118,7 @@ void NeighborList::initialize() {
     //that is more than 1250000000 pairs
     //each pairIDs occupies 64 bit (where unsigned are 32bit integers)
     //4294967296 is max(uint32)+1 and is more than 34 GB (correspond to a system of 65536 atoms)
-    if(nallpairs_ > 1250000000 ) {
+    if(nallpairs_ > defaultMaxPairs ) {
       const unsigned GB = sizeof(decltype(neighbors_)::value_type) * nallpairs_ / 1000000000;
       plumed_error() << "A NeighborList is trying to allocate "
                      + std::to_string( GB ) +" GB of data for the list of neighbors\n"

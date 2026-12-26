@@ -118,6 +118,27 @@ void rejects(const std::string& label, const std::string& options,
   throw std::runtime_error(label+": expected an error");
 }
 
+// The test extension handles the diagonal frames. The same action must be
+// able to switch to a full CPU scan on shear and back again.
+void changingCell() {
+  {
+    System system("changing");
+    system.read("LOAD FILE="+backend);
+    system.declare(" BACKEND=AUTO");
+    system.evaluate(0);
+    system.box[3]=0.5;
+    system.evaluate(1);
+    system.box[3]=0;
+    system.evaluate(2);
+  }
+  const auto report=log("changing");
+  const auto first=report.find("selected CUDA");
+  const auto fallback=report.find("selected CPU (triclinic");
+  const auto last=report.rfind("selected CUDA");
+  check(first<fallback && fallback<last && last!=std::string::npos,
+        "AUTO should follow the box on each evaluation");
+}
+
 void exactNeighborSettings() {
   {
     System system("exact-settings");
@@ -180,6 +201,7 @@ void launched() {
 int main() {
   try {
     exactNeighborSettings();
+    changingCell();
     launched();
     const std::string cuda=" BACKEND=CUDA";
     const std::string automatic=" BACKEND=AUTO";

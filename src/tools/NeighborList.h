@@ -41,6 +41,8 @@ class Colvar;
 class NeighborList {
 public:
   using pairIDs=std::pair<unsigned,unsigned>;
+/// Default limit for an explicit array of pair indices (10 GB with 32-bit indices).
+  static constexpr std::size_t defaultMaxPairs=1250000000;
   using pairAtomNumbers=std::pair<PLMD::AtomNumber,PLMD::AtomNumber>;
 private:
   enum class NNStyle {Pair,TwoList,SingleList};

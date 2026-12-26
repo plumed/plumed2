@@ -39,6 +39,7 @@
 #include <limits>
 #include <cstdint>
 #include <memory>
+#include <new>
 #include <numeric>
 #include <map>
 #include <set>
@@ -720,6 +721,13 @@ SoftVoronoiBase::SoftVoronoiBase(const ActionOptions& ao):
       neighborList_->setSkin(neighborSkin_);
     }
     filterCandidatePairs_=filterCandidatePairs_ || useCellList_;
+  } else if(assignmentMethod_=="SOFTMAX") {
+    // Dense CUDA uses no host pair indices. Preserve the full-list limit
+    // before multiplying the sizes or narrowing the count for the CPU scan.
+    static_assert(NeighborList::defaultMaxPairs<=std::numeric_limits<unsigned>::max());
+    if(centers_.size()>NeighborList::defaultMaxPairs/assigned_.size()) {
+      error("dense Softmax CENTERS times ASSIGNED exceeds the default NeighborList pair limit");
+    }
   } else if(!certified_) {
     neighborList_=Tools::make_unique<NeighborList>(
                     centers_,assigned_,serial_,false,pbc_,getPbc(),comm);
@@ -774,7 +782,7 @@ void SoftVoronoiBase::finishSetup(const std::string& displayName) {
           other->certificateDevice_==certificateDevice_ &&
           std::tie(other->neighborCutoff_,other->neighborSkin_)==
           std::tie(neighborCutoff_,neighborSkin_) &&
-          (certified_ || other->neighborList_->getStride()==neighborList_->getStride()) &&
+          (!neighborList_ || other->neighborList_->getStride()==neighborList_->getStride()) &&
           other->useCellList_==useCellList_) {
         shared_=other->shared_;
         ++shared_->consumers;
@@ -800,9 +808,15 @@ void SoftVoronoiBase::finishSetup(const std::string& displayName) {
     setLaunchable();
   }
   // PLUMED 2.8 needs the full atom list to preserve absolute-index mapping.
+  // Value::resizeDerivatives takes an int and adds one for the value
+  // to the three entries per atom and the nine box derivatives.
+  constexpr std::size_t maxAtoms=(std::numeric_limits<int>::max()-10)/3;
+  if(!neighborList_ && !certified_ && assignmentAtomCount()+additionalAtoms_.size()>maxAtoms) {
+    error("dense Softmax exceeds the atom derivative index range");
+  }
   auto atomList=centers_;
   atomList.insert(atomList.end(),assigned_.begin(),assigned_.end());
-  if(!certified_) {
+  if(neighborList_) {
     atomList=neighborList_->getFullAtomList();
   }
   atomList.insert(atomList.end(),additionalAtoms_.begin(),additionalAtoms_.end());
@@ -1013,6 +1027,12 @@ std::shared_ptr<ReactiveVoronoiBackend> SoftVoronoiBase::cudaContext() {
       unsupported="triclinic PBC or nonpositive box lengths";
     }
   }
+  // The host atom limit also covers Cartesian offsets on the device.
+  // The dense backward kernel indexes nine virial entries per assigned atom.
+  if(unsupported.empty() && !neighborList_ && !certified_ &&
+      assigned_.size()>std::numeric_limits<int>::max()/9) {
+    unsupported="dense Softmax indexing for these CENTERS and ASSIGNED sizes";
+  }
   if(!unsupported.empty()) {
     if(backend_=="CUDA") {
       error("CUDA backend does not support "+unsupported+". Check BACKEND and the requested assignment settings.");
@@ -1055,6 +1075,11 @@ std::pair<unsigned,unsigned> SoftVoronoiBase::candidatePair(const unsigned index
   if(!pbc_ && useCellList_) {
     const auto& neighbors=shared_ ? shared_->cudaNeighbors : independentCudaNeighbors_;
     return neighbors.orderedPairs[index];
+  }
+  if(!neighborList_) {
+    // Same center-major order as NeighborList with two complete lists.
+    const unsigned width=assigned_.size();
+    return {index/width,static_cast<unsigned>(centers_.size())+index%width};
   }
   return neighborList_->getClosePair(index);
 }
@@ -1563,11 +1588,11 @@ SoftVoronoiBase::Assignment SoftVoronoiBase::computeAssignment(const bool wait) 
     std::sort(pairs.begin(),pairs.end());
   }
   // Split candidate pairs into contiguous MPI-owned ranges.
-  const unsigned numberOfPairs=neighborList_->size();
+  const std::uint64_t numberOfPairs=neighborList_ ? neighborList_->size() : centers_.size()*assigned_.size();
   const unsigned stride=serial_ ? 1 : comm.Get_size();
   const unsigned rank=serial_ ? 0 : comm.Get_rank();
   const unsigned communicatorRank=comm.Get_rank();
-  const unsigned pairsPerRank=(numberOfPairs+stride-1)/stride;
+  const auto pairsPerRank=(numberOfPairs+stride-1)/stride;
   const unsigned start=std::min(rank*pairsPerRank,numberOfPairs);
   const unsigned end=std::min(start+pairsPerRank,numberOfPairs);
   const unsigned localPairCount=end-start;
@@ -1696,19 +1721,33 @@ SoftVoronoiBase::Assignment SoftVoronoiBase::computeAssignment(const bool wait) 
       return;
     }
     pair.weight=0.0;
-    const unsigned maximumIndex=thread*assigned_.size()+pair.assigned;
+    const std::size_t maximumIndex=thread*assigned_.size()+pair.assigned;
     maximumScore[maximumIndex]=
       std::max(maximumScore[maximumIndex],pair.score);
   };
 
-  if(numberOfThreads==1) {
+  // Check the largest rank before allocation, also on an AUTO fallback.
+  // Keep the MPI reduction buffer available if one rank runs out of memory.
+  if(pairsPerRank>result.pairs.max_size()) {
+    error("CENTERS and ASSIGNED exceed the per-rank assignment capacity");
+  }
+  std::vector<double> rankMaximum(assigned_.size()+1,negativeInfinity);
+  bool allocationFailed=false;
+  try {
     result.pairs.reserve(localPairCount);
+    if(shared_ && shared_->mixedKappa && !reuseGeometry) {
+      shared_->geometry.reserve(localPairCount);
+    }
+  } catch(const std::bad_alloc&) {
+    allocationFailed=true;
+  }
+  if(!allocationFailed && numberOfThreads==1) {
     for(unsigned pairIndex=start; pairIndex<end; ++pairIndex) {
       PairData pair= {};
       evaluatePair(pairIndex,0,pair);
       result.pairs.push_back(pair);
     }
-  } else {
+  } else if(!allocationFailed) {
     result.pairs.resize(localPairCount);
     #pragma omp parallel for num_threads(numberOfThreads)
     for(unsigned pairIndex=start; pairIndex<end; ++pairIndex) {
@@ -1734,14 +1773,21 @@ SoftVoronoiBase::Assignment SoftVoronoiBase::computeAssignment(const bool wait) 
   // Reuse the existing maximum collective to select the globally first bad
   // pair.  A zero key means success; larger keys correspond to smaller pair
   // indices, so MPI_MAX selects the same pair independently of rank layout.
-  std::vector<double> rankMaximum(assigned_.size()+1,negativeInfinity);
   for(unsigned j=0; j<assigned_.size(); ++j) {
     rankMaximum[j]=maximumScore[j];
   }
   rankMaximum.back()=localFailure.kind==InvalidPairNone ? 0.0 :
                      static_cast<double>(numberOfPairs-localFailure.pairIndex);
+  // A key above every pair key reports allocation failure on all ranks
+  // without introducing another collective in the normal path.
+  if(allocationFailed) {
+    rankMaximum.back()=numberOfPairs+1.0;
+  }
   if(!serial_ && comm.Get_size()>1) {
     comm.Max(&rankMaximum[0],static_cast<int>(rankMaximum.size()));
+  }
+  if(rankMaximum.back()>numberOfPairs) {
+    error("cannot allocate CPU assignment records for CENTERS and ASSIGNED");
   }
   for(unsigned j=0; j<assigned_.size(); ++j) {
     maximumScore[j]=rankMaximum[j];
@@ -2419,6 +2465,16 @@ and every H in ASSIGNED, this is $2N_{\mathrm{water}}^2$.  For LINEAR
 Entmax15, CERTIFIED can instead prove zero support and skip candidates
 without changing the assignment. A failed bound triggers a full search.
 Worst-case work can still grow quadratically.
+
+Without NLIST, dense Softmax enumerates the full product in center order.
+It does not store a host table of index pairs. The default NeighborList
+limit of 1,250,000,000 pairs still applies before backend selection.
+The derivative array must fit the signed index range, including extra
+geometry atoms and the nine box derivatives.
+A CPU calculation, including an AUTO fallback on a later frame, still
+stores one assignment record per local pair. These records are larger
+than an index pair. Mixed KAPPA values can require additional storage.
+Allow enough memory on each rank for the CPU calculation if AUTO is used.
 
 The pair, normalization, occupancy, and derivative loops use OpenMP when it is
 available.  Set the PLUMED and OpenMP thread counts to the CPU cores allocated
