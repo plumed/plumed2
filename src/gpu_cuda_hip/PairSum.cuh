@@ -34,6 +34,7 @@ as on the CPU: the two atoms get opposite forces also when two periodic images a
 parameters of the interaction are not symmetric.
 */
 
+#include "HostCopies.h"
 #include "cudaHelpers.cuh"
 
 #include "tools/Communicator.h"
@@ -950,12 +951,7 @@ void PairSum<T>::queueStep (const std::vector<Vector> &positions, const Pbc *pbc
     listsReady = true;
   }
   // only the active atoms (the ones in the cell lists) are needed on the GPU
-  for (unsigned k = 0; k < nActive; ++k) {
-    const Vector &position = positions[activeAtoms[k]];
-    hostPositions[3 * k] = position[0];
-    hostPositions[3 * k + 1] = position[1];
-    hostPositions[3 * k + 2] = position[2];
-  }
+  gpu_cuda_hip::gatherPositions (positions, activeAtoms.data(), nActive, hostPositions.data());
   if (nActive > 0) {
     CUDAHELPERS::cudaCheck (cudaMemcpyAsync (devPositions.data(),
                             hostPositions.data(),
@@ -1042,11 +1038,8 @@ void PairSum<T>::collect (double &value, Tensor &virial, std::vector<Vector> &de
     }
     CUDAHELPERS::cudaCheck (error, "running the kernels");
   }
-  // the derivatives of the atoms that are not active are zero
-  derivatives.assign (natoms, Vector (0.0, 0.0, 0.0));
-  for (unsigned k = 0; k < nActive; ++k) {
-    derivatives[activeAtoms[k]] = Vector (hostOutput[3 * k], hostOutput[3 * k + 1], hostOutput[3 * k + 2]);
-  }
+  derivatives.resize (natoms);
+  gpu_cuda_hip::scatterDerivatives (hostOutput.data(), activeAtoms.data(), nActive, derivatives);
   const T *results = hostOutput.data() + 3 * nActive;
   value = results[0];
   for (unsigned i = 0; i < 3; ++i) {

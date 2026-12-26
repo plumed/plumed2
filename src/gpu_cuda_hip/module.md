@@ -109,6 +109,8 @@ On a node with GPUs, `regtest/gpucheck` checks that the actions leave the GPU of
 `PairSum.cuh` has the kernels, the cell lists and the transfers of the sum over the pairs, for any of the interactions of
 `src/colvar/CoordinationPairs.h` and in both precisions. `Coordination.cu` (`CUDACOORDINATION`) and `CoordinationBackend.cu` (the backend) use it.
 
+The loops on the CPU that use the OpenMP threads are in `HostCopies.cpp`, compiled as the rest of PLUMED, and not in the `.cu` files.
+
 ## Code shared with other modules
 
 `cuda_to_hip.cuh` (the CUDA names mapped to HIP) and `cudaHelpers.cuh` (GPU choice, device guard, buffers, deterministic

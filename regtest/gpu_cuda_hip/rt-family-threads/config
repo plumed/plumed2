@@ -1,0 +1,47 @@
+type=driver
+plumed_modules=gpu_cuda_hip
+# With thousands of atoms the copies of the positions and of the derivatives use the threads. The results must be those of the CPU,
+# and exactly the same with one thread. The atoms of the first group are close together in the steps 0, 2 and 5, and spread in the
+# box in the others: the atoms that are sent to the GPU are a few hundred, then all of them, then again a few hundred.
+export PLUMED_NUM_THREADS=3
+arg="--plumed plumed.dat --ixyz traj.xyz"
+# skipped on the CI where gpu_cuda_hip is not built (e.g. --enable-modules=all with PLUMED_ALL_TESTS=yes)
+# or there is no GPU: the GPU workflow checks that the tests run when they can (.ci/check-nogpu-regtests)
+PLUMED_ALLOW_SKIP_ON_CI=yes
+plumed_needs_device=cuda
+
+function plumed_regtest_before(){
+  # the second group is on a lattice with random displacements, the first one between its sites
+  awk 'function r(){s=(16807*s)%2147483647; return 2.0*s/2147483647-1.0}
+       function atom(m,shift){printf("X %.7f %.7f %.7f\n",(m%16+shift)*h+0.05*r(),(int(m/16)%16+shift)*h+0.05*r(),(int(m/256)+shift)*h+0.05*r())}
+       BEGIN{s=2026; h=5.0/16; for(f=0;f<6;f++){
+         print 4000; print 5.0,5.0,5.0
+         for(i=0;i<100;i++) atom(f==0 || f==2 || f==5 ? i%5+16*(int(i/5)%5)+256*int(i/25) : 40*i+7, 0.5)
+         for(i=0;i<3900;i++) atom(i, 0.0)}}' > traj.xyz
+  for precision in DOUBLE FLOAT ; do
+    sed "s/^gpu: .*/& PRECISION=$precision/; s/^cpu: .*//; /^diff/d; /^PRINT/d" plumed.dat > gpu$precision.dat
+  done
+  sed "/^gpu: /d; s/^cpu: /gpu: /; s/USEGPU GPU_BACKEND=CUDA//; /^diff/d; /^PRINT/d" plumed.dat > cpu.dat
+}
+
+function plumed_regtest_after(){
+  run() { # threads, input, forces
+    PLUMED_NUM_THREADS=$1 $plumed driver --plumed $2.dat --ixyz traj.xyz --dump-forces $3 --dump-forces-fmt %.17g --dump-full-virial > $3.out 2>&1 ||
+      echo "$2 with $1 threads failed"
+  }
+  {
+    run 1 cpu forces_cpu
+    for precision in DOUBLE FLOAT ; do
+      for threads in 1 2 3 ; do
+        run $threads gpu$precision forces_$precision$threads
+      done
+      for threads in 2 3 ; do
+        cmp -s forces_${precision}1 forces_$precision$threads && echo "$precision: the forces are the same with 1 and $threads threads"
+      done
+      # the forces (4 columns) and the virial (9)
+      paste forces_cpu forces_${precision}1 | awk -v p=$precision 'NF==8 || NF==18{h=NF/2; for(i=(h==4?2:1);i<=h;i++){d=$i-$(i+h); if(d<0)d=-d; a=$i<0?-$i:$i; if(!(d<=1e-3+1e-5*a))bad++}; n++}
+        END{printf("%s: %d lines, %d numbers different from the CPU\n",p,n,bad)}'
+    done
+  } > comparison
+  rm -f forces_* traj.xyz
+}
