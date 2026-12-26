@@ -287,6 +287,8 @@ private:
 
   // Monte Carlo stuff
   std::vector<Random> random;
+  // the value of SEED, -1 if not given
+  int seed_=-1;
   unsigned MCsteps_;
   long long unsigned MCaccept_;
   long long unsigned MCacceptScale_;
@@ -461,6 +463,10 @@ public:
   }
   unsigned getNarg() const {
     return narg;
+  }
+  /// the value of SEED, -1 if not given
+  int getSeed() const {
+    return seed_;
   }
   /// keep the state of the last evaluation and write the status file if this is a step at which it should be written
   void update();
