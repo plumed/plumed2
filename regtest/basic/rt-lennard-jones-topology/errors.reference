@@ -69,6 +69,6 @@ ERROR in input to action MOLINFO with label @0 : in the topology file bad.top, l
 == skin without a cutoff: exit code 1
 ERROR in input to action DHENERGY with label d : without NL_STRIDE the neighbor list is updated when an atom moves by more than half the skin, NL_CUTOFF minus the cutoff of the interactions: this needs a cutoff (e.g. D_MAX in the switching function)
 == skin not positive: exit code 1
-ERROR in input to action COORDINATION with label c : without NL_STRIDE, NL_CUTOFF should be larger than the cutoff of the interactions (2.500000)
+ERROR in input to action COORDINATION with label c : NL_CUTOFF should be larger than the cutoff of the interactions (2.500000)
 == negative NL_STRIDE: exit code 1
 ERROR in input to action COORDINATION with label c : NL_STRIDE should be positive

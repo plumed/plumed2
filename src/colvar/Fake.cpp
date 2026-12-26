@@ -78,33 +78,18 @@ ColvarFake::ColvarFake(const ActionOptions&ao):
     // only one component for this variable
     addValueWithDerivatives();
   }
+  // PERIODIC is compulsory: two values (or none,none) for each component
   std::vector<std::string> period;
   parseVector("PERIODIC",period);
-  if(period.size()!=0) {
-    plumed_massert(static_cast<unsigned>(getNumberOfComponents()*2)==period.size(),"the periodicty should coincide with the number of components");
-    if(comps.size()!=0) {
-      for(unsigned i=0; i<getNumberOfComponents(); i++) {
-        std::string pp=comps[i];
-        if(period[i*2]!="none" && period[i*2+1]!="none" ) {
-          componentIsPeriodic(pp,period[i*2],period[i*2+1]);
-        } else {
-          componentIsNotPeriodic(pp);
-        }
-      }
+  if(period.size()!=2*getNumberOfComponents()) {
+    error("PERIODIC should contain two values for each component");
+  }
+  for(unsigned i=0; i<getNumberOfComponents(); i++) {
+    Value* v=getPntrToComponent(i);
+    if(period[i*2]!="none" && period[i*2+1]!="none" ) {
+      v->setDomain(period[i*2],period[i*2+1]);
     } else {
-      if(period[0]!="none" && period[1]!="none" ) {
-        setPeriodic(period[0],period[1]);
-      } else {
-        setNotPeriodic();
-      }
-    }
-  } else {
-    if(comps.size()!=0) {
-      for(unsigned i=0; i<getNumberOfComponents(); i++) {
-        componentIsNotPeriodic(getPntrToComponent(i)->getName());
-      }
-    } else {
-      setNotPeriodic();
+      v->setNotPeriodic();
     }
   }
   checkRead();

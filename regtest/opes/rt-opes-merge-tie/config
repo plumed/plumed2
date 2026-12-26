@@ -1,0 +1,7 @@
+# the kernels are split cyclically among the processes and in blocks among the threads:
+# on a tie the kernel of smallest index must be merged, as with one process and one thread
+mpiprocs=2
+plumed_modules=opes
+export PLUMED_NUM_THREADS=3
+type=driver
+arg="--plumed plumed.dat --ixyz traj.xyz"

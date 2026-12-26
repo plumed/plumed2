@@ -37,6 +37,12 @@ class Distance : public Colvar {
   //not Typep, the float version is only used for the PTM
   std::vector<double> value;
   std::vector<double> derivs;
+  Value* valuex=nullptr;
+  Value* valuey=nullptr;
+  Value* valuez=nullptr;
+  Value* valuea=nullptr;
+  Value* valueb=nullptr;
+  Value* valuec=nullptr;
 public:
   using precision = T;
   static void registerKeywords( Keywords& keys );
@@ -95,8 +101,16 @@ Distance<T>::Distance(const ActionOptions&ao):
   }
 
   mode = static_cast<components>(getModeAndSetupValues(this));
-  if( mode == components::standard || mode == components::scaled ) {
+  if( mode==components::standard ) {
     value.resize(3);
+    valuex=getPntrToComponent("x");
+    valuey=getPntrToComponent("y");
+    valuez=getPntrToComponent("z");
+  } else if( mode==components::scaled ) {
+    value.resize(3);
+    valuea=getPntrToComponent("a");
+    valueb=getPntrToComponent("b");
+    valuec=getPntrToComponent("c");
   }
   requestAtoms(atoms);
 }
@@ -166,10 +180,6 @@ void  Distance<T>::calculate() {
   auto cvout =  CVOutput::createColvarOutput(value, derivs, this);
   Distance<double>::calculateCV( CVInput::createColvarInput( mode, getPositions(), this ), cvout );
   if( mode==components::standard ) {
-    Value* valuex=getPntrToComponent("x");
-    Value* valuey=getPntrToComponent("y");
-    Value* valuez=getPntrToComponent("z");
-
     for(unsigned i=0; i<2; ++i) {
       setAtomsDerivatives(valuex,i,cvout.getAtomDerivatives(0,i) );
     }
@@ -188,10 +198,6 @@ void  Distance<T>::calculate() {
     setBoxDerivatives(valuez,cvout.virial[2]);
     valuez->set(value[2]);
   } else if( mode==components::scaled ) {
-
-    Value* valuea=getPntrToComponent("a");
-    Value* valueb=getPntrToComponent("b");
-    Value* valuec=getPntrToComponent("c");
     for(unsigned i=0; i<2; ++i) {
       setAtomsDerivatives(valuea,i,cvout.getAtomDerivatives(0,i) );
     }

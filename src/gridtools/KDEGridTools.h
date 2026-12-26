@@ -24,6 +24,7 @@
 
 #include "KDE.h"
 #include "tools/GridExtension.h"
+#include <cstdio>
 
 namespace PLMD {
 namespace gridtools {
@@ -139,18 +140,23 @@ void KDEGridTools<K, P>::readBandwidthKeyword( std::size_t nargs, ActionWithArgu
     if( bwargs.size()!=1 ) {
       action->error("invalid bandwidth found");
     }
-    // Create a vector of ones with the right size
-    std::string nvals;
-    if( (action->getPntrToArgument(0))->getRank()==2 ) {
-      std::string nr, nc;
-      Tools::convert( (action->getPntrToArgument(0))->getShape()[0], nr );
-      Tools::convert( (action->getPntrToArgument(0))->getShape()[1], nc );
-      nvals = nr + "," + nc;
-    } else {
+    // Create a vector of ones with the right size (for matrices the bandwidths take the pattern of the first argument, see getBandwidthInput)
+    if( (action->getPntrToArgument(0))->getRank()!=2 ) {
+      std::string nvals;
       Tools::convert( (action->getPntrToArgument(0))->getNumberOfValues(), nvals );
+      action->plumed.readInputWords( Tools::getWords(action->getLabel() + "_bwones: ONES SIZE=" + nvals ), false );
     }
-    action->plumed.readInputWords( Tools::getWords(action->getLabel() + "_bwones: ONES SIZE=" + nvals ), false );
   }
+}
+
+/// The input of the CUSTOM that gives the bandwidth (the scalar with label scalar) of each kernel. The arguments
+/// of KDE must have the same pattern: for matrices, which may store only some elements, it is that of the first argument.
+inline std::string getBandwidthInput( ActionWithArguments* action, const std::string& scalar ) {
+  if( (action->getPntrToArgument(0))->getRank()==2 ) {
+    const std::string arg0 = (action->getPntrToArgument(0))->getName();
+    return "ARG=" + arg0 + "," + scalar + " MASK=" + arg0 + " FUNC=0*x+y PERIODIC=NO";
+  }
+  return "ARG=" + action->getLabel() + "_bwones," + scalar + " FUNC=x*y PERIODIC=NO";
 }
 
 template <class K, class P>
@@ -158,17 +164,34 @@ void KDEGridTools<K,P>::readBandwidth( std::size_t nargs, ActionWithArguments* a
   plumed_assert( typeid(K)==typeid(DiagonalKernelParams) );
   std::vector<Value*> bwargs;
   readBandwidthKeyword( nargs, action, bw, bwargs );
+  bool fromlabel=false;
   if( nargs>1 && bw.size()==1 ) {
     if( bwargs[0]->getRank()!=1 || bwargs[0]->getNumberOfValues()!=nargs ) {
       action->error("invalid input for bandwidth parameter");
     }
+    fromlabel = !bwargs[0]->isConstant();
+  }
+  if( nargs>1 && bw.size()==1 && !fromlabel ) {
+    // a constant vector: the bandwidths are read as if they were given as numbers (so that zero bandwidths are recognised)
+    bw.resize( nargs );
+    for(unsigned i=0; i<nargs; ++i) {
+      char buffer[32];
+      std::snprintf( buffer, sizeof(buffer), "%.17g", bwargs[0]->get(i) );
+      bw[i] = buffer;
+    }
+  }
+  if( fromlabel ) {
     std::string str_i;
     bw.resize( nargs );
     for(unsigned i=0; i<nargs; ++i) {
       Tools::convert( i+1, str_i );
-      action->plumed.readInputWords( Tools::getWords(action->getLabel() + "_scalar_bw" + str_i + ": SELECT_COMPONENTS ARG=" + bwargs[0]->getName() + " COMPONENTS=" + str_i ), false );
+      action->plumed.readInputWords( Tools::getWords(action->getLabel() + "_sel_bw" + str_i + ": SELECT_COMPONENTS ARG=" + bwargs[0]->getName() + " COMPONENTS=" + str_i ), false );
+      // the selected element is a vector with one element: SUM makes it a scalar
+      action->plumed.readInputWords( Tools::getWords(action->getLabel() + "_scalar_bw" + str_i + ": SUM ARG=" + action->getLabel() + "_sel_bw" + str_i + " PERIODIC=NO" ), false );
       bw[i] = action->getLabel() + "_bw" + str_i;
-      action->plumed.readInputWords( Tools::getWords( bw[i] + ": CUSTOM ARG=" + action->getLabel() + "_bwones," + action->getLabel() + "_scalar_bw" + str_i + " FUNC=x*y PERIODIC=NO"), false );
+      action->plumed.readInputWords( Tools::getWords( bw[i] + ": CUSTOM " + getBandwidthInput( action, action->getLabel() + "_scalar_bw" + str_i ) ), false );
+      // the bandwidths are arguments of the action, as when they are given as numbers
+      KDEHelper<K,P,KDEGridTools<K,P>>::addArgument( bw[i], action );
     }
   } else if( bw.size()==nargs ) {
     double bwval;
@@ -214,11 +237,20 @@ void KDEGridTools<K, P>::convertHeightsToVolumes( const std::size_t& nargs, cons
     if( (action->getPntrToArgument(0))->getNumberOfValues()==1 ) {
       action->plumed.readInputWords( Tools::getWords(action->getLabel() + "_heights: CUSTOM PERIODIC=NO " + argstr + " " + varstr + " " + funcstr), false );
     } else {
-      action->plumed.readInputWords( Tools::getWords(action->getLabel() + "_heights: CUSTOM PERIODIC=NO " + argstr + " " + varstr + " " + funcstr + " MASK=" + volstr), false );
+      // The heights are computed for the elements of the volumes.  Constant volumes store all the elements of a matrix:
+      // the heights then take the pattern of the first argument (the bandwidths may not be constant)
+      std::string maskstr = volstr;
+      std::vector<std::string> vlab(1,volstr);
+      std::vector<Value*> vval;
+      ActionWithArguments::interpretArgumentList( vlab, action->plumed.getActionSet(), action, vval );
+      if( vval.size()==1 && vval[0]->isConstant() && (action->getPntrToArgument(0))->getRank()==2 ) {
+        maskstr = (action->getPntrToArgument(0))->getName();
+      }
+      action->plumed.readInputWords( Tools::getWords(action->getLabel() + "_heights: CUSTOM PERIODIC=NO " + argstr + " " + varstr + " " + funcstr + " MASK=" + maskstr), false );
     }
     KDEHelper<K,P,KDEGridTools<K,P>>::addArgument( action->getLabel() + "_heights", action );
   } else if( bw.size()==nargs*nargs ) {
-    action->error("have not implemented normalization parameter for non-diagonal kernels");
+    action->error("have not implemented normalization parameter for non-diagonal kernels: use HEIGHTS");
   }
 
 }
@@ -348,28 +380,28 @@ bool KDEGridTools<K,P>::getKernelsRange( P& p, const std::vector<Value*>& args, 
     }
     found=true;
   };
-  // the kernels are the stored values of the heights (the last argument), as in KDEHelper::transferKernels
-  const Value* heights=args[args.size()-1];
-  if( heights->getRank()==2 ) {
-    const unsigned nc    = heights->getShape()[1];
-    const unsigned nrows = heights->getShape()[0];
-    const unsigned ncs   = heights->getNumberOfColumns();
+  // the kernels are the stored values of the pattern (usually the heights, the last argument), as in KDEHelper::transferKernels
+  const Value* pattern=getKernelPattern( args );
+  if( pattern->getRank()==2 ) {
+    const unsigned nrows = pattern->getShape()[0];
     for(unsigned i=0; i<nrows; ++i) {
-      const unsigned ncols = heights->getRowLength(i);
+      const unsigned ncols = pattern->getRowLength(i);
+      for(unsigned k=0; k<args.size(); ++k) {
+        if( !args[k]->isConstant() && ncols!=args[k]->getRowLength(i) ) {
+          // reported, with a message, by KDEHelper::transferKernels
+          return false;
+        }
+      }
       for(unsigned j=0; j<ncols; ++j) {
-        const unsigned jind = heights->getRowIndex( i, j );
+        const unsigned jind = pattern->getRowIndex( i, j );
         for(unsigned k=0; k<args.size(); ++k) {
-          if( jind==args[k]->getRowIndex( i, j ) ) {
-            argval[k] = args[k]->get( i*ncs+ j, false );
-          } else {
-            argval[k] = args[k]->get( i*nc + jind );
-          }
+          argval[k] = getKernelArgument( args[k], i, j, jind );
         }
         addKernel();
       }
     }
   } else {
-    const std::size_t nkernels = heights->getNumberOfStoredValues();
+    const std::size_t nkernels = pattern->getNumberOfStoredValues();
     for(unsigned i=0; i<nkernels; ++i) {
       for(unsigned j=0; j<args.size(); ++j) {
         argval[j] = args[j]->get(i,false);

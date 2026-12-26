@@ -1,0 +1,9 @@
+MOLINFO MOLTYPE=protein STRUCTURE=peptide.pdb
+protein-h: GROUP NDX_FILE=index.ndx NDX_GROUP=Protein-H
+solva: EEFSOLV ATOMS=protein-h NL_STRIDE=1
+solvs: EEFSOLV ATOMS=protein-h NL_STRIDE=1 SERIAL
+# 1 if they are the same
+same: CUSTOM ARG=solva,solvs FUNC=step(1e-9-abs(x-y)) PERIODIC=NO
+PRINT ARG=solva,solvs FILE=SOLV FMT=%10.4f
+PRINT ARG=same FILE=same FMT=%4.1f
+BIASVALUE ARG=solvs

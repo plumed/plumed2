@@ -1,0 +1,6 @@
+type=driver
+# GHBFIX with three types of atoms and an asymmetric table of the parameters, on 120 atoms in a 15 nm box:
+# with NL_STRIDE only the atoms in the list are requested between the updates, and these change during the trajectory
+extra_files="../rt-dhenergy-cutoff/sparse.xyz"
+arg="--plumed plumed.dat --ixyz sparse.xyz --dump-forces forces --dump-forces-fmt %10.5f"
+export PLUMED_NUM_THREADS=2

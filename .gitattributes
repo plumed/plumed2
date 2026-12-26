@@ -1,1 +1,4 @@
 python/plumed.c linguist-generated=true
+*.gz diff=gzip
+# Funnel grids include the writer's header spacing and final block separator.
+regtest/funnel/*/BIAS.reference whitespace=-blank-at-eol,-blank-at-eof

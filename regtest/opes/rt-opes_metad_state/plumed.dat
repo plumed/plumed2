@@ -1,0 +1,20 @@
+# vim:ft=plumed
+# Native runs that write both the KERNELS and the STATE files at the last step (50).
+# The opes_metad_state tool is then run on the KERNELS files (see config), and the STATE files
+# it builds must be the same as the native ones, apart from the time column and rounding.
+phi: TORSION ATOMS=5,7,9,15
+psi: TORSION ATOMS=7,9,15,17
+d: DISTANCE ATOMS=5,17 COMPONENTS
+opes: OPES_METAD ...
+  ARG=phi,d.x,psi PACE=2 BARRIER=20 TEMP=300 SIGMA=0.3,0.05,0.3
+  FILE=Kernels_metad.data STATE_WFILE=State_metad.data STATE_WSTRIDE=50
+...
+explore: OPES_METAD_EXPLORE ...
+  ARG=phi,psi PACE=2 BARRIER=20 TEMP=300 SIGMA=0.2,0.2
+  FILE=Kernels_explore.data STATE_WFILE=State_explore.data STATE_WSTRIDE=50
+...
+flat: OPES_METAD ...
+  ARG=d.x,d.y PACE=2 BARRIER=20 TEMP=300 SIGMA=0.05,0.05 BIASFACTOR=inf NO_ZED
+  FILE=Kernels_flat.data STATE_WFILE=State_flat.data STATE_WSTRIDE=50
+...
+ENDPLUMED

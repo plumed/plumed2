@@ -1,0 +1,3 @@
+#! FIELDS height mu sigma
+#! SET kerneltype gaussian
+1 1 1

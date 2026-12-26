@@ -1,0 +1,9 @@
+direct: COORDINATION GROUPA=1 GROUPB=2 SWITCH={RATIONAL R_0=1 D_MAX=2}
+classic: COORDINATION GROUPA=1 GROUPB=2 SWITCH={RATIONAL R_0=1 D_MAX=2} NLIST NL_CUTOFF=2.2 NL_STRIDE=1
+cells: COORDINATION GROUPA=1 GROUPB=2 SWITCH={RATIONAL R_0=1 D_MAX=2} NLISTCELLS NL_CUTOFF=2.2 NL_STRIDE=1
+# Omitting D_MAX in the explicit SWITCH leaves it unbounded. The fixed-stride
+# list is allowed to truncate this switch, even with NL_CUTOFF smaller than the
+# cutoff the shorthand R_0=0.3 would imply.
+unbounded: COORDINATION GROUPA=1 GROUPB=2 SWITCH={RATIONAL R_0=0.3}
+truncated: COORDINATION GROUPA=1 GROUPB=2 SWITCH={RATIONAL R_0=0.3} NLIST NL_CUTOFF=0.8 NL_STRIDE=2
+PRINT ARG=direct,classic,cells,unbounded,truncated FILE=colvar FMT=%16.10f

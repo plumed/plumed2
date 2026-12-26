@@ -1,0 +1,54 @@
+# One scatterer with a constant form factor (atom 1): its intensity is 1 at every q.
+# a) The smearing with the resolution function keeps a constant intensity,
+#    also when q is comparable to or smaller than SIGMARES (q/sigma from 0.2 to 30)
+SAXS ...
+  LABEL=smear
+  ATOMS=1
+  NOPBC
+  PARAMETERS1=1
+  QVALUE1=0.001 SIGMARES1=0.005
+  QVALUE2=0.005 SIGMARES2=0.005
+  QVALUE3=0.010 SIGMARES3=0.005
+  QVALUE4=0.050 SIGMARES4=0.005
+  QVALUE5=0.150 SIGMARES5=0.005
+... SAXS
+
+# b) CHI2 of data much more precise than their deviation from the model:
+#    1-e, 1, 1+e with errors e=1e-8, the optimal scale is 1, CHI2=2 and CHI2RED=1
+SAXS ...
+  LABEL=fit
+  ATOMS=1
+  NOPBC
+  PARAMETERS1=1
+  QVALUE1=0.02 EXPINT1=0.99999999 EXPERR1=1e-8
+  QVALUE2=0.05 EXPINT2=1.00000000 EXPERR2=1e-8
+  QVALUE3=0.08 EXPINT3=1.00000001 EXPERR3=1e-8
+  CHI2 CHI2ENSEMBLE
+... SAXS
+
+# c) a resolution width too small to be resolved: no smearing
+SAXS ...
+  LABEL=narrow
+  ATOMS=1
+  NOPBC
+  PARAMETERS1=1
+  QVALUE1=0.1 SIGMARES1=1e-18 QVALUE2=0.2 SIGMARES2=1e-18
+... SAXS
+
+# d) two scatterers 1 nm apart, with form factors 1 and 2: the intensity (5+4 sinc(10 q))/9 (q in 1/A)
+#    smeared with the default N=20 agrees with the exact integral with the resolution function
+#    within 1e-5 for q from 0.02 to 0.15 (the smearing changes it by about 4e-4); at the first
+#    and last q the intensity outside the q values is extrapolated by the spline (error ~7e-5)
+SAXS ...
+  LABEL=pair
+  ATOMS=1,2
+  NOPBC
+  PARAMETERS1=1
+  PARAMETERS2=2
+  QVALUE1=0.01 SIGMARES1=0.005 QVALUE2=0.02 SIGMARES2=0.005 QVALUE3=0.03 SIGMARES3=0.005 QVALUE4=0.04 SIGMARES4=0.005 QVALUE5=0.05 SIGMARES5=0.005 QVALUE6=0.06 SIGMARES6=0.005 QVALUE7=0.07 SIGMARES7=0.005 QVALUE8=0.08 SIGMARES8=0.005 QVALUE9=0.09 SIGMARES9=0.005 QVALUE10=0.10 SIGMARES10=0.005 QVALUE11=0.11 SIGMARES11=0.005 QVALUE12=0.12 SIGMARES12=0.005 QVALUE13=0.13 SIGMARES13=0.005 QVALUE14=0.14 SIGMARES14=0.005 QVALUE15=0.15 SIGMARES15=0.005 QVALUE16=0.16 SIGMARES16=0.005
+... SAXS
+
+PRINT ARG=(smear\.q-.*) FILE=smear FMT=%.10f
+PRINT ARG=narrow.q-0,narrow.q-1 FILE=narrow FMT=%.10f
+PRINT ARG=(pair\.q-.*) FILE=pair FMT=%.8f
+PRINT ARG=fit.chi2,fit.chi2red,fit.chi2scale,fit.chi2ensemble,fit.chi2ensemblered FILE=chi2 FMT=%.6f

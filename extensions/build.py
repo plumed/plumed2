@@ -574,19 +574,32 @@ def base_libraries(flags, symbols=()):
 
 
 def nvcxx_compatible(flags):
-    """The C++ flags of the base without those that nvc++ must not get.
+    """The C++ flags of the base that nvc++ also gets.
 
-    The kernel is compiled by the C++ compiler and uses its OpenMP runtime: the
-    module must not bring NVIDIA's (one OpenMP runtime per process). nvc++ does
-    not know the other flags."""
-    dropped = ("-fno-gnu-unique", "-Wno-unknown-pragmas", "-fconcepts")
-    return [
-        flag
-        for flag in flags
-        if flag not in dropped
-        and not flag.startswith(("-fopenmp", "-qopenmp", "-fiopenmp", "-mp="))
-        and flag not in ("-openmp", "-mp")
-    ]
+    The base can be built by another compiler (e.g. GCC), whose flags nvc++ may
+    not know (e.g. -g0, -ffp-contract=off, -march=native): only the language
+    standard, the optimization level, -g, -fPIC, macros and include paths are
+    passed, the other flags are left out. The OpenMP flags are left out too: the
+    kernel is compiled by the C++ compiler and uses its OpenMP runtime, and the
+    module must not bring NVIDIA's (one OpenMP runtime per process). Flags for
+    nvc++ go to NVCXXFLAGS."""
+    with_argument = ("-D", "-U", "-I", "-isystem", "-include")
+    result = []
+    take_next = False
+    for flag in flags:
+        if take_next:
+            result.append(flag)
+            take_next = False
+        elif flag in with_argument:
+            result.append(flag)
+            take_next = True
+        elif (
+            flag in ("-g", "-fPIC")
+            or re.fullmatch(r"-O[0-4]?", flag)
+            or flag.startswith(("-std=", "-D", "-U", "-I", "-isystem"))
+        ):
+            result.append(flag)
+    return result
 
 
 def check_recompiled_binding(library, objects):

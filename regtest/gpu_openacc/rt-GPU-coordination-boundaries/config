@@ -1,0 +1,21 @@
+type=driver
+plumed_modules=gpu_openacc
+# The atoms are on a lattice with spacing 1: many pairs are exactly at the cutoff, where the forces are not zero, or exactly
+# at half of the box, where two images are at the same distance. The GPU must take the same pairs and images as the CPU.
+arg="--plumed plumed.dat --ixyz lattice.xyz --dump-forces forces --dump-forces-fmt %9.4f --dump-full-virial"
+# skipped on the CI where gpu_openacc is not built (it is built only as an extension, with nvc++)
+PLUMED_ALLOW_SKIP_ON_CI=yes
+
+function plumed_regtest_before(){
+  # The sides of the box are powers of two, so that the distances are exact also with fused multiply-add operations.
+  # Different origins, and for the second frame atoms in different periodic images
+  awk 'BEGIN{for(f=0;f<2;f++){print 2048; print "16.0 16.0 8.0"; n=0
+         for(i=0;i<16;i++) for(j=0;j<16;j++) for(k=0;k<8;k++) {n++
+           printf("X %.1f %.1f %.1f\n", i+0.3*f+(n%3-1)*16*f, j+0.7*f, k+0.1-(n%2)*8*f)}}}' > lattice.xyz
+}
+
+function plumed_regtest_after(){
+  # the largest force, and component of the virial, of the differences: must be zero
+  awk 'NF==4 || NF==9{for(i=(NF==4?2:1);i<=NF;i++){v=$i<0?-$i:$i; if(v>m)m=v}; n++} END{printf("%d lines, the largest value is %.4f\n",n,m)}' forces > maxforce
+  rm -f forces lattice.xyz
+}

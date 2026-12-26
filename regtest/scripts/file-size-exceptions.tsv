@@ -1,0 +1,2 @@
+# Last-resort exceptions to the 2 MiB checkout limit.
+# Fields separated by tabs: repository-relative path, maximum bytes, justification.

@@ -2,8 +2,8 @@
 
 # Opt-in absolute tolerances for numeric data. Headers, labels, row counts and
 # column counts remain exact. Unexpected nonfinite values are never numeric.
-if [[ $# -ne 3 || ! -f "$1" || ! -f "$2" ]]; then
-  echo "usage: numeric-diff REFERENCE ACTUAL ABSOLUTE_TOLERANCE" >&2
+if [[ $# -ne 3 || ! -f "$1" || ( "$2" != - && ! -f "$2" ) ]]; then
+  echo "usage: numeric-diff REFERENCE ACTUAL|- ABSOLUTE_TOLERANCE" >&2
   exit 2
 fi
 

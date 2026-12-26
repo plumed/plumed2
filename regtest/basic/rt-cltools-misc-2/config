@@ -1,0 +1,78 @@
+type=plumed
+# options of the command line tools that the other tests do not use
+# the interval does not contain R_0: the steps are uniform
+arg="plotswitch --rationalR_0 1 --from 2 --to 3 --steps 4"
+
+function cltools_check(){
+# cltools_check "description" pattern command... : runs the command, then checks that it succeeds
+# and that its output (standard output and error) contains the pattern
+  local what="$1"
+  local pattern="$2"
+  shift 2
+  if "$@" > check.out 2>&1 && grep -q -e "$pattern" check.out ; then
+    echo "$what: ok" >> checks
+  else
+    echo "$what: FAILED" >> checks
+  fi
+}
+
+function plumed_regtest_after(){
+  rm -f checks
+  printf "2\n1 1 1\nX 0 0 0\nX 0.1 0.2 0.3\n" > two.xyz
+# driver: the debug options can be switched off explicitly
+  cltools_check "driver --debug-float no" "PLUMED is starting" $plumed_nompi driver --plumed plumed.dat --ixyz two.xyz --debug-float no
+  cltools_check "driver --debug-pd no" "PLUMED is starting" $plumed_nompi driver --plumed plumed.dat --ixyz two.xyz --debug-pd no
+  cltools_check "driver --debug-dd no" "PLUMED is starting" $plumed_nompi driver --plumed plumed.dat --ixyz two.xyz --debug-dd no
+# completion
+  cltools_check "completion options of modules" "." $plumed_nompi completion --list options --command modules
+  cltools_check "completion options of a script" "^--help$" $plumed_nompi completion --list options --command config
+  cltools_check "completion list of modules" "^bias$" $plumed_nompi completion --list modules
+# gen_vim: a template with Windows line ends, then a second run that replaces the files
+  mkdir -p templates
+  printf 'a\r\n@PLUMED_DICTIONARY@\r\nb\r\n' > templates/plumed.vim.in
+  echo '" file syntax' > templates/plumedf.vim
+  if $plumed_nompi gen_vim --outdir vim --template-dir templates &&
+     grep -q '^let b:plumedDictionary\["DISTANCE"\]' vim/syntax/plumed.vim && test -f vim/help/DISTANCE.txt ; then
+    echo "gen_vim files: ok" >> checks
+  else
+    echo "gen_vim files: FAILED" >> checks
+  fi
+  echo "old" > vim/help/OLD.txt
+  if ! $plumed_nompi gen_vim --outdir vim --template-dir templates ||
+     test -f vim/help/OLD.txt || ! test -f vim/syntax/plumedf.vim || test -n "$(ls -A vim | grep -v '^help$' | grep -v '^syntax$')" ; then
+    echo "gen_vim replaces the files: FAILED" >> checks
+  else
+    echo "gen_vim replaces the files: ok" >> checks
+  fi
+  rm -fr templates vim
+# benchmark
+  echo "d: DISTANCE ATOMS=1,2" > bench.dat
+  # --nsteps -1 writes one frame only
+  $plumed_nompi benchmark --plumed bench.dat --natoms 8 --nsteps -1 --atom-distribution sc --dump-trajectory one-frame.xyz > /dev/null
+  if test "$(grep -c X one-frame.xyz)" = 8 ; then
+    echo "benchmark --dump-trajectory with --nsteps -1: ok" >> checks
+  else
+    echo "benchmark --dump-trajectory with --nsteps -1: FAILED" >> checks
+  fi
+  # deprecated option for the trajectory
+  printf "test\n    2\n    1SOL     OW    1   0.000   0.000   0.000\n    1SOL    HW1    2   0.100   0.000   0.000\n   1.0 1.0 1.0\n" > two.gro
+  cltools_check "benchmark with --mf_gro" "is deprecated" $plumed_nompi benchmark --plumed bench.dat --nsteps 2 --mf_gro two.gro
+  # two kernels with the same input, in single precision without shuffling, with a short sleep
+  cltools_check "benchmark with two kernels and few steps" "Too small sample" $plumed_nompi benchmark --kernel this:this --plumed bench.dat --natoms 8 --nsteps 8 --atom-distribution sc --precision float --sleep 0.0001
+  # a signal stops the run after the current step: the signal is sent once the
+  # first step has been done (colvar is flushed at every step), when the handler is set
+  rm -f colvar
+  $plumed_nompi benchmark --plumed plumed.dat --natoms 8 --nsteps -1 --maxtime 120 --atom-distribution sc > signal.out 2>&1 &
+  local pid=$! i
+  for i in $(seq 1 1200) ; do
+    test -s colvar && break
+    sleep 0.1
+  done
+  kill -INT $pid
+  if wait $pid && grep -q "Stop signal received, reporting completed steps" signal.out ; then
+    echo "benchmark stopped by a signal: ok" >> checks
+  else
+    echo "benchmark stopped by a signal: FAILED" >> checks
+  fi
+  rm -f check.out signal.out bench.dat one-frame.xyz two.gro two.xyz colvar bck.*
+}

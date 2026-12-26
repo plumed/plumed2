@@ -77,7 +77,7 @@ public:
         std::memcpy(host.data(), data, nbytes);
       }
       device.resize(n);
-      device.copyToDeviceAsync(reinterpret_cast<const T*>(host.data()), accQueue);
+      device.copyToDeviceAsync(static_cast<const T*>(static_cast<const void*>(host.data())), accQueue);
       valid=true;
     }
     return device.devicePtr();

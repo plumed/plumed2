@@ -1,0 +1,18 @@
+type=simplemd
+extra_files="../rt-simplemd-sigma-nve/input.xyz"
+# simplemd stops when PLUMED asks for it (COMMITTOR), also before the first step.
+# The x coordinate of the first atom is -1e-20: its scaled coordinate rounds to 1,
+# which the linked cells (3 per side here) put in the last cell
+function plumed_regtest_before(){
+  awk 'NR==3{$2="-1e-20"} {print}' input.xyz > input.tmp && mv input.tmp input.xyz
+}
+
+function plumed_regtest_after(){
+  sed -e 's/plumed.dat/plumed0.dat/' -e 's/energies.dat/energies0.dat/' -e 's/output.xyz/output0.xyz/' in > in0
+  $plumed_nompi simplemd < in0 > out0
+  if test -f energies0.dat ; then
+    echo "energies0.dat written" > checks
+  else
+    echo "energies0.dat not written" > checks
+  fi
+}

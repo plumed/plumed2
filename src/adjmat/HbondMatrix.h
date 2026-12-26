@@ -28,7 +28,6 @@
 
 #include <string>
 #include <cmath>
-#include <algorithm>
 #include <limits>
 
 namespace PLMD {
@@ -121,13 +120,9 @@ void HbondMatrix::parseInput( AdjacencyMatrixBase<HbondMatrix,myPTM>* action ) {
     action->error("problem reading SWITCH keyword : " + errors );
   }
 
-  // Setup link cells. The weight is zero beyond the cutoff of SWITCH, and the
-  // contribution of a hydrogen is zero beyond the cutoff of HSWITCH (the hydrogens
-  // are measured from the donor): only the hydrogens within both cutoffs of the
-  // donor are used
-  action->setLinkCellCutoff( false, distanceOOSwitch.get_dmax(),
-                             std::min( distanceOOSwitch.get_dmax(), distanceOHSwitch.get_dmax() ),
-                             true, true );
+  // SWITCH bounds the donor-acceptor distance. Only HSWITCH bounds the
+  // donor-hydrogen distance, which can be longer for a contributing triple.
+  action->setLinkCellCutoff( false, distanceOOSwitch.get_dmax(), distanceOHSwitch.get_dmax(), true, true );
 }
 
 inline void HbondMatrix::calculateWeight( const HbondMatrix& data,

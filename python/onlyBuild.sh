@@ -30,7 +30,17 @@ done
 echo "plumed_version=${plumed_version}"
 echo "plumed_default_kernel=${plumed_default_kernel}"
 echo "python_bin=${python_bin}"
-${python_bin} -m build --wheel .
+# --no-isolation: build with the setuptools of ${python_bin}, the one checked by configure,
+# so that installing PLUMED never downloads anything.
+# --skip-dependency-check: the build requirements in pyproject.toml are for the PyPI wheels;
+# this build compiles the committed plumed.c and does not need Cython
+# (with plumed_force_cython=yes, setup.py stops if Cython is not installed).
+if ! "${python_bin}" -m build --wheel --no-isolation --skip-dependency-check .; then
+  echo "ERROR: building the Python interface with ${python_bin} failed." >&2
+  echo "It needs the packages build>=0.4, setuptools>=68 and wheel (and Cython with plumed_force_cython=yes): python -m pip install -U build setuptools wheel" >&2
+  echo "Alternatively, configure PLUMED with --disable-python-wrapper." >&2
+  exit 1
+fi
 # Extract the Python package together with its private compiled extension.
 unzip -o ./dist/plumed-*.whl "plumed/*"
 #some cleaning

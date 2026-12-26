@@ -68,6 +68,8 @@ PRINT ARG=pp.ext FILE=COLVAR2
 
 class ProjectionOnAxis : public Colvar {
   bool pbc;
+  Value* projection=nullptr;
+  Value* extension=nullptr;
 
 public:
   explicit ProjectionOnAxis(const ActionOptions&);
@@ -117,6 +119,8 @@ ProjectionOnAxis::ProjectionOnAxis(const ActionOptions&ao):
   componentIsNotPeriodic("proj");
   addComponentWithDerivatives("ext");
   componentIsNotPeriodic("ext");
+  projection=getPntrToComponent("proj");
+  extension=getPntrToComponent("ext");
   // Get all the atom positions
   axis_atoms.push_back( atom[0] );
   requestAtoms(axis_atoms);
@@ -154,12 +158,11 @@ void ProjectionOnAxis::calculate() {
   Vector dd1 = matmul(-rik, dij_a1) - nij;
   Vector dd2 = matmul(rik, dij_a1);
   Vector dd3 = nij;
-  Value* pval=getPntrToComponent("proj");
-  pval->set( d );
-  setAtomsDerivatives( pval, 0, dd1 );
-  setAtomsDerivatives( pval, 1, dd2 );
-  setAtomsDerivatives( pval, 2, dd3 );
-  setBoxDerivatives( pval, -Tensor( rik, dd1 ) - Tensor( rjk, dd2 ) );
+  projection->set( d );
+  setAtomsDerivatives( projection, 0, dd1 );
+  setAtomsDerivatives( projection, 1, dd2 );
+  setAtomsDerivatives( projection, 2, dd3 );
+  setBoxDerivatives( projection, -Tensor( rik, dd1 ) - Tensor( rjk, dd2 ) );
   // Calculate derivatives of perpendicular distance from axis
   double c = std::sqrt( rik.modulo2() - d*d );
   double invc = (1.0/c);
@@ -168,12 +171,11 @@ void ProjectionOnAxis::calculate() {
   Vector der2 = invc*(-d*dd2);
   Vector der3 = invc*(-rik - d*dd3);
 
-  Value* cval=getPntrToComponent("ext");
-  cval->set( c );
-  setAtomsDerivatives( cval, 0, der1 );
-  setAtomsDerivatives( cval, 1, der2 );
-  setAtomsDerivatives( cval, 2, der3 );
-  setBoxDerivatives( cval, -Tensor( rik, der1 ) - Tensor( rjk, der2 ) );
+  extension->set( c );
+  setAtomsDerivatives( extension, 0, der1 );
+  setAtomsDerivatives( extension, 1, der2 );
+  setAtomsDerivatives( extension, 2, der3 );
+  setBoxDerivatives( extension, -Tensor( rik, der1 ) - Tensor( rjk, der2 ) );
 }
 
 }

@@ -19,6 +19,13 @@ env:
 
 jobs:
 
+  checkout-size:
+    runs-on: ubuntu-24.04
+    steps:
+    - uses: actions/checkout@v6
+    - name: Check checkout file sizes
+      run: python3 regtest/scripts/check-file-sizes.py
+
   rpath:
     runs-on: ubuntu-24.04
     timeout-minutes: 180

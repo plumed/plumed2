@@ -2,3 +2,5 @@
 Cython==3.2.4
 #for checking the formattation of the active python objects
 ruff==0.14.14
+# Keep the checked-in Fortran interfaces in sync with their templates.
+fypp==3.3

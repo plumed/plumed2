@@ -93,7 +93,7 @@ void Units::setTime(const std::string &s) {
     time=-1.0;
     timeString="";
     if(!Tools::convertNoexcept(s,time)) {
-      plumed_merror("problem with setting the time unit, either use a numerical value or use one of the defined units: ps, fs, atomic (case sensitive)");
+      plumed_merror("problem with setting the time unit, either use a numerical value or use one of the defined units: ps, ns, fs, atomic (case sensitive)");
     }
     plumed_massert(time>0.0,"time unit should be positive");
   }

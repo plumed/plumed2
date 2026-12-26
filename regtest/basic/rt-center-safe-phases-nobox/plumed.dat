@@ -1,0 +1,14 @@
+# Without PBC, CENTER with SAFE_PHASES uses the center computed in the usual way, which is the same as with NOPBC
+w: CONSTANT VALUES=2,1,0.5,1,3,1
+cs: CENTER ATOMS=1-6 WEIGHTS=w SAFE_PHASES
+cn: CENTER_FAST ATOMS=1-6 WEIGHTS=2,1,0.5,1,3,1 NOPBC
+ds: DISTANCE ATOMS=cs,cn
+# and so is the center of charge with NOPBC
+cq: CENTER ATOMS=1-6 WEIGHTS=@Charges NOPBC
+cqn: CENTER_FAST ATOMS=1-6 WEIGHTS=0.1,0.3,-0.4,0.6,0.2,0.5 NOPBC
+dq: DISTANCE ATOMS=cq,cqn
+PRINT ARG=ds,dq FILE=differences FMT=%.6f
+DUMPATOMS ATOMS=cs,cq FILE=centers.xyz PRECISION=5
+
+e: DISTANCE ATOMS=cs,cq
+RESTRAINT ARG=e AT=0 KAPPA=1

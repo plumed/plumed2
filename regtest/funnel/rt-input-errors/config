@@ -1,0 +1,38 @@
+type=plumed
+arg="info --version"
+plumed_modules=funnel
+extra_files="../rt-funnel/start.pdb"
+export PLUMED_STACK_TRACE=no
+
+plumed_regtest_after() {
+  local name arguments grid status
+  cp ../../rt-funnel/BIAS.reference existing-grid || {
+    echo "FAILURE: could not stage the existing FUNNEL grid"
+    return 1
+  }
+  while read -r name arguments grid; do
+    cat > "$name.dat" <<EOF
+lig: COM ATOMS=3221,3224,3225,3228,3229,3231,3233,3235,3237
+fps: FUNNEL_PS LIGAND=lig REFERENCE=start.pdb ANCHOR=2472 POINTS=4.724,5.369,4.069,4.597,5.721,4.343
+d: DISTANCE ATOMS=2472,3224
+funnel: FUNNEL ARG=$arguments ZCC=1.8 MAXS=3.7 FILE=$grid
+EOF
+    $plumed driver --plumed "$name.dat" --natoms 3237 --parse-only > "$name.log" 2>&1
+    status=$?
+    if [[ "$status" -gt 0 && "$status" -lt 128 ]] &&
+       grep -Fq 'ARG must specify exactly two arguments' "$name.log"; then
+      echo "$name: rejected" >> errors
+    else
+      echo "FAILURE: FUNNEL did not report the expected argument error for $name"
+      cat "$name.log"
+      return 1
+    fi
+  done <<'EOF'
+one-argument fps.lp existing-grid
+three-arguments fps.lp,fps.ld,d new-grid
+EOF
+  if [[ -e new-grid ]]; then
+    echo "FAILURE: FUNNEL created a grid for invalid arguments"
+    return 1
+  fi
+}

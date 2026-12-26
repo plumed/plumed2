@@ -1,0 +1,13 @@
+type=driver
+plumed_modules=gpu_cuda_hip
+# The closest image in boxes that are not orthorhombic must be the one that the CPU finds, last digits included when a pair is exactly at the
+# cutoff. The energies are printed, and the forces are those of the differences between GPU and CPU (zero). Frames:
+# 0-2 an almost orthogonal box: the small angle moves the pair across the cutoff (1.25)
+# 3-4 rhombic dodecahedron, distance equal to the cutoff (1.0), also with another image
+# 5-6 truncated octahedron, the same
+# 7   two images at the same distance, both closer than the first one that is tried: the force must be that of the same one
+arg="--plumed plumed.dat --ixyz trajectory.xyz --dump-forces forces --dump-forces-fmt %9.4f --dump-full-virial"
+# skipped on the CI where gpu_cuda_hip is not built (e.g. --enable-modules=all with PLUMED_ALL_TESTS=yes)
+# or there is no GPU: the GPU workflow checks that the tests run when they can (.ci/check-nogpu-regtests)
+PLUMED_ALLOW_SKIP_ON_CI=yes
+plumed_needs_device=cuda

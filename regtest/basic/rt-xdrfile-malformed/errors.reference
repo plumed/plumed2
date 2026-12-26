@@ -4,6 +4,7 @@ xtc_datalen: rejected
 xtc_sizeint: rejected
 xtc_smallidx: rejected
 xtc_smallidx_neg: rejected
+xtc_smallidx_run: rejected
 xtc_run: rejected
 xtc_natoms_neg: rejected
 xtc_grow: rejected

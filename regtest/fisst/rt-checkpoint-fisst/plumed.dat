@@ -4,6 +4,6 @@ d1: DISTANCE ATOMS=1,2
 d2: DISTANCE ATOMS=2,3
 # statistics reset every 10 steps, odd and even numbers of interpolation points
 f1: FISST ARG=d1 PERIOD=4 RESET_PERIOD=10 MIN_FORCE=0 MAX_FORCE=1.5 NINTERPOLATE=11 KBT=2.5 OUT_RESTART=f1_restart OUT_OBSERVABLE=f1_observable OBSERVABLE_FREQ=3 RESTART_FMT=%.17g
-# continues from a restart file: after a restart from the checkpoint IN_RESTART is not read
+# continues from an IN_RESTART file, whose parameters are also checked on checkpoint restore
 f2: FISST ARG=d2 IN_RESTART=first_restart.out PERIOD=3 MIN_FORCE=-1 MAX_FORCE=2 NINTERPOLATE=12 INITIAL_WEIGHT_DIST=GAUSS INITIAL_WEIGHT_RATE=0.5 OUT_RESTART=f2_restart RESTART_FMT=%.17g
 PRINT ARG=f1.*,f2.* FILE=COLVAR STRIDE=1 FMT=%.17g

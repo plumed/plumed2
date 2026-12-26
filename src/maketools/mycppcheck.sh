@@ -41,6 +41,5 @@ cppcheck --std=c++17 -j 4 --platform=unix64 --language=c++ \
     -UGMX_CYGWIN -UF77_NO_UNDERSCORE -U_GLIBCXX_DEBUG -DNDEBUG \
     -U__PLUMED_HAS_ASMJIT \
     -D__PLUMED_WRAPPER_CXX_EXPLICIT=explicit \
-    --config-exclude=small_vector/ \
     --template='[{file}:{line}] ({severity}) :{id}: {message}' --enable=all --suppress=missingIncludeSystem --inline-suppr --force \
     $files

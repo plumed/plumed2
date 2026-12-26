@@ -282,7 +282,6 @@ int ShowGraph::writeGraph(PlumedMain& p, FILE* out, const std::string& inpt,
     p.cmd("prepareCalc");
     ofile.printf("flowchart BT \n");
     std::vector<std::string> drawn_nodes;
-    std::set<std::string> atom_force_set;
     for(auto pp=p.getActionSet().rbegin(); pp!=p.getActionSet().rend(); ++pp) {
       const auto & a(pp->get());
       if( a->getName()=="DOMAIN_DECOMPOSITION" || a->getLabel()=="posx" || a->getLabel()=="posy" || a->getLabel()=="posz" || a->getLabel()=="Masses" || a->getLabel()=="Charges" ) {
@@ -351,16 +350,10 @@ int ShowGraph::writeGraph(PlumedMain& p, FILE* out, const std::string& inpt,
         for(unsigned i=0; i<av->getNumberOfComponents(); ++i ) {
           if( av->copyOutput(i)->forcesWereAdded() ) {
             printAtomConnections( at, linkcount, true, ofile );
-            atom_force_set.erase( av->getLabel() );
             break;
           }
         }
       }
-    }
-    for(const auto & l : atom_force_set ) {
-      ActionAtomistic* at = p.getActionSet().selectWithLabel<ActionAtomistic*>(l);
-      plumed_assert(at);
-      printAtomConnections( at, linkcount, true, ofile );
     }
     ofile.printf("MD(positions from MD)\n");
     return 0;

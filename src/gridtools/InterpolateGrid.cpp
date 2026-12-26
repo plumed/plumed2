@@ -279,7 +279,8 @@ void InterpolateGrid::performTask( std::size_t task_index,
     gridobject.getIndices( args, indices );
     std::size_t nn=gridobject.getIndex(indices);
     gridobject.getGridPointCoordinates( nn, nindices, xfloor );
-    output.derivatives[0] = 0;
+    // the value is y0 + sum_i (y_i - y0) X_i
+    output.derivatives[0] = 1;
     for(unsigned i=0; i<dimension; ++i) {
       int x0=1;
       if(nindices[i]==indices[i]) {
@@ -287,7 +288,7 @@ void InterpolateGrid::performTask( std::size_t task_index,
       }
       double ddx=gridobject.getGridSpacing()[i];
       double X = fabs((args[i]-xfloor[i])/ddx-(double)x0);
-      output.derivatives[0] += (1-X);
+      output.derivatives[0] -= X;
       output.derivatives[1+i] = X;
     }
   } else if( actiondata.interpolation_type==EvaluateGridFunction::floor ) {
@@ -298,6 +299,10 @@ void InterpolateGrid::performTask( std::size_t task_index,
 }
 
 void InterpolateGrid::applyNonZeroRankForces( std::vector<double>& outforces ) {
+  if( taskmanager.getActionInput().interpolation_type==EvaluateGridFunction::spline ) {
+    // the spline depends on the derivatives of the input grid, on which forces cannot be applied
+    error("forces cannot be applied through INTERPOLATE_GRID with INTERPOLATION_TYPE=spline: use linear, floor or ceiling");
+  }
   taskmanager.applyForces( outforces );
 }
 
@@ -326,11 +331,7 @@ void InterpolateGrid::getForceIndices( std::size_t task_index,
       for(unsigned j=0; j<dimension; ++j) {
         ind[j] = indices[j];
       }
-      if( gridobject.isPeriodic(i) && (ind[i]+1)==gridobject.getNbin(false)[i] ) {
-        ind[i]=0;
-      } else {
-        ind[i] = ind[i] + 1;
-      }
+      ind[i] = EvaluateGridFunction::getNextIndex( gridobject, i, ind[i] );
       force_indices.indices[0][1+i] = gridobject.getIndex(ind);
     }
   } else if( actiondata.interpolation_type==EvaluateGridFunction::floor ) {
@@ -338,11 +339,7 @@ void InterpolateGrid::getForceIndices( std::size_t task_index,
     force_indices.tot_indices[0] = 1;
   } else if( actiondata.interpolation_type==EvaluateGridFunction::ceiling ) {
     for(unsigned i=0; i<dimension; ++i) {
-      if( gridobject.isPeriodic(i) && (indices[i]+1)==gridobject.getNbin(false)[i] ) {
-        indices[i]=0;
-      } else {
-        indices[i] = indices[i] + 1;
-      }
+      indices[i] = EvaluateGridFunction::getNextIndex( gridobject, i, indices[i] );
     }
     force_indices.indices[0][0] = gridobject.getIndex(indices);
     force_indices.tot_indices[0] = 1;

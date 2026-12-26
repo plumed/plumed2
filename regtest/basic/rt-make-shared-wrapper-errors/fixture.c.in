@@ -1,0 +1,12 @@
+#ifdef INCOMPLETE_TABLE
+struct {
+  int version;
+  struct {
+    void *(*create)(void);
+    void (*cmd)(void *, const char *, const void *);
+    void (*finalize)(void *);
+  } functions;
+} plumed_symbol_table = {1, {0, 0, 0}};
+#else
+int unrelated_symbol;
+#endif

@@ -1,0 +1,2 @@
+zero batch size: exit code 1, message ok
+line with too few values: exit code 1, message ok

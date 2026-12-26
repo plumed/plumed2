@@ -1,0 +1,7 @@
+# 120 atoms with distinct charges (sparse.mc) in a 15 nm box: the list of a fixed stride requests only the atoms
+# within NL_CUTOFF of the other group, which change between the updates
+d: DHENERGY GROUPA=1-40 GROUPB=41-120 I=0.15 CUTOFF=2.5
+f: DHENERGY GROUPA=1-40 GROUPB=41-120 I=0.15 CUTOFF=2.5 NLIST NL_CUTOFF=4.0 NL_STRIDE=4
+c: DHENERGY GROUPA=1-40 GROUPB=41-120 I=0.15 CUTOFF=2.5 NLISTCELLS NL_CUTOFF=4.0 NL_STRIDE=4 MODIFIER=NONE
+cd: DHENERGY GROUPA=1-40 GROUPB=41-120 I=0.15 CUTOFF=2.5 MODIFIER=NONE
+PRINT ARG=d,f,cd,c FILE=colsparse FMT=%10.6f

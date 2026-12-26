@@ -1,0 +1,12 @@
+driver --debug-float no: ok
+driver --debug-pd no: ok
+driver --debug-dd no: ok
+completion options of modules: ok
+completion options of a script: ok
+completion list of modules: ok
+gen_vim files: ok
+gen_vim replaces the files: ok
+benchmark --dump-trajectory with --nsteps -1: ok
+benchmark with --mf_gro: ok
+benchmark with two kernels and few steps: ok
+benchmark stopped by a signal: ok

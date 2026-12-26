@@ -19,7 +19,8 @@
    You should have received a copy of the GNU Lesser General Public License
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
-#include "CoordinationBase.h"
+#include "CoordinationBaseLoops.h"
+#include "CoordinationPairs.h"
 #include "core/ActionRegister.h"
 #include "core/ActionSet.h"
 #include "core/GenericMolInfo.h"
@@ -72,6 +73,9 @@ For large groups use a neighbor list (NLIST or NLISTCELLS, see [COORDINATION](CO
 the difference is a skin, and the list is exact as long as no pair of atoms gets closer by more than the skin between two updates.
 Without NL_STRIDE the list is updated when an atom has moved by more than half the skin, so that it is always exact.
 
+With USEGPU the pairs are computed on a GPU, with the module [gpu_openacc](module_gpu_openacc.md) or, with `GPU_BACKEND=CUDA`,
+[gpu_cuda_hip](module_gpu_cuda_hip.md) (that page has a table that shows when the GPU is faster).
+
 ## Examples
 
 The following input calculates the Lennard-Jones energy between the oxygens of a box of water molecules,
@@ -110,6 +114,8 @@ class LennardJones : public CoordinationBase {
   std::size_t ntypes=1;
 /// The type of each atom, by its index in the system (only with more than one type)
   std::vector<unsigned> typeOf;
+/// The type of each atom of the action (only with more than one type)
+  std::vector<unsigned> atomTypes;
 /// C6, C12 and V(cutoff) (subtracted from each pair, zero with MODIFIER=NONE) for each pair of types (ntypes*ntypes)
   std::vector<double> c6;
   std::vector<double> c12;
@@ -117,7 +123,7 @@ class LennardJones : public CoordinationBase {
 public:
   explicit LennardJones(const ActionOptions&);
   static void registerKeywords( Keywords& keys );
-  double pairing(double distance2,double&dfunc,unsigned i,unsigned j)const override;
+  void calculate() override;
   double pairCutoff2() const override;
 };
 
@@ -257,18 +263,15 @@ LennardJones::LennardJones(const ActionOptions&ao):
   }
 }
 
-double LennardJones::pairing(double distance2,double&dfunc,unsigned i,unsigned j)const {
-  std::size_t k=0;
-  if(ntypes>1) {
-    k=typeOf[getAbsoluteIndex(i).index()]*ntypes+typeOf[getAbsoluteIndex(j).index()];
+void LennardJones::calculate() {
+  if(ntypes>1 && (atomTypes.empty() || requestedAtomsChange())) {
+    const auto & atoms=getAbsoluteIndexes();
+    atomTypes.resize(atoms.size());
+    for(unsigned i=0; i<atoms.size(); ++i) {
+      atomTypes[i]=typeOf[atoms[i].index()];
+    }
   }
-  const double inv2=1.0/distance2;
-  const double inv6=inv2*inv2*inv2;
-  const double repulsion=c12[k]*inv6*inv6;
-  const double attraction=c6[k]*inv6;
-  // dfunc is the derivative with respect to the distance, divided by the distance
-  dfunc=(6.0*attraction-12.0*repulsion)*inv2;
-  return repulsion-attraction-shift[k];
+  calculatePairs(LennardJonesPair<double> {static_cast<unsigned>(ntypes),atomTypes.data(),c6.data(),c12.data(),shift.data()});
 }
 
 double LennardJones::pairCutoff2() const {

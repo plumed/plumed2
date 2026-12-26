@@ -1,0 +1,27 @@
+type=plumed
+plumed_needs="tools:libhdf5"
+# wrong inputs to h5convert: each should stop with exit code 1 and with the expected message
+arg="kt --temp 300"
+
+function expect_error(){
+# expect_error "description" "part of the message" command... : the command should fail with exit code 1
+  local what="$1"
+  local message="$2"
+  shift 2
+  "$@" > expect_error.err 2>&1
+  local code=$?
+  if grep -q -F -e "$message" expect_error.err ; then
+    echo "$what: exit code $code, message ok" >> errors
+  else
+    echo "$what: exit code $code, message missing" >> errors
+  fi
+}
+
+function plumed_regtest_after(){
+  rm -f errors
+  printf "#! FIELDS a b\n1 2\n3 4\n" > table.txt
+  printf "#! FIELDS a b\n1 2\n3\n" > short-line.txt
+  expect_error "zero batch size" "--batch-size must be positive" $plumed_nompi h5convert --input table.txt --output table.h5 --batch-size 0
+  expect_error "line with too few values" "the number of values does not match the number of fields" $plumed_nompi h5convert --input short-line.txt --output short-line.h5
+  rm -f table.txt short-line.txt table.h5 short-line.h5 expect_error.err
+}

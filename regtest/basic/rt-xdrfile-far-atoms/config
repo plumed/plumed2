@@ -1,0 +1,54 @@
+type=driver
+arg="--plumed plumed.dat --ixyz traj.xyz"
+# Atoms far from each other are written in xtc files with more digits than the default, then the
+# files are read back. The coordinates are packed with a table of 73 sizes (0 to 72), and the number
+# of the size in use is stored in the file. The writer could go to size 73, one place past the end
+# of the table, and depending on the memory found there the positions in the file were wrong.
+
+function plumed_regtest_before(){
+  awk 'BEGIN{for(f=0;f<3;f++){print 20; print "10.0 10.0 10.0"; for(i=1;i<=20;i++) printf "X %.3f %.3f %.3f\n", (3.7*i+0.1*f)%10, (6.1*i+0.1*f)%10, (2.3*i+0.1*f)%10}}' > traj.xyz
+  # At PRECISION=7 the last frame starts at index 72 and encodes a run of small differences.
+  awk 'BEGIN {
+    print 20; print "10.0 10.0 10.0";
+    for (i=0; i<20; i++) {
+      x = (i%2)*0.6;
+      printf "X %.3f %.3f %.3f\n", x, x, x;
+    }
+  }' >> traj.xyz
+  echo "DUMPATOMS ATOMS=1-20 FILE=back.xyz PRECISION=4" > plumed_read.dat
+
+  # At PRECISION=7, each axis needs 31 bits and the sum of the differences exceeds INT_MAX.
+  awk 'BEGIN {
+    print 20; print "250.0 250.0 250.0";
+    for (i=0; i<20; i++) {
+      x = (i%2)*110;
+      printf "X %.3f %.3f %.3f\n", x, x, x;
+    }
+  }' > wide.xyz
+  cat > plumed_wide.dat <<'EOF'
+DUMPATOMS ATOMS=1-20 FILE=wide.xtc PRECISION=7
+DUMPATOMS ATOMS=1-20 FILE=wide_reference.xyz PRECISION=4
+EOF
+}
+
+function xtc_check_round_trip(){
+  local label="$1" trajectory="$2" reference="$3" size
+  local output="read_${trajectory%.xtc}"
+  # Initial compression index: four big-endian bytes at byte 84.
+  size=$(od -A n -t u1 -j 84 -N 4 "$trajectory" | awk 'NF == 4 {print (($1*256+$2)*256+$3)*256+$4; exit}')
+  if $plumed driver --plumed plumed_read.dat --ixtc "$trajectory" > "$output.out" 2>&1 &&
+     mv back.xyz "$output.xyz" && cmp -s "$reference" "$output.xyz" ; then
+    echo "$label: size $size, same positions" >> result
+  else
+    echo "$label: size $size, DIFFERENT positions" >> result
+  fi
+}
+
+function plumed_regtest_after(){
+  rm -f result
+  for p in 3 5 6 7 ; do
+    xtc_check_round_trip "PRECISION=$p" "far_$p.xtc" ok.xyz
+  done
+  $plumed driver --plumed plumed_wide.dat --ixyz wide.xyz > write_wide.out 2>&1 || return 1
+  xtc_check_round_trip "PRECISION=7, wide jumps" wide.xtc wide_reference.xyz
+}

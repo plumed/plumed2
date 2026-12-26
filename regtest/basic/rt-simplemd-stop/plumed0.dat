@@ -1,0 +1,4 @@
+d: DISTANCE ATOMS=1,2
+PRINT ARG=d FILE=COLVAR0 FMT=%10.4f
+# already true for the initial structure: simplemd stops before the first step
+COMMITTOR ARG=d BASIN_LL1=2 BASIN_UL1=2.2

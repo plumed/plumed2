@@ -21,6 +21,7 @@
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "Random.h"
 #include "Exception.h"
+#include <algorithm>
 #include <cmath>
 #include <sstream>
 #include <limits>
@@ -93,8 +94,8 @@ std::uint64_t Random::next() {
 }
 
 double Random::U01() {
-  // the 53 high bits, centered in their interval: the result is never 0 or 1
-  return (static_cast<double>(next() >> 11) + 0.5) * 0x1.0p-53;
+  // The top midpoint rounds to 1 in binary64. Keep that draw in the open interval.
+  return std::min((static_cast<double>(next() >> 11) + 0.5) * 0x1.0p-53, 0x1.fffffffffffffp-1);
 }
 
 std::uint64_t Random::RandUInt64(std::uint64_t n) {

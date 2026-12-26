@@ -4,11 +4,13 @@ type=driver
 arg="--plumed plumed.dat --mf_trr small.trr --pdb start.pdb --dump-forces forces --dump-forces-fmt=%10.4f"
 
 plumed_regtest_after() {
-  # Preserve the full-precision output for diagnosis; normalize only the test
-  # comparison copies, including the temporary reference made by the runner.
-  cp BIAS BIAS.raw || return 1
-  ./normalize-funnel-bias.sh BIAS || return 1
-  ./normalize-funnel-bias.sh BIAS.reference
+  # Keep BIAS as the numeric grid that make reset copies to BIAS.reference.
+  if ! { ./normalize-funnel-bias.sh BIAS BIAS.comparison &&
+         ./normalize-funnel-bias.sh BIAS.reference BIAS.comparison.reference &&
+         rm -- BIAS.reference; }; then
+    echo "FAILURE: could not normalize the sphere grid"
+    return 1
+  fi
 }
 
 extra_files="../rt-funnel/small.trr ../rt-funnel/start.pdb"

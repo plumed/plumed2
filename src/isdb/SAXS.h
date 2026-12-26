@@ -103,9 +103,10 @@ private:
   // isFirstStep and random_deut_ before launch(), restored by cancelLaunch()
   bool launchFirstStep_=true;
   Random launchRandomDeut_;
-  // Reevaluate geometry after trials, replaying the stochastic form-factor map
-  // from its committed random state rather than advancing it at each trial.
-  bool trialGeometry_=false;
+  // ONEBEAD: the form factors were computed by a launch that did not commit its state
+  // (a trial, a calculation-only evaluation or a cancelled launch): the next launch
+  // between two solvation updates rebuilds them from solventState_
+  bool staleFactors_=false;
   bool formFactorRandomValid_=false;
   bool launchRandomValid_=false;
   bool launchPreserveRandom_=false;
@@ -117,6 +118,15 @@ private:
   bool chi2ensemble;
   int chi2ensemble_replicas;
   bool isFirstStep;
+  // ONEBEAD: the state of each bead at the last solvation update, B buried, H exposed,
+  // D exposed and deuterated (SANS), stored in the checkpoint; the one computed in launch()
+  // becomes the state at the end of a regular (not trial, not calculation-only) step
+  std::string solventState_;
+  std::string launchSolventState_;
+  // true when the form factors depend on the solvent exposure or on the deuteration
+  bool solventCheckpoint() const;
+  // form factors, signs and normalisation of the beads from their state
+  void updateOnebeadFactors(const std::string& state);
   unsigned nres;
   std::vector<unsigned> atoi;
   std::vector<double>   q_list;
@@ -286,6 +296,9 @@ private:
 public:
   static void registerKeywords( Keywords& keys );
   explicit SAXS(const ActionOptions&);
+  bool hasCheckpointState() const override;
+  void writeCheckpoint(CheckpointWriter& w) override;
+  void readCheckpoint(CheckpointReader& r) override;
   // makeWhole, positions of the beads, form factors and, with USEGPU, the Debye sum is queued on the GPU
   void launch() override;
   void cancelLaunch() override;

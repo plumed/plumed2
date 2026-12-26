@@ -1,0 +1,119 @@
+type=driver
+# input errors of the collective variables in src/colvar that were not tested:
+# each case is run separately and the first error message is compared (errors, not crashes or assertions)
+arg="--plumed plumed.dat --ixyz traj.xyz"
+extra_files="../rt-contactmap-pdb/native.pdb ../rt-contactmap-pdb/traj.xyz ../rt-multirmsd/test0a.pdb ../rt-colvar-input-errors/multi.pdb"
+export PLUMED_STACK_TRACE=no
+
+function check(){
+# check "description" "input" [extra driver options]: the message of the first error
+  printf "%b\n" "$2" > bad.dat
+  $plumed_nompi driver --plumed bad.dat --ixyz traj.xyz $3 > bad.out 2>&1
+  local rc=$?
+  local msg
+  msg=$(grep -m1 "ERROR in input to action" bad.out | sed -e 's/^PLUMED: //' -e 's/ *$//' -e 's/with label @s*[0-9]* /with label @N /')
+  if [ -z "$msg" ] ; then
+    # errors raised outside the constructor of an action: the line after the location
+    msg=$(grep -m1 -A1 "^PLUMED: (colvar/\|^PLUMED: (core/" bad.out | tail -1 | sed -e 's/^PLUMED: //' -e 's/ *$//')
+  fi
+  [ $rc -eq 0 ] && msg="NO ERROR"
+  echo "$1: $msg" >> errors
+}
+
+function plumed_regtest_after(){
+  rm -f errors
+  # small structures with errors
+  awk '/^ATOM/{n++; if(n<=3) print} END{print "END"}' native.pdb > three.pdb
+  printf "ATOM      1  C1  LIG A   1       1.000   1.000   1.000  1.00  0.00\nATOM      2 1HB  ALA A   2       2.000   1.000   1.000  1.00  0.00\nEND\n" > other.pdb
+  awk 'BEGIN{f=1} /^END/{f++} f==2 && /^ATOM/ && ++n==1 {next} {print}' multi.pdb > path_natoms.pdb
+  awk 'BEGIN{f=1} /^END/{f++} f==2 && /^ATOM/ {sub(/^ATOM      1 /,"ATOM     99 ")} {print}' multi.pdb > path_order.pdb
+  : > path_none.pdb
+
+  # TORSION
+  check "TORSION, vectors with one atom" "t: TORSION VECTORA=1 AXIS=1,2 VECTORB=2,3"
+
+  # TEMPLATE
+  check "TEMPLATE with three atoms" "t: TEMPLATE ATOMS=1,2,3"
+
+  # CONTACTMAP
+  check "CONTACTMAP, SUM and CMDIST" "c: CONTACTMAP ATOMS1=1,2 SWITCH={RATIONAL R_0=0.1} SUM CMDIST"
+  check "CONTACTMAP, three atoms in a contact" "c: CONTACTMAP ATOMS1=1,2,3 SWITCH={RATIONAL R_0=0.1}"
+  check "CONTACTMAP, same atom twice" "c: CONTACTMAP ATOMS1=1,1 SWITCH={RATIONAL R_0=0.1}"
+  check "CONTACTMAP, unreadable REFERENCE" "c: CONTACTMAP ATOMS1=1,2 SWITCH={RATIONAL R_0=0.1} REFERENCE=nofile.pdb CMDIST"
+  check "CONTACTMAP, negative MIN_SEQ_SEPARATION" "c: CONTACTMAP REFERENCE=native.pdb CUTOFF=0.4 MIN_SEQ_SEPARATION=-1 SWITCH={RATIONAL R_0=0.1}"
+  check "CONTACTMAP, ATOMS and CUTOFF" "c: CONTACTMAP ATOMS1=1,2 REFERENCE=native.pdb CUTOFF=0.4 SWITCH={RATIONAL R_0=0.1}"
+  check "CONTACTMAP, CUTOFF without a structure" "c: CONTACTMAP CUTOFF=0.4 SWITCH={RATIONAL R_0=0.1}"
+  check "CONTACTMAP, CHAINS" "c: CONTACTMAP REFERENCE=native.pdb CUTOFF=0.4 CHAINS=SOME SWITCH={RATIONAL R_0=0.1}"
+  check "CONTACTMAP, no pair within CUTOFF" "c: CONTACTMAP REFERENCE=native.pdb CUTOFF=0.4 CHAINS=INTER SWITCH={RATIONAL R_0=0.1}"
+  check "CONTACTMAP, CHAINS without CUTOFF" "c: CONTACTMAP ATOMS1=1,2 CHAINS=ALL SWITCH={RATIONAL R_0=0.1}"
+  check "CONTACTMAP, some numbered REFERENCE" "c: CONTACTMAP ATOMS1=1,2 ATOMS2=1,3 REFERENCE1=0.5 SWITCH={RATIONAL R_0=0.1} CMDIST"
+  check "CONTACTMAP, REFERENCE and REFERENCE1" "c: CONTACTMAP ATOMS1=1,2 REFERENCE1=0.5 REFERENCE=0.5 SWITCH={RATIONAL R_0=0.1} CMDIST"
+  check "CONTACTMAP, atom not in the structure" "c: CONTACTMAP ATOMS1=1,300 REFERENCE=three.pdb SWITCH={RATIONAL R_0=0.1} CMDIST"
+  check "CONTACTMAP, CMDIST without REFERENCE" "c: CONTACTMAP ATOMS1=1,2 SWITCH={RATIONAL R_0=0.1} CMDIST"
+  check "CONTACTMAP, no SWITCH" "c: CONTACTMAP ATOMS1=1,2 SUM"
+  check "CONTACTMAP, missing SWITCH2" "c: CONTACTMAP ATOMS1=1,2 ATOMS2=1,3 SWITCH1={RATIONAL R_0=0.1} SUM"
+  check "CONTACTMAP, wrong SWITCH2" "c: CONTACTMAP ATOMS1=1,2 ATOMS2=1,3 SWITCH1={RATIONAL R_0=0.1} SWITCH2={WRONG R_0=0.1} SUM"
+  check "CONTACTMAP, wrong SWITCH" "c: CONTACTMAP ATOMS1=1,2 SWITCH={WRONG R_0=0.1} SUM"
+  check "CONTACTMAP, REFERENCE structure without CMDIST or Q" "c: CONTACTMAP ATOMS1=1,2 REFERENCE=native.pdb SWITCH={RATIONAL R_0=0.1} SUM"
+  check "CONTACTMAP, WEIGHT and WEIGHT1" "c: CONTACTMAP ATOMS1=1,2 SWITCH={RATIONAL R_0=0.1} WEIGHT1=1 WEIGHT=1 SUM"
+  check "CONTACTMAP, WEIGHT not a number" "c: CONTACTMAP ATOMS1=1,2 SWITCH={RATIONAL R_0=0.1} WEIGHT=x SUM"
+  check "CONTACTMAP, NORMALIZE_WEIGHTS with zero sum" "c: CONTACTMAP ATOMS1=1,2 ATOMS2=1,3 SWITCH={RATIONAL R_0=0.1} WEIGHT1=1 WEIGHT2=-1 NORMALIZE_WEIGHTS SUM"
+
+  # PATHMSD
+  check "PATHMSD, NEIGH_STRIDE without NEIGH_SIZE" "p: PATHMSD REFERENCE=multi.pdb LAMBDA=30 NEIGH_STRIDE=2"
+  check "PATHMSD, frames with different numbers of atoms" "p: PATHMSD REFERENCE=path_natoms.pdb LAMBDA=30"
+  check "PATHMSD, frames with different atoms" "p: PATHMSD REFERENCE=path_order.pdb LAMBDA=30"
+  check "PATHMSD, no frames" "p: PATHMSD REFERENCE=path_none.pdb LAMBDA=30"
+
+  # MULTI_RMSD
+  check "MULTI_RMSD, wrong TYPE" "r: MULTI_RMSD TYPE=FOO-OPTIMAL REFERENCE=test0a.pdb"
+  check "MULTI_RMSD, missing file" "r: MULTI_RMSD TYPE=OPTIMAL REFERENCE=nofile.pdb"
+  check "MULTI_RMSD, one block" "r: MULTI_RMSD TYPE=OPTIMAL REFERENCE=test0a.pdb"
+
+  # GYRATION
+  check "GYRATION, wrong TYPE" "g: GYRATION ATOMS=1-10 TYPE=GTPC_4 PHASES"
+  check "GYRATION, no atoms" "g: GYRATION TYPE=ASPHERICITY PHASES"
+
+  # RMSD_VECTOR
+  check "RMSD_VECTOR, matrix first argument" "w: CONSTANT VALUES=1,2,3,4,5,6 NROWS=2 NCOLS=3\nr: RMSD_VECTOR ARG=w,w"
+  check "RMSD_VECTOR, vectors of different sizes" "p: POSITION ATOMS=1,2\nv: CONCATENATE ARG=p.x,p.y,p.z\nw: CONSTANT VALUES=1,2,3\nr: RMSD_VECTOR ARG=v,w"
+  check "RMSD_VECTOR, matrix of the wrong size" "p: POSITION ATOMS=1,2\nv: CONCATENATE ARG=p.x,p.y,p.z\nw: CONSTANT VALUES=1,2,3,4 NROWS=2 NCOLS=2\nr: RMSD_VECTOR ARG=v,w"
+  check "RMSD_VECTOR, not three components" "p: POSITION ATOMS=1,2\nv: CONCATENATE ARG=p.x,p.y\nr: RMSD_VECTOR ARG=v,v"
+
+  # EEFSOLV
+  check "EEFSOLV without MOLINFO" "e: EEFSOLV ATOMS=1,5"
+  check "EEFSOLV with hydrogens" "MOLINFO STRUCTURE=native.pdb\ne: EEFSOLV ATOMS=1,2"
+  check "EEFSOLV, hydrogen name starting with a digit" "MOLINFO STRUCTURE=other.pdb\ne: EEFSOLV ATOMS=2"
+  check "EEFSOLV, unknown atom type" "MOLINFO STRUCTURE=other.pdb\ne: EEFSOLV ATOMS=1"
+  check "EEFSOLV, TEMP_CORRECTION without temperature" "MOLINFO STRUCTURE=native.pdb\ne: EEFSOLV ATOMS=1,5 TEMP_CORRECTION"
+
+  # reactive Voronoi CVs
+  V="CENTERS=1-4 ASSIGNED=5-12 KAPPA=30 REFERENCE=1"
+  check "VORONOI, no CENTERS" "c: VORONOI_COORDINATION ASSIGNED=5-12 KAPPA=30 REFERENCE=1"
+  check "VORONOI, no ASSIGNED" "c: VORONOI_COORDINATION CENTERS=1-4 KAPPA=30 REFERENCE=1"
+  check "VORONOI, duplicate CENTERS" "c: VORONOI_COORDINATION CENTERS=1,1 ASSIGNED=5-12 KAPPA=30 REFERENCE=1"
+  check "VORONOI, duplicate ASSIGNED" "c: VORONOI_COORDINATION CENTERS=1-4 ASSIGNED=5,5 KAPPA=30 REFERENCE=1"
+  check "VORONOI, CENTERS and ASSIGNED overlap" "c: VORONOI_COORDINATION CENTERS=1-4 ASSIGNED=4-12 KAPPA=30 REFERENCE=1"
+  check "VORONOI, zero KAPPA" "c: VORONOI_COORDINATION CENTERS=1-4 ASSIGNED=5-12 KAPPA=0 REFERENCE=1"
+  check "VORONOI, REFERENCE of the wrong size" "c: VORONOI_COORDINATION CENTERS=1-4 ASSIGNED=5-12 KAPPA=30 REFERENCE=1,2"
+  check "VORONOI, infinite REFERENCE" "c: VORONOI_COORDINATION CENTERS=1-4 ASSIGNED=5-12 KAPPA=30 REFERENCE=1,inf,1,1"
+  check "VORONOI, BACKEND" "c: VORONOI_COORDINATION $V BACKEND=GPU"
+  check "VORONOI, NL_CUTOFF" "c: VORONOI_COORDINATION $V NLIST NL_CUTOFF=0 NL_STRIDE=1"
+  check "VORONOI, NL_STRIDE" "c: VORONOI_COORDINATION $V NLIST NL_CUTOFF=1 NL_STRIDE=0"
+  check "VORONOI, NL_SKIN" "c: VORONOI_COORDINATION $V NLIST NL_CUTOFF=1 NL_STRIDE=2 NL_SKIN=-1"
+  check "VORONOI, NL_SKIN with NL_STRIDE=1" "c: VORONOI_COORDINATION $V NLIST NL_CUTOFF=1 NL_STRIDE=1 NL_SKIN=0.1"
+  check "VORONOI, NL_CUTOFF plus NL_SKIN" "c: VORONOI_COORDINATION $V NLIST NL_CUTOFF=1e308 NL_STRIDE=2 NL_SKIN=1e308"
+  check "VORONOI, ASSIGNED atom without candidates" "c: VORONOI_COORDINATION $V NLIST NL_CUTOFF=0.001 NL_STRIDE=1\nPRINT ARG=c FILE=c"
+  check "VORONOI_COORDINATION, SIGN" "c: VORONOI_COORDINATION $V SIGN=SOME"
+  check "VORONOI_COORDINATION, POWER" "c: VORONOI_COORDINATION $V POWER=3"
+  check "VORONOI_COORDINATION, duplicate SELECT" "c: VORONOI_COORDINATION $V SELECT=1,1"
+  check "VORONOI_COORDINATION, SELECT not in CENTERS" "c: VORONOI_COORDINATION $V SELECT=1,5"
+  check "VORONOI_COORDINATION, COEFFICIENTS" "c: VORONOI_COORDINATION $V COEFFICIENTS=1,2"
+  check "VORONOI_DISTANCE, empty GROUP1" "c: VORONOI_DISTANCE $V"
+  check "VORONOI_DISTANCE, one atom in GROUP1" "c: VORONOI_DISTANCE $V GROUP1=1"
+  check "VORONOI_DISTANCE, GROUP1 and GROUP2 overlap" "c: VORONOI_DISTANCE $V GROUP1=1,2 GROUP2=2,3"
+  check "VORONOI_POSITION, AXIS" "c: VORONOI_POSITION $V AXIS=W ORIGIN=0"
+  check "VORONOI_POSITION, ORIGIN" "c: VORONOI_POSITION $V AXIS=X ORIGIN=inf"
+  check "VORONOI_POSITION, TOLERANCE" "c: VORONOI_POSITION $V AXIS=X ORIGIN=0 TOLERANCE=0"
+  check "VORONOI_POSITION, no weight" "c: VORONOI_POSITION CENTERS=1-4 ASSIGNED=5-12 KAPPA=30 REFERENCE=100 AXIS=X ORIGIN=0 SIGN=POSITIVE NORMALIZE\nPRINT ARG=c FILE=c"
+}

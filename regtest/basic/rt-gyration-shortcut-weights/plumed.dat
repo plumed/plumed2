@@ -1,0 +1,15 @@
+g: GYRATION ATOMS=1-30 NOPBC
+gm: GYRATION ATOMS=1-30 NOPBC MASS
+gw: GYRATION ATOMS=1-30 NOPBC WEIGHTS=@Masses
+gmw: GYRATION ATOMS=1-30 NOPBC MASS_WEIGHTED
+gt: GYRATION_TENSOR ATOMS=1-30 NOPBC
+gp: GYRATION_TENSOR ATOMS=1-30 NOPBC PHASES
+# the gyration radius from the trace of the tensor
+d: SELECT_COMPONENTS ARG=gt COMPONENTS=1.1,2.2,3.3
+t: SUM ARG=d PERIODIC=NO
+rt: CUSTOM ARG=t FUNC=sqrt(x) PERIODIC=NO
+# 1 if the masses give the same radius in the three ways, and if the radius from the tensor is the same as GYRATION
+same: CUSTOM ARG=gm,gw,gmw,g,rt FUNC=step(1e-9-abs(x-y))*step(1e-9-abs(x-z))*step(1e-9-abs(u-v)) VAR=x,y,z,u,v PERIODIC=NO
+PRINT ARG=g,gm,rt FILE=colvar FMT=%10.6f
+PRINT ARG=gt,gp FILE=tensor FMT=%10.6f
+PRINT ARG=same FILE=same FMT=%4.1f

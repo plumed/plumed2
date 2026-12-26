@@ -1229,13 +1229,12 @@ static int32_t plumed_mpiw_bridge_MPI_Waitall(int32_t count, plumed_mpi_handle_s
   }
   std::int32_t native_return_value = 0;
   dispatch(&native_count, native_pointer_array_of_requests, native_pointer_array_of_statuses, &native_return_value);
-  const bool valid_output = (native_return_value == 0);
-  if (array_of_requests && valid_output)
+  if (array_of_requests && (native_return_value == 0 || native_return_value == ERR_IN_STATUS()))
     for (int i = 0; i < count; ++i) {
       std::memset(array_of_requests[i].bytes, 0, sizeof(array_of_requests[i].bytes));
       std::memcpy(array_of_requests[i].bytes, native_array_of_requests.data() + static_cast<std::size_t>(i) * native_array_of_requests_size, native_array_of_requests_size);
     }
-  if (array_of_statuses && valid_output)
+  if (array_of_statuses && (native_return_value == 0 || native_return_value == ERR_IN_STATUS()))
     for (int i = 0; i < count; ++i) {
       decodeNativeStatus(registry, native_array_of_statuses.data() + static_cast<std::size_t>(i) * native_array_of_statuses_size, &array_of_statuses[i]);
     }
@@ -1271,13 +1270,12 @@ static int32_t plumed_mpiw_bridge_MPI_Testall(int32_t count, plumed_mpi_handle_s
   }
   std::int32_t native_return_value = 0;
   dispatch(&native_count, native_pointer_array_of_requests, flag, native_pointer_array_of_statuses, &native_return_value);
-  const bool valid_output = (native_return_value == 0);
-  if (array_of_requests && valid_output)
+  if (array_of_requests && (native_return_value == 0 || native_return_value == ERR_IN_STATUS()))
     for (int i = 0; i < count; ++i) {
       std::memset(array_of_requests[i].bytes, 0, sizeof(array_of_requests[i].bytes));
       std::memcpy(array_of_requests[i].bytes, native_array_of_requests.data() + static_cast<std::size_t>(i) * native_array_of_requests_size, native_array_of_requests_size);
     }
-  if (array_of_statuses && valid_output)
+  if (array_of_statuses && ((native_return_value == 0 || native_return_value == ERR_IN_STATUS()) && (native_return_value != 0 || (flag && *flag != 0))))
     for (int i = 0; i < count; ++i) {
       decodeNativeStatus(registry, native_array_of_statuses.data() + static_cast<std::size_t>(i) * native_array_of_statuses_size, &array_of_statuses[i]);
     }
@@ -1313,13 +1311,12 @@ static int32_t plumed_mpiw_bridge_MPI_Waitsome(int32_t incount, plumed_mpi_handl
   }
   std::int32_t native_return_value = 0;
   dispatch(&native_incount, native_pointer_array_of_requests, outcount, array_of_indices, native_pointer_array_of_statuses, &native_return_value);
-  const bool valid_output = (native_return_value == 0);
-  if (array_of_requests && valid_output)
+  if (array_of_requests && (native_return_value == 0 || native_return_value == ERR_IN_STATUS()))
     for (int i = 0; i < incount; ++i) {
       std::memset(array_of_requests[i].bytes, 0, sizeof(array_of_requests[i].bytes));
       std::memcpy(array_of_requests[i].bytes, native_array_of_requests.data() + static_cast<std::size_t>(i) * native_array_of_requests_size, native_array_of_requests_size);
     }
-  if (array_of_statuses && valid_output)
+  if (array_of_statuses && (native_return_value == 0 || native_return_value == ERR_IN_STATUS()))
     for (int i = 0; i < (outcount ? std::min(incount, std::max(0, *outcount)) : 0); ++i) {
       decodeNativeStatus(registry, native_array_of_statuses.data() + static_cast<std::size_t>(i) * native_array_of_statuses_size, &array_of_statuses[i]);
     }
@@ -1355,13 +1352,12 @@ static int32_t plumed_mpiw_bridge_MPI_Testsome(int32_t incount, plumed_mpi_handl
   }
   std::int32_t native_return_value = 0;
   dispatch(&native_incount, native_pointer_array_of_requests, outcount, array_of_indices, native_pointer_array_of_statuses, &native_return_value);
-  const bool valid_output = (native_return_value == 0);
-  if (array_of_requests && valid_output)
+  if (array_of_requests && (native_return_value == 0 || native_return_value == ERR_IN_STATUS()))
     for (int i = 0; i < incount; ++i) {
       std::memset(array_of_requests[i].bytes, 0, sizeof(array_of_requests[i].bytes));
       std::memcpy(array_of_requests[i].bytes, native_array_of_requests.data() + static_cast<std::size_t>(i) * native_array_of_requests_size, native_array_of_requests_size);
     }
-  if (array_of_statuses && valid_output)
+  if (array_of_statuses && (native_return_value == 0 || native_return_value == ERR_IN_STATUS()))
     for (int i = 0; i < (outcount ? std::min(incount, std::max(0, *outcount)) : 0); ++i) {
       decodeNativeStatus(registry, native_array_of_statuses.data() + static_cast<std::size_t>(i) * native_array_of_statuses_size, &array_of_statuses[i]);
     }

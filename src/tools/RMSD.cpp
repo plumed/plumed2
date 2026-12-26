@@ -372,7 +372,7 @@ double RMSD::calc_DDistDRef_Rot_DRotDPos_DRotDRef(
 double RMSD::calc_Rot_DRotDRr01( const std::vector<Vector>& positions,
                                  Tensor & Rotation,
                                  std::array<std::array<Tensor,3>,3>& DRotDRr01,
-                                 const bool squared) {
+                                 const bool squared, Vector* positionsCenter) {
   double ret=0.;
   switch(alignmentMethod) {
   case SIMPLE:
@@ -380,16 +380,16 @@ double RMSD::calc_Rot_DRotDRr01( const std::vector<Vector>& positions,
     break;
   case OPTIMAL_FAST:
     if(align==displace) {
-      ret=optimalAlignment_Rot_DRotDRr01<false,true>(align,displace,make_view(positions),reference, Rotation, DRotDRr01,   squared);
+      ret=optimalAlignment_Rot_DRotDRr01<false,true>(align,displace,make_view(positions),reference, Rotation, DRotDRr01, squared, positionsCenter);
     } else {
-      ret=optimalAlignment_Rot_DRotDRr01<false,false>(align,displace,make_view(positions),reference, Rotation, DRotDRr01,  squared);
+      ret=optimalAlignment_Rot_DRotDRr01<false,false>(align,displace,make_view(positions),reference, Rotation, DRotDRr01, squared, positionsCenter);
     }
     break;
   case OPTIMAL:
     if(align==displace) {
-      ret=optimalAlignment_Rot_DRotDRr01<true,true>(align,displace,make_view(positions),reference, Rotation, DRotDRr01, squared);
+      ret=optimalAlignment_Rot_DRotDRr01<true,true>(align,displace,make_view(positions),reference, Rotation, DRotDRr01, squared, positionsCenter);
     } else {
-      ret=optimalAlignment_Rot_DRotDRr01<true,false>(align,displace,make_view(positions),reference, Rotation, DRotDRr01, squared);
+      ret=optimalAlignment_Rot_DRotDRr01<true,false>(align,displace,make_view(positions),reference, Rotation, DRotDRr01, squared, positionsCenter);
     }
     break;
   }
@@ -482,6 +482,23 @@ double RMSD::calc_PCAelements(const std::vector<Vector>& positions,
   return ret;
 }
 
+static std::vector<Vector> getCorrelationPositionWeights(const std::vector<Vector>& reference,
+    const std::vector<double>& align,
+    const Vector& center) {
+  Vector weightedCenter;
+  for(std::size_t i=0; i<reference.size(); ++i) {
+    weightedCenter+=(reference[i]-center)*align[i];
+  }
+  std::vector<Vector> result(reference.size());
+  for(std::size_t i=0; i<reference.size(); ++i) {
+    result[i]=(reference[i]-center-weightedCenter)*align[i];
+  }
+  return result;
+}
+
+std::vector<Vector> RMSD::getCorrelationDerivatives() const {
+  return getCorrelationPositionWeights(reference,align,reference_center_is_removed ? Vector() : reference_center);
+}
 
 double RMSD::calc_FitElements(const std::vector<Vector>& positions,
                               Tensor & Rotation,
@@ -786,18 +803,11 @@ double RMSD::optimalAlignment(const std::vector<double>& align,
 
   // transfer the settings for the center to let the CoreCalc deal with it
   cd.setPositionsCenterIsRemoved(positions_center_is_removed);
-  if(positions_center_is_calculated) {
-    cd.setPositionsCenter(positions_center);
-  } else {
-    cd.calcPositionsCenter();
-  };
+  cd.calcPositionsCenter();
 
   cd.setReferenceCenterIsRemoved(reference_center_is_removed);
-  if(!reference_center_is_calculated) {
-    cd.calcReferenceCenter();
-  } else {
-    cd.setReferenceCenter(reference_center);
-  }
+  // the center of the reference is calculated when the reference is set
+  cd.setReferenceCenter(reference_center);
 
   // Perform the diagonalization and all the needed stuff
   cd.doCoreCalc(safe,alEqDis);
@@ -823,18 +833,11 @@ double RMSD::optimalAlignment_DDistDRef(const std::vector<double>& alignTo,
   // transfer the settings for the center to let the CoreCalc deal with it
   // transfer the settings for the center to let the CoreCalc deal with it
   cd.setPositionsCenterIsRemoved(positions_center_is_removed);
-  if(positions_center_is_calculated) {
-    cd.setPositionsCenter(positions_center);
-  } else {
-    cd.calcPositionsCenter();
-  };
+  cd.calcPositionsCenter();
 
   cd.setReferenceCenterIsRemoved(reference_center_is_removed);
-  if(!reference_center_is_calculated) {
-    cd.calcReferenceCenter();
-  } else {
-    cd.setReferenceCenter(reference_center);
-  }
+  // the center of the reference is calculated when the reference is set
+  cd.setReferenceCenter(reference_center);
 
   // Perform the diagonalization and all the needed stuff
   cd.doCoreCalc(safe,alEqDis);
@@ -864,18 +867,11 @@ double RMSD::optimalAlignment_DDistDRef_Rot_DRotDPos(
   // transfer the settings for the center to let the CoreCalc deal with it
   // transfer the settings for the center to let the CoreCalc deal with it
   cd.setPositionsCenterIsRemoved(positions_center_is_removed);
-  if(positions_center_is_calculated) {
-    cd.setPositionsCenter(positions_center);
-  } else {
-    cd.calcPositionsCenter();
-  };
+  cd.calcPositionsCenter();
 
   cd.setReferenceCenterIsRemoved(reference_center_is_removed);
-  if(!reference_center_is_calculated) {
-    cd.calcReferenceCenter();
-  } else {
-    cd.setReferenceCenter(reference_center);
-  }
+  // the center of the reference is calculated when the reference is set
+  cd.setReferenceCenter(reference_center);
 
   // Perform the diagonalization and all the needed stuff
   cd.doCoreCalc(safe,alEqDis);
@@ -909,18 +905,11 @@ double RMSD::optimalAlignment_DDistDRef_Rot_DRotDPos_DRotDRef(
   // transfer the settings for the center to let the CoreCalc deal with it
   // transfer the settings for the center to let the CoreCalc deal with it
   cd.setPositionsCenterIsRemoved(positions_center_is_removed);
-  if(positions_center_is_calculated) {
-    cd.setPositionsCenter(positions_center);
-  } else {
-    cd.calcPositionsCenter();
-  };
+  cd.calcPositionsCenter();
 
   cd.setReferenceCenterIsRemoved(reference_center_is_removed);
-  if(!reference_center_is_calculated) {
-    cd.calcReferenceCenter();
-  } else {
-    cd.setReferenceCenter(reference_center);
-  }
+  // the center of the reference is calculated when the reference is set
+  cd.setReferenceCenter(reference_center);
 
   // Perform the diagonalization and all the needed stuff
   cd.doCoreCalc(safe,alEqDis);
@@ -944,24 +933,17 @@ double RMSD::optimalAlignment_Rot_DRotDRr01(const std::vector<double>& alignTo,
     const std::vector<Vector>& ref,
     Tensor & Rotation,
     std::array<std::array<Tensor,3>,3>& DRotDRr01,
-    const bool squared) const {
+    const bool squared, Vector* positionsCenter) const {
   //initialize the data into the structure
   // typically the positions do not have the com neither calculated nor subtracted. This layer takes care of this business
   RMSDCoreData cd(alignTo,displaceFrom,positions,ref);
   // transfer the settings for the center to let the CoreCalc deal with it
   cd.setPositionsCenterIsRemoved(positions_center_is_removed);
-  if(positions_center_is_calculated) {
-    cd.setPositionsCenter(positions_center);
-  } else {
-    cd.calcPositionsCenter();
-  };
+  cd.calcPositionsCenter();
 
   cd.setReferenceCenterIsRemoved(reference_center_is_removed);
-  if(!reference_center_is_calculated) {
-    cd.calcReferenceCenter();
-  } else {
-    cd.setReferenceCenter(reference_center);
-  }
+  // the center of the reference is calculated when the reference is set
+  cd.setReferenceCenter(reference_center);
 
   // Perform the diagonalization and all the needed stuff
   cd.doCoreCalc(safe,alEqDis);
@@ -969,8 +951,11 @@ double RMSD::optimalAlignment_Rot_DRotDRr01(const std::vector<double>& alignTo,
   double dist=cd.getDistance(squared);
   // get the rotation matrix
   Rotation=cd.getRotationMatrixReferenceToPositions();
-  //get detivative w.r.t. rr01
+  // Get the derivative with respect to rr01.
   DRotDRr01=cd.getDRotationDRr01();
+  if(positionsCenter) {
+    *positionsCenter=cd.getPositionsCenter();
+  }
   return dist;
 }
 
@@ -987,18 +972,11 @@ double RMSD::optimalAlignment_Rot(const std::vector<double>& alignTo,
   RMSDCoreData cd(alignTo,displaceFrom,positions,ref);
   // transfer the settings for the center to let the CoreCalc deal with it
   cd.setPositionsCenterIsRemoved(positions_center_is_removed);
-  if(positions_center_is_calculated) {
-    cd.setPositionsCenter(positions_center);
-  } else {
-    cd.calcPositionsCenter();
-  };
+  cd.calcPositionsCenter();
 
   cd.setReferenceCenterIsRemoved(reference_center_is_removed);
-  if(!reference_center_is_calculated) {
-    cd.calcReferenceCenter();
-  } else {
-    cd.setReferenceCenter(reference_center);
-  }
+  // the center of the reference is calculated when the reference is set
+  cd.setReferenceCenter(reference_center);
 
   // Perform the diagonalization and all the needed stuff
   cd.doCoreCalc(safe,alEqDis);
@@ -1026,18 +1004,11 @@ double RMSD::optimalAlignmentWithCloseStructure(const std::vector<double>& align
   RMSDCoreData cd(alignTo,displaceFrom,positions,ref);
   // transfer the settings for the center to let the CoreCalc deal with it
   cd.setPositionsCenterIsRemoved(positions_center_is_removed);
-  if(positions_center_is_calculated) {
-    cd.setPositionsCenter(positions_center);
-  } else {
-    cd.calcPositionsCenter();
-  };
+  cd.calcPositionsCenter();
 
   cd.setReferenceCenterIsRemoved(reference_center_is_removed);
-  if(!reference_center_is_calculated) {
-    cd.calcReferenceCenter();
-  } else {
-    cd.setReferenceCenter(reference_center);
-  }
+  // the center of the reference is calculated when the reference is set
+  cd.setReferenceCenter(reference_center);
 
   // instead of diagonalization, approximate with saved rotation matrix
   cd.doCoreCalcWithCloseStructure(safe,alEqDis, rotationPosClose, rotationRefClose, drotationPosCloseDrr01);
@@ -1066,18 +1037,11 @@ double RMSD::optimalAlignment_PCA(const std::vector<double>& alignTo,
   RMSDCoreData cd(alignTo,displaceFrom,positions,ref);
   // transfer the settings for the center to let the CoreCalc deal with it
   cd.setPositionsCenterIsRemoved(positions_center_is_removed);
-  if(positions_center_is_calculated) {
-    cd.setPositionsCenter(positions_center);
-  } else {
-    cd.calcPositionsCenter();
-  };
+  cd.calcPositionsCenter();
 
   cd.setReferenceCenterIsRemoved(reference_center_is_removed);
-  if(!reference_center_is_calculated) {
-    cd.calcReferenceCenter();
-  } else {
-    cd.setReferenceCenter(reference_center);
-  }
+  // the center of the reference is calculated when the reference is set
+  cd.setReferenceCenter(reference_center);
 
   // Perform the diagonalization and all the needed stuff
   cd.doCoreCalc(safe,alEqDis);
@@ -1114,18 +1078,11 @@ double RMSD::optimalAlignment_Fit(const std::vector<double>& alignTo,
   RMSDCoreData cd(alignTo,displaceFrom,positions,ref);
   // transfer the settings for the center to let the CoreCalc deal with it
   cd.setPositionsCenterIsRemoved(positions_center_is_removed);
-  if(positions_center_is_calculated) {
-    cd.setPositionsCenter(positions_center);
-  } else {
-    cd.calcPositionsCenter();
-  };
+  cd.calcPositionsCenter();
 
   cd.setReferenceCenterIsRemoved(reference_center_is_removed);
-  if(!reference_center_is_calculated) {
-    cd.calcReferenceCenter();
-  } else {
-    cd.setReferenceCenter(reference_center);
-  }
+  // the center of the reference is calculated when the reference is set
+  cd.setReferenceCenter(reference_center);
 
   // Perform the diagonalization and all the needed stuff
   cd.doCoreCalc(safe,alEqDis);
@@ -1337,14 +1294,16 @@ double RMSDCoreData::getDistance( const bool squared) {
   return dist;
 }
 
-void RMSDCoreData::doCoreCalcWithCloseStructure(const bool setSafe,
+void RMSDCoreData::doCoreCalcWithCloseStructure(const bool /*setSafe*/,
     const bool setAlEqDis,
     const Tensor & rotationPosClose,
     const Tensor & rotationRefClose,
     std::array<std::array<Tensor,3>,3>& drotationPosCloseDrr01) {
 
   alEqDis=setAlEqDis;
-  safe=setSafe;
+  // the eigenvalues are not calculated here: the distance is always calculated from the displacements
+  // (with OPTIMAL-FAST, the distance taken from the eigenvalues was zero)
+  safe=true;
   unsigned natoms = reference.size();
   Tensor ddist_drxy;
   ddist_drr01.zero();
@@ -1502,25 +1461,7 @@ Matrix<std::vector<Vector> >  RMSDCoreData::getDRotationDPositions( const bool i
   Matrix<std::vector<Vector> > DRotDPos=Matrix<std::vector<Vector> >(3,3);
   // remember drotation_drr01 is Tensor drotation_drr01[3][3]
   //           (3x3 rot) (3x3 components of rr01)
-  std::vector<Vector> v(n);
-  Vector csum;
-  // these below could probably be calculated in the main routine
-  Vector cp;
-  cp.zero();
-  if(!cpositions_is_removed) {
-    cp=cpositions;
-  }
-  Vector cr;
-  cr.zero();
-  if(!creference_is_removed) {
-    cr=creference;
-  }
-  for(unsigned iat=0; iat<n; iat++) {
-    csum+=(reference[iat]-cr)*align[iat];
-  }
-  for(unsigned iat=0; iat<n; iat++) {
-    v[iat]=(reference[iat]-cr-csum)*align[iat];
-  }
+  const auto v=getCorrelationPositionWeights(reference,align,creference_is_removed ? Vector() : creference);
   for(unsigned a=0; a<3; a++) {
     for(unsigned b=0; b<3; b++) {
       if(inverseTransform) {

@@ -1,0 +1,4 @@
+d: DISTANCE ATOMS=1,2
+PRINT ARG=d FILE=COLVAR FMT=%10.4f
+# reached during the run: simplemd stops at that step
+COMMITTOR ARG=d BASIN_LL1=0 BASIN_UL1=2.16

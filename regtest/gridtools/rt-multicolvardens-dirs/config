@@ -1,0 +1,44 @@
+type=driver
+plumed_modules=gridtools
+arg="--plumed plumed.dat --ixyz a.xyz"
+
+function plumed_regtest_before() {
+  # 20 atoms in a cubic box; in b.xyz the coordinates x and y are swapped, in c.xyz x and z
+  awk 'BEGIN{for(f=0;f<3;f++){print 20; print "6 6 6"; for(i=0;i<20;i++){x=(i*1.37+f*0.3)%6; y=(i*2.11+0.5+f*0.2)%6; z=(i*0.73+1.1+f*0.1)%6; printf "X %.4f %.4f %.4f\n", x, y, z}}}' > a.xyz
+  awk 'NF==4{print $1, $3, $2, $4; next}{print}' a.xyz > b.xyz
+  awk 'NF==4{print $1, $4, $3, $2; next}{print}' a.xyz > c.xyz
+}
+
+# same name1 name2 n: the n-th columns of the two grids (without the header) are equal
+function same() {
+  if paste -d " " <(grep -v "^#" $1) <(grep -v "^#" $2) | awk -v n=$3 -v m=$4 '{d=$n-$(m+n); if(d<0) d=-d; if(d>1e-6) bad++} END{exit bad>0}' ; then
+    echo "$1 and $2: same values" >> comparison
+  else
+    echo "$1 and $2: DIFFERENT" >> comparison
+  fi
+}
+
+function plumed_regtest_after() {
+  $plumed driver --plumed b.dat --ixyz b.xyz > b.out 2>&1
+  $plumed driver --plumed c.dat --ixyz c.xyz > c.out 2>&1
+  rm -f comparison
+  # one dimension: the value is the second column (each line has three columns)
+  same x.grid y.grid 2 3
+  same x.grid z.grid 2 3
+  # two dimensions, with the same direction swapped: the value is the third column (each line has five columns)
+  same xz.grid yz.grid 3 5
+  # the grid of xy on b.xyz is the transpose of that of xy on a.xyz
+  if awk 'FNR==NR{if($1!="#!") v[$2" "$1]=$3; next} $1!="#!"{d=$3-v[$1" "$2]; if(d<0) d=-d; if(d>1e-6) bad++} END{exit bad>0}' xy.grid xyb.grid ; then
+    echo "xy.grid and xyb.grid: same values" >> comparison
+  else
+    echo "xy.grid and xyb.grid: DIFFERENT" >> comparison
+  fi
+  # and the grid of xyz on c.xyz is that of xyz on a.xyz with x and z swapped
+  if awk 'FNR==NR{if($1!="#!") v[$3" "$2" "$1]=$4; next} $1!="#!"{d=$4-v[$1" "$2" "$3]; if(d<0) d=-d; if(d>1e-6) bad++} END{exit bad>0}' xyz.grid xyzc.grid ; then
+    echo "xyz.grid and xyzc.grid: same values" >> comparison
+  else
+    echo "xyz.grid and xyzc.grid: DIFFERENT" >> comparison
+  fi
+  # normalization of DATA
+  same u1.grid u2.grid 2 3
+}

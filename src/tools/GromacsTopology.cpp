@@ -250,7 +250,8 @@ void GromacsTopology::toC6C12(const AtomType& p,double& c6,double& c12) const {
     c12=p.w;
   } else {
     const double s6=p.v*p.v*p.v*p.v*p.v*p.v;
-    c6=4.0*p.w*s6;
+    // GROMACS uses negative sigma to select a purely repulsive interaction.
+    c6=p.v<0.0 ? 0.0 : 4.0*p.w*s6;
     c12=4.0*p.w*s6*s6;
   }
 }
@@ -267,14 +268,18 @@ void GromacsTopology::getLennardJones(const std::string& typeA,const std::string
     throw Error() << "unknown atom type " << typeA << " or " << typeB;
   }
   AtomType mixed;
-  if(combinationRule==2) {
-    // Lorentz-Berthelot: arithmetic mean of sigma, geometric mean of epsilon
-    mixed.v=0.5*(a->second.v+b->second.v);
-    mixed.w=std::sqrt(a->second.w*b->second.w);
-  } else {
-    // geometric means of c6 and c12 (rule 1), or of sigma and epsilon (rule 3)
+  mixed.w=std::sqrt(a->second.w*b->second.w);
+  if(combinationRule==1) {
+    // Geometric mean of C6 and C12.
     mixed.v=std::sqrt(a->second.v*b->second.v);
-    mixed.w=std::sqrt(a->second.w*b->second.w);
+  } else {
+    // Mix the magnitudes, then propagate the repulsion-only flag from either type.
+    const double sigmaA=std::abs(a->second.v);
+    const double sigmaB=std::abs(b->second.v);
+    mixed.v=combinationRule==2 ? 0.5*(sigmaA+sigmaB) : std::sqrt(sigmaA*sigmaB);
+    if(a->second.v<0.0 || b->second.v<0.0) {
+      mixed.v=-mixed.v;
+    }
   }
   toC6C12(mixed,c6,c12);
 }

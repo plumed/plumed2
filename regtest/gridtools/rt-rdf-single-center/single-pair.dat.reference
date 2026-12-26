@@ -1,0 +1,16 @@
+#! FIELDS single_pair_mat single_pair_atno single_pair dsingle_pair_single_pair_mat dsingle_pair_single_pair_atno
+#! SET min_single_pair_mat 0
+#! SET max_single_pair_mat 1
+#! SET nbins_single_pair_mat  6
+#! SET periodic_single_pair_mat false
+#! SET min_single_pair_atno 0
+#! SET max_single_pair_atno 1
+#! SET nbins_single_pair_atno  1
+#! SET periodic_single_pair_atno true
+    0.00000    0.00000    0.00000    0.00000    0.00000
+    0.16667    0.00000    0.00000    0.00000    0.00000
+    0.33333    0.00000    0.56648    8.38339    0.00000
+    0.50000    0.00000    1.41097   -5.64388    0.00000
+    0.66667    0.00000    0.14162   -3.37042    0.00000
+    0.83333    0.00000    0.00000    0.00000    0.00000
+    1.00000    0.00000    0.00000    0.00000    0.00000

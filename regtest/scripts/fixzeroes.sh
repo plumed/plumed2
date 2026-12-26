@@ -1,15 +1,44 @@
 #! /usr/bin/env bash
 
+set -o pipefail
+export LC_ALL=C
+
+stdout=no
+strip_cr=()
+if [[ "$1" == --stdout ]]; then
+  stdout=yes
+  shift
+  if [[ "$1" == --strip-cr ]]; then
+    strip_cr=(-e 's/\r$//')
+    shift
+  fi
+fi
 file=$1
 
-if [ -z "$file" ] || [ ! -f "$file" ]; then
-  echo "usage: $0 FILE" >&2
+if [[ $# != 1 || ! -f "$file" ]]; then
+  echo "usage: $0 [--stdout [--strip-cr]] FILE" >&2
   exit 2
 fi
 
-grep -q -E '[^[:print:][:space:]]' "$file" 2> /dev/null && exit 0
+grep -aqE '[^[:print:][:space:]]' -- "$file"
+case $? in
+  0)
+    # High bytes can belong to UTF-8 text. ASCII control bytes and invalid
+    # UTF-8 need byte-for-byte comparison.
+    controls=$(tr -d '[:print:][:space:]\200-\377' < "$file" | wc -c) || exit 2
+    if [[ "$controls" -ne 0 ]] || ! iconv -f UTF-8 -t UTF-8 < "$file" >/dev/null 2>&1; then
+      if [[ "$stdout" == yes ]]; then
+        cat -- "$file"
+      fi
+      exit
+    fi
+    ;;
+  1) ;;
+  *) exit 2 ;;
+esac
 
-sed -E 's/-nan/nan/g' "$file" | awk '
+normalize() {
+sed -E "${strip_cr[@]}" -e 's/-nan/nan/g' -- "$file" | awk '
   function normalize_line(line, result, i, j, separator, token, start) {
     result=""
     i=1
@@ -38,6 +67,17 @@ sed -E 's/-nan/nan/g' "$file" | awk '
     if($1=="#!" && $2=="FIELDS") gsub("@[1-9][0-9]*","@___")
     print normalize_line($0)
   }
-' > "$file.$$.tmp"
-mv "$file.$$.tmp" "$file"
+'
+}
+
+if [[ "$stdout" == yes ]]; then
+  normalize
+else
+  if normalize > "$file.$$.tmp"; then
+    mv -- "$file.$$.tmp" "$file"
+  else
+    rm -f -- "$file.$$.tmp"
+    exit 2
+  fi
+fi
 

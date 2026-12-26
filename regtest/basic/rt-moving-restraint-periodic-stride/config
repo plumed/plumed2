@@ -1,0 +1,23 @@
+type=driver
+arg="--plumed plumed.dat --ixyz traj.xyz --length-units nm"
+
+function plumed_regtest_after() {
+  (
+    mkdir restart && cd restart || exit 1
+    # Shift the schedule so that the driver can checkpoint at a positive step.
+    { head -n 12 ../traj.xyz; cat ../traj.xyz; } > traj.xyz
+    head -n 24 traj.xyz > part.xyz || exit 1
+    {
+      printf 'CHECKPOINT FILE=plumed.cpt\n'
+      sed 's/STEP0=0/STEP0=2/g; s/STEP1=1/STEP1=3/g; s/STEP2=2/STEP2=4/g' ../plumed.dat
+    } > plumed.dat
+    $plumed driver --plumed plumed.dat --ixyz traj.xyz --length-units nm > full.log 2>&1 || exit 1
+    mv COLVAR uninterrupted || exit 1
+    $plumed driver --plumed plumed.dat --ixyz part.xyz --length-units nm --checkpoint-stride 2 > first.log 2>&1 || exit 1
+    $plumed driver --plumed plumed.dat --ixyz traj.xyz --length-units nm --restart-from-checkpoint plumed.cpt > restart.log 2>&1 || exit 1
+    grep -q 'Checkpoint state restored at step 2' restart.log || exit 1
+    diff -u uninterrupted COLVAR || exit 1
+    echo 'Restarted COLVAR matches uninterrupted COLVAR'
+  ) > restart_check
+
+}

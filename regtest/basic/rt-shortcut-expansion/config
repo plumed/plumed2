@@ -1,0 +1,33 @@
+type=driver
+# The expansions of the shortcuts (--shortcut-ofile, also used by the manual and by gen_example)
+# include the hidden actions named after the shortcut (e.g. Q6_SUMS, COORDINATIONNUMBER_SUMS, AROUND_CALC),
+# so that the expanded input defines all its labels and gives the same values
+arg="--plumed plumed.dat --ixyz traj.xyz"
+
+function plumed_regtest_before(){
+  awk 'BEGIN{for(f=0;f<4;f++){print 8; print "3 3 3"; for(i=0;i<8;i++){printf "X %.4f %.4f %.4f\n", (i%2)*1.1+0.05*sin(f+i), int(i/2)%2*1.1+0.05*cos(f*i), int(i/4)*1.1+0.03*f}}}' > traj.xyz
+}
+
+function plumed_regtest_after(){
+  sed 's/FILE=colvar/FILE=colvar-parse/' plumed.dat > parse.dat
+  $plumed_nompi driver --plumed parse.dat --natoms 8 --parse-only --shortcut-ofile shortcuts.json > /dev/null 2>&1
+  # each shortcut in plumed.dat replaced by its expansion
+  awk -f expand.awk shortcuts.json plumed.dat | sed 's/FILE=colvar/FILE=colvar-long/' > long.dat
+  $plumed_nompi driver --plumed long.dat --ixyz traj.xyz > /dev/null 2>&1
+  echo "expanded input: exit code $?" > checks
+  if cmp -s colvar colvar-long ; then
+    echo "expanded input: same values" >> checks
+  else
+    echo "expanded input: different values" >> checks
+  fi
+  # UPPER_WALLS is only another name for UPPER_WALLS_SCALAR: no expansion
+  if grep -q '"uw"' shortcuts.json ; then
+    echo "uw: expanded" >> checks
+  else
+    echo "uw: not expanded" >> checks
+  fi
+  # gen_example reads the expanded input again
+  $plumed_nompi gen_example --plumed plumed.dat --out example.html --name eg --status working > /dev/null 2>&1
+  echo "gen_example: exit code $?" >> checks
+  rm -f parse.dat colvar-parse colvar-long example.html bck.*
+}

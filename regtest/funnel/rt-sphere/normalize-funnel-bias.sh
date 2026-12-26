@@ -2,18 +2,16 @@
 # Test-only normalization for funnel/rt-sphere, whose default parameters are
 # z_cc=1.8, R_cyl=0.1, and slope=1. The branch boundary is z=s-1.7; the
 # potential and radial derivative are continuous there, while the longitudinal
-# derivative is undefined. Mask only its five exact grid samples. Round
+# derivative is undefined. Mask its one exact sample on the 100-bin grid. Round
 # both derivative columns to five decimal places to absorb smooth-point
 # last-digit differences without choosing an individual coordinate.
 set -euo pipefail
 
-if (($# != 1)); then
-  echo 'usage: normalize-funnel-bias.sh FILE' >&2
+if (($# != 2)); then
+  echo 'usage: normalize-funnel-bias.sh INPUT OUTPUT' >&2
   exit 2
 fi
 
-file=$1
-tmp="$file.$$.tmp"
 awk '
   function replace_field(line, field_to_replace, replacement, result, i, separator, token, start, field) {
     result=""
@@ -59,10 +57,9 @@ awk '
   }
   {print}
   END {
-    if(kinks!=5) {
-      print "expected 5 exact funnel kinks, found " kinks > "/dev/stderr"
+    if(kinks!=1) {
+      print "expected 1 exact funnel kink, found " kinks > "/dev/stderr"
       exit 1
     }
   }
-' "$file" > "$tmp"
-mv "$tmp" "$file"
+' "$1" > "$2"

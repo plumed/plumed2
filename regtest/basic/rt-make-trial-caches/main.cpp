@@ -50,6 +50,9 @@ int main() {
         "coordination","piv","pines","emmi","funcpath-full"
       }) {
     const auto control=evaluate(action,0),trial=evaluate(action,1),foreign=evaluate(action,2),duplicate=evaluate(action,3);
+    if(action=="coordination" && (control.normal[2][1]<=0. || foreign.normal[2][1]!=0.)) {
+      throw std::runtime_error("coordination pair should contribute locally and lie outside the foreign neighbor list");
+    }
     for(int mode : {
           4,5
         }) {

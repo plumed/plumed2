@@ -1,0 +1,6 @@
+# Forces from PAIRENTROPIES, which integrates a two-dimensional grid interpolated with INTERPOLATE_GRID (INTERPOLATION_TYPE=linear):
+# the derivatives of the linear interpolation in two dimensions were wrong (checked against numerical derivatives)
+pp: PAIRENTROPIES GROUP=1-10 MAXR=2.0 GRID_BIN=20 BANDWIDTH=0.13 KERNEL={GAUSSIAN NOSTRETCH D_MAX=1.732051}
+s: SUM ARG=pp PERIODIC=NO
+RESTRAINT ARG=s AT=0 KAPPA=1
+PRINT ARG=s FILE=colvar FMT=%.4f

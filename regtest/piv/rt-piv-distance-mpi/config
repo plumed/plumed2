@@ -2,4 +2,4 @@ mpiprocs=2
 type=driver
 plumed_modules=piv
 arg="--plumed plumed.dat --mf_pdb Ice.pdb"
-
+extra_files="../rt-piv-distance/Ice.pdb ../rt-piv-distance/Liq.pdb"

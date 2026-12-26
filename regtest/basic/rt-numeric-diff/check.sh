@@ -41,3 +41,12 @@ check 'Empty reference file' 1 empty reference 1e-6
 check 'Two empty files' 0 empty empty 1e-6
 check 'Invalid tolerance' 2 reference actual nan
 check 'Overflowing tolerance' 2 reference actual 1e999
+
+printf '\000\012' > binary-lf
+printf '\000\015\012' > binary-crlf
+if ../../../scripts/fixzeroes.sh --stdout --strip-cr binary-crlf > binary-normalized &&
+   cmp -s binary-crlf binary-normalized && ! cmp -s binary-lf binary-normalized; then
+  echo 'Binary CRLF bytes preserved: OK'
+else
+  echo 'FAILURE: binary normalization changed the output bytes'
+fi

@@ -1,24 +1,7 @@
 type=driver
 arg="--plumed plumed.dat --noatoms --timestep 1"
 
-# READ takes the domain of a periodic column from the header of the file; PRINT writes
-# the domain of what it prints, so the header of out must give the same domains as data
-# (they used to be always -pi and pi).
-function plumed_regtest_before() {
-  cat > data << DATA
-#! FIELDS time p.a p.b c d
-#! SET min_p.a 0
-#! SET max_p.a 10
-#! SET min_c -pi
-#! SET max_c pi
-#! SET min_d 0
-#! SET max_d 6.5
- 0 9.5 1.0 3.0 6.0
- 1 0.5 2.0 -3.0 0.2
- 2 5.0 3.0 1.0 3.0
-DATA
-}
-
+# Check the printed periodic domains and the values read across both headers.
 function plumed_regtest_after() {
   grep "^#!" out > header
 }

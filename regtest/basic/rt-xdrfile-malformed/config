@@ -35,6 +35,8 @@ function plumed_regtest_before(){
   xtc_frame 10 10 2000 0 1000 64 > bad_xtc_smallidx.xtc
   xtc_frame 10 10 -9000 0 1000 64 > bad_xtc_smallidx_neg.xtc
   { be32 1995 ; be32 10 ; be32 0 ; be32 0 ; xtc_box ; be32 10 ; be32 0x447a0000 ; for v in 0 0 0 10 10 10 10 ; do be32 $v ; done ; be32 64 ; for i in $(seq 64) ; do printf '\377' ; done ; } > bad_xtc_run.xtc
+  # size 73, one past the end of the table: GROMACS stores it in valid frames, which have no small differences
+  { be32 1995 ; be32 10 ; be32 0 ; be32 0 ; xtc_box ; be32 10 ; be32 0x447a0000 ; for v in 0 0 0 10 10 10 73 ; do be32 $v ; done ; be32 64 ; for i in $(seq 64) ; do printf '\377' ; done ; } > bad_xtc_smallidx_run.xtc
   { be32 1995 ; be32 -5 ; zeros 100 ; } > bad_xtc_natoms_neg.xtc
   # trr: wrong size of the version string, negative number of atoms, wrong magic number
   { be32 1993 ; be32 1 ; be32 -1 ; for i in $(seq 200) ; do printf AAAAAAAAAAAAAAAAAAAA ; done ; } > bad_trr_title.trr
@@ -68,6 +70,7 @@ xtc_datalen xtc XTC corrupted, compressed data larger than the frame
 xtc_sizeint xtc XTC corrupted, sizeint==0
 xtc_smallidx xtc XTC corrupted, smallidx out of range
 xtc_smallidx_neg xtc XTC corrupted, smallidx out of range
+xtc_smallidx_run xtc XTC corrupted, smallidx out of range
 xtc_run xtc XTC corrupted, run beyond the last atom
 xtc_natoms_neg xtc cannot read the number of atoms of the xtc file bad_xtc_natoms_neg.xtc
 xtc_grow xtc cannot read a frame of the xtc file bad_xtc_grow.xtc (xdrfile: Header)

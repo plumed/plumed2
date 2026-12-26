@@ -1,0 +1,11 @@
+METAD and PBMETAD, 1 threads: exit status 0, 20 rows
+METAD and PBMETAD, 2 threads: exit status 0, 20 rows
+METAD and PBMETAD, 3 threads: exit status 0, 20 rows
+HBONDS, 2 threads: exit status 0, 1 rows
+HBONDS, 3 threads: exit status 0, 1 rows
+HBONDS, 1 and 2 threads: IDENTICAL
+METAD and PBMETAD, 1 and 2 threads: IDENTICAL
+METAD and PBMETAD forces, 1 and 2 threads: IDENTICAL
+HBONDS, 1 and 3 threads: IDENTICAL
+METAD and PBMETAD, 1 and 3 threads: IDENTICAL
+METAD and PBMETAD forces, 1 and 3 threads: IDENTICAL

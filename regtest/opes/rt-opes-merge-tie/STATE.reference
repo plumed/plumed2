@@ -1,0 +1,14 @@
+#! FIELDS time p.x sigma_p.x height
+#! SET action OPES_METAD_state
+#! SET biasfactor  20.045394
+#! SET epsilon  0.000000
+#! SET kernel_cutoff  6.495829
+#! SET compression_threshold  1.000000
+#! SET zed  0.439132
+#! SET sum_weights  2.321751
+#! SET sum_weights2  3.190191
+#! SET counter  6
+ 5.000000 4.000000 1.000000 0.000000
+ 5.000000 -0.000010 1.000004 1.658369
+ 5.000000 0.750000 1.000000 0.663382
+ 5.000000 9.000000 1.000000 0.000000

@@ -1,5 +1,6 @@
 // OpenMP::parallelFor and OpenMP::parallel: the same results with one and with two threads,
 // no parallel region with one thread, and orphaned constructs that work in every case.
+// ChunkedSum, chunkedSum and addThreadBuffers: sums that do not depend on the order of the threads.
 // The output is the same with and without OpenMP.
 #include <algorithm>
 #include <fstream>
@@ -92,6 +93,26 @@ double sumWithAtomic(unsigned nt,unsigned n,int& singles,int& sawTotal) {
   return sum;
 }
 
+// sum of the terms 1/(i+1) (not exact in floating point) with a ChunkedSum filled by nt threads,
+// and of their squares in the second value of each chunk
+void chunked(unsigned nt,unsigned n,unsigned chunkSize,double& total,double& total2) {
+  OpenMP::ChunkedSum<double> sums(n,chunkSize,2);
+  OpenMP::parallel(nt,[&]() {
+    #pragma omp for schedule(dynamic,1)
+    for(std::size_t c=0; c<sums.chunks(); ++c) {
+      double* partial=sums.data(c);
+      for(std::size_t i=sums.begin(c); i<sums.end(c); ++i) {
+        partial[0]+=1.0/(i+1);
+        partial[1]+=1.0/((i+1)*(i+1));
+      }
+    }
+  });
+  total=sums.total();
+  double both[2]= {0.0,0.0};
+  sums.addTotal(both);
+  total2=both[1];
+}
+
 }
 
 int main() {
@@ -162,5 +183,40 @@ int main() {
     nestedRight=nestedRight && sums[t]==exact && ncalls[t]==1 && fors[t]==exact;
   }
   out << "each thread gets the whole sum: " << tf(nestedRight) << "\n";
+
+  out << "ChunkedSum, chunkedSum and addThreadBuffers\n";
+  const unsigned m=10000;
+  double c1=0.0, c1sq=0.0, c2=0.0, c2sq=0.0, c3=0.0, c3sq=0.0;
+  chunked(1,m,256,c1,c1sq);
+  chunked(2,m,256,c2,c2sq);
+  chunked(3,m,256,c3,c3sq);
+  out << "the same bits with 1, 2 and 3 threads: " << tf(c1==c2 && c1==c3 && c1sq==c2sq && c1sq==c3sq) << "\n";
+  // integer terms: their sums are exact in any order, also when the compiler reassociates them
+  // (e.g. icpx, whose default floating-point model is not value safe)
+  const auto integers=[](std::size_t i,double& acc) {
+    acc+=i;
+  };
+  const bool cover=OpenMP::chunkedSum(100,256,integers)==4950.0 && OpenMP::chunkedSum(1000,256,integers)==499500.0
+                   && OpenMP::chunkedSum(1024,256,integers)==523776.0;
+  out << "the chunks hold every element once: " << tf(cover) << "\n";
+  OpenMP::ChunkedSum<double> none(0,256);
+  out << "no element, no chunk: " << tf(none.chunks()==0 && none.total()==0.0) << "\n";
+  std::vector<std::vector<double>> buffers(3);
+  std::vector<double> merged(n,1.0);
+  OpenMP::parallel(2,[&]() {
+    auto& mine=buffers[OpenMP::getThreadNum()];
+    mine.assign(n,0.0);
+    #pragma omp for schedule(static) nowait
+    for(unsigned i=0; i<n; ++i) {
+      // 0.125*i is exact, so the comparison below does not depend on fused multiply-adds
+      mine[i]+=0.125*i;
+    }
+    OpenMP::addThreadBuffers(buffers,merged.data(),n);
+  });
+  bool merge=buffers[2].empty();
+  for(unsigned i=0; i<n; ++i) {
+    merge=merge && merged[i]==1.0+0.125*i;
+  }
+  out << "addThreadBuffers adds the buffers, an empty one is skipped: " << tf(merge) << "\n";
   return 0;
 }

@@ -1,0 +1,3 @@
+type=driver
+plumed_modules=crystdistrib
+arg="--ixyz trajectory.xyz --dump-forces forces --dump-full-virial --dump-forces-fmt=%12.8f"

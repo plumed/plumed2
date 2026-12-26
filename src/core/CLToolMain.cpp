@@ -20,6 +20,7 @@
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "CLToolMain.h"
+#include "CommandWords.h"
 #include "config/Config.h"
 #include "tools/Exception.h"
 #include "tools/Communicator.h"
@@ -189,16 +190,15 @@ void CLToolMain::cmd(std::string_view word,const TypesafePtr & val) {
 #include "CLToolMainMap.inc"
   };
 
-  gch::small_vector<std::string_view> words;
-  Tools::getWordsSimple(words,word);
-  unsigned nw=words.size();
-  if(nw==0) {
+  auto arguments=word;
+  const auto command=commandWords::next(arguments);
+  if(command.empty()) {
     // do nothing
   } else {
     int iword=-1;
     const char*const*v;
     const char*vv;
-    const auto it=word_map.find(words[0]);
+    const auto it=word_map.find(command);
     if(it!=word_map.end()) {
       iword=it->second;
     }

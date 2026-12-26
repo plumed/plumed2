@@ -1,0 +1,3 @@
+type=plumed
+# one-dimensional periodic potential; PLUMED stops the run (COMMITTOR)
+arg="pesmd input.dat"

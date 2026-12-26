@@ -1,0 +1,7 @@
+type=driver
+plumed_modules=gpu_openacc
+# LENNARD_JONES on the GPU with more than one atom type (the parameters come from a topology), compared with the CPU
+arg="--plumed plumed.dat --ixyz trajectory.xyz --dump-forces forces --dump-forces-fmt %10.6f"
+extra_files="../../trajectories/trajectory.xyz ../../basic/rt-lennard-jones-topology/conf.pdb ../../basic/rt-lennard-jones-topology/processed.top"
+# skipped on the CI where gpu_openacc is not built (it is built only as an extension, with nvc++)
+PLUMED_ALLOW_SKIP_ON_CI=yes

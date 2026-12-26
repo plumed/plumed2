@@ -28,6 +28,7 @@
 #include "function/FunctionOfVector.h"
 #include "function/Custom.h"
 #include "EvaluateGridFunction.h"
+#include <algorithm>
 
 namespace PLMD {
 namespace gridtools {
@@ -129,6 +130,9 @@ FunctionOfGrid<T>::FunctionOfGrid(const ActionOptions&ao):
         error("mismatch between dimensionalities of input grids");
       } else if( nscalars>0 ) {
         error("scalars should be specified in argument list after all functions on grid");
+      } else if( std::find(shape.begin(),shape.end(),0)==shape.end() && std::find(s.begin(),s.end(),0)==s.end() && s!=shape ) {
+        // the grids whose size is not known yet (or can change) are checked in calculate
+        error("mismatch between sizes of input grids");
       }
     } else {
       error("input arguments should be functions on grid or scalars");
@@ -178,21 +182,25 @@ void FunctionOfGrid<T>::calculate() {
       break;
     }
   }
-  if( need_resize ) {
-    const GridCoordinatesObject& mygrid = getGridCoordinatesObject();
-    if( mygrid.getGridType()=="flat" ) {
-      std::vector<std::size_t> shape( mygrid.getNbin(true) );
-      for(unsigned i=1; i<getNumberOfArguments(); ++i ) {
-        if( getPntrToArgument(i)->getRank()==0 ) {
-          continue;
-        }
-        std::vector<std::size_t> s( getPntrToArgument(i)->getShape() );
-        for(unsigned j=0; j<shape.size(); ++j) {
-          if( shape[j]!=s[j] ) {
-            error("mismatch between sizes of input grids");
-          }
+  const GridCoordinatesObject& mygrid = getGridCoordinatesObject();
+  if( mygrid.getGridType()=="flat" ) {
+    // the sizes of the grids can change at any step (e.g. KDE with GRID_MIN=auto): they are checked at every step
+    std::vector<std::size_t> shape( mygrid.getNbin(true) );
+    for(unsigned i=1; i<getNumberOfArguments(); ++i ) {
+      if( getPntrToArgument(i)->getRank()==0 ) {
+        continue;
+      }
+      std::vector<std::size_t> s( getPntrToArgument(i)->getShape() );
+      for(unsigned j=0; j<shape.size(); ++j) {
+        if( shape[j]!=s[j] ) {
+          error("mismatch between sizes of input grids");
         }
       }
+    }
+  }
+  if( need_resize ) {
+    if( mygrid.getGridType()=="flat" ) {
+      std::vector<std::size_t> shape( mygrid.getNbin(true) );
       for(unsigned i=0; i<getNumberOfComponents(); ++i) {
         if( getPntrToComponent(i)->getRank()>0 ) {
           getPntrToComponent(i)->setShape(shape);

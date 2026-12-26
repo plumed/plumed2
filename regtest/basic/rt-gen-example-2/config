@@ -1,0 +1,32 @@
+type=plumed
+# gen_example with the other statuses, and with a shortcut whose expansion has a switching function in braces.
+# Only the presence of some expected elements is checked, so that the test does not depend on the documentation
+arg="gen_example --plumed plumed.dat --out example.html --name eg --status working"
+
+function check_patterns(){
+# check_patterns file pattern... : writes whether each pattern is found in the file
+  local file="$1" pattern
+  shift
+  for pattern in "$@" ; do
+    if grep -q -F -e "$pattern" "$file" ; then
+      echo "$file $pattern: ok" >> checks
+    else
+      echo "$file $pattern: missing" >> checks
+    fi
+  done
+}
+
+function plumed_regtest_after(){
+  rm -f checks
+  # before the fix, the long version lost the braces and the run stopped with an error
+  $plumed_nompi gen_example --plumed plumed.dat --out example2.html --name eg --status working > /dev/null 2>&1
+  echo "working: exit code $?" >> checks
+  check_patterns example.html 'id="eglongdd_lt"' '={RATIONAL R_0=0.3}' 'R_0=0.3}' 'id="egshortuw"' '_u_p_p_e_r__w_a_l_l_s.html' 'passing-green'
+  $plumed_nompi gen_example --plumed incomplete.dat --out incomplete.html --name inc --status incomplete
+  check_patterns incomplete.html 'incomplete-yellow' '<span style="background-color:yellow">__FILL__</span>' '=<span style="background-color:yellow">__FILL__</span>' '_q6.html' '_l_o_c_a_l__q6.html'
+  $plumed_nompi gen_example --plumed plumed.dat --out broken.html --name br --status broken
+  check_patterns broken.html 'failed-red'
+  rm -f example2.html colvar bck.*
+  $plumed_nompi gen_example --plumed plumed.dat --out loads.html --name lo --status loads
+  check_patterns loads.html 'with-LOAD-yellow'
+}

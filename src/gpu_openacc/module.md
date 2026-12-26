@@ -74,7 +74,8 @@ alone.
 
 To compute an action on the GPU, add the `USEGPU` keyword. With the default
 `PLUMED_AUTOLOAD=AUTO`, this loads the installed OpenACC extension when the
-shortcut requests an OpenACC action or SAXS/SANS requests the OpenACC backend.
+shortcut requests an OpenACC action, or when an action requests the OpenACC backend
+(SAXS, SANS, COORDINATION, DHENERGY, LENNARD_JONES and GHBFIX).
 For example, to calculate a contact matrix
 using the GPU, use the following input:
 
@@ -214,6 +215,11 @@ The next section contains a list of the actions that can take the USEGPU command
 - matrixtools
    - [MATRIX_PRODUCT](MATRIX_PRODUCT.md)
    - [MATRIX_VECTOR_PRODUCT](MATRIX_VECTOR_PRODUCT.md)
+- colvar (see below)
+   - [COORDINATION](COORDINATION.md)
+   - [DHENERGY](DHENERGY.md)
+   - [LENNARD_JONES](LENNARD_JONES.md)
+   - [GHBFIX](GHBFIX.md)
 - isdb
    - [SAXS](SAXS.md) and [SANS](SANS.md), see below
 - symfunc
@@ -232,6 +238,34 @@ The next section contains a list of the actions that can take the USEGPU command
    - [LOCAL_Q3](LOCAL_Q3.md)
    - [LOCAL_Q4](LOCAL_Q4.md)
    - [LOCAL_Q6](LOCAL_Q6.md)
+
+## COORDINATION, DHENERGY, LENNARD_JONES and GHBFIX
+
+These actions do not use the task manager: the module provides the `OPENACC` backend for their sum over the pairs, with the same
+interactions as on the CPU.
+
+````
+LOAD MODULE=gpu_openacc
+c: COORDINATION GROUPA=1-2000 GROUPB=2001-20000 SWITCH={RATIONAL R_0=0.3 D_MAX=0.9} USEGPU
+````
+
+(This example is not highlighted only because the manual is built without the module.)
+
+- The keywords of the neighbor lists (`NLIST`, `NLISTCELLS`, `NL_CUTOFF` and `NL_STRIDE`) are accepted and ignored, with a line in the log:
+  all the pairs within the cutoff are found at every step, with link cells built on the CPU and searched on the GPU.
+  The cells are not used if one of the groups has at most 512 atoms, without a cutoff, or when the box is too small for them:
+  then the distances of all the pairs are computed.
+- [COORDINATION](COORDINATION.md) can use all the switching functions but `CUSTOM`.
+- With MPI the first rank computes everything, on its GPU: there is no `MULTIGPU`.
+- `GPU_BACKEND=OPENACC` is needed only if another backend for these actions is available too: that of the module
+  [gpu_cuda_hip](module_gpu_cuda_hip.md), `GPU_BACKEND=CUDA`, that has only the rational switching functions but also the single precision.
+
+Each GPU thread computes the pairs of one atom (or some of them, when there are few atoms), so each pair is computed twice, once from
+each of its atoms, but there are no atomic operations. The positions are uploaded and the derivatives downloaded at every step, which
+costs about as much as the calculation itself for small groups. The GPU is convenient when there are many
+pairs: groups of tens of thousands of atoms, or a calculation without a cutoff (e.g. [DHENERGY](DHENERGY.md) without `CUTOFF`). In the other cases
+the CPU with `NLISTCELLS` is normally faster. The page of the module [gpu_cuda_hip](module_gpu_cuda_hip.md) has a table with the times on
+the CPU and with the two backends: CUDA is the faster one, when it can be used.
 
 ## SAXS and SANS
 
@@ -266,7 +300,17 @@ The form factors and the q values are uploaded only when they change; the positi
 Each GPU thread computes the rows of particle i for a chunk of 8 q values, looping over all the other particles, so
 each pair is computed twice, but there are no atomic operations and the derivative of particle i is complete in its thread.
 For each pair the distance is computed once per chunk and sin(qr) and cos(qr) are obtained by angle addition along the
-q values, as on the CPU (exact sin and cos when the q values are far from a uniform grid or there are fewer than 4).
+q values. This loop is in `src/isdb/DebyeKernel.h` (`DebyeSums`) and has three versions, chosen at each step from the q values:
+
+- evenly spaced q values (at least 4, equal to a uniform grid to machine precision) are the cheapest: e.g. 0.01, 0.02, 0.03, ...,
+  but not a grid with values rounded to a few decimals, such as 0.0133, 0.0267, 0.04, ...;
+- when they are not far from a uniform grid sin(qr) and cos(qr) are corrected with a Taylor expansion, as on the CPU;
+- otherwise sin and cos are computed for every q value, which is the slowest.
+
+On one A100, for 54648 atoms and 50 q values, a step takes 920, 1331 and 2544 ms.
+
+The results are equally accurate, so with many particles it is convenient to give evenly spaced q values.
+
 For small systems the loop over the other particles is also split in tiles, whose results are summed in a fixed order,
 to have enough threads. The result does not depend on the scheduling, and the rows are summed on the GPU for each q value.
 The chunk size and the number of threads below which tiles are used can be changed at compile time with

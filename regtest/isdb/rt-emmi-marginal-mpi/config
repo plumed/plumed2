@@ -1,3 +1,4 @@
 mpiprocs=2
 type=driver
-arg="--plumed plumed.dat --mf_pdb structure.pdb --box 100,100,100" 
+arg="--plumed plumed.dat --mf_pdb structure.pdb --box 100,100,100"
+extra_files="../rt-emmi-marginal/structure.pdb"

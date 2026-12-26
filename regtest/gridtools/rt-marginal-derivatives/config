@@ -1,0 +1,20 @@
+type=driver
+plumed_modules=gridtools
+extra_files="../rt-kde-fullcovar/trajectory.xyz"
+arg="--plumed plumed.dat --ixyz frame.xyz"
+
+function plumed_regtest_before() {
+  # the first six atoms of the first frame
+  awk 'NR==1{print 6; next} NR<=8' trajectory.xyz > frame.xyz
+}
+
+function plumed_regtest_after() {
+  # the derivatives of the marginals are compared with the finite differences of their values
+  for m in m1 m2 ; do
+    awk '$1!="#!"{n++; x[n]=$1; v[n]=$2; dv[n]=$3; s=$3; if(s<0) s=-s; if(s>m) m=s} END{for(i=2;i<n;i++){fd=(v[i+1]-v[i-1])/(x[i+1]-x[i-1]); d=fd-dv[i]; if(d<0) d=-d; if(d>bad) bad=d}; if(bad<0.05*m) print "the derivatives are equal to the finite differences"; else print "the derivatives differ from the finite differences"}' $m.grid > $m.check
+  done
+  # forces through the marginals, on a coarser grid (checked against numerical derivatives)
+  $plumed driver --plumed forces.dat --ixyz frame.xyz --debug-forces debug > forces.out 2>&1
+  # columns of debug: parameter, analytical and numerical derivative; the tolerance is relative to the largest derivative
+  awk 'NF==3 && $1!="#!"{n++; p[n]=$2; q[n]=$3; s=$3; if(s<0) s=-s; if(s>m) m=s} END{for(i=1;i<=n;i++){d=p[i]-q[i]; if(d<0) d=-d; if(d>1e-4*m) bad++}; if(bad>0) print bad " analytical derivatives differ from the numerical ones"; else print "the analytical derivatives are equal to the numerical ones"}' debug > derivatives
+}

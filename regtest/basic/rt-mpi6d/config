@@ -4,3 +4,4 @@ type=driver
 arg="--plumed=plumed.dat --timestep=0.05 --ixyz trajectory.xyz --dump-forces ff --pdb test.pdb --multi 3"
 # this is to enforce two threads
 export PLUMED_NUM_THREADS=1
+extra_files="../rt-mpi3/trajectory.0.xyz ../rt-mpi3/trajectory.1.xyz ../rt-mpi3/trajectory.2.xyz"

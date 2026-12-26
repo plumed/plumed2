@@ -54,7 +54,8 @@ DUMPGRID ARG=rdf FILE=rdf.dat
 
 We have also used the `DENSITY` keyword to set the background density that is used when normalizing the radial distribution function explicity to 1 atom$/nm^{3}$.
 When this keyword is not used, this density is calculated by dividing the number of atoms by the volume of the box as you can see if you expand the shortcut in the
-first input above.
+first input above.  The average radial distribution function (`CLEAR` different from 1) is then the average of the radial distribution
+functions of the frames, each normalized with the volume of its box.
 
 Notice that you can also use the `NO_AVERAGE` keyword as shown below to calculate an independent RDF around each of the atoms:
 
@@ -82,19 +83,6 @@ void RDF::getDistanceMatrixShape( const std::string& lab, ActionShortcut* action
   ActionWithArguments::interpretArgumentList( arglabs, action->plumed.getActionSet(), action, args );
   Tools::convert( args[0]->getShape()[0], shape_str[0] );
   Tools::convert( args[0]->getShape()[1], shape_str[1] );
-}
-
-void RDF::createX2ReferenceObject( const std::string& lab, const std::string& grid_setup, const bool& calc_dens, const bool& no_average, ActionShortcut* action ) {
-  // Create grid with normalizing function
-  if( no_average ) {
-    action->readInputLine( lab  + "_x2: REFERENCE_GRID PERIODIC=NO,NO FUNC=x*x+0*y " + grid_setup );
-  } else {
-    action->readInputLine( lab  + "_x2: REFERENCE_GRID PERIODIC=NO FUNC=x*x " + grid_setup );
-  }
-  // Compute density if required
-  if( calc_dens ) {
-    action->readInputLine( lab + "_vol: VOLUME" );
-  }
 }
 
 void RDF::registerKeywords( Keywords& keys ) {
@@ -196,19 +184,37 @@ RDF::RDF(const ActionOptions&ao):
 
   // Setup the grid
   std::string grid_setup = "GRID_MIN=0 GRID_MAX=" + maxr + " GRID_BIN=" + nbins;
+  std::string indexPeriodic = "NO";
   if( noaverage ) {
-    int iatoms;
-    std::string num, str_values;
-    Tools::convert( 0, str_values );
+    int iatoms, neighbors;
     Tools::convert( shape_str[0], iatoms );
-    for(int i=1; i<iatoms; ++i) {
-      Tools::convert( i, num );
-      str_values += "," + num;
+    Tools::convert( shape_str[1], neighbors );
+    std::string num;
+    if( iatoms==1 ) {
+      // One index occupies a single periodic grid point of unit width.
+      std::string zeros = "0";
+      for(int i=1; i<neighbors; ++i) {
+        zeros += ",0";
+      }
+      readInputLine( getShortcutLabel() + "_atno: CONSTANT NROWS=1 NCOLS=" + shape_str[1]
+                     + " VALUES=" + zeros + " PERIODIC=0,1" );
+      num = "1";
+      indexPeriodic = "YES";
+    } else {
+      std::string str_values = "0";
+      for(int i=1; i<iatoms; ++i) {
+        Tools::convert( i, num );
+        str_values += "," + num;
+      }
+      if( neighbors==1 ) {
+        readInputLine( getShortcutLabel() + "_atno: CONSTANT NROWS=" + shape_str[0]
+                       + " NCOLS=1 VALUES=" + str_values );
+      } else {
+        readInputLine( getShortcutLabel() + "_ones: ONES SIZE=" + shape_str[1] );
+        readInputLine( getShortcutLabel() + "_index: CONSTANT VALUES=" + str_values );
+        readInputLine( getShortcutLabel() + "_atno: OUTER_PRODUCT ARG=" + getShortcutLabel() + "_index," + getShortcutLabel() + "_ones" );
+      }
     }
-    Tools::convert( iatoms-1, num );
-    readInputLine( getShortcutLabel() + "_ones: ONES SIZE=" + shape_str[1] );
-    readInputLine( getShortcutLabel() + "_index: CONSTANT VALUES=" + str_values );
-    readInputLine( getShortcutLabel() + "_atno: OUTER_PRODUCT ARG=" + getShortcutLabel() + "_index," + getShortcutLabel() + "_ones" );
     grid_setup = "GRID_MIN=0,0 GRID_MAX=" + maxr + "," + num + " GRID_BIN=" + nbins + "," + num;
     shape_str[0] = "1";
   }
@@ -217,7 +223,7 @@ RDF::RDF(const ActionOptions&ao):
   parse("REFERENCE",refstr);
   if( refstr.length()==0 ) {
     if( noaverage ) {
-      readInputLine( getShortcutLabel() + "_x2: REFERENCE_GRID PERIODIC=NO,NO FUNC=x*x+0*y " + grid_setup );
+      readInputLine( getShortcutLabel() + "_x2: REFERENCE_GRID PERIODIC=NO," + indexPeriodic + " FUNC=x*x+0*y " + grid_setup );
     } else {
       readInputLine( getShortcutLabel() + "_x2: REFERENCE_GRID PERIODIC=NO FUNC=x*x " + grid_setup );
     }
@@ -226,28 +232,37 @@ RDF::RDF(const ActionOptions&ao):
   if( dens.length()==0 ) {
     readInputLine( getShortcutLabel() + "_vol: VOLUME" );
   }
-  // Calculate weights of distances
-  readInputLine( getShortcutLabel() + "_wmat: CUSTOM ARG=" + getShortcutLabel() + "_mat FUNC=step(" + cutoff + "-x) PERIODIC=NO");
+  // Only calculate weights for pairs stored in the distance matrix.
+  readInputLine( getShortcutLabel() + "_wmat: CUSTOM ARG=" + getShortcutLabel() + "_mat MASK=" + getShortcutLabel() + "_mat FUNC=step(" + cutoff + "-x) PERIODIC=NO");
+  // the kernels are normalized (VOLUMES), except the discrete ones (HEIGHTS), both for the instantaneous and the average RDF
+  const std::string weights = (kernel=="DISCRETE" ? " HEIGHTS=" : " VOLUMES=") + getShortcutLabel() + "_wmat ";
   // Now create a histogram from the contact matrix
   unsigned clear, stride;
   parse("CLEAR",clear);
   parse("STRIDE",stride);
   if( clear==1 ) {
     if( noaverage ) {
-      readInputLine( getShortcutLabel() + "_kde: KDE ARG=" + getShortcutLabel() + "_mat," + getShortcutLabel() + "_atno VOLUMES=" + getShortcutLabel() + "_wmat " + grid_setup + " " + kernel_data + " NO_EXTEND");
+      readInputLine( getShortcutLabel() + "_kde: KDE ARG=" + getShortcutLabel() + "_mat," + getShortcutLabel() + "_atno" + weights + grid_setup + " " + kernel_data + " NO_EXTEND");
     } else {
-      readInputLine( getShortcutLabel() + "_kde: KDE ARG=" + getShortcutLabel() + "_mat VOLUMES=" + getShortcutLabel() + "_wmat " + grid_setup + " " + kernel_data + " NO_EXTEND");
+      readInputLine( getShortcutLabel() + "_kde: KDE ARG=" + getShortcutLabel() + "_mat" + weights + grid_setup + " " + kernel_data + " NO_EXTEND");
     }
   } else {
     std::string stridestr, clearstr;
     Tools::convert( stride, stridestr );
     Tools::convert( clear, clearstr );
     if( noaverage ) {
-      readInputLine( getShortcutLabel() + "_okde: KDE ARG=" + getShortcutLabel() + "_mat," + getShortcutLabel() + "_atno HEIGHTS=" + getShortcutLabel() + "_wmat " + grid_setup + " " + kernel_data + " NO_EXTEND");
+      readInputLine( getShortcutLabel() + "_okde: KDE ARG=" + getShortcutLabel() + "_mat," + getShortcutLabel() + "_atno" + weights + grid_setup + " " + kernel_data + " NO_EXTEND");
     } else {
-      readInputLine( getShortcutLabel() + "_okde: KDE ARG=" + getShortcutLabel() + "_mat HEIGHTS=" + getShortcutLabel() + "_wmat " + grid_setup + " " + kernel_data + " NO_EXTEND");
+      readInputLine( getShortcutLabel() + "_okde: KDE ARG=" + getShortcutLabel() + "_mat" + weights + grid_setup + " " + kernel_data + " NO_EXTEND");
     }
-    readInputLine( getShortcutLabel() + "_kde: ACCUMULATE ARG=" + getShortcutLabel() + "_okde STRIDE=" + stridestr + " CLEAR=" + clearstr );
+    if( dens.length()==0 ) {
+      // The average RDF is the average of the RDF of each frame: the histogram of each frame is multiplied by the volume of the frame
+      // (the volume of the last step is not even calculated when the RDF is written at the end of the run)
+      readInputLine( getShortcutLabel() + "_okdev: CUSTOM ARG=" + getShortcutLabel() + "_okde," + refstr + "_vol FUNC=x*y PERIODIC=NO");
+      readInputLine( getShortcutLabel() + "_kde: ACCUMULATE ARG=" + getShortcutLabel() + "_okdev STRIDE=" + stridestr + " CLEAR=" + clearstr );
+    } else {
+      readInputLine( getShortcutLabel() + "_kde: ACCUMULATE ARG=" + getShortcutLabel() + "_okde STRIDE=" + stridestr + " CLEAR=" + clearstr );
+    }
     readInputLine( getShortcutLabel() + "_one: CONSTANT VALUE=1");
     readInputLine( getShortcutLabel() + "_norm: ACCUMULATE ARG=" + getShortcutLabel() + "_one STRIDE=" + stridestr + " CLEAR=" + clearstr );
   }
@@ -263,9 +278,10 @@ RDF::RDF(const ActionOptions&ao):
     }
   } else {
     if( clear==1 ) {
-      func_str += "," + refstr + "_vol FUNC=x*y/(" + shape_str[1] + "*" + shape_str[0] + ")";
+      // The volume is positive, so zeros of the normalized grid come from the histogram.
+      func_str += "," + refstr + "_vol FUNC=x/(" + shape_str[1] + "*" + shape_str[0] + "/y)";
     } else {
-      func_str += "," + refstr + "_vol," + getShortcutLabel() + "_norm FUNC=x*y/(z*" + shape_str[1] + "*" + shape_str[0] + ")";
+      func_str += "," + getShortcutLabel() + "_norm FUNC=x/(y*" + shape_str[1] + "*" + shape_str[0] + ")";
     }
   }
   readInputLine( getShortcutLabel() + ": CUSTOM " + func_str);

@@ -16,7 +16,7 @@
    You should have received a copy of the GNU Lesser General Public License
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
-#include "ExpansionCVs.h"
+#include "LinearExpansion.h"
 #include "core/ActionRegister.h"
 
 namespace PLMD {
@@ -74,34 +74,31 @@ If you modify them via the [UNITS](UNITS.md) command, then the pressure has to b
 //+ENDPLUMEDOC
 
 class ECVmultiThermalBaric :
-  public ExpansionCVs {
+  public LinearExpansion {
 private:
   bool todoAutomatic_beta_;
   bool todoAutomatic_pres_;
   bool geom_spacing_;
   double pres0_;
-  std::vector<double> pres_;
-  std::vector<double> ECVs_beta_;
-  std::vector<double> ECVs_pres_;
+//the temperatures and pressures to be combined in a grid
   std::vector<double> derECVs_beta_; //(beta_k-beta0) or (temp0/temp_k-1)/kbt
-  std::vector<double> derECVs_pres_; //(beta_k*pres_kk-beta0*pres0) or (temp0/temp_k*pres_kk-pres0)/kbt
+  std::vector<double> pres_;
+//each state is a temperature-pressure pair: the slopes are (beta_k-beta0) and (beta_k*pres_k-beta0*pres0)
+  bool custom_grid_; //SET_ALL_TEMP_PRESSURE
+  std::vector<std::string> lambdas_;
+  std::vector<std::string> old_lambdas_; //see getLambdas()
+  void setStatesFromGrid();
   void initECVs();
 
 //CUT_CORNER stuff
   double coeff_;
   double pres_low_;
   double kB_temp_low_;
-//SET_ALL_TEMP_PRESSURE stuff
-  std::vector<std::string> custom_lambdas_;
 
 public:
   explicit ECVmultiThermalBaric(const ActionOptions&);
   static void registerKeywords(Keywords& keys);
-  void calculateECVs(const double *) override;
-  const double * getPntrToECVs(unsigned) override;
-  const double * getPntrToDerECVs(unsigned) override;
-  std::vector< std::vector<unsigned> > getIndex_k() const override;
-  std::vector<std::string> getLambdas() const override;
+  std::vector<std::string> getLambdas(const bool old_labels) const override;
   void initECVs_observ(const std::vector<double>&,const unsigned,const unsigned) override;
   void initECVs_restart(const std::vector<std::string>&) override;
 };
@@ -109,7 +106,7 @@ public:
 PLUMED_REGISTER_ACTION(ECVmultiThermalBaric,"ECV_MULTITHERMAL_MULTIBARIC")
 
 void ECVmultiThermalBaric::registerKeywords(Keywords& keys) {
-  ExpansionCVs::registerKeywords(keys);
+  LinearExpansion::registerKeywords(keys);
   keys.addInputKeyword("compulsory","ARG","scalar","the labels of the potential energy and of the volume of the system. You can calculate them with ENERGY and VOLUME respectively");
 //temperature
   keys.add("optional","TEMP_MIN","the minimum of the temperature range");
@@ -131,9 +128,10 @@ void ECVmultiThermalBaric::registerKeywords(Keywords& keys) {
 
 ECVmultiThermalBaric::ECVmultiThermalBaric(const ActionOptions&ao)
   : Action(ao)
-  , ExpansionCVs(ao)
+  , LinearExpansion(ao)
   , todoAutomatic_beta_(false)
   , todoAutomatic_pres_(false)
+  , custom_grid_(false)
   , coeff_(0)
   , pres_low_(0)
   , kB_temp_low_(0) {
@@ -167,11 +165,13 @@ ECVmultiThermalBaric::ECVmultiThermalBaric(const ActionOptions&ao)
 //other
   std::vector<double> cut_corner;
   parseVector("CUT_CORNER",cut_corner);
-  parseVector("SET_ALL_TEMP_PRESSURE",custom_lambdas_);
+  std::vector<std::string> custom_lambdas;
+  parseVector("SET_ALL_TEMP_PRESSURE",custom_lambdas);
+  custom_grid_=(custom_lambdas.size()>0);
 
   checkRead();
 
-  if(custom_lambdas_.size()>0) {
+  if(custom_grid_) {
     //make sure no incompatible options are used
     plumed_massert(temps.size()==0,"cannot set both SET_ALL_TEMP_PRESSURE and TEMP_SET_ALL");
     plumed_massert(pres_.size()==0,"cannot set both SET_ALL_TEMP_PRESSURE and PRESSURE_SET_ALL");
@@ -181,26 +181,28 @@ ECVmultiThermalBaric::ECVmultiThermalBaric(const ActionOptions&ao)
     plumed_massert(pres_min==myNone && pres_max==myNone,"cannot set both SET_ALL_TEMP_PRESSURE and PRESSURE_MIN/MAX");
     plumed_massert(cut_corner.size()==0,"cannot set both SET_ALL_TEMP_PRESSURE and CUT_CORNER");
 //setup the target temperature-pressure grid
-    derECVs_beta_.resize(custom_lambdas_.size());
-    derECVs_pres_.resize(custom_lambdas_.size());
+    states_.size=custom_lambdas.size();
+    states_.par.resize(2*custom_lambdas.size());
     const std::string error_msg="SET_ALL_TEMP_PRESSURE: two underscore-separated values are expected for each comma-separated point, cannot understand: ";
-    for(unsigned i=0; i<custom_lambdas_.size(); i++) {
+    for(unsigned i=0; i<custom_lambdas.size(); i++) {
       try {
         std::size_t pos1;
-        const double temp_i=std::stod(custom_lambdas_[i],&pos1);
-        plumed_massert(temp_i>0,error_msg+custom_lambdas_[i]);
-        plumed_massert(pos1+1<custom_lambdas_[i].size(),error_msg+custom_lambdas_[i]);
-        plumed_massert(custom_lambdas_[i][pos1]=='_',error_msg+custom_lambdas_[i]);
+        const double temp_i=std::stod(custom_lambdas[i],&pos1);
+        plumed_massert(temp_i>0,error_msg+custom_lambdas[i]);
+        plumed_massert(pos1+1<custom_lambdas[i].size(),error_msg+custom_lambdas[i]);
+        plumed_massert(custom_lambdas[i][pos1]=='_',error_msg+custom_lambdas[i]);
         std::size_t pos2;
-        const double pres_i=std::stod(custom_lambdas_[i].substr(pos1+1),&pos2);
-        plumed_massert(pos1+1+pos2==custom_lambdas_[i].size(),error_msg+custom_lambdas_[i]);
+        const double pres_i=std::stod(custom_lambdas[i].substr(pos1+1),&pos2);
+        plumed_massert(pos1+1+pos2==custom_lambdas[i].size(),error_msg+custom_lambdas[i]);
 
-        derECVs_beta_[i]=(temp0/temp_i-1.)/kbt_;
-        derECVs_pres_[i]=(temp0/temp_i*pres_i-pres0_)/kbt_;
+        states_.par[i]=(temp0/temp_i-1.)/kbt_;
+        states_.par[states_.size+i]=(temp0/temp_i*pres_i-pres0_)/kbt_;
       } catch (std::exception &ex) {
-        plumed_merror(error_msg+custom_lambdas_[i]);
+        plumed_merror(error_msg+custom_lambdas[i]);
       }
     }
+    lambdas_=uniqueLabels(custom_lambdas);
+    old_lambdas_=custom_lambdas;
   } else {
     //set the intermediate temperatures
     if(temps.size()>0) {
@@ -309,6 +311,10 @@ ECVmultiThermalBaric::ECVmultiThermalBaric(const ActionOptions&ao)
 
 //print some info
   log.printf("  running at TEMP=%g and PRESSURE=%g\n",temp0,pres0_);
+  if(custom_grid_) {
+    log.printf(" -- SET_ALL_TEMP_PRESSURE: targeting %u temperature-pressure points\n",states_.size);
+    return;
+  }
   log.printf("  targeting a temperature range from TEMP_MIN=%g to TEMP_MAX=%g\n",temp_min,temp_max);
   if(temp_min==temp_max) {
     log.printf(" +++ WARNING +++ if you only need a multibaric simulation it is more efficient to set it up with ECV_LINEAR\n");
@@ -323,118 +329,53 @@ ECVmultiThermalBaric::ECVmultiThermalBaric(const ActionOptions&ao)
   if(coeff_!=0) {
     log.printf(" -- CUT_CORNER: ignoring some high temperature and low pressure values\n");
   }
-}
-
-void ECVmultiThermalBaric::calculateECVs(const double * ene_vol) {
-  for(unsigned k=0; k<derECVs_beta_.size(); k++) {
-    ECVs_beta_[k]=derECVs_beta_[k]*ene_vol[0];
-  }
-  for(unsigned i=0; i<derECVs_pres_.size(); i++) {
-    ECVs_pres_[i]=derECVs_pres_[i]*ene_vol[1];
-  }
-// derivatives are constant, as usual in linear expansions
-}
-
-const double * ECVmultiThermalBaric::getPntrToECVs(unsigned j) {
-  plumed_massert(isReady_,"cannot access ECVs before initialization");
-  plumed_massert(j==0 || j==1,getName()+" has only two CVs, the ENERGY and the VOLUME");
-  if(j==0) {
-    return &ECVs_beta_[0];
-  } else { //if (j==1)
-    return &ECVs_pres_[0];
+  if(!todoAutomatic_beta_ && !todoAutomatic_pres_) {
+    setStatesFromGrid();
   }
 }
 
-const double * ECVmultiThermalBaric::getPntrToDerECVs(unsigned j) {
-  plumed_massert(isReady_,"cannot access ECVs before initialization");
-  plumed_massert(j==0 || j==1,getName()+" has only two CVs, the ENERGY and the VOLUME");
-  if(j==0) {
-    return &derECVs_beta_[0];
-  } else { //if (j==1)
-    return &derECVs_pres_[0];
-  }
-}
-
-std::vector< std::vector<unsigned> > ECVmultiThermalBaric::getIndex_k() const {
-  plumed_massert(isReady_ && totNumECVs_>0,"cannot access getIndex_k() of ECV before initialization");
-  std::vector< std::vector<unsigned> > index_k;
-  if(custom_lambdas_.size()>0) {
-    //same as default getIndex_k() function
-    plumed_massert(totNumECVs_==custom_lambdas_.size(),"this should not happen");
-    for(unsigned i=0; i<totNumECVs_; i++)
-      index_k.emplace_back(std::vector<unsigned> {i,i});
-  } else {
-    unsigned i=0;
-    for(unsigned k=0; k<derECVs_beta_.size(); k++) {
-      const double kB_temp_k=kbt_/(derECVs_beta_[k]*kbt_+1);
-      const double line_k=coeff_*(kB_temp_k-kB_temp_low_)+pres_low_;
-      for(unsigned kk=0; kk<pres_.size(); kk++) {
-        if(coeff_==0 || pres_[kk]>=line_k) { //important to be inclusive, thus >=, not just >
-          index_k.emplace_back(std::vector<unsigned> {k,i});
-          i++;
-        }
-      }
-    }
-    plumed_massert(totNumECVs_==index_k.size(),"this should not happen, is something wrong with CUT_CORNER ?");
-  }
-  return index_k;
-}
-
-std::vector<std::string> ECVmultiThermalBaric::getLambdas() const {
-  if(custom_lambdas_.size()>0) {
-    return custom_lambdas_;
-  }
-
-  plumed_massert(!todoAutomatic_beta_ && !todoAutomatic_pres_,"cannot access lambdas before initializing them");
-  std::vector<std::string> lambdas;
+void ECVmultiThermalBaric::setStatesFromGrid() {
   const double kB=getKBoltzmann();
+  std::vector<double> slopes_ene;
+  std::vector<double> slopes_vol;
+  std::vector<double> temps;
+  std::vector<double> press;
   for(unsigned k=0; k<derECVs_beta_.size(); k++) {
     const double kB_temp_k=kbt_/(derECVs_beta_[k]*kbt_+1);
     const double line_k=coeff_*(kB_temp_k-kB_temp_low_)+pres_low_;
     for(unsigned kk=0; kk<pres_.size(); kk++) {
-      if(coeff_==0 || pres_[kk]>=line_k) {
-        std::ostringstream subs;
-        subs<<kB_temp_k/kB<<"_"<<pres_[kk];
-        lambdas.emplace_back(subs.str());
+      if(coeff_==0 || pres_[kk]>=line_k) { //important to be inclusive, thus >=, not just >
+        slopes_ene.push_back(derECVs_beta_[k]);
+        slopes_vol.push_back(pres_[kk]/kB_temp_k-pres0_/kbt_);
+        temps.push_back(kB_temp_k/kB);
+        press.push_back(pres_[kk]);
       }
     }
   }
-  return lambdas;
+  states_.size=slopes_ene.size();
+  states_.par=slopes_ene;
+  states_.par.insert(states_.par.end(),slopes_vol.begin(),slopes_vol.end());
+  lambdas_=makeLabels({temps,press},false);
+  old_lambdas_=makeLabels({temps,press},true);
+}
+
+std::vector<std::string> ECVmultiThermalBaric::getLambdas(const bool old_labels) const {
+  plumed_massert(lambdas_.size()>0,"cannot access lambdas before initializing them");
+  return old_labels?old_lambdas_:lambdas_;
 }
 
 void ECVmultiThermalBaric::initECVs() {
-  plumed_massert(!isReady_,"initialization should not be called twice");
   plumed_massert(!todoAutomatic_beta_ && !todoAutomatic_pres_,"this should not happen");
-  totNumECVs_=getLambdas().size(); //slow, but runs only once
-  if(custom_lambdas_.size()>0) {
-    log.printf("  *%4lu temperatures for %s\n",derECVs_beta_.size(),getName().c_str());
-    log.printf("  *%4lu beta-pressures for %s\n",derECVs_pres_.size(),getName().c_str());
-    log.printf("    -- SET_ALL_TEMP_PRESSURE: total number of temp-pres points is %u\n",totNumECVs_);
-  } else {
-    plumed_massert(derECVs_beta_.size()*pres_.size()>=totNumECVs_,"this should not happen, is something wrong with CUT_CORNER ?");
-    derECVs_pres_.resize(totNumECVs_); //pres is mixed with temp (beta*p*V), thus we need to store all possible
-    //initialize the derECVs.
-    //this could be done before and one could avoid storing also beta0, beta_k, etc. but this way the code should be more readable
-    unsigned i=0;
-    for(unsigned k=0; k<derECVs_beta_.size(); k++) {
-      const double kB_temp_k=kbt_/(derECVs_beta_[k]*kbt_+1);
-      const double line_k=coeff_*(kB_temp_k-kB_temp_low_)+pres_low_;
-      for(unsigned kk=0; kk<pres_.size(); kk++) {
-        if(coeff_==0 || pres_[kk]>=line_k) {
-          derECVs_pres_[i]=(pres_[kk]/kB_temp_k-pres0_/kbt_);
-          i++;
-        }
-      }
-    }
+  setReady();
+  if(!custom_grid_) {
     log.printf("  *%4lu temperatures for %s\n",derECVs_beta_.size(),getName().c_str());
     log.printf("  *%4lu pressures for %s\n",pres_.size(),getName().c_str());
     if(coeff_!=0) {
-      log.printf("    -- CUT_CORNER: %lu temp-pres points were excluded, thus total is %u\n",derECVs_beta_.size()*pres_.size()-totNumECVs_,totNumECVs_);
+      log.printf("    -- CUT_CORNER: %lu temp-pres points were excluded, thus total is %u\n",derECVs_beta_.size()*pres_.size()-states_.size,states_.size);
     }
+  } else {
+    log.printf("  *%4u temperature-pressure points for %s\n",states_.size,getName().c_str());
   }
-  ECVs_beta_.resize(derECVs_beta_.size());
-  ECVs_pres_.resize(derECVs_pres_.size());
-  isReady_=true;
 }
 
 void ECVmultiThermalBaric::initECVs_observ(const std::vector<double>& all_obs_cvs,const unsigned ncv,const unsigned index_j) {
@@ -460,47 +401,48 @@ void ECVmultiThermalBaric::initECVs_observ(const std::vector<double>& all_obs_cv
     pres_=getSteps(pres_[0],pres_[1],pres_steps,"PRESSURE",false,0);
     todoAutomatic_pres_=false;
   }
+  if(!custom_grid_) {
+    setStatesFromGrid();
+  }
   initECVs();
-  calculateECVs(&all_obs_cvs[index_j]);
 }
 
 void ECVmultiThermalBaric::initECVs_restart(const std::vector<std::string>& lambdas) {
-  std::size_t pos=lambdas[0].find("_");
-  plumed_massert(pos!=std::string::npos,"this should not happen, two CVs are used in "+getName()+", not less");
-  pos=lambdas[0].find("_",pos+1);
-  plumed_massert(pos==std::string::npos,"this should not happen, two CVs are used in "+getName()+", not more");
-
-  auto getPres=[&lambdas](const unsigned i) {
-    return lambdas[i].substr(lambdas[i].find("_")+1);
+  auto getTemp=[&lambdas](const unsigned i) {
+    return lambdas[i].substr(0,lambdas[i].find("_"));
   };
-  if(todoAutomatic_pres_) {
-    unsigned pres_steps=1;
-    std::string pres_min=getPres(0);
-    for(unsigned i=1; i<lambdas.size(); i++) { //pres is second, thus increas by 1
-      if(getPres(i)==pres_min) {
-        break;
-      }
-      pres_steps++;
-    }
-    pres_=getSteps(pres_[0],pres_[1],pres_steps,"PRESSURE",false,0);
-    todoAutomatic_pres_=false;
-  }
-  if(todoAutomatic_beta_) {
+  if(todoAutomatic_beta_) { //temp is first, and even if CUT_CORNER the max pressure is present for each temp
     unsigned temp_steps=1;
-    std::string pres_max=getPres(pres_.size()-1);
-    for(unsigned i=pres_.size(); i<lambdas.size(); i++) {
-      //even if CUT_CORNER, the max pressures are all present, for each temp
-      if(getPres(i)==pres_max) {
+    for(unsigned i=1; i<lambdas.size(); i++) {
+      if(getTemp(i)!=getTemp(i-1)) {
         temp_steps++;
       }
     }
     derECVs_beta_=getSteps(derECVs_beta_[0],derECVs_beta_[1],temp_steps,"TEMP",geom_spacing_,1./kbt_);
     todoAutomatic_beta_=false;
   }
-  std::vector<std::string> myLambdas=getLambdas();
-  plumed_assert(myLambdas.size()==lambdas.size())<<"RESTART - mismatch in number of "<<getName()<<".\nFrom "<<lambdas.size()<<" labels "<<derECVs_beta_.size()<<" temperatures and "<<pres_.size()<<" pressures were found, for a total of "<<myLambdas.size()<<" estimated steps.\nCheck if the CUT_CORNER or the SET_ALL_TEMP_PRESSURE options are consistent\n";
-  plumed_massert(std::equal(myLambdas.begin(),myLambdas.end(),lambdas.begin()),"RESTART - mismatch in lambda values of "+getName());
-
+  if(todoAutomatic_pres_) {
+    unsigned pres_steps=1; //the first temp is the one with more pressures
+    while(pres_steps<lambdas.size() && getTemp(pres_steps)==getTemp(0)) {
+      pres_steps++;
+    }
+    pres_steps=std::max(2u,pres_steps); //automatic steps are at least 2
+    //CUT_CORNER might exclude the lowest pressures also from the first temp, so try with more steps until the states are those in the file.
+    //The number of states grows with the steps, apart from pressures that are exactly on the edge of the corner
+    const double pres_min=pres_[0];
+    const double pres_max=pres_[1];
+    do {
+      pres_=getSteps(pres_min,pres_max,pres_steps,"PRESSURE",false,0);
+      setStatesFromGrid();
+      pres_steps++;
+    } while(lambdas_!=lambdas && old_lambdas_!=lambdas && states_.size<=lambdas.size()+derECVs_beta_.size());
+    todoAutomatic_pres_=false;
+  }
+  if(!custom_grid_) {
+    setStatesFromGrid();
+    plumed_assert(lambdas_.size()==lambdas.size())<<"RESTART - mismatch in number of "<<getName()<<".\nFrom "<<lambdas.size()<<" labels "<<derECVs_beta_.size()<<" temperatures and "<<pres_.size()<<" pressures were found, for a total of "<<lambdas_.size()<<" estimated steps.\nCheck if the CUT_CORNER or the SET_ALL_TEMP_PRESSURE options are consistent\n";
+  }
+  checkLambdas(lambdas);
   initECVs();
 }
 

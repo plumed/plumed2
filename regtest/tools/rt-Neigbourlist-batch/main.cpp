@@ -3,7 +3,6 @@
 #include "plumed/tools/Exception.h"
 #include "plumed/tools/NeighborList.h"
 #include "plumed/tools/Pbc.h"
-#include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <memory>
@@ -35,9 +34,20 @@ int runTests(Communicator& comm) {
         const std::vector<unsigned> sizes=style==2 ?
                                           std::vector<unsigned> {0,1,2,1023,1024,1025,2051,12301} :
                                           std::vector<unsigned> {0,1,2,31,32,33,65,161};
+        std::vector<std::pair<unsigned,unsigned>> groupSizes;
         for(const unsigned n : sizes) {
-          const unsigned nA=n;
-          const unsigned nB=style==0 ? 0 : n;
+          groupSizes.emplace_back(n,style==0 ? 0 : n);
+        }
+        // Just above one 1024-pair batch, including many short rows
+        // in the two-group case. The larger rectangular list also
+        // splits rows across rank and thread partitions.
+        if(style==0) {
+          groupSizes.emplace_back(46,0);
+        } else if(style==1) {
+          groupSizes.emplace_back(343,3);
+          groupSizes.emplace_back(4639,3);
+        }
+        for(const auto& [nA,nB] : groupSizes) {
           std::vector<AtomNumber> a(nA),b(nB);
           for(unsigned i=0; i<nA; ++i) {
             a[i]=AtomNumber::index(i);
@@ -51,7 +61,7 @@ int runTests(Communicator& comm) {
                                 0.19*double((17*i)%97)-8,
                                 0.29*double((13*i)%89)-11};
           }
-          if(n>1) {
+          if(nA>1) {
             positions[0]=Vector{0,0,0};
             const unsigned other=style==0 ? 1 : nA;
             positions[other]=Vector{1,0,0};
@@ -98,9 +108,7 @@ int runTests(Communicator& comm) {
               for(unsigned i=0; i<nl->size(); ++i) {
                 actual.push_back(nl->getClosePair(i));
               }
-              std::sort(expected.begin(),expected.end());
-              std::sort(actual.begin(),actual.end());
-              plumed_massert(actual==expected,"Neighbor-list membership differs from scalar distances");
+              plumed_massert(actual==expected,"Neighbor-list pairs differ in membership or order from the scalar scan");
             }
           }
         }
@@ -108,7 +116,7 @@ int runTests(Communicator& comm) {
     }
   }
   if(comm.Get_rank()==0) {
-    std::ofstream("unitTest") << "Neighbor-list membership matches scalar distances\n";
+    std::ofstream("unitTest") << "Neighbor-list pairs match the ordered scalar scan\n";
   }
   return 0;
 }

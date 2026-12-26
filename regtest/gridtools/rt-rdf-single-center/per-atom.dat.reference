@@ -1,0 +1,16 @@
+#! FIELDS rdf_mat rdf_atno rdf drdf_rdf_mat drdf_rdf_atno
+#! SET min_rdf_mat 0
+#! SET max_rdf_mat 1
+#! SET nbins_rdf_mat  6
+#! SET periodic_rdf_mat false
+#! SET min_rdf_atno 0
+#! SET max_rdf_atno 1
+#! SET nbins_rdf_atno  1
+#! SET periodic_rdf_atno true
+    0.00000    0.00000    0.00000    0.00000    0.00000
+    0.16667    0.00000    0.00000    0.00000    0.00000
+    0.33333    0.00000    0.58855    9.21472    0.00000
+    0.50000    0.00000    2.07809    0.78435    0.00000
+    0.66667    0.00000    0.79231   -9.88534    0.00000
+    0.83333    0.00000    0.02243   -0.69948    0.00000
+    1.00000    0.00000    0.00000    0.00000    0.00000

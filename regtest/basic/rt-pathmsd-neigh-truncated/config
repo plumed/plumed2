@@ -1,0 +1,7 @@
+type=driver
+# PATHMSD and PROPERTYMAP with a neighbor list shorter than the path: with a stride of 3 steps
+# the list is truncated to the closest NEIGH_SIZE frames for two steps out of three
+# (in rt39/rt40 the steps are multiples of NEIGH_STRIDE and the list is never truncated).
+# NEIGH_SIZE larger than the number of frames is reduced to the number of frames.
+arg="--plumed plumed.dat --trajectory-stride 50 --timestep 0.005 --ixyz diala_traj_nm.xyz"
+extra_files="../rt39/all.pdb ../rt40/allv.pdb ../../trajectories/diala_traj_nm.xyz"

@@ -1,0 +1,50 @@
+type=sum_hills
+extra_files="../rt-sum-hills-components/HILLS"
+# hills on three components of the same action: free energy as a function of two of them (--idw)
+arg="--hills HILLS --idw d.x,d.y --kt 2.5 --min -0.2,-0.2,-0.2 --max 0.7,0.7,0.7 --bin 9,9,9 --fmt %10.5f"
+export PLUMED_STACK_TRACE=no
+
+function run(){
+  local what="$1"
+  shift
+  $plumed_nompi sum_hills "$@" > run.out 2>&1
+  local rc=$?
+  if [ $rc -ne 0 ] ; then
+    local msg
+    msg=$(grep -m1 "ERROR in input to action" run.out | sed -e 's/^PLUMED: //' -e 's/ *$//')
+    if [ -z "$msg" ] ; then
+      # errors of sum_hills itself: the line after the location
+      msg=$(grep -m1 -A2 "^ERROR : in input" run.out | tail -1 | sed -e 's/ *$//')
+    fi
+    echo "$what: $msg" >> errors
+  else
+    echo "$what: ok" >> errors
+  fi
+}
+
+function plumed_regtest_before(){
+  # a third component, d.z, from the hills on d.x and d.y
+  awk 'NR==1{print "#! FIELDS time d.x d.y d.z sigma_d.x sigma_d.y sigma_d.z height biasf"; next} /^#/{print; next} {print $1,$2,$3,0.5*$2,$4,$5,0.1,$6,$7}' HILLS > HILLS.tmp && mv HILLS.tmp HILLS
+}
+
+function plumed_regtest_after(){
+  rm -f errors
+  # one component, and the histogram of two files
+  run "one component" --hills HILLS --idw d.z --kt 2.5 --bin 9,9,9 --outfile fes_z.dat --fmt %10.5f
+  run "two histograms" --histo HILLS,HILLS --sigma 0.1,0.1,0.1 --kt 2.5 --bin 5,5,5 --outhisto histo2.dat --fmt %10.5f
+  # periodic component: the grid cannot go out of the periodic domain
+  awk 'NR==1{print; print "#! SET min_d.z -pi"; print "#! SET max_d.z pi"; next} {print}' HILLS > HILLS_PERIODIC
+  run "grid below the periodic domain" --hills HILLS_PERIODIC --min 0,0,-4 --max 1,1,1 --bin 5,5,5
+  run "grid above the periodic domain" --hills HILLS_PERIODIC --min 0,0,-1 --max 1,1,4 --bin 5,5,5
+  # errors
+  run "all the variables in --idw" --hills HILLS --idw d.x,d.y,d.z --kt 2.5
+  run "unknown variable in --idw" --hills HILLS --idw d.w --kt 2.5
+  printf "#! FIELDS time d d.x sigma_d sigma_d.x height biasf\n#! SET multivariate false\n1 0.1 0.2 0.1 0.1 1 10\n" > HILLS_LABEL
+  run "a label with and without components" --hills HILLS_LABEL
+  run "missing hills file" --hills nothere
+  run "missing histogram file" --histo nothere --sigma 0.1 --kt 2.5
+  run "histogram without --sigma" --histo HILLS --kt 2.5
+  run "too few sigmas" --histo HILLS --sigma 0.1,0.1 --kt 2.5
+  run "too few sigmas with --idw" --histo HILLS --idw d.x --sigma 0.1,0.1 --kt 2.5
+  rm -f run.out HILLS_PERIODIC HILLS_LABEL bck.*
+}

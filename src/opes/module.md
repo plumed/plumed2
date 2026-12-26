@@ -22,3 +22,5 @@ The OPES module contains three bias actions, [OPES_METAD](OPES_METAD.md) and [OP
 and [OPES_EXPANDED](OPES_EXPANDED.md) that samples expanded ensembles target distributions (replica-exchange-like).  It also contains various expansion collective variables (ECVs) to define such expanded targets.
 These expansion collective variables (ECVs) are used to define the expanded ensemble to be sampled by [OPES_EXPANDED](OPES_EXPANDED.md) as discussed in the papers cited below.
 ECVs take some underlying colvar as argument and have as output components the same colvars.
+
+The module also contains the command line tool [opes_metad_state](opes_metad_state.md), which builds the STATE file of [OPES_METAD](OPES_METAD.md) or [OPES_METAD_EXPLORE](OPES_METAD_EXPLORE.md) from its KERNELS file.

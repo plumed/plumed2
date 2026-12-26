@@ -1,0 +1,38 @@
+type=driver
+plumed_needs="tools:dlopen"
+mpiprocs=2
+# USEGPU with an asynchronous backend (that of the test runs on the CPU, and computes only in finish()): the work is queued by
+# Action::launch() as soon as the atoms are available. The file "order" has what is called on the backend, at each step.
+# g1, g2 and g3 are queued before any of them is waited for. g5 comes after FIT_TO_TEMPLATE: at the first step it is queued
+# with the others, and that work is discarded because the atoms have moved. g4 also depends on a virtual atom, so it is never discarded.
+# Then the same with PLUMED_LAUNCH=no: the results are the same, and each action is queued when it is computed.
+# Then the backend fails at the third step, when the work is queued or when its results are collected: both processes must stop with
+# an error, and not wait for each other.
+arg="--plumed plumed.dat --ixyz trajectory.xyz --dump-forces forces --dump-forces-fmt %9.4f --dump-full-virial"
+extra_files="../../trajectories/trajectory.xyz ../rt-coordination-backend/TestBackend.cpp ../rt-launch-hooks/align.pdb"
+export PLUMED_STACK_TRACE=no
+
+function plumed_regtest_after(){
+  for rank in 0 1 ; do
+    awk 'NF==4 || NF==9{for(i=(NF==4?2:1);i<=NF;i++){v=$i<0?-$i:$i; if(v>m)m=v}} END{printf("the largest value is %.4f\n",m)}' forces.$rank
+  done > maxforce
+  rm -f forces.0 forces.1
+  # the first two steps
+  awk '$1<2' order > order_launch
+  rm -f order
+  sed 's/FILE=colvar/FILE=colvar_nolaunch/' plumed.dat > plumed_nolaunch.dat
+  PLUMED_LAUNCH=no plumed_with_ranks 2 driver --plumed plumed_nolaunch.dat --ixyz trajectory.xyz > nolaunch.out 2>&1 || echo "FAILED" > colvar_nolaunch
+  awk '$1<1' order > order_nolaunch
+  sed 's/FILE=colvar/FILE=colvar_failure/' plumed.dat > plumed_failure.dat
+  for when in "" _LATER ; do
+    rc=0
+    ( export TEST_BACKEND_FAILS$when=2 ; plumed_with_ranks 2 driver --plumed plumed_failure.dat --ixyz trajectory.xyz ) > failure$when.out 2>&1 || rc=$?
+    if test $rc -eq 0 ; then
+      echo "NO ERROR"
+    else
+      grep -o -h "the test backend fails.*" failure$when.out | head -n 1
+      grep -o -h "on the GPU failed on the first process" failure$when.out | head -n 1
+    fi
+  done > failure
+  return 0
+}

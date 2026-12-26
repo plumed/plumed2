@@ -1,0 +1,5 @@
+type=driver
+# TEMPLATE (the example CV for developers) is the same as DISTANCE; CONTACTMAP with NOPBC
+# (the molecule is broken by the periodic boundaries in the last frame)
+arg="--plumed plumed.dat --ixyz traj.xyz"
+extra_files="../rt-contactmap-pdb/traj.xyz"

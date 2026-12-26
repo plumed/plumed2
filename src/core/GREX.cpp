@@ -20,6 +20,7 @@
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "GREX.h"
+#include "CommandWords.h"
 #include "PlumedMain.h"
 #include "ActionSet.h"
 #include "ActionPilot.h"
@@ -63,14 +64,13 @@ void GREX::cmd(std::string_view key,const TypesafePtr & val) {
 #include "GREXMap.inc"
   };
 
-  gch::small_vector<std::string_view> words;
-  Tools::getWordsSimple(words,key);
-  unsigned nw=words.size();
-  if(nw==0) {
+  auto arguments=key;
+  const auto command=commandWords::next(arguments);
+  if(command.empty()) {
     // do nothing
   } else {
     int iword=-1;
-    const auto it=word_map.find(words[0]);
+    const auto it=word_map.find(command);
     if(it!=word_map.end()) {
       iword=it->second;
     }
@@ -171,19 +171,21 @@ void GREX::cmd(std::string_view key,const TypesafePtr & val) {
       allDeltaBias[intercomm.Get_rank()]=localDeltaBias;
       intercomm.Sum(allDeltaBias);
       break;
-    case cmd_getDeltaBias:
+    case cmd_getDeltaBias: {
       CHECK_INIT(initialized,key);
       CHECK_NOTNULL(val,key);
-      plumed_assert(nw==2);
+      const auto replica=commandWords::next(arguments);
+      plumed_assert(!replica.empty() && commandWords::next(arguments).empty());
       plumed_massert(allDeltaBias.size()==static_cast<unsigned>(intercomm.Get_size()),
                      "to retrieve bias with cmd(\"GREX getDeltaBias\"), first share it with cmd(\"GREX shareAllDeltaBias\")");
       {
         unsigned rep;
-        Tools::convert(std::string(words[1]),rep);
+        Tools::convert(std::string(replica),rep);
         plumed_massert(rep<allDeltaBias.size(),"replica index passed to cmd(\"GREX getDeltaBias\") is out of range");
         plumedMain.plumedQuantityToMD("energy",allDeltaBias[rep],val);
       }
       break;
+    }
     default:
       plumed_error() << "cannot interpret cmd(\" GREX" << key << "\"). check plumed developers manual to see the available commands.";
       break;

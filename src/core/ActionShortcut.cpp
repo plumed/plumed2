@@ -128,6 +128,12 @@ void ActionShortcut::readInputLine( const std::string& input, bool saveline ) {
       }
     }
     plumed.readInputWords( words, false);
+    // the hidden actions named after the shortcut (e.g. Q6_SUMS for Q6) are saved too,
+    // so that the expansion defines all the labels it uses; they are saved once they have
+    // been created, so that a missing one gives the error of the action that needs it
+    if( founds && saveline ) {
+      addToSavedInputLines( input );
+    }
     if( !founds ) {
       ActionWithValue* av=NULL;
       for(auto pp=plumed.getActionSet().rbegin(); pp!=plumed.getActionSet().rend(); ++pp) {
@@ -309,6 +315,19 @@ const std::string & ActionShortcut::getShortcutLabel() const {
 }
 
 const std::vector<std::string>& ActionShortcut::getSavedInputLines() const {
+  // a single hidden action named after the shortcut (e.g. UPPER_WALLS_SCALAR for UPPER_WALLS):
+  // the shortcut is only another name for it, and there is nothing to expand
+  if( savedInputLines.size()==1 ) {
+    std::vector<std::string> words=Tools::getWords(savedInputLines[0]);
+    Tools::interpretLabel(words);
+    // the keywords of the action are read again: the reference given at construction is not valid any more
+    Keywords keys;
+    plumed.getKeywordsForAction( getName(), keys );
+    if( !words.empty() && keys.isActionSuffixed(words[0],getName()) ) {
+      static const std::vector<std::string> noLines;
+      return noLines;
+    }
+  }
   return savedInputLines;
 }
 

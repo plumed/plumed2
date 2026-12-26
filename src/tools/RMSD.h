@@ -186,7 +186,7 @@ public:
                                         const std::vector<Vector>& ref,
                                         Tensor & Rotation,
                                         std::array<std::array<Tensor,3>,3>& drotationPosCloseDrr01,
-                                        bool squared=false)const;
+                                        bool squared, Vector* positionsCenter)const;
 
   template <bool safe, bool alEqDis>
   double optimalAlignment_Rot(const std::vector<double>& alignTo,
@@ -288,16 +288,21 @@ public:
                            std::vector<Vector>& centeredpositions,
                            std::vector<Vector>&centeredreference,
                            bool squared=false) const ;
-/// convenience method to retrieve all the bits and pieces needed by FitToTemplate
+  /// For each atom i, return v[i] such that d rr01[a][b] / d x_i[k] = delta(a,k)*v[i][b].
+  /// The position gradient of rotation[a][b] for atom i is matmul(DRotDRr01[a][b],v[i]).
+  std::vector<Vector> getCorrelationDerivatives() const;
+
+  /// Return the fit and its explicit per-atom rotation derivatives.
   double calc_FitElements( const std::vector<Vector>& pos,
                            Tensor & Rotation,
                            Matrix<std::vector<Vector> >& DRotDPos,std::vector<Vector> & centeredpositions,Vector & center_positions,
                            bool squared=false );
-///calculate rotation matrix, derivative of rotation matrix w.r.t. positions, derivative of rotation matrix w.r.t. rr01
-  double calc_Rot_DRotDRr01( const std::vector<Vector>& positions,
-                             Tensor & Rotation,
-                             std::array<std::array<Tensor,3>,3>& DRotDRr01,
-                             const bool squared=false   );
+  /// Return the reference-to-positions rotation and its derivatives with respect to rr01.
+  /// If requested, also return the center of the positions used in the fit.
+  double calc_Rot_DRotDRr01(const std::vector<Vector>& positions,
+                            Tensor& Rotation,
+                            std::array<std::array<Tensor,3>,3>& DRotDRr01,
+                            bool squared=false, Vector* positionsCenter=nullptr);
 ///calculate rotation matrix, derivative of rotation matrix w.r.t. positions
   double calc_Rot( const std::vector<Vector>& positions,
                    std::vector<Vector>&DDistDPos,

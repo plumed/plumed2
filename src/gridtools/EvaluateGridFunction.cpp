@@ -114,19 +114,25 @@ void EvaluateGridFunction::calc( const EvaluateGridFunction& func, bool noderiv,
       for(unsigned j=0; j<args.size(); ++j) {
         ind[j] = indices[j];
       }
-      if( gridobject.isPeriodic(i) && (ind[i]+1)==gridobject.getNbin(false)[i] ) {
-        ind[i]=0;
-      } else {
-        ind[i] = ind[i] + 1;
+      ind[i] = getNextIndex( gridobject, i, ind[i] );
+      if( ind[i]==indices[i] ) {
+        // Use the last interval's slope at the endpoint of a nonperiodic axis.
+        if( !noderiv && X<epsilon && indices[i]>0 ) {
+          ind[i] = indices[i]-1;
+          funcout.derivs[0][i] = (y1-func.function->get( gridobject.getIndex(ind) ))/ddx;
+        }
+        continue;
       }
-      if( X<epsilon ) {
+      if( noderiv && X<epsilon ) {
         continue ;
       }
-      funcout.values[0] += ( func.function->get( gridobject.getIndex(ind) ) - y1 )*X;
-      if( noderiv ) {
-        continue ;
+      const double dy=func.function->get( gridobject.getIndex(ind) ) - y1;
+      if( X>=epsilon ) {
+        funcout.values[0] += dy*X;
       }
-      funcout.derivs[0][i] = ( func.function->get( gridobject.getIndex(ind) ) - y1 ) / ddx;
+      if( !noderiv ) {
+        funcout.derivs[0][i] = dy/ddx;
+      }
     }
   } else if( func.interpolation_type==floor ) {
     std::vector<unsigned> indices(dimension);
@@ -144,11 +150,7 @@ void EvaluateGridFunction::calc( const EvaluateGridFunction& func, bool noderiv,
     std::vector<unsigned> indices(dimension);
     gridobject.getIndices( args, indices );
     for(unsigned i=0; i<indices.size(); ++i) {
-      if( gridobject.isPeriodic(i) && (indices[i]+1)==gridobject.getNbin(false)[i] ) {
-        indices[i]=0;
-      } else {
-        indices[i] = indices[i] + 1;
-      }
+      indices[i] = getNextIndex( gridobject, i, indices[i] );
     }
     std::size_t nn = gridobject.getIndex(indices);
     funcout.values[0] = func.function->get( nn );

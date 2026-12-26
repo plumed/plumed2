@@ -581,8 +581,10 @@ void Checkpointing::readOutputFiles(CheckpointReader& r) {
       const unsigned long long size=r.get<unsigned long long>("size"+num);
       const std::string crc=r.get<std::string>("crc"+num);
       if(r.get<bool>("snapshot"+num)) {
-        // rewritten from scratch at every write: the restarted run replaces it
+        // rewritten from scratch at every write: the restarted run replaces it.
+        // It stays a snapshot also in the next checkpoints, written before its next rewrite
         log<<"  file "<<f<<" is rewritten at every write and is not truncated\n";
+        markSnapshotFile(f);
         continue;
       }
       std::error_code ec;

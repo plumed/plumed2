@@ -1,0 +1,19 @@
+type=driver
+# The direct loops of CoordinationBase compute the distances in batches of 1024: here each atom of the larger group has 1023,
+# 1024 or 1025 partners (or 1029 to 0, with a single group), compared with a neighbor list that has all the pairs.
+# Also with overlapping groups, and with GHBFIX with an asymmetric table and the first group smaller or larger than the second.
+# The random coordinates and the types are written by plumed_regtest_before.
+arg="--plumed plumed.dat --ixyz random.xyz --dump-forces forces --dump-forces-fmt %10.5f"
+export PLUMED_NUM_THREADS=2
+
+function plumed_regtest_before(){
+  awk 'function r(){s=(16807*s)%2147483647; return 5.0*s/2147483647}
+       BEGIN{s=2026; n=2060; print n; print "5.0 5.0 5.0"; for(i=0;i<n;i++){x=r();y=r();z=r();printf("X %.5f %.5f %.5f\n",x,y,z)}}' > random.xyz
+  awk 'BEGIN{print "#! FIELDS itype"; for(i=0;i<2060;i++) print "type" (i%3)}' > types.dat
+}
+
+function plumed_regtest_after(){
+  # the largest force of the differences: must be zero
+  awk 'NF==4{for(i=2;i<=4;i++){v=$i<0?-$i:$i; if(v>m)m=v}; n++} END{printf("%d forces, the largest is %.4f\n",n,m)}' forces > maxforce
+  rm -f forces random.xyz types.dat
+}

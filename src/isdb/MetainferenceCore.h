@@ -413,8 +413,9 @@ private:
   void getEnergyForceGJ(const std::vector<double> &mean, const std::vector<double> &dmean_x, const std::vector<double> &dmean_b);
   void getEnergyForceGJE(const std::vector<double> &mean, const std::vector<double> &dmean_x, const std::vector<double> &dmean_b);
   void getEnergyForceMIGEN(const std::vector<double> &mean, const std::vector<double> &dmean_x, const std::vector<double> &dmean_b);
-  void get_weights(double &weight, double &norm, double &neff);
-  void replica_averaging(const double weight, const double norm, std::vector<double> &mean, std::vector<double> &dmean_b);
+  // returns the derivative of the averaged bias with respect to the current bias
+  double get_weights(double &weight, double &norm, double &neff);
+  void replica_averaging(const double weight, const double norm, const double bias_decay, std::vector<double> &mean, std::vector<double> &dmean_b);
   void get_sigma_mean(const double weight, const double norm, const double neff, const std::vector<double> &mean);
   void do_regression_zero(const std::vector<double> &mean);
   void moveTilde(const std::vector<double> &mean_, double &old_energy);

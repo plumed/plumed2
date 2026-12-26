@@ -69,8 +69,11 @@ IFile& IFile::advanceField() {
         if(!fields[i].constant) {
           nf++;
         }
-      Tools::trimComments(line);
-      words=Tools::getWords(line);
+      // Without a comment marker, trimming would leave the first tokens unchanged.
+      if(line.find('#')!=std::string::npos) {
+        Tools::trimComments(line);
+        words=Tools::getWords(line);
+      }
       if( words.size()==nf ) {
         unsigned j=0;
         for(unsigned i=0; i<fields.size(); i++) {
@@ -117,7 +120,7 @@ IFile& IFile::open(const std::string&mypath) {
   return *this;
 }
 
-IFile& IFile::scanFieldList(std::vector<std::string>&s) {
+IFile& IFile::scanFieldList(std::vector<std::string>&s, bool includeConstants) {
   if(!inMiddleOfField) {
     advanceField();
   }
@@ -126,8 +129,10 @@ IFile& IFile::scanFieldList(std::vector<std::string>&s) {
     return *this;
   }
   s.clear();
-  for(unsigned i=0; i<fields.size(); i++) {
-    s.push_back(fields[i].name);
+  for(const auto& field : fields) {
+    if( includeConstants || !field.constant ) {
+      s.push_back(field.name);
+    }
   }
   return *this;
 }

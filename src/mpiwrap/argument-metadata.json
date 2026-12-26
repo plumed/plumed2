@@ -2286,7 +2286,10 @@
           "direction": "inout",
           "conversion": "handle_array",
           "extent": "count",
-          "valid_on_return": "all extent entries converted back because MPI may null completed/nonpersistent requests"
+          "valid_on_return": "all extent entries converted back because MPI may null completed/nonpersistent requests",
+          "valid_on_error_codes": [
+            "MPI_ERR_IN_STATUS"
+          ]
         },
         {
           "name": "array_of_statuses",
@@ -2341,7 +2344,10 @@
           "direction": "inout",
           "conversion": "handle_array",
           "extent": "count",
-          "valid_on_return": "all extent entries converted back because MPI may null completed/nonpersistent requests"
+          "valid_on_return": "all extent entries converted back because MPI may null completed/nonpersistent requests",
+          "valid_on_error_codes": [
+            "MPI_ERR_IN_STATUS"
+          ]
         },
         {
           "name": "flag",
@@ -2406,7 +2412,10 @@
           "direction": "inout",
           "conversion": "handle_array",
           "extent": "incount",
-          "valid_on_return": "all extent entries converted back because MPI may null completed/nonpersistent requests"
+          "valid_on_return": "all extent entries converted back because MPI may null completed/nonpersistent requests",
+          "valid_on_error_codes": [
+            "MPI_ERR_IN_STATUS"
+          ]
         },
         {
           "name": "outcount",
@@ -2486,7 +2495,10 @@
           "direction": "inout",
           "conversion": "handle_array",
           "extent": "incount",
-          "valid_on_return": "all extent entries converted back because MPI may null completed/nonpersistent requests"
+          "valid_on_return": "all extent entries converted back because MPI may null completed/nonpersistent requests",
+          "valid_on_error_codes": [
+            "MPI_ERR_IN_STATUS"
+          ]
         },
         {
           "name": "outcount",

@@ -31,7 +31,7 @@ is given (loaded with LOAD MODULE: in the kernel, or installed as extensions), b
 so that the forces are computed too:
 - gpu_openacc: a DISTANCE (task manager, runAllTasks and applyForces) and a SAXS with CHI2
   (backend compute and contract), with USEGPU;
-- gpu_cuda_hip: a CUDACOORDINATION.
+- gpu_cuda_hip: a CUDACOORDINATION, and a COORDINATION with USEGPU GPU_BACKEND=CUDA.
 After every call to PLUMED, and after PLUMED is destroyed, the GPU of the caller
 must still be the current one and its buffer must still be usable.
 
@@ -140,7 +140,10 @@ int main(int argc, char** argv) {
       } else if(module=="gpu_cuda_hip") {
         p.cmd("readInputLine", "c: CUDACOORDINATION GROUPA=1-4 R_0=0.3 D_MAX=1.0 NOPBC");
         p.cmd("readInputLine", "RESTRAINT ARG=c AT=0 KAPPA=1");
+        p.cmd("readInputLine", "b: COORDINATION GROUPA=1-4 R_0=0.3 NOPBC USEGPU GPU_BACKEND=CUDA");
+        p.cmd("readInputLine", "RESTRAINT ARG=b AT=0 KAPPA=1");
         labels.push_back("c");
+        labels.push_back("b");
       } else {
         check(false, "known module " + module);
       }

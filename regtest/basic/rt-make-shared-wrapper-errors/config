@@ -1,0 +1,32 @@
+type=make
+plumed_language=c
+plumed_link=runtime
+plumed_needs="tools:dlopen"
+
+function plumed_custom_skip() {
+  # This test substitutes a sibling ELF kernel in the default Linux layout.
+  [[ $(uname -s) != Linux ]] ||
+    $plumed_nompi info --configuration | grep '^use_absolute_soname=yes$' >/dev/null
+}
+
+function plumed_regtest_before() {
+  local wrapper_name=${PLUMED_LIB##*/} kernel_name=${PLUMED_KERNEL##*/} directory
+  if [[ ! -f $PLUMED_LIB || ! -f $PLUMED_KERNEL ]]; then
+    echo "NOT_APPLICABLE (shared PLUMED libraries unavailable)"
+    exit 0
+  fi
+  for directory in broken missing-table incomplete-table; do
+    mkdir "$directory" && cp "$PLUMED_LIB" "$directory/$wrapper_name" || return 1
+  done
+  echo 'This fixture is not an ELF library.' > "broken/$kernel_name"
+  {
+    $plumed_nompi info --configuration
+    cat <<'EOF'
+fixtures:
+	$(CC) -shared -fPIC -x c fixture.c.in -o "missing-table/$(KERNEL_NAME)"
+	$(CC) -shared -fPIC -x c -DINCOMPLETE_TABLE fixture.c.in -o "incomplete-table/$(KERNEL_NAME)"
+EOF
+  } | make --no-print-directory -f - KERNEL_NAME="$kernel_name" fixtures || return 1
+  export PLUMED_LOAD_DEBUG=1
+  arg="$wrapper_name"
+}

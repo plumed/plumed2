@@ -2,4 +2,8 @@ mpiprocs=4
 type=driver
 # this is to test a different name
 arg="--plumed plumed.dat --timestep=0.005  --initial-step=1 --ixyz trajectory.xyz --dump-forces ff --pdb test.pdb --debug-pd yes"
-
+extra_files="../rt-drift-2/ff.0.reference
+             ../rt-drift-2/ff.1.reference
+             ../rt-drift-2/ff.2.reference
+             ../rt-drift-2/ff.3.reference
+             ../rt-drift-2/trajectory.xyz"

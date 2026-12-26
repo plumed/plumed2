@@ -28,6 +28,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdlib>
 #include <limits>
 #include <sstream>
@@ -56,6 +57,7 @@ The weights are 1 and the reference values 0 unless they are given with WEIGHT a
 With NORMALIZE_WEIGHTS the weights (the default ones or those given with WEIGHT) are divided by their sum, so that
 they sum to one: with SUM the CV is then the weighted average of the contacts, and with CMDIST it is
 $\sum_i w_i^2 (s_i(r_i) - s_i^0)^2 / (\sum_j w_j)^2$.
+The weight sum must be finite and nonzero.
 The individual contacts can be accessed as components
 named `cm.contact-1`, `cm.contact-2`, etc, assuming that the label of the CONTACTMAP is `cm`.
 
@@ -209,7 +211,6 @@ public:
   explicit ContactMap(const ActionOptions&);
 // active methods:
   void calculate() override;
-  void checkFieldsAllowed() override {}
 };
 
 PLUMED_REGISTER_ACTION(ContactMap,"CONTACTMAP")
@@ -491,10 +492,7 @@ ContactMap::ContactMap(const ActionOptions&ao):
   }
   if( nswitch==0 ) {
     std::string sw;
-    parse("SWITCH",sw);
-    if(sw.length()==0) {
-      error("no switching function specified use SWITCH keyword");
-    }
+    parse("SWITCH",sw); // an error if it is missing
     swdef.assign(ncontacts,sw);
   } else if( nswitch!=ncontacts ) {
     std::string num;
@@ -561,6 +559,9 @@ ContactMap::ContactMap(const ActionOptions&ao):
     }
     if( wsum==0. ) {
       error("NORMALIZE_WEIGHTS cannot be used when the weights sum to zero");
+    }
+    if( !std::isfinite(wsum) ) {
+      error("NORMALIZE_WEIGHTS requires a finite weight sum");
     }
     for(auto & w : weight) {
       w/=wsum;
@@ -633,50 +634,64 @@ void ContactMap::calculate() {
     return;
   }
 
-  double cv=0.;
-  Tensor virial;
-  if(!serial) {
+  const bool distributed=stride>1;
+  // On one rank, direct writes save a second parallel loop.
+  // With one thread, the separate loop is faster for small contact maps.
+  const bool writeDirectly=!distributed && nt>1;
+  if(distributed) {
     // each rank sets only its own contacts
     std::fill(deriv.begin(),deriv.end(),Vector(0.,0.,0.));
   }
-  OpenMPLock virialLock;
+  // the value and the virial are summed over fixed chunks of the contacts of this rank, in chunk
+  // order: they do not depend on the number of threads (see OpenMP.h)
+  const unsigned nlocal=rank<ncontacts ? (ncontacts-rank+stride-1)/stride : 0;
+  OpenMP::ChunkedSum<double> cvSum(nlocal,minContactsPerThread);
+  OpenMP::ChunkedSum<Tensor> virialSum(nlocal,minContactsPerThread);
   OpenMP::parallel(nt,[&]() {
-    Tensor omp_virial;
-    double omp_cv=0.0;
-    #pragma omp for nowait
-    for(unsigned i=rank; i<ncontacts; i+=stride) {
-      const Vector distance=(pbc ? pbcDistance(getPosition(i),getPosition(ncontacts+i))
-                             : delta(getPosition(i),getPosition(ncontacts+i)));
-      double dfunc=0.;
-      const double coord = weight[i]*(sfs[i].calculateSqr(distance.modulo2(), dfunc) - reference[i]);
-      Vector der = weight[i]*dfunc*distance;
-      if(docmdist) {
-        der *= 2.*coord;
-        omp_cv  += coord*coord;
-      } else {
-        omp_cv  += coord;
+    #pragma omp for schedule(static)
+    for(std::size_t chunk=0; chunk<cvSum.chunks(); ++chunk) {
+      double mycv=0.0;
+      Tensor myvirial;
+      for(std::size_t k=cvSum.begin(chunk); k<cvSum.end(chunk); ++k) {
+        const unsigned i=rank+k*stride;
+        const Vector distance=(pbc ? pbcDistance(getPosition(i),getPosition(ncontacts+i))
+                               : delta(getPosition(i),getPosition(ncontacts+i)));
+        double dfunc=0.;
+        const double coord = weight[i]*(sfs[i].calculateSqr(distance.modulo2(), dfunc) - reference[i]);
+        Vector der = weight[i]*dfunc*distance;
+        if(docmdist) {
+          der *= 2.*coord;
+          mycv  += coord*coord;
+        } else {
+          mycv  += coord;
+        }
+        if(writeDirectly) {
+          setAtomsDerivatives(i,-der);
+          setAtomsDerivatives(ncontacts+i,der);
+        } else {
+          deriv[i]=der;
+        }
+        myvirial -= Tensor(distance,der);
       }
-      deriv[i] = der;
-      omp_virial -= Tensor(distance,der);
-    }
-    #pragma omp atomic
-    cv+=omp_cv;
-    {
-      std::lock_guard<OpenMPLock> lock(virialLock);
-      virial += omp_virial;
+      cvSum[chunk]=mycv;
+      virialSum[chunk]=myvirial;
     }
   });
+  double cv=cvSum.total();
+  Tensor virial=virialSum.total();
 
-  if(!serial) {
+  if(distributed) {
     comm.Sum(cv);
     comm.Sum(&deriv[0][0],3*deriv.size());
     comm.Sum(virial);
   }
 
-  OpenMP::parallelFor(ncontacts,nt,[&](unsigned i) {
-    setAtomsDerivatives(i,-deriv[i]);
-    setAtomsDerivatives(ncontacts+i,deriv[i]);
-  });
+  if(!writeDirectly) {
+    OpenMP::parallelFor(ncontacts,nt,[&](unsigned i) {
+      setAtomsDerivatives(i,-deriv[i]);
+      setAtomsDerivatives(ncontacts+i,deriv[i]);
+    });
+  }
   setValue           (cv);
   setBoxDerivatives  (virial);
 }

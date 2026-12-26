@@ -381,13 +381,15 @@ void HBonds::calculate() {
   const unsigned stride=serial ? 1 : comm.Get_size();
   const unsigned rank=serial ? 0 : comm.Get_rank();
   const unsigned nn=nl->size();
-  unsigned nt=OpenMP::getNumThreads();
-  if(nt*stride*10>nn) {
-    nt=1;
-  }
   const unsigned perRank=(nn+stride-1)/stride;
   const unsigned start=std::min(rank*perRank,nn);
   const unsigned end=std::min(start+perRank,nn);
+  // the value and the virial are summed over fixed chunks of pairs, in chunk order, and the
+  // derivatives over the threads in thread order: the results do not change from run to run
+  // pairs per chunk, for 10-35 microseconds of work per chunk (the minimum for a thread is about 10):
+  // a listed pair costs 5-35 ns with one thread (2026, Apple silicon), less when most are beyond D_MAX
+  constexpr std::size_t chunkSize=1024;
+  const unsigned nt=OpenMP::getGoodNumThreads(end-start,chunkSize);
 
   // each D-H vector is used with all the acceptors close to the donor: computed once
   dh.resize(hydrogens.size());
@@ -402,87 +404,85 @@ void HBonds::calculate() {
 
   const unsigned natoms=getNumberOfAtoms();
   std::vector<Vector> deriv(natoms);
-  Tensor virial;
-  double nhb=0.0;
-
-  OpenMPLock derivativeLock;
+  OpenMP::ChunkedSum<double> nhbSum(end-start,chunkSize);
+  OpenMP::ChunkedSum<Tensor> virialSum(end-start,chunkSize);
+  std::vector<std::vector<Vector>> threadDeriv(nt);
   OpenMP::parallel(nt,[&]() {
-    std::vector<Vector> omp_deriv(nt>1 ? natoms : 0);
-    Tensor omp_virial;
-    std::vector<Vector> & myderiv(nt>1 ? omp_deriv : deriv);
-    Tensor & myvirial(nt>1 ? omp_virial : virial);
-    double omp_nhb=0.0;
-    #pragma omp for nowait
-    for(unsigned p=start; p<end; ++p) {
-      const auto [d,a]=nl->getClosePair(p);
-      if(hfirst[d]==hfirst[d+1] || getAbsoluteIndex(d)==getAbsoluteIndex(a)) {
-        continue;
-      }
-      const Vector v=distance(getPosition(d),getPosition(a));
-      const double r2=v.modulo2();
-      // s >= r_DA, so the pair does not contribute beyond dmax
-      if(r2>=dmax2 || r2<epsilon) {
-        continue;
-      }
-      const double r=std::sqrt(r2);
-      const double invr=1.0/r;
-      for(unsigned k=hfirst[d]; k<hfirst[d+1]; ++k) {
-        const double invu=invdh[k];
-        if(invu==0.0) {
-          continue;
-        }
-        const Vector & u=dh[k];
-        const double c=std::clamp(dotProduct(u,v)*invu*invr,-1.0,1.0);
-        // delta^2 >= 2(1-cos(delta)): most hydrogens point away from the acceptor and are discarded without acos
-        if(r+2.0*kangle*(1.0-c)>=dmax) {
-          continue;
-        }
-        const unsigned h=hydrogens[k];
-        const double delta=std::acos(c);
-        const double s=r+kangle*delta*delta;
-        if(s>=dmax) {
-          continue;
-        }
-        double df=0.0;
-        omp_nhb+=switchingFunction.calculate(s,df);
-        // df is the derivative divided by s
-        const double g=df*s;
-        if(g==0.0) {
-          continue;
-        }
-        // d(delta^2)/dc = -2 delta/sin(delta), which is finite for delta -> 0
-        const double sind=std::sqrt(std::max(0.0,1.0-c*c));
-        double f;
-        if(delta<1e-4) {
-          f=1.0+delta*delta/6.0;
-        } else if(sind<1e-12) {
-          f=0.0;
-        } else {
-          f=delta/sind;
-        }
-        const double gc=-2.0*kangle*f*g;
-        const Vector dcdu=invu*invr*v-c*invu*invu*u;
-        const Vector dcdv=invu*invr*u-c*invr*invr*v;
-        const Vector gu=gc*dcdu;
-        const Vector gv=g*invr*v+gc*dcdv;
-        myderiv[h]+=gu;
-        myderiv[a]+=gv;
-        myderiv[d]-=gu+gv;
-        myvirial-=Tensor(gu,u)+Tensor(gv,v);
-      }
-    }
-    #pragma omp atomic
-    nhb+=omp_nhb;
+    std::vector<Vector> & myderiv(nt>1 ? threadDeriv[OpenMP::getThreadNum()] : deriv);
     if(nt>1) {
-      {
-        std::lock_guard<OpenMPLock> lock(derivativeLock);
-        for(unsigned i=0; i<natoms; ++i) {
-          deriv[i]+=omp_deriv[i];
+      myderiv.assign(natoms,Vector());
+    }
+    #pragma omp for schedule(static) nowait
+    for(std::size_t chunk=0; chunk<nhbSum.chunks(); ++chunk) {
+      double mynhb=0.0;
+      Tensor myvirial;
+      for(unsigned p=start+nhbSum.begin(chunk); p<start+nhbSum.end(chunk); ++p) {
+        const auto [d,a]=nl->getClosePair(p);
+        if(hfirst[d]==hfirst[d+1] || getAbsoluteIndex(d)==getAbsoluteIndex(a)) {
+          continue;
         }
-        virial+=omp_virial;
+        const Vector v=distance(getPosition(d),getPosition(a));
+        const double r2=v.modulo2();
+        // s >= r_DA, so the pair does not contribute beyond dmax
+        if(r2>=dmax2 || r2<epsilon) {
+          continue;
+        }
+        const double r=std::sqrt(r2);
+        const double invr=1.0/r;
+        for(unsigned k=hfirst[d]; k<hfirst[d+1]; ++k) {
+          const double invu=invdh[k];
+          if(invu==0.0) {
+            continue;
+          }
+          const Vector & u=dh[k];
+          const double c=std::clamp(dotProduct(u,v)*invu*invr,-1.0,1.0);
+          // delta^2 >= 2(1-cos(delta)): most hydrogens point away from the acceptor and are discarded without acos
+          if(r+2.0*kangle*(1.0-c)>=dmax) {
+            continue;
+          }
+          const unsigned h=hydrogens[k];
+          const double delta=std::acos(c);
+          const double s=r+kangle*delta*delta;
+          if(s>=dmax) {
+            continue;
+          }
+          double df=0.0;
+          mynhb+=switchingFunction.calculate(s,df);
+          // df is the derivative divided by s
+          const double g=df*s;
+          if(g==0.0) {
+            continue;
+          }
+          // d(delta^2)/dc = -2 delta/sin(delta), which is finite for delta -> 0
+          const double sind=std::sqrt(std::max(0.0,1.0-c*c));
+          double f;
+          if(delta<1e-4) {
+            f=1.0+delta*delta/6.0;
+          } else if(sind<1e-12) {
+            f=0.0;
+          } else {
+            f=delta/sind;
+          }
+          const double gc=-2.0*kangle*f*g;
+          const Vector dcdu=invu*invr*v-c*invu*invu*u;
+          const Vector dcdv=invu*invr*u-c*invr*invr*v;
+          const Vector gu=gc*dcdu;
+          const Vector gv=g*invr*v+gc*dcdv;
+          myderiv[h]+=gu;
+          myderiv[a]+=gv;
+          myderiv[d]-=gu+gv;
+          myvirial-=Tensor(gu,u)+Tensor(gv,v);
+        }
       }
+      nhbSum[chunk]=mynhb;
+      virialSum[chunk]=myvirial;
+    }
+    if(nt>1) {
+      OpenMP::addThreadBuffers(threadDeriv,deriv.data(),natoms);
     }
   });
+  double nhb=nhbSum.total();
+  Tensor virial=virialSum.total();
 
   if(!serial) {
     comm.Sum(nhb);

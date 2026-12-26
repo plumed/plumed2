@@ -102,6 +102,8 @@ struct Switch {
   virtual void setupStretch() = 0;
   virtual ~Switch();
 };
+template<typename T>
+struct RationalSwitch;
 } // namespace switchContainers
 
 /// \ingroup TOOLBOX
@@ -154,6 +156,9 @@ public:
   double get_dmax2() const;
 /// Return the settings of the switching function
   const switchContainers::Data& get_data() const;
+/// If this is a rational switching function, copies its parameters to r (see RationalSwitch.h) and returns true:
+/// r.calculateSqr gives the same results as calculateSqr, in a loop without a virtual call or on a GPU
+  bool getRational(switchContainers::RationalSwitch<double>& r) const;
 };
 
 /// \ingroup TOOLBOX

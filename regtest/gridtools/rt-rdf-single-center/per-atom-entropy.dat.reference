@@ -1,0 +1,6 @@
+#! FIELDS entropies_rdf_atno entropies dentropies_entropies_rdf_atno
+#! SET min_entropies_rdf_atno 0
+#! SET max_entropies_rdf_atno 1
+#! SET nbins_entropies_rdf_atno  1
+#! SET periodic_entropies_rdf_atno true
+    0.00000   -1.33973    0.00000

@@ -1,0 +1,78 @@
+OK   Units: j/mol
+OK   Units: um
+OK   Units: ns
+OK   Units: energy as a number
+OK   Units: unknown energy -> "problem with setting the energy unit"
+OK   Units: unknown length -> "problem with setting the length unit"
+OK   Units: unknown time -> "problem with setting the time unit"
+OK   Units: unknown charge -> "problem with setting the charge unit"
+OK   Units: unknown mass -> "problem with setting the mass unit"
+OK   Units: negative energy -> "energy unit should be positive"
+OK   LeptonCall: copy assignment
+OK   LeptonCall: derivatives of the copy
+OK   LeptonCall: self assignment
+OK   LeptonCall: the copy does not change with the original
+OK   LeptonCall: undefined variable -> "variable z is not defined in lepton function"
+OK   TokenizedLine: size
+OK   TokenizedLine: getValue of a single value
+OK   TokenizedLine: getValue of replicas, the whole value
+OK   TokenizedLine: getValue of a replica
+OK   TokenizedLine: getValue of a missing replica and of a missing key
+OK   TokenizedLine: getValue of a flag
+OK   TokenizedLine: size
+OK   TokenizedLine: getValue of a single value
+OK   TokenizedLine: getValue of replicas, the whole value
+OK   TokenizedLine: getValue of a replica
+OK   TokenizedLine: getValue of a missing replica and of a missing key
+OK   TokenizedLine: getValue of a flag
+OK   GridCoordinatesObject: unknown geometry -> "is invalid geometry type"
+OK   GridCoordinatesObject: auto bounds -> "GRID_MIN and GRID_MAX must be set"
+OK   GridCoordinatesObject: spacing and bins that agree
+OK   GridCoordinatesObject: getIndices of a point
+OK   GridCoordinatesObject: spacing and bins that do not agree -> "mismatch between input spacing and input number of bins"
+OK   GridCoordinatesObject: getIndex on a fibonacci sphere
+OK   AtomDistribution: one documentation per distribution
+OK   AtomDistribution: one documentation per decorator
+OK   AtomDistribution: unknown distribution, the error lists the distributions
+OK   AtomDistribution: unknown decorator, the error lists the decorators
+OK   AtomDistribution: overrideNat through "scale"
+OK   AtomDistribution: overrideNat through "wiggle"
+OK   AtomDistribution: overrideNat through "box 3 3 3"
+OK   AtomDistribution: overrideNat through "fix"
+OK   AtomDistribution: overrideNat through "fix 2"
+OK   AtomDistribution: scale with the default factor
+OK   AtomDistribution: wiggle with the default radius
+OK   AtomDistribution: fix with a stride
+OK   AtomDistribution: ifcc with 5 atoms: distinct atoms in the box
+OK   AtomDistribution: ibcc with 5 atoms: distinct atoms in the box
+OK   LatticeReduction: reduceSlow gives a reduced basis
+OK   LatticeReduction: reduceSlow and reduceFast give vectors of the same lengths
+OK   LatticeReduction: reduceSlow keeps the volume
+OK   LatticeReduction: reduceSlow shortened the basis
+OK   LatticeReduction: reduceSlow keeps a reduced basis
+OK   SwitchingFunctionAccelerable: description before set()
+OK   SwitchingFunctionAccelerable: CUSTOM is an error
+OK   SwitchingFunctionAccelerable: unknown type
+OK   SwitchingFunctionAccelerable: rogue keyword
+OK   SwitchingFunctionAccelerable: get_data
+OK   SwitchingFunction: rogue keyword
+OK   SwitchingFunction: get_d0 and get_data
+OK   SwitchingFunction: self assignment
+OK   Grid path minimum: grid size
+OK   Grid path minimum from 1 to 8 (0.500000)
+OK   Grid path minimum from 8 to 1 (0.500000)
+OK   Grid path minimum from 5 to 0 (0.500000)
+OK   Grid path minimum from 0 to 5 (0.500000)
+OK   Grid path minimum from 9 to 2 (0.500000)
+OK   Grid path minimum from 4 to 4 (0.500000)
+OK   Grid path minimum from a zero source: one point read on each path
+OK   Grid path minimum with negative values from 4 to 1
+OK   Grid path minimum: grid size, periodic
+OK   Grid path minimum from 1 to 8, periodic (2.000000)
+OK   Grid path minimum from 8 to 1, periodic (2.000000)
+OK   Grid path minimum from 5 to 0, periodic (0.500000)
+OK   Grid path minimum from 0 to 5, periodic (0.500000)
+OK   Grid path minimum from 9 to 2, periodic (2.000000)
+OK   Grid path minimum from 4 to 4, periodic (0.500000)
+OK   Grid path minimum from a zero source: one point read on each path, periodic
+OK   Grid path minimum with negative values from 4 to 1, periodic

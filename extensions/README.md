@@ -406,8 +406,11 @@ MPI wrapper: with an MPI base the MPI wrapper of the base is used, calling
 `NVCXX`). `ACCTARGET` lists the OpenACC targets (default `gpu`; `host` runs the
 kernels serially on the CPU, without a GPU, as the CI does; `gpu,host` builds
 both in one library). `NVCXXFLAGS` is added to every compile and link (e.g.
-`-gpu=ccall,cuda13.0`). The compiler flags of the base are used without
-`-fno-gnu-unique`, `-Wno-unknown-pragmas`, `-fconcepts` and the OpenMP flags.
+`-gpu=ccall,cuda13.0`). Of the compiler flags of the base only the language
+standard (`-std=`), the optimization level (`-O`, `-O0` to `-O4`), `-g`, `-fPIC`,
+the macros (`-D`, `-U`) and the include paths (`-I`, `-isystem`, `-include`) are
+passed to nvc++: the other flags of the base compiler (e.g. `-g0`, `-ffp-contract=off`,
+`-march=native`, the warnings and the OpenMP flags) are left out.
 The library is linked with `-acc -static-nvidia` (the NVIDIA runtime stays
 private to the library), `-z nodelete` and `-Bsymbolic`. The registration declares
 the variant `nvhpc<version>_cuda<version>` (the CUDA version when it is chosen

@@ -255,6 +255,13 @@ void Combine::calc( const Combine& func,
       }
       continue;
     }
+    if(cmp.power==2.0) {
+      funcout.values[0]+=cmp.coefficient*(cv*cv);
+      if(!noderiv) {
+        funcout.derivs[0][i]=cmp.coefficient*2.0*cv;
+      }
+      continue;
+    }
     funcout.values[0] += cmp.coefficient*pow( cv, cmp.power );
     if( !noderiv ) {
       funcout.derivs[0][i] = cmp.coefficient*cmp.power*pow(cv,cmp.power-1.0);

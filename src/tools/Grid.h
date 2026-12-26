@@ -155,11 +155,13 @@ public:
   virtual double getValue(index_t index) const=0;
   double getValue(const std::vector<unsigned> & indices) const;
   double getValue(const std::vector<double> & x) const;
+  double getValue(View<const double> x) const;
 /// get grid value and derivatives
   virtual double getValueAndDerivatives(index_t index, double* der, std::size_t der_size) const=0;
   double getValueAndDerivatives(index_t index, std::vector<double>& der) const;
   double getValueAndDerivatives(const std::vector<unsigned> & indices, std::vector<double>& der) const;
   double getValueAndDerivatives(const std::vector<double> & x, std::vector<double>& der) const;
+  double getValueAndDerivatives(View<const double> x, View<double> der) const;
 
 /// set grid value
   virtual void setValue(index_t index, double value)=0;
@@ -200,6 +202,7 @@ public:
 ///
 /// Find the maximum over paths of the minimum value of the gridded function along the paths
 /// for all paths of neighboring grid lattice points from a source point to a sink point.
+/// The search stops at a zero value, so the function should be non-negative (as a metadynamics bias).
   double findMaximalPathMinimum(const std::vector<double> &source, const std::vector<double> &sink);
 };
 
@@ -266,8 +269,9 @@ public:
 
 /// Set the minimum value of the grid to zero and translates accordingly
   void setMinToZero();
-/// apply function: takes  pointer to  function that accepts a double and apply
-  void applyFunctionAllValuesAndDerivatives( double (*func)(double val), double (*funcder)(double valder) );
+/// Apply a function to all the values. funcder is the derivative of func: it is evaluated on
+/// the original values and multiplies the derivatives (chain rule)
+  void applyFunctionAllValuesAndDerivatives( double (*func)(double val), double (*funcder)(double val) );
 /// Since this method returns a concrete Grid, it should be here and not in GridBase - GB
 /// project a high dimensional grid onto a low dimensional one: this should be changed at some time
 /// to enable many types of weighting

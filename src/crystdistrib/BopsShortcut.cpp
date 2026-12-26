@@ -187,7 +187,10 @@ BopsShortcut::BopsShortcut(const ActionOptions&ao):
   ///replace/////
   readInputLine( getShortcutLabel() + "_dist: CUSTOM ARG=" + getShortcutLabel() + "_cmat.x," + getShortcutLabel() + "_cmat.y," + getShortcutLabel() + "_cmat.z " +
                  "FUNC=sqrt((x^2)+(y^2)+(z^2)) PERIODIC=NO");
-  readInputLine( getShortcutLabel() + "_kfunc: CUSTOM ARG=" + getShortcutLabel() + "_quatprod.i," + getShortcutLabel() + "_quatprod.j," + getShortcutLabel() + "_quatprod.k,"+ getShortcutLabel() + "_dist " + "VAR=i,j,k,x FUNC=" + kfunc + " PERIODIC=NO");
+  // Mark the stored pairs once so the kernel can use the shared sparse layout
+  // without looking up each quaternion component by column index.
+  readInputLine( getShortcutLabel() + "_present: CUSTOM ARG=" + getShortcutLabel() + "_dist MASK=" + getShortcutLabel() + "_dist FUNC=1 PERIODIC=NO");
+  readInputLine( getShortcutLabel() + "_kfunc: CUSTOM ARG=" + getShortcutLabel() + "_quatprod.i," + getShortcutLabel() + "_quatprod.j," + getShortcutLabel() + "_quatprod.k,"+ getShortcutLabel() + "_dist," + getShortcutLabel() + "_present VAR=i,j,k,x,p FUNC=select(p," + kfunc + ",0) PERIODIC=NO");
 
 //replace ^^^ to remove distance hack
 //readInputLine( getShortcutLabel() + "_kfunc: CUSTOM ARG=" + getShortcutLabel() + "_quatprod.i," + getShortcutLabel() + "_quatprod.j," + getShortcutLabel() + "_quatprod.k,"+ getShortcutLabel() + "_cmat.w " + "VAR=i,j,k,x FUNC=" + kfunc + " PERIODIC=NO");

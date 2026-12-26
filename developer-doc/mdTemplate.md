@@ -3,41 +3,43 @@
 \brief Learn how to use plumed in a not yet supported MD code
 
 Plumed ships with scripts that can be used to add it to many of the standard MD packages.  Obviously though, if no patch is provided for the MD code you use then you will have to write one yourself.  Plumed has been designed so that it can be added to an MD code
-either statically (i.e. as a collection of objects) or as a dynamic library.
-For technical reasons it
-is NOT possible to pack all the plumed objects as a static library and link the library
-(if you really want to know it: when static librearies are linked the linker
-typically discards all the objects which are not used; plumed is using an
-automatic registration process which is not compatible with this choice).
-Furthermore, unlike the previous version of plumed, the plumed source code is not compiled at the same time as your MD code is compiled.  Instead plumed now has its own makefile and is compiled separately to the MD engines that rely on it.  This makes plumed patches considerably simpler as now they only do two things:
+either statically or as a dynamic library. The installed static archive
+`libplumed.a` groups the kernel so its automatic registrations are included
+when the application links PLUMED. PLUMED's own build compiles it separately
+from the MD engine. An engine patch has two jobs:
 
 - Modify the makefile so that the plumed is linked to the MD code
 - Modify the source code to add all the required calls to plumed
 
 \section makefile Modifying your makefile
 
-Once the plumed source code has been compiled a file src/Plumed.inc is
-generated. This file should be included in your MD code's makefile as it
-informs the code where to find all the plumed source. There are three possible
-ways to link PLUMED: static (linking the .o files directly), shared (linking
-the libplumed.so library) or runtime (which links only a wrapper to plumed,
-whereas the location of the remaining part on plumed, i.e. the libplumedKernel.so,
-can be specified at runtime). The relevant variables are
+The build generates `Plumed.inc` under `src/lib`. Include it in the MD
+code's makefile to find the built libraries. The installed copy is under
+`<libdir>/plumed/src/lib`. The available link modes are static, shared, and
+runtime. The relevant variables are
 - \$(PLUMED_STATIC_LOAD) the options to be added to the linker for static
-  linking, i.e. all the plumed objects with their full path,
-   plus special linking options, plus al the libraries used by plumed (e.g.
-  matheval)
+  linking, using the build-tree objects or the installed static archive
+  together with their dependencies.
 - \$(PLUMED_SHARED_LOAD) the options to be added to the linker for shared
   linking, i.e. full plumed shared library (libplumed.so) with its full path
   plus special linking options.
 - \$(PLUMED_RUNTIME_LOAD) the options to be added to the linker for runtime
   linking, i.e. the wrapper object with its full path plus special linking options.
 
-The libplumedKernel.so basically contains the same objects as the
-libplumed.so except for the wrapper.
+The shared library `libplumed` provides the C and Fortran wrapper ABI.
+With `dlopen` enabled, it opens its configured `libplumedKernel` when the
+wrapper loads. The usual installation keeps the two libraries in the same
+directory. A host that needs PLUMED's C++ internals should also link
+`libplumedKernel` explicitly, for example through `pkg-config --libs plumedInternals`.
+
+Both shared and runtime linking load the kernel with local symbol visibility
+by default. Set `PLUMED_LOAD_NAMESPACE=GLOBAL` before the shared wrapper loads
+or before creating a runtime wrapper client to make the kernel symbols
+globally visible. `PLUMED_KERNEL` selects the library for runtime linking.
+The shared wrapper uses the kernel path selected by the PLUMED build.
 
 The simplest approach is to take advantage of the three variants
-src/Plumed.inc.static , src/Plumed.inc.shared and src/Plumed.inc.runtime .
+`Plumed.inc.static`, `Plumed.inc.shared`, and `Plumed.inc.runtime`.
 Including one of those, it is sufficient to add to the linker line the macro
 \$(PLUMED_LOAD).
 

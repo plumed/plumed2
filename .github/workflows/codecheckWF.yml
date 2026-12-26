@@ -43,6 +43,10 @@ jobs:
         make -j 4 -C astyle
     - name: Check internal wrapper include rules
       run: bash regtest/basic/rt-mpiwrap-typesafe/check-wrapper-lint.sh
+    - name: Check generated Fortran sources
+      run: |
+        make -B -C fortran
+        git diff --exit-code -- fortran/plumed.f90 fortran/plumed_f08.f90 fortran/mpiw/plumed_mpiw_provider.f90
     # cppcheck keeps the results of each file in PLMD_CPPCHECK_BUILD_DIR and re-analyses only the files
     # whose code (or the code of the headers they include) changed, see src/maketools/codecheck.
     # Each run restores the directory saved by the most recent run and saves its own one.

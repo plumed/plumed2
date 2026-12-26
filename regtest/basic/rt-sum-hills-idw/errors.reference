@@ -1,0 +1,12 @@
+one component: ok
+two histograms: ok
+grid below the periodic domain: Periodicity issue : GRID_MIN value ( -4 ) is less than periodicity in HILLS file in d ( -pi )
+grid above the periodic domain: Periodicity issue : GRID_MAX value ( 4 ) is more than periodicity in HILLS file in d ( pi )
+all the variables in --idw: --idw should list fewer variables than the hills or histogram files: it lists the variables that are kept, the others are integrated out
+unknown variable in --idw: variable d.w is not found in the bunch of cvs: revise your --idw option
+a label with and without components: you cannot have twice the same label and no components
+missing hills file: cannot find file nothere
+missing histogram file: cannot find file nothere
+histogram without --sigma: you should define --sigma vector when using histogram
+too few sigmas: you should define as many --sigma vector as the number of collective variable used for the histogram
+too few sigmas with --idw: you should define as many --sigma vector as the number of collective variable used for the histogram

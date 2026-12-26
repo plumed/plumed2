@@ -24,6 +24,7 @@
 
 #include "ActionForInterface.h"
 #include "tools/Communicator.h"
+#include <vector>
 
 namespace PLMD {
 
@@ -87,6 +88,10 @@ private:
   std::vector<AtomNumber> allActiveUnique;
 /// A buffer used when the list of active atoms has to be rebuilt
   std::vector<AtomNumber> activeAtomsBuffer;
+/// Scratch lists of input ranges for local and global merges. Cleared before each use.
+  std::vector<const std::vector<AtomNumber>*> forcedVectors;
+  std::vector<const std::vector<AtomNumber>*> nonforcedVectors;
+  std::vector<const std::vector<AtomNumber>*> allActiveVectors;
 /// The state of each action when the lists were built: 0 inactive or without atoms, 1 active, 2 active and applying forces
   std::vector<unsigned char> actionState;
 /// The values that are exchanged between the domains in share and received in wait

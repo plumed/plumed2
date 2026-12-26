@@ -22,36 +22,37 @@
 #ifndef __PLUMED_tools_NeighborListSkin_h
 #define __PLUMED_tools_NeighborListSkin_h
 
+#include "Pbc.h"
 #include "Vector.h"
-#include "Tensor.h"
 
+#include <optional>
 #include <vector>
 
 namespace PLMD {
 
-class Pbc;
-
 /// \ingroup TOOLBOX
 /// Decides when a neighbor list built with a skin must be rebuilt.
 ///
-/// A list of the pairs closer than the interaction cutoff plus a skin is exact as long as no pair
-/// got closer by more than the skin since the list was built. Through the periodic image n of a pair
-/// (each component -1, 0 or 1 for a cutoff smaller than half the box), a pair at distance r was at most at
-/// r + |dx_i| + |dx_j| + |n.dB| <= r + 2 max|dx| + sum_k |dB_k| when the list was built,
-/// where dx are the displacements of the atoms and dB_k the changes of the box vectors (e.g. with pressure coupling).
-/// The list is thus exact as long as max|dx| < (skin - sum_k |dB_k|)/2.
+/// With periodic boundaries, map the current box and coordinates into the box
+/// used to build the list. This maps entire lattice vectors too, so it works
+/// for wrapped and unwrapped coordinates. A pair within the interaction cutoff
+/// now was at most (1 + ||A-I||_F) * cutoff + 2 * maxDisplacement apart when
+/// the list was built. A is the box map, and displacements are measured after
+/// mapping, with minimum images in the reference box. Keep the list while
+/// this bound fits inside the list cutoff.
 ///
 /// The positions must be those used to build the list, in the same order.
 /// The result is the same on all the MPI processes when they have the same positions.
 class NeighborListSkin {
   double skin_=0.0;
+  double interactionCutoff_=0.0;
   bool hasReference_=false;
   std::vector<Vector> reference_;
-  Tensor referenceBox_;
+  std::optional<Pbc> referencePbc_;
 public:
 /// Set the skin, the difference between the cutoff of the list and the cutoff of the interactions.
 /// With a skin that is not positive the list must be rebuilt at every step.
-  void setSkin(double skin);
+  void setSkin(double skin,double interactionCutoff);
   double getSkin() const {
     return skin_;
   }

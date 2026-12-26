@@ -52,8 +52,8 @@ void Torsion<T>::registerKeywords(Keywords& keys) {
   keys.setDisplayName("TORSION");
   keys.add("atoms-1","ATOMS","the four atoms involved in the torsional angle");
   keys.add("atoms-2","AXIS","two atoms that define an axis.  You can use this to find the angle in the plane perpendicular to the axis between the vectors specified using the VECTORA and VECTORB keywords.");
-  keys.add("atoms-2","VECTORA","two atoms that define a vector.  You can use this in combination with VECTOR2 and AXIS");
-  keys.add("atoms-2","VECTORB","two atoms that define a vector.  You can use this in combination with VECTOR1 and AXIS");
+  keys.add("atoms-2","VECTORA","two atoms that define a vector.  You can use this in combination with VECTORB and AXIS");
+  keys.add("atoms-2","VECTORB","two atoms that define a vector.  You can use this in combination with VECTORA and AXIS");
   keys.addDeprecatedKeyword("VECTOR1","VECTORA");
   keys.addDeprecatedKeyword("VECTOR2","VECTORB");
   keys.addFlag("COSINE",false,"calculate cosine instead of dihedral");
@@ -68,29 +68,9 @@ Torsion<T>::Torsion(const ActionOptions&ao):
   pbc(true),
   do_cosine(false),
   value(1) {
+  // VECTOR1 and VECTOR2 are read as VECTORA and VECTORB (deprecated keywords)
   std::vector<AtomNumber> atoms;
-  std::vector<AtomNumber> v1;
-  ActionAtomistic::parseAtomList("VECTOR1",v1);
-  if( v1.size()>0 ) {
-    std::vector<AtomNumber> v2;
-    ActionAtomistic::parseAtomList("VECTOR2",v2);
-    std::vector<AtomNumber> axis;
-    ActionAtomistic::parseAtomList("AXIS",axis);
-    if( !(v1.size()==2 && v2.size()==2 && axis.size()==2)) {
-      error("VECTOR1, VECTOR2 and AXIS should specify 2 atoms each");
-    }
-    atoms.resize(6);
-    atoms[0]=v1[1];
-    atoms[1]=v1[0];
-    atoms[2]=axis[0];
-    atoms[3]=axis[1];
-    atoms[4]=v2[0];
-    atoms[5]=v2[1];
-    log.printf("  between lines %d-%d and %d-%d, projected on the plane orthogonal to line %d-%d\n",
-               v1[0].serial(),v1[1].serial(),v2[0].serial(),v2[1].serial(),axis[0].serial(),axis[1].serial());
-  } else {
-    parseAtomList(-1,atoms,this);
-  }
+  parseAtomList(-1,atoms,this);
   unsigned mode=getModeAndSetupValues(this);
   if( mode==1 ) {
     do_cosine=true;

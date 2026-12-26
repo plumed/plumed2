@@ -268,7 +268,8 @@ void Marginal::performTask( std::size_t task_index,
       continue;
     }
     output.values[0] += actiondata.function->get(i);
-    output.values[1] += actiondata.function->getGridDerivative(i,0);
+    // the derivative of the marginal is the integral of the derivative along the direction of the marginal
+    output.values[1] += actiondata.function->getGridDerivative(i,actiondata.dir);
     output.derivatives[k] = volelement;
     k++;
   }

@@ -92,6 +92,39 @@ function plumed_regtest_before(){
   { pdb_atom 1 1.0 2.0 3.0 ; printf "ATOM      2  CA\n" ; pdb_atom 3 4.0 5.0 6.0 | head -c 36 ; echo ; echo END ; } > bad_pdb_short.pdb
   # g96: a valid file, but the format is not read anymore
   printf "TITLE\ntest\nEND\nPOSITION\n    1 ALA   N        1    0.100000000    0.200000000    0.300000000\nEND\nBOX\n    2.000000000    2.000000000    2.000000000\nEND\n" > bad_g96_valid.g96
+  # dcd: shorter than the first 8 bytes, 64 bit record markers without CORD, a header cut in the first record,
+  # wrong end of the first record, wrong size of the title record, cut in the number of title lines, negative number
+  # of title lines, more than 1000 title lines (read as no title, as the molfile plugin did), wrong size, cut and wrong
+  # end of the record of the free atoms, wrong size and wrong end of the record of the 4th dimension
+  printf "CORD" > bad_dcd_tiny.dcd
+  { le32 84 ; le32 0 ; printf XXXX ; zeros 200 ; } > bad_dcd_i8magic.dcd
+  dcd_file 3 0 | head -c 40 > bad_dcd_hdrshort.dcd
+  { dcd_file 3 0 | head -c 88 ; le32 85 ; dcd_file 3 0 | tail -c +93 ; } > bad_dcd_end1.dcd
+  { dcd_file 3 0 | head -c 92 ; le32 5 ; dcd_file 3 0 | tail -c +97 ; } > bad_dcd_titlesize.dcd
+  dcd_file 3 0 | head -c 98 > bad_dcd_ntitleshort.dcd
+  { dcd_file 3 0 | head -c 96 ; le32 -1 ; dcd_file 3 0 | tail -c +101 ; } > bad_dcd_ntitleneg.dcd
+  { dcd_file 3 0 | head -c 96 ; le32 2000 ; dcd_file 3 0 | tail -c +101 ; } > bad_dcd_ntitlebig.dcd
+  { dcd_file 6 2 1 3 5 6 | head -c 196 ; le32 12 ; dcd_file 6 2 1 3 5 6 | tail -c +201 ; } > bad_dcd_freesize.dcd
+  dcd_file 6 2 1 3 5 6 | head -c 206 > bad_dcd_freeshort.dcd
+  { dcd_file 6 2 1 3 5 6 | head -c 216 ; le32 12 ; dcd_file 6 2 1 3 5 6 | tail -c +221 ; } > bad_dcd_freeend.dcd
+  { dcd_file 3 0 | head -c 52 ; le32 1 ; dcd_file 3 0 | tail -c +57 ; le32 100 ; zeros 12 ; le32 12 ; } > bad_dcd_fourdimsize.dcd
+  { dcd_file 3 0 | head -c 52 ; le32 1 ; dcd_file 3 0 | tail -c +57 ; le32 12 ; zeros 12 ; le32 8 ; } > bad_dcd_fourdimend.dcd
+  # dcd: the number of title lines of the broken files of Vega ZZ 2.4.0 (read as 2 lines, as the molfile plugin did): a valid file
+  { dcd_file 3 0 | head -c 92 ; le32 164 ; le32 1095062083 ; zeros 160 ; le32 164 ; dcd_file 3 0 | tail -c +185 ; } > vega.dcd
+  # xyz and gro: the number of atoms of the first and of the second frame is not a number (the second one was taken
+  # from the first frame), a file that ends in the box line or in the atoms, an atom line without coordinates
+  printf "abc\n1 1 1\nX 0 0 0\n" > bad_xyz_natoms.xyz
+  printf "1\n1 1 1\nX 0 0 0\nabc\n1 1 1\nX 0 0 0\n" > bad_xyz_natoms2.xyz
+  printf "1\n" > bad_xyz_box.xyz
+  printf "2\n1 1 1\nX 0 0 0\n" > bad_xyz_atoms.xyz
+  printf "1\n1 1 1\nX 0 0\n" > bad_xyz_line.xyz
+  { for n in 1 abc ; do echo "title" ; echo "    $n" ; echo "    1RES     CA    1   1.000   2.000   3.000" ; echo "   3.00000   3.00000   3.00000" ; done ; } > bad_gro_natoms2.gro
+  # dlp4: a file that ends in the atoms, an atom line without the charge
+  dlp4_head="title\n0 1 2\ntimestep 0 2 0 1 0.001 0.0\n10.0 0.0 0.0\n0.0 10.0 0.0\n0.0 0.0 10.0\n"
+  printf "${dlp4_head}Ar 1 39.9 0.0\n1.0 2.0 3.0\n" > bad_dlp4_atoms.dlp4
+  printf "${dlp4_head}Ar 1 39.9\n1.0 2.0 3.0\n" > bad_dlp4_line.dlp4
+  # pdb: a CRYST1 record that is not a number
+  { echo "CRYST1   abcdef   10.000   10.000  90.00  90.00  90.00 P 1           1" ; pdb_atom 1 1.0 2.0 3.0 ; echo END ; } > bad_pdb_cryst1.pdb
   # dcd with two frames, the second one cut: the first frame is read, with a warning
   { dcd_file 3 0 ; dcd_frame 3 ; } > full.dcd
   head -c $(( $(wc -c < full.dcd) - 5 )) full.dcd > truncated.dcd
@@ -140,9 +173,34 @@ crd_title --mf_crdbox the option --mf_crdbox was removed together with the molfi
 gro_natoms_change --mf_gro does not match number of atoms in first frame
 gro_natoms_neg --igro cannot read the number of atoms of the gro file
 g96_valid --mf_g96 the option --mf_g96 was removed together with the molfile plugins
+dcd_tiny --idcd the file is shorter than the header
+dcd_i8magic --idcd no CORD header
+dcd_hdrshort --idcd the file is shorter than the header
+dcd_end1 --idcd end of the first record
+dcd_titlesize --idcd size of the title record
+dcd_ntitleshort --idcd the file is shorter than the header
+dcd_ntitleneg --idcd number of title lines
+dcd_ntitlebig --idcd number of atoms record
+dcd_freesize --idcd size of the record of the free atoms
+dcd_freeshort --idcd the file is shorter than the header
+dcd_freeend --idcd end of the record of the free atoms
+dcd_fourdimsize --idcd size of the record of the 4th dimension
+dcd_fourdimend --idcd size of the record of the 4th dimension
+xyz_natoms --ixyz cannot read the number of atoms of the xyz file from the line abc
+xyz_natoms2 --ixyz cannot read the number of atoms of the xyz file from the line abc
+xyz_box --ixyz premature end of trajectory file
+xyz_atoms --ixyz premature end of trajectory file
+xyz_line --ixyz cannot read lineX 0 0
+gro_natoms2 --igro cannot read the number of atoms of the gro file from the line     abc
+dlp4_atoms --idlp4 premature end of trajectory file
+dlp4_line --idlp4 cannot read lineAr 1 39.9
+pdb_cryst1 --ipdb cannot read the CRYST1 record (columns 7-54) at line 1 of the pdb file bad_pdb_cryst1.pdb
 EOT
   # an incomplete last frame of a dcd file: the frames before it are read, with a warning
   $plumed driver --plumed plumed_bad.dat --idcd truncated.dcd > truncated.out 2> truncated.err
   echo "exit code $?, $(grep -c '^X' out.xyz) frames" > truncated
   grep -F "WARNING: the last frame of the dcd file truncated.dcd is incomplete, it is ignored" truncated.err >> truncated
+  # Vega ZZ title lines: the frame is read
+  $plumed driver --plumed plumed_bad.dat --idcd vega.dcd > vega.out 2> vega.err
+  echo "vega: exit code $?, $(grep -c '^X' out.xyz) frames" >> truncated
 }

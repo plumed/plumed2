@@ -27,6 +27,12 @@ int main() {
     }
     out<<"engine matches the reference xoshiro256** outputs: "<<yes[ok]<<"\n";
   }
+  {
+    Random r;
+    // This state gives an all-ones first engine output and exercises the top midpoint.
+    r.fromString("xoshiro256**|1|5748594724359139783|3|4");
+    out<<"U01 at the top midpoint is less than 1: "<<yes[r.U01()==std::nextafter(1.0,0.0)]<<"\n";
+  }
 
   // 2. the stream of a seed (fixes the seeding, bit by bit)
   {

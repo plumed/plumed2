@@ -1,0 +1,35 @@
+type=driver
+plumed_modules=gpu_cuda_hip
+# skipped on the CI where gpu_cuda_hip is not built (e.g. --enable-modules=all with PLUMED_ALL_TESTS=yes)
+# or there is no GPU: the GPU workflow checks that the tests run when they can (.ci/check-nogpu-regtests)
+PLUMED_ALLOW_SKIP_ON_CI=yes
+mpiprocs=2
+arg="--plumed plumed.dat --ixyz traj-nopbc.xyz"
+export PLUMED_STACK_TRACE=no
+# Only the first process uses the GPU: an error there must stop all the processes, that otherwise
+# would wait for its results forever. The error is that there is no GPU: they are hidden as in
+# rt-nogpu-no-gpu. (timeout is always present on Linux, the only system where this module is built)
+
+plumed_regtest_after() {
+  export CUDA_VISIBLE_DEVICES=-1 HIP_VISIBLE_DEVICES=-1
+  rm -f errors
+  while read -r action keywords ; do
+    echo "gpu: $action GROUPA=1-108 NOPBC R_0=1.1 $keywords" > nogpu.dat
+    rc=0
+    timeout 60 $mpi $plumed driver --plumed nogpu.dat --ixyz traj-nopbc.xyz > nogpu.out 2> nogpu.err < /dev/null || rc=$?
+    if test $rc -eq 124 ; then
+      echo "$action: DID NOT STOP" >> errors
+    elif test $rc -ne 0 && test $rc -lt 128 && grep -q -F "no GPU available" nogpu.out nogpu.err \
+         && grep -q "failed on the first process\|failure on another rank" nogpu.out nogpu.err ; then
+      # the second message is that of the other process: it knows about the error, and was not just stopped by mpirun.
+      # From 128 on the exit code is that of a crash
+      echo "$action: stopped with an error on both processes" >> errors
+    else
+      echo "$action: DID NOT STOP PROPERLY (exit code $rc)" >> errors
+    fi
+  done <<'EOT'
+CUDACOORDINATION
+COORDINATION USEGPU GPU_BACKEND=CUDA
+EOT
+}
+extra_files="../trajectories/traj-nopbc.xyz"

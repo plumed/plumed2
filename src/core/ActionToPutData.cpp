@@ -309,6 +309,7 @@ void ActionToPutData::rescaleForces( const double& alpha ) {
     return;
   }
   wasscaled=true;
+  forceScale*=alpha;
   mydata->rescale_force( getNumberOfForcesToRescale(), alpha, getPntrToValue() );
 
 }

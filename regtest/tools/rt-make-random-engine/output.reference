@@ -1,4 +1,5 @@
 engine matches the reference xoshiro256** outputs: yes
+U01 at the top midpoint is less than 1: yes
 first numbers with seed -2026: 0.57373150279326768 0.28367946027485796 0.81250942675761761 0.89367465105063593
 seeds 2026 and -2026 give the same stream: yes
 default seed is 0: yes

@@ -1,0 +1,15 @@
+type=driver
+extra_files="../rt-center-triclinic/trajectory.xyz"
+arg="--plumed plumed.dat --ixyz nobox.xyz --mc mc --debug-forces debug"
+
+function plumed_regtest_before() {
+  # the trajectory of rt-center-triclinic without the box (a zero box: the PBC are not set)
+  awk 'NR%8==2{print "0 0 0"; next}{print}' trajectory.xyz > nobox.xyz
+  printf "#! FIELDS index mass charge\n0 12.0 0.1\n1 1.0 0.3\n2 16.0 -0.4\n3 1.0 0.6\n4 14.0 0.2\n5 1.0 0.5\n" > mc
+}
+
+function plumed_regtest_after() {
+  # columns of debug: parameter, analytical and numerical derivative; only the derivatives with respect to the
+  # 18 coordinates of the atoms are checked (the numerical derivatives with respect to a zero box are zero)
+  awk 'NF==3 && $1!="#!" && $1<18{d=$2-$3; if(d<0) d=-d; s=$3; if(s<0) s=-s; if(d>1e-4*(1+s)) bad++} END{if(bad>0) print bad " analytical derivatives differ from the numerical ones"; else print "the analytical derivatives are equal to the numerical ones"}' debug > derivatives
+}

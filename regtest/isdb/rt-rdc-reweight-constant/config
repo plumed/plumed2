@@ -1,0 +1,12 @@
+mpiprocs=2
+type=driver
+plumed_modules=isdb
+arg="--plumed plumed.dat --ixyz short.xyz --multi 2"
+extra_files="../rt-rdc-mi/ala12_trajectory.0.xyz ../rt-rdc-mi/ala12_trajectory.1.xyz"
+
+function plumed_regtest_before() {
+  for replica in 0 1; do
+    awk 'NR==1 {lines=2*($1+2)} NR<=lines {print} NR==lines {exit}' \
+      "ala12_trajectory.$replica.xyz" > "short.$replica.xyz"
+  done
+}

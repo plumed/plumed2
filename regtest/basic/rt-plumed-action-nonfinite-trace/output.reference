@@ -3,4 +3,5 @@ PASS colvar-derivative-localization
 PASS atomic-force-overflow-localization
 PASS backward-force-localization
 PASS box-force-overflow-localization
+PASS custom-value-localization
 PASS select-boundary-finite

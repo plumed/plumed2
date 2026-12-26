@@ -55,7 +55,7 @@ bool localized(const Evaluation& result, const std::vector<std::string>& fields)
 }
 
 int main() {
-  setenv("PLUMED_NONFINITE_ACTION_TRACE","d,c,r",1);
+  setenv("PLUMED_NONFINITE_ACTION_TRACE","d,c,r,g",1);
   std::ofstream output("output"), detail("details");
   bool passed=true;
   auto check=[&](bool success, const char* name, const Evaluation& result) {
@@ -113,8 +113,19 @@ int main() {
                                }),
         "box-force-overflow-localization",boxOverflow);
 
-  const Evaluation selected=evaluate({
+  const Evaluation value=evaluate({
     "d: DISTANCE ATOMS=1,2 NOPBC",
+    "c: CUSTOM ARG=d FUNC=log(x-2) PERIODIC=NO",
+    "r: RESTRAINT ARG=c AT=1 KAPPA=1"}, {0,0,0,1,0,0});
+  check(localized(value, {"phase=forward","after_action=c ",
+                          "target=c ","field=value"
+                         }),
+        "custom-value-localization",value);
+
+  // g is traced but has no values
+  const Evaluation selected=evaluate({
+    "g: GROUP ATOMS=1,2",
+    "d: DISTANCE ATOMS=g NOPBC",
     "c: CUSTOM ARG=d FUNC=select(step(1.0-x),log(x+0.03),x-0.9704412) PERIODIC=NO",
     "r: RESTRAINT ARG=c AT=1 KAPPA=1"}, {0,0,0,1,0,0});
   bool finite=selected.error.empty();

@@ -182,7 +182,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=HERE / "ports")
     parser.add_argument("--revision", type=int, default=0)
-    parser.add_argument("--release", type=Path, metavar="PLUMED-SRC-X.Y.Z.TGZ")
+    parser.add_argument("--release", type=Path, metavar="PLUMED-SRC-VERSION.TGZ")
     args = parser.parse_args()
     output = args.output.resolve()
     if args.revision < 0:
@@ -195,7 +195,7 @@ def main():
         if line.strip() and not line.startswith("#")
     ][0]
     version, _, _qualifier = version_line.partition("-")
-    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+    if not re.fullmatch(r"[0-9]+\.[0-9]+(?:\.[0-9]+|[ab])", version):
         parser.error(f"unexpected PLUMED version {version_line!r}")
 
     output.parent.mkdir(parents=True, exist_ok=True)

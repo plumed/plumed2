@@ -436,12 +436,14 @@ bool ActionWithValue::checkForForces() {
       }
     }
   } else {
-    OpenMPLock forceLock;
+    // the buffers of the threads are added in thread order, so that the forces do not change from run to run
+    std::vector<std::vector<double>> threadForces(nt);
     #pragma omp parallel num_threads(nt)
     {
-      std::vector<double> omp_f(nder,0);
+      std::vector<double>& omp_f=threadForces[OpenMP::getThreadNum()];
+      omp_f.assign(nder,0);
       double* const dest=omp_f.data();
-      #pragma omp for
+      #pragma omp for schedule(static) nowait
       for(unsigned i=rank; i<nvalsWithForce; i+=stride) {
         const double ff=values[valsToForce[i]]->inputForce[0];
         const double* thisderiv=values[valsToForce[i]]->data.data()+1;
@@ -449,12 +451,7 @@ bool ActionWithValue::checkForForces() {
           dest[j]+=ff*thisderiv[j];
         }
       }
-      {
-        std::lock_guard<OpenMPLock> lock(forceLock);
-        for(unsigned j=0; j<nder; ++j) {
-          forcesForApply[j]+=omp_f[j];
-        }
-      }
+      OpenMP::addThreadBuffers(threadForces,forcesForApply.data(),nder);
     }
   }
 

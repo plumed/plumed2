@@ -1,0 +1,28 @@
+mpiprocs=2
+type=plumed
+extra_files="../rt-sum-hills-walkers/HILLS.0"
+# command line tools on two processes: benchmark with two kernels (9 atoms, so the two ranks
+# have a different number of atoms), gen_example with two replicas, sum_hills and pesmd
+arg="benchmark --plumed plumed.dat:plumed2.dat --natoms 9 --nsteps 40 --atom-distribution sc"
+
+function plumed_regtest_after(){
+  rm -f checks
+  if grep -q "Mean slowest-rank PLUMED time" out ; then
+    echo "benchmark, slowest-rank time: ok" >> checks
+  else
+    echo "benchmark, slowest-rank time: missing" >> checks
+  fi
+  # two replicas, one process each: only the first one writes the html file
+  printf "d: DISTANCE ATOMS=1,2\nuw: UPPER_WALLS ARG=d AT=1 KAPPA=10\n" > example.dat
+  $mpi $plumed gen_example --plumed example.dat --out example.html --name eg --status working --multi 2 > /dev/null 2>&1
+  if grep -q 'id="egshortuw"' example.html ; then
+    echo "gen_example with two replicas: ok" >> checks
+  else
+    echo "gen_example with two replicas: FAILED" >> checks
+  fi
+  $mpi $plumed sum_hills --hills HILLS.0 --bin 20 --outfile fes.dat --fmt %10.5f > /dev/null 2>&1
+  printf "temperature 0.1\nfriction 0.1\ntstep 0.005\ndimension 1\nnstep 20\nipos 0.1\nplumed pesmd.dat\n" > pesmd.in
+  printf "d1: DISTANCE ATOMS=1,2 COMPONENTS\nrr: RESTRAINT ARG=d1.x AT=0.0 KAPPA=2\nPRINT ARG=d1.x,rr.bias FILE=pesmd.colvar FMT=%%8.4f\n" > pesmd.dat
+  $mpi $plumed pesmd pesmd.in > /dev/null 2>&1
+  rm -f example.dat example.html pesmd.in bck.*
+}

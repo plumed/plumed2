@@ -1,0 +1,5 @@
+type=driver
+plumed_modules=matrixtools
+arg="--plumed plumed.dat --ixyz traj.xyz --dump-forces forces --dump-full-virial --dump-forces-fmt=%16.10e"
+plumed_tolerance=("colvar:1e-8" "forces:1e-8")
+export PLUMED_NUM_THREADS=2

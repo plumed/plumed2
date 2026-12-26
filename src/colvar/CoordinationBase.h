@@ -22,6 +22,7 @@
 #ifndef __PLUMED_colvar_CoordinationBase_h
 #define __PLUMED_colvar_CoordinationBase_h
 #include "Colvar.h"
+#include <exception>
 #include <memory>
 #include <vector>
 #include "tools/Tensor.h"
@@ -32,6 +33,10 @@ class NeighborList;
 
 namespace colvar {
 
+class CoordinationBackend;
+struct CoordinationInput;
+struct CoordinationResult;
+
 class CoordinationBase : public Colvar {
   bool pbc;
   bool serial;
@@ -40,9 +45,9 @@ class CoordinationBase : public Colvar {
   bool invalidateList;
   bool firsttime;
 /// Without NL_STRIDE the list is rebuilt when an atom moved more than half the skin, NL_CUTOFF minus the cutoff of the interactions:
-/// the skin is set at the first step, when the cutoff of the derived class (pairCutoff2) is known
+/// the skin is set when the neighbor-list cutoff is checked at the first step
   bool useSkin=false;
-  bool skinSet=false;
+  bool neighborCutoffChecked=false;
 /// Without a neighbor list: the pairs are the rows times the columns
 /// (all the pairs i<j in GROUPA when GROUPB is empty).
 /// The rows are the larger group, split in blocks of rowsPerBlock rows.
@@ -69,11 +74,29 @@ class CoordinationBase : public Colvar {
   std::vector<char> threadUsed;
 /// Derivatives summed over the MPI processes
   std::vector<Vector> mpiDeriv;
+/// With USEGPU: the implementation on the GPU (only on the first process), the options that it needs,
+/// the absolute indexes of the atoms (only if samePairsPossible) and its results
+  bool useGpu=false;
+  bool gpuOnlyRational=false;
+  bool pairOption=false;
+  std::unique_ptr<CoordinationBackend> backend;
+  std::vector<unsigned> absoluteIndexes;
+  std::unique_ptr<CoordinationResult> gpuResult;
+/// calculate() has been called by launch(): calculateOnGpu only queues the work
+  bool launching=false;
+/// An error in launch(), raised by calculate()
+  std::exception_ptr launchFailure;
 
-  template<bool usePbc>
-  void calculateBlocks();
-  template<bool usePbc>
-  void calculateList();
+  template<bool usePbc,class Pair>
+  void calculateBlocks(const Pair&);
+  template<bool usePbc,class Pair>
+  void calculateList(const Pair&);
+  template<class Pair>
+  void calculateOnCpu(const Pair&);
+  CoordinationInput gpuInput() const;
+/// Send the results of the GPU to the other processes, and set the value and the derivatives.
+/// If the calculation failed on the first process this is an error on all of them
+  void setGpuResult(const std::exception_ptr& failure);
 /// Add d to the derivatives of atom i: to the value, or to mpiDeriv when the processes have to sum them
   void addAtomDerivatives(bool toBuffer,unsigned i,const Vector& d) {
     if(toBuffer) {
@@ -85,14 +108,40 @@ class CoordinationBase : public Colvar {
 /// Sum the derivatives of mpiDeriv over the processes and add them to the value
   void sumAndSetDerivatives();
 
+protected:
+/// Compute the value and the derivatives with an interaction of CoordinationPairs.h: to be called by calculate(), which
+/// should do nothing else but preparing the interaction (with a GPU it can be called twice, see launch()).
+/// The source file of the action should include CoordinationBaseLoops.h
+  template<class Pair>
+  void calculatePairs(const Pair&);
+/// The same on the GPU only (with USEGPU), for the interactions that are not used on the CPU
+  template<class Pair>
+  void calculateOnGpu(const Pair&);
+/// The atoms of the action, and so their indexes, can change from a step to the next: this happens only with
+/// NL_STRIDE, when between the updates of the list only the atoms in the list are requested (at most two per pair)
+  bool requestedAtomsChange() const;
+/// The pairs are computed on a GPU (USEGPU)
+  bool usingGpu() const {
+    return useGpu;
+  }
+/// With USEGPU: the switching functions that are not rational are not available
+  bool isGpuOnlyRational() const {
+    return gpuOnlyRational;
+  }
+
 public:
   explicit CoordinationBase(const ActionOptions&);
   ~CoordinationBase();
 // active methods:
   void calculate() override;
+/// Only with a GPU backend that is asynchronous: they queue the work of calculate(), and discard it
+  void launch() override;
+  void cancelLaunch() override;
   void prepare() override;
-  virtual double pairing(double distance,double&dfunc,unsigned i,unsigned j)const=0;
-/// Square of the distance beyond which pairing() is exactly zero, with zero derivative:
+/// The value of a pair at a squared distance, with dfunc the derivative divided by the distance: used by calculate()
+/// for the actions that do not call calculatePairs with their own interaction, which is faster
+  virtual double pairing(double distance2,double&dfunc,unsigned i,unsigned j)const;
+/// Square of the distance beyond which the interaction is exactly zero, with zero derivative:
 /// the pairs farther than this are skipped. By default all the pairs are computed.
   virtual double pairCutoff2() const;
   static void registerKeywords( Keywords& keys );

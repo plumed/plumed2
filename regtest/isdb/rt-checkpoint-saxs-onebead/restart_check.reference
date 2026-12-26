@@ -1,0 +1,17 @@
+restart/SAXS IDENTICAL
+restart/SANS IDENTICAL
+restart/SCORE IDENTICAL
+Restarting from checkpoint plumed.cpt written at step 5
+PLUMED: Restarting from checkpoint plumed.cpt written at step 5
+PLUMED: Checkpoint state restored at step 5
+Restarting from checkpoint plumed.cpt written at step 10
+PLUMED: Restarting from checkpoint plumed.cpt written at step 10
+PLUMED: Checkpoint state restored at step 10
+restart-update/SAXS IDENTICAL
+restart-update/SANS IDENTICAL
+restart-update/SCORE IDENTICAL
+Restarting from checkpoint plumed.cpt written at step 8
+PLUMED: Restarting from checkpoint plumed.cpt written at step 8
+PLUMED: Checkpoint state restored at step 8
+ERROR in input to action SAXS with label saxs : ONEBEAD checkpoint does not match the scattering model
+ERROR in input to action SAXS with label saxsmi : the checkpoint has no ONEBEAD solvent state for this action, or has one that is not used with this input (a checkpoint written by PLUMED 2.11b or with a different input?): use RESTART=NO on the action to start it from scratch

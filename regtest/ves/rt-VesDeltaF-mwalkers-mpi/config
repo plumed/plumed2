@@ -4,5 +4,11 @@
 plumed_modules=ves
 mpiprocs=4
 type=driver
-extra_files="../rt-VesDeltaF-mwalkers/alanine.xtc ../rt-VesDeltaF-mwalkers/fesA.data ../rt-VesDeltaF-mwalkers/fesB.data ../rt-VesDeltaF-mwalkers/plumed.dat ../rt-VesDeltaF-mwalkers/ALPHA"
+extra_files="../rt-VesDeltaF-mwalkers/alanine.xtc
+             ../rt-VesDeltaF-mwalkers/fesA.data
+             ../rt-VesDeltaF-mwalkers/fesB.data
+             ../rt-VesDeltaF-mwalkers/plumed.dat
+             ../rt-VesDeltaF-mwalkers/ALPHA
+             ../rt-VesDeltaF-mwalkers/forces.0.reference
+             ../rt-VesDeltaF-mwalkers/forces.1.reference"
 arg="--plumed plumed.dat --ixtc alanine.xtc --dump-forces forces --dump-forces-fmt=%8.4f --multi 2"

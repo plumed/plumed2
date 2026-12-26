@@ -1,0 +1,15 @@
+evenly spaced: uniform, intensities ok, derivatives ok
+evenly spaced, 8 values: uniform, intensities ok, derivatives ok
+almost evenly spaced: taylor, intensities ok, derivatives ok
+almost evenly spaced, 9 values: taylor, intensities ok, derivatives ok
+irregular: exact, intensities ok, derivatives ok
+three values: exact, intensities ok, derivatives ok
+one value: exact, intensities ok, derivatives ok
+very small, evenly spaced: uniform, intensities ok, derivatives ok
+very small, with a deviation of 5e-14: taylor, intensities ok, derivatives ok
+small, with a relative deviation of 5e-13: uniform, intensities ok, derivatives ok
+small, with a relative deviation of 2e-12: taylor, intensities ok, derivatives ok
+just below the limit of the uniform grid: uniform, intensities ok, derivatives ok
+just above the limit of the uniform grid: taylor, intensities ok, derivatives ok
+just below the limit of the correction: taylor, intensities ok, derivatives ok
+just above the limit of the correction: exact, intensities ok, derivatives ok

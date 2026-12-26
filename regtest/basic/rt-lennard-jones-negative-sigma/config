@@ -1,0 +1,6 @@
+type=driver
+arg="--plumed plumed.dat --ixyz frame.xyz --length-units nm"
+
+function plumed_regtest_before() {
+  sed 's/^1 2$/1 3/' rule2.top > rule3.top
+}

@@ -386,6 +386,10 @@ unsigned GridLattice::getDimension() const {
 }
 
 bool GridLattice::isInside(const std::vector<double> & x) const {
+  return isInside(make_const_view(x));
+}
+
+bool GridLattice::isInside(View<const double> x) const {
   plumed_dbg_assert(x.size()==dimension_);
   return isInside(x.data());
 }

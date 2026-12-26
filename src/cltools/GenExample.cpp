@@ -305,7 +305,8 @@ std::vector<std::vector<std::string>> GenExample::expandInput(PlumedMain& myplum
         long_input.push_back( input[ll] );
       }
       for(unsigned i=0; i<shortcut_commands.size(); ++i) {
-        std::vector<std::string> words = Tools::getWords( shortcut_commands[i] );
+        // keep the braces, e.g. of SWITCH={...}: the long input is read again by renderInput
+        std::vector<std::string> words = Tools::getWords( shortcut_commands[i], NULL, NULL, "{", false );
         long_input.push_back( words );
       }
     } else {

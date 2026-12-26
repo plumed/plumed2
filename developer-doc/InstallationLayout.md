@@ -21,14 +21,15 @@ As a result, plumed routines and scripts can be entered in three ways:
 - entering the shared library from another code (typically an MD code).
 
 This is achieved in the following way:
-- `plumed-*` scripts contains hardcoded environment variables pointing at the correct paths when they are launched.
-- `plumed` executable and `libplumed.so` have access to methods (in the config namespace)
-  to access to the paths and locate resources.
+- The `plumed-*` scripts set environment variables for their resource paths.
+- The kernel uses the `config` namespace to locate resources for both the
+  `plumed` executable and callers of the shared wrapper.
 
 \warning
-Since paths are hardcoded, plumed executable and library are de facto not relocatable.
-It is however possible to use them after relocation provided that some environment
-variables are set as discussed below.
+Relocating the wrapper and its sibling kernel preserves kernel lookup in the
+default layout described below. An entire relocated installation can also
+need resource path overrides, since its compiled defaults refer to the
+original locations.
 
 As an example, the `PLUMED_ROOT` variable is defined to tell to the plumed scripts where to find
 most of the plumed-related files. Similarly, from C++ you can use \ref config::getPlumedRoot() to retrieve
@@ -92,15 +93,39 @@ directly to `libplumedKernel.so`. Commands implemented as Bash scripts, such as
 `plumed patch`, run the corresponding script under `$PLUMED_ROOT/scripts/`.
 
 - `libplumedKernel.so` contains the kernel and the configured modules placed in it.
-- `libplumed.so` links `PlumedStatic.o` with `libplumedKernel.so` for external
-  applications, including MD codes.
+- `libplumed.so` supplies the general wrapper ABI for applications including
+  MD codes. With `dlopen` enabled, it opens its configured kernel when the
+  wrapper loads and releases its reference when the wrapper unloads. Each
+  client holds a kernel reference until it is finalized. Hosts that open
+  `libplumed` with `dlopen` must finalize their clients before closing the
+  wrapper handle. A failed kernel load produces an invalid client. Use
+  `plumed_check_valid_nothrow()` to retrieve the load error.
+  On Linux with `dladdr` enabled, the wrapper resolves the sibling kernel by
+  its concrete filename so that two installations can load their own kernels.
+  Plugins and extensions that link to the kernel by SONAME still use the
+  loader's dependency search.
+  With `--disable-rpath`, the loader can search for the kernel by name if the
+  sibling is absent. Otherwise keep the wrapper and kernel together when
+  relocating them. The Linux wrapper's runpath starts with `$ORIGIN` and
+  retains the configured paths for its own dependencies.
+  The kernel defaults to local visibility. Setting `PLUMED_LOAD_NAMESPACE=GLOBAL` before the
+  wrapper loads makes the kernel symbols globally visible. When configured
+  with `--disable-dlopen`, the wrapper links the kernel directly. Applications
+  that use PLUMED internals link to `libplumedKernel.so` explicitly.
 - `libplumedWrapper.a` contains the standalone C wrapper from `Plumed.c`, which
-  can load a selected kernel at runtime. This is the basis of runtime patching.
+  loads a selected kernel when a client is created. This is the basis of runtime
+  patching. The kernel defaults to local visibility, as with `libplumed.so`.
+  Set `PLUMED_LOAD_NAMESPACE=GLOBAL` before creating a runtime wrapper client
+  to make the kernel symbols globally visible.
 - When static archive support is enabled, `libplumed.a` contains the combined
   kernel object and its wrapper. Installed static link files reference this
   archive. Calling a wrapper function pulls in the kernel and its registration
   objects. Individual kernel objects stay in the build tree. Configure with
   `--disable-static-archive` to omit the archive.
+
+This layout describes the native `configure`/Make build. The current CMake
+build uses the direct-link wrapper in its kernel target. The separate shared
+wrapper can be added when porting this installation layout to CMake.
 
 The installed and build-tree kernels use different configuration objects.
 The installed kernel links `ConfigInstall.o` for the configured installation

@@ -1,0 +1,8 @@
+# The PDB has different occupancy and beta weights for the fit and RMSD.
+f: FIT_TO_TEMPLATE REFERENCE=reference.pdb TYPE=OPTIMAL
+
+# Atom 6 is outside the fit. Bias its fitted position and the rotated box.
+p: POSITION ATOM=6 NOPBC
+c: CELL
+b: RESTRAINT ARG=p.x,p.y,p.z,c.by AT=0.25,0.2,0.15,2.1 KAPPA=1.2,2.1,3.4,0.7
+PRINT ARG=f,p.x,p.y,p.z,c.by,b.bias FILE=colvar STRIDE=1 FMT=%13.8f

@@ -1,0 +1,16 @@
+p: POSITION ATOMS=1-10 NOPBC
+v: CONCATENATE ARG=p.x,p.y,p.z
+# the first 10 atoms of ref10.pdb (the first atom moved by 0.05 nm, so that no frame has zero RMSD)
+ref: CONSTANT VALUES=1.3420,1.3390,1.3130,1.1930,1.3340,1.3060,1.2590,1.2990,1.2700,1.1110,3.6210,3.5990,3.7180,3.6130,3.5300,3.4300,3.5520,3.4860,3.6550,3.5200,1.8280,1.9150,1.8060,1.8450,1.7210,1.7550,1.5900,1.5130,1.5560,1.6070
+# uniform weights: given explicitly, all zero (replaced by uniform weights) and with SERIAL
+r1: RMSD_VECTOR ARG=v,ref TYPE=OPTIMAL ALIGN=1,1,1,1,1,1,1,1,1,1 DISPLACE=1,1,1,1,1,1,1,1,1,1
+r0: RMSD_VECTOR ARG=v,ref TYPE=OPTIMAL ALIGN=0,0,0,0,0,0,0,0,0,0 DISPLACE=0,0,0,0,0,0,0,0,0,0
+rs: RMSD_VECTOR ARG=v,ref TYPE=OPTIMAL ALIGN=0,0,0,0,0,0,0,0,0,0 DISPLACE=0,0,0,0,0,0,0,0,0,0 SERIAL
+# the same from the pdb file
+rmsd: RMSD REFERENCE=ref10.pdb TYPE=OPTIMAL NOPBC
+# 1 if all are the same
+same: CUSTOM ARG=r1,r0,rs,rmsd FUNC=step(1e-9-abs(x-w))*step(1e-9-abs(y-w))*step(1e-9-abs(z-w)) VAR=x,y,z,w PERIODIC=NO
+PRINT ARG=r1,r0,rs,rmsd FILE=colvar FMT=%10.6f
+PRINT ARG=same FILE=same FMT=%4.1f
+# the forces are the same as with a bias on rmsd
+RESTRAINT ARG=r1,r0,rs AT=0,0,0 KAPPA=10,20,30

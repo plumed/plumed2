@@ -182,8 +182,8 @@ PairEntropy::PairEntropy(const ActionOptions&ao):
   // Get the shape of the matrix
   std::vector<std::string> shape_str(2);
   RDF::getDistanceMatrixShape( getShortcutLabel() + "_rdf_mat", this, shape_str );
-  // And compute the two functions we are integrating (we use two matheval objects here and sum them in order to avoid nans from taking logarithms of zero)
-  readInputLine( getShortcutLabel() + "_conv_t1: CUSTOM ARG=" + getShortcutLabel() + "_rdf," + ref_name + "_x2 FUNC=x*y*log(x) PERIODIC=NO");
+  // Evaluate the zero-density limit of x*log(x) without relying on task pruning.
+  readInputLine( getShortcutLabel() + "_conv_t1: CUSTOM ARG=" + getShortcutLabel() + "_rdf," + ref_name + "_x2 FUNC=x*y*log(select(x,x,1)) PERIODIC=NO");
   readInputLine( getShortcutLabel() + "_conv_t2: CUSTOM ARG=" + getShortcutLabel() + "_rdf," + ref_name + "_x2 FUNC=(1-x)*y PERIODIC=NO");
   readInputLine( getShortcutLabel() + "_conv: CUSTOM ARG=" + getShortcutLabel() + "_conv_t1," + getShortcutLabel() + "_conv_t2 FUNC=x+y PERIODIC=NO");
   // Calculate number of midpoints
@@ -201,7 +201,7 @@ PairEntropy::PairEntropy(const ActionOptions&ao):
     int iatoms;
     Tools::convert( shape_str[0], iatoms );
     std::string num;
-    Tools::convert( iatoms-1, num );
+    Tools::convert( std::max(1,iatoms-1), num );
     // Now integrate using trapezium rule
     readInputLine( getShortcutLabel() + "_midp: INTERPOLATE_GRID ARG=" + getShortcutLabel() + "_conv INTERPOLATION_TYPE=linear GRID_MIN=" + fmid + ",0 GRID_MAX=" + lmid + "," + num + " GRID_BIN=" + nbins + "," + num ); // First interpolate onto midpoints
     readInputLine( getShortcutLabel() + "_int: MARGINAL ARG=" + getShortcutLabel() + "_midp DIR=2");

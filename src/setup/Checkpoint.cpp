@@ -103,6 +103,7 @@ since it contradicts the restart from the checkpoint.
 The actions that store their state in the checkpoint include [METAD](METAD.md),
 [PBMETAD](PBMETAD.md), [OPES_METAD](OPES_METAD.md), [OPES_METAD_EXPLORE](OPES_METAD_EXPLORE.md),
 [METAINFERENCE](METAINFERENCE.md) (and the ISDB collective variables with DOSCORE),
+[SAXS](SAXS.md) and [SANS](SANS.md) with ONEBEAD (the solvent exposure and deuteration of the beads),
 [EDS](EDS.md), [DRR](DRR.md), [MOVINGRESTRAINT](MOVINGRESTRAINT.md), [ABMD](ABMD.md),
 [EXTENDED_LAGRANGIAN](EXTENDED_LAGRANGIAN.md), [ACCUMULATE](ACCUMULATE.md), [COLLECT](COLLECT.md),
 [COMMITTOR](COMMITTOR.md), [MAXENT](MAXENT.md), [READ](READ.md), [RANDOM_EXCHANGES](RANDOM_EXCHANGES.md),

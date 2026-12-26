@@ -19,7 +19,8 @@
    You should have received a copy of the GNU Lesser General Public License
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
-#include "CoordinationBase.h"
+#include "CoordinationBaseLoops.h"
+#include "CoordinationPairs.h"
 #include "tools/SwitchingFunction.h"
 #include "core/ActionRegister.h"
 #include "core/PlumedMain.h"
@@ -48,6 +49,9 @@ in which case the order of the two atoms of a pair is not specified) the file sh
 This collective variable can be used to analyze hydrogen bond interactions, or to generate bias potentials.
 Notice that the value of the GHBFIX is returned in plumed units (see [UNITS](UNITS.md)), unless the ENERGY_UNITS keyword is employed.
 
+With USEGPU the pairs are computed on a GPU, with the module [gpu_openacc](module_gpu_openacc.md) or, with `GPU_BACKEND=CUDA`,
+[gpu_cuda_hip](module_gpu_cuda_hip.md) (that page has a table that shows when the GPU is faster).
+
 This example prints the GHBFIX interaction in kcal/mol between two groups of atoms using D_0, D_MAX and C
 It is applied in the functional form introduced in the pioneering paper.
 The types of atoms 1-6 should be defined in typesTable_examples.dat while their interaction parameters should be defined in scalingParameters_examples.dat in kBT units.
@@ -73,7 +77,10 @@ class GHBFIX : public CoordinationBase {
   double d0;
   double c;
 
+/// The type of each atom of the system
   std::vector<unsigned> typesTable;
+/// The type of each atom of the action
+  std::vector<unsigned> atomTypes;
 
   std::vector<double> etas;
 
@@ -89,7 +96,7 @@ public:
   explicit GHBFIX(const ActionOptions&);
 // active methods:
   static void registerKeywords( Keywords& keys );
-  double pairing(double distance,double&dfunc,unsigned i,unsigned j)const override;
+  void calculate() override;
   double pairCutoff2() const override {
     return dmax_squared;
   }
@@ -212,37 +219,16 @@ GHBFIX::GHBFIX(const ActionOptions&ao):
 
 }
 
-
-double GHBFIX::pairing(double distance2,double&dfunc,unsigned i,unsigned j)const {
-  // Most of the pairs are beyond the cutoff: check it before looking up the types
-  if(distance2>dmax_squared) {
-    dfunc=0.0;
-    return 0.;
-  }
-  // that the atoms are in the table of the types is checked in the constructor
-  const auto i1=getAbsoluteIndex(i).index();
-  const auto i2=getAbsoluteIndex(j).index();
-  plumed_dbg_assert(i1<typesTable.size() && i2<typesTable.size());
-  const double scale=etas[n*typesTable[i1]+typesTable[i2]];
-  double distance=std::sqrt(distance2);
-  const double rdist = (distance-d0);
-  double result=-1.;
-  if(rdist<=0.) {
-    dfunc=0.0;
-  } else {
-    dfunc=0.0;
-    if (rdist > c*dmax2) {
-      result+=(A + B*rdist + C*rdist*rdist);
-      dfunc+=B+2*C*rdist;
-    } else {
-      result+=D*(rdist*rdist);
-      dfunc+=2*D*rdist;
+void GHBFIX::calculate() {
+  if(atomTypes.empty() || requestedAtomsChange()) {
+    // that the atoms are in the table of the types is checked in the constructor
+    const auto & atoms=getAbsoluteIndexes();
+    atomTypes.resize(atoms.size());
+    for(unsigned i=0; i<atoms.size(); ++i) {
+      atomTypes[i]=typesTable[atoms[i].index()];
     }
-    dfunc/=distance;
   }
-  result*=scale;
-  dfunc*=scale;
-  return result;
+  calculatePairs(GHBFIXPair<double> {d0,c*dmax2,A,B,C,D,n,atomTypes.data(),etas.data()});
 }
 
 }

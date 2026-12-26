@@ -4,6 +4,7 @@
 
 // Invalid widths and deposition strides must fail at input parsing, before
 // their first division or modulo in a simulation.
+// A restart of OPES_EXPANDED from a DELTAFS file with repeated names must fail too.
 int main() {
   std::ofstream output("output");
   bool passed=true;
@@ -37,5 +38,24 @@ int main() {
       passed=passed && rejected;
     }
   }
+  {
+    std::ofstream deltafs("deltafs_repeated.data");
+    deltafs << "#! FIELDS time rct DeltaF_300 DeltaF_400 DeltaF_400 print_stride\n0 0 0 1 2 10\n";
+  }
+  bool rejected=false;
+  try {
+    PLMD::Plumed p;
+    const int natoms=2;
+    p.cmd("setNatoms",&natoms);
+    p.cmd("init");
+    p.cmd("readInputLine","RESTART");
+    p.cmd("readInputLine","d: DISTANCE ATOMS=1,2 NOPBC");
+    p.cmd("readInputLine","e: ECV_MULTITHERMAL ARG=d TEMP=300 TEMP_SET_ALL=300,400,400.0001");
+    p.cmd("readInputLine","b: OPES_EXPANDED ARG=e.* PACE=10 FILE=deltafs_repeated.data");
+  } catch(const std::exception& e) {
+    rejected=std::string(e.what()).find("have the same name")!=std::string::npos;
+  }
+  output << "OPES_EXPANDED restart with repeated names " << (rejected ? "PASS" : "FAIL") << "\n";
+  passed=passed && rejected;
   return passed ? 0 : 1;
 }

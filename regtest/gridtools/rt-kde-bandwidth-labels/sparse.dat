@@ -1,0 +1,17 @@
+# Bandwidths from a vector that is not constant, with matrices that do not store all their elements (LINKCELL_CUTOFF):
+# the bandwidths and the heights took the pattern of a matrix of ones, which is not that of the distance matrix
+dm: DISTANCE_MATRIX GROUP=1-3 LINKCELL_CUTOFF=2 COMPONENTS
+d: DISTANCE ATOMS=1,3
+b1: CUSTOM ARG=d FUNC=0*x+0.25 PERIODIC=NO
+b2: CUSTOM ARG=d FUNC=0*x+0.3 PERIODIC=NO
+bv: CONCATENATE ARG=b1,b2
+ka: KDE ARG=dm.x,dm.y GRID_BIN=16,16 GRID_MIN=-2,-2 GRID_MAX=2,2 BANDWIDTH=0.25,0.3 HEIGHTS=dm.y
+kb: KDE ARG=dm.x,dm.y GRID_BIN=16,16 GRID_MIN=-2,-2 GRID_MAX=2,2 BANDWIDTH=bv HEIGHTS=dm.y
+va: KDE ARG=dm.x,dm.y GRID_BIN=16,16 GRID_MIN=-2,-2 GRID_MAX=2,2 BANDWIDTH=0.25,0.3 VOLUMES=1
+vb: KDE ARG=dm.x,dm.y GRID_BIN=16,16 GRID_MIN=-2,-2 GRID_MAX=2,2 BANDWIDTH=bv VOLUMES=1
+dk: CUSTOM ARG=ka,kb FUNC=abs(x-y) PERIODIC=NO
+dv: CUSTOM ARG=va,vb FUNC=abs(x-y) PERIODIC=NO
+sk: SUM ARG=dk PERIODIC=NO
+sv: SUM ARG=dv PERIODIC=NO
+iv: INTEGRATE_GRID ARG=va PERIODIC=NO
+PRINT ARG=sk,sv,iv FILE=sparse FMT=%.6f

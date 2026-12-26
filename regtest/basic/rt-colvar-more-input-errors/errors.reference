@@ -1,0 +1,69 @@
+TORSION, vectors with one atom: ERROR in input to action TORSION_SCALAR with label t : VECTORA, VECTORB and AXIS should specify 2 atoms each
+TEMPLATE with three atoms: ERROR in input to action TEMPLATE with label t : Number of specified atoms should be 2
+CONTACTMAP, SUM and CMDIST: ERROR in input to action CONTACTMAP with label c : You cannot use SUM and CMDIST together
+CONTACTMAP, three atoms in a contact: ERROR in input to action CONTACTMAP with label c : ATOMS1 keyword has the wrong number of atoms
+CONTACTMAP, same atom twice: ERROR in input to action CONTACTMAP with label c : ATOMS1 keyword contains the same atom twice
+CONTACTMAP, unreadable REFERENCE: ERROR in input to action CONTACTMAP with label c : the value nofile.pdb given to REFERENCE is neither a number nor a readable PDB file
+CONTACTMAP, negative MIN_SEQ_SEPARATION: ERROR in input to action CONTACTMAP with label c : MIN_SEQ_SEPARATION should be a non-negative integer
+CONTACTMAP, ATOMS and CUTOFF: ERROR in input to action CONTACTMAP with label c : use either ATOMS1, ATOMS2, ... or CUTOFF to choose the contacts
+CONTACTMAP, CUTOFF without a structure: ERROR in input to action CONTACTMAP with label c : CUTOFF needs a reference structure given with REFERENCE
+CONTACTMAP, CHAINS: ERROR in input to action CONTACTMAP with label c : CHAINS should be ALL, INTRA or INTER
+CONTACTMAP, no pair within CUTOFF: ERROR in input to action CONTACTMAP with label c : no pairs of atoms in the reference structure native.pdb satisfy CUTOFF, CHAINS and MIN_SEQ_SEPARATION
+CONTACTMAP, CHAINS without CUTOFF: ERROR in input to action CONTACTMAP with label c : CHAINS and MIN_SEQ_SEPARATION can only be used with CUTOFF
+CONTACTMAP, some numbered REFERENCE: ERROR in input to action CONTACTMAP with label c : found 1 REFERENCE keywords for 2 contacts: use either REFERENCE or one numbered REFERENCE keyword for each contact
+CONTACTMAP, REFERENCE and REFERENCE1: ERROR in input to action CONTACTMAP with label c : use either REFERENCE or REFERENCE1, REFERENCE2, ...
+CONTACTMAP, atom not in the structure: ERROR in input to action CONTACTMAP with label c : atom 300 is not in the reference structure three.pdb
+CONTACTMAP, CMDIST without REFERENCE: ERROR in input to action CONTACTMAP with label c : with CMDIST one must use REFERENCE to setup the reference contact map
+CONTACTMAP, no SWITCH: ERROR in input to action CONTACTMAP with label c : keyword SWITCH is compulsory for this action
+CONTACTMAP, missing SWITCH2: ERROR in input to action CONTACTMAP with label c : missing SWITCH2 keyword
+CONTACTMAP, wrong SWITCH2: ERROR in input to action CONTACTMAP with label c : problem reading SWITCH2 keyword : cannot understand switching function type 'WRONG'
+CONTACTMAP, wrong SWITCH: ERROR in input to action CONTACTMAP with label c : problem reading SWITCH keyword : cannot understand switching function type 'WRONG'
+CONTACTMAP, REFERENCE structure without CMDIST or Q: ERROR in input to action CONTACTMAP with label c : without CMDIST the reference structure given to REFERENCE is only used to set REF in Q switching functions, and there are none without REF
+CONTACTMAP, WEIGHT and WEIGHT1: ERROR in input to action CONTACTMAP with label c : use either WEIGHT or WEIGHT1, WEIGHT2, ...
+CONTACTMAP, WEIGHT not a number: ERROR in input to action CONTACTMAP with label c : cannot understand the value x given to the WEIGHT keyword
+CONTACTMAP, NORMALIZE_WEIGHTS with zero sum: ERROR in input to action CONTACTMAP with label c : NORMALIZE_WEIGHTS cannot be used when the weights sum to zero
+PATHMSD, NEIGH_STRIDE without NEIGH_SIZE: ERROR in input to action PATHMSD with label p : NEIGH_SIZE should be specified and positive when NEIGH_STRIDE is used
+PATHMSD, frames with different numbers of atoms: ERROR in input to action PATHMSD with label p : frames should have the same number of atoms
+PATHMSD, frames with different atoms: ERROR in input to action PATHMSD with label p : frames should contain same atoms in same order
+PATHMSD, no frames: ERROR in input to action PATHMSD with label p : at least one frame expected
+MULTI_RMSD, wrong TYPE: ERROR in input to action MULTI_RMSD with label @N : cannot understand type FOO-OPTIMAL
+MULTI_RMSD, missing file: ERROR in input to action MULTI_RMSD with label @N : missing input file nofile.pdb
+MULTI_RMSD, one block: ERROR in input to action MULTI_RMSD with label @N : multidomain RMSD only has one block of atoms
+GYRATION, wrong TYPE: ERROR in input to action GYRATION with label @N : type GTPC_4 is invalid
+GYRATION, no atoms: ERROR in input to action GYRATION with label @N : no atoms were specified, use the ATOMS keyword
+RMSD_VECTOR, matrix first argument: ERROR in input to action RMSD_VECTOR with label r : first argument should be vector
+RMSD_VECTOR, vectors of different sizes: ERROR in input to action RMSD_VECTOR with label r : mismatch between sizes of input vectors
+RMSD_VECTOR, matrix of the wrong size: ERROR in input to action RMSD_VECTOR with label r : mismatch between sizes of input vectors
+RMSD_VECTOR, not three components: ERROR in input to action RMSD_VECTOR with label r : number of components in input arguments should be multiple of three
+EEFSOLV without MOLINFO: ERROR in input to action EEFSOLV with label e : MOLINFO DATA not found
+EEFSOLV with hydrogens: ERROR in input to action EEFSOLV with label e : EEF1-SB does not allow the use of hydrogen atoms!
+EEFSOLV, hydrogen name starting with a digit: ERROR in input to action EEFSOLV with label e : EEF1-SB does not allow the use of hydrogen atoms!
+EEFSOLV, unknown atom type: ERROR in input to action EEFSOLV with label e : Invalid atom type!
+EEFSOLV, TEMP_CORRECTION without temperature: ERROR in input to action EEFSOLV with label e : TEMP_CORRECTION needs a finite, positive temperature from the MD engine (or --kt with driver)
+VORONOI, no CENTERS: ERROR in input to action VORONOI_COORDINATION with label c : CENTERS must contain at least one atom
+VORONOI, no ASSIGNED: ERROR in input to action VORONOI_COORDINATION with label c : ASSIGNED must contain at least one atom
+VORONOI, duplicate CENTERS: ERROR in input to action VORONOI_COORDINATION with label c : CENTERS contains duplicate atoms
+VORONOI, duplicate ASSIGNED: ERROR in input to action VORONOI_COORDINATION with label c : ASSIGNED contains duplicate atoms
+VORONOI, CENTERS and ASSIGNED overlap: ERROR in input to action VORONOI_COORDINATION with label c : CENTERS and ASSIGNED must be disjoint
+VORONOI, zero KAPPA: ERROR in input to action VORONOI_COORDINATION with label c : KAPPA must be finite and positive
+VORONOI, REFERENCE of the wrong size: ERROR in input to action VORONOI_COORDINATION with label c : REFERENCE must contain one value or exactly 4 values
+VORONOI, infinite REFERENCE: ERROR in input to action VORONOI_COORDINATION with label c : REFERENCE contains a non-finite value at position 2
+VORONOI, BACKEND: ERROR in input to action VORONOI_COORDINATION with label c : BACKEND must be CPU, CUDA or AUTO
+VORONOI, NL_CUTOFF: ERROR in input to action VORONOI_COORDINATION with label c : NL_CUTOFF must be finite and positive
+VORONOI, NL_STRIDE: ERROR in input to action VORONOI_COORDINATION with label c : NL_STRIDE must be positive
+VORONOI, NL_SKIN: ERROR in input to action VORONOI_COORDINATION with label c : NL_SKIN must be finite and nonnegative
+VORONOI, NL_SKIN with NL_STRIDE=1: ERROR in input to action VORONOI_COORDINATION with label c : NL_SKIN requires NL_STRIDE greater than one
+VORONOI, NL_CUTOFF plus NL_SKIN: ERROR in input to action VORONOI_COORDINATION with label c : NL_CUTOFF plus NL_SKIN must be finite
+VORONOI, ASSIGNED atom without candidates: ERROR in input to action VORONOI_COORDINATION with label c : an ASSIGNED atom has no CENTER inside the candidate list
+VORONOI_COORDINATION, SIGN: ERROR in input to action VORONOI_COORDINATION with label c : SIGN must be ALL, POSITIVE, or NEGATIVE
+VORONOI_COORDINATION, POWER: ERROR in input to action VORONOI_COORDINATION with label c : POWER must be 1 or 2
+VORONOI_COORDINATION, duplicate SELECT: ERROR in input to action VORONOI_COORDINATION with label c : SELECT contains duplicate atoms
+VORONOI_COORDINATION, SELECT not in CENTERS: ERROR in input to action VORONOI_COORDINATION with label c : every atom in SELECT must also be present in CENTERS
+VORONOI_COORDINATION, COEFFICIENTS: ERROR in input to action VORONOI_COORDINATION with label c : COEFFICIENTS must contain one value or exactly 4 values
+VORONOI_DISTANCE, empty GROUP1: ERROR in input to action VORONOI_DISTANCE with label c : GROUP1 must contain at least one atom
+VORONOI_DISTANCE, one atom in GROUP1: ERROR in input to action VORONOI_DISTANCE with label c : GROUP1 must contain at least two atoms when GROUP2 is omitted
+VORONOI_DISTANCE, GROUP1 and GROUP2 overlap: ERROR in input to action VORONOI_DISTANCE with label c : GROUP1 and GROUP2 must be disjoint
+VORONOI_POSITION, AXIS: ERROR in input to action VORONOI_POSITION with label c : AXIS must be X, Y, or Z
+VORONOI_POSITION, ORIGIN: ERROR in input to action VORONOI_POSITION with label c : ORIGIN must be finite
+VORONOI_POSITION, TOLERANCE: ERROR in input to action VORONOI_POSITION with label c : TOLERANCE must be finite and positive
+VORONOI_POSITION, no weight: ERROR in input to action VORONOI_POSITION with label c : VORONOI_POSITION total weight is below TOLERANCE
