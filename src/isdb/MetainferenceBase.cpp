@@ -614,6 +614,11 @@ void MetainferenceBase::Initialise(const unsigned input) {
       }
 
     }
+    // files written when SEM_MAX could give a SIGMA_MAX smaller than SIGMA_MIN
+    for(unsigned i=0; i<sigma_.size(); ++i) {
+      sigma_max_[i] = std::max(sigma_max_[i],sigma_min_[i]);
+      sigma_[i] = std::max(std::min(sigma_[i],sigma_max_[i]),sigma_min_[i]);
+    }
     restart_sfile.scanField();
     restart_sfile.close();
   }
@@ -1138,6 +1143,8 @@ void MetainferenceBase::moveSigmas(const std::vector<double> &mean_, double &old
       if(new_sigma[index] < sigma_min_[index]) {
         new_sigma[index] = 2.0 * sigma_min_[index] - new_sigma[index];
       }
+      // a move larger than the interval could still be outside
+      new_sigma[index] = std::max(std::min(new_sigma[index],sigma_max_[index]),sigma_min_[index]);
     }
   } else {
     // change all sigmas
@@ -1152,6 +1159,8 @@ void MetainferenceBase::moveSigmas(const std::vector<double> &mean_, double &old
       if(new_sigma[j] < sigma_min_[j]) {
         new_sigma[j] = 2.0 * sigma_min_[j] - new_sigma[j];
       }
+      // a move larger than the interval could still be outside
+      new_sigma[j] = std::max(std::min(new_sigma[j],sigma_max_[j]),sigma_min_[j]);
     }
   }
 
@@ -1612,6 +1621,10 @@ void MetainferenceBase::get_sigma_mean(const double weight, const double norm, c
           sigmamax_opt_done_=true;
           for(unsigned i=0; i<sigma_max_.size(); i++) {
             sigma_max_[i]=std::sqrt(sigma_max_est_[i]*dnrep);
+            if(sigma_max_[i]<sigma_min_[i]) {
+              log.printf("  WARNING: the SIGMA_MAX estimated for datum %u (%g) is smaller than SIGMA_MIN (%g): sigma is set to SIGMA_MIN\n",i,sigma_max_[i],sigma_min_[i]);
+              sigma_max_[i]=sigma_min_[i];
+            }
             Dsigma_[i] = 0.05*(sigma_max_[i] - sigma_min_[i]);
             if(sigma_[i]>sigma_max_[i]) {
               sigma_[i]=sigma_max_[i];
