@@ -3538,8 +3538,18 @@ VoronoiDistance::VoronoiDistance(const ActionOptions& ao):
     if(!group2Atoms.empty() || selection_.size()!=centers_.size()) {
       error("REDUCTION="+reduction_+" requires GROUP1 to contain all CENTERS and no GROUP2");
     }
-    const double referenceSum=std::accumulate(reference_.begin(),reference_.end(),0.0);
-    if(std::fabs(referenceSum-assigned_.size())>1e-12) {
+    // Neumaier summation of the residual keeps fractional and signed
+    // references from losing small terms before the neutrality check.
+    double residual=-static_cast<double>(assigned_.size());
+    double correction=0.0;
+    for(const double value : reference_) {
+      const double next=residual+value;
+      correction+=std::fabs(residual)>=std::fabs(value) ?
+                  (residual-next)+value : (value-next)+residual;
+      residual=next;
+    }
+    residual+=correction;
+    if(!std::isfinite(residual) || std::fabs(residual)>1e-12) {
       error("REDUCTION="+reduction_+" requires a neutral pool: sum(REFERENCE)=number of ASSIGNED atoms");
     }
   }

@@ -70,7 +70,52 @@ struct System {
   }
 };
 
+// Permute each reference with its center. Both neutral reductions must accept
+// either ordering and must reject an actual change to the total reference.
+static bool checkNeutrality(const std::string& reduction,bool interleaved,bool charged) {
+  std::string centers,reference;
+  for(unsigned j=0; j<1000; ++j) {
+    const unsigned i=interleaved ? 500*(j%2)+j/2 : j;
+    if(j!=0) {
+      centers+=",";
+      reference+=",";
+    }
+    centers+=std::to_string(i+1);
+    reference+=(charged && i==0) ? "0.100001" : i<500 ? "0.1" : "0.9";
+  }
+  PLMD::Plumed p;
+  p.cmd("setNatoms",1500);
+  p.cmd("setTimestep",0.001);
+  p.cmd("setLogFile","neutrality.log");
+  p.cmd("init");
+  const std::string input="d: VORONOI_DISTANCE CENTERS="+centers+" REFERENCE="+reference+
+                          " ASSIGNED=1001-1500 GROUP1=1-1000 KAPPA=3 BACKEND=CPU REDUCTION="+reduction;
+  try {
+    p.cmd("readInputLine",input.c_str());
+  } catch(const std::exception& e) {
+    return charged && std::string(e.what()).find("requires a neutral pool")!=std::string::npos;
+  }
+  return !charged;
+}
+
 int main() {
+  for(const std::string reduction : {
+        "DIPOLE","FOURIER"
+      }) {
+    for(bool interleaved : {
+          false,true
+        }) {
+      for(bool charged : {
+            false,true
+          }) {
+        if(!checkNeutrality(reduction,interleaved,charged)) {
+          std::cerr<<"Unexpected neutrality decision for "<<reduction
+                   <<", interleaved="<<interleaved<<", charged="<<charged<<"\n";
+          return 1;
+        }
+      }
+    }
+  }
   unsigned id=0;
   double fd=0,vd=0,sharing=0;
   for(const std::string cfg: {
