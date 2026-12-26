@@ -1667,7 +1667,8 @@ void MetainferenceCore::getEnergyForceMIGEN(const std::vector<double> &mean, con
   }
 }
 
-void MetainferenceCore::get_weights(double &weight, double &norm, double &neff) {
+double MetainferenceCore::get_weights(double &weight, double &norm, double &neff) {
+  double bias_decay=decay_w_;
   const double dnrep = static_cast<double>(nrep_);
   // calculate the weights either from BIAS
   if(do_reweight_) {
@@ -1687,7 +1688,9 @@ void MetainferenceCore::get_weights(double &weight, double &norm, double &neff) 
         average_weights_[iselect][i]+=decay_w_*delta;
       }
     } else {
+      // the first bias sets the average directly
       firstTimeW[iselect] = false;
+      bias_decay=1.0;
       for(unsigned i=0; i<nrep_; ++i) {
         average_weights_[iselect][i] = bias[i];
       }
@@ -1714,6 +1717,7 @@ void MetainferenceCore::get_weights(double &weight, double &norm, double &neff) 
     norm = dnrep;
   }
   valueNeff_->set(neff);
+  return bias_decay;
 }
 
 void MetainferenceCore::get_sigma_mean(const double weight, const double norm, const double neff, const std::vector<double> &mean) {
@@ -1825,7 +1829,7 @@ void MetainferenceCore::get_sigma_mean(const double weight, const double norm, c
   sigma_mean2_ = sigma_mean2_tmp;
 }
 
-void MetainferenceCore::replica_averaging(const double weight, const double norm, std::vector<double> &mean, std::vector<double> &dmean_b) {
+void MetainferenceCore::replica_averaging(const double weight, const double norm, const double bias_decay, std::vector<double> &mean, std::vector<double> &dmean_b) {
   if(master) {
     for(unsigned i=0; i<narg; ++i) {
       mean[i] = weight/norm*calc_data_[i];
@@ -1837,7 +1841,7 @@ void MetainferenceCore::replica_averaging(const double weight, const double norm
   comm.Sum(&mean[0], narg);
   // set the derivative of the mean with respect to the bias
   for(unsigned i=0; i<narg; ++i) {
-    dmean_b[i] = weight/norm/kbt_*(calc_data_[i]-mean[i])*decay_w_;
+    dmean_b[i] = weight/norm/kbt_*(calc_data_[i]-mean[i])*bias_decay;
   }
 
   // this is only for generic metainference
@@ -1955,7 +1959,7 @@ double MetainferenceCore::calculate(const unsigned isel, const double reweight_b
   double weight = 0.;
   double neff = 0.;
   double norm = 0.;
-  get_weights(weight, norm, neff);
+  const double bias_decay=get_weights(weight, norm, neff);
 
   /* 2) calculate average */
   std::vector<double> mean(narg,0);
@@ -1964,7 +1968,7 @@ double MetainferenceCore::calculate(const unsigned isel, const double reweight_b
   // this is the derivative of the mean with respect to the bias
   std::vector<double> dmean_b(narg,0);
   // calculate it
-  replica_averaging(weight, norm, mean, dmean_b);
+  replica_averaging(weight, norm, bias_decay, mean, dmean_b);
 
   /* 3) calculates parameters */
   get_sigma_mean(weight, norm, neff, mean);

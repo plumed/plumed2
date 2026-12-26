@@ -1,0 +1,48 @@
+mpiprocs=2
+type=driver
+plumed_modules=isdb
+arg="--plumed plumed.dat --ixyz traj.xyz --length-units nm --timestep 1 --multi 2"
+# COLVAR is printed with all the digits for the central differences: compilers change the last ones
+plumed_tolerance=("COLVAR.0:1e-12" "COLVAR.1:1e-12")
+
+function plumed_regtest_before() {
+  # a different trajectory of three atoms for each replica (traj.0.xyz and traj.1.xyz)
+  for r in 0 1 ; do
+    awk -v r=$r 'BEGIN{for(f=0;f<4;f++){print 3; print "10 10 10"; for(i=0;i<3;i++){printf "X %f %f %f\n", i+0.3*sin(0.4*f+i+r), 0.4*cos(0.3*f*(i+1)+0.5*r), 0.2*i+0.1*r*f}}}' > traj.$r.xyz
+  done
+}
+
+# With AVERAGING the first bias sets the average directly, later ones enter with the decay 1/AVERAGING:
+# biasDer at the first sample (time 0) and at a later one (time 1) must match the central difference of the score
+# with the bias of replica 0 shifted by +-0.001 only at that sample.
+function plumed_regtest_after() {
+  local test_case shift step
+  for test_case in first later ; do
+    for shift in 0.001 -0.001 ; do
+      mkdir "$test_case$shift"
+      (
+        cd "$test_case$shift"
+        sed "s/VALUE=@replicas:0,0/VALUE=@replicas:$shift,0/" ../plumed.dat > plumed.dat
+        if [[ "$test_case" == later ]] ; then
+          sed -i.bak 's/step(0.5-z)/step(z-0.5)*step(1.5-z)/' plumed.dat
+        fi
+        cp ../traj.0.xyz ../traj.1.xyz .
+        $mpi $plumed driver --plumed plumed.dat --ixyz traj.xyz --length-units nm --timestep 1 --multi 2 > out 2> err
+      )
+    done
+    step=0
+    [[ "$test_case" == later ]] && step=1
+    awk -v step=$step -v label=$test_case '
+      FILENAME==ARGV[1] && $1==step { plus=$2 }
+      FILENAME==ARGV[2] && $1==step { minus=$2 }
+      FILENAME==ARGV[3] && $1==step { analytical=$3 }
+      END {
+        numerical=(plus-minus)/0.002
+        difference=analytical-numerical
+        if(numerical*numerical>1e-6 && difference*difference<1e-12*numerical*numerical)
+          print label " sample: biasDer matches the central difference"
+        else
+          print label " sample: biasDer " analytical " differs from the central difference " numerical
+      }' "$test_case"0.001/COLVAR.0 "$test_case"-0.001/COLVAR.0 COLVAR.0 >> checks
+  done
+}
