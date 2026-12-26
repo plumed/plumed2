@@ -83,6 +83,8 @@ and for four copies of it (12568 atoms, 283346 with the water), with 15 q values
   137 ns/day in place of 145 with four replicas of one protein.
 - When one simulation uses more GPUs, SAXS is split among the processes that have atoms. With four proteins and 4 GPUs, one of them for PME, in single
   precision: 38 ns/day at every step and 170 with `STRIDE=10` (321 without PLUMED). With `SERIAL`, that uses one GPU, 16 ns/day.
+- The order of the actions matters. With one protein, SAXS in single precision and a [COORDINATION](COORDINATION.md) computed on the CPU (0.42 ms), both at every step,
+  ran at 118 ns/day with SAXS after the COORDINATION, at 96 with SAXS before it, and at 94 without the overlap (`PLUMED_LAUNCH=no`).
 
 ## Groups that span the box: NOPBC or PHASES
 

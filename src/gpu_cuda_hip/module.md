@@ -104,8 +104,9 @@ Time per step of SAXS (ms) on a Leonardo Booster node (4 A100), with 50 evenly s
 | 54648 | 1 | 920 | 820 | 608 |
 | 54648 | 4 | 246 | 224 | 173 |
 
-Without `DOSCORE` the derivatives of all the intensities are summed over the processes, and more GPUs help only with large systems:
-one GPU takes 6.0, 55 and 842 ms, four take 8.5, 41 and 339 ms (double precision).
+Without `DOSCORE` the derivatives of all the intensities are summed over the processes, and more GPUs help less:
+one GPU takes 5.8, 55 and 840 ms, four take 4.0, 27 and 289 ms (double precision).
+The page [PLUMED with GPU-resident MD codes](gpu-resident.md) has the speed of GROMACS with SAXS.
 
 ## Installation
 
