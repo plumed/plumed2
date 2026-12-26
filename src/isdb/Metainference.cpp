@@ -79,9 +79,13 @@ with a gaussian prior the prior is centered in SCALE0 (OFFSET0) and its width is
 which also sets the size of the moves.
 
 The random numbers of the Monte Carlo are seeded from the clock, so that two runs are different;
-SEED makes them reproducible. The status of Metainference (uncertainties, history of sigma mean,
-scale, offset, averaged weights) is written every WRITE_STRIDE steps in the file MISTATUS followed
-by the label of the action (STATUS_FILE changes MISTATUS) and is read back when restarting.
+SEED makes them reproducible. With several METAINFERENCE actions, or ISDB collective variables with DOSCORE,
+give a different SEED to each of them, otherwise they use the same random numbers. Each replica has its own
+random numbers, except those of the scale and of the offset, which are shared (unless NOENSEMBLE is used).
+
+The status of Metainference (uncertainties, history of sigma mean, scale, offset, averaged weights) is
+written every WRITE_STRIDE steps in the file MISTATUS followed by the label of the action (STATUS_FILE
+changes MISTATUS) and is read back when restarting.
 
 The same keywords can be used in the ISDB collective variables (e.g. [NOE](NOE.md), [RDC](RDC.md))
 together with DOSCORE: in this case the score is calculated directly by the collective variable,

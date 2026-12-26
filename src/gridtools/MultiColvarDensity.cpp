@@ -170,6 +170,10 @@ MultiColvarDensity::MultiColvarDensity(const ActionOptions&ao):
     parse("NORMALIZATION",normstr);
     if( normstr=="false" ) {
       unorm=true;
+    } else if( normstr=="ndata" && data_str.length()>0 ) {
+      error("NORMALIZATION=ndata cannot be used with DATA: use true or false");
+    } else if( normstr.length()>0 && normstr!="true" && normstr!="ndata" ) {
+      error("invalid instruction for NORMALIZATION flag should be true, false, or ndata");
     }
   }
   // Create distance action

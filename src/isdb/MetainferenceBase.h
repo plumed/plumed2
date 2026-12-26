@@ -85,6 +85,8 @@ public:
   unsigned getWstride();
 /// The number of replicas that communicate in getScore() (1 without DOSCORE, or with NOENSEMBLE)
   unsigned getScoreReplicas() const;
+  /// the value of SEED, -1 if not given
+  int getSeed() const;
   double getScore();
   void setScore(const double score);
   void setDerivatives();
@@ -120,6 +122,11 @@ unsigned MetainferenceBase::getWstride() {
 inline
 unsigned MetainferenceBase::getScoreReplicas() const {
   return doscore_ ? core_->getNumberOfAveragedReplicas() : 1;
+}
+
+inline
+int MetainferenceBase::getSeed() const {
+  return core_->getSeed();
 }
 
 inline
