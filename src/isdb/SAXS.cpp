@@ -33,6 +33,7 @@
 #include "core/ActionSet.h"
 #include "core/GenericMolInfo.h"
 #include "tools/MolDataClass.h"
+#include "tools/Random.h"
 #include "tools/Communicator.h"
 #include "tools/Pbc.h"
 #include "tools/PDB.h"
@@ -278,6 +279,8 @@ private:
 
   double rho, rho_corr, sasa_cutoff;
   double deuter_conc;
+  // draws the deuterated residues
+  Random random_deut;
   unsigned solv_stride;
   std::vector<double> Iq0_vac;
   std::vector<double> Iq0_solv;
@@ -496,6 +499,8 @@ SAXS::SAXS(const ActionOptions&ao):
   if(deuter_conc < 0. || deuter_conc > 1.) {
     error("DEUTER_CONC must be in 0-1 range");
   }
+  // the replicas draw different residues
+  random_deut.setSeed(-1-multi_sim_comm.Get_rank());
   if ((atomistic||onebead)&&(!saxs)) {
     log.printf("  Solvent deuterium fraction: %lf/1.000000\n", deuter_conc);
   }
@@ -1183,7 +1188,6 @@ void SAXS::calculate() {
         }
       }
     } else { // SANS
-      std::vector<bool> deut_res(nres, 0);
       double solv_sc_length = 0.1*(0.580 + 2.*((1. - deuter_conc) * (-0.374) + deuter_conc * 0.667)); // per water electron (10 electrons)
       double rho_sans = rho * solv_sc_length;
       double rho_sans_corr = rho_corr * solv_sc_length;
@@ -1192,12 +1196,22 @@ void SAXS::calculate() {
         if(deuter_conc!=0.||rho != rho_corr) {
           sasa_calculate(solv_res);
         }
+        // the exposed residues are deuterated with probability deuter_conc:
+        // the first rank draws them, so that all the ranks use the same ones
+        std::vector<int> deut_res(nres, 0);
+        if(comm.Get_rank()==0) {
+          for(unsigned i=0; i<nres; ++i) {
+            if(solv_res[i] == 1 && random_deut.RandU01()<deuter_conc) {
+              deut_res[i] = 1;
+            }
+          }
+        }
+        comm.Bcast(deut_res,0);
         Iq0=0.;
         for(unsigned i=0; i<nres; ++i) {
           if(solv_res[i] == 1 ) {
-            if(rand()/RAND_MAX<deuter_conc) {
+            if(deut_res[i] == 1) {
               Iq0 += std::sqrt(std::fabs(Iq0_vac_D[i] + rho_sans_corr*rho_sans_corr*Iq0_solv_H[i] - rho_sans_corr*Iq0_mix_D[i]));
-              deut_res[i] = 1;
             } else {
               Iq0 += std::sqrt(std::fabs(Iq0_vac_H[i] + rho_sans_corr*rho_sans_corr*Iq0_solv_H[i] - rho_sans_corr*Iq0_mix_H[i]));
             }
