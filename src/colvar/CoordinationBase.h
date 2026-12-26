@@ -82,6 +82,10 @@ class CoordinationBase : public Colvar {
   std::unique_ptr<CoordinationBackend> backend;
   std::vector<unsigned> absoluteIndexes;
   std::unique_ptr<CoordinationResult> gpuResult;
+/// calculate() has been called by launch(): calculateOnGpu only queues the work
+  bool launching=false;
+/// An error in launch(), raised by calculate()
+  std::exception_ptr launchFailure;
 
   template<bool usePbc,class Pair>
   void calculateBlocks(const Pair&);
@@ -105,7 +109,8 @@ class CoordinationBase : public Colvar {
   void sumAndSetDerivatives();
 
 protected:
-/// Compute the value and the derivatives with an interaction of CoordinationPairs.h: to be called by calculate().
+/// Compute the value and the derivatives with an interaction of CoordinationPairs.h: to be called by calculate(), which
+/// should do nothing else but preparing the interaction (with a GPU it can be called twice, see launch()).
 /// The source file of the action should include CoordinationBaseLoops.h
   template<class Pair>
   void calculatePairs(const Pair&);
@@ -129,6 +134,9 @@ public:
   ~CoordinationBase();
 // active methods:
   void calculate() override;
+/// Only with a GPU backend that is asynchronous: they queue the work of calculate(), and discard it
+  void launch() override;
+  void cancelLaunch() override;
   void prepare() override;
 /// The value of a pair at a squared distance, with dfunc the derivative divided by the distance: used by calculate()
 /// for the actions that do not call calculatePairs with their own interaction, which is faster

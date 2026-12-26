@@ -119,6 +119,11 @@ CoordinationBase::CoordinationBase(const ActionOptions&ao):
     int rational=backend && backend->onlyRational();
     comm.Bcast(rational,0);
     gpuOnlyRational=rational;
+    int asynchronous=backend && backend->asynchronous();
+    comm.Bcast(asynchronous,0);
+    if(asynchronous) {
+      setLaunchable();
+    }
     gpuResult=Tools::make_unique<CoordinationResult>();
     pairOption=dopair && gb_lista.size()>0;
     if(pairOption && ga_lista.size()!=gb_lista.size()) {
@@ -287,6 +292,26 @@ struct VirtualPair {
 void CoordinationBase::calculate() {
   plumed_massert(!useGpu,"actions derived from CoordinationBase can only use a GPU if they define calculate, with an interaction of CoordinationPairs.h");
   calculateOnCpu(VirtualPair{this});
+}
+
+void CoordinationBase::launch() {
+  // calculate() of the derived classes prepares the interaction and calls calculateOnGpu, that now only queues the work
+  launchFailure=nullptr;
+  launching=true;
+  try {
+    calculate();
+  } catch(...) {
+    // the other processes learn about it only in calculate()
+    launchFailure=std::current_exception();
+  }
+  launching=false;
+}
+
+void CoordinationBase::cancelLaunch() {
+  launchFailure=nullptr;
+  if(backend) {
+    backend->cancel();
+  }
 }
 
 CoordinationInput CoordinationBase::gpuInput() const {

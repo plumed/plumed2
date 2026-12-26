@@ -52,9 +52,13 @@ class CudaCoordinationBackend :
 /// One of the two is created at the first step
   std::unique_ptr<GPU::PairSum<double>> doubleSum;
   std::unique_ptr<GPU::PairSum<float>> floatSum;
-/// makePair(sum) returns the interaction in the precision of sum, with its arrays on the GPU
+/// Queues the work. makePair(sum) returns the interaction in the precision of sum, with its arrays on the GPU
   template<typename T,class MakePair>
   void run(std::unique_ptr<GPU::PairSum<T>>& sum,const CoordinationInput& in,MakePair&& makePair,CoordinationResult& result);
+  template<typename T>
+  void finish(std::unique_ptr<GPU::PairSum<T>>& sum,CoordinationResult& result);
+  template<typename T>
+  void cancel(std::unique_ptr<GPU::PairSum<T>>& sum);
   template<class MakePair>
   void run(const CoordinationInput& in,MakePair&& makePair,CoordinationResult& result) {
     if(singlePrecision) {
@@ -77,6 +81,17 @@ public:
   }
   bool onlyRational() const override {
     return true;
+  }
+  bool asynchronous() const override {
+    return true;
+  }
+  void finish(CoordinationResult& result) override {
+    finish(doubleSum,result);
+    finish(floatSum,result);
+  }
+  void cancel() override {
+    cancel(doubleSum);
+    cancel(floatSum);
   }
   void calculate(const CoordinationInput& in,const CoordinationPair<double>& pair,CoordinationResult& result) override {
     run(in,[&](auto& sum) {
@@ -120,6 +135,7 @@ public:
 template<typename T,class MakePair>
 void CudaCoordinationBackend::run(std::unique_ptr<GPU::PairSum<T>>& sum,const CoordinationInput& in,MakePair&& makePair,CoordinationResult& result) {
   if(in.natomsA==0) {
+    // nothing to be queued
     result.value=0.0;
     result.virial.zero();
     result.derivatives.assign(in.positions.size(),Vector(0.0,0.0,0.0));
@@ -138,11 +154,35 @@ void CudaCoordinationBackend::run(std::unique_ptr<GPU::PairSum<T>>& sum,const Co
   }
   try {
     sum->launch(in.positions,in.pbc,makePair(*sum));
-    sum->collect(result.value,result.virial,result.derivatives);
   } catch(...) {
     // everything is created again if there is a next step: the destructor waits for the queued work
     sum.reset();
     throw;
+  }
+}
+
+template<typename T>
+void CudaCoordinationBackend::finish(std::unique_ptr<GPU::PairSum<T>>& sum,CoordinationResult& result) {
+  if(!sum) {
+    return;
+  }
+  try {
+    sum->collect(result.value,result.virial,result.derivatives);
+  } catch(...) {
+    sum.reset();
+    throw;
+  }
+}
+
+template<typename T>
+void CudaCoordinationBackend::cancel(std::unique_ptr<GPU::PairSum<T>>& sum) {
+  if(!sum) {
+    return;
+  }
+  try {
+    sum->cancel();
+  } catch(...) {
+    sum.reset();
   }
 }
 

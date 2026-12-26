@@ -30,6 +30,8 @@ e: DHENERGY GROUPA=1-2000 GROUPB=2001-20000 USEGPU GPU_BACKEND=CUDA PRECISION=FL
   when an atom has moved by more than half of the difference: no pair is lost.
 - Without a cutoff ([DHENERGY](DHENERGY.md) without `CUTOFF`) all the pairs are computed.
 - With MPI the first rank computes everything, on its GPU.
+- The work on the GPU is queued as soon as the atoms are available, and its results are collected later: it overlaps with that of the other
+  actions on the GPU and with the actions computed on the CPU. Set the environment variable `PLUMED_LAUNCH=no` to compute one action at a time.
 
 ### When the GPU is faster
 
@@ -56,6 +58,9 @@ The CPU uses `NLISTCELLS` with `NL_STRIDE=10` when there is a cutoff, and the up
 - With one or a few hundred atoms in one of the groups, or with `PAIR`, use the CPU: the time on the GPU is mostly that of the transfers.
 - CUDA was faster than OpenACC in all these cases. The switching functions that are not rational can be used only with OpenACC, except
   `CUSTOM`, that is computed only on the CPU.
+
+With more than one action the work on the GPU overlaps. For example, the COORDINATION with 512 atoms, the one with 34785 in one group, the DHENERGY
+without a cutoff and the LENNARD_JONES took 2.6 ms together with CUDA, and 3.5 ms with `PLUMED_LAUNCH=no`.
 
 These numbers are for the case in which the GPU and the CPU have nothing else to do: see
 [PLUMED with GPU-resident MD codes](gpu-resident.md) for a simulation.
