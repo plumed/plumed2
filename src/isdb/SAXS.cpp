@@ -86,6 +86,7 @@ modified using SOLVATION_STRIDE, which is set to 10 steps by default.
 The change of the exposed beads does not contribute to the forces: the intensities, and the energy of a bias applied on them,
 jump at the updates when a bead has crossed SASA_CUTOFF. When the intensities are biased
 (also with DOSCORE) use a SOLVATION_STRIDE larger than 1: values between 10 and 100 steps have been tested.
+Use SOLVATION_STRIDE=1 to analyse a trajectory, e.g. with [driver](driver.md), so that the exposure is that of each frame.
 The ONEBEAD mapping is built from the atom names, residue names and chains of the structure given to the
 latest [MOLINFO](MOLINFO.md) that precedes this action, as for ATOMISTIC and MARTINI. The structure can contain
 more atoms than those selected by ATOMS: only the atoms in ATOMS are used. The atoms in ATOMS must be listed
@@ -211,6 +212,7 @@ The change of the exposed and of the deuterated beads does not contribute to the
 a bias applied on them, jump at the updates when a bead has crossed SASA_CUTOFF or when the deuterated residues are drawn again.
 When the intensities are biased (also with DOSCORE) use a SOLVATION_STRIDE larger than 1: values between 10 and 100 steps
 have been tested.
+Use SOLVATION_STRIDE=1 to analyse a trajectory, e.g. with [driver](driver.md), so that the exposure is that of each frame.
 The ONEBEAD mapping is built from the atom names, residue names and chains of the structure given to the
 latest [MOLINFO](MOLINFO.md) that precedes this action, as for ATOMISTIC and MARTINI. The structure can contain
 more atoms than those selected by ATOMS: only the atoms in ATOMS are used. The atoms in ATOMS must be listed
