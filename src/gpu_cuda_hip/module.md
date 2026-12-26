@@ -3,8 +3,8 @@ This module contains the code that runs on a GPU with CUDA (NVIDIA GPUs) or HIP 
 - the `CUDA` backend of [COORDINATION](COORDINATION.md), [DHENERGY](DHENERGY.md), [LENNARD_JONES](LENNARD_JONES.md) and
   [GHBFIX](GHBFIX.md), used with `USEGPU` (see below);
 - the `CUDA` backend of [SAXS](SAXS.md) and [SANS](SANS.md), used with `USEGPU` too, on one or more GPUs;
-- `CUDACOORDINATION` and `CUDACOORDINATIONFLOAT`, a version of
-  [COORDINATION](COORDINATION.md) in double and single precision with its own keywords for the switching function and for the neighbor list.
+- `CUDACOORDINATION` and `CUDACOORDINATIONFLOAT`, the names of [COORDINATION](COORDINATION.md) with this backend, in double and single
+  precision, in the inputs written for the previous versions of PLUMED (see below).
 
 The same CUDA sources are compiled with nvcc for NVIDIA GPUs and with hipcc for AMD GPUs.
 
@@ -31,8 +31,40 @@ e: DHENERGY GROUPA=1-2000 GROUPB=2001-20000 USEGPU GPU_BACKEND=CUDA PRECISION=FL
   when an atom has moved by more than half of the difference: no pair is lost.
 - Without a cutoff ([DHENERGY](DHENERGY.md) without `CUTOFF`) all the pairs are computed.
 - With MPI the first rank computes everything, on its GPU.
+- The work on the GPU is queued as soon as the atoms are available, and its results are collected later: it overlaps with that of the other
+  actions on the GPU and with the actions computed on the CPU. Set the environment variable `PLUMED_LAUNCH=no` to compute one action at a time.
 
-The GPU is convenient when there are many pairs: with a few atoms in one of the groups the CPU is normally faster.
+### When the GPU is faster
+
+The GPU is convenient when there are many pairs. These are the times in ms per step for a system of 115459 atoms (a protein with DNA, in water),
+on a node of Leonardo Booster (32 cores, one A100, of which a calculation on the GPU uses 8 cores), measured with `plumed benchmark`.
+The CPU uses `NLISTCELLS` with `NL_STRIDE=10` when there is a cutoff, and the updates of the list are included in the average.
+
+| Action and number of atoms | cutoff (nm) | CPU, 8 threads | CPU, 32 threads | CUDA | CUDA, `FLOAT` | OpenACC |
+|---|---|---|---|---|---|---|
+| COORDINATION, 1 with 34785 | 1.2 | 0.15 | 0.15 | 0.74 | 0.74 | 1.18 |
+| COORDINATION, 512 with 34785 | 1.0 | 0.47 | 0.67 | 0.83 | 0.81 | 3.55 |
+| COORDINATION, 2176 with 2173 | 0.8 | 0.27 | 0.37 | 0.26 | 0.24 | 1.55 |
+| COORDINATION, 2176 with 2173 | none | 8.32 | 2.64 | 0.38 | 0.32 | 1.67 |
+| COORDINATION, 34785 in one group | 0.6 | 3.06 | 2.04 | 1.18 | 0.99 | 1.95 |
+| the same with an `EXP` switching function | 0.6 | 3.89 | 2.29 | - | - | 2.07 |
+| COORDINATION with `PAIR`, 2000 pairs | none | 0.20 | 0.09 | 0.25 | 0.23 | 0.35 |
+| DHENERGY, 8687 with 2417 | none | 55.63 | 15.56 | 1.09 | 0.65 | 4.31 |
+| DHENERGY, 8687 with 2417 | 1.5 | 1.47 | 0.94 | 0.44 | 0.40 | 5.05 |
+| LENNARD_JONES, 8687 with 34785 | 1.0 | 1.87 | 1.23 | 1.09 | 1.00 | 3.70 |
+| GHBFIX, 2176 with 2173 | 0.8 | 0.27 | 0.42 | 0.26 | 0.25 | 1.37 |
+
+- Without a cutoff, and with many thousands of atoms in the groups, use the GPU.
+- With a short cutoff and about two thousand atoms in both groups the CPU is as fast.
+- With one or a few hundred atoms in one of the groups, or with `PAIR`, use the CPU: the time on the GPU is mostly that of the transfers.
+- CUDA was faster than OpenACC in all these cases. The switching functions that are not rational can be used only with OpenACC, except
+  `CUSTOM`, that is computed only on the CPU.
+
+With more than one action the work on the GPU overlaps. For example, the COORDINATION with 512 atoms, the one with 34785 in one group, the DHENERGY
+without a cutoff and the LENNARD_JONES took 2.6 ms together with CUDA, and 3.5 ms with `PLUMED_LAUNCH=no`.
+
+These numbers are for the case in which the GPU and the CPU have nothing else to do: see
+[PLUMED with GPU-resident MD codes](gpu-resident.md) for a simulation.
 
 ## SAXS and SANS
 
@@ -117,8 +149,10 @@ On a node with GPUs, `regtest/gpucheck` checks that the actions leave the GPU of
 ## Code of the module
 
 `PairSum.cuh` has the kernels, the cell lists and the transfers of the sum over the pairs, for any of the interactions of
-`src/colvar/CoordinationPairs.h` and in both precisions. `Coordination.cu` (`CUDACOORDINATION`) and `CoordinationBackend.cu` (the backend) use it.
-`DebyeBackend.cu` has the backend of SAXS and SANS.
+`src/colvar/CoordinationPairs.h` and in both precisions. `CoordinationBackend.cu` (the backend) uses it.
+`Coordination.cu` has the shortcuts `CUDACOORDINATION` and `CUDACOORDINATIONFLOAT`. `DebyeBackend.cu` has the backend of SAXS and SANS.
+
+The loops on the CPU that use the OpenMP threads are in `HostCopies.cpp`, compiled as the rest of PLUMED, and not in the `.cu` files.
 
 ## Code shared with other modules
 
@@ -127,14 +161,20 @@ reductions) are also used by other CUDA/HIP modules (e.g. [gpu_voronoi](module_g
 `include: [gpu_cuda_hip]` in their `module.yml`: they use these headers without enabling or linking this module, so they
 must stay header-only (inline functions, templates and kernels, macros).
 
-## Limitations
+## CUDACOORDINATION and CUDACOORDINATIONFLOAT
 
-`CUDACOORDINATION` and `CUDACOORDINATIONFLOAT` work as [COORDINATION](COORDINATION.md),
-except that:
+They are shortcuts to [COORDINATION](COORDINATION.md), so that the old inputs still run. These two lines are the same:
 
-- the SWITCH keyword is not supported;
-- the THREADS keyword sets the maximum number of threads per block used by the kernels (rounded down to a multiple of 32,
-  the cell kernels use at most 256); there is no limit on the number of atoms per cell.
+````
+c1: CUDACOORDINATIONFLOAT GROUPA=1-1000 GROUPB=1001-9000 R_0=0.3 D_MAX=0.9 NL_CUTOFF=1.0
+c2: COORDINATION GROUPA=1-1000 GROUPB=1001-9000 SWITCH={RATIONAL R_0=0.3 D_MAX=0.9} USEGPU GPU_BACKEND=CUDA PRECISION=FLOAT
+````
+
+The keywords `NL_CUTOFF`, `NL_STRIDE` and `THREADS` are accepted and ignored: the results do not depend on them, and the lists and
+the kernels are set up automatically. In new inputs use [COORDINATION](COORDINATION.md).
+
+As each shortcut counts as two actions, the automatic labels of an input change: where the values of three `CUDACOORDINATION` without a label
+were `@0`, `@1` and `@2`, now they are `@0`, `@2` and `@4`. If an input uses these labels, add explicit ones before updating.
 
 ## Which GPU is used
 
@@ -164,14 +204,11 @@ The code is designed to coexist with an MD code that keeps the GPU busy (e.g. GP
 - the kernels use a warp per atom: the lanes split the candidate neighbours of the atom, and the atoms of a crowded cell
   are spread over several blocks, so that the GPU is fully used also with a few hundred atoms in a handful of cells;
 - only the atoms that appear in the cell lists are moved to and from the GPU: with a small `GROUPA` in a large `GROUPB`
-  (e.g. an ion in water) these are just the atoms within `NL_CUTOFF` of the `GROUPA` atoms. PLUMED itself still gathers the
+  (e.g. an ion in water) these are just the atoms within the cutoff (plus the 15%) of the `GROUPA` atoms. PLUMED itself still gathers the
   positions and scatters the forces of all the atoms in the groups at each step, so keeping the groups small is still the
   most effective optimization;
 - the cell lists are built on the CPU, in a compact format with only the non-empty cells, and are uploaded only when the
   neighbor list is updated;
-- in `CUDACOORDINATION`, by default (`NL_CUTOFF` equal to `D_MAX`) the lists are rebuilt at every step. With `NL_CUTOFF` larger than `D_MAX` they
-  are rebuilt only when an atom moved more than half of the skin (`NL_CUTOFF-D_MAX`) since the last update (or every
-  `NL_STRIDE` steps, if given), with the same result;
 - always set `D_MAX`: the default cutoff of the rational switching function is very large (about 6.8 `R_0` for `NN=6 MM=12`).
 
 Since PLUMED receives the positions and returns the forces through host memory, each step still pays for the data round

@@ -111,6 +111,11 @@ CoordinationBase::CoordinationBase(const ActionOptions&ao):
     int rational=backend && backend->onlyRational();
     comm.Bcast(rational,0);
     gpuOnlyRational=rational;
+    int asynchronous=backend && backend->asynchronous();
+    comm.Bcast(asynchronous,0);
+    if(asynchronous) {
+      setLaunchable();
+    }
     gpuResult=Tools::make_unique<CoordinationResult>();
     pairOption=dopair && gb_lista.size()>0;
     if(pairOption && ga_lista.size()!=gb_lista.size()) {
@@ -281,6 +286,26 @@ void CoordinationBase::calculate() {
   calculateOnCpu(VirtualPair{this});
 }
 
+void CoordinationBase::launch() {
+  // calculate() of the derived classes prepares the interaction and calls calculateOnGpu, that now only queues the work
+  launchFailure=nullptr;
+  launching=true;
+  try {
+    calculate();
+  } catch(...) {
+    // the other processes learn about it only in calculate()
+    launchFailure=std::current_exception();
+  }
+  launching=false;
+}
+
+void CoordinationBase::cancelLaunch() {
+  launchFailure=nullptr;
+  if(backend) {
+    backend->cancel();
+  }
+}
+
 CoordinationInput CoordinationBase::gpuInput() const {
   const std::size_t natomsA=singleGroup ? nrows : (rowFirst ? nrows : ncols);
   return CoordinationInput{getPositions(),natomsA,getNumberOfAtoms()-natomsA,pairOption,absoluteIndexes,pbc ? &getPbc() : nullptr,pairCutoff2()};
@@ -301,9 +326,9 @@ void CoordinationBase::setGpuResult(const std::exception_ptr& failure) {
   comm.Bcast(r.value,0);
   comm.Bcast(r.virial,0);
   comm.Bcast(r.derivatives,0);
-  for(unsigned i=0; i<r.derivatives.size(); ++i) {
+  OpenMP::parallelFor(r.derivatives.size(),OpenMP::getGoodNumThreads(r.derivatives),[&](const std::size_t i) {
     setAtomsDerivatives(i,r.derivatives[i]);
-  }
+  });
   setValue(r.value);
   setBoxDerivatives(r.virial);
 }

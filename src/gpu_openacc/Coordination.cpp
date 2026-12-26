@@ -382,7 +382,8 @@ void OpenACCCoordination::run(const CoordinationInput& in,Pair pair,Coordination
     totals=addPairList(pair,g,na,derivatives);
   } else {
     // the cells are used only if none of the groups is small
-    bool useCells=in.cutoff2<0.25*std::numeric_limits<double>::max() && (singleGroup ? na : std::min(na,nb))>fewAtoms;
+    // with a cutoff of zero (only the atoms at the same position) there would be infinite cells
+    bool useCells=in.cutoff2>0.0 && in.cutoff2<0.25*std::numeric_limits<double>::max() && (singleGroup ? na : std::min(na,nb))>fewAtoms;
     if(useCells) {
       if(in.cutoff2!=cellsCutoff2) {
         // larger than the cutoff, see the comment at the top

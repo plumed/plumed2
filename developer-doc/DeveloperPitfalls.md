@@ -72,6 +72,9 @@ Read it before changing an action or a tool that other actions use.
   compared with the CPU ones within a tolerance, not bit for bit. An action takes the same keywords, has the same
   defaults and gives the same results on the CPU and on the GPU, and the GPU modules follow the same defaults.
   The headers of `src/gpu_cuda_hip` that other modules include stay header-only.
+- No OpenMP regions in the `.cu` files (`OpenMP::parallelFor` included): `hipcc` is clang, whose regions call the LLVM runtime
+  (`__kmpc_fork_call`), while a kernel compiled by GCC is linked to `libgomp`: it cannot be loaded. Write these loops in a `.cpp` file
+  of the module, compiled as the kernel (e.g. `gpu_cuda_hip/HostCopies.cpp`).
 - Do not add workarounds to the core for compilers that there is no reason to use for it (e.g. nvc++, which is
   needed only by `gpu_openacc`).
 - The patches for the MD codes (`patches/`) target the most recent bugfix release of each series;

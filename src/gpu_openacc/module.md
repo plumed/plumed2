@@ -263,8 +263,9 @@ c: COORDINATION GROUPA=1-2000 GROUPB=2001-20000 SWITCH={RATIONAL R_0=0.3 D_MAX=0
 Each GPU thread computes the pairs of one atom (or some of them, when there are few atoms), so each pair is computed twice, once from
 each of its atoms, but there are no atomic operations. The positions are uploaded and the derivatives downloaded at every step, which
 costs about as much as the calculation itself for small groups. The GPU is convenient when there are many
-pairs: groups of thousands of atoms, or [DHENERGY](DHENERGY.md) without `CUTOFF`. With a few atoms in one of the groups the CPU
-is normally faster.
+pairs: groups of tens of thousands of atoms, or a calculation without a cutoff (e.g. [DHENERGY](DHENERGY.md) without `CUTOFF`). In the other cases
+the CPU with `NLISTCELLS` is normally faster. The page of the module [gpu_cuda_hip](module_gpu_cuda_hip.md) has a table with the times on
+the CPU and with the two backends: CUDA is the faster one, when it can be used.
 
 ## SAXS and SANS
 

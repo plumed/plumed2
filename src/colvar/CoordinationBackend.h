@@ -83,6 +83,17 @@ public:
   virtual bool onlyRational() const {
     return false;
   }
+/// The functions calculate only queue the work: the results are given by finish(). The action then starts the work as soon
+/// as its atoms are available, and waits for it later (see Action::launch())
+  virtual bool asynchronous() const {
+    return false;
+  }
+/// Only if asynchronous: wait for the work queued by the last call to calculate, and set the results.
+  virtual void finish(CoordinationResult&) {}
+/// Only if asynchronous: discard the work queued by the last call to calculate, if any. It returns when that work
+/// no longer uses the data of the backend. It does not fail: a problem that remains is an error of the next calculate
+  virtual void cancel() {}
+/// Compute the sum. The input and the arrays of the interaction are not used after these functions return
   virtual void calculate(const CoordinationInput&,const CoordinationPair<double>&,CoordinationResult&) = 0;
   virtual void calculate(const CoordinationInput&,const AccelerableSwitchPair&,CoordinationResult&) = 0;
   virtual void calculate(const CoordinationInput&,const DHEnergyPair<double>&,CoordinationResult&) = 0;

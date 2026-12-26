@@ -1,0 +1,12 @@
+threads 1
+  periodic 0: small displacements 0, one atom moved 9 of 9, wrapped atoms 1
+  periodic 1: small displacements 0, one atom moved 9 of 9, wrapped atoms 0
+  box that changes: 0, one atom at 0.99 of the limit 0 of 9, one atom at 1.01 of the limit 9 of 9
+threads 2
+  periodic 0: small displacements 0, one atom moved 9 of 9, wrapped atoms 1
+  periodic 1: small displacements 0, one atom moved 9 of 9, wrapped atoms 0
+  box that changes: 0, one atom at 0.99 of the limit 0 of 9, one atom at 1.01 of the limit 9 of 9
+threads 3
+  periodic 0: small displacements 0, one atom moved 9 of 9, wrapped atoms 1
+  periodic 1: small displacements 0, one atom moved 9 of 9, wrapped atoms 0
+  box that changes: 0, one atom at 0.99 of the limit 0 of 9, one atom at 1.01 of the limit 9 of 9

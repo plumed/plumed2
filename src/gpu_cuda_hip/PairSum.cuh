@@ -24,7 +24,7 @@
 /*
 The sum of an interaction over the pairs of two groups of atoms (or of one), with its derivatives and the virial, on a GPU.
 
-PairSum is used by CUDACOORDINATION (Coordination.cu) and by the CUDA backend of COORDINATION, DHENERGY, LENNARD_JONES and GHBFIX
+PairSum is used by the CUDA backend of COORDINATION, DHENERGY, LENNARD_JONES and GHBFIX
 (CoordinationBackend.cu). The interactions are those of the CPU (colvar/CoordinationPairs.h), in double or single precision.
 
 The candidates of each atom are those in the cells around its own (LinkCells, on the CPU), or all the atoms of the other
@@ -34,6 +34,7 @@ as on the CPU: the two atoms get opposite forces also when two periodic images a
 parameters of the interaction are not symmetric.
 */
 
+#include "HostCopies.h"
 #include "cudaHelpers.cuh"
 
 #include "tools/Communicator.h"
@@ -601,13 +602,13 @@ inline unsigned countBlocks (const std::size_t nCells, const std::size_t maxAtom
   return nCells * chunks;
 }
 
-/// The number of threads per block for a kernel: at most maxThreads, less if the kernel needs many registers,
+/// The number of threads per block for a kernel: at most 512, less if the kernel needs many registers,
 /// and a multiple of the warp size
 template <class Kernel>
-unsigned threadsPerBlock (Kernel *kernel, const unsigned maxThreads) {
+unsigned threadsPerBlock (Kernel *kernel) {
   cudaFuncAttributes attr;
   CUDAHELPERS::cudaCheck (cudaFuncGetAttributes (&attr, kernel), "cudaFuncGetAttributes");
-  const unsigned threads = std::min<unsigned> (attr.maxThreadsPerBlock, maxThreads);
+  const unsigned threads = std::min<unsigned> (attr.maxThreadsPerBlock, 512);
   return std::max (32u, (threads / 32u) * 32u);
 }
 
@@ -664,8 +665,6 @@ public:
     double skin = 0.0;
     /// The absolute index of each atom, if the same atom can be twice in a pair
     std::vector<unsigned> absoluteIndexes;
-    /// The upper limit of the number of threads per block
-    unsigned maxThreads = 512;
   };
 private:
   /// Declared first, so that it is destroyed last: the destructor enters it, so
@@ -676,7 +675,8 @@ private:
   const Settings settings;
   const unsigned natoms;
   const double cutoff;
-  /// Without a cutoff all the atoms are in a single cell, that never changes
+  /// Without a cutoff all the atoms are in a single cell, that never changes. The same with a cutoff of zero (only the atoms at the
+  /// same position), for which there would be infinite cells
   const bool useCells;
   /// The numbers of threads per block of the kernels: for the pairs (of the first group), and for the derivatives of the
   /// second group. They are 0 until prepareKernels() is called
@@ -740,10 +740,6 @@ public:
   /// Compiles the kernels for an interaction, if needed, and finds how many threads they can use
   template <class Pair>
   void prepareKernels();
-  /// The numbers of threads per block
-  unsigned getThreads() const {
-    return settings.pairs ? threads : std::min (cellKernelThreads, threads);
-  }
   /// The arrays of the interaction, on the GPU: to be called before launch()
   const unsigned *copyTypes (const unsigned *values, const std::size_t n) {
     return types.update (values, n, stream);
@@ -773,7 +769,7 @@ PairSum<T>::PairSum (const int device, Communicator &comm, const Settings &setti
     settings (settings_),
     natoms (settings_.natomsA + settings_.natomsB),
     cutoff (std::sqrt (settings_.cutoff2)),
-    useCells (!settings_.pairs && settings_.cutoff2 < 0.25 * std::numeric_limits<double>::max()),
+    useCells (!settings_.pairs && settings_.cutoff2 > 0.0 && settings_.cutoff2 < 0.25 * std::numeric_limits<double>::max()),
     cells (comm) {
   devPositions.resize (3 * natoms);
   hostPositions.resize (3 * natoms);
@@ -813,12 +809,12 @@ template <typename T>
 template <class Pair>
 void PairSum<T>::prepareKernels() {
   if (settings.pairs) {
-    threads = threadsPerBlock (&sumPairs<Pair, T>, settings.maxThreads);
+    threads = threadsPerBlock (&sumPairs<Pair, T>);
   } else if (singleGroup()) {
-    threads = threadsPerBlock (&sumCells<pairOrder::lowerFirst, Pair, T>, settings.maxThreads);
+    threads = threadsPerBlock (&sumCells<pairOrder::lowerFirst, Pair, T>);
   } else {
-    threads = threadsPerBlock (&sumCells<pairOrder::targetFirst, Pair, T>, settings.maxThreads);
-    threadsB = threadsPerBlock (&sumCells<pairOrder::partnerFirst, Pair, T>, settings.maxThreads);
+    threads = threadsPerBlock (&sumCells<pairOrder::targetFirst, Pair, T>);
+    threadsB = threadsPerBlock (&sumCells<pairOrder::partnerFirst, Pair, T>);
   }
 }
 
@@ -950,12 +946,7 @@ void PairSum<T>::queueStep (const std::vector<Vector> &positions, const Pbc *pbc
     listsReady = true;
   }
   // only the active atoms (the ones in the cell lists) are needed on the GPU
-  for (unsigned k = 0; k < nActive; ++k) {
-    const Vector &position = positions[activeAtoms[k]];
-    hostPositions[3 * k] = position[0];
-    hostPositions[3 * k + 1] = position[1];
-    hostPositions[3 * k + 2] = position[2];
-  }
+  gpu_cuda_hip::gatherPositions (positions, activeAtoms.data(), nActive, hostPositions.data());
   if (nActive > 0) {
     CUDAHELPERS::cudaCheck (cudaMemcpyAsync (devPositions.data(),
                             hostPositions.data(),
@@ -1042,11 +1033,8 @@ void PairSum<T>::collect (double &value, Tensor &virial, std::vector<Vector> &de
     }
     CUDAHELPERS::cudaCheck (error, "running the kernels");
   }
-  // the derivatives of the atoms that are not active are zero
-  derivatives.assign (natoms, Vector (0.0, 0.0, 0.0));
-  for (unsigned k = 0; k < nActive; ++k) {
-    derivatives[activeAtoms[k]] = Vector (hostOutput[3 * k], hostOutput[3 * k + 1], hostOutput[3 * k + 2]);
-  }
+  derivatives.resize (natoms);
+  gpu_cuda_hip::scatterDerivatives (hostOutput.data(), activeAtoms.data(), nActive, derivatives);
   const T *results = hostOutput.data() + 3 * nActive;
   value = results[0];
   for (unsigned i = 0; i < 3; ++i) {

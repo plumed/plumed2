@@ -73,6 +73,9 @@ For large groups use a neighbor list (NLIST or NLISTCELLS, see [COORDINATION](CO
 the difference is a skin, and the list is exact as long as no pair of atoms gets closer by more than the skin between two updates.
 Without NL_STRIDE the list is updated when an atom has moved by more than half the skin, so that it is always exact.
 
+With USEGPU the pairs are computed on a GPU, with the module [gpu_openacc](module_gpu_openacc.md) or, with `GPU_BACKEND=CUDA`,
+[gpu_cuda_hip](module_gpu_cuda_hip.md) (that page has a table that shows when the GPU is faster).
+
 ## Examples
 
 The following input calculates the Lennard-Jones energy between the oxygens of a box of water molecules,

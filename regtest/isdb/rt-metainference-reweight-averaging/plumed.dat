@@ -1,0 +1,17 @@
+# METAINFERENCE with REWEIGHT and AVERAGING=5, two replicas: the derivative with respect to the
+# bias (biasDer) is compared with central differences on the first and on a later sample (see config).
+# The shift of replica 0 is changed by the check only at one time: x*(1+0.2*z) gives a bias that
+# changes in time, step(0.5-z) applies the shift only at time 0.
+d1: DISTANCE ATOMS=1,2
+d2: DISTANCE ATOMS=1,3
+base: CONSTANT VALUE=@replicas:2.0,0.677
+shift: CONSTANT VALUE=@replicas:0,0
+tm: TIME
+b: CUSTOM ARG=base,shift,tm FUNC=x*(1+0.2*z)+y*step(0.5-z) PERIODIC=NO
+m: METAINFERENCE ...
+  ARG=d1,d2,b REWEIGHT AVERAGING=5 TEMP=300
+  PARAMETERS=1.0,1.5 NOISETYPE=MGAUSS
+  SIGMA0=0.3 SIGMA_MIN=0.01 SIGMA_MAX=3 DSIGMA=0.0
+  OPTSIGMAMEAN=NONE SIGMA_MEAN0=0.1 SEED=1 WRITE_STRIDE=0
+...
+PRINT ARG=m.bias,m.biasDer,m.weight FILE=COLVAR FMT=%.17g
