@@ -83,6 +83,10 @@ nucleobases / monosaccharides with a SASA (computed via LCPO algorithm) greater 
 according to an electron density term. Both the surface cut-off threshold and the electron density term can be
 set by the user with the SASA_CUTOFF and SOLVATION_CORRECTION keywords. Moreover, SASA stride calculation can be
 modified using SOLVATION_STRIDE, which is set to 10 steps by default.
+The change of the exposed beads does not contribute to the forces: the intensities, and the energy of a bias applied on them,
+jump at the updates when a bead has crossed SASA_CUTOFF. When the intensities are biased
+(also with DOSCORE) use a SOLVATION_STRIDE larger than 1: values between 10 and 100 steps have been tested.
+Use SOLVATION_STRIDE=1 to analyse a trajectory, e.g. with [driver](driver.md), so that the exposure is that of each frame.
 The ONEBEAD mapping is built from the atom names, residue names and chains of the structure given to the
 latest [MOLINFO](MOLINFO.md) that precedes this action, as for ATOMISTIC and MARTINI. The structure can contain
 more atoms than those selected by ATOMS: only the atoms in ATOMS are used. The atoms in ATOMS must be listed
@@ -203,7 +207,12 @@ with the SASA_CUTOFF and SOLVATION_CORRECTION keywords. Moreover, SASA stride ca
 SOLVATION_STRIDE, which is set to 10 steps by default. The deuteration of the solvent-exposed residues is chosen
 with a probability equal to the deuterium concentration in the buffer. The deuterated residues are updated with a
 stride equal to SOLVATION_STRIDE. The fraction of deuterated water can be set with DEUTER_CONC, the default value
-is 0.
+is 0. Each replica draws its own deuterated residues. The random numbers are the same in every run, unless a different SEED is given.
+The change of the exposed and of the deuterated beads does not contribute to the forces: the intensities, and the energy of
+a bias applied on them, jump at the updates when a bead has crossed SASA_CUTOFF or when the deuterated residues are drawn again.
+When the intensities are biased (also with DOSCORE) use a SOLVATION_STRIDE larger than 1: values between 10 and 100 steps
+have been tested.
+Use SOLVATION_STRIDE=1 to analyse a trajectory, e.g. with [driver](driver.md), so that the exposure is that of each frame.
 The ONEBEAD mapping is built from the atom names, residue names and chains of the structure given to the
 latest [MOLINFO](MOLINFO.md) that precedes this action, as for ATOMISTIC and MARTINI. The structure can contain
 more atoms than those selected by ATOMS: only the atoms in ATOMS are used. The atoms in ATOMS must be listed
@@ -1141,8 +1150,15 @@ SAXS::SAXS(const ActionOptions&ao):
     qref_maxeps_ = std::max(qref_maxeps_, std::fabs(qref_eps_[k]));
   }
 
-  // the deuteration of the exposed residues is drawn by the first rank and broadcast
-  random_deut_.setSeed(-1);
+  // the deuteration of the exposed residues is drawn by the first rank and broadcast.
+  // Each replica has its own seed: 1+replica by default; with SEED the seeds go down from
+  // 2^31-1, so that they are not those of the Monte Carlo of metainference, which go up from 1
+  if(getSeed()<0) {
+    random_deut_.setSeed(1+getReplicaIndex());
+  } else {
+    const unsigned long long s=static_cast<unsigned long long>(getSeed())*getNumberOfReplicas()+getReplicaIndex();
+    random_deut_.setSeed(2147483647-static_cast<int>(s%2147483646ULL));
+  }
 
   // compute resolution function after converting units
   if (resolution) {
