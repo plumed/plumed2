@@ -38,6 +38,7 @@ function plumed_regtest_after(){
   check "terminal group" "MOLINFO STRUCTURE=helix.pdb\na: ALPHARMSD RESIDUES=1-6"
   check "unknown residue name" "MOLINFO STRUCTURE=unknown.pdb\na: ALPHARMSD RESIDUES=2-7"
   check "missing backbone atom" "MOLINFO STRUCTURE=noca.pdb\na: ALPHARMSD RESIDUES=2-7"
+  check "unknown molecule type" "MOLINFO STRUCTURE=helix.pdb MOLTYPE=Protein"
   check "variable for another molecule type" "MOLINFO STRUCTURE=helix.pdb MOLTYPE=rna\na: ALPHARMSD RESIDUES=2-7"
   check "only terminal groups" "MOLINFO STRUCTURE=termini.pdb\na: ALPHARMSD RESIDUES=all"
   check "CHAIN with a residue list" "MOLINFO CHAIN=7,9,11,15,16\na: ALPHARMSD RESIDUES=2-7"

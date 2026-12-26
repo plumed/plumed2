@@ -132,6 +132,9 @@ GenericMolInfo::GenericMolInfo( const ActionOptions&ao ):
   plumed_assert(getStride()==1);
   // Read what is contained in the pdb file
   parse("MOLTYPE",mytype);
+  if( MolDataClass::numberOfAtomsPerResidueInBackbone( mytype )==0 ) {
+    error("MOLTYPE should be protein, dna or rna, not " + mytype);
+  }
 
   // check if whole
   parseFlag("WHOLE", iswhole_);
@@ -313,9 +316,6 @@ std::map<std::string,std::string> GenericMolInfo::getSpecialKeywords() {
 void GenericMolInfo::getBackbone( std::vector<std::string>& restrings, const std::string& fortype, std::vector< std::vector<AtomNumber> >& backbone ) {
   if( fortype!=mytype ) {
     error("cannot calculate a variable designed for " + fortype + " molecules for molecule type " + mytype );
-  }
-  if( MolDataClass::numberOfAtomsPerResidueInBackbone( mytype )==0 ) {
-    error("backbone is not defined for molecule type " + mytype );
   }
 
   if( read_backbone.size()!=0 ) {
