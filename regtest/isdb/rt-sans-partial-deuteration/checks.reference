@@ -1,0 +1,8 @@
+replica 0, none deuterated: the same intensities at every step
+replica 0, half deuterated: different intensities
+replica 0, all deuterated: the same intensities at every step
+replica 1, none deuterated: the same intensities at every step
+replica 1, half deuterated: different intensities
+replica 1, all deuterated: the same intensities at every step
+half deuterated: the replicas draw different residues
+one and two ranks: same intensities
