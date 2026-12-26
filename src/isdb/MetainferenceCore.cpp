@@ -1814,9 +1814,20 @@ void MetainferenceCore::get_sigma_mean(const double weight, const double norm, c
       }
       // ready to set once and for all the value of sigma_max
       if(optimized_step_==N_optimized_step_) {
+        // sigma is in the units of the data: sigma mean is multiplied by the largest value allowed for the scale
+        double maxscale=1.;
+        if(noise_type_!=GENERIC||gen_likelihood_!=LIKE_LOGN) {
+          if(doregres_zero_) {
+            maxscale=std::fabs(scale_);
+          } else if(doscale_&&scale_prior_==SC_FLAT) {
+            maxscale=std::max(std::fabs(scale_min_),std::fabs(scale_max_));
+          } else if(doscale_) {
+            maxscale=std::fabs(scale_mu_)+3.*Dscale_;
+          }
+        }
         sigmamax_opt_done_=true;
         for(unsigned i=0; i<sigma_max_.size(); i++) {
-          sigma_max_[i]=std::sqrt(sigma_max_est_[i]*dnrep);
+          sigma_max_[i]=maxscale*std::sqrt(sigma_max_est_[i]*dnrep);
           if(sigma_max_[i]<sigma_min_[i]) {
             log.printf("  WARNING: the SIGMA_MAX estimated for datum %u (%g) is smaller than SIGMA_MIN (%g): sigma is set to SIGMA_MIN\n",i,sigma_max_[i],sigma_min_[i]);
             sigma_max_[i]=sigma_min_[i];

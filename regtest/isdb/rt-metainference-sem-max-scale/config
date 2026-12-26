@@ -1,0 +1,11 @@
+plumed_modules=isdb
+mpiprocs=2
+type=driver
+arg="--plumed plumed.dat --ixyz traj.xyz --multi 2 --timestep 0.002"
+
+function plumed_regtest_before(){
+  local i
+  for ((i=0;i<8;i++)) ; do
+    printf "5\n10 10 10\nX 0 0 0\nX 1 0 0\nX 1.01 0 0\nX 1.5 0 0\nX 1.55 0 0\n"
+  done > traj.xyz
+}
