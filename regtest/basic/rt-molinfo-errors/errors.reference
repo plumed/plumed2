@@ -10,6 +10,8 @@ ERROR in input to action MOLINFO with label @0 : residue 1 of chain   appears to
 ERROR in input to action MOLINFO with label @0 : residue 5 of chain   is not recognized for moltype protein
 == missing backbone atom: exit code 1
 residue 5 from chain   does not contain an atom named CA
+== unknown molecule type: exit code 1
+ERROR in input to action MOLINFO with label @0 : MOLTYPE should be protein, dna or rna, not Protein
 == variable for another molecule type: exit code 1
 ERROR in input to action MOLINFO with label @0 : cannot calculate a variable designed for protein molecules for molecule type rna
 == only terminal groups: exit code 1

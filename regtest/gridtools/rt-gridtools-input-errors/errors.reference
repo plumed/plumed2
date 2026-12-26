@@ -58,5 +58,11 @@ MULTICOLVARDENS without ATOMS or DATA: exit code 1
 ERROR in input to action MULTICOLVARDENS with label @s : quantity to calculate the density for was not specified used DATA/ATOMS
 MULTICOLVARDENS with DIR=w: exit code 1
 ERROR in input to action MULTICOLVARDENS with label @s : w is invalid dir specification use x/y/z/xy/xz/yz/xyz
+MULTICOLVARDENS with NORMALIZATION=maybe: exit code 1
+ERROR in input to action MULTICOLVARDENS with label @s : invalid instruction for NORMALIZATION flag should be true, false, or ndata
+MULTICOLVARDENS with DATA and NORMALIZATION=ndata: exit code 1
+ERROR in input to action MULTICOLVARDENS with label @s : NORMALIZATION=ndata cannot be used with DATA: use true or false
+HISTOGRAM with NORMALIZATION=maybe: exit code 1
+ERROR in input to action HISTOGRAM with label @s : invalid instruction for NORMALIZATION flag should be true, false, or ndata
 FIND_GRID_MAXIMUM of a scalar: exit code 1
 ERROR in input to action FIND_GRID_MAXIMUM with label f : input action should be a grid

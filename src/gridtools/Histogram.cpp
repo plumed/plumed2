@@ -259,6 +259,9 @@ Histogram::Histogram( const ActionOptions& ao ):
   weightSum(nullptr) {
   std::string normflag;
   parse("NORMALIZATION",normflag);
+  if( normflag!="true" && normflag!="false" && normflag!="ndata" ) {
+    error("invalid instruction for NORMALIZATION flag should be true, false, or ndata");
+  }
   std::string lw;
   parse("LOGWEIGHTS",lw);
   std::string stride, clearstride;
