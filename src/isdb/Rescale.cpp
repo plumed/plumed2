@@ -31,7 +31,7 @@
 #include "tools/Checkpoint.h"
 #include "core/Checkpointing.h"
 #include "tools/Communicator.h"
-#include <ctime>
+#include <chrono>
 
 namespace PLMD {
 namespace isdb {
@@ -190,7 +190,7 @@ void Rescale::registerKeywords(Keywords& keys) {
   keys.add("optional","MC_STEPS","number of Monte Carlo steps performed every MC_STRIDE");
   keys.add("optional","MC_STRIDE","stride for the Monte Carlo sampling of the rescaling parameter");
   keys.add("optional","PACE", "Pace for adding bias, in MC stride unit");
-  keys.add("optional","SEED","seed of the random number generator used by the Monte Carlo sampling (by default it is taken from the clock at every run)");
+  keys.add("optional","SEED","seed of the random number generator used by the Monte Carlo sampling (by default it is taken from the clock at every run). Actions with the same SEED use the same random numbers: give a different SEED to each of them");
   keys.addOutputComponent("igamma",  "default","scalar","gamma parameter");
   keys.addOutputComponent("accgamma","default","scalar","MC acceptance for gamma");
   keys.addOutputComponent("wtbias",  "default","scalar","well-tempered bias");
@@ -319,9 +319,12 @@ Rescale::Rescale(const ActionOptions&ao):
   if(seed>=0) {
     iseed = static_cast<unsigned>(1 + (static_cast<unsigned long long>(seed)*nrep_+replica_) % 2147483646ULL);
   } else {
-    iseed = static_cast<unsigned>(time(NULL))+replica_;
+    auto ts = std::chrono::time_point_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now()).time_since_epoch().count();
+    iseed = static_cast<unsigned>(ts)+replica_;
+    // the same on all the processes of a replica
+    comm.Bcast(iseed,0);
   }
-  random_.setSeed(-static_cast<int>(iseed));
+  random_.setSeed(-iseed);
 
   // read bias if restarting
   if(getRestart() && !plumed.checkpointing.isRestartingFromCheckpoint()) {
