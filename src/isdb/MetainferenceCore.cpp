@@ -96,9 +96,9 @@ void MetainferenceCore::registerKeywords( Keywords& keys ) {
   keys.add("compulsory","SIGMA_MIN","0.0","minimum value of the uncertainty parameter");
   keys.add("compulsory","SIGMA_MAX","10.","maximum value of the uncertainty parameter");
   keys.add("optional","DSIGMA","maximum MC move of the uncertainty parameter");
-  keys.add("compulsory","OPTSIGMAMEAN","NONE","Set to NONE/SEM to manually set sigma mean, or to estimate it on the fly");
+  keys.add("compulsory","OPTSIGMAMEAN","NONE","NONE to set sigma mean manually, SEM to estimate it on the fly, SEM_MAX to also estimate SIGMA_MAX once, after SIGMA_MAX_STEPS");
   keys.add("optional","SIGMA_MEAN0","starting value for the uncertainty in the mean estimate");
-  keys.add("optional","SIGMA_MAX_STEPS", "Number of steps used to optimise SIGMA_MAX, before that the SIGMA_MAX value is used");
+  keys.add("optional","SIGMA_MAX_STEPS", "Number of steps used to optimise SIGMA_MAX, before that the SIGMA_MAX value is used. It must be greater than AVERAGING, the default is 2000 times AVERAGING");
   keys.add("optional","TEMP","the system temperature - this is only needed if code doesn't pass the temperature to plumed");
   keys.add("optional","MC_STEPS","number of MC steps");
   keys.add("optional","MC_CHUNKSIZE","number of uncertainty parameters that are changed together in each Monte Carlo move (by default all of them)");
@@ -253,6 +253,8 @@ MetainferenceCore::MetainferenceCore(Action& action, const bool active):
     do_optsigmamean_=1;
   } else if(stringa_optsigma=="SEM_MAX") {
     do_optsigmamean_=2;
+  } else {
+    action_.error("Unknown OPTSIGMAMEAN type! It should be NONE, SEM or SEM_MAX (without quotes)");
   }
 
   unsigned aver_max_steps=0;
@@ -266,7 +268,11 @@ MetainferenceCore::MetainferenceCore(Action& action, const bool active):
   if(aver_max_steps>0&&do_optsigmamean_==2) {
     N_optimized_step_=aver_max_steps;
   }
-  if(aver_max_steps>0&&aver_max_steps<averaging) {
+  // SIGMA_MAX is estimated on the steps after the first AVERAGING ones
+  if(do_optsigmamean_==2&&aver_max_steps==0) {
+    action_.error("OPTSIGMAMEAN=SEM_MAX needs AVERAGING or SIGMA_MAX_STEPS");
+  }
+  if(aver_max_steps>0&&aver_max_steps<=averaging) {
     action_.error("SIGMA_MAX_STEPS must be greater than AVERAGING");
   }
 
@@ -725,6 +731,11 @@ void MetainferenceCore::setup(const std::vector<double>& params, ActionWithValue
       comm.Sum(&average_weights_[i][0], nrep_);
     }
 
+    // files written when SEM_MAX could give a SIGMA_MAX smaller than SIGMA_MIN
+    for(unsigned i=0; i<sigma_.size(); ++i) {
+      sigma_max_[i] = std::max(sigma_max_[i],sigma_min_[i]);
+      sigma_[i] = std::max(std::min(sigma_[i],sigma_max_[i]),sigma_min_[i]);
+    }
     restart_sfile.scanField();
     restart_sfile.close();
   }
@@ -1806,6 +1817,10 @@ void MetainferenceCore::get_sigma_mean(const double weight, const double norm, c
         sigmamax_opt_done_=true;
         for(unsigned i=0; i<sigma_max_.size(); i++) {
           sigma_max_[i]=std::sqrt(sigma_max_est_[i]*dnrep);
+          if(sigma_max_[i]<sigma_min_[i]) {
+            log.printf("  WARNING: the SIGMA_MAX estimated for datum %u (%g) is smaller than SIGMA_MIN (%g): sigma is set to SIGMA_MIN\n",i,sigma_max_[i],sigma_min_[i]);
+            sigma_max_[i]=sigma_min_[i];
+          }
           Dsigma_[i] = 0.05*(sigma_max_[i] - sigma_min_[i]);
           if(sigma_[i]>sigma_max_[i]) {
             sigma_[i]=sigma_max_[i];
