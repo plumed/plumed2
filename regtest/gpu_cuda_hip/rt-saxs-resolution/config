@@ -1,0 +1,14 @@
+type=driver
+plumed_modules="gpu_cuda_hip isdb"
+# skipped on the CI where gpu_cuda_hip is not built (e.g. --enable-modules=all with PLUMED_ALL_TESTS=yes)
+# or there is no GPU: the GPU workflow checks that the tests run when they can (.ci/check-nogpu-regtests)
+PLUMED_ALLOW_SKIP_ON_CI=yes
+plumed_needs_device=cuda
+mpiprocs=2
+# the input of regtest/gpu_openacc/rt-GPU-saxs-resolution with the other backend
+arg="--plumed cuda.dat --timestep 0.005 --mf_xtc traj.xtc"
+extra_files="../../isdb/rt-saxs-resolution/colvar.reference ../../isdb/rt-saxs-resolution/deriv.reference ../../isdb/rt-saxs-resolution/score.reference ../../isdb/rt-saxs-resolution/template.pdb ../../isdb/rt-saxs-resolution/traj.xtc ../../gpu_openacc/rt-GPU-saxs-resolution/plumed.dat"
+
+function plumed_regtest_before(){
+  sed 's/GPU_BACKEND=OPENACC/GPU_BACKEND=CUDA/' plumed.dat > cuda.dat
+}

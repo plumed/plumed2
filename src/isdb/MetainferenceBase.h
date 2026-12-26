@@ -83,6 +83,8 @@ public:
   void setCalcData(const std::vector<double>& data);
   bool getDoScore();
   unsigned getWstride();
+/// The number of replicas that communicate in getScore() (1 without DOSCORE, or with NOENSEMBLE)
+  unsigned getScoreReplicas() const;
   double getScore();
   void setScore(const double score);
   void setDerivatives();
@@ -113,6 +115,11 @@ bool MetainferenceBase::getDoScore() {
 inline
 unsigned MetainferenceBase::getWstride() {
   return core_->getWriteStride();
+}
+
+inline
+unsigned MetainferenceBase::getScoreReplicas() const {
+  return doscore_ ? core_->getNumberOfAveragedReplicas() : 1;
 }
 
 inline

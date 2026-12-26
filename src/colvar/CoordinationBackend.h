@@ -79,10 +79,6 @@ class CoordinationBackend :
 public:
   static constexpr const char* actions="COORDINATION, DHENERGY, LENNARD_JONES and GHBFIX";
   static constexpr const char* backends="OPENACC CUDA";
-/// Called before the first calculation with PRECISION=FLOAT: returns false if the backend can only use double precision
-  virtual bool setSinglePrecision() {
-    return false;
-  }
 /// The backend does not implement AccelerableSwitchPair: COORDINATION stops with an error when it is created
   virtual bool onlyRational() const {
     return false;

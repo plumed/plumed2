@@ -3,7 +3,7 @@ MOLINFO STRUCTURE=protein.pdb
 # ONEBEAD SANS: the solvent exposed residues are deuterated at random
 # (DEUTER_CONC), with a new draw at every step (SOLVATION_STRIDE=1)
 SANS ...
-  USEGPU
+  USEGPU GPU_BACKEND=OPENACC
 LABEL=sans
 NOPBC
 ATOMS=1-3439

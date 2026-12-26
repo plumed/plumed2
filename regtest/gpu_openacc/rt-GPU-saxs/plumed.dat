@@ -5,7 +5,7 @@ INCLUDE FILE=plumed_beads.dat
 
 # SAXS
 SAXS ...
-  USEGPU
+  USEGPU GPU_BACKEND=OPENACC
 
 	LABEL=saxs
 	ATOMS=martini
@@ -48,7 +48,7 @@ ENDPLUMED
 
 # SAXS
 SAXS ...
-  USEGPU
+  USEGPU GPU_BACKEND=OPENACC
 
 	LABEL=nsaxs
 	ATOMS=martini

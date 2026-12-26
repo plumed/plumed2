@@ -2,6 +2,8 @@ name: gpu_cuda_hip
 type: default-on
 placement: extension
 use: [core, tools, cltools, colvar]
+# headers only: the backend of SAXS and SANS is not used if isdb is not enabled
+include: [isdb]
 toolchain: cuda
 authors: Daniele Rapetti
 description: actions that run on NVIDIA GPUs (CUDA) and AMD GPUs (HIP), with the CUDA/HIP code they share

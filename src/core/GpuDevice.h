@@ -40,7 +40,7 @@ tells what its runtime sees, and gets the number of the GPU to use, the first th
 1. the GPU assigned to PLUMED by the MD code (cmd "setGpuDeviceId"), if it is one of the
    GPUs the runtime sees;
 2. the GPU the MD code is using in the thread that calls PLUMED (for CUDA, the device of the
-   current context), when the plugin can tell;
+   current context), when the plugin can tell. The command line tools driver and benchmark do not use GPUs;
 3. the GPU chosen by the user for the runtime (e.g. with ACC_DEVICE_NUM);
 4. with more than one GPU, and the rank of the process within its node known from the MPI
    launcher, the GPU number rank%ngpus: the processes of a node share its GPUs in turn
