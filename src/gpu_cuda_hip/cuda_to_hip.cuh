@@ -43,6 +43,7 @@
 #define cudaStream_t                     hipStream_t
 
 #define cudaEventDisableTiming           hipEventDisableTiming
+#define cudaMemcpyDeviceToDevice         hipMemcpyDeviceToDevice
 #define cudaMemcpyDeviceToHost           hipMemcpyDeviceToHost
 #define cudaMemcpyHostToDevice           hipMemcpyHostToDevice
 #define cudaStreamNonBlocking            hipStreamNonBlocking
