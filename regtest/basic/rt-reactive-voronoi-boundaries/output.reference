@@ -1,2 +1,3 @@
 PASS shared list after trial
 PASS Cartesian projection and warning
+PASS skin excludes outer pairs

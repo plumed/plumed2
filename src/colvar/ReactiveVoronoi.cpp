@@ -1719,7 +1719,6 @@ SoftVoronoiBase::Assignment SoftVoronoiBase::computeAssignment(const bool wait) 
       return;
     }
     if(filterCandidatePairs_ && pair.length>neighborCutoff_) {
-      pair.score=std::numeric_limits<double>::quiet_NaN();
       return;
     }
     pair.score=score_=="LINEAR" ? -kappa_*pair.length :
@@ -1878,8 +1877,8 @@ SoftVoronoiBase::Assignment SoftVoronoiBase::computeAssignment(const bool wait) 
   if(filterCandidatePairs_) {
     result.pairs.erase(
       std::remove_if(result.pairs.begin(),result.pairs.end(),
-    [](const PairData& pair) {
-      return std::isnan(pair.score);
+    [this](const PairData& pair) {
+      return pair.length>neighborCutoff_;
     }),result.pairs.end());
   }
   for(unsigned j=0; j<assigned_.size(); ++j) {

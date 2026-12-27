@@ -63,6 +63,10 @@ Observables afterTrial(bool slowFirst,bool fresh) {
 }
 
 bool near(double a,double b) {
+#if defined(__INTEL_LLVM_COMPILER)
+  // An unordered comparison must fail the check.
+#pragma float_control(precise, on)
+#endif
   return std::abs(a-b)<=1.e-12;
 }
 
@@ -79,6 +83,22 @@ bool checkTrial(bool slowFirst) {
     }
   }
   return true;
+}
+
+bool checkSkin() {
+  System s("skin");
+  s.p.cmd("readInputLine","v: VORONOI_COORDINATION CENTERS=1,2 ASSIGNED=3 SELECT=1 REFERENCE=0 KAPPA=2 NOPBC NLIST NL_CUTOFF=1 NL_SKIN=0.4 NL_STRIDE=5");
+  s.p.cmd("readInputLine","BIASVALUE ARG=v");
+  // Center 2 is in the buffer but beyond the physical cutoff.
+  s.x= {{1,0,0, 3,0,0, 1.8,0,0}};
+  const auto result=s.evaluate(0);
+  std::cout<<"skin bias "<<result.bias<<" force "<<result.forces[0]<<" virial "<<result.virial[0]<<"\n";
+  for(unsigned i=0; i<9; ++i) {
+    if(!near(result.forces[i],0) || !near(result.virial[i],0)) {
+      return false;
+    }
+  }
+  return near(result.bias,1);
 }
 
 bool checkPosition(const std::string& axis,bool nopbc,bool tilt=true) {
@@ -128,5 +148,7 @@ int main() {
                       checkPosition("X",false,false) && checkPosition("X",false);
   out<<(trial ? "PASS shared list after trial" : "trial mismatch")<<"\n";
   out<<(position ? "PASS Cartesian projection and warning" : "warning mismatch")<<"\n";
-  return trial && position ? 0 : 1;
+  const bool skin=checkSkin();
+  out<<(skin ? "PASS skin excludes outer pairs" : "skin mismatch")<<"\n";
+  return trial && position && skin ? 0 : 1;
 }
