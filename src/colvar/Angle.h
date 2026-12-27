@@ -24,6 +24,7 @@
 #include "Colvar.h"
 #include "ColvarInput.h"
 #include "tools/Angle.h"
+#include "tools/HostDevice.h"
 
 namespace PLMD {
 namespace colvar {
@@ -41,7 +42,7 @@ public:
   static void registerKeywords( Keywords& keys );
   static void parseAtomList( const int& num, std::vector<AtomNumber>& t, ActionAtomistic* aa );
   static unsigned getModeAndSetupValues( ActionWithValue* av );
-  static void calculateCV( const ColvarInput<T>& cvin, ColvarOutput<T>& cvout );
+  PLUMED_HOST_DEVICE static void calculateCV( const ColvarInput<T>& cvin, ColvarOutput<T>& cvout );
 };
 
 template <typename T>
@@ -116,7 +117,7 @@ void Angle<T>::calculate() {
 }
 
 template <typename T>
-void Angle<T>::calculateCV( const ColvarInput<T>& cvin, ColvarOutput<T>& cvout ) {
+PLUMED_HOST_DEVICE void Angle<T>::calculateCV( const ColvarInput<T>& cvin, ColvarOutput<T>& cvout ) {
   auto dij=delta(cvin.pos[2],cvin.pos[3]);
   auto dik=delta(cvin.pos[1],cvin.pos[0]);
   VectorTyped<T,3> ddij,ddik;

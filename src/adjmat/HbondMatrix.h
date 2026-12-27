@@ -25,6 +25,7 @@
 #include "AdjacencyMatrixBase.h"
 #include "tools/SwitchingFunction.h"
 #include "tools/Angle.h"
+#include "tools/HostDevice.h"
 
 #include <string>
 #include <cmath>
@@ -42,6 +43,7 @@ public:
   static void registerKeywords( Keywords& keys );
   template <typename myPTM>
   void parseInput( AdjacencyMatrixBase<HbondMatrix,myPTM>* action );
+  PLUMED_HOST_DEVICE
   static void calculateWeight( const HbondMatrix& data,
                                const AdjacencyMatrixInput& input,
                                MatrixOutput output );
@@ -124,6 +126,7 @@ void HbondMatrix<SF>::parseInput( AdjacencyMatrixBase<HbondMatrix,myPTM>* action
 }
 
 template <class SF>
+PLUMED_HOST_DEVICE
 void HbondMatrix<SF>::calculateWeight( const HbondMatrix& data,
                                        const AdjacencyMatrixInput& input,
                                        MatrixOutput output ) {

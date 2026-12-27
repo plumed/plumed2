@@ -102,7 +102,7 @@ struct ContactPairs {
   /// Adds the values of the pair with vector \f$\mathbf{d}\f$ (and d2 \f$=|\mathbf{d}|^2\f$) to sum.
   /// Returns false if the pair does not contribute
 #pragma acc routine seq
-  bool addValues( const Vector&, const double d2, double* sum ) const {
+  PLUMED_HOST_DEVICE bool addValues( const Vector&, const double d2, double* sum ) const {
     double dfunc;
     const double w = switchingFunction.calculateSqr( d2, dfunc );
     if( std::fabs(w)<epsilon ) {
@@ -114,7 +114,7 @@ struct ContactPairs {
   /// \f$\mathbf{g} = \sum_k a_k\,\partial f_k/\partial\mathbf{d}\f$, with \f$a_k\f$ = A[k] + p B[k] (\f$a_k\f$ = A[k] if B is null).
   /// Returns false if the pair does not contribute
 #pragma acc routine seq
-  bool contract( const Vector& d, const double d2, const double* A, const double* B, const double p, Vector& g ) const {
+  PLUMED_HOST_DEVICE bool contract( const Vector& d, const double d2, const double* A, const double* B, const double p, Vector& g ) const {
     double dfunc;
     const double w = switchingFunction.calculateSqr( d2, dfunc );
     if( std::fabs(w)<epsilon ) {
@@ -192,7 +192,7 @@ struct SphericalHarmonicPairs {
   /// Adds the values of the pair with vector \f$\mathbf{d}\f$ (and d2 \f$=|\mathbf{d}|^2\f$) to sum, as SphericalHarmonic::calc
   /// computes them. Returns false if the pair does not contribute
 #pragma acc routine seq
-  bool addValues( const Vector& d, const double d2, double* sum ) const {
+  PLUMED_HOST_DEVICE bool addValues( const Vector& d, const double d2, double* sum ) const {
     double dfunc;
     const double w = switchingFunction.calculateSqr( d2, dfunc );
     if( std::fabs(w)<epsilon ) {
@@ -234,7 +234,7 @@ struct SphericalHarmonicPairs {
   /// with \f$f_k = w\,Y_k\f$: \f$\partial f_k/\partial\mathbf{d} = w\,\partial Y_k/\partial\mathbf{d} + Y_k\,\partial w/\partial\mathbf{d}\f$.
   /// With the denominator \f$f = w\f$ has parity 1: its \f$a\f$ is A + B. Returns false if the pair does not contribute
 #pragma acc routine seq
-  bool contract( const Vector& d, const double d2, const double* A, const double* B, const double p, Vector& g ) const {
+  PLUMED_HOST_DEVICE bool contract( const Vector& d, const double d2, const double* A, const double* B, const double p, Vector& g ) const {
     double dfunc;
     const double w = switchingFunction.calculateSqr( d2, dfunc );
     if( std::fabs(w)<epsilon ) {
@@ -321,6 +321,7 @@ struct NeighborSumsGeometry {
 /// Without the cells the search can be split in nslices parts, done by different threads: the
 /// slice-th part is a block of consecutive columns. With the cells nslices must be 1
 template<typename Visitor>
+PLUMED_HOST_DEVICE
 inline void neighborSumsVisit( const NeighborSumsGeometry& g, const Vector& x, const unsigned self, Visitor& visit,
                                const unsigned slice=0, const unsigned nslices=1 ) {
   if( g.usecells ) {
@@ -364,7 +365,7 @@ template<class PF>
 struct NeighborSumsAdd {
   const PF& pairs;
   double* sum;
-  inline void operator()( const unsigned, const Vector& d, const double d2 ) {
+  PLUMED_HOST_DEVICE inline void operator()( const unsigned, const Vector& d, const double d2 ) {
     // the atom itself, or an atom that is both a row and a column
     if( d2<epsilon ) {
       return;
@@ -376,6 +377,7 @@ struct NeighborSumsAdd {
 /// The sums of row r (pairs.ncomponents values), over the neighbours of the slice-th of
 /// nslices parts of the search (see neighborSumsVisit)
 template<class PF>
+PLUMED_HOST_DEVICE
 inline void neighborSumsRow( const PF& pairs, const NeighborSumsGeometry& g, const std::size_t r, double* sum,
                              const unsigned slice=0, const unsigned nslices=1 ) {
   for(unsigned k=0; k<pairs.ncomponents; ++k) {
@@ -399,7 +401,7 @@ struct NeighborSumsGather {
   Vector force;
   /// the derivative with respect to the box, of this row only
   double virial[9] {};
-  inline void operator()( const unsigned c, const Vector& d, const double d2 ) {
+  PLUMED_HOST_DEVICE inline void operator()( const unsigned c, const Vector& d, const double d2 ) {
     Vector g;
     if( d2<epsilon || !pairs.contract( d, d2, Gr, G+c*pairs.ncomponents, pairs.parity, g ) ) {
       return;
@@ -432,7 +434,7 @@ struct NeighborSumsScatter {
   Vector force;
   /// the derivative with respect to the box, of this row only
   double virial[9] {};
-  inline void operator()( const unsigned c, const Vector& d, const double d2 ) {
+  PLUMED_HOST_DEVICE inline void operator()( const unsigned c, const Vector& d, const double d2 ) {
     Vector g;
     if( d2<epsilon || !pairs.contract( d, d2, Gr, nullptr, 0.0, g ) ) {
       return;
@@ -458,6 +460,7 @@ struct NeighborSumsScatter {
 /// G are the forces on the sums of all the rows (ncomponents per row). Only the neighbours of
 /// the slice-th of nslices parts of the search are visited (see neighborSumsVisit)
 template<class PF, class Columns>
+PLUMED_HOST_DEVICE
 inline Vector neighborForcesRow( const PF& pairs, const NeighborSumsGeometry& g, const double* G,
                                  const std::size_t r, Columns& cols, double* virial,
                                  const unsigned slice=0, const unsigned nslices=1 ) {

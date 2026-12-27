@@ -28,6 +28,7 @@
 #include <vector>
 #include "Exception.h"
 #include "Tools.h"
+#include "HostDevice.h"
 
 namespace PLMD {
 
@@ -57,12 +58,12 @@ private:
 
   static constexpr double dp2cutoff=6.25;
 
-  double difference(double d1, double d2 ) const ;
+  PLUMED_HOST_DEVICE double difference(double d1, double d2 ) const ;
 public:
   std::string description() const ;
   //Non periodic constructor
 #pragma acc routine seq
-  explicit HistogramBead(KernelType, double l, double h, double w);
+  PLUMED_HOST_DEVICE explicit HistogramBead(KernelType, double l, double h, double w);
   //with period constructor
   HistogramBead(KernelType, double mlow, double mhigh, double l, double h, double w);
   HistogramBead(const HistogramBead&);
@@ -71,17 +72,17 @@ public:
   HistogramBead& operator=(HistogramBead&&);
 
 #pragma acc routine seq
-  void isNotPeriodic();
+  PLUMED_HOST_DEVICE void isNotPeriodic();
 #pragma acc routine seq
-  void isPeriodic( double mlow, double mhigh );
+  PLUMED_HOST_DEVICE void isPeriodic( double mlow, double mhigh );
   static KernelType getKernelType( const std::string& ktype );
   void set(const std::string& params, std::string& errormsg);
 #pragma acc routine seq
-  void set(double l, double h, double w);
+  PLUMED_HOST_DEVICE void set(double l, double h, double w);
 #pragma acc routine seq
-  double calculate(double x, double&df) const;
+  PLUMED_HOST_DEVICE double calculate(double x, double&df) const;
 #pragma acc routine seq
-  double calculateWithCutoff( double x, double l, double u, double s, double& df ) const ;
+  PLUMED_HOST_DEVICE double calculateWithCutoff( double x, double l, double u, double s, double& df ) const ;
 #pragma acc routine seq
   double calculateWithCutoff( double x, double& df ) const;
   double lboundDerivative( double x ) const;
@@ -103,12 +104,12 @@ public:
 };
 
 inline
-void HistogramBead::isNotPeriodic() {
+PLUMED_HOST_DEVICE void HistogramBead::isNotPeriodic() {
   periodicity=Periodicity::notperiodic;
 }
 
 inline
-void HistogramBead::isPeriodic( const double mlow, const double mhigh ) {
+PLUMED_HOST_DEVICE void HistogramBead::isPeriodic( const double mlow, const double mhigh ) {
   periodicity=Periodicity::periodic;
   min=mlow;
   max=mhigh;
@@ -132,6 +133,7 @@ double HistogramBead::getCutoff() const {
 }
 
 inline
+PLUMED_HOST_DEVICE
 HistogramBead::HistogramBead(KernelType kt,const  double l,
                              const double h,
                              const double w):
@@ -141,7 +143,7 @@ HistogramBead::HistogramBead(KernelType kt,const  double l,
 }
 
 inline
-void HistogramBead::set(const  double l, const double h, const double w) {
+PLUMED_HOST_DEVICE void HistogramBead::set(const  double l, const double h, const double w) {
   lowb=l;
   highb=h;
   width=w;
@@ -157,7 +159,7 @@ void HistogramBead::set(const  double l, const double h, const double w) {
 }
 
 inline
-double HistogramBead::calculate(const double x, double& df ) const {
+PLUMED_HOST_DEVICE double HistogramBead::calculate(const double x, double& df ) const {
   double res=0.0;
   switch (type) {
   case KernelType::gaussian : {
@@ -194,6 +196,7 @@ double HistogramBead::calculateWithCutoff( double x, double& df ) const {
 }
 
 inline
+PLUMED_HOST_DEVICE
 double HistogramBead::calculateWithCutoff(double x,
     double l,
     double u,
@@ -244,7 +247,7 @@ double HistogramBead::calculateWithCutoff(double x,
 }
 
 inline
-double HistogramBead::difference( double d1, const double d2 ) const {
+PLUMED_HOST_DEVICE double HistogramBead::difference( double d1, const double d2 ) const {
   switch (periodicity) {
   case Periodicity::notperiodic :
     break;

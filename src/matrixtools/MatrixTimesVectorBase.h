@@ -24,6 +24,7 @@
 
 #include "core/ActionWithVector.h"
 #include "core/ParallelTaskManager.h"
+#include "tools/HostDevice.h"
 
 namespace PLMD {
 namespace matrixtools {
@@ -58,6 +59,7 @@ public:
   View<const std::size_t> indices;
 //temporary template for compilation
   template <typename ParallelActionsInput>
+  PLUMED_HOST_DEVICE
   MatrixForceIndexInput( std::size_t task_index,
                          std::size_t ipair,
                          const MatrixTimesVectorData& actiondata,
@@ -78,6 +80,7 @@ struct MatrixTimesVectorInput {
   View<const precision> vector;
 //temporary template for compilation
   template <typename ParallelActionsInput>
+  PLUMED_HOST_DEVICE
   MatrixTimesVectorInput( std::size_t task_index,
                           std::size_t ipair,
                           const MatrixTimesVectorData& actiondata,
@@ -103,6 +106,7 @@ public:
   View<precision> vector_deriv;
 //temporary template for compilation
   template <typename ParallelActionsInput, typename ParallelActionsOutput>
+  PLUMED_HOST_DEVICE
   MatrixTimesVectorOutput( std::size_t task_index,
                            std::size_t ipair,
                            std::size_t nder,
@@ -149,12 +153,15 @@ public:
   std::string writeInGraph() const override {
     return "MATRIX_VECTOR_PRODUCT";
   }
+  PLUMED_HOST_DEVICE
   static void performTask( std::size_t task_index,
                            const MatrixTimesVectorData& actiondata,
                            ParallelActionsInput& input,
                            ParallelActionsOutput& output );
+  PLUMED_HOST_DEVICE
   static int getNumberOfValuesPerTask( std::size_t task_index,
                                        const MatrixTimesVectorData& actiondata );
+  PLUMED_HOST_DEVICE
   static void getForceIndices( std::size_t task_index,
                                std::size_t colno,
                                std::size_t ntotal_force,
@@ -349,6 +356,7 @@ int MatrixTimesVectorBase<CV, myPTM>::checkTaskIsActive( const unsigned& itask )
 }
 
 template <class CV, typename myPTM>
+PLUMED_HOST_DEVICE
 void MatrixTimesVectorBase<CV, myPTM>::performTask( std::size_t task_index,
     const MatrixTimesVectorData& actiondata,
     ParallelActionsInput& input,
@@ -375,12 +383,14 @@ void MatrixTimesVectorBase<CV, myPTM>::applyNonZeroRankForces( std::vector<doubl
 }
 
 template <class CV, typename myPTM>
+PLUMED_HOST_DEVICE
 int MatrixTimesVectorBase<CV, myPTM>::getNumberOfValuesPerTask( std::size_t task_index,
     const MatrixTimesVectorData& actiondata ) {
   return 1;
 }
 
 template <class CV, typename myPTM>
+PLUMED_HOST_DEVICE
 void MatrixTimesVectorBase<CV, myPTM>::getForceIndices( std::size_t task_index,
     std::size_t colno,
     std::size_t ntotal_force,
@@ -407,6 +417,7 @@ template <typename T>
 struct MatrixTimesVectorRowSums {
   typedef void isRowSums;
   typedef T precision;
+  PLUMED_HOST_DEVICE
   static void performTask( const MatrixTimesVectorInput<T>& input,
                            MatrixTimesVectorOutput<T>& output ) {
     for(unsigned i=0; i<input.rowlen; ++i) {
@@ -417,6 +428,7 @@ struct MatrixTimesVectorRowSums {
       output.matrow_deriv[i] = 1;
     }
   }
+  PLUMED_HOST_DEVICE
   static std::size_t getAdditionalIndices( std::size_t n,
       std::size_t vecstart,
       const MatrixForceIndexInput& fin,
@@ -429,6 +441,7 @@ struct MatrixTimesVectorRowSums {
 template <typename T>
 struct MatrixTimesVectorProper {
   typedef T precision;
+  PLUMED_HOST_DEVICE
   static void performTask( const MatrixTimesVectorInput<T>& input,
                            MatrixTimesVectorOutput<T>& output ) {
     for(unsigned i=0; i<input.rowlen; ++i) {
@@ -441,6 +454,7 @@ struct MatrixTimesVectorProper {
       output.vector_deriv[i] = input.matrow[i];
     }
   }
+  PLUMED_HOST_DEVICE
   static std::size_t getAdditionalIndices( std::size_t n,
       std::size_t vecstart,
       const MatrixForceIndexInput& fin,

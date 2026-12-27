@@ -25,6 +25,7 @@
 #include <type_traits>
 
 #include "View.h"
+#include "HostDevice.h"
 
 namespace PLMD {
 
@@ -63,12 +64,12 @@ public:
   ///constructor for a View2D with known second dimension at compile time
   template <size_t N_ = N, size_t M_ = M,
             typename = std::enable_if_t<N_ == helpers::dynamic_extent && M_ != helpers::dynamic_extent>>
-  View2D(pointer p, size_t NN) noexcept: ptr_(p), sizeN_(NN) {}
+  PLUMED_HOST_DEVICE View2D(pointer p, size_t NN) noexcept: ptr_(p), sizeN_(NN) {}
 
   ///constructor for a View2D with all dimension known at run time
   template <size_t N_ = N, size_t M_ = M,
             typename = std::enable_if_t<N_ == helpers::dynamic_extent && M_ == helpers::dynamic_extent>>
-  View2D(pointer p, size_t NN, size_t MM) noexcept : ptr_(p), sizeN_(NN), sizeM_(MM) {}
+  PLUMED_HOST_DEVICE View2D(pointer p, size_t NN, size_t MM) noexcept : ptr_(p), sizeN_(NN), sizeM_(MM) {}
 
   View2D(const View2D&) noexcept =default;
   View2D(View2D&&) noexcept =default;
@@ -81,12 +82,12 @@ public:
   }
 
   ///returns the View to the i-th row
-  constexpr element_type operator[](size_t i) noexcept {
+  PLUMED_HOST_DEVICE constexpr element_type operator[](size_t i) noexcept {
     return element_type{ptr_ + i * sizeM_,sizeM_};
   }
 
   ///returns the reference i-th element
-  constexpr const element_type operator[](size_t i) const noexcept {
+  PLUMED_HOST_DEVICE constexpr const element_type operator[](size_t i) const noexcept {
     return element_type{ptr_ + i * sizeM_, sizeM_};
   }
 

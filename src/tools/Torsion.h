@@ -23,6 +23,7 @@
 #define __PLUMED_tools_Torsion_h
 
 #include "Tensor.h"
+#include "HostDevice.h"
 #include <cmath>
 #include <limits>
 
@@ -61,6 +62,7 @@ public:
 
 /// This is the version which also computes the derivatives wrt the arguments.
   template <typename T>
+  PLUMED_HOST_DEVICE
   static T compute(const VectorTyped<T,3>& v1,
                    const VectorTyped<T,3>& v2,
                    const VectorTyped<T,3>& v3,

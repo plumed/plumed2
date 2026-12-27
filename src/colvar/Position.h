@@ -24,6 +24,7 @@
 #include "Colvar.h"
 #include "tools/Pbc.h"
 #include "ColvarInput.h"
+#include "tools/HostDevice.h"
 
 namespace PLMD {
 namespace colvar {
@@ -48,7 +49,7 @@ public:
   static unsigned getModeAndSetupValues( ActionWithValue* av );
 // active methods:
   void calculate() override;
-  static void calculateCV( const ColvarInput<T>& cvin, ColvarOutput<T>& cvout );
+  PLUMED_HOST_DEVICE static void calculateCV( const ColvarInput<T>& cvin, ColvarOutput<T>& cvout );
 };
 
 template <typename T>
@@ -169,7 +170,7 @@ void Position<T>::calculate() {
 }
 
 template <typename T>
-void Position<T>::calculateCV( const ColvarInput<T>& cvin, ColvarOutput<T>& cvout ) {
+PLUMED_HOST_DEVICE void Position<T>::calculateCV( const ColvarInput<T>& cvin, ColvarOutput<T>& cvout ) {
   if( cvin.mode==components::scaled ) {
     auto d=cvin.pbc.realToScaled(VectorTyped<T,3>(cvin.pos[0][0],cvin.pos[0][1],cvin.pos[0][2]));
     cvout.values[0]=Tools::pbc(d[0]);

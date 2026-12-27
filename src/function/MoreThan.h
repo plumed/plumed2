@@ -28,6 +28,7 @@
 #include "FunctionOfMatrix.h"
 #include "core/ActionRegister.h"
 #include "tools/SwitchingFunction.h"
+#include "tools/HostDevice.h"
 
 #include <cmath>
 
@@ -44,6 +45,7 @@ public:
   static void read( MoreThan& func,
                     ActionWithArguments* action,
                     FunctionOptions& options );
+  PLUMED_HOST_DEVICE
   static void calc( const MoreThan& func,
                     bool noderiv,
                     const View<const double>& args,
@@ -117,7 +119,7 @@ void MoreThan<SF>::read( MoreThan& func, ActionWithArguments* action, FunctionOp
 }
 
 template <class SF>
-void MoreThan<SF>::calc( const MoreThan& func, bool noderiv, const View<const double>& args, FunctionOutput& funcout ) {
+PLUMED_HOST_DEVICE void MoreThan<SF>::calc( const MoreThan& func, bool noderiv, const View<const double>& args, FunctionOutput& funcout ) {
   // the presence of NDEBUG seems to be ignored by nvcc...
   // plumed_dbg_assert( args.size()==1 );
   double d;

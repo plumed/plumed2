@@ -25,6 +25,7 @@
 #include "core/ActionWithVector.h"
 #include "core/ParallelTaskManager.h"
 #include "tools/ColvarOutput.h"
+#include "tools/HostDevice.h"
 
 namespace PLMD {
 namespace volumes {
@@ -52,7 +53,7 @@ struct VolumeIn {
   const Pbc& pbc;
   View<const precision,3> cpos;
   View2D<const precision,helpers::dynamic_extent,3> refpos;
-  VolumeIn( std::size_t t, unsigned nref, precision* p, precision* rp, const Pbc& box ) :
+  PLUMED_HOST_DEVICE VolumeIn( std::size_t t, unsigned nref, precision* p, precision* rp, const Pbc& box ) :
     task_index(t),pbc(box),cpos(p),refpos(rp,nref) {
   }
 };
@@ -64,8 +65,8 @@ private:
   private:
     precision* derivatives;
   public:
-    RefderHelper( precision* d ) : derivatives(d) {}
-    View<precision,3> operator[](std::size_t i) {
+    PLUMED_HOST_DEVICE RefderHelper( precision* d ) : derivatives(d) {}
+    PLUMED_HOST_DEVICE View<precision,3> operator[](std::size_t i) {
       return View<precision,3>( derivatives + 3*(i+1) );
     }
   };
@@ -75,7 +76,7 @@ public:
   typename ColvarOutput<precision>::VirialHelper& virial;
   View<precision,3> derivatives;
   RefderHelper refders;
-  VolumeOut( View<precision>& v, std::size_t nder, precision* d ) :
+  PLUMED_HOST_DEVICE VolumeOut( View<precision>& v, std::size_t nder, precision* d ) :
     fulldata(v, nder, d),
     values(fulldata.values),
     virial(fulldata.virial),
@@ -113,12 +114,15 @@ public:
   void getAtomicInputData( std::vector<float>& inputdata ) const override ;
   void calculate() override ;
   void applyNonZeroRankForces( std::vector<double>& outforces ) override ;
+  PLUMED_HOST_DEVICE
   static void performTask( std::size_t task_index,
                            const VolumeData<CV>& actiondata,
                            ParallelActionsInput& input,
                            ParallelActionsOutput& output );
+  PLUMED_HOST_DEVICE
   static int getNumberOfValuesPerTask( std::size_t task_index,
                                        const VolumeData<CV>& actiondata );
+  PLUMED_HOST_DEVICE
   static void getForceIndices( std::size_t task_index,
                                std::size_t colno,
                                std::size_t ntotal_force,
@@ -255,6 +259,7 @@ void ActionVolume<CV, myPTM>::applyNonZeroRankForces( std::vector<double>& outfo
 }
 
 template <class CV, typename myPTM>
+PLUMED_HOST_DEVICE
 void ActionVolume<CV, myPTM>::performTask( std::size_t task_index,
     const VolumeData<CV>& actiondata,
     ParallelActionsInput& input,
@@ -277,12 +282,14 @@ void ActionVolume<CV, myPTM>::performTask( std::size_t task_index,
 }
 
 template <class CV, typename myPTM>
+PLUMED_HOST_DEVICE
 int ActionVolume<CV, myPTM>::getNumberOfValuesPerTask( std::size_t task_index,
     const VolumeData<CV>& actiondata ) {
   return 1;
 }
 
 template<class CV, typename myPTM>
+PLUMED_HOST_DEVICE
 void ActionVolume<CV, myPTM>::getForceIndices( std::size_t task_index,
     std::size_t colno,
     std::size_t ntotal_force,

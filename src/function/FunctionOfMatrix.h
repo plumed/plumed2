@@ -27,6 +27,7 @@
 #include "FunctionSetup.h"
 #include "FunctionOfVector.h"
 #include "Custom.h"
+#include "tools/HostDevice.h"
 
 namespace PLMD {
 namespace function {
@@ -67,6 +68,7 @@ public:
   std::vector<unsigned>& getListOfActiveTasks() override ;
   void getArgumentInputData( std::vector<double>& inputdata ) const override ;
   void getArgumentInputData( std::vector<float>& inputdata ) const override ;
+  PLUMED_HOST_DEVICE
   static void performTask( std::size_t task_index,
                            const FunctionData<CV>& actiondata,
                            ParallelActionsInput& input,
@@ -84,9 +86,10 @@ public:
     return canDistributeRows() && getPntrToArgument(iarg)->getRank()==2;
   }
 /// Get the indices of the forces
-  static int getNumberOfValuesPerTask( std::size_t task_index, const FunctionData<CV>& actiondata );
+  PLUMED_HOST_DEVICE static int getNumberOfValuesPerTask( std::size_t task_index, const FunctionData<CV>& actiondata );
 /// The same as in FunctionOfVector, whose getForceIndices is used
   static constexpr bool forceIndicesSharedByComponents = true;
+  PLUMED_HOST_DEVICE
   static void getForceIndices( std::size_t task_index,
                                std::size_t colno,
                                std::size_t ntotal_force,
@@ -409,6 +412,7 @@ void FunctionOfMatrix<CV,myPTM>::calculate() {
 }
 
 template <class CV, typename myPTM>
+PLUMED_HOST_DEVICE
 void FunctionOfMatrix<CV,myPTM>::performTask( std::size_t task_index,
     const FunctionData<CV>& actiondata,
     ParallelActionsInput& input,
@@ -430,11 +434,12 @@ void FunctionOfMatrix<CV,myPTM>::applyNonZeroRankForces( std::vector<double>& ou
 }
 
 template <class CV, typename myPTM>
-int FunctionOfMatrix<CV,myPTM>::getNumberOfValuesPerTask( std::size_t task_index, const FunctionData<CV>& actiondata ) {
+PLUMED_HOST_DEVICE int FunctionOfMatrix<CV,myPTM>::getNumberOfValuesPerTask( std::size_t task_index, const FunctionData<CV>& actiondata ) {
   return 1;
 }
 
 template <class CV, typename myPTM>
+PLUMED_HOST_DEVICE
 void FunctionOfMatrix<CV,myPTM>::getForceIndices( std::size_t task_index,
     std::size_t colno,
     std::size_t ntotal_force,

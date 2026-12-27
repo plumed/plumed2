@@ -24,6 +24,7 @@
 #include "tools/Pbc.h"
 #include "tools/SwitchingFunction.h"
 #include "ActionVolume.h"
+#include "tools/HostDevice.h"
 
 namespace PLMD {
 namespace volumes {
@@ -45,6 +46,7 @@ struct VolumeInSphere {
   template<typename TPM>
   static void parseAtoms( ActionVolume<VolumeInSphere, TPM>* action,
                           std::vector<AtomNumber>& atom );
+  PLUMED_HOST_DEVICE
   static void calculateNumberInside( const VolumeInput& input,
                                      const VolumeInSphere& actioninput,
                                      VolumeOutput& output );
@@ -100,6 +102,7 @@ void VolumeInSphere<SF>::parseAtoms( ActionVolume<VolumeInSphere, TPM>* action,
 }
 
 template <class SF>
+PLUMED_HOST_DEVICE
 void VolumeInSphere<SF>::calculateNumberInside( const VolumeInput& input,
     const VolumeInSphere& actioninput,
     VolumeOutput& output ) {

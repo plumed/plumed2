@@ -25,6 +25,7 @@
 #include "ColvarInput.h"
 #include "MultiColvarTemplate.h"
 #include "tools/Pbc.h"
+#include "tools/HostDevice.h"
 
 namespace PLMD {
 namespace colvar {
@@ -53,6 +54,7 @@ public:
   static unsigned getModeAndSetupValues( ActionWithValue* av );
 // active methods:
   void calculate() override;
+  PLUMED_HOST_DEVICE
   static void calculateCV( const ColvarInput<T>& cvin,
                            ColvarOutput<T>& cvout );
 };
@@ -220,7 +222,7 @@ void  Distance<T>::calculate() {
 }
 
 template <typename T>
-void  Distance<T>::calculateCV( const ColvarInput<T>& cvin, ColvarOutput<T>& cvout ) {
+PLUMED_HOST_DEVICE void  Distance<T>::calculateCV( const ColvarInput<T>& cvin, ColvarOutput<T>& cvout ) {
   auto distance=delta(cvin.pos[0],cvin.pos[1]);
   //these six can be compacted in a scoped `using namespac3 PLMD::Versors` but plumedcheck won't approve (even in a comment, hence the 3)
   using PLMD::Versors::xp;

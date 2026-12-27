@@ -33,6 +33,7 @@
 #include "tools/Matrix.h"
 #include "tools/Checkpoint.h"
 #include "tools/OpenMP.h"
+#include "tools/HostDevice.h"
 #include <exception>
 
 namespace PLMD {
@@ -406,13 +407,16 @@ public:
   void calculate() override ;
   void getArgumentInputData( std::vector<double>& inputdata ) const override ;
   void getArgumentInputData( std::vector<float>& inputdata ) const override ;
+  PLUMED_HOST_DEVICE
   static void performTask( std::size_t task_index,
                            const KDEHelper<K, P, G>& actiondata,
                            ParallelActionsInput& input,
                            ParallelActionsOutput& output );
   void applyNonZeroRankForces( std::vector<double>& outforces ) override ;
+  PLUMED_HOST_DEVICE
   static int getNumberOfValuesPerTask( std::size_t task_index,
                                        const KDEHelper<K, P, G>& actiondata );
+  PLUMED_HOST_DEVICE
   static void getForceIndices( std::size_t task_index,
                                std::size_t colno,
                                std::size_t ntotal_force,
@@ -555,6 +559,7 @@ void KDE<K,P,G,myPTM>::getArgumentInputData( std::vector<float>& inputdata ) con
 }
 
 template <class K, class P, class G, typename myPTM>
+PLUMED_HOST_DEVICE
 void KDE<K,P,G,myPTM>::performTask( std::size_t task_index,
                                     const KDEHelper<K, P, G>& actiondata,
                                     ParallelActionsInput& input,
@@ -584,12 +589,14 @@ void KDE<K,P,G,myPTM>::applyNonZeroRankForces( std::vector<double>& outforces ) 
 }
 
 template <class K, class P, class G, typename myPTM>
+PLUMED_HOST_DEVICE
 int KDE<K,P,G,myPTM>::getNumberOfValuesPerTask( std::size_t task_index,
     const KDEHelper<K, P, G>& actiondata ) {
   return 1;
 }
 
 template <class K, class P, class G, typename myPTM>
+PLUMED_HOST_DEVICE
 void KDE<K,P,G,myPTM>::getForceIndices( std::size_t task_index,
                                         std::size_t colno,
                                         std::size_t ntotal_force,
@@ -610,6 +617,7 @@ void KDE<K,P,G,myPTM>::getForceIndices( std::size_t task_index,
 // Each task owns the force entries of one kernel.
 #pragma acc routine seq
 template <class K, class P>
+PLUMED_HOST_DEVICE
 void accumulateKDEKernelForces( std::size_t ikernel,
                                 const SumOfKernels<K,P>& kernelsum,
                                 View<const std::size_t> points,

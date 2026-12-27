@@ -24,6 +24,7 @@
 #include "Colvar.h"
 #include "ColvarInput.h"
 #include "tools/Pbc.h"
+#include "tools/HostDevice.h"
 
 #include <string>
 #include <cmath>
@@ -48,7 +49,7 @@ public:
   static unsigned getModeAndSetupValues( ActionWithValue* av );
 // active methods:
   void calculate() override;
-  static void calculateCV( const ColvarInput<T>& cvin, ColvarOutput<T>& cvout );
+  PLUMED_HOST_DEVICE static void calculateCV( const ColvarInput<T>& cvin, ColvarOutput<T>& cvout );
 };
 
 template <typename T>
@@ -143,7 +144,7 @@ void Plane<T>::calculate() {
 }
 
 template <typename T>
-void Plane<T>::calculateCV( const ColvarInput<T>& cvin, ColvarOutput<T>& cvout ) {
+PLUMED_HOST_DEVICE void Plane<T>::calculateCV( const ColvarInput<T>& cvin, ColvarOutput<T>& cvout ) {
   const auto d1=delta( cvin.pos[1], cvin.pos[0] );
   const auto d2=delta( cvin.pos[2], cvin.pos[3] );
   const auto cp = crossProduct( d1, d2 );

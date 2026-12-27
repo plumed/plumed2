@@ -22,6 +22,7 @@
 #ifndef __PLUMED_tools_SwitchingFunction_h
 #define __PLUMED_tools_SwitchingFunction_h
 
+#include "HostDevice.h"
 #include <string>
 #include <vector>
 #include <memory>
@@ -188,7 +189,7 @@ public:
 /// Returns s(x). df will be set to the value of the derivative
 /// of the switching function _divided_by_x
 #pragma acc routine seq
-  double calculate(double x,double&df)const;
+  PLUMED_HOST_DEVICE double calculate(double x,double&df)const;
 /// Compute the switching function.
 /// Returns \f$ s(\sqrt{x})\f$ .
 /// df will be set to the \f$ \frac{1}{\sqrt{x}}\frac{ds}{d\sqrt{x}}= 2 \frac{ds}{dx}\f$
@@ -196,7 +197,7 @@ public:
 /// The advantage is that in some case the expensive square root can be avoided
 /// (namely for rational functions, if nn and mm are even and d0 is zero)
 #pragma acc routine seq
-  double calculateSqr(double distance2,double&dfunc)const;
+  PLUMED_HOST_DEVICE double calculateSqr(double distance2,double&dfunc)const;
 /// Returns d0
   double get_d0() const;
 /// Returns r0

@@ -27,6 +27,7 @@
 #include "tools/ColvarOutput.h"
 #include "tools/Pbc.h"
 #include "tools/SwitchingFunction.h"
+#include "tools/HostDevice.h"
 
 #include <array>
 #include <cmath>
@@ -49,13 +50,13 @@ constexpr unsigned centralCA=6;
 /// The number of derivatives of the distance of a segment from a reference structure: its atoms and the virial
 constexpr unsigned segmentDerivatives=3*maxAtomsInSegment+9;
 
-inline Vector atomPosition( const double* x, const unsigned a ) {
+PLUMED_HOST_DEVICE inline Vector atomPosition( const double* x, const unsigned a ) {
   return Vector( x[3*a], x[3*a+1], x[3*a+2] );
 }
 
 /// The largest distance of an atom of the strand that starts at atom s from its central CA, with the strand made
 /// whole as in segmentPositions (pbc is null with NOPBC)
-inline double strandRadius( const double* x, const unsigned s, const Pbc* pbc ) {
+PLUMED_HOST_DEVICE inline double strandRadius( const double* x, const unsigned s, const Pbc* pbc ) {
   std::array<Vector,strandAtoms> pos;
   pos[0]=atomPosition( x, s );
   for(unsigned i=0; i+1<strandAtoms; ++i) {
@@ -74,6 +75,7 @@ inline double strandRadius( const double* x, const unsigned s, const Pbc* pbc ) 
 /// cutoff (if cutoff>0), as step(STRANDS_CUTOFF-x) in the shortcut, or, if radius is not null, if that distance minus
 /// the radii of the strands (see strandRadius, radius[s] is the one of the strand that starts at atom s) is larger
 /// than skipDistance: then the switching function of the segment is zero (see SecondaryStructureCount::setSkipDistance)
+PLUMED_HOST_DEVICE
 inline bool segmentActive( const double* x, const unsigned s1, const unsigned s2, const Pbc* pbc, const double cutoff,
                            const double* radius, const double skipDistance ) {
   const Vector p1=atomPosition( x, s1+centralCA );
@@ -89,6 +91,7 @@ inline bool segmentActive( const double* x, const unsigned s1, const unsigned s2
 /// SecondaryStructureBase::performTask (pbc is null with NOPBC). With alignStrands (the sheets) the strands are made
 /// whole separately, then the second is moved to the image where its central CA atom is closest to that of the first;
 /// otherwise (the helices, where s2=s1+15) the segment is made whole as a single chain of bonded atoms.
+PLUMED_HOST_DEVICE
 inline void segmentPositions( const double* x, const unsigned s1, const unsigned s2, const Pbc* pbc, const bool alignStrands,
                               std::array<Vector,maxAtomsInSegment>& pos ) {
   for(unsigned k=0; k<strandAtoms; ++k) {
@@ -118,6 +121,7 @@ inline void segmentPositions( const double* x, const unsigned s1, const unsigned
 /// structures the distances are first computed without derivatives, and the derivatives are computed only for the
 /// lowest one, and only if g is not zero.
 template <class I, class SW>
+PLUMED_HOST_DEVICE
 double segmentSwitch( const I& input, const unsigned nstructures, const SW& switchingFunction,
                       std::array<Vector,maxAtomsInSegment>& pos,
                       std::array<double,2*segmentDerivatives>& der, unsigned& best, double& g ) {

@@ -24,6 +24,7 @@
 
 #include "AdjacencyMatrixBase.h"
 #include "tools/SwitchingFunction.h"
+#include "tools/HostDevice.h"
 namespace PLMD {
 namespace adjmat {
 
@@ -34,6 +35,7 @@ struct ContactMatrix {
   static void registerKeywords( Keywords& keys );
   template <typename myPTM>
   void parseInput( AdjacencyMatrixBase<ContactMatrix,myPTM>* action );
+  PLUMED_HOST_DEVICE
   static void calculateWeight( const ContactMatrix& data,
                                const AdjacencyMatrixInput& input,
                                MatrixOutput output );
@@ -93,6 +95,7 @@ void ContactMatrix<SF>::parseInput( AdjacencyMatrixBase<ContactMatrix,myPTM>* ac
 }
 
 template <class SF>
+PLUMED_HOST_DEVICE
 void ContactMatrix<SF>::calculateWeight( const ContactMatrix& data,
     const AdjacencyMatrixInput& input,
     MatrixOutput output ) {

@@ -24,6 +24,7 @@
 #include "tools/Pbc.h"
 #include "tools/HistogramBead.h"
 #include "ActionVolume.h"
+#include "tools/HostDevice.h"
 
 
 namespace PLMD {
@@ -50,6 +51,7 @@ public:
   template<typename TPM>
   static void parseAtoms( ActionVolume<VolumeAround, TPM>* action,
                           std::vector<AtomNumber>& atom );
+  PLUMED_HOST_DEVICE
   static void calculateNumberInside( const VolumeInput& input,
                                      const VolumeAround& actioninput,
                                      VolumeOutput& output );
@@ -121,6 +123,7 @@ void VolumeAround::parseInput( ActionVolume<VolumeAround, TPM>* action ) {
   action->log.printf("  boundaries for region (region of interest about atom) : x %f %f, y %f %f, z %f %f \n",xlow,xhigh,ylow,yhigh,zlow,zhigh);
 }
 
+PLUMED_HOST_DEVICE
 void VolumeAround::calculateNumberInside( const VolumeInput& input,
     const VolumeAround& actioninput,
     VolumeOutput& output ) {

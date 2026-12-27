@@ -25,6 +25,7 @@
 #include "tools/SwitchingFunction.h"
 #include "ActionVolume.h"
 #include "tools/HistogramBead.h"
+#include "tools/HostDevice.h"
 
 
 namespace PLMD {
@@ -52,6 +53,7 @@ public:
   template<typename TPM>
   static void parseAtoms( ActionVolume<VolumeInCylinder, TPM>* action,
                           std::vector<AtomNumber>& atom );
+  PLUMED_HOST_DEVICE
   static void calculateNumberInside( const VolumeInput& input,
                                      const VolumeInCylinder& actioninput,
                                      VolumeOutput& output );
@@ -141,6 +143,7 @@ void VolumeInCylinder<SF>::parseAtoms( ActionVolume<VolumeInCylinder, TPM>* acti
 }
 
 template <class SF>
+PLUMED_HOST_DEVICE
 void VolumeInCylinder<SF>::calculateNumberInside( const VolumeInput& input,
     const VolumeInCylinder& actioninput,
     VolumeOutput& output ) {

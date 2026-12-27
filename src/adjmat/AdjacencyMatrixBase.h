@@ -28,6 +28,7 @@
 #include "core/ActionWithMatrix.h"
 #include "core/PlumedMain.h"
 #include "tools/LinkCells.h"
+#include "tools/HostDevice.h"
 
 namespace PLMD {
 namespace adjmat {
@@ -88,6 +89,7 @@ struct MatrixOutput {
 
   ///doing t= Tensor(v1,v2); deriv[x:x+9]=t with no extra memory allocation
   template <typename Iterable1, typename Iterable2>
+  PLUMED_HOST_DEVICE
   void assignOuterProduct(const std::size_t startingIndex,
                           const Iterable1& v1,
                           const Iterable2& v2 ) {
@@ -163,12 +165,15 @@ public:
 /// a third atom further than tcut from the central atom contributes exactly zero,
 /// so the lists of the third atoms hold only the atoms within tcut
   void setLinkCellCutoff( const bool& symmetric, const double& lcut, double tcut=-1.0, const bool exact=false, const bool exactThree=false );
+  PLUMED_HOST_DEVICE
   static void performTask( std::size_t task_index,
                            const AdjacencyMatrixData<CV>& actiondata,
                            ParallelActionsInput& input,
                            ParallelActionsOutput output );
+  PLUMED_HOST_DEVICE
   static int getNumberOfValuesPerTask( std::size_t task_index,
                                        const AdjacencyMatrixData<CV>& actiondata );
+  PLUMED_HOST_DEVICE
   static void getForceIndices( std::size_t task_index,
                                std::size_t colno,
                                std::size_t ntotal_force,
@@ -565,6 +570,7 @@ void AdjacencyMatrixBase<CV, myPTM>::calculate() {
 }
 
 template <class CV, typename myPTM>
+PLUMED_HOST_DEVICE
 void AdjacencyMatrixBase<CV, myPTM>::performTask( std::size_t task_index,
     const AdjacencyMatrixData<CV>& actiondata,
     ParallelActionsInput& input,
@@ -731,12 +737,14 @@ void AdjacencyMatrixBase<CV, myPTM>::applyNonZeroRankForces( std::vector<double>
 }
 
 template <class CV, typename myPTM>
+PLUMED_HOST_DEVICE
 int AdjacencyMatrixBase<CV, myPTM>::getNumberOfValuesPerTask( std::size_t task_index,
     const AdjacencyMatrixData<CV>& actiondata ) {
   return actiondata.outmat[task_index*(1+actiondata.outmat.ncols)];
 }
 
 template <class CV, typename myPTM>
+PLUMED_HOST_DEVICE
 void AdjacencyMatrixBase<CV, myPTM>::getForceIndices( const std::size_t task_index,
     const std::size_t colno,
     const std::size_t ntotal_force,

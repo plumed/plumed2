@@ -23,6 +23,7 @@
 #define __PLUMED_secondarystructure_SecondaryStructureDRMSD_h
 #include "SecondaryStructureBase.h"
 #include "tools/Matrix.h"
+#include "tools/HostDevice.h"
 
 #include <array>
 #include <vector>
@@ -66,7 +67,7 @@ public:
     return sizes.size();
   }
 //Access the i-th view of the data, use this to access the elements
-  constexpr View< const T> get(size_t i) const {
+  PLUMED_HOST_DEVICE constexpr View< const T> get(size_t i) const {
     //use this  at the start of your function, to not calculate again and again the initial index
     size_t init=0;
     for(size_t j=0; j<i; j++) {
@@ -113,6 +114,7 @@ public:
   bool align_strands{false};
 /// The atoms involved in each of the secondary structure segments
   Matrix<unsigned> colvar_atoms{};
+  PLUMED_HOST_DEVICE
   static void calculateDistance( const unsigned n,
                                  const bool noderiv,
                                  const SecondaryStructureDRMSDInput& actiondata,

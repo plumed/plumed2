@@ -26,6 +26,7 @@
 #include "core/ParallelTaskManager.h"
 #include "tools/ColvarOutput.h"
 #include "ColvarInput.h"
+#include "tools/HostDevice.h"
 
 namespace PLMD {
 
@@ -86,14 +87,16 @@ public:
   void getAtomicInputData( std::vector<float>& inputdata ) const override ;
   void calculate() override;
   void applyNonZeroRankForces( std::vector<double>& outforces ) override ;
+  PLUMED_HOST_DEVICE
   static void performTask( std::size_t task_index,
                            const MultiColvarInput& actiondata,
                            ParallelActionsInput& input,
                            ParallelActionsOutput& output );
-  static int getNumberOfValuesPerTask( std::size_t task_index, const MultiColvarInput& actiondata );
+  PLUMED_HOST_DEVICE static int getNumberOfValuesPerTask( std::size_t task_index, const MultiColvarInput& actiondata );
 /// All the components of a task have the same force indices: getForceIndices fills the
 /// rows of force_indices it gets (one on the CPU, see ParallelTaskManager::gatherSharedIndexForces)
   static constexpr bool forceIndicesSharedByComponents = true;
+  PLUMED_HOST_DEVICE
   static void getForceIndices( std::size_t task_index,
                                std::size_t colno,
                                std::size_t ntotal_force,
@@ -266,6 +269,7 @@ void MultiColvarTemplate<CV,myPTM>::getAtomicInputData( std::vector<float>& inpu
 }
 
 template <class CV, typename myPTM>
+PLUMED_HOST_DEVICE
 void MultiColvarTemplate<CV,myPTM>::performTask( std::size_t task_index,
     const MultiColvarInput& actiondata,
     ParallelActionsInput& input,
@@ -330,12 +334,14 @@ void MultiColvarTemplate<CV,myPTM>::performTask( std::size_t task_index,
 }
 
 template <class CV, typename myPTM>
+PLUMED_HOST_DEVICE
 int MultiColvarTemplate<CV,myPTM>::getNumberOfValuesPerTask( std::size_t task_index,
     const MultiColvarInput& actiondata ) {
   return 1;
 }
 
 template <class CV, typename myPTM>
+PLUMED_HOST_DEVICE
 void MultiColvarTemplate<CV,myPTM>::getForceIndices( std::size_t task_index,
     std::size_t colno,
     std::size_t ntotal_force,

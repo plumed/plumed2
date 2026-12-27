@@ -23,6 +23,7 @@
 #define __PLUMED_symfunc_SphericalHarmonic_h
 #include "function/FunctionSetup.h"
 #include "function/FunctionOfMatrix.h"
+#include "tools/HostDevice.h"
 
 #include <cmath>
 #include <vector>
@@ -36,11 +37,11 @@ struct ComplexNumber {
   double im=0.0;
 };
 
-inline ComplexNumber operator*( const ComplexNumber& a, const ComplexNumber& b ) {
+PLUMED_HOST_DEVICE inline ComplexNumber operator*( const ComplexNumber& a, const ComplexNumber& b ) {
   return {a.re*b.re-a.im*b.im, a.re*b.im+a.im*b.re};
 }
 
-inline ComplexNumber operator*( const double a, const ComplexNumber& b ) {
+PLUMED_HOST_DEVICE inline ComplexNumber operator*( const double a, const ComplexNumber& b ) {
   return {a*b.re, a*b.im};
 }
 
@@ -54,7 +55,7 @@ public:
   static void registerKeywords( Keywords& keys );
   static unsigned factorial( unsigned n );
 /// The angular momentum l
-  int getL() const {
+  PLUMED_HOST_DEVICE int getL() const {
     return tmom;
   }
 /// Sets up the coefficients for the angular momentum l (1 to 6); returns false for other values
@@ -62,10 +63,12 @@ public:
   static void read( SphericalHarmonic& func,
                     ActionWithArguments* action,
                     function::FunctionOptions& options );
+  PLUMED_HOST_DEVICE
   static void calc( const SphericalHarmonic& func,
                     bool noderiv,
                     View<const double> args,
                     function::FunctionOutput funcout );
+  PLUMED_HOST_DEVICE
   double deriv_poly(                            unsigned m,
       double val,
       double& df ) const;
@@ -241,6 +244,7 @@ inline void SphericalHarmonic::read( SphericalHarmonic& func,
                                          ->isDerivativeZeroWhenValueIsZero() );
 }
 
+PLUMED_HOST_DEVICE
 inline void SphericalHarmonic::calc( const SphericalHarmonic& func,
                                      bool noderiv,
                                      const View<const double> args,
@@ -371,6 +375,7 @@ inline void SphericalHarmonic::calc( const SphericalHarmonic& func,
   }
 }
 
+PLUMED_HOST_DEVICE
 inline double SphericalHarmonic::deriv_poly( const unsigned m,
     const double val,
     double& df ) const {

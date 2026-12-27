@@ -45,6 +45,7 @@
 #define __PLUMED_colvar_Dipole_h
 #include "Colvar.h"
 #include "ColvarInput.h"
+#include "tools/HostDevice.h"
 
 namespace PLMD {
 namespace colvar {
@@ -69,7 +70,7 @@ public:
   static unsigned getModeAndSetupValues( ActionWithValue* av );
   void calculate() override;
   static void registerKeywords(Keywords& keys);
-  static void calculateCV( const ColvarInput<T>& cvin, ColvarOutput<T>& cvout );
+  PLUMED_HOST_DEVICE static void calculateCV( const ColvarInput<T>& cvin, ColvarOutput<T>& cvout );
 };
 
 template <typename T>
@@ -180,7 +181,7 @@ void Dipole<T>::calculate() {
 }
 
 template <typename T>
-void Dipole<T>::calculateCV( const ColvarInput<T>& cvin, ColvarOutput<T>& cvout ) {
+PLUMED_HOST_DEVICE void Dipole<T>::calculateCV( const ColvarInput<T>& cvin, ColvarOutput<T>& cvout ) {
   using V3 = VectorTyped<T,3>;
   const unsigned N=cvin.pos.size();
   T ctot=0.;

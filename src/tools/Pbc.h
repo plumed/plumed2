@@ -106,12 +106,12 @@ private:
 /// This function finds the lattice vector to be subtracted, as the three coefficients of
 /// the rows of cubicHalf. It returns false in the rare cases that must be left to searchImage
   template <typename T>
-  bool fccLatticeVector(const VectorTyped<T,3>& d, int& n0, int& n1, int& n2) const;
+  PLUMED_HOST_DEVICE bool fccLatticeVector(const VectorTyped<T,3>& d, int& n0, int& n1, int& n2) const;
 /// The same for a bcc lattice, where the closest lattice point is the closer of two:
 /// the one with the closest even integers and the one with the closest odd integers
 /// as coordinates in the cubic cell
   template <typename T>
-  bool bccLatticeVector(const VectorTyped<T,3>& d, int& n0, int& n1, int& n2) const;
+  PLUMED_HOST_DEVICE bool bccLatticeVector(const VectorTyped<T,3>& d, int& n0, int& n1, int& n2) const;
 /// Changes at every setBox, and is unique among all the Pbc objects: a copy of a Pbc
 /// has the same version as the original until one of the two is changed
   std::uint64_t version=0;
@@ -126,11 +126,11 @@ private:
 /// use it (it is defined in PbcImages.h, and inlined in them).
 /// If nshifts is not null, the number of attempted shifts is added to it
   template <typename T>
-  VectorTyped<T,3> searchImage(const VectorTyped<T,3>& d, int* nshifts) const;
+  PLUMED_HOST_DEVICE VectorTyped<T,3> searchImage(const VectorTyped<T,3>& d, int* nshifts) const;
 /// Computes v2-v1, using minimal image convention, when the box is not orthorhombic
 /// (generic, or not set): the part of distance that is not inline (see PbcImages.h)
   template <typename T>
-  VectorTyped<T,3> distanceNotOrthorhombic(const VectorTyped<T,3>&, const VectorTyped<T,3>&)const;
+  PLUMED_HOST_DEVICE VectorTyped<T,3> distanceNotOrthorhombic(const VectorTyped<T,3>&, const VectorTyped<T,3>&)const;
 public:
 ///Helper function for moving the class to an openacc device
   void toACCDevice()const ;
@@ -143,16 +143,16 @@ public:
 /// Computes v2-v1, using minimal image convention.
 /// Orthorhombic boxes, the most common case, are done inline
 #pragma acc routine seq
-  Vector distance(const Vector&, const Vector&)const;
+  PLUMED_HOST_DEVICE Vector distance(const Vector&, const Vector&)const;
 #pragma acc routine seq
-  Vector3f distance(const Vector3f&, const Vector3f&)const;
+  PLUMED_HOST_DEVICE Vector3f distance(const Vector3f&, const Vector3f&)const;
 /// Computes v2-v1, using minimal image convention,
 /// and adds to nshifts (if not null) the number of attempted shifts
   Vector distance(const Vector&, const Vector&,int*nshifts)const;
 /// Apply PBC to a set of positions or distance vectors
 /// (T is double: only this version is compiled in Pbc.cpp, see PbcImages.h)
   template <typename T>
-  void apply(View2D<T,helpers::dynamic_extent,3> dlist, unsigned max_index=0) const;
+  PLUMED_HOST_DEVICE void apply(View2D<T,helpers::dynamic_extent,3> dlist, unsigned max_index=0) const;
   void apply(std::vector<Vector>&dlist, unsigned max_index=0) const;
 /// Set the lattice vectors.
 /// b[i][j] is the j-th component of the i-th vector
@@ -167,13 +167,13 @@ public:
 /// Returns the inverse matrix of box.
 /// Thus: pbc.getInvBox() == inverse(pbc.getBox()).
 #pragma acc routine seq
-  const Tensor& getInvBox()const;
+  PLUMED_HOST_DEVICE const Tensor& getInvBox()const;
 /// Transform a vector in real space to a vector in scaled coordinates.
 /// Thus:pbc.realToScaled(v) == matmul(transpose(inverse(pbc.getBox(),v)));
 #pragma acc routine seq
-  Vector realToScaled(const Vector&)const;
+  PLUMED_HOST_DEVICE Vector realToScaled(const Vector&)const;
 #pragma acc routine seq
-  Vector3f realToScaled(const Vector3f&)const;
+  PLUMED_HOST_DEVICE Vector3f realToScaled(const Vector3f&)const;
 /// Transform a vector in scaled coordinates to a vector in real space.
 /// Thus:pbc.scaledToRead(v) == matmul(transpose(pbc.getBox()),v);
 #pragma acc routine seq
@@ -216,7 +216,7 @@ public:
 };
 
 inline
-Vector Pbc::distance(const Vector&v1,const Vector&v2)const {
+PLUMED_HOST_DEVICE Vector Pbc::distance(const Vector&v1,const Vector&v2)const {
   if(type==orthorombic) {
     Vector d=delta(v1,v2);
     for(int i=0; i<3; i++) {
@@ -228,7 +228,7 @@ Vector Pbc::distance(const Vector&v1,const Vector&v2)const {
 }
 
 inline
-Vector3f Pbc::distance(const Vector3f&v1,const Vector3f&v2)const {
+PLUMED_HOST_DEVICE Vector3f Pbc::distance(const Vector3f&v1,const Vector3f&v2)const {
   if(type==orthorombic) {
     Vector3f d=delta(v1,v2);
     for(int i=0; i<3; i++) {
@@ -240,17 +240,17 @@ Vector3f Pbc::distance(const Vector3f&v1,const Vector3f&v2)const {
 }
 
 inline
-Vector Pbc::realToScaled(const Vector&d)const {
+PLUMED_HOST_DEVICE Vector Pbc::realToScaled(const Vector&d)const {
   return matmul(invBox.transpose(),d);
 }
 
 inline
-Vector3f Pbc::realToScaled(const Vector3f&d)const {
+PLUMED_HOST_DEVICE Vector3f Pbc::realToScaled(const Vector3f&d)const {
   return matmul(invBox.transpose(),d).convert<float>();
 }
 
 inline
-const Tensor& Pbc::getInvBox()const {
+PLUMED_HOST_DEVICE const Tensor& Pbc::getInvBox()const {
   return invBox;
 }
 

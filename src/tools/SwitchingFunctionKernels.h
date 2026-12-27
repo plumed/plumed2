@@ -24,6 +24,7 @@
 // PLUMED_HEADER_ONLY
 
 #include "SwitchingFunction.h"
+#include "HostDevice.h"
 #include "RationalSwitch.h"
 #include "Tools.h"
 
@@ -53,7 +54,7 @@ decltype(T::function(
 
 using ValueDerivative=std::pair<double,double>;
 
-inline ValueDerivative applystretch(const Data&data,double distance,ValueDerivative in) {
+PLUMED_HOST_DEVICE inline ValueDerivative applystretch(const Data&data,double distance,ValueDerivative in) {
   in.first=in.first*data.stretch+data.shift;
   in.second*=data.stretch;
   in.second *= data.invr0;
@@ -64,7 +65,7 @@ inline ValueDerivative applystretch(const Data&data,double distance,ValueDerivat
 /// container for the actual switching function used by PLMD::SwitchingFunction
 template<typename switching>
 struct baseSwitch {
-  static ValueDerivative calculate(const Data&data, const double distance) {
+  PLUMED_HOST_DEVICE static ValueDerivative calculate(const Data&data, const double distance) {
     const double rdist = (distance-data.d0)*data.invr0;
     if constexpr (switchContainersUtils::has_function_data<switching>) {
       return (distance > data.dmax) ? ValueDerivative{0.0,0.0}
@@ -110,7 +111,7 @@ struct baseSwitch {
     */
   }
 
-  static ValueDerivative calculateSqr(const Data&data, double distance2) {
+  PLUMED_HOST_DEVICE static ValueDerivative calculateSqr(const Data&data, double distance2) {
     return switching::calculate(data,std::sqrt(distance2));
   }
 };
@@ -127,12 +128,12 @@ struct fixedRational {
     data.mmf=N;
     return data;
   }
-  static ValueDerivative calculate(const Data& data, const double distance) {
+  PLUMED_HOST_DEVICE static ValueDerivative calculate(const Data& data, const double distance) {
     double dfunc;
     const double result=rationalCalculate<RationalFixed<N>>(data,distance,dfunc);
     return {result,dfunc};
   }
-  static ValueDerivative calculateSqr(const Data& data, const double distance2) {
+  PLUMED_HOST_DEVICE static ValueDerivative calculateSqr(const Data& data, const double distance2) {
     double dfunc;
     const double result=rationalCalculateSqr<RationalFixed<N>>(data,distance2,dfunc);
     return {result,dfunc};
@@ -173,13 +174,13 @@ struct rational {
     return {switchType::rational,data};
   }
 
-  static ValueDerivative calculate(const Data& data, const double distance) {
+  PLUMED_HOST_DEVICE static ValueDerivative calculate(const Data& data, const double distance) {
     double dfunc;
     const double result=rationalCalculate<form>(data,distance,dfunc);
     return {result,dfunc};
   }
 
-  static ValueDerivative calculateSqr(const Data& data, const double distance2) {
+  PLUMED_HOST_DEVICE static ValueDerivative calculateSqr(const Data& data, const double distance2) {
     if constexpr (isFast==rationalPow::fast) {
       double dfunc;
       const double result=rationalCalculateSqr<form>(data,distance2,dfunc);
@@ -198,7 +199,7 @@ struct exponentialSwitch: public baseSwitch<exponentialSwitch> {
     return{switchType::exponential,
            Data::init(D0,DMAX,R0)};
   }
-  static inline ValueDerivative function(const double rdist) {
+  PLUMED_HOST_DEVICE static inline ValueDerivative function(const double rdist) {
     double result = std::exp(-rdist);
     return {result,-result};
   }
@@ -212,7 +213,7 @@ struct gaussianSwitch: public baseSwitch<gaussianSwitch> {
     return{switchType::gaussian,
            Data::init(D0,DMAX,R0)};
   }
-  static inline ValueDerivative function(const double rdist) {
+  PLUMED_HOST_DEVICE static inline ValueDerivative function(const double rdist) {
     double result = std::exp(-0.5*rdist*rdist);
     return {result,-rdist*result};
   }
@@ -224,11 +225,11 @@ struct fastgaussianSwitch: public baseSwitch<fastgaussianSwitch> {
     return{switchType::fastgaussian,
            Data::init(0.0,DMAX,1.0)};
   }
-  static inline ValueDerivative function(const double rdist) {
+  PLUMED_HOST_DEVICE static inline ValueDerivative function(const double rdist) {
     double result = std::exp(-0.5*rdist*rdist);
     return {result,-rdist*result};
   }
-  static inline ValueDerivative calculateSqr(const Data& data,const double distance2) {
+  PLUMED_HOST_DEVICE static inline ValueDerivative calculateSqr(const Data& data,const double distance2) {
     double result = 0.0;
     double dfunc = 0.0;
     if(distance2<data.dmax_2) {
@@ -264,7 +265,7 @@ struct smapSwitch: public baseSwitch<smapSwitch> {
     return{switchType::smap,data};
   }
 
-  static inline ValueDerivative function(const Data& data,const double rdist) {
+  PLUMED_HOST_DEVICE static inline ValueDerivative function(const Data& data,const double rdist) {
     const double sx=data.c*Tools::fastpow( rdist, data.a );
     double result=std::pow( 1.0 + sx, data.d );
     double dfunc=-data.b*sx/rdist*result/(1.0+sx);
@@ -277,7 +278,7 @@ struct cubicSwitch: public baseSwitch<cubicSwitch> {
     return{switchType::cubic,
            Data::init(D0,DMAX,DMAX-D0)};
   }
-  static inline ValueDerivative function(const double rdist) {
+  PLUMED_HOST_DEVICE static inline ValueDerivative function(const double rdist) {
     const double tmp1 = rdist - 1.0;
     const double tmp2 = 1.0+2.0*rdist;
     double dfunc = 2*tmp1*tmp2 + 2*tmp1*tmp1;
@@ -293,7 +294,7 @@ struct tanhSwitch: public baseSwitch<tanhSwitch> {
     return{switchType::tanh,
            Data::init(D0,DMAX,R0)};
   }
-  static inline ValueDerivative function(const double rdist) {
+  PLUMED_HOST_DEVICE static inline ValueDerivative function(const double rdist) {
     const double tmp1 = std::tanh(rdist);
     double dfunc = tmp1 * tmp1 - 1.0;
     return {1.0 - tmp1,dfunc };
@@ -308,7 +309,7 @@ struct cosinusSwitch: public baseSwitch<cosinusSwitch> {
     return{switchType::cosinus,
            Data::init(D0,DMAX,R0)};
   }
-  static inline ValueDerivative function(const Data& data,const double rdist) {
+  PLUMED_HOST_DEVICE static inline ValueDerivative function(const Data& data,const double rdist) {
     double result = 0.0;
     double dfunc=0.0;
     if(rdist<=1.0) {
@@ -335,7 +336,7 @@ struct nativeqSwitch: public baseSwitch<nativeqSwitch> {
     data.ref=REF;
     return{switchType::nativeq,data};
   }
-  static inline ValueDerivative calculate(const Data& data,const double distance) {
+  PLUMED_HOST_DEVICE static inline ValueDerivative calculate(const Data& data,const double distance) {
     double res = 0.0;
     double dfunc = 0.0;
     if(distance<=data.dmax) {
@@ -366,6 +367,7 @@ struct nativeqSwitch: public baseSwitch<nativeqSwitch> {
 };
 
 //call to calculate with no inheritance
+PLUMED_HOST_DEVICE
 inline ValueDerivative calculate(const switchType type,
                                  const Data& data,
                                  const double rdist) {
@@ -403,6 +405,7 @@ inline ValueDerivative calculate(const switchType type,
 }
 
 //call to calculateSqr with no inheritance
+PLUMED_HOST_DEVICE
 inline ValueDerivative calculateSqr(const switchType type,
                                     const Data& data,
                                     const double rdist2) {
@@ -442,14 +445,14 @@ inline ValueDerivative calculateSqr(const switchType type,
 } // namespace switchContainers
 
 inline
-double SwitchingFunctionAccelerable::calculateSqr(double distance2,double&dfunc)const {
+PLUMED_HOST_DEVICE double SwitchingFunctionAccelerable::calculateSqr(double distance2,double&dfunc)const {
   const auto result = switchContainers::calculateSqr(type,switchData,distance2);
   dfunc = result.second;
   return result.first;
 }
 
 inline
-double SwitchingFunctionAccelerable::calculate(double distance,double&dfunc)const {
+PLUMED_HOST_DEVICE double SwitchingFunctionAccelerable::calculate(double distance,double&dfunc)const {
   const auto result = switchContainers::calculate(type,switchData,distance);
   dfunc = result.second;
   return result.first;

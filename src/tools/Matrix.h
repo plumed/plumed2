@@ -30,6 +30,7 @@
 #include "Tools.h"
 #include "Log.h"
 #include "lapack/lapack.h"
+#include "HostDevice.h"
 
 namespace PLMD {
 
@@ -136,7 +137,7 @@ public:
     helper.update(data);
   }
   /// Return the number of rows
-  inline unsigned nrows() const {
+  PLUMED_HOST_DEVICE inline unsigned nrows() const {
     return rw;
   }
   /// Return the number of columns
@@ -155,7 +156,7 @@ public:
     }
   }
   /// Return element i,j of the matrix
-  inline const T& operator () (const unsigned& i, const unsigned& j) const {
+  PLUMED_HOST_DEVICE inline const T& operator () (const unsigned& i, const unsigned& j) const {
     return helper.data[j+i*cl];
   }
   /// Return a referenre to element i,j of the matrix

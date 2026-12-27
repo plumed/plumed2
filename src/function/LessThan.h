@@ -23,6 +23,7 @@
 #define __PLUMED_function_LessThan_h
 #include "FunctionSetup.h"
 #include "tools/SwitchingFunction.h"
+#include "tools/HostDevice.h"
 
 #include <cmath>
 
@@ -39,6 +40,7 @@ public:
   static void read( LessThan& func,
                     ActionWithArguments* action,
                     FunctionOptions& options );
+  PLUMED_HOST_DEVICE
   static void calc( const LessThan& func,
                     bool noderiv,
                     const View<const double>& args,
@@ -112,6 +114,7 @@ void LessThan<SF>::read( LessThan& func, ActionWithArguments* action, FunctionOp
 }
 
 template <class SF>
+PLUMED_HOST_DEVICE
 void LessThan<SF>::calc( const LessThan& func,
                          bool noderiv,
                          const View<const double>& args,

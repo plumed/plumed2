@@ -25,6 +25,7 @@
 
 #include "Pbc.h"
 #include "CubicLattice.h"
+#include "HostDevice.h"
 
 #include <cmath>
 #include <limits>
@@ -40,7 +41,7 @@ namespace PbcImages {
 /// Same value as Tools::pbc in double precision, without the branch on the sign of the
 /// shifted argument: a loop over many values can then be vectorized by the compiler.
 /// In scalar code (e.g. the scaled coordinates of generic boxes) the branch is faster.
-inline double pbcNoBranch(double x) {
+PLUMED_HOST_DEVICE inline double pbcNoBranch(double x) {
   if constexpr (std::numeric_limits<int>::round_style == std::round_toward_zero) {
     x+=100.0;
     return x-int(x+std::copysign(0.5,x));
@@ -54,19 +55,19 @@ inline double pbcNoBranch(double x) {
 // distance and by apply. It must be inlined in them: a call for each vector of apply
 // costs 5-10% (clang does not inline it by itself), and the results do not depend on it.
 template <typename T>
-PLUMED_PBC_INLINE bool Pbc::fccLatticeVector(const VectorTyped<T,3>& d, int& n0, int& n1, int& n2) const {
+PLUMED_HOST_DEVICE PLUMED_PBC_INLINE bool Pbc::fccLatticeVector(const VectorTyped<T,3>& d, int& n0, int& n1, int& n2) const {
   const VectorTyped<T,3> u=matmul(d,toCubic);
   return CubicLattice::fccLatticeVector<double>(u,n0,n1,n2);
 }
 
 template <typename T>
-PLUMED_PBC_INLINE bool Pbc::bccLatticeVector(const VectorTyped<T,3>& d, int& n0, int& n1, int& n2) const {
+PLUMED_HOST_DEVICE PLUMED_PBC_INLINE bool Pbc::bccLatticeVector(const VectorTyped<T,3>& d, int& n0, int& n1, int& n2) const {
   const VectorTyped<T,3> u=matmul(d,toCubic);
   return CubicLattice::bccLatticeVector<double>(u,n0,n1,n2);
 }
 
 template <typename T>
-PLUMED_PBC_INLINE VectorTyped<T,3> Pbc::searchImage(const VectorTyped<T,3>& d, int* nshifts) const {
+PLUMED_HOST_DEVICE PLUMED_PBC_INLINE VectorTyped<T,3> Pbc::searchImage(const VectorTyped<T,3>& d, int* nshifts) const {
   if(cubic!=notCubic) {
     int n0, n1, n2;
     if(cubic==fcc ? fccLatticeVector(d,n0,n1,n2) : bccLatticeVector(d,n0,n1,n2)) {
@@ -110,7 +111,7 @@ PLUMED_PBC_INLINE VectorTyped<T,3> Pbc::searchImage(const VectorTyped<T,3>& d, i
 }
 
 template <typename T>
-VectorTyped<T,3> Pbc::distanceNotOrthorhombic(const VectorTyped<T,3>& v1, const VectorTyped<T,3>& v2) const {
+PLUMED_HOST_DEVICE VectorTyped<T,3> Pbc::distanceNotOrthorhombic(const VectorTyped<T,3>& v1, const VectorTyped<T,3>& v2) const {
   VectorTyped<T,3> d=delta(v1,v2);
   if(type==generic) {
     d=searchImage(d,nullptr);
@@ -119,7 +120,7 @@ VectorTyped<T,3> Pbc::distanceNotOrthorhombic(const VectorTyped<T,3>& v1, const 
 }
 
 template <typename T>
-void Pbc::apply(View2D<T,helpers::dynamic_extent,3> dlist, unsigned max_index) const {
+PLUMED_HOST_DEVICE void Pbc::apply(View2D<T,helpers::dynamic_extent,3> dlist, unsigned max_index) const {
   if (max_index==0) {
     max_index=dlist.size();
   }

@@ -25,6 +25,7 @@
 #include <type_traits>
 
 #include "Vector.h"
+#include "HostDevice.h"
 
 namespace PLMD {
 namespace helpers {
@@ -82,9 +83,9 @@ public:
   // constructor for fixed size View
   template <size_t NN = N,
             typename = std::enable_if_t<NN != helpers::dynamic_extent>>
-  explicit View(pointer p) noexcept : ptr_(p) {}
+  PLUMED_HOST_DEVICE explicit View(pointer p) noexcept : ptr_(p) {}
   // generic constructor, works also for non fixed view (this might change)
-  View(pointer p, std::size_t const NN) noexcept : ptr_(p), size_(NN) {}
+  PLUMED_HOST_DEVICE View(pointer p, std::size_t const NN) noexcept : ptr_(p), size_(NN) {}
   View(const View &) noexcept = default;
   View(View &&) noexcept = default;
   View &operator=(const View &) noexcept = default;
@@ -144,7 +145,7 @@ public:
 
   /// return a subview of specific size consecutive elements
   template <size_t Count>
-  constexpr View<value_type, Count> subview_n(size_t offset) const noexcept {
+  PLUMED_HOST_DEVICE constexpr View<value_type, Count> subview_n(size_t offset) const noexcept {
     /// @TODO: enforce these or accept the risk of undefined behaviour in
     /// exchange for performance
     // assert(offset <= size(), "subview: offset out of range");
@@ -193,7 +194,7 @@ public:
   template <size_t M = N, typename VT, unsigned VD,
             typename = std::enable_if_t<
               M >= VD && std::is_same_v<T, std::remove_const_t<VT>>>>
-  auto &operator=(const VectorTyped<VT, VD> &v) noexcept {
+  PLUMED_HOST_DEVICE auto &operator=(const VectorTyped<VT, VD> &v) noexcept {
     // NOTE: if N==dynamic_extent and size_<VD, this is UB
     PLMD::LoopUnroller<VD>::_copy(ptr_, v.data());
     return *this;
@@ -203,7 +204,7 @@ public:
   /// conversion
   template <size_t M = N, typename VT, unsigned VD,
             typename = std::enable_if_t<M >= VD>>
-  auto &copyConv(const VectorTyped<VT, VD> &v) noexcept {
+  PLUMED_HOST_DEVICE auto &copyConv(const VectorTyped<VT, VD> &v) noexcept {
     // NOTE: if N==dynamic_extent and size_<VD, this is UB
     PLMD::LoopUnroller<VD>::_copy(ptr_, v.data());
     return *this;
@@ -262,6 +263,7 @@ public:
 };
 
 template <typename T>
+PLUMED_HOST_DEVICE
 VectorTyped<std::remove_const_t<T>, 3> delta(const View<T, 3> v1,
     const View<T, 3> v2) noexcept {
   // removing the const will improve some code interactions

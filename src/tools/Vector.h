@@ -27,6 +27,7 @@
 #include <iosfwd>
 #include <array>
 #include <type_traits>
+#include "HostDevice.h"
 #include "LoopUnroller.h"
 
 namespace PLMD {
@@ -103,7 +104,7 @@ public:
   template<typename... Args,unsigned m=n,typename=std::enable_if_t<m!=3,void>>
   VectorTyped(T first,Args... arg);
 /// create it null
-  constexpr VectorTyped();
+  PLUMED_HOST_DEVICE constexpr VectorTyped();
 /// Returns a pointer to the underlying array serving as element storage.
   constexpr T* data() noexcept;
 /// Returns a pointer to the underlying array serving as element storage.
@@ -207,7 +208,7 @@ constexpr void VectorTyped<T, n>::zero() {
 }
 
 template<typename T, unsigned n>
-constexpr VectorTyped<T, n>::VectorTyped() {
+PLUMED_HOST_DEVICE constexpr VectorTyped<T, n>::VectorTyped() {
   LoopUnroller<n>::_zero(d.data());
 }
 
