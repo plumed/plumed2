@@ -3,6 +3,7 @@
    gpu_openacc. They fail at the step given by TEST_BACKEND_FAILS, if it is set */
 #include "symfunc/NeighborSumsBackend.h"
 #include "core/Action.h"
+#include "tools/Communicator.h"
 #include "tools/Exception.h"
 #include <cstdlib>
 #include <vector>

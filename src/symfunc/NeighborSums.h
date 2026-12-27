@@ -70,7 +70,7 @@ pairs are computed twice, but each thread writes only its own atom, as with GROU
 #include "tools/LinkCellsView.h"
 #include "tools/HostDevice.h"
 #include "tools/Pbc.h"
-#include "SphericalHarmonic.h"
+#include "SphericalHarmonicPolynomials.h"
 
 #include <algorithm>
 #include <cmath>
@@ -143,7 +143,7 @@ struct SphericalHarmonicPairs {
   /// the largest number of components: l=6, with the denominator
   static constexpr unsigned maxComponents=27;
   SwitchingFunctionAccelerable switchingFunction;
-  SphericalHarmonic harmonic;
+  SphericalHarmonicPolynomials harmonic;
   /// number of spherical harmonic components, \f$2(2l+1)\f$
   unsigned nharmonics=0;
   /// the harmonics, and the switching function (the coordination number) if withDenominator
@@ -164,7 +164,7 @@ struct SphericalHarmonicPairs {
   void read( Action* action ) {
     // Q<l>_SUMS, the name of the shortcut and a suffix
     const int l = action->getName()[1]-'0';
-    if( !SphericalHarmonic::setup( harmonic, l ) ) {
+    if( !SphericalHarmonicPolynomials::setup( harmonic, l ) ) {
       action->error("the angular momentum should be between 1 and 6");
     }
     nharmonics = 2*(2*l+1);
@@ -296,10 +296,8 @@ struct SphericalHarmonicPairs {
   void toACCDevice() const {
 #pragma acc enter data copyin(this[0:1])
     switchingFunction.toACCDevice();
-    harmonic.toACCDevice();
   }
   void removeFromACCDevice() const {
-    harmonic.removeFromACCDevice();
     switchingFunction.removeFromACCDevice();
 #pragma acc exit data delete(this[0:1])
   }
