@@ -4,6 +4,7 @@
 This tool does not run MD, change chemical parameters, or tune during sampling.
 The caller supplies paired full-engine measurements and numerical qualification.
 """
+
 import argparse
 import hashlib
 import json
@@ -12,10 +13,16 @@ from pathlib import Path
 import re
 import statistics
 
-OPTIONS = {"BACKEND", "CERTIFICATE_SKIN", "CERTIFICATE_RADIUS",
-           "CERTIFICATE_BLOCK_LENGTH"}
+OPTIONS = {
+    "BACKEND",
+    "CERTIFICATE_SKIN",
+    "CERTIFICATE_RADIUS",
+    "CERTIFICATE_BLOCK_LENGTH",
+}
 ENVIRONMENT = {"PLUMED_NUM_THREADS", "OMP_WAIT_POLICY"}
-ACTION = re.compile(r"^\s*(?:[^\s:]+:\s*)?VORONOI_(?:COORDINATION|DISTANCE|POSITION|ROLE)(?:\s|$)")
+ACTION = re.compile(
+    r"^\s*(?:[^\s:]+:\s*)?VORONOI_(?:COORDINATION|DISTANCE|POSITION|ROLE)(?:\s|$)"
+)
 
 
 def positive(value):
@@ -55,8 +62,13 @@ def choose(document):
     if document.get("schema") != 1:
         raise ValueError("Unsupported measurement schema")
     identity = document["identity"]
-    for field in ("chemical_signature", "hardware_signature",
-                  "runtime_signature", "input_sha256", "protocol"):
+    for field in (
+        "chemical_signature",
+        "hardware_signature",
+        "runtime_signature",
+        "input_sha256",
+        "protocol",
+    ):
         if not isinstance(identity.get(field), str) or not identity[field]:
             raise ValueError("Missing measurement identity: " + field)
     rows = {}
@@ -69,22 +81,30 @@ def choose(document):
         seen.add(name)
         validate_options(candidate["options"], candidate.get("environment", {}))
         if candidate.get("identity") != identity:
-            raise ValueError("Candidates must share chemical, hardware and run identities")
+            raise ValueError(
+                "Candidates must share chemical, hardware and run identities"
+            )
         validation = candidate["validation"]
         if validation.get("status") != "PASS":
             continue
-        errors = [validation.get("max_abs_cv_error"),
-                  validation.get("max_abs_derivative_virial_error")]
-        if any(type(x) not in (int, float) or not math.isfinite(x) or x < 0
-               for x in errors):
+        errors = [
+            validation.get("max_abs_cv_error"),
+            validation.get("max_abs_derivative_virial_error"),
+        ]
+        if any(
+            type(x) not in (int, float) or not math.isfinite(x) or x < 0 for x in errors
+        ):
             raise ValueError("Missing or non-finite qualification errors")
         if errors[0] > 1e-8 or errors[1] > 1e-7:
             continue
         by_pair = paired_times(candidate["trials"], samples)
         if samples is None:
             samples = set(by_pair)
-        rows[name] = dict(candidate=candidate, by_pair=by_pair,
-                          median=statistics.median(by_pair.values()))
+        rows[name] = dict(
+            candidate=candidate,
+            by_pair=by_pair,
+            median=statistics.median(by_pair.values()),
+        )
     baseline = document["baseline"]
     if baseline not in rows:
         raise ValueError("The baseline must pass numerical qualification")
@@ -95,33 +115,46 @@ def choose(document):
     # in every paired trial and at least 5% median gain before changing baseline.
     eligible = []
     for name, row in rows.items():
-        paired = [ref["by_pair"][i] / row["by_pair"][i]
-                  for i in sorted(samples)]
+        paired = [ref["by_pair"][i] / row["by_pair"][i] for i in sorted(samples)]
         if min(paired) > 1.0 and statistics.median(paired) >= 1.05:
             eligible.append(name)
-    selected = min(eligible, key=lambda name: (rows[name]["median"], name)) if eligible else baseline
+    selected = (
+        min(eligible, key=lambda name: (rows[name]["median"], name))
+        if eligible
+        else baseline
+    )
     promote = selected != baseline
     result = dict(
-        selected=selected, fastest_observed=fastest,
+        selected=selected,
+        fastest_observed=fastest,
         paired_baseline_over_fastest=ratios,
-        paired_baseline_over_selected=[ref["by_pair"][i] / rows[selected]["by_pair"][i]
-                                       for i in sorted(samples)],
+        paired_baseline_over_selected=[
+            ref["by_pair"][i] / rows[selected]["by_pair"][i] for i in sorted(samples)
+        ],
         reason="consistent_paired_gain" if promote else "retain_within_noise",
         candidate=rows[selected]["candidate"],
-        medians_ms_per_step={name: row["median"] for name, row in rows.items()})
+        medians_ms_per_step={name: row["median"] for name, row in rows.items()},
+    )
     # The engine-only run cannot win a CV calibration. Compare within
     # each pair before aggregating, since device speeds can vary by run.
     if "engine_control" in document:
         control = document["engine_control"]
         if control.get("identity") != identity:
-            raise ValueError("Engine control and trials must share a measurement identity")
+            raise ValueError(
+                "Engine control and trials must share a measurement identity"
+            )
         engine = paired_times(control["trials"], samples)
         result["engine_control"] = {}
         for name, row in rows.items():
             timings = row["by_pair"]
             result["engine_control"][name] = dict(
-                median_time_ratio=statistics.median(timings[i] / engine[i] for i in samples),
-                median_extra_ms_per_step=statistics.median(timings[i] - engine[i] for i in samples))
+                median_time_ratio=statistics.median(
+                    timings[i] / engine[i] for i in samples
+                ),
+                median_extra_ms_per_step=statistics.median(
+                    timings[i] - engine[i] for i in samples
+                ),
+            )
     return result
 
 
@@ -135,8 +168,13 @@ def render(text, options):
                 raise ValueError("Use complete single-line KSV actions for calibration")
             for key in OPTIONS:
                 body = re.sub(r"(?<!\S)" + key + r"=\S+", "", body)
-            body = body.rstrip() + " " + " ".join(
-                key + "=" + str(value) for key, value in sorted(options.items()))
+            body = (
+                body.rstrip()
+                + " "
+                + " ".join(
+                    key + "=" + str(value) for key, value in sorted(options.items())
+                )
+            )
             count += 1
         output.append(body + ((" #" + comment) if marker else ""))
     if not count:
@@ -160,16 +198,28 @@ def main():
     args.output.mkdir(parents=True, exist_ok=False)
     (args.output / "plumed.dat").write_text(rendered)
     environment = candidate.get("environment", {})
-    (args.output / "environment.sh").write_text("".join(
-        "export " + key + "=" + str(value) + "\n"
-        for key, value in sorted(environment.items())))
+    (args.output / "environment.sh").write_text(
+        "".join(
+            "export " + key + "=" + str(value) + "\n"
+            for key, value in sorted(environment.items())
+        )
+    )
     selection["identity"] = document["identity"]
     selection["measurements_sha256"] = hashlib.sha256(
-        args.measurements.read_bytes()).hexdigest()
-    selection["scope"] = "Fixed preflight choice, not live adaptation or chemical validation"
+        args.measurements.read_bytes()
+    ).hexdigest()
+    selection["scope"] = (
+        "Fixed preflight choice, not live adaptation or chemical validation"
+    )
     (args.output / "selection.json").write_text(json.dumps(selection, indent=2) + "\n")
-    print(json.dumps({key: selection[key] for key in
-                      ("selected", "reason", "medians_ms_per_step")}))
+    print(
+        json.dumps(
+            {
+                key: selection[key]
+                for key in ("selected", "reason", "medians_ms_per_step")
+            }
+        )
+    )
 
 
 if __name__ == "__main__":
