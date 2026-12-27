@@ -63,6 +63,7 @@ int main() {
   {
     AtomNumber a;
     out<<"AtomNumber \"-1\": "<<(Tools::convertNoexcept("-1",a)?"converted":"not converted")<<"\n";
+    out<<"AtomNumber \"0\": "<<(Tools::convertNoexcept("0",a)?"converted":"not converted")<<"\n";
     out<<"AtomNumber \"7\": "<<(Tools::convertNoexcept("7",a)?std::to_string(a.serial()):"not converted")<<"\n";
   }
   return 0;

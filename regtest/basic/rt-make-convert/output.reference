@@ -54,4 +54,5 @@ unsigned "2*3": 6
 unsigned long "-1": not converted
 unsigned long "18446744073709551615": 18446744073709551615
 AtomNumber "-1": not converted
+AtomNumber "0": not converted
 AtomNumber "7": 7

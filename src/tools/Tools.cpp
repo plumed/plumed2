@@ -133,11 +133,11 @@ bool Tools::convertNoexcept(const std::string & str,AtomNumber &a) {
   // Note: AtomNumber's are NOT converted as int, so as to
   // avoid using lepton conversions.
   unsigned i;
-  bool r=convertToAny(str,i);
-  if(r) {
-    a.setSerial(i);
+  if(!convertToAny(str,i) || i==0) {
+    return false;
   }
-  return r;
+  a.setSerial(i);
+  return true;
 }
 
 template<class T>

@@ -49,6 +49,14 @@ VORONOI, zero KAPPA: ERROR in input to action VORONOI_COORDINATION with label c 
 VORONOI, REFERENCE of the wrong size: ERROR in input to action VORONOI_COORDINATION with label c : REFERENCE must contain one value or exactly 4 values
 VORONOI, infinite REFERENCE: ERROR in input to action VORONOI_COORDINATION with label c : REFERENCE contains a non-finite value at position 2
 VORONOI, BACKEND: ERROR in input to action VORONOI_COORDINATION with label c : BACKEND must be CPU, CUDA or AUTO
+VORONOI_COORDINATION, NL_CUTOFF without NLIST: ERROR in input to action VORONOI_COORDINATION with label c : NL_CUTOFF requires NLIST
+VORONOI_COORDINATION, NL_STRIDE without NLIST: ERROR in input to action VORONOI_COORDINATION with label c : NL_STRIDE requires NLIST
+VORONOI_ROLE, NL_SKIN without NLIST: ERROR in input to action VORONOI_ROLE with label c : NL_SKIN requires NLIST
+VORONOI_DISTANCE, CHORD_EPS with PAIR: ERROR in input to action VORONOI_DISTANCE with label c : CHORD_EPS requires REDUCTION=CHORD_PAIR
+VORONOI_DISTANCE, FOURIER_EPS with PAIR: ERROR in input to action VORONOI_DISTANCE with label c : FOURIER_EPS requires REDUCTION=FOURIER
+VORONOI_DISTANCE, DIPOLE_EPS with PAIR: ERROR in input to action VORONOI_DISTANCE with label c : DIPOLE_EPS requires REDUCTION=DIPOLE
+VORONOI_ROLE, zero ANCHORS serial: ERROR in input to action VORONOI_ROLE with label c : it was not possible to interpret atom name 0
+VORONOI_ROLE, zero ASSIGNED serial: ERROR in input to action VORONOI_ROLE with label c : it was not possible to interpret atom name 0
 VORONOI, NL_CUTOFF: ERROR in input to action VORONOI_COORDINATION with label c : NL_CUTOFF must be finite and positive
 VORONOI, NL_STRIDE: ERROR in input to action VORONOI_COORDINATION with label c : NL_STRIDE must be positive
 VORONOI, NL_SKIN: ERROR in input to action VORONOI_COORDINATION with label c : NL_SKIN must be finite and nonnegative

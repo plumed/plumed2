@@ -678,6 +678,15 @@ SoftVoronoiBase::SoftVoronoiBase(const ActionOptions& ao):
   double neighborSkin=0.0;
   int neighborStride=0;
   parseFlag("NLIST",useNeighborList);
+  if(!useNeighborList) {
+    for(const auto* key : {
+          "NL_CUTOFF","NL_STRIDE","NL_SKIN"
+        }) {
+      if(!getKeyword(key).empty()) {
+        error(std::string(key)+" requires NLIST");
+      }
+    }
+  }
   if(useNeighborList) {
     if(assignmentMethod_=="ENTMAX15") {
       error("ASSIGNMENT=ENTMAX15 currently requires full candidates without NLIST");
@@ -697,9 +706,6 @@ SoftVoronoiBase::SoftVoronoiBase(const ActionOptions& ao):
     if(neighborSkin>0.0 && neighborStride==1) {
       error("NL_SKIN requires NL_STRIDE greater than one");
     }
-  }
-
-  if(useNeighborList) {
     neighborCutoff_=neighborCutoff;
     neighborSkin_=neighborSkin;
     filterCandidatePairs_=neighborSkin_>0.0 || neighborStride>1;
@@ -3544,29 +3550,23 @@ VoronoiDistance::VoronoiDistance(const ActionOptions& ao):
   if(reduction_=="SPARSE_PAIR" && assignmentMethod_!="ENTMAX15") {
     error("REDUCTION=SPARSE_PAIR requires ASSIGNMENT=ENTMAX15");
   }
-  if(reduction_=="CHORD_PAIR") {
-    parse("CHORD_EPS",chordEpsilon_);
-    if(!std::isfinite(chordEpsilon_) || chordEpsilon_<=0.0) {
-      error("CHORD_EPS must be finite and positive");
+  const auto parseRegularizer=[this](const std::string& key,const std::string& method,double& epsilon) {
+    if(reduction_!=method) {
+      if(!getKeyword(key).empty()) {
+        error(key+" requires REDUCTION="+method);
+      }
+      return;
     }
-    if(!pbc_) {
-      error("REDUCTION=CHORD_PAIR requires PBC");
+    parse(key,epsilon);
+    if(!std::isfinite(epsilon) || epsilon<=0.0) {
+      error(key+" must be finite and positive");
     }
-  }
-  if(reduction_=="DIPOLE") {
-    parse("DIPOLE_EPS",dipoleEpsilon_);
-    if(!std::isfinite(dipoleEpsilon_) || dipoleEpsilon_<=0.0) {
-      error("DIPOLE_EPS must be finite and positive");
-    }
-  }
-  if(reduction_=="FOURIER") {
-    parse("FOURIER_EPS",fourierEpsilon_);
-    if(!std::isfinite(fourierEpsilon_) || fourierEpsilon_<=0.0) {
-      error("FOURIER_EPS must be finite and positive");
-    }
-    if(!pbc_) {
-      error("REDUCTION=FOURIER requires PBC");
-    }
+  };
+  parseRegularizer("CHORD_EPS","CHORD_PAIR",chordEpsilon_);
+  parseRegularizer("DIPOLE_EPS","DIPOLE",dipoleEpsilon_);
+  parseRegularizer("FOURIER_EPS","FOURIER",fourierEpsilon_);
+  if(!pbc_ && (reduction_=="CHORD_PAIR" || reduction_=="FOURIER")) {
+    error("REDUCTION="+reduction_+" requires PBC");
   }
   std::vector<AtomNumber> group1Atoms;
   std::vector<AtomNumber> group2Atoms;

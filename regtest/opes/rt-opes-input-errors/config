@@ -33,6 +33,8 @@ function plumed_regtest_before(){
   umb="ECV_UMBRELLAS_LINE TEMP=300 CV_MIN=0 CV_MAX=1 SIGMA=0.1"
   printf "${d}e: $umb ARG=d BARRIER=20\nf: $umb ARG=v BARRIER=30\no: OPES_EXPANDED ARG=e.*,f.* PACE=10\n" > bad_expanded_barrier_different.dat
   printf "${d}e: $umb ARG=d BARRIER=20\nf: $umb ARG=v\no: OPES_EXPANDED ARG=e.*,f.* PACE=10\n" > bad_expanded_barrier_missing.dat
+  printf "${d}o: OPES_METAD ARG=d,v TEMP=300 PACE=10 BARRIER=20 SIGMA=0.2\n" > bad_metad_sigma_short.dat
+  printf "${d}o: OPES_METAD ARG=d TEMP=300 PACE=10 BARRIER=20 SIGMA=0.2,0.4\n" > bad_metad_sigma_long.dat
   echo "d: DISTANCE ATOMS=1,2" > plumed.dat
   echo "PRINT ARG=d FILE=colvar" >> plumed.dat
 }
@@ -46,6 +48,8 @@ function plumed_regtest_after(){
       echo "$name: NOT REJECTED PROPERLY" >> errors
     fi
   done <<'EOT'
+metad_sigma_short SIGMA must have one value per ARG
+metad_sigma_long SIGMA must have one value per ARG
 umbrellas_line_sigma_zero SIGMA must be greater than zero
 umbrellas_line_sigma_negative SIGMA must be greater than zero
 umbrellas_line_spacing_zero SPACING must be greater than zero
