@@ -1,0 +1,40 @@
+type=driver
+plumed_modules="gpu_cuda_hip symfunc"
+mpiprocs=2
+# COORDINATIONNUMBER and Q1,...,Q6 with USEGPU GPU_BACKEND=CUDA compared with the CPU. The input is that of symfunc/rt-neighbor-sums-backend,
+# which compares the CPU with a backend loaded by the test.
+arg="--plumed plumed_cuda.dat --ixyz random.xyz --dump-forces forces --dump-forces-fmt %9.4f --dump-full-virial"
+extra_files="
+  ../../symfunc/rt-neighbor-sums-backend/plumed.dat
+  ../../symfunc/rt-neighbor-sums-backend/coordinates.awk
+"
+# skipped on the CI where gpu_cuda_hip is not built (e.g. --enable-modules=all with PLUMED_ALL_TESTS=yes)
+# or there is no GPU: the GPU workflow checks that the tests run when they can (.ci/check-nogpu-regtests)
+PLUMED_ALLOW_SKIP_ON_CI=yes
+plumed_needs_device=cuda
+
+function plumed_regtest_before(){
+  awk -f coordinates.awk > random.xyz
+  sed 's/GPU_BACKEND=TEST/GPU_BACKEND=CUDA/' plumed.dat > plumed_cuda.dat
+}
+
+function plumed_regtest_after(){
+  # the sign of a zero depends on the compiler
+  sed 's/-0\.0000/ 0.0000/g' differences > unsigned && mv unsigned differences
+  # the largest force, and component of the virial, of the differences on each process: must be zero
+  for rank in 0 1 ; do
+    awk 'NF==4 || NF==9{for(i=(NF==4?2:1);i<=NF;i++){v=$i<0?-$i:$i; if(v>m)m=v}; n++} END{printf("%d lines, the largest value is %.4f\n",n,m)}' forces.$rank
+  done > maxforce
+  # the results are the same, last digits included, in every run
+  sed 's/FMT=%12.4f/FMT=%.17g/; s/FMT=%9.4f/FMT=%.17g/; /^PRINT/s/FILE=/FILE=repeat_/; /^BIASVALUE/s/$/\nRESTRAINT ARG=gcmany_s,gcfew_s,gqmany_s,gqfew_s,gqone_s AT=0,0,0,0,0 KAPPA=1,1,1,1,1/' plumed_cuda.dat > plumed_repeat.dat
+  for run in 1 2 ; do
+    plumed_with_ranks 1 driver --plumed plumed_repeat.dat --ixyz random.xyz --dump-forces repeat.$run --dump-forces-fmt %.17g --dump-full-virial > repeat.out 2>&1
+    mv repeat_colvar repeat.colvar.$run
+  done
+  if cmp repeat.1 repeat.2 && cmp repeat.colvar.1 repeat.colvar.2 ; then
+    echo "identical"
+  else
+    echo "DIFFERENT"
+  fi > identical
+  rm -f forces.0 forces.1 repeat* random.xyz
+}
