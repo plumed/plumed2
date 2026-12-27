@@ -22,6 +22,8 @@
 #ifndef __PLUMED_colvar_ReactiveVoronoiCertificateEvents_h
 #define __PLUMED_colvar_ReactiveVoronoiCertificateEvents_h
 
+// PLUMED_HEADER_ONLY
+
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -37,7 +39,7 @@ namespace colvar {
 /// until a new epoch. Backward coordinate motion cannot re-certify stale data.
 class ReactiveVoronoiCertificateEvents {
   struct Event {
-    double budget;
+    double budget=0;
     std::vector<unsigned> columns;
   };
   std::vector<Event> events_;

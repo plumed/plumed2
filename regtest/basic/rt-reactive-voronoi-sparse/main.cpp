@@ -184,9 +184,14 @@ int main() {
     for(const std::string sharpness: {
           "3","8"
         }) {
-      for(const std::string radius: {
-            "0", "0.3", "3", "30"
-          }) {
+      std::vector<std::string> radii{"0","0.3","3","30"};
+      if(nopbc) {
+        // Force out-of-range bin indices first for a center, then only for
+        // an assigned atom. Both searches must fall back to the full pool.
+        radii.push_back("1e-9");
+        radii.push_back("3.6e-9");
+      }
+      for(const auto& radius:radii) {
         const std::string options=" KAPPA="+sharpness+" ASSIGNMENT=ENTMAX15";
         System full(options,true,nopbc,id++);
         System certified(options+" CERTIFIED CERTIFICATE_SKIN=0.08 CERTIFICATE_RADIUS="+radius,true,nopbc,id++);

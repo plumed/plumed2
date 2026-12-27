@@ -65,12 +65,12 @@ struct Range {
   }
 };
 struct Settings {
-  int centers,queries,groups,order,angular;
-  double kappa;
-  Range donor,partner;
-  bool local;
-  unsigned orders;
-  int power; // Zero for ordinary multicomponent monitors.
+  int centers=0,queries=0,groups=0,order=0,angular=0;
+  double kappa=0;
+  Range donor{},partner{};
+  bool local=false;
+  unsigned orders=0;
+  int power=0; // Zero for ordinary multicomponent monitors.
   static constexpr double threshold=1.e-7;
   PLUMED_RVG_HD bool wants(int k) const {
     return k==order || (k<order && k<=4 && (orders & (1u<<k)));

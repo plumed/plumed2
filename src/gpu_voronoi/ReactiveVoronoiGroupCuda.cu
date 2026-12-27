@@ -31,8 +31,16 @@ using namespace colvar::group_monitor;
 using CUDAHELPERS::cudaCheck;
 using CUDAHELPERS::deviceBuffer;
 
-struct Box {
-  double length[3];
+// Copy the geometry into kernel parameters. A host reference would not
+// be accessible to the device. Only the positions live in device memory.
+struct GroupGeometry {
+  Settings settings;
+  const double* xyz=nullptr;
+  double length[3] {};
+  __device__ double displacement(int center,int query,int axis) const {
+    const int atom=settings.centers+query;
+    return imageComponent(xyz[3*center+axis]-xyz[3*atom+axis],length[axis]);
+  }
 };
 
 constexpr int lanes=256;
@@ -41,14 +49,15 @@ constexpr int width=32; // Logical warp, including on 64-lane wavefronts.
 // One query per block. Group-sorted offsets keep all terms of a group on
 // one lane. No subset enumeration, floating atomics or pair-gradient matrix.
 template<int K,int threads>
-__global__ void groupRows(Settings s,Box box,const int* off,const double* direction,
-                          const double* xyz,Row* out,double* mass) {
+// cppcheck-suppress passedByValue
+__global__ void groupRows(const GroupGeometry geometry,const int* off,const double* direction,
+                          Row* out,double* mass) {
+  const auto& s=geometry.settings;
   __shared__ double r[1024],buffer[threads];
   __shared__ GroupMoments<K> poly[threads];
   __shared__ Polynomial<2> rest[threads/width];
   __shared__ int invalid;
   const int t=threadIdx.x,h=blockIdx.x;
-  const double* x=xyz+3*(s.centers+h);
   if(!t) {
     invalid=0;
   }
@@ -57,7 +66,7 @@ __global__ void groupRows(Settings s,Box box,const int* off,const double* direct
   for(int i=t; i<s.centers; i+=threads) {
     double norm=0;
     for(int k=0; k<3; k++) {
-      const double u=imageComponent(xyz[3*i+k]-x[k],box.length[k]);
+      const double u=geometry.displacement(i,h,k);
       norm+=u*u;
     }
     r[i]=sqrt(norm);
@@ -188,8 +197,8 @@ __global__ void groupRows(Settings s,Box box,const int* off,const double* direct
           }
           double dot=0;
           for(int k=0; k<3; k++) {
-            const double u=imageComponent(xyz[3*i+k]-x[k],box.length[k])/r[i];
-            const double v=imageComponent(xyz[3*j+k]-x[k],box.length[k])/r[j];
+            const double u=geometry.displacement(i,h,k)/r[i];
+            const double v=geometry.displacement(j,h,k)/r[j];
             dot+=u*v;
           }
           value+=s.partner.value(r[j])*angularWeight(dot,s.angular);
@@ -263,13 +272,14 @@ __global__ void environments(int n,int m,const double* mass,const double* counts
 // One query per block. An up-sweep forms the partition and collision
 // polynomials. A down-sweep replaces each node by its outside product.
 // No subtractive deflation, subset enumeration or force atomics.
-__global__ void reverseGroups(Settings s,Box box,const int* off,const double* xyz,
+// cppcheck-suppress passedByValue
+__global__ void reverseGroups(const GroupGeometry geometry,const int* off,
                               Polynomial<4>* prefix,double* scores,double* values) {
+  const auto& s=geometry.settings;
   __shared__ GroupMoments<4> tree[2*lanes];
   __shared__ double w[1024],minimum[lanes];
   __shared__ int bad;
   const int t=threadIdx.x,h=blockIdx.x;
-  const double* x=xyz+3*(s.centers+h);
   if(!t) {
     bad=0;
   }
@@ -278,7 +288,7 @@ __global__ void reverseGroups(Settings s,Box box,const int* off,const double* xy
   for(int i=t; i<s.centers; i+=lanes) {
     double norm=0;
     for(int j=0; j<3; j++) {
-      const double d=imageComponent(xyz[3*i+j]-x[j],box.length[j]);
+      const double d=geometry.displacement(i,h,j);
       norm+=d*d;
     }
     w[i]=sqrt(norm);
@@ -355,8 +365,9 @@ __global__ void reverseGroups(Settings s,Box box,const int* off,const double* xy
 
 // Only score adjoints are stored per pair. Gather the two sides in fixed
 // order and reduce the center virials on device before copying to the host.
-__global__ void contractGroups(Settings s,Box box,const double* xyz,const double* scores,
-                               double* virial,double* out) {
+// cppcheck-suppress passedByValue
+__global__ void contractGroups(const GroupGeometry geometry,const double* scores,double* virial,double* out) {
+  const auto& s=geometry.settings;
   const int a=blockIdx.x*blockDim.x+threadIdx.x;
   if(a>=s.centers+s.queries) {
     return;
@@ -371,7 +382,7 @@ __global__ void contractGroups(Settings s,Box box,const double* xyz,const double
     }
     double d[3],norm=0;
     for(int j=0; j<3; j++) {
-      d[j]=imageComponent(xyz[3*i+j]-xyz[3*(s.centers+h)+j],box.length[j]);
+      d[j]=geometry.displacement(i,h,j);
       norm+=d[j]*d[j];
     }
     const double scale=-s.kappa*ds/sqrt(norm);
@@ -395,15 +406,15 @@ __global__ void contractGroups(Settings s,Box box,const double* xyz,const double
   }
 }
 
-__global__ void sumGroups(Settings s,const double* virial,const double* values,double* out) {
+__global__ void sumGroups(int centers,int queries,const double* virial,const double* values,double* out) {
   const int j=threadIdx.x;
   double x=0;
   if(j<9) {
-    for(int i=0; i<s.centers; i++) {
+    for(int i=0; i<centers; i++) {
       x+=virial[9*i+j];
     }
   } else {
-    for(int h=0; h<s.queries; h++) {
+    for(int h=0; h<queries; h++) {
       if(!(values[h]>=0)) {
         x=-1;
         break;
@@ -411,7 +422,7 @@ __global__ void sumGroups(Settings s,const double* virial,const double* values,d
       x+=values[h];
     }
   }
-  out[3*(s.centers+s.queries)+j]=x;
+  out[3*(centers+queries)+j]=x;
 }
 
 class GroupDevice final: public Backend {
@@ -425,15 +436,15 @@ class GroupDevice final: public Backend {
   deviceBuffer<double> virial,output;
   cudaStream_t stream=nullptr;
   template<int threads>
-  void launchRows(Box box) {
+  void launchRows(const GroupGeometry& geometry) {
     if(s.order==4) {
-      groupRows<4,threads><<<s.queries,threads,0,stream>>>(s,box,offsets.data(),labels.data(),positions.data(),rows.data(),mass.data());
+      groupRows<4,threads><<<s.queries,threads,0,stream>>>(geometry,offsets.data(),labels.data(),rows.data(),mass.data());
     } else {
-      groupRows<3,threads><<<s.queries,threads,0,stream>>>(s,box,offsets.data(),labels.data(),positions.data(),rows.data(),mass.data());
+      groupRows<3,threads><<<s.queries,threads,0,stream>>>(geometry,offsets.data(),labels.data(),rows.data(),mass.data());
     }
   }
 public:
-  GroupDevice(Settings cfg,const std::vector<int>& off,const std::vector<double>& v,const std::vector<double>& ref,int id):
+  GroupDevice(const Settings& cfg,const std::vector<int>& off,const std::vector<double>& v,const std::vector<double>& ref,int id):
     device(CUDAHELPERS::chooseGPU(id).id),s(cfg) {
     if(s.order<1 || s.order>4 || s.centers>1024 || s.groups>lanes) {
       throw std::runtime_error("CUDA group or order capacity exceeded");
@@ -485,15 +496,15 @@ public:
   }
   bool run(const double* xyz,const double* lengths,Row* y,double* c) override {
     CUDAHELPERS::deviceGuard guard(device);
-    const Box box{{lengths[0],lengths[1],lengths[2]}};
+    const GroupGeometry geometry{s,positions.data(),{lengths[0],lengths[1],lengths[2]}};
     cudaCheck(cudaMemcpyAsync(positions.data(),xyz,positions.size()*sizeof(double),cudaMemcpyHostToDevice,stream),"upload group coordinates");
     if(s.power) {
       const int n=s.centers+s.queries;
-      reverseGroups<<<s.queries,lanes,0,stream>>>(s,box,offsets.data(),positions.data(),prefix.data(),mass.data(),counts.data());
+      reverseGroups<<<s.queries,lanes,0,stream>>>(geometry,offsets.data(),prefix.data(),mass.data(),counts.data());
       cudaCheck(cudaGetLastError(),"group score derivatives");
-      contractGroups<<<(n+lanes-1)/lanes,lanes,0,stream>>>(s,box,positions.data(),mass.data(),virial.data(),output.data());
+      contractGroups<<<(n+lanes-1)/lanes,lanes,0,stream>>>(geometry,mass.data(),virial.data(),output.data());
       cudaCheck(cudaGetLastError(),"group Cartesian derivatives");
-      sumGroups<<<1,10,0,stream>>>(s,virial.data(),counts.data(),output.data());
+      sumGroups<<<1,10,0,stream>>>(s.centers,s.queries,virial.data(),counts.data(),output.data());
       cudaCheck(cudaGetLastError(),"group box derivatives");
       cudaCheck(cudaMemcpyAsync(c,output.data(),output.size()*sizeof(double),cudaMemcpyDeviceToHost,stream),"read group gradient");
       cudaCheck(cudaStreamSynchronize(stream),"finish group derivatives");
@@ -501,9 +512,9 @@ public:
     }
     // Each lane owns a group. Avoid a half-empty block when possible.
     if(s.groups<=lanes/2) {
-      launchRows<lanes/2>(box);
+      launchRows<lanes/2>(geometry);
     } else {
-      launchRows<lanes>(box);
+      launchRows<lanes>(geometry);
     }
     cudaCheck(cudaGetLastError(),"group rows");
     occupancy<<<(s.groups+width-1)/width,lanes,0,stream>>>(s.queries,s.groups,mass.data(),counts.data());

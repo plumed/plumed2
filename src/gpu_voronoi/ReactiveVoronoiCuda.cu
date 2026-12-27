@@ -1093,27 +1093,27 @@ struct EntmaxData {
   int workCount=0;
   bool events=false;
   bool scatter=false;
-  const int* centerEntries;
-  const int* ownerEntry;
-  const double* margin;
-  const double* separation;
-  const double* movement;
-  const int* blockOffsets;
-  const int* blockColumns;
-  const int* columnBlock;
-  const double* blockMargin;
-  const double* blockSeparation;
-  int* blockAccepted;
-  double maxCenterMovement, guard;
-  double* weights;
-  double* scores;
-  int* support;
-  int* supportCount;
-  double* pairDerivatives;
+  const int* centerEntries=nullptr;
+  const int* ownerEntry=nullptr;
+  const double* margin=nullptr;
+  const double* separation=nullptr;
+  const double* movement=nullptr;
+  const int* blockOffsets=nullptr;
+  const int* blockColumns=nullptr;
+  const int* columnBlock=nullptr;
+  const double* blockMargin=nullptr;
+  const double* blockSeparation=nullptr;
+  int* blockAccepted=nullptr;
+  double maxCenterMovement=0, guard=0;
+  double* weights=nullptr;
+  double* scores=nullptr;
+  int* support=nullptr;
+  int* supportCount=nullptr;
+  double* pairDerivatives=nullptr;
   // One-based output slots for atoms with assignment derivatives. The
   // trailing element counts packed rows. Allocation order never affects a
   // sum: each atom writes its own gradient and virials keep the dense order.
-  unsigned* active;
+  unsigned* active=nullptr;
   // entmaxOccupancy appends the active centers after the assigned atoms.
   // Number this suffix backwards to index a compact sensitivity vector.
   __device__ double sensitivity(int center) const {
@@ -1705,10 +1705,12 @@ class ReactiveVoronoiEntmaxCuda final : public ReactiveVoronoiCuda,
         field(owners),field(margins),field(separations),field(byColumn),
         field(bo),field(bc),field(bm),field(bs)
       }};
+    constexpr size_t alignment=alignof(double);
+    static_assert(alignment%alignof(int)==0);
     size_t bytes=0;
     for(size_t i=0; i<fields.size(); ++i) {
       topologyOffsets_[i]=bytes;
-      bytes+=std::max<size_t>(1,(fields[i].bytes+7)/8)*8;
+      bytes+=std::max<size_t>(1,(fields[i].bytes+alignment-1)/alignment)*alignment;
     }
     // A cancelled launch may still read the pinned epoch staging buffer.
     cudaCheck(cudaStreamSynchronize(stream_),"retire previous Entmax epoch");
@@ -1892,11 +1894,15 @@ public:
     data_.derivatives=derivatives_.data();
     data_.virialPartials=virialPartials_.data();
     data_.invalid=invalid_.data();
+    // Epoch fields are byte copies of typed arrays at aligned offsets.
+    const auto fieldData=[&](unsigned field) -> const void* {
+      return topology_.data()+topologyOffsets_[field];
+    };
     const auto ints=[&](unsigned field) {
-      return reinterpret_cast<const int*>(topology_.data()+topologyOffsets_[field]);
+      return static_cast<const int*>(fieldData(field));
     };
     const auto doubles=[&](unsigned field) {
-      return reinterpret_cast<const double*>(topology_.data()+topologyOffsets_[field]);
+      return static_cast<const double*>(fieldData(field));
     };
     data_.offsets=ints(0);
     data_.candidateCenters=ints(1);

@@ -19,8 +19,8 @@
    You should have received a copy of the GNU Lesser General Public License
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
-#include "Colvar.h"
 #include "ReactiveVoronoiGroup.h"
+#include "Colvar.h"
 #include "ReactiveVoronoiBackend.h"
 #include "ReactiveVoronoiOrderK.h"
 #include "core/ActionRegister.h"
@@ -168,6 +168,7 @@ class VoronoiGroup : public Colvar {
   std::vector<group_monitor::Polynomial<4>> before;
   std::vector<group_monitor::GroupMoments<4>> prefix,groupTerms;
   double scoreGradient(double first);
+  void setupOutputs(const std::vector<AtomNumber>& atoms);
   void calculateBias();
   int power=1;
   bool sameInput(const VoronoiGroup&) const;
@@ -258,6 +259,7 @@ VoronoiGroup::VoronoiGroup(const ActionOptions& ao): Action(ao),Colvar(ao) {
   }
   cfg.centers=centers.size();
   cfg.queries=queries.size();
+  // Group labels are one-based. Without GROUPS each center is a separate site.
   if(group.empty()) {
     group.resize(centers.size());
     std::iota(group.begin(),group.end(),1);
@@ -289,6 +291,7 @@ VoronoiGroup::VoronoiGroup(const ActionOptions& ao): Action(ao),Colvar(ao) {
   if(cfg.angular<0 || (contact.empty() && (tagged || cfg.angular!=0))) {
     error("check CONTACT and ANGULAR");
   }
+  // Contacts have separate radial windows for the donor and partner.
   if(!contact.empty()) {
     if(contact.size()!=8 || !std::all_of(contact.begin(),contact.end(),finite)) {
       error("CONTACT requires eight finite parameters");
@@ -310,10 +313,12 @@ VoronoiGroup::VoronoiGroup(const ActionOptions& ao): Action(ao),Colvar(ao) {
   if(!tagged) {
     direction.assign(cfg.groups,0);
   }
-  if(direction.size()!=sizes.size() || !std::all_of(direction.begin(),direction.end(),[](double v) {
-  return std::abs(v)
-           <=1;
-  })) error("invalid DIRECTION");
+  const auto validDirection=[](double v) {
+    return std::abs(v)<=1;
+  };
+  if(direction.size()!=sizes.size() || !std::all_of(direction.begin(),direction.end(),validDirection)) {
+    error("invalid DIRECTION");
+  }
   if(backend!="CPU" && backend!="AUTO" && backend!="CUDA") {
     error("unknown BACKEND");
   }
@@ -332,7 +337,40 @@ VoronoiGroup::VoronoiGroup(const ActionOptions& ao): Action(ao),Colvar(ao) {
     if(!seen.insert(a.index()).second) {
       error("repeated or overlapping atoms");
     }
-  if(biasable) {
+  setupOutputs(atoms);
+
+  // Monitors can reuse the same rows at different orders. A higher order
+  // changes the reduction plan, so invalidate both cached positions and GPU state.
+  if(!biasable && cfg.order<=4) {
+    for(auto* other:plumed.getActionSet().select<VoronoiGroup*>()) {
+      if(!other->cfg.power && other->cfg.order<=4 && sameInput(*other)) {
+        shared=other->shared;
+        shared->plan.order=std::max(shared->plan.order,cfg.order);
+        shared->positions.clear();
+        shared->gpu.reset();
+        log.printf("  sharing VORONOI_GROUP rows with %s\n",other->getLabel().c_str());
+        break;
+      }
+    }
+  }
+  if(!shared) {
+    shared=std::make_shared<Evaluation>();
+    shared->plan=cfg;
+    shared->rows.resize(cfg.queries);
+    shared->counts.resize(cfg.groups);
+  }
+  if(cfg.order<=4) {
+    shared->plan.orders|=1u<<cfg.order;
+  }
+  logMass.resize(cfg.groups);
+  score.resize(cfg.centers);
+  r.resize(cfg.centers);
+  unit.resize(cfg.centers);
+}
+
+void VoronoiGroup::setupOutputs(const std::vector<AtomNumber>& atoms) {
+  // Only the scalar path requests derivatives. Monitor shapes depend on LOCAL.
+  if(cfg.power) {
     if(cfg.local || cfg.contacts() || tagged) {
       error("BIASABLE returns only scalar between and cannot use LOCAL, CONTACT or DIRECTION");
     }
@@ -375,31 +413,6 @@ VoronoiGroup::VoronoiGroup(const ActionOptions& ao): Action(ao),Colvar(ao) {
     }
     ActionAtomistic::requestAtoms(atoms);
   }
-  if(!biasable && cfg.order<=4) {
-    for(auto* other:plumed.getActionSet().select<VoronoiGroup*>()) {
-      if(!other->cfg.power && other->cfg.order<=4 && sameInput(*other)) {
-        shared=other->shared;
-        shared->plan.order=std::max(shared->plan.order,cfg.order);
-        shared->positions.clear();
-        shared->gpu.reset();
-        log.printf("  sharing VORONOI_GROUP rows with %s\n",other->getLabel().c_str());
-        break;
-      }
-    }
-  }
-  if(!shared) {
-    shared=std::make_shared<Evaluation>();
-    shared->plan=cfg;
-    shared->rows.resize(cfg.queries);
-    shared->counts.resize(cfg.groups);
-  }
-  if(cfg.order<=4) {
-    shared->plan.orders|=1u<<cfg.order;
-  }
-  logMass.resize(cfg.groups);
-  score.resize(cfg.centers);
-  r.resize(cfg.centers);
-  unit.resize(cfg.centers);
 }
 
 bool VoronoiGroup::sameInput(const VoronoiGroup& b) const {

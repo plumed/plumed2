@@ -1239,8 +1239,7 @@ SoftVoronoiBase::Assignment SoftVoronoiBase::computeCertifiedAssignment() {
       cellWidths[axis]=box(axis,axis)/cellCounts[axis];
     }
   }
-  const auto locate=[&](const Vector& position) {
-    Cell cell= {{0,0,0}};
+  const auto locate=[&](const Vector& position, Cell& cell) {
     for(unsigned axis=0; axis<3; ++axis) {
       double coordinate=position[axis];
       if(pbc_) {
@@ -1248,15 +1247,14 @@ SoftVoronoiBase::Assignment SoftVoronoiBase::computeCertifiedAssignment() {
       }
       const double index=std::floor(coordinate/cellWidths[axis]);
       if(!std::isfinite(index) || std::fabs(index)>1000000000.0) {
-        useLocal=false;
-        return cell;
+        return false;
       }
       cell[axis]=static_cast<int>(index);
       if(pbc_) {
         cell[axis]=std::max(0,std::min(cellCounts[axis]-1,cell[axis]));
       }
     }
-    return cell;
+    return true;
   };
   // Ordinary dense liquids use contiguous head/next lists. Sparse boxes
   // retain hashed storage, so empty volume can never force a large allocation.
@@ -1276,8 +1274,9 @@ SoftVoronoiBase::Assignment SoftVoronoiBase::computeCertifiedAssignment() {
       cells.reserve(centers_.size());
     }
     for(unsigned i=0; i<centers_.size(); ++i) {
-      const auto cell=locate(positions[i]);
-      if(!useLocal) {
+      Cell cell{};
+      if(!locate(positions[i],cell)) {
+        useLocal=false;
         cells.clear();
         break;
       }
@@ -1298,8 +1297,8 @@ SoftVoronoiBase::Assignment SoftVoronoiBase::computeCertifiedAssignment() {
     std::vector<PairData> column;
     outsideLowerBound=std::numeric_limits<double>::infinity();
     if(useLocal) {
-      const Cell home=locate(positions[centers_.size()+j]);
-      if(useLocal) {
+      Cell home{};
+      if(locate(positions[centers_.size()+j],home)) {
         std::vector<unsigned> candidates;
         candidates.reserve(64);
         const auto cached=neighborhoods.find(home);
@@ -1360,6 +1359,9 @@ SoftVoronoiBase::Assignment SoftVoronoiBase::computeCertifiedAssignment() {
           ++localColumns_;
           return column;
         }
+      } else {
+        // An unrepresentable bin disables the spatial index for the rest of this evaluation.
+        useLocal=false;
       }
       column.clear();
       ++fullFallbacks_;
@@ -3021,7 +3023,8 @@ void VoronoiRole::prepareBatch(const Assignment& assignment) {
   if(first==queue.end()) {
     return;
   }
-  const size_t rows=std::min<size_t>(queue.end()-first,backend->batchCapacity());
+  const size_t start=first-queue.begin();
+  const size_t rows=std::min<size_t>(queue.size()-start,backend->batchCapacity());
   if(rows<2) {
     return;
   }
@@ -3029,13 +3032,13 @@ void VoronoiRole::prepareBatch(const Assignment& assignment) {
   std::vector<double> sensitivities(rows*centers_.size(),0.0);
   std::vector<double> gradients(rows*(3*atoms+9));
   for(size_t row=0; row<rows; ++row) {
-    auto* role=first[row];
+    auto* role=queue[start+row];
     role->staged_=std::make_unique<Reduction>();
     role->reduce(assignment,true,sensitivities.data()+row*centers_.size(),*role->staged_);
   }
   backend->backwardBatch(rows,sensitivities.data(),gradients.data());
   for(size_t row=0; row<rows; ++row) {
-    auto& result=*first[row]->staged_;
+    auto& result=*queue[start+row]->staged_;
     for(size_t i=0; i<atoms; ++i) {
       for(unsigned k=0; k<3; ++k) {
         result.derivatives[i][k]+=gradients[3*(row*atoms+i)+k];

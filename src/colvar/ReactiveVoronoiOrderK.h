@@ -22,6 +22,8 @@
 #ifndef __PLUMED_colvar_ReactiveVoronoiOrderK_h
 #define __PLUMED_colvar_ReactiveVoronoiOrderK_h
 
+// PLUMED_HEADER_ONLY
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
