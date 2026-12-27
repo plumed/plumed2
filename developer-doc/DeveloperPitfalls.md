@@ -72,6 +72,10 @@ Read it before changing an action or a tool that other actions use.
   compared with the CPU ones within a tolerance, not bit for bit. An action takes the same keywords, has the same
   defaults and gives the same results on the CPU and on the GPU, and the GPU modules follow the same defaults.
   The headers of `src/gpu_cuda_hip` that other modules include stay header-only.
+- The functions that an action runs for each task (`performTask`, `getForceIndices` and what they call) must also compile for a GPU.
+  They are marked with `PLUMED_HOST_DEVICE` (`tools/HostDevice.h`) and defined in headers; they use plain data, without exceptions,
+  virtual functions, containers or `std::complex`. `.ci/device-code.cu` lists the actions that the CI compiles with nvcc and hipcc:
+  add the new ones there, and check them with `.ci/check-device-code nvcc` or `.ci/check-device-code hipcc` (no GPU is needed).
 - No OpenMP regions in the `.cu` files (`OpenMP::parallelFor` included): `hipcc` is clang, whose regions call the LLVM runtime
   (`__kmpc_fork_call`), while a kernel compiled by GCC is linked to `libgomp`: it cannot be loaded. Write these loops in a `.cpp` file
   of the module, compiled as the kernel (e.g. `gpu_cuda_hip/HostCopies.cpp`).
