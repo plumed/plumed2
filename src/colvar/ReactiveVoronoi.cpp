@@ -3602,6 +3602,10 @@ VoronoiDistance::VoronoiDistance(const ActionOptions& ao):
     double residual=-static_cast<double>(assigned_.size());
     double correction=0.0;
     for(const double value : reference_) {
+#if defined(__INTEL_LLVM_COMPILER)
+      // Reassociation would cancel the rounding correction.
+#pragma float_control(precise, on)
+#endif
       const double next=residual+value;
       correction+=std::fabs(residual)>=std::fabs(value) ?
                   (residual-next)+value : (value-next)+residual;
@@ -3804,12 +3808,26 @@ static double periodicNorm(double squared, double epsilon) {
   return std::sqrt(squared+epsilon*epsilon);
 }
 
-static double periodicDistance(double squared, double norm, double epsilon) {
-  // Rationalize norm-epsilon without overflowing norm+epsilon.
-  if(norm>0.5*std::numeric_limits<double>::max()) {
-    return (squared/norm)/(1.0+epsilon/norm);
+// For very large epsilon, even a representable virial can be lost when a
+// subnormal reciprocal is flushed to zero before multiplying by the cell.
+// Scale both denominators by the same power of two throughout the reduction.
+static double periodicScale(double epsilon) {
+  return epsilon>std::sqrt(std::numeric_limits<double>::max()) ? 0x1p-512 : 1.0;
+}
+
+static void restorePeriodicScale(double scale,double& value,std::vector<double>& sensitivity,
+                                 std::vector<Vector>& derivatives,Tensor& virial) {
+  if(scale==1.0) {
+    return;
   }
-  return squared/(norm+epsilon);
+  value*=scale;
+  for(auto& entry:sensitivity) {
+    entry*=scale;
+  }
+  for(auto& gradient:derivatives) {
+    gradient*=scale;
+  }
+  virial*=scale;
 }
 
 void VoronoiDistance::calculateChordPair(const Assignment& assignment,
@@ -3840,6 +3858,7 @@ void VoronoiDistance::calculateChordPair(const Assignment& assignment,
   const bool within=firstSize_==selection_.size();
   const bool directOwner=derive && ownsDirectDerivatives();
   Vector cellWeights;
+  const double scale=periodicScale(chordEpsilon_);
   for(unsigned row=0; row<first; ++row) {
     const unsigned i=selected[row];
     for(unsigned col=within ? row+1 : first; col<selected.size(); ++col) {
@@ -3856,8 +3875,8 @@ void VoronoiDistance::calculateChordPair(const Assignment& assignment,
         }
         squared+=lengthSquared[axis]*sine[axis]*sine[axis]/(pi*pi);
       }
-      const double norm=periodicNorm(squared,chordEpsilon_);
-      const double distance=periodicDistance(squared,norm,chordEpsilon_);
+      const double norm=periodicNorm(squared,chordEpsilon_)*scale;
+      const double distance=squared/(norm+chordEpsilon_*scale);
       const double product=defect[i]*defect[k];
       value-=product*distance;
       if(!derive) {
@@ -3885,6 +3904,7 @@ void VoronoiDistance::calculateChordPair(const Assignment& assignment,
       virial+=cellWeights[axis]*Tensor(cell[axis],cell[axis]);
     }
   }
+  restorePeriodicScale(scale,value,sensitivity,derivatives,virial);
   finishReduction(value,assignment,sensitivity,derivatives,virial);
 }
 
@@ -3931,7 +3951,8 @@ void VoronoiDistance::calculateFourier(const Assignment& assignment) {
   for(unsigned axis=0; axis<3; ++axis) {
     squared+=prefactor[axis]*(cosineSum[axis]*cosineSum[axis]+sineSum[axis]*sineSum[axis]);
   }
-  const double norm=periodicNorm(squared,fourierEpsilon_);
+  const double scale=periodicScale(fourierEpsilon_);
+  const double norm=periodicNorm(squared,fourierEpsilon_)*scale;
   std::vector<double> sensitivity(centers_.size(),0.0);
   std::vector<Vector> derivatives(getNumberOfAtoms());
   Tensor virial;
@@ -3964,8 +3985,9 @@ void VoronoiDistance::calculateFourier(const Assignment& assignment) {
     }
   }
   // Stable near zero, where subtracting epsilon from norm loses precision.
-  finishReduction(periodicDistance(squared,norm,fourierEpsilon_),assignment,
-                  sensitivity,derivatives,virial);
+  double value=squared/(norm+fourierEpsilon_*scale);
+  restorePeriodicScale(scale,value,sensitivity,derivatives,virial);
+  finishReduction(value,assignment,sensitivity,derivatives,virial);
 }
 
 void VoronoiDistance::calculateDipole(const Assignment& assignment) {

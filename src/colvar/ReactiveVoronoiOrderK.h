@@ -60,6 +60,16 @@ public:
   };
 
 private:
+  template<typename T> static bool isFinite(T x) {
+#if defined(__INTEL_LLVM_COMPILER)
+    // The default Intel FP mode can fold std::isfinite to true.
+#pragma float_control(precise, on)
+    return __builtin_isfinite(x);
+#else
+    return std::isfinite(x);
+#endif
+  }
+
   // Two independent draws can coincide, differ only within a group, or
   // differ in group counts. Keep these three masses separately near saturation.
   struct State {
@@ -152,10 +162,10 @@ private:
         if(!(c.z>=1e-295)) {
           return false;
         }
-      } else if(!std::isfinite(c.z)) {
+      } else if(!isFinite(c.z)) {
         throw std::overflow_error("nonfinite subset log partition");
       }
-      if(!std::isfinite(c.projection)) {
+      if(!isFinite(c.projection)) {
         throw std::overflow_error("nonfinite subset projection");
       }
     }
@@ -178,7 +188,7 @@ private:
       offset+=std::log1p(e);
     }
     value_[leaves_-1].z=1;
-    return std::isfinite(offset) && propagate<true>();
+    return isFinite(offset) && propagate<true>();
   }
 
   static void scatter(State& dst, const State& d, double p, double dz) {
@@ -266,13 +276,13 @@ public:
       long double z=0, total=0;
       for(std::size_t i=0; i<count_; ++i) {
         const double v=direction.empty() ? 0 : direction[i];
-        if(!std::isfinite(scores[i]) || !std::isfinite(v)) {
+        if(!isFinite(scores[i]) || !isFinite(v)) {
           throw std::invalid_argument("nonfinite subset input");
         }
         z+=scores[i];
         total+=v;
       }
-      if(!std::isfinite(double(z)) || !std::isfinite(double(total))) {
+      if(!isFinite(double(z)) || !isFinite(double(total))) {
         throw std::overflow_error("complete set overflow");
       }
       ready_=true;
@@ -291,7 +301,7 @@ public:
     }
     for(std::size_t i=0; i<count_; ++i) {
       const double v=direction.empty() ? 0 : direction[i];
-      if(!std::isfinite(scores[i]) || !std::isfinite(v)) {
+      if(!isFinite(scores[i]) || !isFinite(v)) {
         throw std::invalid_argument("nonfinite subset input");
       }
       value_[2*i+1].projection=v-origin;
@@ -313,7 +323,7 @@ public:
       value_[leaves_-1].z=0;
       for(std::size_t i=0; i<count_; ++i) {
         const double x=scores[i]-shift;
-        if(!std::isfinite(x)) {
+        if(!isFinite(x)) {
           throw std::overflow_error("subset score range overflow");
         }
         value_[2*i].z=std::min(-x,0.0);
@@ -323,11 +333,11 @@ public:
     }
     const auto& x=value_[root_];
     const double logZ=static_cast<double>(maximum+(scaled ? std::log(x.z)+offset : x.z));
-    if(!std::isfinite(logZ)) {
+    if(!isFinite(logZ)) {
       throw std::overflow_error("subset log partition overflow");
     }
     const double projection=static_cast<double>(x.projection+static_cast<long double>(order_)*origin);
-    if(!std::isfinite(projection)) {
+    if(!isFinite(projection)) {
       throw std::overflow_error("subset projection overflow");
     }
     ready_=true;
@@ -368,8 +378,8 @@ public:
     if(w.pattern!=0 && !hasPattern_) {
       throw std::logic_error("no subset pattern was requested");
     }
-    if(!std::isfinite(w.logPartition) || !std::isfinite(w.pattern) ||
-        !std::isfinite(w.within) || !std::isfinite(w.between) || !std::isfinite(w.projection)) {
+    if(!isFinite(w.logPartition) || !isFinite(w.pattern) ||
+        !isFinite(w.within) || !isFinite(w.between) || !isFinite(w.projection)) {
       throw std::invalid_argument("nonfinite subset output weight");
     }
     if(order_==count_) {
@@ -410,7 +420,11 @@ public:
         const double factor=s.p*s.q;
         double dz=factor*(2*(same+within+between+cross)+d.pattern*(a.pattern-b.pattern));
         if(d.projection!=0) {
-          // Opposite directions can overflow if subtracted before scaling.
+          // Preserve the two products. Factoring out scale can overflow
+          // when the projections are finite but have opposite signs.
+#if defined(__INTEL_LLVM_COMPILER)
+#pragma float_control(precise, on)
+#endif
           const double scale=factor*d.projection;
           dz+=scale*a.projection-scale*b.projection;
         }
@@ -427,7 +441,7 @@ public:
       const double skip=adjoint_[2*i].z;
       result[i]=degree_!=order_ && w.logPartition!=0 && std::abs(skip)<std::abs(take)
                 ? w.logPartition-skip : take;
-      if(!std::isfinite(result[i])) {
+      if(!isFinite(result[i])) {
         throw std::overflow_error("nonfinite subset score derivative");
       }
     }

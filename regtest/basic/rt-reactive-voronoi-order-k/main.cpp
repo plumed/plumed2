@@ -116,12 +116,14 @@ int main() {
       near(x,0);
     }
     Core opposite(1, {1,1}, {1,0});
-    near(opposite.evaluate({0,0}, {1e308,-1e308},method).projection,0);
+    constexpr double scale=1e308;
+    near(opposite.evaluate({0,0}, {scale,-scale},method).projection,0);
     opposite.gradient(Q::Pattern,grad);
     near(grad.at(0),0.25);
     opposite.gradient(Q::Projection,grad);
-    near(grad.at(0)/1e308,0.5);
-    near(grad.at(1)/1e308,-0.5);
+    // Compare in the original units. The reciprocal of 1e308 is subnormal.
+    near(grad.at(0),0.5*scale,2e-13*scale);
+    near(grad.at(1),-0.5*scale,2e-13*scale);
     Core one(1, {2,1}, {0,1});
     const double tail=std::log(1e-20);
     const auto tiny=one.evaluate({0,tail,tail}, {},method);
