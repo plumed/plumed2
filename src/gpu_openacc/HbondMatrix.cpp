@@ -27,7 +27,7 @@
 namespace PLMD {
 namespace adjmat {
 
-typedef AdjacencyMatrixBase<HbondMatrix, PLMD::ACCPTM> hmap;
+typedef AdjacencyMatrixBase<HbondMatrix<SwitchingFunctionAccelerable>, PLMD::ACCPTM> hmap;
 PLUMED_REGISTER_ACTION(hmap,"HBOND_MATRIX_ACC")
 
 } // namespace adjmat

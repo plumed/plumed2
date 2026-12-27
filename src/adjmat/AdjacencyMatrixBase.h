@@ -32,7 +32,13 @@
 namespace PLMD {
 namespace adjmat {
 
+template <class SF>
 struct ContactMatrix;
+/// True for CONTACT_MATRIX, with any type of the switching function
+template <class CV>
+constexpr bool isContactMatrix=false;
+template <class SF>
+constexpr bool isContactMatrix<ContactMatrix<SF>> =true;
 
 template <class T>
 struct AdjacencyMatrixData {
@@ -138,8 +144,7 @@ public:
   void getAtomicInputData( std::vector<double>& inputdata ) const override;
   void getAtomicInputData( std::vector<float>& inputdata ) const override;
   std::string writeInGraph() const override {
-    if constexpr ( std::is_same_v<ContactMatrix,CV> ) {
-      //TODO:this will change to  std::is_same_v<ContactMatrix<precision>,CV> when adding the mixed precision to the contact matrix
+    if constexpr ( isContactMatrix<CV> ) {
       return "CONTACT_MATRIX";
     }
     // the CPU and GPU versions of the actions with USEGPU (NAME_CPU, NAME_ACC) are shown as NAME

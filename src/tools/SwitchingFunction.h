@@ -214,4 +214,6 @@ public:
 
 } //namespace PLMD
 
+#include "SwitchingFunctionKernels.h"
+
 #endif

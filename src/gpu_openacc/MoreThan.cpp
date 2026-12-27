@@ -30,9 +30,9 @@ namespace PLMD {
 namespace function {
 
 
-typedef FunctionOfVector<MoreThan, PLMD::ACCPTM> VectorMoreThan;
+typedef FunctionOfVector<MoreThan<SwitchingFunctionAccelerable>, PLMD::ACCPTM> VectorMoreThan;
 PLUMED_REGISTER_ACTION(VectorMoreThan,"MORE_THAN_VECTORACC")
-typedef FunctionOfMatrix<MoreThan, PLMD::ACCPTM> MatrixMoreThan;
+typedef FunctionOfMatrix<MoreThan<SwitchingFunctionAccelerable>, PLMD::ACCPTM> MatrixMoreThan;
 PLUMED_REGISTER_ACTION(MatrixMoreThan,"MORE_THAN_MATRIXACC")
 
 }

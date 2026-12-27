@@ -402,31 +402,33 @@ using VectorT=VectorTyped<T,3>;
 static_assert(sizeof(VectorGeneric<2>)==2*sizeof(double), "code cannot work if this is not satisfied");
 static_assert(sizeof(VectorGeneric<3>)==3*sizeof(double), "code cannot work if this is not satisfied");
 static_assert(sizeof(VectorGeneric<4>)==4*sizeof(double), "code cannot work if this is not satisfied");
+/// The versors of the axes and their opposites. They are functions because the kernels compiled by nvcc
+/// cannot use constexpr variables of a class type
 namespace Versors {
 template <typename T>
-constexpr auto xp= PLMD::VectorTyped<T,3>( {
-  T( 1),T( 0),T( 0)
-});
+constexpr VectorTyped<T,3> xp() {
+  return VectorTyped<T,3>(T( 1),T( 0),T( 0));
+}
 template <typename T>
-constexpr auto xm= PLMD::VectorTyped<T,3>( {
-  T(-1),T( 0),T( 0)
-});
+constexpr VectorTyped<T,3> xm() {
+  return VectorTyped<T,3>(T(-1),T( 0),T( 0));
+}
 template <typename T>
-constexpr auto yp= PLMD::VectorTyped<T,3>( {
-  T( 0),T( 1),T( 0)
-});
+constexpr VectorTyped<T,3> yp() {
+  return VectorTyped<T,3>(T( 0),T( 1),T( 0));
+}
 template <typename T>
-constexpr auto ym= PLMD::VectorTyped<T,3>( {
-  T( 0),T(-1),T( 0)
-});
+constexpr VectorTyped<T,3> ym() {
+  return VectorTyped<T,3>(T( 0),T(-1),T( 0));
+}
 template <typename T>
-constexpr auto zp= PLMD::VectorTyped<T,3>( {
-  T( 0),T( 0),T( 1)
-});
+constexpr VectorTyped<T,3> zp() {
+  return VectorTyped<T,3>(T( 0),T( 0),T( 1));
+}
 template <typename T>
-constexpr auto zm= PLMD::VectorTyped<T,3>( {
-  T( 0),T( 0),T(-1)
-});
+constexpr VectorTyped<T,3> zm() {
+  return VectorTyped<T,3>(T( 0),T( 0),T(-1));
+}
 } // namespace Versors
 } //PLMD
 

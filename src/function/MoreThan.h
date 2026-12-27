@@ -34,14 +34,12 @@
 namespace PLMD {
 namespace function {
 
+/// SF is the type of the switching function: SwitchingFunction on the CPU, SwitchingFunctionAccelerable (no CUSTOM) on the GPU
+template <class SF>
 class MoreThan {
 public:
   bool squared{false};
-#ifdef _OPENACC
-  SwitchingFunctionAccelerable switchingFunction;
-#else
-  SwitchingFunction switchingFunction;
-#endif //_OPENACC
+  SF switchingFunction;
   static void registerKeywords( Keywords& keys );
   static void read( MoreThan& func,
                     ActionWithArguments* action,
@@ -62,7 +60,8 @@ public:
 #endif //_OPENACC
 };
 
-void MoreThan::registerKeywords(Keywords& keys) {
+template <class SF>
+void MoreThan<SF>::registerKeywords(Keywords& keys) {
   keys.add("compulsory","NN","6","The n parameter of the switching function ");
   keys.add("compulsory","MM","0","The m parameter of the switching function; 0 implies 2*NN");
   keys.add("compulsory","D_0","0.0","The d_0 parameter of the switching function");
@@ -74,7 +73,8 @@ void MoreThan::registerKeywords(Keywords& keys) {
   keys.setValueDescription("scalar/vector/matrix","a function that is one if the if the input is more than a threshold");
 }
 
-void MoreThan::read( MoreThan& func, ActionWithArguments* action, FunctionOptions& options ) {
+template <class SF>
+void MoreThan<SF>::read( MoreThan& func, ActionWithArguments* action, FunctionOptions& options ) {
   options.derivativeZeroIfValueIsZero = true;
   if( action->getNumberOfArguments()!=1 ) {
     ActionWithVector* av = dynamic_cast<ActionWithVector*>( action );
@@ -116,7 +116,8 @@ void MoreThan::read( MoreThan& func, ActionWithArguments* action, FunctionOption
   }
 }
 
-void MoreThan::calc( const MoreThan& func, bool noderiv, const View<const double>& args, FunctionOutput& funcout ) {
+template <class SF>
+void MoreThan<SF>::calc( const MoreThan& func, bool noderiv, const View<const double>& args, FunctionOutput& funcout ) {
   // the presence of NDEBUG seems to be ignored by nvcc...
   // plumed_dbg_assert( args.size()==1 );
   double d;

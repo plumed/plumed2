@@ -68,12 +68,12 @@ results of each row are summed in order, so they do not depend on the number of 
 #include "tools/LinkCellsView.h"
 #include "tools/Communicator.h"
 #include "tools/OpenMP.h"
+#include "tools/HostDevice.h"
 #include "tools/Pbc.h"
 #include "SphericalHarmonic.h"
 
 #include <algorithm>
 #include <cmath>
-#include <complex>
 #include <limits>
 #include <string>
 #include <vector>
@@ -212,18 +212,19 @@ struct SphericalHarmonicPairs {
     double dpoly;
     sum[l] += w*harmonic.deriv_poly( 0, d[2]*dleninv, dpoly );
     // the imaginary part for m=0 is zero
-    const std::complex<double> com1( d[0]*dleninv, d[1]*dleninv );
-    std::complex<double> powered( 1.0, 0.0 );
+    const ComplexNumber com1{d[0]*dleninv, d[1]*dleninv};
+    ComplexNumber powered{1.0, 0.0};
     double pref = -1.0;
     for(int m=1; m<=l; ++m) {
       const double poly = harmonic.deriv_poly( m, d[2]*dleninv, dpoly );
-      const double fr = w*(poly*std::real(com1*powered));
-      const double fi = w*(poly*std::imag(com1*powered));
+      const ComplexNumber next = com1*powered;
+      const double fr = w*(poly*next.re);
+      const double fi = w*(poly*next.im);
       sum[l+m] += fr;
       sum[imbase+m] += fi;
       sum[l-m] += pref*fr;
       sum[imbase-m] += -pref*fi;
-      powered *= com1;
+      powered = next;
       pref = -pref;
     }
     return true;
@@ -260,27 +261,28 @@ struct SphericalHarmonicPairs {
     double a = B ? A[l]+p*B[l] : A[l];
     double s = a*poly;
     Vector gy = (a*dpoly)*dz;
-    const std::complex<double> com1( d[0]*dleninv, d[1]*dleninv );
-    std::complex<double> powered( 1.0, 0.0 );
-    constexpr std::complex<double> ii( 0.0, 1.0 );
+    const ComplexNumber com1{d[0]*dleninv, d[1]*dleninv};
+    ComplexNumber powered{1.0, 0.0};
     double pref = -1.0;
     for(int m=1; m<=l; ++m) {
       poly = harmonic.deriv_poly( m, d[2]*dleninv, dpoly );
-      const double real_z = std::real(com1*powered);
-      const double imag_z = std::imag(com1*powered);
+      const ComplexNumber next = com1*powered;
+      const double real_z = next.re;
+      const double imag_z = next.im;
       const double md = static_cast<double>(m);
       // the derivatives of (x/r + i y/r)^m
-      const std::complex<double> dp_x = md*powered*( dleninv-(d[0]*d[0])*dlen3inv-ii*(d[0]*d[1])*dlen3inv );
-      const std::complex<double> dp_y = md*powered*( ii*dleninv-(d[0]*d[1])*dlen3inv-ii*(d[1]*d[1])*dlen3inv );
-      const std::complex<double> dp_z = md*powered*( -(d[0]*d[2])*dlen3inv-ii*(d[1]*d[2])*dlen3inv );
-      const Vector real_dz( std::real(dp_x), std::real(dp_y), std::real(dp_z) );
-      const Vector imag_dz( std::imag(dp_x), std::imag(dp_y), std::imag(dp_z) );
+      const ComplexNumber dp = md*powered;
+      const ComplexNumber dp_x = dp*ComplexNumber{dleninv-(d[0]*d[0])*dlen3inv, -(d[0]*d[1])*dlen3inv};
+      const ComplexNumber dp_y = dp*ComplexNumber{-(d[0]*d[1])*dlen3inv, dleninv-(d[1]*d[1])*dlen3inv};
+      const ComplexNumber dp_z = dp*ComplexNumber{-(d[0]*d[2])*dlen3inv, -(d[1]*d[2])*dlen3inv};
+      const Vector real_dz( dp_x.re, dp_y.re, dp_z.re );
+      const Vector imag_dz( dp_x.im, dp_y.im, dp_z.im );
       // the components +m and -m: Y_{-m} = pref Re Y_m - i pref Im Y_m
       const double ar = B ? (A[l+m]+p*B[l+m]) + pref*(A[l-m]+p*B[l-m]) : A[l+m] + pref*A[l-m];
       const double ai = B ? (A[imbase+m]+p*B[imbase+m]) - pref*(A[imbase-m]+p*B[imbase-m]) : A[imbase+m] - pref*A[imbase-m];
       s += ar*(poly*real_z) + ai*(poly*imag_z);
       gy += (ar*dpoly*real_z + ai*dpoly*imag_z)*dz + (ar*poly)*real_dz + (ai*poly)*imag_dz;
-      powered *= com1;
+      powered = next;
       pref = -pref;
     }
     g = w*gy + ((s+aden)*dfunc)*d;
@@ -327,7 +329,7 @@ inline void neighborSumsVisit( const NeighborSumsGeometry& g, const Vector& x, c
   }
   const std::size_t cfirst=(slice*g.ncols)/nslices;
   const std::size_t cend=((slice+1)*g.ncols)/nslices;
-#ifndef _OPENACC
+#ifndef PLUMED_DEVICE_CODE
   // on the CPU, the minimum images of a block of columns at once (Pbc::apply, without branches)
   constexpr std::size_t block=64;
   Vector d[block];

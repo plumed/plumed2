@@ -178,9 +178,9 @@ void Position<T>::calculateCV( const ColvarInput<T>& cvin, ColvarOutput<T>& cvou
     if( cvin.noderiv ) {
       return;
     }
-    cvout.derivs[0][0]=matmul(cvin.pbc.getInvBox(),Versors::xp<T>);
-    cvout.derivs[1][0]=matmul(cvin.pbc.getInvBox(),Versors::yp<T>);
-    cvout.derivs[2][0]=matmul(cvin.pbc.getInvBox(),Versors::zp<T>);
+    cvout.derivs[0][0]=matmul(cvin.pbc.getInvBox(),Versors::xp<T>());
+    cvout.derivs[1][0]=matmul(cvin.pbc.getInvBox(),Versors::yp<T>());
+    cvout.derivs[2][0]=matmul(cvin.pbc.getInvBox(),Versors::zp<T>());
   } else {
     for(unsigned i=0; i<3; ++i) {
       cvout.values[i]=cvin.pos[0][i];
@@ -188,15 +188,15 @@ void Position<T>::calculateCV( const ColvarInput<T>& cvin, ColvarOutput<T>& cvou
     if( cvin.noderiv ) {
       return;
     }
-    cvout.derivs[0][0]=Versors::xp<T>;
-    cvout.derivs[1][0]=Versors::yp<T>;
-    cvout.derivs[2][0]=Versors::zp<T>;
+    cvout.derivs[0][0]=Versors::xp<T>();
+    cvout.derivs[1][0]=Versors::yp<T>();
+    cvout.derivs[2][0]=Versors::zp<T>();
     cvout.virial.set(0, TensorTyped<T,3,3>(VectorTyped<T,3>(cvin.pos[0][0],cvin.pos[0][1],cvin.pos[0][2]),
-                                           Versors::xm<T>));
+                                           Versors::xm<T>()));
     cvout.virial.set(1, TensorTyped<T,3,3>(VectorTyped<T,3>(cvin.pos[0][0],cvin.pos[0][1],cvin.pos[0][2]),
-                                           Versors::ym<T>));
+                                           Versors::ym<T>()));
     cvout.virial.set(2, TensorTyped<T,3,3>(VectorTyped<T,3>(cvin.pos[0][0],cvin.pos[0][1],cvin.pos[0][2]),
-                                           Versors::zm<T>));
+                                           Versors::zm<T>()));
   }
 }
 

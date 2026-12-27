@@ -27,7 +27,7 @@
 namespace PLMD {
 namespace adjmat {
 
-typedef AdjacencyMatrixBase<ContactMatrix, PLMD::ACCPTM> cmap;
+typedef AdjacencyMatrixBase<ContactMatrix<SwitchingFunctionAccelerable>, PLMD::ACCPTM> cmap;
 PLUMED_REGISTER_ACTION(cmap,"CONTACT_MATRIX_PROPERACC")
 
 } // namespace adjmat

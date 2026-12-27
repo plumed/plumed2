@@ -316,9 +316,7 @@ void FunctionOfVector<CV, myPTM>::applyNonZeroRankForces( std::vector<double>& o
 }
 
 template <class CV, typename myPTM>
-int FunctionOfVector<CV,
-    myPTM>::getNumberOfValuesPerTask( std::size_t task_index,
-const FunctionData<CV>& actiondata ) {
+int FunctionOfVector<CV, myPTM>::getNumberOfValuesPerTask( std::size_t task_index, const FunctionData<CV>& actiondata ) {
   return 1;
 }
 

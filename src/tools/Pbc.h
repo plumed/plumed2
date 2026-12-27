@@ -27,6 +27,7 @@
 #include "View.h"
 #include "View2D.h"
 #include "Tools.h"
+#include "HostDevice.h"
 #include <vector>
 #include <cstddef>
 #include <cstdint>
@@ -122,14 +123,14 @@ private:
   void buildShifts();
 /// Minimum image of the vector d in a generic (not orthorhombic) box.
 /// It is the only implementation of the search: all the versions of distance and apply
-/// use it (it is defined and inlined in Pbc.cpp).
+/// use it (it is defined in PbcImages.h, and inlined in them).
 /// If nshifts is not null, the number of attempted shifts is added to it
   template <typename T>
   VectorTyped<T,3> searchImage(const VectorTyped<T,3>& d, int* nshifts) const;
 /// Computes v2-v1, using minimal image convention, when the box is not orthorhombic
-/// (generic, or not set): the part of distance that is not inline
-#pragma acc routine seq
-  Vector distanceNotOrthorhombic(const Vector&, const Vector&)const;
+/// (generic, or not set): the part of distance that is not inline (see PbcImages.h)
+  template <typename T>
+  VectorTyped<T,3> distanceNotOrthorhombic(const VectorTyped<T,3>&, const VectorTyped<T,3>&)const;
 public:
 ///Helper function for moving the class to an openacc device
   void toACCDevice()const ;
@@ -149,9 +150,9 @@ public:
 /// and adds to nshifts (if not null) the number of attempted shifts
   Vector distance(const Vector&, const Vector&,int*nshifts)const;
 /// Apply PBC to a set of positions or distance vectors
-#pragma acc routine seq
-  void apply(VectorView dlist, unsigned max_index=0) const;
-#pragma acc routine seq
+/// (T is double: only this version is compiled in Pbc.cpp, see PbcImages.h)
+  template <typename T>
+  void apply(View2D<T,helpers::dynamic_extent,3> dlist, unsigned max_index=0) const;
   void apply(std::vector<Vector>&dlist, unsigned max_index=0) const;
 /// Set the lattice vectors.
 /// b[i][j] is the j-th component of the i-th vector
@@ -227,10 +228,41 @@ Vector Pbc::distance(const Vector&v1,const Vector&v2)const {
 }
 
 inline
+Vector3f Pbc::distance(const Vector3f&v1,const Vector3f&v2)const {
+  if(type==orthorombic) {
+    Vector3f d=delta(v1,v2);
+    for(int i=0; i<3; i++) {
+      d[i]=Tools::pbc(d[i]*invBox(i,i))*box(i,i);
+    }
+    return d;
+  }
+  return distanceNotOrthorhombic(v1,v2);
+}
+
+inline
+Vector Pbc::realToScaled(const Vector&d)const {
+  return matmul(invBox.transpose(),d);
+}
+
+inline
+Vector3f Pbc::realToScaled(const Vector3f&d)const {
+  return matmul(invBox.transpose(),d).convert<float>();
+}
+
+inline
+const Tensor& Pbc::getInvBox()const {
+  return invBox;
+}
+
+inline
 bool Pbc::isSet()const {
   return type!=unset;
 }
 
 }
+
+#ifdef PLUMED_DEVICE_COMPILER
+#include "PbcImages.h"
+#endif
 
 #endif

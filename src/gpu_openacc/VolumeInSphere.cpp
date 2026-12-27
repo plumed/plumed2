@@ -27,7 +27,7 @@
 namespace PLMD {
 namespace volumes {
 
-typedef ActionVolume<VolumeInSphere, PLMD::ACCPTM> Vols;
+typedef ActionVolume<VolumeInSphere<SwitchingFunctionAccelerable>, PLMD::ACCPTM> Vols;
 PLUMED_REGISTER_ACTION(Vols,"INSPHERE_ACC")
 } // namespace PLMD
 } // namespace volumes

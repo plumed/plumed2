@@ -30,9 +30,6 @@
 namespace PLMD {
 namespace gridtools {
 
-template <class K>
-class RegularKernel;
-
 class DiagonalKernelParams {
 public:
   View<const double> at;
@@ -49,9 +46,25 @@ public:
   static std::size_t getNumberOfParameters( const std::size_t& nargs );
   static std::size_t getNumberOfShapeParameters( const std::size_t& nargs );
   static void getSigmaProjections( const View<const double>& shape, std::vector<double>& support );
-#pragma acc routine seq
-  static double evaluateR2( const RegularKernel<DiagonalKernelParams>& p, const DiagonalKernelParams& kp, View<const double> x, View<double> paramderivs );
+/// P is the RegularKernel
+  template <class P>
+  static double evaluateR2( const P& p, const DiagonalKernelParams& kp, View<const double> x, View<double> paramderivs );
 };
+
+template <class P>
+double DiagonalKernelParams::evaluateR2( const P& p, const DiagonalKernelParams& kp, View<const double> x, View<double> paramderivs ) {
+  double r2 = 0;
+  for(unsigned i=0; i<x.size(); ++i) {
+    double tmp = P::difference( p, i, x[i], kp.at[i] );
+    if( fabs(tmp)<epsilon ) {
+      paramderivs[i]=0;
+    } else {
+      paramderivs[i] = tmp/(kp.sigma[i]*kp.sigma[i]);
+    }
+    r2 += tmp*paramderivs[i];
+  }
+  return r2;
+}
 
 inline
 std::size_t DiagonalKernelParams::getNumberOfParameters( const std::size_t& nargs ) {
@@ -74,9 +87,29 @@ public:
   static std::size_t getNumberOfParameters( const std::size_t& nargs );
   static std::size_t getNumberOfShapeParameters( const std::size_t& nargs );
   static void getSigmaProjections( const View<const double>& shape, std::vector<double>& support );
-#pragma acc routine seq
-  static double evaluateR2( const RegularKernel<NonDiagonalKernelParams>& p, const NonDiagonalKernelParams& kp, View<const double> x, View<double> paramderivs );
+/// P is the RegularKernel
+  template <class P>
+  static double evaluateR2( const P& p, const NonDiagonalKernelParams& kp, View<const double> x, View<double> paramderivs );
 };
+
+template <class P>
+double NonDiagonalKernelParams::evaluateR2( const P& p, const NonDiagonalKernelParams& kp, View<const double> x, View<double> paramderivs ) {
+  double r2 = 0;
+  double dp_j, dp_k;
+  for(unsigned j=0; j<x.size(); ++j) {
+    dp_j = P::difference( p, j, x[j], kp.at[j] );
+    for(unsigned k=0; k<x.size(); ++k) {
+      if( j==k ) {
+        dp_k = dp_j;
+      } else {
+        dp_k = P::difference( p, k, x[k], kp.at[k] );
+      }
+      paramderivs[j] += kp.metric[j][k]*dp_k;
+      r2 += dp_j*dp_k*kp.metric[j][k];
+    }
+  }
+  return r2;
+}
 
 inline
 std::size_t NonDiagonalKernelParams::getNumberOfParameters( const std::size_t& nargs ) {
@@ -95,6 +128,11 @@ public:
   void toACCDevice() const {}
   void removeFromACCDevice() const  {}
 };
+
+inline
+double DiscreteKernel::calc( const DiscreteKernel& params, const DiagonalKernelParams& kp, View<const double> x, View<double> der, View<double> paramderivs ) {
+  return kp.height[0];
+}
 
 class HistogramBeadKernel {
 public:
@@ -127,16 +165,41 @@ public:
   }
 };
 
-template <class K>
+inline
+double HistogramBeadKernel::calc( const HistogramBeadKernel& params, const DiagonalKernelParams& kp, View<const double> x, View<double> der, View<double> paramderivs ) {
+  // The derivatives with respect to the bandwidths are not set below: the derivative buffers
+  // of the task managers are reused between tasks (and are not initialised on the GPU)
+  for(unsigned i=0; i<paramderivs.size(); ++i) {
+    paramderivs[i] = 0;
+  }
+  double val = kp.height[0];
+  HistogramBead mybead( params.kerneltype, 0, 1, 0.5 );
+  for(unsigned i=0; i<x.size(); ++i) {
+    if( params.periodic[i] ) {
+      mybead.isPeriodic( params.domainmin[i], params.domainmax[i] );
+    } else {
+      mybead.isNotPeriodic();
+    }
+    paramderivs[i] = mybead.calculateWithCutoff( kp.at[i], x[i], x[i]+params.gridspacing[i], kp.sigma[i], der[i] );
+    val = val*paramderivs[i];
+  }
+  for(unsigned i=0; i<x.size(); ++i) {
+    if( fabs(paramderivs[i])>epsilon ) {
+      paramderivs[i] = der[i]*val / paramderivs[i];
+      der[i] = 0.0;   // This derivative is set equal to zero because I am not sure what its proper value should be.
+    }
+  }
+  paramderivs[2*kp.at.size()] = val / kp.height[0];
+  return val;
+}
+
+/// SF is the type of the switching function: SwitchingFunction on the CPU, SwitchingFunctionAccelerable (no CUSTOM) on the GPU
+template <class K, class SF=SwitchingFunction>
 class RegularKernel {
 public:
   bool canusevol{false};
   double cutoff{0.0};
-#ifdef _OPENACC
-  SwitchingFunctionAccelerable switchingFunction;
-#else
-  SwitchingFunction switchingFunction;
-#endif //_OPENACC
+  SF switchingFunction;
   std::vector<int> periodic_v;
   int* periodic{nullptr};
   std::vector<double> max_minus_min_v;
@@ -166,15 +229,15 @@ public:
 #endif //_OPENACC
 };
 
-template <class K>
-void RegularKernel<K>::registerKeywords( Keywords& keys ) {
+template <class K, class SF>
+void RegularKernel<K,SF>::registerKeywords( Keywords& keys ) {
   std::string strcut;
   Tools::convert( sqrt(2*dp2cutoff), strcut );
   keys.add("compulsory","KERNEL","GAUSSIAN D_MAX=" + strcut,"the kernel function you are using.");
 }
 
-template <class K>
-void RegularKernel<K>::read( RegularKernel& p, ActionWithArguments* action, const std::vector<Value*>& args ) {
+template <class K, class SF>
+void RegularKernel<K,SF>::read( RegularKernel& p, ActionWithArguments* action, const std::vector<Value*>& args ) {
   std::string kerneltype;
   action->parse("KERNEL",kerneltype);
   std::string errors;
@@ -201,8 +264,8 @@ void RegularKernel<K>::read( RegularKernel& p, ActionWithArguments* action, cons
   p.inv_max_minus_min_v.resize( args.size() );
 }
 
-template <class K>
-void RegularKernel<K>::setArgumentDomain( const unsigned& i, RegularKernel& params, const double& spacing, const bool isp, const std::string& min1, const std::string& max1 ) {
+template <class K, class SF>
+void RegularKernel<K,SF>::setArgumentDomain( const unsigned& i, RegularKernel& params, const double& spacing, const bool isp, const std::string& min1, const std::string& max1 ) {
   if( isp ) {
     double min, max;
     Tools::convert( min1, min );
@@ -213,24 +276,24 @@ void RegularKernel<K>::setArgumentDomain( const unsigned& i, RegularKernel& para
   }
 }
 
-template <class K>
-double RegularKernel<K>::difference( const RegularKernel<K>& params, unsigned i, const double& val1, const double& val2 ) {
+template <class K, class SF>
+double RegularKernel<K,SF>::difference( const RegularKernel& params, unsigned i, const double& val1, const double& val2 ) {
   if( params.periodic[i]==0 ) {
     return val1 - val2;
   }
   return params.max_minus_min[i]*Tools::pbc( params.inv_max_minus_min[i]*( val1 - val2 ) );
 }
 
-template <class K>
-void RegularKernel<K>::getSupport( const RegularKernel<K>& params, const View<const double>& shape, std::vector<double>& support ) {
+template <class K, class SF>
+void RegularKernel<K,SF>::getSupport( const RegularKernel& params, const View<const double>& shape, std::vector<double>& support ) {
   K::getSigmaProjections( shape, support );
   for(unsigned i=0; i<support.size(); ++i) {
     support[i] = params.cutoff*support[i];
   }
 }
 
-template <class K>
-double RegularKernel<K>::calc( const RegularKernel<K>& params, const K& kp, View<const double> x, View<double> der, View<double> paramderivs ) {
+template <class K, class SF>
+double RegularKernel<K,SF>::calc( const RegularKernel& params, const K& kp, View<const double> x, View<double> der, View<double> paramderivs ) {
   // Not all the parameter derivatives are set below (e.g. those with respect to the bandwidths)
   // and evaluateR2 for non-diagonal kernels accumulates into them, so they must start from zero:
   // the derivative buffers of the task managers are reused between tasks (and are not initialised on the GPU)
@@ -282,6 +345,27 @@ public:
   void toACCDevice() const {}
   void removeFromACCDevice() const  {}
 };
+
+inline
+double UniversalVonMisses::calc( const UniversalVonMisses& params, const VonMissesKernelParams& kp, View<const double> x, View<double> der, View<double> paramderivs ) {
+  // The derivatives with respect to the concentration (and to the height if it is zero) are not set below:
+  // the derivative buffers of the task managers are reused between tasks (and are not initialised on the GPU)
+  for(unsigned i=0; i<paramderivs.size(); ++i) {
+    paramderivs[i] = 0;
+  }
+  double dot=x[0]*kp.at[0] + x[1]*kp.at[1] + x[2]*kp.at[2];
+  double newval = kp.height[0]*exp( kp.concentration[0]*dot );
+  der[0] += newval*kp.concentration[0]*kp.at[0];
+  der[1] += newval*kp.concentration[0]*kp.at[1];
+  der[2] += newval*kp.concentration[0]*kp.at[2];
+  paramderivs[0] = newval*kp.concentration[0]*x[0];
+  paramderivs[1] = newval*kp.concentration[0]*x[1];
+  paramderivs[2] = newval*kp.concentration[0]*x[2];
+  if( fabs(kp.height[0])>epsilon ) {
+    paramderivs[4] = newval / kp.height[0];
+  }
+  return newval;
+}
 
 template <class K, class P>
 class SumOfKernels {

@@ -26,10 +26,24 @@
 /// Other compilers see nothing: nvc++ (OpenACC) generates by itself the device version
 /// of the inline functions and of the templates that are called from a compute region.
 /// These functions should only use plain data: no exceptions, virtual functions or containers.
+/// Their definition must be in a header: there is no link step for the device code of the modules.
+/// The constexpr functions do not need it: hipcc and nvcc (with the flags of PLUMED) compile them for the GPU too.
+/// .ci/device-code.cu checks that the compilers accept the functions of the actions.
 #if defined(__CUDACC__) || defined(__HIPCC__)
 #define PLUMED_HOST_DEVICE __host__ __device__
 #else
 #define PLUMED_HOST_DEVICE
+#endif
+
+/// Defined if the compiler can generate code for a GPU: the definitions of the functions of the kernels must be visible
+#if defined(_OPENACC) || defined(__CUDACC__) || defined(__HIPCC__)
+#define PLUMED_DEVICE_COMPILER
+#endif
+
+/// Defined only while the code for the GPU is compiled: nvcc and hipcc compile each file twice, also for the host
+/// (nvc++ compiles it once, and all its code counts as device code)
+#if defined(_OPENACC) || defined(__CUDA_ARCH__) || defined(__HIP_DEVICE_COMPILE__)
+#define PLUMED_DEVICE_CODE
 #endif
 
 #endif

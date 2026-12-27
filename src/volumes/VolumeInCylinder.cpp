@@ -107,7 +107,7 @@ namespace PLMD {
 namespace volumes {
 
 
-typedef ActionVolume<VolumeInCylinder> Volc;
+typedef ActionVolume<VolumeInCylinder<SwitchingFunction>> Volc;
 PLUMED_REGISTER_ACTION(Volc,"INCYLINDER_CALC")
 char glob_cylinder[] = "INCYLINDER";
 typedef VolumeShortcut<glob_cylinder> VolumeInCylinderShortcut;
