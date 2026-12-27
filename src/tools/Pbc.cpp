@@ -312,11 +312,6 @@ double Pbc::distance( const bool pbc, const Vector& v1, const Vector& v2 ) const
   }
 }
 
-// The other files call the instances that are compiled here
-template Vector Pbc::distanceNotOrthorhombic(const Vector&,const Vector&) const;
-template Vector3f Pbc::distanceNotOrthorhombic(const Vector3f&,const Vector3f&) const;
-template void Pbc::apply(VectorView,unsigned) const;
-
 Pbc::ImageSearch Pbc::getImageSearch() const {
   ImageSearch images;
   images.reduced=reduced;

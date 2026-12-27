@@ -31,9 +31,15 @@
 #include <limits>
 
 /// \file
-/// The minimum image in the boxes that are not orthorhombic: the member templates of Pbc that Pbc.h only declares.
+/// The minimum image in the boxes that are not orthorhombic: the functions of Pbc that Pbc.h only declares.
 /// Pbc.cpp compiles them for all the other files. The compilers for the GPUs need the source
-/// of what a kernel calls: for them Pbc.h includes this file.
+/// of what a kernel calls: for them Pbc.h includes this file, and the functions are inline.
+
+#ifdef PLUMED_DEVICE_COMPILER
+#define PLUMED_PBC_DEFINITION PLUMED_HOST_DEVICE inline
+#else
+#define PLUMED_PBC_DEFINITION
+#endif
 
 namespace PLMD {
 
@@ -110,17 +116,23 @@ PLUMED_HOST_DEVICE PLUMED_PBC_INLINE VectorTyped<T,3> Pbc::searchImage(const Vec
   return best;
 }
 
-template <typename T>
-PLUMED_HOST_DEVICE VectorTyped<T,3> Pbc::distanceNotOrthorhombic(const VectorTyped<T,3>& v1, const VectorTyped<T,3>& v2) const {
-  VectorTyped<T,3> d=delta(v1,v2);
+PLUMED_PBC_DEFINITION Vector Pbc::distanceNotOrthorhombic(const Vector& v1, const Vector& v2) const {
+  Vector d=delta(v1,v2);
   if(type==generic) {
     d=searchImage(d,nullptr);
   }
   return d;
 }
 
-template <typename T>
-PLUMED_HOST_DEVICE void Pbc::apply(View2D<T,helpers::dynamic_extent,3> dlist, unsigned max_index) const {
+PLUMED_PBC_DEFINITION Vector3f Pbc::distanceNotOrthorhombic(const Vector3f& v1, const Vector3f& v2) const {
+  Vector3f d=delta(v1,v2);
+  if(type==generic) {
+    d=searchImage(d,nullptr);
+  }
+  return d;
+}
+
+PLUMED_PBC_DEFINITION void Pbc::apply(VectorView dlist, unsigned max_index) const {
   if (max_index==0) {
     max_index=dlist.size();
   }
@@ -130,10 +142,10 @@ PLUMED_HOST_DEVICE void Pbc::apply(View2D<T,helpers::dynamic_extent,3> dlist, un
     const Vector diagonal(box(0,0),box(1,1),box(2,2));
     // VectorView has exactly three components per row. Express the fixed
     // stride directly so the compiler can prove that rows do not overlap.
-    T* const values=dlist.data();
+    double* const values=dlist.data();
     for(unsigned k=0; k<max_index; ++k) {
       for(int i=0; i<3; i++) {
-        T& value=values[std::size_t(k)*3+i];
+        double& value=values[std::size_t(k)*3+i];
         value=PbcImages::pbcNoBranch(value*inverseDiagonal[i])*diagonal[i];
       }
     }
@@ -149,5 +161,7 @@ PLUMED_HOST_DEVICE void Pbc::apply(View2D<T,helpers::dynamic_extent,3> dlist, un
 }
 
 }
+
+#undef PLUMED_PBC_DEFINITION
 
 #endif
