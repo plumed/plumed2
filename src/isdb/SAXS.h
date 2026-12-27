@@ -113,6 +113,9 @@ private:
   std::vector<double> ff_flat_;
   // the positions of the beads (of the atoms without ONEBEAD), computed in launch()
   std::vector<Vector> beads_pos_;
+  // derivatives of the intensities with respect to the beads, kept because a new allocation at every
+  // step makes the sum over the MPI processes several times slower
+  std::vector<Vector> bd_deriv_;
   // isFirstStep and random_deut_ before launch(), restored by cancelLaunch()
   bool launchFirstStep_=true;
   Random launchRandomDeut_;

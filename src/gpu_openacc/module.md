@@ -335,5 +335,6 @@ The results agree with the CPU to 1e-12 (relative).
 - One GPU is 20-40 times faster than the 32 cores, more for small numbers of q values.
 - Several ranks, each with its own GPU, pay off with `DOSCORE` for large systems (more than about 10000 particles).
   Without `DOSCORE` every rank needs the derivatives of all the intensities with respect to all the particles, which
-  are summed over the ranks: in this case a single GPU per simulation (or per replica) is the best choice.
+  are summed over the ranks: the gain is smaller, e.g. from 62 to 28 ms with 4 GPUs for 13464 atoms and 50 evenly spaced q values,
+  and from 942 to 311 ms for 54648 atoms.
 - `ONEBEAD` without `DOSCORE` also stores the derivatives with respect to all the atoms, which is done on the CPU.

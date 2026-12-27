@@ -1773,7 +1773,8 @@ void SAXS::calculate() {
 
   // the derivatives of the intensities with respect to the beads, [k*beads_size+i]
   // (with USEGPU and DOSCORE they stay on the GPU)
-  std::vector<Vector> bd_deriv((usegpu_ && getDoScore()) ? 0 : numq*beads_size);
+  std::vector<Vector> & bd_deriv(bd_deriv_);
+  bd_deriv.assign((usegpu_ && getDoScore()) ? 0 : numq*beads_size, Vector());
 
   // with DOSCORE the derivatives of the intensities are first contracted with the
   // derivatives of the score, and only then summed over the ranks
