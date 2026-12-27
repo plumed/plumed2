@@ -37,11 +37,20 @@ public:
   static std::string contactMatrixInput( const std::string& lab, const std::string& sp_str,
                                          const std::string& spa_str, const std::string& spb_str,
                                          ActionShortcut* action, std::string& mask );
-/// The action that computes the sums over the neighbours (coordination numbers, spherical
-/// harmonics) without the contact matrix (see NeighborSums.h): base+"_SUMS" on the CPU, or
-/// base+"_SUMSACC" with USEGPU if the gpu_openacc module is loaded. Empty if the contact matrix is
-/// needed: with a MASK, or with USEGPU without the module
-  static std::string fusedAction( bool usegpu, const std::string& mask, const std::string& base, ActionShortcut* action );
+/// Registers USEGPU (with its description), GPU_BACKEND and MULTIGPU
+  static void gpuKeywords( Keywords& keys, const std::string& usegpu );
+/// The keywords that select where a shortcut is computed, for the actions that it creates
+  struct Where {
+/// for the sums over the neighbours without the contact matrix (see NeighborSums.cpp)
+    std::string sums;
+/// for the actions of the contact matrix: on the GPU only the gpu_openacc module has them
+    std::string matrix;
+/// for the actions that always run on the CPU
+    std::string cpu;
+  };
+/// Reads USEGPU, GPU_BACKEND, MULTIGPU and SERIAL. needsMatrix is empty if the sums over the neighbours are computed without
+/// the contact matrix, otherwise it is the reason for using it (for the errors)
+  static Where readWhere( ActionShortcut* action, const std::string& needsMatrix );
 /// Creates the contact matrix lab_mat; flags (e.g. " USEGPU SERIAL") is added to its input
   static void expandMatrix( const bool& components, const std::string& lab, const std::string& sp_str,
                             const std::string& spa_str, const std::string& spb_str, ActionShortcut* action,

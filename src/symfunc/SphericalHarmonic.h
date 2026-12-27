@@ -45,12 +45,13 @@ PLUMED_HOST_DEVICE inline ComplexNumber operator*( const double a, const Complex
   return {a*b.re, a*b.im};
 }
 
+/// It has no pointers: a copy of its bytes can be used on a GPU
 class SphericalHarmonic {
+/// The largest angular momentum (see setup)
+  static constexpr int maxL=6;
   int tmom=0;
-  std::vector<double> coeff_poly_v{};
-  std::vector<double> normaliz_v{};
-  double *coeff_poly=nullptr;
-  double *normaliz=nullptr;
+  double coeff_poly[maxL+1]= {};
+  double normaliz[maxL+1]= {};
 public:
   static void registerKeywords( Keywords& keys );
   static unsigned factorial( unsigned n );
@@ -75,52 +76,12 @@ public:
   static inline void addVectorDerivatives( unsigned ival,
       const Vector& der,
       View2D<double> derivatives );
-  void update() {
-    coeff_poly = coeff_poly_v.data();
-    normaliz = normaliz_v.data();
-  }
-  SphericalHarmonic() = default;
-  ~SphericalHarmonic() = default;
-  SphericalHarmonic(const SphericalHarmonic&x):
-    tmom(x.tmom),
-    coeff_poly_v(x.coeff_poly_v),
-    normaliz_v(x.normaliz_v) {
-    update();
-  }
-  SphericalHarmonic(SphericalHarmonic&&x):
-    tmom(x.tmom),
-    coeff_poly_v(std::move(x.coeff_poly_v)),
-    normaliz_v(std::move(x.normaliz_v)) {
-    update();
-  }
-  SphericalHarmonic &operator=(const SphericalHarmonic&x) {
-    if (this!=&x) {
-      tmom=x.tmom;
-      coeff_poly_v=x.coeff_poly_v;
-      normaliz_v=x.normaliz_v;
-      update();
-    }
-    return *this;
-  }
-  SphericalHarmonic &operator=(SphericalHarmonic&&x) {
-    if (this!=&x) {
-      tmom=x.tmom;
-      coeff_poly_v=std::move(x.coeff_poly_v);
-      normaliz_v=std::move(x.normaliz_v);
-      update();
-    }
-    return *this;
-  }
 #ifdef _OPENACC
   void toACCDevice() const {
-    const auto num=tmom+1;
-#pragma acc enter data copyin(this[0:1], \
-  tmom, coeff_poly[0:num], normaliz[0:num])
+#pragma acc enter data copyin(this[0:1])
   }
   void removeFromACCDevice() const {
-    const auto num=tmom+1;
-#pragma acc exit data delete(normaliz[0:num], \
-  coeff_poly[0:num], tmom, this[0:1])
+#pragma acc exit data delete(this[0:1])
   }
 #endif // _OPENACC
 };
@@ -141,12 +102,9 @@ inline unsigned SphericalHarmonic::factorial( unsigned n ) {
 
 inline bool SphericalHarmonic::setup( SphericalHarmonic& func, const int l ) {
   func.tmom = l;
-  if( l<1 || l>6 ) {
+  if( l<1 || l>maxL ) {
     return false;
   }
-  func.normaliz_v.resize( func.tmom+1 );
-  func.coeff_poly_v.resize( func.tmom+1 );
-  func.update();
 
   for(decltype(func.tmom) i=0; i<=func.tmom; ++i) {
     func.normaliz[i] = ( i%2==0 ? 1.0 : -1.0 )

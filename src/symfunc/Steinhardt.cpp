@@ -618,15 +618,12 @@ void Steinhardt::registerKeywords( Keywords& keys ) {
   keys.needsAction("SUM");
   keys.setValueDescription("vector",
                            "the norms of the vectors of spherical harmonic coefficients");
-  keys.addFlag("USEGPU",false,"run part of this calculation on the GPU");
+  CoordinationNumbers::gpuKeywords( keys, "run part of this calculation on the GPU" );
   // without MASK, the sums of the spherical harmonics are computed without the contact matrix
-  // (on the GPU by the gpu_openacc module)
   keys.addActionNameSuffix("_SUMS");
   keys.addActionNameSuffix("_DENOM_SUMS");
-  keys.addActionNameSuffix("_SUMSACC");
   keys.addActionNameSuffix("_NORM");
   keys.addFlag("SERIAL",false,"do the calculation in serial: with MPI only the first process computes (with USEGPU, on its GPU), and the results are shared");
-  keys.addFlag("MULTIGPU",false,"with USEGPU and MPI, share the calculation between the processes, each using its own GPU (by default only the first process uses its GPU)");
 }
 
 Steinhardt::Steinhardt( const ActionOptions& ao):
@@ -639,14 +636,6 @@ Steinhardt::Steinhardt( const ActionOptions& ao):
       warning("LOWMEM flag is deprecated and is no longer required for this action");
     }
   }
-
-  bool usegpu;
-  parseFlag("USEGPU",usegpu);
-  bool serial, multigpu;
-  parseFlag("SERIAL",serial);
-  parseFlag("MULTIGPU",multigpu);
-  // passed to the actions that can run on the GPU
-  const std::string doUSEGPU = std::string(usegpu?" USEGPU":"") + (serial?" SERIAL":"") + (multigpu?" MULTIGPU":"");
 
   std::string sp_str;
   parse("SPECIES",sp_str);
@@ -672,39 +661,38 @@ Steinhardt::Steinhardt( const ActionOptions& ao):
   const std::string matinp = CoordinationNumbers::contactMatrixInput( getShortcutLabel(), sp_str, specA, specB, this, mask );
   // the coordination numbers, that divide the sums of the spherical harmonics
   const std::string denomLab = getShortcutLabel() + "_denom";
-  // the sums without the contact matrix, if possible
-  const std::string fused = CoordinationNumbers::fusedAction( usegpu, mask, getName(), this );
-  // The contact matrix, the spherical harmonics and the vector of ones are created also with
-  // the fused action, as inputs can use their labels: they are computed only if something uses them
+  // the sums are computed without the contact matrix, if possible
+  const bool fused = mask.length()==0;
+  const CoordinationNumbers::Where where = CoordinationNumbers::readWhere( this, fused ? "" : "MASK" );
+  // The contact matrix, the spherical harmonics and the vector of ones are created also when they are
+  // not needed, as inputs can use their labels: they are computed only if something uses them
   readInputLine( getShortcutLabel() + "_mat: CONTACT_MATRIX" + matinp + " COMPONENTS"
-                 + (mask.length()>0 ? " MASK=" + mask : "") + doUSEGPU );
+                 + (mask.length()>0 ? " MASK=" + mask : "") + where.matrix );
   readInputLine( getShortcutLabel() + "_sh: SPHERICAL_HARMONIC ARG="
                  + getShortcutLabel() + "_mat.x,"
                  + getShortcutLabel() + "_mat.y,"
                  + getShortcutLabel() + "_mat.z,"
-                 + getShortcutLabel() + "_mat.w L=" + lstr + doUSEGPU );
+                 + getShortcutLabel() + "_mat.w L=" + lstr + where.matrix );
   ActionWithValue* av = plumed.getActionSet()
                         .selectWithLabel<ActionWithValue*>( getShortcutLabel() + "_mat");
   plumed_assert( av && av->getNumberOfComponents()>0 && (av->copyOutput(0))->getRank()==2 );
   std::string size;
   Tools::convert( (av->copyOutput(0))->getShape()[1], size );
   readInputLine( getShortcutLabel() + "_denom_ones: ONES SIZE=" + size );
-  if( fused.length()>0 ) {
+  if( fused ) {
     // the sums of the spherical harmonics over the neighbours, and the coordination numbers
-    // (on the CPU only SERIAL applies)
-    const std::string flags = usegpu ? doUSEGPU : std::string(serial ? " SERIAL" : "");
-    readInputLine( getShortcutLabel() + "_sp: " + fused + matinp + flags );
+    readInputLine( getShortcutLabel() + "_sp: " + getName() + "_SUMS" + matinp + where.sums );
     // computed in the same pass over the neighbours by the sums
     readInputLine( denomLab + ": " + getName() + "_DENOM_SUMS SUMS=" + getShortcutLabel() + "_sp" );
   } else {
     readInputLine( denomLab + ": MATRIX_VECTOR_PRODUCT "
                    "ARG=" + getShortcutLabel() + "_mat.w,"
                    + getShortcutLabel() + "_denom_ones"
-                   + doUSEGPU);
+                   + where.matrix);
     readInputLine( getShortcutLabel() + "_sp: MATRIX_VECTOR_PRODUCT "
                    "ARG=" + getShortcutLabel() + "_sh.*,"
                    + getShortcutLabel() + "_denom_ones"
-                   + doUSEGPU);
+                   + where.matrix);
   }
 
   // If we are doing VMEAN determine sum of vector components
@@ -786,7 +774,7 @@ Steinhardt::Steinhardt( const ActionOptions& ao):
                          l,
                          ".",
                          "m",
-                         serial?" SERIAL":"",
+                         where.cpu,
                          getName() );
   // And take average
   readInputLine( getShortcutLabel() + ": CUSTOM "
