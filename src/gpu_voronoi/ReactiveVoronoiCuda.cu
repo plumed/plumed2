@@ -27,10 +27,10 @@
 // are done by a block for each assigned atom, the sums over the assigned atoms of
 // a center (occupancy, derivatives of the centers) by a block for each center, and
 // the virial by block partials and CUDAHELPERS::reducePartials.
+#include "EntmaxGeometry.h"
 #include "colvar/ReactiveVoronoiBackend.h"
 #include "colvar/ReactiveVoronoiCertificateEvents.h"
 #include "core/GpuDevice.h"
-#include "tools/OpenMP.h"
 #include "tools/Pbc.h"
 #include "tools/Tools.h"
 #include "gpu_cuda_hip/cudaHelpers.cuh"
@@ -1415,16 +1415,8 @@ class ReactiveVoronoiEntmaxCuda final : public ReactiveVoronoiCuda,
   deviceBuffer<int> workColumns_;
   pinnedBuffer<int> hostWorkColumns_;
 
-  double hostDistance(const double* x, int i, const double* y, int j) const {
-    double r2=0;
-    for(int k=0; k<3; ++k) {
-      double dx=y[3*j+k]-x[3*i+k];
-      if(data_.pbc) {
-        dx=Tools::pbc(dx*data_.inverseBox[k])*data_.box[k];
-      }
-      r2+=dx*dx;
-    }
-    return std::sqrt(r2);
+  EntmaxGeometry hostGeometry() const {
+    return {data_.pbc,data_.box,data_.inverseBox,data_.kappa,numCenters_};
   }
 
   void rebuild(const double* x, double skin, double radius, double blockLength, double guard, double scale) {
@@ -1492,18 +1484,11 @@ class ReactiveVoronoiEntmaxCuda final : public ReactiveVoronoiCuda,
     std::vector<double> margins(na),separations(na);
     // Batches bound concurrent column storage even when the radius certificate
     // falls back to all centers. Only independent per-column geometry runs in parallel.
-    struct Column {
-      std::vector<int> candidates;
-      std::exception_ptr error;
-      int owner=0;
-      double first=0, second=0;
-      bool local=false;
-    };
-    const unsigned nt=OpenMP::getNumThreads();
+    const auto geometry=hostGeometry();
     constexpr int maxBatchColumns=512;
     constexpr int targetEntries=4*1024*1024;
     const int batchSize=std::min(na,std::max(1,std::min(maxBatchColumns,targetEntries/std::max(1,nc))));
-    std::vector<Column> rows(batchSize);
+    std::vector<EntmaxGeometry::Column> rows(batchSize);
     for(int lo=0; lo<na;) {
       const int count=std::min(batchSize,na-lo);
       for(int column=0; column<count; ++column) {
@@ -1554,67 +1539,7 @@ class ReactiveVoronoiEntmaxCuda final : public ReactiveVoronoiCuda,
           row.error=std::current_exception();
         }
       }
-      OpenMP::parallelFor(count,nt,[&](std::size_t k) {
-        auto& row=rows[k];
-        if(row.error) {
-          return;
-        }
-        const int a=lo+static_cast<int>(k);
-        try {
-          auto& candidates=row.candidates;
-          std::vector<double> candidateDistances;
-          double first=INFINITY,second=INFINITY;
-          int owner=0;
-          const auto inspect=[&]() {
-            first=second=INFINITY;
-            candidateDistances.clear();
-            candidateDistances.reserve(candidates.size());
-            for(const int c:candidates) {
-              const double r=hostDistance(x,c,x,nc+a);
-              candidateDistances.push_back(r);
-              if(!std::isfinite(r) || r<=DBL_EPSILON || !std::isfinite(data_.kappa*r)) {
-                throw colvar::ReactiveVoronoiBackend::InvalidPair(c,a,"invalid Entmax epoch separation or score");
-              }
-              if(r<first) {
-                second=first;
-                first=r;
-                owner=c;
-              } else {
-                second=std::min(second,r);
-              }
-            }
-          };
-          inspect();
-          // Omitted centers are at least radius away at the epoch. Relative motion
-          // can reduce an omitted-vs-nearest distance gap by at most 4*skin.
-          row.local=local && first+2/data_.kappa+4*skin+guard<radius;
-          if(row.local) {
-            second=std::min(second,radius);
-          } else {
-            candidates.resize(nc);
-            std::iota(candidates.begin(),candidates.end(),0);
-            inspect();
-          }
-          if(local) {
-            // Each distance can change by 2*skin before the epoch expires.
-            // A gap above 2/kappa + 4*skin excludes this site throughout
-            // the epoch, even if finding the nearest site took a full scan.
-            const double limit=first+2/data_.kappa+4*skin+guard;
-            size_t kept=0;
-            for(size_t p=0; p<candidates.size(); ++p) {
-              if(candidateDistances[p]<=limit) {
-                candidates[kept++]=candidates[p];
-              }
-            }
-            candidates.resize(kept);
-          }
-          row.owner=owner;
-          row.first=first;
-          row.second=second;
-        } catch(...) {
-          row.error=std::current_exception();
-        }
-      });
+      geometry.refine(x,skin,radius,guard,lo,count,rows.data());
       // Preserve published column order, tie breaking, and the first failing pair.
       for(int k=0; k<count; ++k) {
         const int a=lo+k;
@@ -1840,8 +1765,9 @@ public:
       }
       movementHost_.assign(atoms,0.);
       if(!reset) {
+        const auto geometry=hostGeometry();
         for(int i=0; i<atoms; ++i) {
-          const double motion=hostDistance(referencePositions_.data(),i,x,i);
+          const double motion=geometry.distance(referencePositions_.data(),i,x,i);
           movementHost_[i]=motion;
           double& bound=i<numCenters_ ? maxCenter : maxAssigned;
           bound=std::max(bound,motion);
