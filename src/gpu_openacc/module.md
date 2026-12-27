@@ -294,7 +294,8 @@ SAXS ...
   are shared with the others.
 - With `DOSCORE` the derivatives of the intensities stay on the GPU and only the forces are copied back. Without it the
   derivatives of every intensity with respect to every particle are copied back, which costs more for many q values.
-- `GPU_BACKEND=OPENACC` is needed only if another backend for SAXS/SANS (from another module or plugin) is loaded too.
+- `GPU_BACKEND=OPENACC` is needed only if another backend for SAXS/SANS is available too: that of the module
+  [gpu_cuda_hip](module_gpu_cuda_hip.md), `GPU_BACKEND=CUDA`, that works also on AMD GPUs and in single precision.
 
 The form factors and the q values are uploaded only when they change; the positions are uploaded at every step.
 Each GPU thread computes the rows of particle i for a chunk of 8 q values, looping over all the other particles, so
@@ -307,7 +308,7 @@ q values. This loop is in `src/isdb/DebyeKernel.h` (`DebyeSums`) and has three v
 - when they are not far from a uniform grid sin(qr) and cos(qr) are corrected with a Taylor expansion, as on the CPU;
 - otherwise sin and cos are computed for every q value, which is the slowest.
 
-On one A100, for 54648 atoms and 50 q values, a step takes 920, 1331 and 2544 ms.
+On one A100, for 54648 atoms and 50 q values, a step takes 919, 1331 and 1563 ms.
 
 The results are equally accurate, so with many particles it is convenient to give evenly spaced q values.
 
@@ -334,5 +335,6 @@ The results agree with the CPU to 1e-12 (relative).
 - One GPU is 20-40 times faster than the 32 cores, more for small numbers of q values.
 - Several ranks, each with its own GPU, pay off with `DOSCORE` for large systems (more than about 10000 particles).
   Without `DOSCORE` every rank needs the derivatives of all the intensities with respect to all the particles, which
-  are summed over the ranks: in this case a single GPU per simulation (or per replica) is the best choice.
+  are summed over the ranks: the gain is smaller, e.g. from 62 to 28 ms with 4 GPUs for 13464 atoms and 50 evenly spaced q values,
+  and from 942 to 311 ms for 54648 atoms.
 - `ONEBEAD` without `DOSCORE` also stores the derivatives with respect to all the atoms, which is done on the CPU.

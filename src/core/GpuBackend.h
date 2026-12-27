@@ -33,7 +33,7 @@ class Action;
 
 /// Base of the interfaces of the GPU implementations (backends) of a part of an action.
 ///
-/// The backends are selected with the keywords USEGPU [GPU_BACKEND=name] of the actions, and are in other modules
+/// The backends are selected with the keywords USEGPU [GPU_BACKEND=name] [PRECISION=DOUBLE|FLOAT] of the actions, and are in other modules
 /// (see src/gpu_openacc and src/gpu_cuda_hip). An interface derives from this class, is defined next to the actions that use it,
 /// and has two members: `static constexpr const char* actions`, with the names of these actions, for the messages and to
 /// identify the interface, and `static constexpr const char* backends`, with the names of the
@@ -42,6 +42,10 @@ class Action;
 class GpuBackend {
 public:
   virtual ~GpuBackend() = default;
+/// Called by createGpuBackend with PRECISION=FLOAT, before any calculation: returns false if the backend can only use double precision
+  virtual bool setSinglePrecision() {
+    return false;
+  }
 };
 
 /// Content of the register of the backends
@@ -61,18 +65,19 @@ public:
     return actions+"="+name;
   }
   /// See createGpuBackend
-  std::unique_ptr<GpuBackend> create(Action& action,const std::string& actions,const std::string& backends,const std::string& name,bool needed) const;
+  std::unique_ptr<GpuBackend> create(Action& action,const std::string& actions,const std::string& backends,const std::string& name,const std::string& precision,bool needed) const;
 };
 
 GpuBackendRegister& gpuBackendRegister();
 
 /// Creates the backend of an action. name is the value of GPU_BACKEND: if it is empty, the only available backend is used.
+/// precision is the value of PRECISION: DOUBLE (also if it is empty) or FLOAT.
 /// If the backend is not available, its module is loaded if it is installed and modules are loaded on demand.
 /// It should be called by all the processes, and returns a null pointer to those that do not need a backend: a failure of
 /// a process is an error of the input on all of them.
 template<class Interface>
-std::unique_ptr<Interface> createGpuBackend(Action& action,const std::string& name,const bool needed) {
-  return std::unique_ptr<Interface>(static_cast<Interface*>(gpuBackendRegister().create(action,Interface::actions,Interface::backends,name,needed).release()));
+std::unique_ptr<Interface> createGpuBackend(Action& action,const std::string& name,const std::string& precision,const bool needed) {
+  return std::unique_ptr<Interface>(static_cast<Interface*>(gpuBackendRegister().create(action,Interface::actions,Interface::backends,name,precision,needed).release()));
 }
 
 /// Registers a backend while it is in scope: to be used in a plugin as

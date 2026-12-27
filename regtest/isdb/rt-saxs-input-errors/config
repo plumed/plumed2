@@ -1,6 +1,8 @@
 plumed_modules=isdb
 type=driver
 export PLUMED_STACK_TRACE=no
+# the errors without a GPU backend, also where the GPU modules are installed
+export PLUMED_AUTOLOAD=0
 arg="--plumed plumed.dat --ixyz trajectory.xyz"
 extra_files="../../trajectories/trajectory.xyz"
 driver_args="--ixyz trajectory.xyz"
@@ -36,6 +38,8 @@ SAXS ATOMS=1,2 NOPBC ATOMISTIC ABSOLUTE $Q EXPINT1=1 EXPINT2=0.5 EXPERR1=1 EXPER
   expect_error2 "USEGPU without a GPU backend" "SAXS $P $Q USEGPU"
   expect_error2 "USEGPU with an unknown GPU_BACKEND" "SAXS $P $Q USEGPU GPU_BACKEND=foo"
   expect_error "GPU_BACKEND without USEGPU" "SAXS $P $Q GPU_BACKEND=openacc"
+  expect_error "PRECISION without USEGPU" "SAXS $P $Q PRECISION=FLOAT"
+  expect_error "wrong PRECISION" "SAXS $P $Q USEGPU PRECISION=HALF"
   expect_error "MARTINI_FF out of range" "SAXS ATOMS=1,2 MARTINI MARTINI_FF=4 $Q"
   expect_error "MARTINI_FF without MARTINI" "SAXS $P $Q MARTINI_FF=3"
   expect_error "MARTINI and ATOMISTIC" "SAXS ATOMS=1,2 MARTINI ATOMISTIC $Q"

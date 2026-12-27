@@ -96,13 +96,13 @@ void MetainferenceCore::registerKeywords( Keywords& keys ) {
   keys.add("compulsory","SIGMA_MIN","0.0","minimum value of the uncertainty parameter");
   keys.add("compulsory","SIGMA_MAX","10.","maximum value of the uncertainty parameter");
   keys.add("optional","DSIGMA","maximum MC move of the uncertainty parameter");
-  keys.add("compulsory","OPTSIGMAMEAN","NONE","Set to NONE/SEM to manually set sigma mean, or to estimate it on the fly");
+  keys.add("compulsory","OPTSIGMAMEAN","NONE","NONE to set sigma mean manually, SEM to estimate it on the fly, SEM_MAX to also estimate SIGMA_MAX once, after SIGMA_MAX_STEPS");
   keys.add("optional","SIGMA_MEAN0","starting value for the uncertainty in the mean estimate");
-  keys.add("optional","SIGMA_MAX_STEPS", "Number of steps used to optimise SIGMA_MAX, before that the SIGMA_MAX value is used");
+  keys.add("optional","SIGMA_MAX_STEPS", "Number of steps used to optimise SIGMA_MAX, before that the SIGMA_MAX value is used. It must be greater than AVERAGING, the default is 2000 times AVERAGING");
   keys.add("optional","TEMP","the system temperature - this is only needed if code doesn't pass the temperature to plumed");
   keys.add("optional","MC_STEPS","number of MC steps");
   keys.add("optional","MC_CHUNKSIZE","number of uncertainty parameters that are changed together in each Monte Carlo move (by default all of them)");
-  keys.add("optional","SEED","seed of the random number generators used by the Monte Carlo sampling (by default a different seed is taken from the clock at every run)");
+  keys.add("optional","SEED","seed of the random number generators used by the Monte Carlo sampling (by default a different seed is taken from the clock at every run). Actions with the same SEED use the same random numbers: give a different SEED to each of them");
   keys.add("optional","STATUS_FILE","write a file with all the data useful for restart/continuation of Metainference. With a CHECKPOINT the state is restored from the checkpoint and this file is not read");
   keys.add("optional","FMT","specify format for STATUS files (useful for decrease the number of digits in regtests)");
   keys.add("compulsory","WRITE_STRIDE","10000","write the status to a file every N steps, this can be used for restart/continuation");
@@ -253,6 +253,8 @@ MetainferenceCore::MetainferenceCore(Action& action, const bool active):
     do_optsigmamean_=1;
   } else if(stringa_optsigma=="SEM_MAX") {
     do_optsigmamean_=2;
+  } else {
+    action_.error("Unknown OPTSIGMAMEAN type! It should be NONE, SEM or SEM_MAX (without quotes)");
   }
 
   unsigned aver_max_steps=0;
@@ -266,7 +268,11 @@ MetainferenceCore::MetainferenceCore(Action& action, const bool active):
   if(aver_max_steps>0&&do_optsigmamean_==2) {
     N_optimized_step_=aver_max_steps;
   }
-  if(aver_max_steps>0&&aver_max_steps<averaging) {
+  // SIGMA_MAX is estimated on the steps after the first AVERAGING ones
+  if(do_optsigmamean_==2&&aver_max_steps==0) {
+    action_.error("OPTSIGMAMEAN=SEM_MAX needs AVERAGING or SIGMA_MAX_STEPS");
+  }
+  if(aver_max_steps>0&&aver_max_steps<=averaging) {
     action_.error("SIGMA_MAX_STEPS must be greater than AVERAGING");
   }
 
@@ -424,12 +430,11 @@ MetainferenceCore::MetainferenceCore(Action& action, const bool active):
   // monte carlo stuff
   action_.parse("MC_STEPS",MCsteps_);
   action_.parse("MC_CHUNKSIZE", MCchunksize_);
-  int seed=-1;
-  action_.parse("SEED",seed);
-  if(seed<-1) {
+  action_.parse("SEED",seed_);
+  if(seed_<-1) {
     action_.error("SEED must be a non-negative integer");
   }
-  const bool fixed_seed=(seed>=0);
+  const bool fixed_seed=(seed_>=0);
   // get temperature
   kbt_=action_.getkBT();
   if(kbt_==0.0&&active_) {
@@ -443,7 +448,7 @@ MetainferenceCore::MetainferenceCore(Action& action, const bool active):
   const unsigned nreplicas = action_.getNumberOfReplicas();
   const unsigned ireplica = action_.getReplicaIndex();
   auto fixedSeed=[&](const unsigned k, const unsigned r) {
-    const unsigned long long s = 3ULL*(static_cast<unsigned long long>(seed)*nreplicas+r)+k;
+    const unsigned long long s = 3ULL*(static_cast<unsigned long long>(seed_)*nreplicas+r)+k;
     return static_cast<unsigned>(1 + s % 2147483646ULL);
   };
   unsigned iseed;
@@ -725,6 +730,11 @@ void MetainferenceCore::setup(const std::vector<double>& params, ActionWithValue
       comm.Sum(&average_weights_[i][0], nrep_);
     }
 
+    // files written when SEM_MAX could give a SIGMA_MAX smaller than SIGMA_MIN
+    for(unsigned i=0; i<sigma_.size(); ++i) {
+      sigma_max_[i] = std::max(sigma_max_[i],sigma_min_[i]);
+      sigma_[i] = std::max(std::min(sigma_[i],sigma_max_[i]),sigma_min_[i]);
+    }
     restart_sfile.scanField();
     restart_sfile.close();
   }
@@ -1771,7 +1781,9 @@ void MetainferenceCore::get_sigma_mean(const double weight, const double norm, c
         /* the standard error of the mean */
         valueSigmaMean[i]->set(std::sqrt(sigma_mean2_tmp[i]));
         if(noise_type_==GENERIC) {
-          sigma_min_[i] = std::sqrt(sigma_mean2_tmp[i]);
+          // sigma is in the units of the data (relative to the data with LOGN)
+          const double scale = (gen_likelihood_==LIKE_LOGN) ? 1. : std::fabs(scale_);
+          sigma_min_[i] = scale*std::sqrt(sigma_mean2_tmp[i]);
           if(sigma_[i] < sigma_min_[i]) {
             sigma_[i] = sigma_min_[i];
           }
@@ -1803,9 +1815,24 @@ void MetainferenceCore::get_sigma_mean(const double weight, const double norm, c
       }
       // ready to set once and for all the value of sigma_max
       if(optimized_step_==N_optimized_step_) {
+        // sigma is in the units of the data: sigma mean is multiplied by the largest value allowed for the scale
+        double maxscale=1.;
+        if(noise_type_!=GENERIC||gen_likelihood_!=LIKE_LOGN) {
+          if(doregres_zero_) {
+            maxscale=std::fabs(scale_);
+          } else if(doscale_&&scale_prior_==SC_FLAT) {
+            maxscale=std::max(std::fabs(scale_min_),std::fabs(scale_max_));
+          } else if(doscale_) {
+            maxscale=std::fabs(scale_mu_)+3.*Dscale_;
+          }
+        }
         sigmamax_opt_done_=true;
         for(unsigned i=0; i<sigma_max_.size(); i++) {
-          sigma_max_[i]=std::sqrt(sigma_max_est_[i]*dnrep);
+          sigma_max_[i]=maxscale*std::sqrt(sigma_max_est_[i]*dnrep);
+          if(sigma_max_[i]<sigma_min_[i]) {
+            log.printf("  WARNING: the SIGMA_MAX estimated for datum %u (%g) is smaller than SIGMA_MIN (%g): sigma is set to SIGMA_MIN\n",i,sigma_max_[i],sigma_min_[i]);
+            sigma_max_[i]=sigma_min_[i];
+          }
           Dsigma_[i] = 0.05*(sigma_max_[i] - sigma_min_[i]);
           if(sigma_[i]>sigma_max_[i]) {
             sigma_[i]=sigma_max_[i];

@@ -8,12 +8,16 @@ CHI2 with ABSOLUTE: exit code 1
 ERROR in input to action SAXS : CHI2 cannot be combined with ABSOLUTE in this first implementation because CHI2 fits a multiplicative intensity scale 
 USEGPU without a GPU backend: exit code 1
 ERROR in input to action SAXS : cannot use the GPU: 
-no GPU backend for SAXS/SANS is available: it is provided by the gpu_openacc module, which is built separately with the NVIDIA HPC SDK, against an installed PLUMED (see the documentation of the module): load it with LOAD MODULE=gpu_openacc before this action 
+no GPU backend for SAXS/SANS is available: it is provided by the gpu_openacc module, which is built separately with the NVIDIA HPC SDK, or (GPU_BACKEND=CUDA) by the gpu_cuda_hip module, which is built separately with CUDA or ROCm, against an installed PLUMED (see the documentation of the module): load it with LOAD MODULE=gpu_openacc before this action 
 USEGPU with an unknown GPU_BACKEND: exit code 1
 ERROR in input to action SAXS : cannot use the GPU: 
 GPU backend for SAXS/SANS "foo" is not available, the available ones are: none 
 GPU_BACKEND without USEGPU: exit code 1
 ERROR in input to action SAXS : GPU_BACKEND can only be used together with USEGPU 
+PRECISION without USEGPU: exit code 1
+ERROR in input to action SAXS : PRECISION can only be used together with USEGPU 
+wrong PRECISION: exit code 1
+ERROR in input to action SAXS : PRECISION should be DOUBLE or FLOAT 
 MARTINI_FF out of range: exit code 1
 ERROR in input to action SAXS : MARTINI_FF must be 2 (Martini 2.2) or 3 (Martini 3) 
 MARTINI_FF without MARTINI: exit code 1

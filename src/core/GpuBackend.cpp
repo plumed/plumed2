@@ -145,18 +145,26 @@ std::unique_ptr<GpuBackend> createOnThisProcess(const GpuBackendRegister& reg,Ac
 }
 }
 
-std::unique_ptr<GpuBackend> GpuBackendRegister::create(Action& action,const std::string& actions,const std::string& backends,const std::string& name,const bool needed) const {
+std::unique_ptr<GpuBackend> GpuBackendRegister::create(Action& action,const std::string& actions,const std::string& backends,const std::string& name,const std::string& precision,const bool needed) const {
+  if(!precision.empty() && precision!="DOUBLE" && precision!="FLOAT") {
+    action.error("PRECISION should be DOUBLE or FLOAT");
+  }
   std::unique_ptr<GpuBackend> backend;
   // a process that fails must not leave the others waiting
   std::string failure;
   if(needed) {
     try {
       backend=createOnThisProcess(*this,action,actions,backends,name);
+      if(precision=="FLOAT" && !backend->setSinglePrecision()) {
+        throw ExceptionRegisterError()<<"PRECISION=FLOAT is not available with this GPU backend, use GPU_BACKEND=CUDA";
+      }
     } catch(const std::exception & e) {
       failure=e.what();
       if(failure.empty()) {
         failure="unknown error";
       }
+    } catch(...) {
+      failure="unknown error";
     }
   }
   int failed=failure.empty() ? 0 : 1;

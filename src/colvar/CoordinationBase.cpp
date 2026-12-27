@@ -105,17 +105,9 @@ CoordinationBase::CoordinationBase(const ActionOptions&ao):
   if(!precision.empty() && !useGpu) {
     error("PRECISION can only be used together with USEGPU");
   }
-  if(!precision.empty() && precision!="DOUBLE" && precision!="FLOAT") {
-    error("PRECISION should be DOUBLE or FLOAT");
-  }
   if(useGpu) {
     // only the first process computes
-    backend=createGpuBackend<CoordinationBackend>(*this,gpuBackend,comm.Get_rank()==0);
-    int accepted=!backend || precision!="FLOAT" || backend->setSinglePrecision();
-    comm.Bcast(accepted,0);
-    if(!accepted) {
-      error("PRECISION=FLOAT is not available with this GPU backend, use GPU_BACKEND=CUDA");
-    }
+    backend=createGpuBackend<CoordinationBackend>(*this,gpuBackend,precision,comm.Get_rank()==0);
     int rational=backend && backend->onlyRational();
     comm.Bcast(rational,0);
     gpuOnlyRational=rational;

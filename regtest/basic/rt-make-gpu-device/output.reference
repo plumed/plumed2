@@ -24,3 +24,9 @@ PLUMED:   chosen: 2
 PLUMED:   b runs on GPU 1 (the GPU the MD code is using; the GPU 2 assigned by the MD code is not among the 2 available)
 PLUMED:   chosen: 1
 PLUMED:   chosen: -1
+PLUMED:   gromacs runs on GPU 0 (the GPU the MD code is using)
+PLUMED:   chosen: 0
+PLUMED:   driver runs on GPU 2 (process 2 of the node, from OMPI_COMM_WORLD_LOCAL_RANK, with 4 GPUs)
+PLUMED:   chosen: 2
+PLUMED:   benchmarks runs on GPU 2 (process 2 of the node, from OMPI_COMM_WORLD_LOCAL_RANK, with 4 GPUs)
+PLUMED:   chosen: 2

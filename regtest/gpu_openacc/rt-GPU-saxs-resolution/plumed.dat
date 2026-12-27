@@ -3,7 +3,7 @@ MOLINFO STRUCTURE=template.pdb
 # SAXS smeared with the resolution function, as a CV and with DOSCORE:
 # the METAINFERENCE bias on the CV and the DOSCORE score must be the same
 SAXS ...
-  USEGPU
+  USEGPU GPU_BACKEND=OPENACC
 LABEL=saxs
 ATOMS=1-355
 MARTINI
@@ -35,7 +35,7 @@ LABEL=mi
 ... METAINFERENCE
 
 SAXS ...
-  USEGPU
+  USEGPU GPU_BACKEND=OPENACC
 LABEL=saxsmi
 ATOMS=1-355
 MARTINI

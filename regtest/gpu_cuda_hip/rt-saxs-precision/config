@@ -1,0 +1,71 @@
+type=driver
+plumed_modules="gpu_cuda_hip isdb"
+# skipped on the CI where gpu_cuda_hip is not built (e.g. --enable-modules=all with PLUMED_ALL_TESTS=yes)
+# or there is no GPU: the GPU workflow checks that the tests run when they can (.ci/check-nogpu-regtests)
+PLUMED_ALLOW_SKIP_ON_CI=yes
+plumed_needs_device=cuda
+# SAXS on the GPU in double and single precision compared with the CPU, with 1, 2 and 4 processes
+# that share the work or (SERIAL) with the first one that does it all
+mpiprocs=2
+arg="--plumed plumed.dat --ixyz traj.xyz --length-units A"
+extra_files="../../isdb/rt-saxs-onebead-lcpo/protein.pdb ../../isdb/rt-saxs-onebead-lcpo/traj.xyz"
+
+function plumed_regtest_after(){
+  for ranks in 1 2 4 ; do
+    rm -f intensities derivatives
+    plumed_with_ranks $ranks driver $arg > out.$ranks 2>&1 || return 1
+    # five columns for each q value: CPU, double, double with SERIAL, float, float with SERIAL.
+    # The errors are relative to the largest value of the CPU for the same q value
+    for file in intensities derivatives ; do
+      awk -v ranks=$ranks -v file=$file '
+        function abs(v) {return v<0 ? -v : v}
+        BEGIN {split("double double_serial float float_serial",name); skip=(file=="derivatives" ? 2 : 1)}
+        $1=="#!" {next}
+        {for(q=0; skip+5*q<NF; q++) {
+          cpu=$(skip+5*q+1); if(abs(cpu)>largest[q]) largest[q]=abs(cpu)
+          for(k=1; k<=4; k++) {e=abs($(skip+5*q+1+k)-cpu); if(e>error[q,k]) error[q,k]=e}
+          nq=q+1
+        }}
+        END {for(k=1; k<=4; k++) {
+          worst=0
+          for(q=0; q<nq; q++) {e=(largest[q]>0 ? error[q,k]/largest[q] : 1); if(e>worst) worst=e}
+          result=(worst<(k<=2 ? 1e-10 : 1e-5) ? "ok" : "WRONG")
+          # the single precision must have been used
+          if(k>2 && worst<1e-10) result="NOT SINGLE PRECISION"
+          print ranks, "processes,", file, name[k] ":", nq, "q values", result
+        }}' $file
+    done
+  done > comparison
+  rm -f intensities derivatives
+
+  # a contrast match: PRECISION=FLOAT uses the double precision, because in single precision the intensity would be negative
+  local sans="SANS ATOMS=1,2 NOPBC PARAMETERS1=10003 PARAMETERS2=-10002 QVALUE1=0.00009765625"
+  { grep "^LOAD" plumed.dat
+    echo "cpu: $sans"
+    echo "float: $sans USEGPU GPU_BACKEND=CUDA PRECISION=FLOAT"
+    # and tiny q values among larger ones, far from the points of a uniform grid: the intensity is 1
+    local saxs="SAXS ATOMS=1,2 NOPBC PARAMETERS1=1 PARAMETERS2=1 QVALUE1=1e-11 QVALUE2=1e-10 QVALUE3=0.0125 QVALUE4=0.01875"
+    echo "tiny: $saxs USEGPU GPU_BACKEND=CUDA"
+    echo "tinyfloat: $saxs USEGPU GPU_BACKEND=CUDA PRECISION=FLOAT"
+    # and two scattering centers that have the same position in single precision
+    echo "three: SANS ATOMS=1,3,4 NOPBC PARAMETERS1=1 PARAMETERS2=1 PARAMETERS3=1 QVALUE1=0.01 USEGPU GPU_BACKEND=CUDA"
+    echo "threefloat: SANS ATOMS=1,3,4 NOPBC PARAMETERS1=1 PARAMETERS2=1 PARAMETERS3=1 QVALUE1=0.01 USEGPU GPU_BACKEND=CUDA PRECISION=FLOAT"
+    echo "PRINT ARG=cpu.q-0,float.q-0,tiny.q-0,tiny.q-1,tinyfloat.q-0,tinyfloat.q-1,three.q-0,threefloat.q-0 FILE=contrast FMT=%8.4f"
+    echo "DUMPDERIVATIVES ARG=three.q-0,threefloat.q-0 FILE=three FMT=%8.4f"
+  } > contrast.dat
+  printf '4\n0 0 0\nC 0 0 0\nC 1.25 0 0\nC 1e-6 0 0\nC 100 0 0\n' > contrast.xyz
+  plumed_with_ranks 2 driver --plumed contrast.dat --ixyz contrast.xyz --length-units A > contrast.out 2>&1 || return 1
+  grep -o "nearly cancel: calculated in double precision" contrast.out >> contrast
+  # the sign of a zero is not relevant
+  sed 's/-0\.0000/ 0.0000/g' three > three.tmp
+  mv three.tmp three
+
+  # 50000 identical atoms, with q r close to zero: the intensity is 1. Each row is the sum of 50000 equal terms: with all of them in single precision it would be 1.0003
+  awk 'BEGIN{for(i=0; i<50000; i++) printf("ATOM  %5d  CA  ALA A%4d    %8.3f%8.3f%8.3f  1.00  0.00           C\n",i+1,i%9999+1,i%37,int(i/37)%37,int(i/1369)); print "END"}' > many.pdb
+  { grep "^LOAD" plumed.dat
+    echo "MOLINFO STRUCTURE=many.pdb"
+    awk 'BEGIN{printf("many: SAXS ATOMS=1-50000 NOPBC ATOMISTIC USEGPU GPU_BACKEND=CUDA PRECISION=FLOAT"); for(k=1; k<=48; k++) printf(" QVALUE%d=%.6f",k,k*1e-6); print ""}'
+    echo "PRINT ARG=many.q-0,many.q-47 FILE=many FMT=%8.5f"
+  } > many.dat
+  plumed_with_ranks 1 driver --plumed many.dat --ipdb many.pdb > many.out 2>&1 || return 1
+}
