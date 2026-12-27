@@ -87,6 +87,13 @@ The change of the exposed beads does not contribute to the forces: the intensiti
 jump at the updates when a bead has crossed SASA_CUTOFF. When the intensities are biased
 (also with DOSCORE) use a SOLVATION_STRIDE larger than 1: values between 10 and 100 steps have been tested.
 Use SOLVATION_STRIDE=1 to analyse a trajectory, e.g. with [driver](driver.md), so that the exposure is that of each frame.
+The residues close to the threshold often change their exposure back and forth. With SOLVATION_AVERAGING=N each bead has the
+running average of its exposure over about N steps (at first the plain average of the updates done so far), and an
+intermediate form factor: the jumps are much smaller, and the intensities are on average almost the same. After a real change
+of conformation the exposure takes about N steps to follow it, also after an accepted replica exchange, as the average
+belongs to the replica and not to the coordinates. N should thus be a few hundred to a few thousand steps (1000 steps are 2 ps with a time step
+of 2 fs). The average is stored in the checkpoint (see [CHECKPOINT](CHECKPOINT.md)): without it, a restart begins a new average.
+Use SOLVATION_AVERAGING only when biasing, not to analyse a trajectory.
 The ONEBEAD mapping is built from the atom names, residue names and chains of the structure given to the
 latest [MOLINFO](MOLINFO.md) that precedes this action, as for ATOMISTIC and MARTINI. The structure can contain
 more atoms than those selected by ATOMS: only the atoms in ATOMS are used. The atoms in ATOMS must be listed
@@ -216,6 +223,15 @@ a bias applied on them, jump at the updates when a bead has crossed SASA_CUTOFF 
 When the intensities are biased (also with DOSCORE) use a SOLVATION_STRIDE larger than 1: values between 10 and 100 steps
 have been tested.
 Use SOLVATION_STRIDE=1 to analyse a trajectory, e.g. with [driver](driver.md), so that the exposure is that of each frame.
+The residues close to the threshold often change their exposure back and forth. With SOLVATION_AVERAGING=N each bead has the
+running average of its exposure over about N steps (at first the plain average of the updates done so far), and an
+intermediate form factor: the jumps are much smaller, and the intensities are on average almost the same. After a real change
+of conformation the exposure takes about N steps to follow it, also after an accepted replica exchange, as the average
+belongs to the replica and not to the coordinates. N should thus be a few hundred to a few thousand steps (1000 steps are 2 ps with a time step
+of 2 fs). The average is stored in the checkpoint (see [CHECKPOINT](CHECKPOINT.md)): without it, a restart begins a new average.
+Use SOLVATION_AVERAGING only when biasing, not to analyse a trajectory.
+With the average no random numbers are used: an exposed residue is deuterated for a fraction DEUTER_CONC. The intensities are
+close to the mean of those obtained with many random draws; the difference is largest close to the contrast match, where the intensities are small.
 The ONEBEAD mapping is built from the atom names, residue names and chains of the structure given to the
 latest [MOLINFO](MOLINFO.md) that precedes this action, as for ATOMISTIC and MARTINI. The structure can contain
 more atoms than those selected by ATOMS: only the atoms in ATOMS are used. The atoms in ATOMS must be listed
@@ -321,6 +337,7 @@ void SAXS::registerKeywords(Keywords& keys) {
   keys.add("numbered","SIGMARES","Standard deviation of the resolution function for each q value, in inverse angstroms");
   keys.add("compulsory","N","20","Number of points in the resolution function integral");
   keys.add("compulsory","SOLVATION_STRIDE","10","Number of steps between every new residues solvation estimation via LCPO (ONEBEAD only)");
+  keys.add("compulsory","SOLVATION_AVERAGING","0","Number of steps of the running average of the exposure of the beads to the solvent, 0 for no average (ONEBEAD only)");
   keys.add("compulsory","SCALE_EXPINT","1.0","Scaling value for experimental data normalization");
   keys.addOutputComponent("q","default","scalar","The # SAXS of q");
   keys.addOutputComponent("exp","EXPINT","scalar","The # experimental intensity");
@@ -552,6 +569,16 @@ SAXS::SAXS(const ActionOptions&ao):
     log.printf("  SASA calculation stride: %u\n", solv_stride);
   }
 
+  parse("SOLVATION_AVERAGING", solv_averaging_);
+  if(solv_averaging_>0) {
+    if(!onebead) {
+      error("SOLVATION_AVERAGING can only be used with ONEBEAD");
+    }
+    if(solv_averaging_<solv_stride) {
+      error("SOLVATION_AVERAGING is a number of steps and cannot be smaller than SOLVATION_STRIDE");
+    }
+  }
+
   sasa_cutoff = 1.0;
   parse("SASA_CUTOFF", sasa_cutoff);
   if(sasa_cutoff <= 0.) {
@@ -625,6 +652,14 @@ SAXS::SAXS(const ActionOptions&ao):
       });
     }
     bead_sign.assign(nres, 1.);
+    bead_magnitude_.assign(nres, 0.);
+    if(!solventCheckpoint()) {
+      // the exposure is not used
+      solv_averaging_=0;
+    }
+    if(solv_averaging_>0) {
+      log.printf("  running average of the exposure of the beads over %u steps\n", solv_averaging_);
+    }
     if(saxs) {
       Iq0_vac.resize(nres);
       Iq0_solv.resize(nres);
@@ -1529,6 +1564,11 @@ void SAXS::writeCheckpoint(CheckpointWriter& w) {
   w.write("onebead_q",q_list);
   w.write("onebead_types",atoi);
   w.write("onebead_state",solventState_);
+  if(solv_averaging_>0) {
+    w.write("onebead_averaging",solv_averaging_);
+    w.write("onebead_exposure",exposure_);
+    w.write("onebead_updates",exposureUpdates_);
+  }
   if(!saxs) {
     w.write("deuteration_next",random_deut_.stateToString());
     if(formFactorRandomValid_) {
@@ -1553,8 +1593,19 @@ void SAXS::readCheckpoint(CheckpointReader& r) {
       r.get<unsigned>("onebead_stride")!=solv_stride ||
       r.get<std::vector<double>>("onebead_settings")!=std::vector<double> {rho,rho_corr,sasa_cutoff,deuter_conc} ||
       r.get<std::vector<double>>("onebead_q")!=q_list ||
-      r.get<std::vector<unsigned>>("onebead_types")!=atoi) {
+      r.get<std::vector<unsigned>>("onebead_types")!=atoi ||
+      (r.has("onebead_averaging") ? r.get<unsigned>("onebead_averaging") : 0)!=solv_averaging_) {
     error("ONEBEAD checkpoint does not match the scattering model");
+  }
+  if(solv_averaging_>0) {
+    r.read("onebead_exposure",exposure_);
+    r.read("onebead_updates",exposureUpdates_);
+    if(!exposure_.empty()) {
+      if(exposure_.size()!=nres) {
+        error("Invalid ONEBEAD average exposure in checkpoint");
+      }
+      updateAveragedFactors(exposure_);
+    }
   }
   staleFactors_=r.get<int>("onebead_stale")!=0;
   r.read("onebead_state",solventState_);
@@ -1588,7 +1639,8 @@ void SAXS::updateOnebeadFactors(const std::string& state) {
       // every bead shares a sign, which is always the case in SAXS.
       const double rho_i = (state[i]!='B') ? rho_corr : rho;
       bead_sign[i] = beadSign(Iq0_solv[i], Iq0_mix[i], rho_i);
-      Iq0 += std::sqrt(std::fabs(Iq0_vac[i] + rho_i*rho_i*Iq0_solv[i] - rho_i*Iq0_mix[i]));
+      bead_magnitude_[i] = std::sqrt(std::fabs(Iq0_vac[i] + rho_i*rho_i*Iq0_solv[i] - rho_i*Iq0_mix[i]));
+      Iq0 += bead_magnitude_[i];
     }
     // Form Factors
     for(unsigned k=0; k<numq; ++k) {
@@ -1626,7 +1678,8 @@ void SAXS::updateOnebeadFactors(const std::string& state) {
         mix_i = Iq0_mix_H[i];
       }
       bead_sign[i] = beadSign(Iq0_solv_H[i], mix_i, rho_i);
-      Iq0 += std::sqrt(std::fabs(vac_i + rho_i*rho_i*Iq0_solv_H[i] - rho_i*mix_i));
+      bead_magnitude_[i] = std::sqrt(std::fabs(vac_i + rho_i*rho_i*Iq0_solv_H[i] - rho_i*mix_i));
+      Iq0 += bead_magnitude_[i];
     }
     // Form Factors
     for(unsigned k=0; k<numq; ++k) {
@@ -1652,6 +1705,92 @@ void SAXS::updateOnebeadFactors(const std::string& state) {
   }
 }
 
+// The amplitude of a bead is the average of those of its states (buried, exposed, exposed and deuterated),
+// where an exposed bead is deuterated with probability DEUTER_CONC. The normalisation and the self term
+// are the averages of the magnitudes at q=0 and of the squared amplitudes, so that the intensities are
+// close to the average of those of the single states.
+void SAXS::updateAveragedFactors(const std::vector<double>& exposure) {
+  const std::size_t numq=q_list.size();
+  if(beadAmplitudes_.empty()) {
+    for(const char state : std::string(saxs ? "BH" : "BHD")) {
+      updateOnebeadFactors(std::string(nres,state));
+      BeadAmplitudes a;
+      a.zero=bead_magnitude_;
+      a.q.resize(numq*nres);
+      for(std::size_t k=0; k<numq; ++k) {
+        for(unsigned i=0; i<nres; ++i) {
+          a.q[k*nres+i]=FF_value[i][k]*Iq0;
+        }
+      }
+      beadAmplitudes_.push_back(std::move(a));
+    }
+  }
+  const std::size_t nstates=beadAmplitudes_.size();
+  std::vector<double> weight(nstates*nres);
+  Iq0=0.;
+  for(unsigned i=0; i<nres; ++i) {
+    double* w=&weight[i*nstates];
+    w[0]=1.-exposure[i];
+    w[1]=saxs ? exposure[i] : (1.-deuter_conc)*exposure[i];
+    if(!saxs) {
+      w[2]=deuter_conc*exposure[i];
+    }
+    for(std::size_t j=0; j<nstates; ++j) {
+      Iq0+=w[j]*beadAmplitudes_[j].zero[i];
+    }
+  }
+  for(std::size_t k=0; k<numq; ++k) {
+    double self=0.;
+    for(unsigned i=0; i<nres; ++i) {
+      double mean=0.;
+      for(std::size_t j=0; j<nstates; ++j) {
+        const double a=beadAmplitudes_[j].q[k*nres+i];
+        mean+=weight[i*nstates+j]*a;
+        self+=weight[i*nstates+j]*a*a;
+      }
+      FF_value[i][k]=mean/Iq0;
+    }
+    FF_rank[k]=self/(Iq0*Iq0);
+  }
+}
+
+// SOLVATION_AVERAGING: at a solvation update of a regular evaluation, the new average exposure and its form factors.
+// It always starts from the average kept by the last update(), so that a step can be evaluated more than once.
+// The other evaluations (e.g. the trials of replica exchange) use the present average, as a parameter of the bias.
+void SAXS::launchAveragedExposure() {
+  if(isCalculationOnly() && !(exposure_.empty() && newExposure_.empty())) {
+    return;
+  }
+  if(!exposure_.empty() && getStep()%solv_stride!=0) {
+    if(!newExposure_.empty()) {
+      // the last evaluation was not followed by update()
+      newExposure_.clear();
+      updateAveragedFactors(exposure_);
+    }
+    return;
+  }
+  std::vector<bool> exposed(nres,false);
+  sasa_calculate(exposed);
+  // a plain average until there are enough updates, then an exponential one
+  const double gain=std::max(1./static_cast<double>(exposureUpdates_+1),
+                             static_cast<double>(solv_stride)/static_cast<double>(solv_averaging_));
+  newExposure_=exposure_;
+  newExposure_.resize(nres,0.);
+  for(unsigned i=0; i<nres; ++i) {
+    newExposure_[i]+=gain*((exposed[i] ? 1. : 0.)-newExposure_[i]);
+  }
+  updateAveragedFactors(newExposure_);
+}
+
+void SAXS::update() {
+  MetainferenceBase::update();
+  if(!newExposure_.empty()) {
+    exposure_.swap(newExposure_);
+    newExposure_.clear();
+    ++exposureUpdates_;
+  }
+}
+
 void SAXS::launch() {
   // the state of the SANS deuteration, restored by cancelLaunch()
   launchFirstStep_=isFirstStep;
@@ -1660,7 +1799,7 @@ void SAXS::launch() {
   launchRandomValid_=formFactorRandomValid_;
   const bool scheduledRefresh=isFirstStep || getStep()%solv_stride==0;
   launchPreserveRandom_=onebead && (isCalculationOnly() || (staleFactors_ && !scheduledRefresh));
-  if(onebead) {
+  if(onebead && solv_averaging_==0) {
     if(launchPreserveRandom_ && formFactorRandomValid_) {
       random_deut_=formFactorRandom_;
     } else if(scheduledRefresh && !isCalculationOnly()) {
@@ -1695,7 +1834,9 @@ void SAXS::launch() {
     mapping_->getBeadPositions(getPositions(), beads_pos);
     // SASA
     launchSolventState_.clear();
-    if(getStep()%solv_stride==0 || isFirstStep) {
+    if(solv_averaging_>0) {
+      launchAveragedExposure();
+    } else if(getStep()%solv_stride==0 || isFirstStep) {
       isFirstStep=false;
       std::vector<bool> exposed(nres,false);
       if(solventCheckpoint()) {
@@ -1757,7 +1898,12 @@ void SAXS::cancelLaunch() {
   random_deut_=launchRandomDeut_;
   formFactorRandom_=launchFormFactorRandom_;
   formFactorRandomValid_=launchRandomValid_;
-  if(onebead) {
+  if(solv_averaging_>0) {
+    newExposure_.clear();
+    if(!exposure_.empty()) {
+      updateAveragedFactors(exposure_);
+    }
+  } else if(onebead) {
     staleFactors_=true;
   }
 }
@@ -2001,7 +2147,7 @@ void SAXS::calculate() {
   if(launchPreserveRandom_) {
     random_deut_=launchRandomDeut_;
   }
-  if(onebead) {
+  if(onebead && solv_averaging_==0) {
     // a solvation update is committed only by a regular evaluation: after any other
     // (trials, repeated or calculation-only evaluations) the form factors are stale
     staleFactors_=isCalculationOnly() && !launchSolventState_.empty();

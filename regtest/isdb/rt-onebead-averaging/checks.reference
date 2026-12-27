@@ -1,0 +1,10 @@
+saxs.0 with and without exchanges: same
+saxs.1 with and without exchanges: same
+sans.0 with and without exchanges: same
+sans.1 with and without exchanges: same
+replica 0: no energy difference with itself, some with the other
+replica 1: no energy difference with itself, some with the other
+saxs after a restart: same
+sans after a restart: same
+ERROR in input to action SAXS : ONEBEAD checkpoint does not match the scattering model
+average over one update: as without average

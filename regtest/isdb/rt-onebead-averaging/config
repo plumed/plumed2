@@ -1,0 +1,49 @@
+plumed_modules=isdb
+mpiprocs=2
+type=driver
+extra_files="../rt-saxs-onebead-lcpo/protein.pdb ../rt-saxs-onebead-lcpo/traj.xyz"
+# two replicas, with the trial evaluations of an exchange every 3 steps
+arg="--plumed plumed.dat --ixyz long.xyz --length-units A --multi 2 --debug-grex 3 --debug-grex-log grex"
+
+function plumed_regtest_before() {
+  # the 8 frames of traj.xyz forward and backward (16 frames); the second replica has them in the opposite order
+  awk -v n=794 '{l[NR]=$0} END{f=NR/n; for(k=0;k<2*f;k++){j=(k<f)?k:2*f-1-k; for(i=1;i<=n;i++) print l[j*n+i]}}' traj.xyz > long.0.xyz
+  awk -v n=794 '{l[NR]=$0} END{f=NR/n; for(k=0;k<2*f;k++){j=(k<f)?f-1-k:k-f; for(i=1;i<=n;i++) print l[j*n+i]}}' traj.xyz > long.1.xyz
+  # the same without exchanges
+  mkdir noexchange
+  (cd noexchange; cp ../plumed.dat ../protein.pdb ../long.0.xyz ../long.1.xyz .
+   $mpi $plumed driver --plumed plumed.dat --ixyz long.xyz --multi 2 --length-units A > out 2> err)
+  # restart from step 5, between two updates of the exposure
+  mkdir restart
+  (cd restart; cp ../protein.pdb .
+   { echo 'CHECKPOINT FILE=plumed.cpt'; cat ../plumed.dat; } > plumed.dat
+   head -n $((7*794)) ../long.0.xyz > part.xyz
+   $plumed_nompi driver --plumed plumed.dat --ixyz part.xyz --length-units A --checkpoint-stride 5 > out1 2> err1
+   $plumed_nompi driver --plumed plumed.dat --ixyz ../long.0.xyz --length-units A --checkpoint-stride 5 --restart-from-checkpoint plumed.cpt > out2 2> err2
+   # the average must be the same as in the run that wrote the checkpoint
+   sed 's/SOLVATION_AVERAGING=8/SOLVATION_AVERAGING=10/' plumed.dat > plumed-other.dat
+   PLUMED_STACK_TRACE=no $plumed_nompi driver --plumed plumed-other.dat --ixyz ../long.0.xyz --length-units A --restart-from-checkpoint plumed.cpt > out3 2> err3)
+  mkdir limits
+  (cd limits; cp ../plumed-limits.dat ../protein.pdb .
+   $plumed_nompi driver --plumed plumed-limits.dat --ixyz ../long.0.xyz --length-units A > out 2> err)
+  return 0
+}
+
+function plumed_regtest_after() {
+  {
+    for f in saxs.0 saxs.1 sans.0 sans.1; do
+      if cmp -s $f noexchange/$f; then echo "$f with and without exchanges: same"; else echo "$f with and without exchanges: DIFFERENT"; fi
+    done
+    for r in 0 1; do
+      # the replica with itself has no energy difference
+      awk -v r=$r 'NR%2==1{n++; if($1!=0||$2!=0) bad++} NR%2==0{if($(r+1)!=0) foreign++}
+        END{print "replica " r ": " (n>0&&!bad ? "no" : "WRONG") " energy difference with itself, " (foreign>0 ? "some" : "NONE") " with the other"}' grex.$r
+    done
+    for f in saxs sans; do
+      if cmp -s $f.0 restart/$f; then echo "$f after a restart: same"; else echo "$f after a restart: DIFFERENT"; fi
+    done
+    grep -h "^ERROR in input to action SAXS" restart/err3 | sed 's/with label.*: /: /'
+    paste limits/without limits/with | awk '!/^#/{n++; for(i=2;i<=7;i++) {d=$i-$(i+7); if(d>2e-6||d<-2e-6) bad++}}
+      END{print "average over one update: " (n==16&&!bad ? "as without average" : "DIFFERENT")}'
+  } > checks
+}

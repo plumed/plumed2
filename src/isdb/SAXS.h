@@ -143,6 +143,23 @@ private:
   bool solventCheckpoint() const;
   // form factors, signs and normalisation of the beads from their state
   void updateOnebeadFactors(const std::string& state);
+  // ONEBEAD: number of steps of the running average of the exposure (SOLVATION_AVERAGING), 0 without average
+  unsigned solv_averaging_=0;
+  // the average exposure of each bead (0 buried, 1 exposed) at the last solvation update, and the number of updates;
+  // the new average computed by launch() replaces it in update()
+  std::vector<double> exposure_;
+  std::vector<double> newExposure_;
+  unsigned long long exposureUpdates_=0;
+  // amplitudes of the beads when they are all buried, all exposed, and all exposed and deuterated (SANS),
+  // [k*nres+i], and the signed ones at q=0, not normalised
+  struct BeadAmplitudes {
+    std::vector<double> q;
+    std::vector<double> zero;
+  };
+  std::vector<BeadAmplitudes> beadAmplitudes_;
+  // form factors and normalisation of the beads from their average exposure
+  void updateAveragedFactors(const std::vector<double>& exposure);
+  void launchAveragedExposure();
   unsigned nres;
   std::vector<unsigned> atoi;
   std::vector<double>   q_list;
@@ -188,6 +205,8 @@ private:
   // Recomputed together with Iq0 because it depends on the solvent density, on
   // the solvation-layer correction, and in SANS on which residues are deuterated.
   std::vector<double> bead_sign;
+  // magnitude of the net scattering amplitude of each bead at q=0, whose sum is Iq0
+  std::vector<double> bead_magnitude_;
   // Sign of A = sum_b - rho sum_v for one bead, from its q=0 terms.
   // At q=0: F_solv(0) = sum_v^2 and F_mix(0) = 2 sum_b sum_v, with sum_v > 0.
   // Hence 2 sum_v A = mix - 2 rho solv, and the two have the same sign.
@@ -319,6 +338,7 @@ public:
   void launch() override;
   void cancelLaunch() override;
   void calculate() override;
+  void update() override;
 };
 
 }//namespace isdb
