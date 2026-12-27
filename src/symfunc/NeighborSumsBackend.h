@@ -38,16 +38,16 @@ struct NeighborSumsInput {
 /// The atoms and the cells, with pointers to the memory of the CPU
   const NeighborSumsGeometry& geometry;
 /// The number of atoms of the action, and that of its rows
-  std::size_t natoms;
-  std::size_t nrows;
+  std::size_t natoms=0;
+  std::size_t nrows=0;
 /// The rows of this process
-  std::size_t first;
-  std::size_t count;
+  std::size_t first=0;
+  std::size_t count=0;
 /// The search around each row is split in slices parts (see neighborSumsVisit), of which this process
 /// does those from firstSlice to endSlice-1: all of them, unless the processes share the columns
-  unsigned slices;
-  unsigned firstSlice;
-  unsigned endSlice;
+  unsigned slices=1;
+  unsigned firstSlice=0;
+  unsigned endSlice=1;
 };
 
 /// Interface of the GPU implementations of the sums over the neighbors of COORDINATIONNUMBER and Q1,...,Q6

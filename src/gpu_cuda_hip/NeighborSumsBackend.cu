@@ -97,7 +97,7 @@ __global__ void sumRows (const PF pairs, const NeighborSumsGeometry geometry, co
     return;
   }
   // a copy of the thread: the sums are updated for each pair
-  double sum[PF::maxComponents];
+  double sum[PF::maxComponents] = {};
   neighborSumsRow (pairs, geometry, tasks.row (t), sum, tasks.slice (t), tasks.slices);
   for (unsigned k = 0; k < pairs.ncomponents; ++k) {
     sums[t * pairs.ncomponents + k] = sum[k];
