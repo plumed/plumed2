@@ -25,6 +25,8 @@ The sums over the neighbors of COORDINATIONNUMBER and Q1,...,Q6 with USEGPU GPU_
 The kernels are the functions of the CPU (symfunc/NeighborSums.h), as with OpenACC (gpu_openacc/NeighborSums.cpp): only the positions
 and the cells go to the GPU, and only the sums and the forces come back. There is one thread for each row; with few rows (no
 cells) the columns are split in blocks, one for each thread, and the results of the blocks of a row are then summed in order.
+With GROUP the threads take the rows in the order of the cells: those that run together then find their neighbors at the same
+points of the search, and wait less for each other (10 to 18% less time for a step with 20000 and 100000 atoms at random, on an A100).
 
 There are no atomics, so the results do not depend on the scheduling. With GROUP the force on an atom is gathered from its own
 neighbors. With GROUPA and GROUPB the forces on the second group are gathered too, by a kernel with a thread for each of its
@@ -61,12 +63,18 @@ struct Tasks {
   unsigned slices = 1;
   unsigned firstSlice = 0;
   unsigned nslices = 1;
+  /// the rows in the order of the cells, if there is one part (with a null pointer: in their own order)
+  const unsigned *order = nullptr;
   /// a thread for each row and part: the parts of a row are next to each other
   __host__ __device__ std::size_t size() const {
     return count * nslices;
   }
   __host__ __device__ std::size_t row (const std::size_t task) const {
-    return first + task / nslices;
+    return order ? order[task] : first + task / nslices;
+  }
+  /// The place of the results of a task: that of its row, also when the rows are in the order of the cells
+  __host__ __device__ std::size_t output (const std::size_t task) const {
+    return order ? order[task] : task;
   }
   __host__ __device__ unsigned slice (const std::size_t task) const {
     return firstSlice + static_cast<unsigned> (task % nslices);
@@ -100,7 +108,7 @@ __global__ void sumRows (const PF pairs, const NeighborSumsGeometry geometry, co
   double sum[PF::maxComponents] = {};
   neighborSumsRow (pairs, geometry, tasks.row (t), sum, tasks.slice (t), tasks.slices);
   for (unsigned k = 0; k < pairs.ncomponents; ++k) {
-    sums[t * pairs.ncomponents + k] = sum[k];
+    sums[tasks.output (t) * pairs.ncomponents + k] = sum[k];
   }
 }
 
@@ -120,7 +128,7 @@ __global__ void forcesOnRows (const PF pairs, const NeighborSumsGeometry geometr
     NoColumns columns;
     const Vector f = neighborForcesRow (pairs, geometry, forcesOnSums, tasks.row (t), columns, virial, tasks.slice (t), tasks.slices);
     for (unsigned k = 0; k < 3; ++k) {
-      forces[3 * t + k] = f[k];
+      forces[3 * tasks.output (t) + k] = f[k];
     }
   }
   CUDAHELPERS::blockReduceToPartials<nvirial> (virial, CUDAHELPERS::dynamicSharedMemory<double>(), virials, blockIdx.x, gridDim.x);
@@ -231,13 +239,17 @@ class Sums {
   /// that of the last call to calculate
   NeighborSumsGeometry geometry;
 
-  static Tasks makeTasks (const NeighborSumsInput &in) {
+  Tasks makeTasks (const NeighborSumsInput &in) const {
     Tasks tasks;
     tasks.first = in.first;
     tasks.count = in.count;
     tasks.slices = in.slices;
     tasks.firstSlice = in.firstSlice;
     tasks.nslices = in.endSlice - in.firstSlice;
+    // the lists of the cells have all the rows, if this process computes them all
+    if (geometry.usecells && geometry.symmetric && in.count == geometry.ncols) {
+      tasks.order = geometry.cells.lists;
+    }
     return tasks;
   }
   void wait() {

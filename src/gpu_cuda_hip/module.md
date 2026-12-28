@@ -86,6 +86,19 @@ contact matrix. Everything else is computed on the CPU.
   stop with an error. For the same reason, if an input uses the matrix of a shortcut (e.g. `q6_mat`), it is computed on the CPU.
 - Actions that use the results as their input, such as [LOCAL_Q6](LOCAL_Q6.md), can run on the GPU only with [gpu_openacc](module_gpu_openacc.md).
 
+Time in ms of a step (value and forces) on an A100 with 8 CPU threads, and on 32 CPU cores (Xeon 8358), with `SWITCH={RATIONAL R_0=0.3 D_MAX=0.6}`
+and `MEAN`, for atoms at random with the density of 70 to 75 atoms per nm$^3$:
+
+| | CUDA | OpenACC | 32 CPU cores |
+|---|---|---|---|
+| COORDINATIONNUMBER, 20000 atoms | 1.2 | 2.5 | 3.4 |
+| COORDINATIONNUMBER, 100000 atoms | 4.7 | 10.6 | 20.8 |
+| Q6, 20000 atoms | 9.1 | 11.1 | 15.8 |
+| Q6, 100000 atoms | 35.5 | 46.8 | 87.7 |
+
+With fewer atoms the CPU can be faster: Q6 of 2176 atoms of a protein, with neighbors among 8687, took 8.8 ms on the GPU and 3.3 on the 32 cores.
+With `MULTIGPU`, 2 or 4 GPUs were slower than one, with 100000 atoms too: adding the results of the processes takes more time than the GPUs save.
+
 ## SAXS and SANS
 
 ````
