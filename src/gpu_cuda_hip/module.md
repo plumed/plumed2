@@ -6,6 +6,7 @@ This module contains the code that runs on a GPU with CUDA (NVIDIA GPUs) or HIP 
 - the `CUDA` backend of [COORDINATIONNUMBER](COORDINATIONNUMBER.md), [Q1](Q1.md), [Q3](Q3.md), [Q4](Q4.md) and [Q6](Q6.md), used with `USEGPU` too;
 - the versions for the GPU of [CONTACT_MATRIX](CONTACT_MATRIX.md) and of the vectors of [DISTANCE](DISTANCE.md), [ANGLE](ANGLE.md), [TORSION](TORSION.md),
   [DIHEDRAL_CORRELATION](DIHEDRAL_CORRELATION.md), [PLANE](PLANE.md), [POSITION](POSITION.md) and [DIPOLE](DIPOLE.md), used with `USEGPU` too;
+- the `CUDA` backend of [ALPHARMSD](ALPHARMSD.md), [ANTIBETARMSD](ANTIBETARMSD.md) and [PARABETARMSD](PARABETARMSD.md), used with `USEGPU` too;
 - `CUDACOORDINATION` and `CUDACOORDINATIONFLOAT`, the names of [COORDINATION](COORDINATION.md) with this backend, in double and single
   precision, in the inputs written for the previous versions of PLUMED (see below).
 
@@ -129,6 +130,19 @@ Time in ms of a step (value and forces) on the same A100 with 8 CPU threads, and
 | DISTANCE, 100000 pairs | 5.5 | 6.3 | 6.7 | 4.9 |
 | ANGLE, 50000 angles | 4.4 | 4.9 | 5.3 | 3.8 |
 | TORSION, 50000 torsions | 6.5 | 7.0 | 7.6 | 5.3 |
+
+## ALPHARMSD, ANTIBETARMSD and PARABETARMSD
+
+````
+b: ANTIBETARMSD RESIDUES=all STRANDS_CUTOFF=1 USEGPU GPU_BACKEND=CUDA
+````
+
+- `GPU_BACKEND=CUDA` is the name also on AMD GPUs. It can be omitted if the module [gpu_openacc](module_gpu_openacc.md) is not installed.
+- Only `TYPE=DRMSD`, the default. The number of segments (the value, or `lessthan`) is computed with the functions of the CPU, in double precision,
+  a GPU thread for each segment. The derivatives are added to the atoms by many threads at the same time: the last digits can change from run to run.
+- The work on the GPU is queued as soon as the atoms are available, and overlaps with that of the other actions.
+- The vector of the distances (the value with `LESS_THAN`) is computed on the CPU, and only if it is used elsewhere in the input.
+- With MPI all the processes compute some of the segments, each on its GPU.
 
 ## SAXS and SANS
 

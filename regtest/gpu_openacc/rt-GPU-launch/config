@@ -1,6 +1,6 @@
 type=driver
 plumed_modules=gpu_openacc
-# The actions computed by ANTIBETARMSD_SCALAR_ACC, PARABETARMSD_SCALAR_ACC and ALPHARMSD_SCALAR_ACC queue their
+# ANTIBETARMSD, PARABETARMSD and ALPHARMSD queue their
 # work on the GPU in Action::launch(): b1, a1 and p1 before any of them waits for its results; p2 after
 # FIT_TO_TEMPLATE has moved the atoms (at the first step it is queued with the others, and that work is
 # discarded with Action::cancelLaunch()). The SAXS after FIT_TO_TEMPLATE is handled like p2; its Debye sum is queued on

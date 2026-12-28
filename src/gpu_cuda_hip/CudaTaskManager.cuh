@@ -38,6 +38,7 @@ tools/DeviceArrays.h.
 #include "tools/Exception.h"
 #include "tools/Pbc.h"
 
+#include "DeviceObject.cuh"
 #include "cudaHelpers.cuh"
 
 #include <cstddef>
@@ -82,40 +83,6 @@ __global__ void applyTaskForces (const GpuTasks<T, precision> tasks) {
     tasks.applyForces (t, AtomicAdd<precision> {tasks.forces});
   }
 }
-
-/// The copy on the GPU of an object and of its arrays
-class DeviceObject {
-  using Bytes = CUDAHELPERS::mirroredBuffer<unsigned char>;
-  Bytes object;
-  /// the arrays, in the order of forEachArray
-  std::vector<std::unique_ptr<Bytes>> arrays;
-public:
-  /// The bytes of the object, with the addresses on the GPU of its arrays, that are copied if they changed since the last call
-  template <class D>
-  std::vector<unsigned char> image (const D &data, cudaStream_t stream) {
-    static_assert (!std::is_polymorphic<D>::value, "the GPU cannot use the virtual functions of an object of the CPU");
-    std::vector<unsigned char> bytes (sizeof (D));
-    std::memcpy (bytes.data(), &data, sizeof (D));
-    std::size_t narrays = 0;
-    PLMD::forEachArray (data, [&] (auto *const &array, const std::size_t n) {
-      if (narrays == arrays.size()) {
-        arrays.push_back (std::make_unique<Bytes>());
-      }
-      const unsigned char *copy = arrays[narrays]->update (reinterpret_cast<const unsigned char *> (array), n * sizeof (*array), stream);
-      ++narrays;
-      // the place of the member in the object
-      const auto offset = reinterpret_cast<const unsigned char *> (&array) - reinterpret_cast<const unsigned char *> (&data);
-      plumed_assert (offset >= 0 && offset + sizeof (copy) <= sizeof (D));
-      std::memcpy (bytes.data() + offset, &copy, sizeof (copy));
-    });
-    return bytes;
-  }
-  template <class D>
-  const D *copy (const D &data, cudaStream_t stream) {
-    const auto bytes = image (data, stream);
-    return reinterpret_cast<const D *> (object.update (bytes.data(), bytes.size(), stream));
-  }
-};
 
 /// What an action keeps on its GPU between the steps
 template <class T, typename precision>

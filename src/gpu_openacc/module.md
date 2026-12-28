@@ -135,14 +135,14 @@ computed on the CPU, which is faster than moving the $2(2l+1)$ vectors to the GP
 ### Secondary structure
 
 With `USEGPU` and `TYPE=DRMSD`, the number of segments that are similar to a helix or a sheet computed by [ALPHARMSD](ALPHARMSD.md),
-[ANTIBETARMSD](ANTIBETARMSD.md) and [PARABETARMSD](PARABETARMSD.md) (the value, or the `lessthan` component) comes from
-`ALPHARMSD_SCALAR_ACC`, `ANTIBETARMSD_SCALAR_ACC` and `PARABETARMSD_SCALAR_ACC` (`src/gpu_openacc/SecondaryStructureCount.cpp`), the GPU
-version of the single action that PLUMED uses on the CPU
-(`src/secondarystructure/SecondaryStructureCount.h`), with the same functions for a segment: a first kernel lists the pairs of strands
+[ANTIBETARMSD](ANTIBETARMSD.md) and [PARABETARMSD](PARABETARMSD.md) (the value, or the `lessthan` component) is computed on the GPU
+(`src/gpu_openacc/SecondaryStructure.cpp`) with the functions that PLUMED uses on the CPU
+(`src/secondarystructure/SecondaryStructureCount.h`): a first kernel lists the pairs of strands
 within `STRANDS_CUTOFF` (1 nm by default) and whose switching function is not certainly zero (see the documentation of
 ANTIBETARMSD), one GPU thread per listed segment computes its distance from the references, the switching function
 and the derivatives, which are added to the atoms with atomics, and a last kernel sums the values and the virial. The forces
 need no second pass. The vectors of the expanded input are computed (on the GPU) only when another action uses them.
+`GPU_BACKEND=OPENACC` is needed only if the module [gpu_cuda_hip](module_gpu_cuda_hip.md) is installed too.
 
 On one A100 (8 CPU threads), for 144 peptides of 8 residues (20160 atoms, 370800 pairs of strands, about 5000 of them
 within `STRANDS_CUTOFF=1`), [ALPHARMSD](ALPHARMSD.md), ANTIBETARMSD and PARABETARMSD together take 1.8 ms per step
@@ -197,9 +197,9 @@ The next section contains a list of the actions that can take the USEGPU command
    - ~~[QUATERNION_BOND_PRODUCT_MATRIX](QUATERNION_BOND_PRODUCT_MATRIX.md)~~ setup, but deactivated
  - secondarystructure:
    - [SECONDARY_STRUCTURE_DRMSD](SECONDARY_STRUCTURE_DRMSD.md), and in particular:
-     - [ALPHARMSD](ALPHARMSD.md) only with **TYPE=DRMSD** (the number of segments: `ALPHARMSD_SCALAR_ACC`, see below)
-     - [ANTIBETARMSD](ANTIBETARMSD.md) only with **TYPE=DRMSD** (the number of segments: `ANTIBETARMSD_SCALAR_ACC`, see below)
-     - [PARABETARMSD](PARABETARMSD.md) only with **TYPE=DRMSD** (the number of segments: `PARABETARMSD_SCALAR_ACC`, see below)
+     - [ALPHARMSD](ALPHARMSD.md) only with **TYPE=DRMSD** (see above)
+     - [ANTIBETARMSD](ANTIBETARMSD.md) only with **TYPE=DRMSD** (see above)
+     - [PARABETARMSD](PARABETARMSD.md) only with **TYPE=DRMSD** (see above)
  - volumes:
    - [AROUND](AROUND.md)
    - [INCYLINDER](INCYLINDER.md)

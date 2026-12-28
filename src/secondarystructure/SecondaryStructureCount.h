@@ -21,8 +21,10 @@
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #ifndef __PLUMED_secondarystructure_SecondaryStructureCount_h
 #define __PLUMED_secondarystructure_SecondaryStructureCount_h
+#include "SecondaryStructureBackend.h"
 #include "SecondaryStructureDRMSD.h"
 #include "SecondaryStructureRMSD.h"
+#include "core/ActionShortcut.h"
 #include "core/Colvar.h"
 #include "tools/ColvarOutput.h"
 #include "tools/Pbc.h"
@@ -31,15 +33,16 @@
 
 #include <array>
 #include <cmath>
+#include <exception>
+#include <memory>
 #include <string>
-#include <utility>
 #include <vector>
 
 namespace PLMD {
 namespace secondarystructure {
 
 /// The calculation of a single segment of ALPHARMSD_SCALAR, ANTIBETARMSD_SCALAR and PARABETARMSD_SCALAR. These functions
-/// are used both by SecondaryStructureCount and by its GPU version in the gpu_openacc module, so that the two give the same result.
+/// are used both by SecondaryStructureCount and by its versions for the GPU (see SecondaryStructureBackend.h), so that they give the same result.
 /// A segment is given by the first atoms of its two halves of 15 atoms (strands): for a helix they are consecutive.
 namespace sscount {
 
@@ -152,34 +155,30 @@ double segmentSwitch( const I& input, const unsigned nstructures, const SW& swit
 } // namespace sscount
 
 /// The number of segments that are similar to an alpha helix or to a beta sheet, computed in a single action
-/// (ALPHARMSD_SCALAR, ANTIBETARMSD_SCALAR and PARABETARMSD_SCALAR, see ALPHARMSD, ANTIBETARMSD and PARABETARMSD).
-/// The gpu_openacc module derives the GPU version from it.
+/// (ALPHARMSD_SCALAR, ANTIBETARMSD_SCALAR and PARABETARMSD_SCALAR, see ALPHARMSD, ANTIBETARMSD and PARABETARMSD),
+/// on the CPU or, with USEGPU, by a SecondaryStructureBackend.
 class SecondaryStructureCount : public Colvar {
-protected:
   /// ALPHARMSD: the segments are six consecutive residues, made whole as a chain
   bool alpha;
   bool parallel;
   bool nopbc;
   bool usedrmsd;
-  double strands_cutoff;
-  /// The pairs of strands whose central CA atoms are further apart than this plus the radii of the strands are
-  /// skipped (see sscount::segmentActive); negative if no pair can be skipped in this way
-  double skipDistance;
-  /// The first atom of each strand, if pairs are skipped with skipDistance
-  std::vector<unsigned> strands;
-  /// The definition of the switching function, as given in SWITCH
-  std::string switchInput;
+  /// The segments (for a helix the second strand starts 15 atoms after the first). The pairs of strands whose central CA atoms are
+  /// further apart than segments.skipDistance plus the radii of the strands are skipped (see sscount::segmentActive)
+  SecondaryStructureSegments segments;
   SwitchingFunction switchingFunction;
-  /// The first atom of the two strands of each segment, in the list of atoms (for a helix the second is the first plus 15)
-  std::vector<std::pair<unsigned,unsigned> > pairs;
-  SecondaryStructureDRMSDInput<double> drmsd;
   SecondaryStructureRMSDInput rmsd;
-  unsigned nstructures;
   /// Sets skipDistance from the reference structures and the switching function
   void setSkipDistance( const std::vector<std::vector<Vector> >& references, double bondlength );
   /// Sets the value and the derivatives from the sum over the segments (3*natoms derivatives and the virial)
-  void setValueAndDerivatives( double value, const std::vector<double>& derivatives );
-private:
+  void setValueAndDerivatives( double value );
+  /// With USEGPU: the calculation on the GPU (a null pointer if this process has no segments), and the error of launch(), if any
+  bool usegpu;
+  std::unique_ptr<SecondaryStructureBackend> backend;
+  std::exception_ptr launchFailure;
+  /// The two calculations of the sum over the segments of this process: they return the value and set derivatives
+  double calculateOnCpu();
+  double calculateOnGpu();
   /// Buffers of the derivatives of each OpenMP thread
   std::vector<std::vector<double> > omp_derivatives;
   std::vector<double> derivatives;
@@ -187,7 +186,21 @@ private:
   std::vector<double> radius;
 public:
   static void registerKeywords( Keywords& keys );
+  /// The keywords for the GPU of ALPHARMSD, ANTIBETARMSD and PARABETARMSD
+  static void registerGpuKeywords( Keywords& keys );
+  struct GpuKeywords {
+    /// for this action
+    std::string count;
+    /// for the vector of the distances, that has only the version of the gpu_openacc module: with the other backends it is computed on
+    /// the CPU (if it is used elsewhere in the input)
+    std::string distances;
+  };
+  /// Reads them. type is the value of TYPE
+  static GpuKeywords readGpuKeywords( ActionShortcut* action, const std::string& type );
   explicit SecondaryStructureCount(const ActionOptions&);
+  /// With USEGPU: queues the calculation on the GPU
+  void launch() override;
+  void cancelLaunch() override;
   void calculate() override;
 };
 

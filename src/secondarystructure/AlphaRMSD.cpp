@@ -20,6 +20,7 @@
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "SecondaryStructureBase.h"
+#include "SecondaryStructureCount.h"
 #include "core/ActionShortcut.h"
 #include "core/ActionRegister.h"
 
@@ -109,8 +110,8 @@ LESS_THAN is used) is computed by a single action, ALPHARMSD_SCALAR, which loops
 of each segment directly to the atoms, so that the segments are computed once per step. The vectors that appear in the expanded
 input (the distances from the reference structure and their switching functions) are only computed when they are used
 elsewhere in the input, e.g. when the vector that is the value of the action with LESS_THAN is printed. The result is the same.
-With `USEGPU` and TYPE=DRMSD the same calculation is done on the GPU by ALPHARMSD_SCALAR_ACC, from the gpu_openacc module.
-With `USEGPU` and the other types the number of segments is the sum of the vector of the switching functions.
+With `USEGPU` (only with TYPE=DRMSD) the same calculation is done on the GPU, by one of the modules [gpu_openacc](module_gpu_openacc.md) and
+[gpu_cuda_hip](module_gpu_cuda_hip.md) (also on AMD GPUs): choose it with `GPU_BACKEND` if both are installed.
 
 */
 //+ENDPLUMEDOC
@@ -132,7 +133,7 @@ void AlphaRMSD::registerKeywords( Keywords& keys ) {
   keys.remove("ALIGN_STRANDS");
   keys.setValueDescription("scalar/vector","if LESS_THAN is present the vector of the distances between each segment of six residues and the ideal alpha helix. If LESS_THAN is not present the number of segments where the structure is similar to an alpha helix");
   keys.addActionNameSuffix("_SCALAR");
-  keys.addActionNameSuffix("_SCALAR_ACC");
+  SecondaryStructureCount::registerGpuKeywords( keys );
 }
 
 AlphaRMSD::AlphaRMSD(const ActionOptions&ao):
@@ -204,8 +205,10 @@ AlphaRMSD::AlphaRMSD(const ActionOptions&ao):
   SecondaryStructureInput::addStructure( structure, 1, reference );
 
   std::string type;
-  bool nopbc=false, usegpu=false;
-  std::string distanceAction = SecondaryStructureInput::readDistanceAction( this, type, nopbc, usegpu );
+  bool nopbc=false;
+  std::string distanceAction = SecondaryStructureInput::readDistanceAction( this, type, nopbc );
+  const auto gpu = SecondaryStructureCount::readGpuKeywords( this, type );
+  distanceAction += gpu.distances;
   std::string lab = getShortcutLabel() + "_rmsd";
   if( uselessthan ) {
     lab = getShortcutLabel();
@@ -217,23 +220,18 @@ AlphaRMSD::AlphaRMSD(const ActionOptions&ao):
   readInputLine( lab + ": " + distanceAction + seglist + structure + " " + atoms );
   // Create the less than object
   readInputLine( getShortcutLabel() + "_lt: LESS_THAN ARG=" + lab + " SWITCH={" + ltmap  +"}");
-  if( usegpu && type!="DRMSD" ) {
-    // there is no GPU version of the single action with the RMSD
-    SecondaryStructureInput::addSum( this, uselessthan );
-  } else {
-    // The number of segments that are similar to a helix is computed by a single action: the vectors above are
-    // only computed if they are used elsewhere in the input. With USEGPU this is its GPU version
-    std::string chainsizes=std::to_string(chains[0]);
-    for(unsigned i=1; i<chains.size(); ++i) {
-      chainsizes += "," + std::to_string(chains[i]);
-    }
-    std::string sumline = getShortcutLabel() + (uselessthan ? "_lessthan" : "") + ": ALPHARMSD_SCALAR" + (usegpu ? "_ACC " : " ") + atoms
-                          + " CHAIN_SIZES=" + chainsizes + " TYPE=" + type + " SWITCH={" + ltmap + "}" + structure;
-    if( nopbc ) {
-      sumline += " NOPBC";
-    }
-    readInputLine( sumline );
+  // The number of segments that are similar to a helix is computed by a single action: the vectors above are
+  // only computed if they are used elsewhere in the input.
+  std::string chainsizes=std::to_string(chains[0]);
+  for(unsigned i=1; i<chains.size(); ++i) {
+    chainsizes += "," + std::to_string(chains[i]);
   }
+  std::string sumline = getShortcutLabel() + (uselessthan ? "_lessthan" : "") + ": ALPHARMSD_SCALAR" + gpu.count + " " + atoms
+                        + " CHAIN_SIZES=" + chainsizes + " TYPE=" + type + " SWITCH={" + ltmap + "}" + structure;
+  if( nopbc ) {
+    sumline += " NOPBC";
+  }
+  readInputLine( sumline );
 }
 
 }

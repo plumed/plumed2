@@ -7,6 +7,9 @@ distances_backend: rejected
 xdistances: rejected
 position_atoms: rejected
 matrix: rejected
+rmsd: rejected
+rmsd: rejected
+rmsd_backend: rejected
 hbond: rejected
 saxs: rejected
 saxs: rejected

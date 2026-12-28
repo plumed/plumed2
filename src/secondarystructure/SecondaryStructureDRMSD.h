@@ -22,6 +22,7 @@
 #ifndef __PLUMED_secondarystructure_SecondaryStructureDRMSD_h
 #define __PLUMED_secondarystructure_SecondaryStructureDRMSD_h
 #include "SecondaryStructureBase.h"
+#include "tools/DeviceArrays.h"
 #include "tools/Matrix.h"
 #include "tools/HostDevice.h"
 
@@ -79,6 +80,12 @@ public:
     data.insert(data.end(),v.begin(),v.end());
     sizes.push_back(v.size());
     update();
+  }
+  /// See tools/DeviceArrays.h
+  template <class V>
+  void forEachArray( V&& visit ) const {
+    visit( d, data.size() );
+    visit( sz, sizes.size() );
   }
   void toACCDevice()const {
 #pragma acc enter data copyin(this[0:1], d[0:data.size()], sz[0:sizes.size()])
@@ -192,6 +199,11 @@ public:
       plumed_merror("input structures have a different number of atoms");
     }
 
+  }
+  /// The arrays used by calculateDistance, see tools/DeviceArrays.h
+  template <class V>
+  void forEachArray( V&& visit ) const {
+    PLMD::forEachArray( drmsd_targets, visit );
   }
   void toACCDevice()const {
 #pragma acc enter data copyin(this[0:1], natoms,nstructures,nindices_per_task,nopbc,align_strands)

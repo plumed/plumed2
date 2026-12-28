@@ -1,5 +1,6 @@
 type=driver
 arg="--plumed plumed.dat --ixyz traj.xyz"
+extra_files="../../secondarystructure/rt32/helix.pdb"
 export PLUMED_STACK_TRACE=no
 export PLUMED_AUTOLOAD=0
 # USEGPU without the gpu_openacc module: the GPU versions of the actions are provided by the module,
@@ -28,6 +29,9 @@ distances_backend GPU_BACKEND can only be used together with USEGPU
 xdistances it is provided by the gpu_openacc module, which is built separately with the NVIDIA HPC SDK
 position_atoms it is provided by the gpu_openacc module, which is built separately with the NVIDIA HPC SDK
 matrix it is provided by the gpu_openacc module, which is built separately with the NVIDIA HPC SDK
+rmsd it is provided by the gpu_openacc module, which is built separately with the NVIDIA HPC SDK
+rmsd or (GPU_BACKEND=CUDA) by the gpu_cuda_hip module, which is built separately with CUDA or ROCm
+rmsd_backend GPU_BACKEND can only be used together with USEGPU
 hbond is provided by module "gpu_openacc", which is built separately with the NVIDIA HPC SDK
 saxs it is provided by the gpu_openacc module, which is built separately with the NVIDIA HPC SDK
 saxs load it with LOAD MODULE=gpu_openacc before this action
