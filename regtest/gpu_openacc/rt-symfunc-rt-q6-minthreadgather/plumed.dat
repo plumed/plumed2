@@ -2,7 +2,7 @@
   
 # Compute sigma(r_ij) and the (x_ij,y_ij,z_ij) vectors
 q6mat: CONTACT_MATRIX ...
-GROUP=@mdatoms COMPONENTS USEGPU
+GROUP=@mdatoms COMPONENTS USEGPU GPU_BACKEND=OPENACC
 SWITCH={RATIONAL  D_0=3.0 R_0=1.5}
 ...
 # Evaluate the Y_l^m values for each bond
