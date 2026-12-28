@@ -37,6 +37,7 @@
 #include "tools/Pbc.h"
 
 #include <algorithm>
+#include <limits>
 
 namespace PLMD {
 namespace generic {
@@ -82,7 +83,6 @@ class EffectiveEnergyDrift:
   Atoms& atoms;
   std::vector<ActionWithValue*> biases;
 
-  long long int pDdStep;
   int nLocalAtoms;
   int pNLocalAtoms;
   std::vector<int> pGatindex;
@@ -187,6 +187,9 @@ EffectiveEnergyDrift::EffectiveEnergyDrift(const ActionOptions&ao):
       biases.push_back(tmpActions[i]);
     }
 
+  // The work includes steps on which the bias does not request any atoms.
+  atoms.requireAllForces();
+
   //resize counters and displacements useful to communicate with MPI_Allgatherv
   indexCnt.resize(nProc);
   indexDsp.resize(nProc);
@@ -224,7 +227,6 @@ void EffectiveEnergyDrift::update() {
 
   //init stored data at the first step
   if(isFirstStep) {
-    pDdStep=0;
     pGatindex = atoms.getGatindex();
     pNLocalAtoms = pGatindex.size();
     pPositions=positions;
@@ -236,52 +238,79 @@ void EffectiveEnergyDrift::update() {
     isFirstStep=false;
   }
 
-  //if the dd has changed we have to reshare the stored data
-  if(pDdStep<atoms.getDdStep() && nLocalAtoms<atoms.getNatoms()) {
-    //prepare the data to be sent
-    indexS.resize(pNLocalAtoms);
-    dataS.resize(pNLocalAtoms*6);
-
-    for(int i=0; i<pNLocalAtoms; i++) {
-      indexS[i] = pGatindex[i];
-      dataS[i*6] = pPositions[i][0];
-      dataS[i*6+1] = pPositions[i][1];
-      dataS[i*6+2] = pPositions[i][2];
-      dataS[i*6+3] = pForces[i][0];
-      dataS[i*6+4] = pForces[i][1];
-      dataS[i*6+5] = pForces[i][2];
-    }
-
-    //setup the counters and displacements for the communication
-    plumed.comm.Allgather(&pNLocalAtoms,1,&indexCnt[0],1);
-    indexDsp[0] = 0;
-    for(int i=0; i<nProc; i++) {
-      dataCnt[i] = indexCnt[i]*6;
-
-      if(i+1<nProc) {
-        indexDsp[i+1] = indexDsp[i]+indexCnt[i];
+  // The local atoms, or their order, may have changed since the previous step:
+  // domain decomposition, or a serial MD code that reorders its atoms (as LAMMPS does).
+  // In that case the stored data is remapped. The local lists are compared at each step:
+  // DomainDecomposition::getDdStep() cannot be used, since most MD codes pass the
+  // local atoms at every step.
+  int changed=(pGatindex!=gatindex);
+  if(nProc>1) {
+    plumed.comm.Sum(changed);
+  }
+  if(changed) {
+    unsigned nrecv=0;
+    if(nProc>1) {
+      plumed_assert(pNLocalAtoms<=std::numeric_limits<int>::max()/6);
+      //prepare the data to be sent
+      indexS.resize(pNLocalAtoms);
+      dataS.resize(pNLocalAtoms*6);
+      for(int i=0; i<pNLocalAtoms; i++) {
+        indexS[i] = pGatindex[i];
+        dataS[i*6] = pPositions[i][0];
+        dataS[i*6+1] = pPositions[i][1];
+        dataS[i*6+2] = pPositions[i][2];
+        dataS[i*6+3] = pForces[i][0];
+        dataS[i*6+4] = pForces[i][1];
+        dataS[i*6+5] = pForces[i][2];
       }
-      dataDsp[i] = indexDsp[i]*6;
+      //setup the counters and displacements for the communication
+      plumed.comm.Allgather(&pNLocalAtoms,1,&indexCnt[0],1);
+      indexDsp[0] = 0;
+      for(int i=0; i<nProc; i++) {
+        plumed_assert(indexCnt[i]>=0 && static_cast<unsigned>(indexCnt[i])<=std::numeric_limits<int>::max()/6-nrecv);
+        dataCnt[i] = indexCnt[i]*6;
+        if(i+1<nProc) {
+          indexDsp[i+1] = indexDsp[i]+indexCnt[i];
+        }
+        dataDsp[i] = indexDsp[i]*6;
+        nrecv += indexCnt[i];
+      }
+      plumed_assert(nrecv<=indexR.size());
+      //share stored data
+      plumed.comm.Allgatherv((!indexS.empty()?&indexS[0]:NULL), pNLocalAtoms, &indexR[0], &indexCnt[0], &indexDsp[0]);
+      plumed.comm.Allgatherv((!dataS.empty()?&dataS[0]:NULL), pNLocalAtoms*6, &dataR[0], &dataCnt[0], &dataDsp[0]);
+    } else {
+      // a single process: the stored data is only reordered
+      plumed_assert(pNLocalAtoms<=std::numeric_limits<int>::max()/6);
+      nrecv=pNLocalAtoms;
+      plumed_assert(nrecv<=indexR.size());
+      for(int i=0; i<pNLocalAtoms; i++) {
+        indexR[i] = pGatindex[i];
+        dataR[i*6] = pPositions[i][0];
+        dataR[i*6+1] = pPositions[i][1];
+        dataR[i*6+2] = pPositions[i][2];
+        dataR[i*6+3] = pForces[i][0];
+        dataR[i*6+4] = pForces[i][1];
+        dataR[i*6+5] = pForces[i][2];
+      }
     }
-
-    //share stored data
-    plumed.comm.Allgatherv((!indexS.empty()?&indexS[0]:NULL), pNLocalAtoms, &indexR[0], &indexCnt[0], &indexDsp[0]);
-    plumed.comm.Allgatherv((!dataS.empty()?&dataS[0]:NULL), pNLocalAtoms*6, &dataR[0], &dataCnt[0], &dataDsp[0]);
-
     //resize vectors to store the proper amount of data
-    pGatindex.resize(nLocalAtoms);
     pPositions.resize(nLocalAtoms);
     pForces.resize(nLocalAtoms);
-
-    //compute backmap
-    for(unsigned j=0; j<indexR.size(); j++) {
+    //compute backmap (atoms that were not stored anywhere keep -1)
+    std::fill(backmap.begin(),backmap.end(),-1);
+    for(unsigned j=0; j<nrecv; j++) {
       backmap[indexR[j]]=j;
     }
-
-    //fill the vectors pGatindex, pPositions and pForces
+    //fill the vectors pPositions and pForces
     for(int i=0; i<nLocalAtoms; i++) {
       int glb=backmap[gatindex[i]];
-      pGatindex[i] = indexR[glb];
+      if(glb<0) {
+        // no data from the previous step: this atom does not contribute to this step
+        pPositions[i] = positions[i];
+        pForces[i] = forces[i];
+        continue;
+      }
       pPositions[i][0] = dataR[glb*6];
       pPositions[i][1] = dataR[glb*6+1];
       pPositions[i][2] = dataR[glb*6+2];
@@ -289,6 +318,7 @@ void EffectiveEnergyDrift::update() {
       pForces[i][1] = dataR[glb*6+4];
       pForces[i][2] = dataR[glb*6+5];
     }
+    pGatindex=gatindex;
   }
 
   //compute the effective energy drift on local atoms
@@ -345,7 +375,6 @@ void EffectiveEnergyDrift::update() {
   }
 
   //store the data of the current step
-  pDdStep = atoms.getDdStep();
   pNLocalAtoms = nLocalAtoms;
   pPositions.swap(positions);
   pForces.swap(forces);

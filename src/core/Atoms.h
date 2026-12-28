@@ -174,6 +174,10 @@ public:
   const Pbc& getPbc()const;
   void getLocalMasses(std::vector<double>&);
   void getLocalPositions(std::vector<Vector>&);
+/// A consumer of all local forces needs zeros also for the inactive atoms.
+  void requireAllForces() {
+    zeroallforces=true;
+  }
   void getLocalForces(std::vector<Vector>&);
   void getLocalMDForces(std::vector<Vector>&);
   const Tensor& getVirial()const;
