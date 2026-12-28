@@ -71,14 +71,25 @@ int main() {
   }
   x.insert(x.end(), {1.25,0.0,0.0});
   const std::string options="CENTERS=1-512 ASSIGNED=513 GROUP1=1-512 REFERENCE=0 BACKEND=AUTO";
-  const auto local=evaluate(x,options);
-  const auto complete=evaluate(x,options,0.01);
-  near(local.value,-0.625,1.e-13);
-  for(unsigned i=0; i<x.size(); ++i) {
-    near(local.forces[i],complete.forces[i],1.e-12);
-  }
-  for(unsigned i=0; i<9; ++i) {
-    near(local.virial[i],complete.virial[i],1.e-12);
+  // Include asymmetric assignments without changing the relevant images.
+  for(double offset : {
+        0.,0.125,-0.125
+      }) {
+    x[3*512]=1.25+offset;
+    const auto local=evaluate(x,options);
+    const auto complete=evaluate(x,options,0.01);
+    near(local.value,complete.value,1.e-13);
+    if(offset==0.) {
+      near(local.value,-0.625,1.e-13);
+    } else if(!(std::abs(local.forces[3*512])>0.1)) {
+      throw std::runtime_error("missing asymmetric transfer force");
+    }
+    for(unsigned i=0; i<x.size(); ++i) {
+      near(local.forces[i],complete.forces[i],1.e-12);
+    }
+    for(unsigned i=0; i<9; ++i) {
+      near(local.virial[i],complete.virial[i],1.e-12);
+    }
   }
   // The first defect is zero but its derivative contributes to the force.
   const auto zero=evaluate({0,0,0,2.5,0,0,1.25,0,0},

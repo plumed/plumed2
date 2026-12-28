@@ -2378,7 +2378,7 @@ void VoronoiDistance::calculate() {
   } else {
     const bool directOwner=ownsDirectDerivatives();
     const bool within=(firstSize_==selection_.size());
-    std::vector<unsigned> active;
+    std::vector<unsigned> activeCenters;
     unsigned first=firstSize_;
     if(entmax_) {
       // A zero defect may still have a derivative. Retain every center
@@ -2390,14 +2390,14 @@ void VoronoiDistance::calculate() {
       for(unsigned index=0; index<selection_.size(); ++index) {
         const unsigned i=selection_[index];
         if(varies[i] || defect[i]!=0.0) {
-          active.push_back(i);
+          activeCenters.push_back(i);
         }
         if(index+1==firstSize_) {
-          first=active.size();
+          first=activeCenters.size();
         }
       }
     }
-    const auto& sites=entmax_ ? active : selection_;
+    const auto& sites=entmax_ ? activeCenters : selection_;
     for(unsigned row=0; row<first; ++row) {
       const unsigned i=sites[row];
       for(unsigned col=within ? row+1 : first; col<sites.size(); ++col) {
