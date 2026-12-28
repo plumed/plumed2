@@ -73,13 +73,13 @@ bool Tools::convertNoexcept(const std::string & str,long long unsigned & t) {
 }
 
 bool Tools::convertNoexcept(const std::string & str,AtomNumber &a) {
-  // Note: AtomNumber's are NOT converted as int, so as to
-  // avoid using lepton conversions.
-  unsigned i;
-  if(!convertToAny(str,i) || i==0) {
+  // Parse a signed integer without Lepton. Unsigned extraction can wrap
+  // a negative input to a valid serial before the range check.
+  long long i;
+  if(!convertToAny(str,i) || i<=0 || i>=std::numeric_limits<unsigned>::max()/2) {
     return false;
   }
-  a.setSerial(i);
+  a.setSerial(static_cast<unsigned>(i));
   return true;
 }
 
