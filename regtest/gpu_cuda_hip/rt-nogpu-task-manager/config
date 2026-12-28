@@ -1,0 +1,31 @@
+type=driver
+plumed_modules="gpu_cuda_hip adjmat colvar"
+# skipped on the CI where gpu_cuda_hip is not built (e.g. --enable-modules=all with PLUMED_ALL_TESTS=yes)
+# or there is no GPU: the GPU workflow checks that the tests run when they can (.ci/check-nogpu-regtests)
+PLUMED_ALLOW_SKIP_ON_CI=yes
+mpiprocs=2
+arg="--plumed plumed.dat --ixyz traj-nopbc.xyz"
+export PLUMED_STACK_TRACE=no
+extra_files="../trajectories/traj-nopbc.xyz"
+# The actions of the task manager without a GPU stop all the processes with a clear error (see rt-nogpu-mpi-error)
+plumed_regtest_after() {
+  export CUDA_VISIBLE_DEVICES=-1 HIP_VISIBLE_DEVICES=-1
+  rm -f errors
+  while read -r action keywords ; do
+    echo "gpu: $action $keywords USEGPU GPU_BACKEND=CUDA" > nogpu.dat
+    rc=0
+    timeout 60 $mpi $plumed driver --plumed nogpu.dat --ixyz traj-nopbc.xyz > nogpu.out 2> nogpu.err < /dev/null || rc=$?
+    if test $rc -eq 124 ; then
+      echo "$action $keywords: DID NOT STOP" >> errors
+    elif test $rc -ne 0 && test $rc -lt 128 && grep -q -F "no GPU available" nogpu.out nogpu.err ; then
+      echo "$action $keywords: stopped with an error" >> errors
+    else
+      echo "$action $keywords: DID NOT STOP PROPERLY (exit code $rc)" >> errors
+    fi
+  done <<'EOT'
+DISTANCE ATOMS1=1,2 ATOMS2=3,4
+DISTANCE ATOMS1=1,2 ATOMS2=3,4 MULTIGPU
+CONTACT_MATRIX GROUP=1-10 R_0=1.0
+EOT
+}
+# loading the plugin does not need a GPU

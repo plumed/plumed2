@@ -25,6 +25,7 @@
 #include "core/ActionRegister.h"
 #include "core/PlumedMain.h"
 #include "core/ActionSet.h"
+#include "core/GpuBackend.h"
 #include "core/Group.h"
 
 namespace PLMD {
@@ -47,11 +48,7 @@ void ContactMatrixShortcut<CM>::registerKeywords(Keywords& keys) {
   keys.add("numbered","SWITCH","the input for the switching function that acts upon the distance between each pair of atoms");
   keys.linkActionInDocs("SWITCH","LESS_THAN");
   keys.addActionNameSuffix("_PROPER");
-  keys.addActionNameSuffix("_PROPERACC");
-  if(!keys.exists("USEGPU")) {
-    keys.addFlag("USEGPU",false,"run this calculation on the GPU");
-    keys.addLinkInDocForFlag("USEGPU","module_gpu_openacc.md");
-  }
+  GpuActionChoice::registerKeywords( keys, "_PROPER", "OPENACC CUDA" );
   keys.needsAction("TRANSPOSE");
   keys.needsAction("CONCATENATE");
 }
@@ -64,9 +61,7 @@ ContactMatrixShortcut<CM>::ContactMatrixShortcut(const ActionOptions& ao):
   std::string atomsstr="";
   std::vector<std::string> atomsvec;
   parseVector("ATOMS",atomsvec);
-  bool usegpuFLAG=false;
-  parseFlag("USEGPU",usegpuFLAG);
-  const std::string usegpu=(usegpuFLAG)?"ACC " : " ";
+  const std::string matrix=": " + GpuActionChoice( *this, "_PROPER", "OPENACC CUDA" ).getName() + " ";
   if( atomsvec.size()>0 )  {
     for(unsigned i=0; i<atomsvec.size(); ++i) {
       Group* gg = plumed.getActionSet().template selectWithLabel<Group*>( atomsvec[i] );
@@ -105,7 +100,7 @@ ContactMatrixShortcut<CM>::ContactMatrixShortcut(const ActionOptions& ao):
     error("cannot handle more than 9 groups");
   }
   if( grp_str.size()==0 )  {
-    readInputLine( getShortcutLabel() + ": CONTACT_MATRIX_PROPER"+usegpu
+    readInputLine( getShortcutLabel() + matrix
                    + atomsstr + " " + convertInputLineToString() );
     return;
   }
@@ -117,7 +112,7 @@ ContactMatrixShortcut<CM>::ContactMatrixShortcut(const ActionOptions& ao):
     if( sw_str.length()==0 ) {
       error("missing SWITCH" + num + num + " keyword");
     }
-    readInputLine( getShortcutLabel() + num +  num + ": CONTACT_MATRIX_PROPER"+usegpu
+    readInputLine( getShortcutLabel() + num +  num + matrix
                    + "GROUP=" + grp_str[i]
                    +" SWITCH={" + sw_str + "}" );
     for(unsigned j=0; j<i; ++j) {
@@ -127,7 +122,7 @@ ContactMatrixShortcut<CM>::ContactMatrixShortcut(const ActionOptions& ao):
       if( sw_str2.length()==0 ) {
         error("missing SWITCH" + jnum + num + " keyword");
       }
-      readInputLine( getShortcutLabel() + jnum + num + ": CONTACT_MATRIX_PROPER"+usegpu
+      readInputLine( getShortcutLabel() + jnum + num + matrix
                      + "GROUPA=" + grp_str[j]
                      +" GROUPB=" + grp_str[i]
                      +" SWITCH={" + sw_str2 +"}");

@@ -25,6 +25,7 @@
 #include "core/PlumedMain.h"
 #include "core/ActionSet.h"
 #include "core/ActionWithValue.h"
+#include "CoordinationNumbers.h"
 
 namespace PLMD {
 namespace symfunc {
@@ -626,7 +627,7 @@ LocalSteinhardt::LocalSteinhardt(const ActionOptions& ao):
       maskstr=" MASK=" + maskstr;
     }
     readInputLine( cmapLab + ": CONTACT_MATRIX GROUP=" + sp_str + " "
-                   "SWITCH={" + sw_str + "}" + maskstr + doUSEGPU);
+                   "SWITCH={" + sw_str + "}" + maskstr + doUSEGPU + CoordinationNumbers::matrixBackend(doUSEGPU));
     // And the matrix of dot products
     readInputLine( dpmatLab + ": MATRIX_PRODUCT ARG=" + vecsLab + ","
                    + vecsTLab + " MASK=" + cmapLab + doUSEGPU);
@@ -715,7 +716,7 @@ LocalSteinhardt::LocalSteinhardt(const ActionOptions& ao):
       maskstr=" MASK=" + maskstr;
     }
     readInputLine( cmapLab + ": CONTACT_MATRIX GROUPA=" + spa_str
-                   + " GROUPB=" + spb_str + " SWITCH={" + sw_str + "}" + maskstr + doUSEGPU);
+                   + " GROUPB=" + spb_str + " SWITCH={" + sw_str + "}" + maskstr + doUSEGPU + CoordinationNumbers::matrixBackend(doUSEGPU));
     readInputLine( dpmatLab + ": MATRIX_PRODUCT ARG=" + vecsALab + "," + vecsBLab
                    + " MASK=" + cmapLab + doUSEGPU);
   }

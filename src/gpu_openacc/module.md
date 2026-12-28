@@ -83,6 +83,9 @@ using the GPU, use the following input:
 CONTACT_MATRIX GROUP=1-1000 SWITCH={EXP D_0=0.2 R_0=0.1 D_MAX=0.66} USEGPU
 ```
 
+If the module [gpu_cuda_hip](module_gpu_cuda_hip.md) is installed too, `GPU_BACKEND=OPENACC` must be added to the actions that both modules
+have, as in this case.
+
 For explicit loading, put `LOAD MODULE=gpu_openacc` before the action.
 PLUMED also activates separately installed hard dependencies, such as symfunc.
 For command-line tools, use

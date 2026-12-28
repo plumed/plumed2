@@ -37,7 +37,10 @@
 #endif
 #include <thrust/device_vector.h>
 #include <algorithm>
+#include <cstring>
+#include <limits>
 #include <string>
+#include <type_traits>
 #include <vector>
 namespace CUDAHELPERS {
 
@@ -281,6 +284,108 @@ public:
   }
 };
 
+/// @brief an array with a copy on the GPU, and pinned memory on the CPU for the transfers between the two
+///
+/// The transfers are queued on the stream, that must be waited for before the array on the CPU is written
+/// again (by copy, update or upload) or read (by data).
+template <typename T>
+class mirroredBuffer {
+  static_assert (std::is_trivially_copyable<T>::value, "the bytes of the elements are copied");
+  pinnedBuffer<T> host_;
+  deviceBuffer<T> device_;
+  /// the array on the GPU is the same as that on the CPU (see update)
+  bool same_ = false;
+public:
+  /// The content is lost if the buffer grows
+  /// @return the address on the GPU
+  T *resize (size_t const n) {
+    host_.resize (n);
+    device_.resize (n);
+    same_ = false;
+    return device_.data();
+  }
+  size_t size() const {
+    return device_.size();
+  }
+  T *devicePtr() {
+    return device_.data();
+  }
+  /// The array on the CPU: the elements that have been downloaded, after the stream has been waited for
+  const T *data() const {
+    return host_.data();
+  }
+  /// Copies n elements to those of the GPU that start from first
+  void upload (const T *from, size_t const first, size_t const n, cudaStream_t stream) {
+    if (n > 0) {
+      std::memcpy (host_.data() + first, from, n * sizeof (T));
+      cudaCheck (cudaMemcpyAsync (device_.data() + first, host_.data() + first, n * sizeof (T), cudaMemcpyHostToDevice, stream), "cudaMemcpyAsync");
+    }
+  }
+  /// Copies the n elements of the GPU that start from first
+  void download (size_t const first, size_t const n, cudaStream_t stream) {
+    if (n > 0) {
+      cudaCheck (cudaMemcpyAsync (host_.data() + first, device_.data() + first, n * sizeof (T), cudaMemcpyDeviceToHost, stream), "cudaMemcpyAsync");
+    }
+  }
+  /// Sets to zero the n elements of the GPU that start from first
+  void zero (size_t const first, size_t const n, cudaStream_t stream) {
+    if (n > 0) {
+      cudaCheck (cudaMemsetAsync (device_.data() + first, 0, n * sizeof (T), stream), "cudaMemsetAsync");
+    }
+  }
+  /// Copies a whole array to the GPU
+  /// @return the address on the GPU, a null pointer if the array is empty
+  T *copy (const T *from, size_t const n, cudaStream_t stream) {
+    resize (n);
+    upload (from, 0, n, stream);
+    return n > 0 ? device_.data() : nullptr;
+  }
+  /// The same for the arrays that often do not change: the copy is done only if the array is not the same, byte by byte, as that of
+  /// the previous call. The kernels must not change it
+  T *update (const T *from, size_t const n, cudaStream_t stream) {
+    if (!same_ || n != size() || (n > 0 && std::memcmp (host_.data(), from, n * sizeof (T)) != 0)) {
+      copy (from, n, stream);
+      same_ = true;
+    }
+    return n > 0 ? device_.data() : nullptr;
+  }
+};
+
+/// The number of blocks for a thread for each of n elements
+inline unsigned blocksFor (size_t const n, unsigned const threadsPerBlock) {
+  const size_t blocks = (n + threadsPerBlock - 1) / threadsPerBlock;
+  // the largest grid with CUDA, and the largest number of threads with HIP
+  plumed_massert (blocks <= static_cast<size_t> (std::numeric_limits<int>::max()) &&
+                  blocks * threadsPerBlock <= std::numeric_limits<unsigned>::max(),
+                  "too many elements for one GPU");
+  return static_cast<unsigned> (blocks);
+}
+
+/// The index of a thread in the whole grid
+__device__ __forceinline__ size_t globalThread() {
+  return static_cast<size_t> (blockIdx.x) * blockDim.x + threadIdx.x;
+}
+
+/// Adds to a number that other threads can be adding to. The order of the additions, and so the rounding, can change from run to run
+__device__ __forceinline__ void addAtomically (float *p, float const v) {
+  atomicAdd (p, v);
+}
+__device__ __forceinline__ void addAtomically (double *p, double const v) {
+#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ < 600
+  // before Pascal there is no atomicAdd for double: CUDA 12 compiles also for these GPUs, by default
+  // cppcheck-suppress invalidPointerCast
+  auto *bits = reinterpret_cast<unsigned long long *> (p);
+  unsigned long long old = *bits;
+  unsigned long long expected;
+  do {
+    expected = old;
+    old = atomicCAS (bits, expected, static_cast<unsigned long long> (__double_as_longlong (__longlong_as_double (expected) + v)));
+  } while (old != expected);
+#else
+  atomicAdd (p, v);
+#endif
+}
+
 /// The dynamic shared memory of the kernel, seen as an array of T
 ///
 /// For kernels that use the dynamic shared memory for a single purpose;
@@ -353,14 +458,15 @@ constexpr size_t blockReduceMemory (unsigned const threads) {
 
 /// @brief final step of blockReduceToPartials: to be launched with one block
 /// per accumulated quantity, out[blockIdx.x] = sum_i partials[blockIdx.x*nPartials+i]
+/// (the partials can have a lower precision than the sum)
 constexpr unsigned reducePartialsThreads = 256;
-template <typename T, unsigned THREADS = reducePartialsThreads>
-__global__ void reducePartials (const T *partials,
+template <typename T, unsigned THREADS = reducePartialsThreads, typename Partial = T>
+__global__ void reducePartials (const Partial *partials,
                                 const unsigned nPartials,
                                 T *out) {
   using BlockReduceT = cub::BlockReduce<T, THREADS>;
   __shared__ typename BlockReduceT::TempStorage temp_storage;
-  const T *in = partials + blockIdx.x * nPartials;
+  const Partial *in = partials + blockIdx.x * nPartials;
   T acc = T (0);
   for (unsigned i = threadIdx.x; i < nPartials; i += THREADS) {
     acc += in[i];

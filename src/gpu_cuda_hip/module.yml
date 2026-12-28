@@ -2,8 +2,8 @@ name: gpu_cuda_hip
 type: default-on
 placement: extension
 use: [core, tools, cltools, colvar]
-# headers only: the backends of the actions of a module are not used if it is not enabled
-include: [isdb, symfunc]
+# headers only: the actions and the backends of a module are templates, or are not used if it is not enabled
+include: [adjmat, isdb, symfunc]
 toolchain: cuda
 authors: Daniele Rapetti
 description: actions that run on NVIDIA GPUs (CUDA) and AMD GPUs (HIP), with the CUDA/HIP code they share

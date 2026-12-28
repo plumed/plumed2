@@ -41,8 +41,6 @@ atoms, which searches the atoms of the first group: each pair is computed twice 
 
 #include <algorithm>
 #include <cstddef>
-#include <cstring>
-#include <limits>
 #include <memory>
 #include <type_traits>
 #include <vector>
@@ -81,18 +79,9 @@ struct Tasks {
   }
 };
 
-__device__ __forceinline__ std::size_t globalThread() {
-  return static_cast<std::size_t> (blockIdx.x) * blockDim.x + threadIdx.x;
-}
-
 /// The number of blocks for a thread for each of n elements
 unsigned blocksFor (const std::size_t n) {
-  const std::size_t blocks = (n + threadsPerBlock - 1) / threadsPerBlock;
-  // the largest grid with CUDA, and the largest number of threads with HIP
-  plumed_massert (blocks <= static_cast<std::size_t> (std::numeric_limits<int>::max()) &&
-                  blocks * threadsPerBlock <= std::numeric_limits<unsigned>::max(),
-                  "too many atoms for one GPU");
-  return static_cast<unsigned> (blocks);
+  return CUDAHELPERS::blocksFor (n, threadsPerBlock);
 }
 
 /// sums[task*ncomponents+k]
@@ -100,7 +89,7 @@ template <class PF>
 // the arguments of a kernel are copied to the GPU
 // cppcheck-suppress passedByValue
 __global__ void sumRows (const PF pairs, const NeighborSumsGeometry geometry, const Tasks tasks, double *sums) {
-  const std::size_t t = globalThread();
+  const std::size_t t = CUDAHELPERS::globalThread();
   if (t >= tasks.size()) {
     return;
   }
@@ -122,7 +111,7 @@ template <class PF>
 // cppcheck-suppress passedByValue
 __global__ void forcesOnRows (const PF pairs, const NeighborSumsGeometry geometry, const Tasks tasks, const double *forcesOnSums,
                               double *forces, double *virials) {
-  const std::size_t t = globalThread();
+  const std::size_t t = CUDAHELPERS::globalThread();
   double virial[nvirial] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
   if (t < tasks.size()) {
     NoColumns columns;
@@ -139,7 +128,7 @@ template <class PF>
 // cppcheck-suppress passedByValue
 __global__ void forcesOnColumns (const PF pairs, const NeighborSumsGeometry geometry, const std::size_t first, const std::size_t n,
                                  const double *forcesOnSums, double *forces) {
-  const std::size_t t = globalThread();
+  const std::size_t t = CUDAHELPERS::globalThread();
   if (t >= n) {
     return;
   }
@@ -151,7 +140,7 @@ __global__ void forcesOnColumns (const PF pairs, const NeighborSumsGeometry geom
 
 /// The sum over the parts of each row, in order: in[(row*nslices+slice)*ncomponents+k] in out[row*ncomponents+k]
 __global__ void sumSlices (const std::size_t rows, const unsigned nslices, const unsigned ncomponents, const double *in, double *out) {
-  const std::size_t e = globalThread();
+  const std::size_t e = CUDAHELPERS::globalThread();
   if (e >= rows * ncomponents) {
     return;
   }
@@ -164,50 +153,12 @@ __global__ void sumSlices (const std::size_t rows, const unsigned nslices, const
   out[e] = sum;
 }
 
-/// An array of the CPU copied to the GPU. The copies are queued: between two of them the stream must be waited for
-template <typename T>
-class Upload {
-  static_assert (std::is_trivially_copyable<T>::value, "the bytes of the elements are copied");
-  CUDAHELPERS::pinnedBuffer<T> host;
-  CUDAHELPERS::deviceBuffer<T> device;
-public:
-  const T *copy (const T *data, const std::size_t n, cudaStream_t stream) {
-    if (n == 0) {
-      return nullptr;
-    }
-    host.resize (n);
-    device.resize (n);
-    std::memcpy (host.data(), data, n * sizeof (T));
-    CUDAHELPERS::cudaCheck (cudaMemcpyAsync (device.data(), host.data(), n * sizeof (T), cudaMemcpyHostToDevice, stream), "cudaMemcpyAsync");
-    return device.data();
-  }
-};
-
-/// Results on the GPU, and their copy on the CPU
-class Download {
-  CUDAHELPERS::pinnedBuffer<double> host;
-  CUDAHELPERS::deviceBuffer<double> device;
-public:
-  double *resize (const std::size_t n) {
-    device.resize (n);
-    host.resize (n);
-    return device.data();
-  }
-  /// The copy is queued: it is in data() after the stream has been waited for
-  void copy (cudaStream_t stream) {
-    CUDAHELPERS::cudaCheck (cudaMemcpyAsync (host.data(), device.data(), device.size() * sizeof (double), cudaMemcpyDeviceToHost, stream), "cudaMemcpyAsync");
-  }
-  const double *data() const {
-    return host.data();
-  }
-};
-
 /// The cells of a group
 struct UploadCells {
-  Upload<unsigned> starts;
-  Upload<unsigned> tots;
-  Upload<unsigned> lists;
-  Upload<Vector> positions;
+  CUDAHELPERS::mirroredBuffer<unsigned> starts;
+  CUDAHELPERS::mirroredBuffer<unsigned> tots;
+  CUDAHELPERS::mirroredBuffer<unsigned> lists;
+  CUDAHELPERS::mirroredBuffer<Vector> positions;
   LinkCellsView copy (const LinkCellsView &cells, cudaStream_t stream) {
     LinkCellsView view = cells;
     view.starts = starts.copy (cells.starts, cells.ncellstot, stream);
@@ -224,18 +175,18 @@ class Sums {
   CUDAHELPERS::deviceGuard destructorGuard;
   const int gpu;
   CUDAHELPERS::deviceStream stream;
-  Upload<double> positions;
-  Upload<Pbc> pbc;
+  CUDAHELPERS::mirroredBuffer<double> positions;
+  CUDAHELPERS::mirroredBuffer<Pbc> pbc;
   UploadCells columnCells;
   UploadCells rowCells;
-  Upload<double> forcesOnSums;
+  CUDAHELPERS::mirroredBuffer<double> forcesOnSums;
   /// the results of the parts of the search, if there is more than one
   CUDAHELPERS::deviceBuffer<double> slices;
-  Download sums;
-  Download rowForces;
-  Download columnForces;
+  CUDAHELPERS::mirroredBuffer<double> sums;
+  CUDAHELPERS::mirroredBuffer<double> rowForces;
+  CUDAHELPERS::mirroredBuffer<double> columnForces;
   CUDAHELPERS::deviceBuffer<double> virials;
-  Download virial;
+  CUDAHELPERS::mirroredBuffer<double> virial;
   /// that of the last call to calculate
   NeighborSumsGeometry geometry;
 
@@ -297,7 +248,7 @@ void Sums::calculate (const NeighborSumsInput &in, const PF &pairs, double *resu
   if (tasks.nslices > 1) {
     addSlices (tasks, pairs.ncomponents, out);
   }
-  sums.copy (stream);
+  sums.download (0, sums.size(), stream);
   wait();
   std::copy (sums.data(), sums.data() + n, result);
 }
@@ -321,11 +272,11 @@ void Sums::apply (const NeighborSumsInput &in, const PF &pairs, const NeighborSu
   if (tasks.nslices > 1) {
     addSlices (tasks, 3, out);
   }
-  rowForces.copy (stream);
+  rowForces.download (0, rowForces.size(), stream);
   double *devVirial = virial.resize (nvirial);
   CUDAHELPERS::reducePartials<double><<<nvirial, CUDAHELPERS::reducePartialsThreads, 0, stream>>> (virials.data(), blocks, devVirial);
   CUDAHELPERS::cudaCheck (cudaGetLastError(), "reducePartials");
-  virial.copy (stream);
+  virial.download (0, virial.size(), stream);
 
   // the columns of the parts of the search done by this process: all of them, unless the processes share them
   std::size_t firstColumn = 0;
@@ -346,7 +297,7 @@ void Sums::apply (const NeighborSumsInput &in, const PF &pairs, const NeighborSu
     forcesOnColumns<PF><<<blocksFor (ncolumns), threadsPerBlock, 0, stream>>> (
       pairs, g, firstColumn, ncolumns, devForcesOnSums + in.first * pairs.ncomponents, columnForces.resize (3 * ncolumns));
     CUDAHELPERS::cudaCheck (cudaGetLastError(), "forcesOnColumns");
-    columnForces.copy (stream);
+    columnForces.download (0, columnForces.size(), stream);
   }
   wait();
   // each row and each column is a different atom of the action

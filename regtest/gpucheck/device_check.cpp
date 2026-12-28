@@ -29,10 +29,10 @@ The program plays the MD code: it selects a GPU with the CUDA runtime and keeps 
 buffer on it, as GROMACS does, then runs PLUMED with the actions of the modules it
 is given (loaded with LOAD MODULE: in the kernel, or installed as extensions), biased
 so that the forces are computed too:
-- gpu_openacc: a DISTANCE (task manager, runAllTasks and applyForces) and a SAXS with CHI2
-  (backend compute and contract), with USEGPU;
+- gpu_openacc: a SAXS with CHI2 (backend compute and contract), with USEGPU;
 - gpu_cuda_hip: a CUDACOORDINATION, and a COORDINATION with USEGPU GPU_BACKEND=CUDA;
-- both: a COORDINATIONNUMBER, with USEGPU and the GPU_BACKEND of the module.
+- both: a DISTANCE (task manager) and a COORDINATIONNUMBER, with USEGPU and the
+  GPU_BACKEND of the module.
 After every call to PLUMED, and after PLUMED is destroyed, the GPU of the caller
 must still be the current one and its buffer must still be usable.
 
@@ -128,7 +128,7 @@ int main(int argc, char** argv) {
       p.cmd("readInputLine", ("LOAD MODULE=" + module).c_str());
       if(module=="gpu_openacc") {
         // a vector of distances: a single DISTANCE is computed on the CPU also with USEGPU
-        p.cmd("readInputLine", "d: DISTANCE ATOMS1=1,2 ATOMS2=3,4 USEGPU");
+        p.cmd("readInputLine", "d: DISTANCE ATOMS1=1,2 ATOMS2=3,4 USEGPU GPU_BACKEND=OPENACC");
         p.cmd("readInputLine", "dsum: SUM ARG=d PERIODIC=NO");
         p.cmd("readInputLine", "RESTRAINT ARG=dsum AT=0.5 KAPPA=10");
         p.cmd("readInputLine", "s: SAXS ATOMS=1-4 NOPBC USEGPU GPU_BACKEND=OPENACC CHI2 "
@@ -148,9 +148,13 @@ int main(int argc, char** argv) {
         p.cmd("readInputLine", "RESTRAINT ARG=b AT=0 KAPPA=1");
         p.cmd("readInputLine", "nc: COORDINATIONNUMBER SPECIES=1-4 R_0=0.3 SUM USEGPU GPU_BACKEND=CUDA");
         p.cmd("readInputLine", "RESTRAINT ARG=nc.sum AT=0 KAPPA=1");
+        p.cmd("readInputLine", "dc: DISTANCE ATOMS1=1,2 ATOMS2=3,4 USEGPU GPU_BACKEND=CUDA");
+        p.cmd("readInputLine", "dcs: SUM ARG=dc PERIODIC=NO");
+        p.cmd("readInputLine", "RESTRAINT ARG=dcs AT=0 KAPPA=1");
         labels.push_back("c");
         labels.push_back("b");
         labels.push_back("nc");
+        labels.push_back("dc");
       } else {
         check(false, "known module " + module);
       }

@@ -340,6 +340,10 @@ CoordinationNumbers::Where CoordinationNumbers::readWhere( ActionShortcut* actio
   return Where{gpu + (backend.empty() ? "" : " GPU_BACKEND=" + backend), needsMatrix.empty() && backend!="OPENACC" ? cpu : gpu,cpu};
 }
 
+std::string CoordinationNumbers::matrixBackend( const std::string& flags ) {
+  return flags.find("USEGPU")!=std::string::npos ? " GPU_BACKEND=OPENACC" : "";
+}
+
 void CoordinationNumbers::expandMatrix( const bool& components, const std::string& lab, const std::string& sp_str,
                                         const std::string& spa_str, const std::string& spb_str, ActionShortcut* action,
                                         const std::string& flags ) {
@@ -351,7 +355,7 @@ void CoordinationNumbers::expandMatrix( const bool& components, const std::strin
   if( maskstr.length()>0 ) {
     matinp += " MASK=" + maskstr;
   }
-  action->readInputLine( matinp + flags );
+  action->readInputLine( matinp + flags + matrixBackend(flags) );
 }
 
 void CoordinationNumbers::registerKeywords( Keywords& keys ) {
@@ -398,7 +402,7 @@ CoordinationNumbers::CoordinationNumbers(const ActionOptions& ao):
   // The contact matrix and the vector of ones are created also when it is not needed, as inputs
   // can use their labels: they are computed only if something uses them
   std::string matlab = getShortcutLabel() + "_mat";
-  readInputLine( matlab + ": CONTACT_MATRIX" + matinp + (comp ? " COMPONENTS" : "") + (mask.length()>0 ? " MASK=" + mask : "") + where.matrix );
+  readInputLine( matlab + ": CONTACT_MATRIX" + matinp + (comp ? " COMPONENTS" : "") + (mask.length()>0 ? " MASK=" + mask : "") + where.matrix + matrixBackend(where.matrix) );
   ActionWithValue* mb=plumed.getActionSet().selectWithLabel<ActionWithValue*>( matlab );
   if( !mb ) {
     error("could not find action with name " + matlab );
