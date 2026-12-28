@@ -22,4 +22,26 @@ plumed_regtest_after() {
      grep -Fq 'a GROUP1-GROUP2 center distance is zero or non-finite' invalid.log; then
     echo "coincident centers: rejected" >> comparison
   fi
+
+  # A partial final stripe, half-box ties, and a second frame with new weights.
+  awk 'BEGIN {for(f=0;f<2;f++) {
+    print 2053; print "large group"
+    for(i=0;i<2051;i++) print "X",i%16,int(i/16)%16,int(i/256)
+    print "X",0.3+f,2.1,0.4; print "X 5.1 4.4 1.3"
+  }}' > large.xyz
+  $plumed driver --plumed large.dat --ixyz large.xyz --box 16,16,16 > large.log 2>&1 || return 1
+  { bash compare.sh large-values 2; bash compare.sh large-derivatives 3; } >> comparison
+  sed '/^DUMPDERIVATIVES/d;s/FILE=large-values /FILE=observed-large /' large.dat > observe-large.dat
+  $plumed driver --plumed observe-large.dat --ixyz large.xyz --box 16,16,16 > observe-large.log 2>&1 || return 1
+  if cmp -s large-values observed-large; then
+    echo "large readout agrees with differentiated values" >> comparison
+  fi
+  # The last center coincides with the first, in a different stripe.
+  awk 'NR==3{first=$0} NR==2053{$0=first} NR<=2055{print}' large.xyz > overlap.xyz
+  sed -n '/^pool:/p; /^gpu:/p' large.dat > overlap.dat
+  echo 'PRINT ARG=gpu FILE=unused' >> overlap.dat
+  if ! $plumed driver --plumed overlap.dat --ixyz overlap.xyz --box 16,16,16 > overlap.log 2>&1 &&
+     grep -Fq 'a GROUP1-GROUP2 center distance is zero or non-finite' overlap.log; then
+    echo "distant rows with coincident centers: rejected" >> comparison
+  fi
 }
