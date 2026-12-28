@@ -384,30 +384,17 @@ struct RowStripe {
 class RowWorkspace {
 #ifndef __HIP__
   std::unique_ptr<double4,decltype(&cudaFree)> storage_ {nullptr,cudaFree};
-  int ratio_=-1;
+  bool failed_=false;
   size_t capacity_=0;
 #endif
 public:
-  double4* acquire(int device, size_t count) {
+  double4* acquire(size_t count) {
 #ifndef __HIP__
     constexpr size_t maxBytes=256*1024*1024;
     constexpr size_t elementsPerRow=stripeWidth+neighborThreads;
     constexpr size_t chunk=1024;
     const size_t rows=(count+chunk-1)/chunk*chunk;
-    if(count<2048 || rows>maxBytes/(elementsPerRow*sizeof(double4))) {
-      return nullptr;
-    }
-    if(ratio_<0) {
-      const auto status=cudaDeviceGetAttribute(&ratio_,cudaDevAttrSingleToDoublePrecisionPerfRatio,device);
-      if(status==cudaErrorInvalidValue || status==cudaErrorNotSupported) {
-        // A runtime without this device attribute can still evaluate direct rows.
-        cudaGetLastError();
-        ratio_=0;
-      } else {
-        cudaCheck(status,"query FP32 to FP64 throughput ratio");
-      }
-    }
-    if(ratio_<32) {
+    if(failed_ || count<2048 || rows>maxBytes/(elementsPerRow*sizeof(double4))) {
       return nullptr;
     }
     if(rows>capacity_) {
@@ -419,7 +406,7 @@ public:
         // This optimization is optional. Clear the allocation failure and
         // keep using direct rows for the remaining lifetime of this backend.
         cudaGetLastError();
-        ratio_=0;
+        failed_=true;
         return nullptr;
       }
       cudaCheck(status,"allocate distance stripe");
@@ -557,6 +544,7 @@ class ReactiveVoronoiCuda final : public colvar::ReactiveVoronoiBackend,
   deviceBuffer<unsigned> distanceSelection_;
   deviceBuffer<DistanceRow> distanceRows_;
   RowWorkspace rowWorkspace_;
+  bool reusePairs_=false;
 #ifndef __HIP__
   std::unique_ptr<DensePair,decltype(&cudaFree)> densePairs_ {nullptr,cudaFree};
   bool checkedDensePairs_=false;
@@ -585,6 +573,17 @@ class ReactiveVoronoiCuda final : public colvar::ReactiveVoronoiBackend,
 
   void allocate() {
     CUDAHELPERS::deviceGuard guard(device_);
+#ifndef __HIP__
+    // Both caches trade double-precision arithmetic for global memory traffic.
+    int ratio=0;
+    const auto status=cudaDeviceGetAttribute(&ratio,cudaDevAttrSingleToDoublePrecisionPerfRatio,device_);
+    if(status==cudaErrorInvalidValue || status==cudaErrorNotSupported) {
+      cudaGetLastError();
+    } else {
+      cudaCheck(status,"query FP32 to FP64 throughput ratio");
+      reusePairs_=ratio>=32;
+    }
+#endif
     cudaCheck(cudaStreamCreateWithFlags(&stream_,cudaStreamNonBlocking),"cudaStreamCreateWithFlags");
     const size_t numAtoms=static_cast<size_t>(numCenters_)+numAssigned_;
     positions_.resize(3*numAtoms);
@@ -604,7 +603,7 @@ class ReactiveVoronoiCuda final : public colvar::ReactiveVoronoiBackend,
   // queues the forward pass, finishForward waits for it
   void queueForward(const double* positions, const Pbc& box, bool pbc, double kappa) {
 #ifndef __HIP__
-    if(!useNeighbors_ && !checkedDensePairs_) {
+    if(reusePairs_ && !useNeighbors_ && !checkedDensePairs_) {
       // Bound storage per context. Larger systems and low-memory devices
       // retain the direct evaluation without retrying on each step.
       constexpr size_t maxBytes=4*1024*1024;
@@ -789,7 +788,7 @@ public:
     cudaCheck(cudaMemcpyAsync(sensitivity_.data(),defects.data(),defects.size()*sizeof(double),
                               cudaMemcpyHostToDevice,stream_),"copy defects");
     const int count=selection.size();
-    double4* buffer=firstSize==selection.size() ? rowWorkspace_.acquire(device_,selection.size()) : nullptr;
+    double4* buffer=reusePairs_ && firstSize==selection.size() ? rowWorkspace_.acquire(selection.size()) : nullptr;
     if(buffer) {
       for(int start=0; start<count; start+=stripeWidth) {
         const int end=std::min(count,start+stripeWidth);

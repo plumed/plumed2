@@ -47,7 +47,11 @@ written in the log of the action. Every step runs on that GPU, and the MD code f
 
 Compatible Voronoi actions in one PLUMED instance share one GPU context for each KAPPA. Each context keeps device buffers
 proportional to the number of CENTERS and ASSIGNED atoms; NLIST adds the candidate list, uploaded only when it is rebuilt
-on the CPU. The kernels go over the CENTERS for each ASSIGNED atom, with a shifted softmax for the normalization. All the
+on the CPU. On CUDA devices with a reported FP32 to FP64 throughput ratio of at least 32, each context can also use
+up to 4 MiB for dense assignment pairs and up to 256 MiB for the distance row workspace. A calculation that exceeds
+either limit or cannot allocate that buffer uses the corresponding direct calculation.
+
+The kernels go over the CENTERS for each ASSIGNED atom, with a shifted softmax for the normalization. All the
 sums are done in a fixed order (no atomic additions of floating-point numbers), so the results are the same at every run.
 PLUMED can start the assignment as soon as its dependencies are ready. Set `PLUMED_LAUNCH=no` to start it when the action
 is reached (see [the page on actions](actions.md)). The derivatives are evaluated when the action is reached in either case.
