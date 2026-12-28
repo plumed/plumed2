@@ -251,9 +251,10 @@ void EffectiveEnergyDrift::update() {
     unsigned nrecv=0;
     if(nProc>1) {
       plumed_assert(pNLocalAtoms<=std::numeric_limits<int>::max()/6);
-      //prepare the data to be sent
-      indexS.resize(pNLocalAtoms);
-      dataS.resize(pNLocalAtoms*6);
+      // A null send buffer selects MPI_IN_PLACE in Communicator. Empty
+      // ranks must use the same gather mode as their peers with count zero.
+      indexS.resize(std::max(1,pNLocalAtoms));
+      dataS.resize(std::max(1,pNLocalAtoms*6));
       for(int i=0; i<pNLocalAtoms; i++) {
         indexS[i] = pGatindex[i];
         dataS[i*6] = pPositions[i][0];
@@ -277,8 +278,8 @@ void EffectiveEnergyDrift::update() {
       }
       plumed_assert(nrecv<=indexR.size());
       //share stored data
-      plumed.comm.Allgatherv((!indexS.empty()?&indexS[0]:NULL), pNLocalAtoms, &indexR[0], &indexCnt[0], &indexDsp[0]);
-      plumed.comm.Allgatherv((!dataS.empty()?&dataS[0]:NULL), pNLocalAtoms*6, &dataR[0], &dataCnt[0], &dataDsp[0]);
+      plumed.comm.Allgatherv(indexS.data(), pNLocalAtoms, &indexR[0], &indexCnt[0], &indexDsp[0]);
+      plumed.comm.Allgatherv(dataS.data(), pNLocalAtoms*6, &dataR[0], &dataCnt[0], &dataDsp[0]);
     } else {
       // a single process: the stored data is only reordered
       plumed_assert(pNLocalAtoms<=std::numeric_limits<int>::max()/6);
