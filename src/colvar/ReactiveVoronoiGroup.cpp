@@ -171,6 +171,9 @@ class VoronoiGroup : public Colvar {
     std::map<int,std::unique_ptr<Core>> cores;
     std::vector<group_monitor::Polynomial<4>> before;
     std::vector<group_monitor::GroupMoments<4>> prefix,groupTerms;
+    // A map move can throw on MSVC. Keep vector growth from copying the owned cores.
+    Workspace(Workspace&&) = default;
+    Workspace& operator=(Workspace&&) = default;
     explicit Workspace(const group_monitor::Settings& cfg)
       : logMass(cfg.groups),score(cfg.centers),r(cfg.centers),unit(cfg.centers) {
       if(cfg.power) {
