@@ -23,13 +23,14 @@
 
 #include "tools/Vector.h"
 
+#include <cstddef>
 #include <vector>
 
 namespace PLMD {
 namespace gpu_cuda_hip {
 
 /*
-The copies between the arrays of PLUMED and the buffers of the transfers, for the active atoms only, with the OpenMP threads.
+The copies between the arrays of PLUMED and the buffers of the transfers, with the OpenMP threads.
 
 They are not in the .cu files, that must not have OpenMP regions: hipcc is clang, whose regions need the LLVM runtime,
 while the kernel compiled by GCC is linked to libgomp.
@@ -42,6 +43,9 @@ void gatherPositions(const std::vector<Vector>& positions,const unsigned* active
 /// derivatives[active[k]][i] = buffer[3*k+i], for nActive atoms. The other atoms are set to zero
 template <typename T>
 void scatterDerivatives(const T* buffer,const unsigned* active,unsigned nActive,std::vector<Vector>& derivatives);
+
+/// A memcpy: with several MB a single thread takes longer than the transfer to the GPU
+void copyBytes(void* to,const void* from,std::size_t nbytes);
 
 }
 }

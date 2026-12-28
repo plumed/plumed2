@@ -39,7 +39,6 @@ atoms, which searches the atoms of the first group: each pair is computed twice 
 
 #include "cudaHelpers.cuh"
 
-#include <algorithm>
 #include <cstddef>
 #include <memory>
 #include <type_traits>
@@ -250,7 +249,7 @@ void Sums::calculate (const NeighborSumsInput &in, const PF &pairs, double *resu
   }
   sums.download (0, sums.size(), stream);
   wait();
-  std::copy (sums.data(), sums.data() + n, result);
+  sums.copyTo (result, 0, n);
 }
 
 template <class PF>
@@ -301,11 +300,11 @@ void Sums::apply (const NeighborSumsInput &in, const PF &pairs, const NeighborSu
   }
   wait();
   // each row and each column is a different atom of the action
-  std::copy (rowForces.data(), rowForces.data() + 3 * tasks.count, forces.begin() + 3 * (in.geometry.rowstart + in.first));
+  rowForces.copyTo (forces.data() + 3 * (in.geometry.rowstart + in.first), 0, 3 * tasks.count);
   if (ncolumns > 0) {
-    std::copy (columnForces.data(), columnForces.data() + 3 * ncolumns, forces.begin() + 3 * (in.geometry.colstart + firstColumn));
+    columnForces.copyTo (forces.data() + 3 * (in.geometry.colstart + firstColumn), 0, 3 * ncolumns);
   }
-  std::copy (virial.data(), virial.data() + nvirial, forces.begin() + 3 * in.natoms);
+  virial.copyTo (forces.data() + 3 * in.natoms, 0, nvirial);
 }
 
 class CudaNeighborSums :

@@ -22,6 +22,8 @@
 
 #include "tools/OpenMP.h"
 
+#include <cstring>
+
 namespace PLMD {
 namespace gpu_cuda_hip {
 
@@ -45,6 +47,17 @@ void scatterDerivatives(const T* buffer,const unsigned* active,const unsigned nA
   }
   OpenMP::parallelFor(nActive,nt,[&](const std::size_t k) {
     derivatives[active[k]]=Vector(buffer[3*k],buffer[3*k+1],buffer[3*k+2]);
+  });
+}
+
+void copyBytes(void* to,const void* from,const std::size_t nbytes) {
+  auto* const target=static_cast<unsigned char*>(to);
+  const auto* const source=static_cast<const unsigned char*>(from);
+  constexpr std::size_t minPerThread=8192;
+  const std::size_t nt=OpenMP::getGoodNumThreads(nbytes,minPerThread);
+  OpenMP::parallelFor(nt,nt,[&](const std::size_t k) {
+    const std::size_t begin=nbytes*k/nt, end=nbytes*(k+1)/nt;
+    std::memcpy(target+begin,source+begin,end-begin);
   });
 }
 

@@ -26,6 +26,7 @@
 // (see conda/module-options.md). Everything here must stay inline, a template
 // (kernels included) or a macro, and may include only core and tools headers.
 
+#include "HostCopies.h"
 #include "cuda_to_hip.cuh"
 #include "core/GpuDevice.h"
 #include "tools/Tensor.h"
@@ -314,10 +315,14 @@ public:
   const T *data() const {
     return host_.data();
   }
+  /// Copies the n of these elements that start from first
+  void copyTo (T *to, size_t const first, size_t const n) const {
+    PLMD::gpu_cuda_hip::copyBytes (to, host_.data() + first, n * sizeof (T));
+  }
   /// Copies n elements to those of the GPU that start from first
   void upload (const T *from, size_t const first, size_t const n, cudaStream_t stream) {
     if (n > 0) {
-      std::memcpy (host_.data() + first, from, n * sizeof (T));
+      PLMD::gpu_cuda_hip::copyBytes (host_.data() + first, from, n * sizeof (T));
       cudaCheck (cudaMemcpyAsync (device_.data() + first, host_.data() + first, n * sizeof (T), cudaMemcpyHostToDevice, stream), "cudaMemcpyAsync");
     }
   }

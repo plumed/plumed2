@@ -268,7 +268,7 @@ void CudaTaskManager<T>::runTasks (const unsigned *tasks, const unsigned ntasks)
     CUDAHELPERS::cudaCheck (cudaGetLastError(), "calculateTasks");
     m.stash.download (begin, end - begin, m.stream);
     m.wait();
-    std::copy (m.stash.data() + begin, m.stash.data() + end, value_stash.begin() + begin);
+    m.stash.copyTo (value_stash.data() + begin, begin, end - begin);
   });
 }
 
@@ -307,7 +307,7 @@ void CudaTaskManager<T>::runForces (View<precision> forces, const unsigned *task
     m.sharedSums.download (0, dev.nshared, m.stream);
     m.forces.download (0, dev.nforces, m.stream);
     m.wait();
-    std::copy (m.forces.data(), m.forces.data() + dev.nforces, forces.data());
+    m.forces.copyTo (forces.data(), 0, dev.nforces);
     for (std::size_t k = 0; k < dev.nshared; ++k) {
       forces[dev.nforces - dev.nshared + k] += m.sharedSums.data()[k];
     }
