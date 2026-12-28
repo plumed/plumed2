@@ -538,6 +538,14 @@ SoftVoronoiBase::SoftVoronoiBase(const ActionOptions& ao):
     if(neighborSkin>0.0 && neighborStride==1) {
       error("NL_SKIN requires NL_STRIDE greater than one");
     }
+  } else {
+    for(const std::string key : {
+          "NL_CUTOFF","NL_STRIDE","NL_SKIN"
+        }) {
+      if(!getKeyword(key).empty()) {
+        error(key+" requires NLIST");
+      }
+    }
   }
 
   if(useNeighborList) {

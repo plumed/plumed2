@@ -357,6 +357,9 @@ int main() {
   checkInvalid("ANCHORS=13,13"+contact,"ANCHORS contains duplicate");
   checkInvalid(base+" COMPLEMENT=2","COMPLEMENT values");
   checkInvalid(base+" POWER=3","POWER must be");
+  checkInvalid(base+" NL_CUTOFF=1","NL_CUTOFF requires NLIST");
+  checkInvalid(base+" NL_STRIDE=2","NL_STRIDE requires NLIST");
+  checkInvalid(base+" NL_SKIN=0","NL_SKIN requires NLIST");
   checkInvalid(base+" SELECT=14","SELECT must also be present");
   checkInvalid("ANCHORS=13,14"+contact+" COMPLEMENT=0,0,1","COMPLEMENT must contain");
   checkInvalid(base+" SELECT=1,2 COEFFICIENTS=1,2,3","COEFFICIENTS must contain");
