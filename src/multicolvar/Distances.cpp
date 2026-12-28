@@ -389,28 +389,28 @@ Distances::Distances(const ActionOptions& ao):
     if( sq ) {
       dline += " SQUARED";
     }
-    bool gpu;
-    parseFlag("USEGPU",gpu);
-    if( gpu ) {
-      dline += " USEGPU";
-    }
-    std::string backend;
-    parse("GPU_BACKEND",backend);
-    if( !backend.empty() ) {
-      dline += " GPU_BACKEND=" + backend;
-    }
-    bool serial;
-    parseFlag("SERIAL",serial);
-    if( serial ) {
-      dline += " SERIAL";
-    }
-    bool multigpu;
-    parseFlag("MULTIGPU",multigpu);
-    if( multigpu ) {
-      dline += " MULTIGPU";
-    }
   } else {
     dline += " COMPONENTS";
+  }
+  bool gpu;
+  parseFlag("USEGPU",gpu);
+  if( gpu ) {
+    dline += " USEGPU";
+  }
+  std::string backend;
+  parse("GPU_BACKEND",backend);
+  if( !backend.empty() ) {
+    dline += " GPU_BACKEND=" + backend;
+  }
+  bool serial;
+  parseFlag("SERIAL",serial);
+  if( serial ) {
+    dline += " SERIAL";
+  }
+  bool multigpu;
+  parseFlag("MULTIGPU",multigpu);
+  if( multigpu ) {
+    dline += " MULTIGPU";
   }
   // Parse origin
   std::string ostr;
