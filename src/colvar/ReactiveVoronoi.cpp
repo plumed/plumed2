@@ -290,7 +290,7 @@ void SoftVoronoiBase::registerCommonKeywords(Keywords& keys) {
   keys.add("atoms","CENTERS","Atoms that receive the smooth assignment");
   keys.add("atoms","ASSIGNED","Atoms that are distributed over CENTERS");
   keys.add("compulsory","KAPPA","Positive soft-assignment sharpness in inverse PLUMED length units");
-  keys.add("compulsory","ASSIGNMENT","SOFTMAX","Normalization of distance scores, SOFTMAX or sparse ENTMAX15 (single-rank CPU)");
+  keys.add("compulsory","ASSIGNMENT","SOFTMAX","Normalization of distance scores, SOFTMAX or sparse ENTMAX15 (CPU)");
   keys.add("compulsory","REFERENCE",
            "One intended occupancy broadcast to all CENTERS, or one value per CENTER in CENTERS order");
   keys.add("compulsory","BACKEND","CPU","Assignment backend: CPU, CUDA, or opt-in AUTO detection");
@@ -528,9 +528,11 @@ SoftVoronoiBase::SoftVoronoiBase(const ActionOptions& ao):
   }
   entmax_=method=="ENTMAX15";
   if(entmax_) {
-    if(backend_=="CUDA" || comm.Get_size()!=1) {
-      error("ENTMAX15 requires a single MPI rank and the CPU backend");
+    if(backend_=="CUDA") {
+      error("ENTMAX15 requires the CPU backend");
     }
+    // Each rank evaluates complete columns. Do not sum replicated derivatives.
+    serial_=true;
     if(useNeighborList) {
       error("ENTMAX15 selects its own exact search and cannot use NLIST");
     }
@@ -943,8 +945,8 @@ SoftVoronoiBase::Assignment SoftVoronoiBase::computeEntmax() {
       error("ENTMAX15 requires a finite periodic box");
     }
     const double volume=box.determinant();
-    if(!std::isfinite(volume) || volume<=1.e-14) {
-      error("ENTMAX15 requires a nondegenerate, right-handed periodic box");
+    if(!std::isfinite(volume) || std::fabs(volume)<=1.e-14) {
+      error("ENTMAX15 requires a nondegenerate periodic box");
     }
     for(unsigned axis=0; axis<3; ++axis) {
       numericalScale=std::max(numericalScale,box(axis,axis));
@@ -1645,8 +1647,9 @@ gives a single owner and zero assignment forces. Choose KAPPA with care
 if the bias should act outside the sharing region.
 
 The search is automatic. It checks all centers if a local search cannot
-prove the support or if the periodic cell is tilted. Use one MPI rank
-with CPU or AUTO and omit NLIST. This example monitors the sum of squared
+prove the support or if the cell is tilted or left-handed. Use CPU or AUTO
+and omit NLIST. Each MPI rank evaluates the whole assignment independently.
+This example monitors the sum of squared
 defects on two sites with one atom expected at each site. Compare the two
 normalizations on the same frames before choosing KAPPA.
 
@@ -1846,11 +1849,11 @@ Benchmark 1, 2, 4, and 8 threads on the same frames because small candidate
 lists can spend more time entering parallel regions than doing pair work, and
 large lists can become limited by memory bandwidth.  Avoid CPU
 oversubscription.  With BACKEND=CPU, the CV runs on the CPU even if the MD
-force field runs on the GPU.  For CPU evaluation, MPI partitions pairs by
+force field runs on the GPU.  For CPU Softmax, MPI partitions pairs by
 default.  SERIAL is a debugging flag that repeats the calculation on each
 rank.
 
-For large systems, a converged NLIST is the only option here that reduces the
+For Softmax, a converged NLIST is the only option here that reduces the
 number of retained assignment pairs.  NL_CUTOFF controls truncation accuracy,
 whereas NL_STRIDE controls how often membership is rebuilt.  Start with
 NL_STRIDE=1, converge NL_CUTOFF against exact values and derivatives, and only

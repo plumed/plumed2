@@ -14,11 +14,11 @@ struct Result {
   std::array<double,9> virial{};
 };
 
-Result evaluate(const std::vector<double>& positions, const std::string& options, double tilt=0.0) {
+Result evaluate(const std::vector<double>& positions, const std::string& options, double tilt=0.0, double height=20.0) {
   PLMD::Plumed p;
   int natoms=positions.size()/3, step=0;
   double dt=0.001;
-  std::array<double,9> box{{20,0,0,tilt,20,0,0,0,20}};
+  std::array<double,9> box{{20,0,0,tilt,20,0,0,0,height}};
   std::vector<double> masses(natoms,1.0);
   Result result;
   result.forces.resize(positions.size());
@@ -78,6 +78,8 @@ int main() {
     x[3*512]=1.25+offset;
     const auto local=evaluate(x,options);
     const auto complete=evaluate(x,options,0.01);
+    const auto left=evaluate(x,options,0.01,-20.0);
+    near(left.value,complete.value,1.e-13);
     near(local.value,complete.value,1.e-13);
     if(offset==0.) {
       near(local.value,-0.625,1.e-13);
@@ -86,9 +88,11 @@ int main() {
     }
     for(unsigned i=0; i<x.size(); ++i) {
       near(local.forces[i],complete.forces[i],1.e-12);
+      near(left.forces[i],complete.forces[i],1.e-12);
     }
     for(unsigned i=0; i<9; ++i) {
       near(local.virial[i],complete.virial[i],1.e-12);
+      near(left.virial[i],complete.virial[i],1.e-12);
     }
   }
   // The first defect is zero but its derivative contributes to the force.
