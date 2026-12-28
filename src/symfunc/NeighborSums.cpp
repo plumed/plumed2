@@ -159,9 +159,6 @@ class NeighborSums :
   /// the input of the backend, and the search around the columns (a null pointer if it is not needed)
   NeighborSumsInput gpuInput() const;
   const NeighborSumsGeometry* buildColumnGeometry();
-  /// runs f, which uses the backend: if it fails on a process the others must not wait for its results
-  template<class F>
-  void runOnGpu( F&& f );
   /// the cells and the geometry of this step
   void buildCells();
   /// the OpenMP threads for n tasks (at least 8 tasks per thread)
@@ -403,27 +400,6 @@ const NeighborSumsGeometry* NeighborSums<PF>::buildColumnGeometry() {
 }
 
 template <class PF>
-template <class F>
-void NeighborSums<PF>::runOnGpu( F&& f ) {
-  std::exception_ptr failure;
-  if( mycount>0 ) {
-    try {
-      f();
-    } catch(...) {
-      failure = std::current_exception();
-    }
-  }
-  int failed = failure ? 1 : 0;
-  comm.Sum( failed );
-  if( failure ) {
-    std::rethrow_exception( failure );
-  }
-  if( failed>0 ) {
-    plumed_merror( "the calculation of " + getLabel() + " on the GPU failed on another process" );
-  }
-}
-
-template <class PF>
 void NeighborSums<PF>::calculate() {
   setMyRows();
   const unsigned ncomp = pairs.ncomponents;
@@ -450,7 +426,7 @@ void NeighborSums<PF>::calculate() {
     }
   }
   if( usegpu ) {
-    runOnGpu( [&]() {
+    runOnGpu( *this, mycount>0, [&]() {
       backend->calculate( gpuInput(), pairs, sums.data()+myfirst*ncomp );
     } );
   }
@@ -640,7 +616,7 @@ void NeighborSums<PF>::applyNonZeroRankForces( std::vector<double>& outforces ) 
   std::fill( outforces.begin(), outforces.end(), 0.0 );
   // the cells and the geometry are those of the forward pass of this step
   if( usegpu ) {
-    runOnGpu( [&]() {
+    runOnGpu( *this, mycount>0, [&]() {
       backend->apply( gpuInput(), pairs, buildColumnGeometry(), forcesOnSums, outforces );
     } );
   } else if( mycount>0 ) {

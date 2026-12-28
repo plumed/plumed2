@@ -23,9 +23,7 @@
 #define __PLUMED_gpu_openacc_ACCParallelTaskManager_h
 #include "core/ActionWithVector.h"
 #include "core/ActionWithMatrix.h"
-#include "core/ParallelTaskManager.h"
-#include "tools/Communicator.h"
-#include "tools/OpenMP.h"
+#include "core/GpuTaskManager.h"
 #include "tools/View.h"
 #include "tools/View2D.h"
 
@@ -53,7 +51,7 @@ inline constexpr int accQueue=1;
 /// A device buffer that remembers what was last copied into it.
 /// update() queues the copy only if the data differs (byte by byte) from the
 /// previous one, so data that does not change between calls (the argument
-/// bookkeeping and the task list, which runAllTasks and applyForces of the
+/// bookkeeping and the task list, which runTasks and runForces of the
 /// same step share and which are usually the same at every step, and the box
 /// in NVT) is transferred only once.
 /// The copy is made from the host mirror, which is not modified until the
@@ -143,60 +141,27 @@ struct AccDeviceWorkspace {
 };
 
 template <class T>
-class AccParallelTaskManager : public ParallelTaskManager<T> {
+class AccParallelTaskManager : public GpuTaskManager<T> {
   friend class gridtools::KDEForceCalculator<ACCPTM>;
-  using ParallelTaskManager<T>::action;
-  using ParallelTaskManager<T>::myinput;
-  using ParallelTaskManager<T>::argumentsMap;
-  using ParallelTaskManager<T>::value_stash;
-  using ParallelTaskManager<T>::comm;
-  using ParallelTaskManager<T>::actiondata;
-  using ParallelTaskManager<T>::nderivatives_per_task;
-  using ParallelTaskManager<T>::workspace_size;
-  using ParallelTaskManager<T>::input_buffer;
-  using ParallelTaskManager<T>::useacc;
-  using ParallelTaskManager<T>::getValueStashSize;
-  using ParallelTaskManager<T>::serial;
+  using GpuTaskManager<T>::action;
+  using GpuTaskManager<T>::myinput;
+  using GpuTaskManager<T>::value_stash;
+  using GpuTaskManager<T>::nderivatives_per_task;
+  using GpuTaskManager<T>::workspace_size;
 public:
-  typedef typename ParallelTaskManager<T>::ParallelActionsInput ParallelActionsInput;
-  typedef typename ParallelTaskManager<T>::ParallelActionsOutput ParallelActionsOutput;
-  typedef typename ParallelTaskManager<T>::ForceInput ForceInput;
-  typedef typename ParallelTaskManager<T>::ForceOutput ForceOutput;
-  typedef typename ParallelTaskManager<T>::precision precision;
+  typedef typename GpuTaskManager<T>::precision precision;
 private:
 /// The GPU of this action (see ACCDevice.h)
   ACC::Device device;
 /// Device buffers kept between steps, freed on their GPU
   std::unique_ptr<AccDeviceWorkspace<precision>> devws;
-/// The active tasks of this process, when they are shared between the processes
-  std::vector<unsigned> my_tasks;
-/// MULTIGPU: with MPI the tasks are shared between the processes, each using its GPU
-  bool multigpu=false;
-/// A copy of actiondata that stays on the device between the calls (see residentActionData)
+/// A copy of the data of the action that stays on the device between the calls (see residentActionData)
   std::unique_ptr<typename T::input_type> resident_actiondata;
-/// The generation of actiondata (see ParallelTaskManager::getActionInputGeneration) of resident_actiondata
+/// The generation of the data of the action (see ParallelTaskManager::getActionInputGeneration) of resident_actiondata
   unsigned long resident_generation=0;
-/// True once the device memory of the derivatives and the workspaces has been logged (see logDeviceMemory)
-  bool device_memory_logged=false;
-/// Logs, once, the device memory taken by the derivatives and the workspaces of the tasks, if it
-/// is above 1 GiB: the derivatives of all the tasks are kept on the device for the backward pass,
-/// and they can be large (e.g. the matrices with third atoms: (15+3*n3) numbers per element,
-/// with n3 the length of the longest list of third atoms)
-  void logDeviceMemory( const unsigned ntasks ) {
-    if( device_memory_logged ) {
-      return;
-    }
-    const double bytes=static_cast<double>(nderivatives_per_task+workspace_size)*ntasks*sizeof(precision);
-    if( bytes<1024.0*1024.0*1024.0 ) {
-      return;
-    }
-    device_memory_logged=true;
-    action->log.printf("  GPU memory for the derivatives and the workspaces of the %u tasks: %.1f GiB (%zu and %zu numbers per task)\n",
-                       ntasks, bytes/(1024.0*1024.0*1024.0), nderivatives_per_task, workspace_size );
-  }
-/// Returns a copy of actiondata that is present on the device (of the current device scope).
-/// It is copied and uploaded only when actiondata may have changed since the last upload:
-/// before, actiondata was copied on the host (it was passed by value) and moved with enter/exit
+/// Returns a copy of the data of the action that is present on the device (of the current device scope).
+/// It is copied and uploaded only when the data may have changed since the last upload:
+/// before, they were copied on the host (passed by value) and moved with enter/exit
 /// data at every call, twice per step. For large action data (e.g. the 370k segments of the
 /// secondary structure variables of 144 peptides: 45 MB) this was most of the time of the action
   const typename T::input_type* residentActionData() {
@@ -205,7 +170,7 @@ private:
       if( resident_actiondata ) {
         resident_actiondata->removeFromACCDevice();
       }
-      resident_actiondata=std::make_unique<typename T::input_type>( actiondata );
+      resident_actiondata=std::make_unique<typename T::input_type>( static_cast<const AccParallelTaskManager&>(*this).getActionInput() );
       resident_actiondata->toACCDevice();
       resident_generation=generation;
     }
@@ -215,46 +180,18 @@ private:
   int getDevice() {
     return device.resolve(*action);
   }
-/// True if the tasks are shared between the MPI processes, each using its GPU
-/// (MULTIGPU, without SERIAL). Otherwise the first process computes all of them
-/// and sends the results to the others: by default, because each call has costs
-/// on the CPU (copies of the input, of the results and of the forces) that do
-/// not decrease with the number of processes, while the sums over the processes
-/// add more (see module.md)
-  bool splitTasks() const {
-    return multigpu && !serial && comm.Get_size()>1;
-  }
-/// The active tasks computed by this process, a contiguous block of the list:
-/// [first,first+count). Contiguous blocks keep the part of the value stash
-/// written by a process contiguous, so that only that part is transferred
-  void getMyTasks(const unsigned ntasks, unsigned& first, unsigned& count) const {
-    if(!splitTasks()) {
-      first=0;
-      count=(comm.Get_rank()==0) ? ntasks : 0;
-      return;
-    }
-    const unsigned long long size=comm.Get_size(), rank=comm.Get_rank();
-    first=static_cast<unsigned>((ntasks*rank)/size);
-    count=static_cast<unsigned>((ntasks*(rank+1))/size)-first;
+/// The tasks for the kernels, with the memory that both of them need
+  GpuTasks<T,precision> toDevice( const unsigned* tasks, unsigned ntasks, bool refresh );
+protected:
+  void runTasks( const unsigned* tasks, unsigned ntasks ) override;
+  void runForces( View<precision> forces, const unsigned* tasks, unsigned ntasks, bool reset ) override;
+  void forgetInput() override {
+    devws->inputdata_src=nullptr;
   }
 public:
-  static void registerKeywords( Keywords& keys ) {
-    ParallelTaskManager<T>::registerKeywords(keys);
-    keys.addFlag("MULTIGPU",false,"with MPI, share the tasks between the processes, each using its own GPU, and sum the results "
-                 "(by default only the first process computes, on its GPU, and sends the results to the others)");
-  }
   AccParallelTaskManager(ActionWithVector* av):
-    PLMD::ParallelTaskManager<T>(av),
-    devws(std::make_unique<AccDeviceWorkspace<precision>>()) {
-    useacc=true;
-    action->log.printf("  using GPU to calculate this action\n");
-    action->parseFlag("MULTIGPU",multigpu);
-    if( multigpu && !serial ) {
-      action->log.printf("  with MPI the tasks are shared between the processes, each using its GPU\n");
-    } else if( multigpu ) {
-      action->log.printf("  MULTIGPU is ignored with SERIAL\n");
-    }
-  }
+    GpuTaskManager<T>(av),
+    devws(std::make_unique<AccDeviceWorkspace<precision>>()) {}
   ~AccParallelTaskManager() {
     // members are destroyed after the scope ends: the buffers are freed here
     ACC::DeviceScope scope(device.id());
@@ -265,10 +202,6 @@ public:
   }
   AccParallelTaskManager(const AccParallelTaskManager&)=delete;
   AccParallelTaskManager& operator=(const AccParallelTaskManager&)=delete;
-/// This runs all the tasks
-  void runAllTasks();
-/// Apply the forces on the parallel object
-  void applyForces( std::vector<double>& forcesForApply, bool reset_forces=true );
 };
 
 struct ACCPTM {
@@ -282,7 +215,7 @@ struct ACCPTM {
 /// bookkeeping arrays are packed in a single buffer). The Pbc and the
 /// bookkeeping are copied only if they changed since the previous call.
 /// The input data (positions or arguments, which change at every step) is
-/// copied when called from runAllTasks (refresh=true). In applyForces
+/// copied when called from runTasks (refresh=true). In runForces
 /// (refresh=false) it is copied only if it was not uploaded from the same
 /// host array: the task manager fills input_buffer only in runAllTasks,
 /// which always uploads it, so the device copy is then still current.
@@ -341,450 +274,111 @@ ParActionsInput<precision> toDeviceInput(const ParActionsInput<precision>& in,
   return dev;
 }
 
-//use the __PLUMED_USE_OPENACC_TASKSMINE macro to debug the ptm ins a single file
-//so that compiling witha a small modification will be faster (the ptm is included nearly everywhere)
-#ifndef __PLUMED_USE_OPENACC_TASKSMINE
-/// Runs the tasks tasks[0..nactive_tasks) (nactive_tasks>0) on the device.
-/// Task t writes the entries [t*nscalars,(t+1)*nscalars) of the value stash:
-/// the part of the stash between the first and the last task is cleared on
-/// the device (tasks may leave some entries untouched) and copied back, the
-/// rest of the host stash is set to zero (it belongs to the tasks of the
-/// other processes, or to inactive tasks)
-template <class T, typename precision>
-void runAllTasksACC(const typename T::input_type* ad,
-                    ParActionsInput<precision> myinput,
-                    std::vector<precision>& value_stash,
-                    const unsigned* tasks,
-                    const unsigned nactive_tasks,
-                    const std::size_t nderivatives_per_task,
-                    const std::size_t workspace_size,
-                    AccDeviceWorkspace<precision>& ws
-                   ) {
-  const auto [tmin,tmax] = std::minmax_element(tasks,tasks+nactive_tasks);
-  const std::size_t stash_lo = std::min(std::size_t(*tmin)*myinput.nscalars, value_stash.size());
-  const std::size_t stash_hi = std::min((std::size_t(*tmax)+1)*myinput.nscalars, value_stash.size());
-  // from here on the pointers in myinput are device addresses
-  myinput = toDeviceInput(myinput, ws, true);
+/// The sum of the forces of the tasks on the entries that several of them can touch
+template <typename precision>
+struct AccAtomicAdd {
+  precision* forces;
+#pragma acc routine seq
+  void operator()( const std::size_t i, const precision f ) const {
+#pragma acc atomic update
+    forces[i]+=f;
+  }
+};
 
-  // the device buffers are reused between steps: resize() reallocates only if they grow
-  ws.value_stash.resize(value_stash.size());
-  auto value_stash_data = ws.value_stash.devicePtr();
-  accZeroAsync(value_stash_data+stash_lo, stash_hi-stash_lo);
-
-  auto partialTaskList_data = ws.taskList.update(tasks, nactive_tasks);
-
-  ws.buffer.resize(workspace_size*nactive_tasks);
-  auto buffer = ws.buffer.devicePtr();
-  auto derivatives = ws.getDerivatives(nderivatives_per_task*nactive_tasks);
-  // myinput and the scalars are passed by value as kernel arguments.
-  // One task per thread, as in the force kernel
+template <class T>
+GpuTasks<T,typename AccParallelTaskManager<T>::precision> AccParallelTaskManager<T>::toDevice( const unsigned* tasks, const unsigned ntasks, const bool refresh ) {
+  auto & ws=*devws;
+  GpuTasks<T,precision> dev;
+  const auto* ad=residentActionData();
+#pragma acc host_data use_device(ad)
   {
-#pragma acc parallel loop gang vector async(accQueue) present(ad[0:1]) \
-                     firstprivate(myinput, \
-                                  nactive_tasks, \
-                                  nderivatives_per_task, \
-                                  workspace_size)\
-                        deviceptr(derivatives, \
-                                  partialTaskList_data, \
-                                  value_stash_data, \
-                                  buffer) \
-                          default(none)
-    for(unsigned i=0; i<nactive_tasks; ++i) {
-      std::size_t task_index = partialTaskList_data[i];
-      std::size_t val_pos = task_index*myinput.nscalars;
-      auto myout = ParActionsOutput<precision>::create (myinput.nscalars,
-                   value_stash_data+val_pos,
-                   nderivatives_per_task,
-                   derivatives+nderivatives_per_task*i,
-                   workspace_size,
-                   (workspace_size>0)?
-                   buffer+workspace_size*i
-                   :nullptr  );
-      // Calculate the stuff in the loop for this action
-      T::performTask( task_index, *ad, myinput, myout );
-    }
+    dev.data=ad;
   }
-  if(stash_hi>stash_lo) {
-    acc_memcpy_from_device_async(value_stash.data()+stash_lo, value_stash_data+stash_lo,
-                                 (stash_hi-stash_lo)*sizeof(precision), accQueue);
+  dev.input=toDeviceInput( myinput, ws, refresh );
+  dev.tasks=ws.taskList.update( tasks, ntasks );
+  dev.ntasks=ntasks;
+  dev.nderivatives=nderivatives_per_task;
+  dev.derivatives=ws.getDerivatives( nderivatives_per_task*ntasks );
+  // the device buffers are reused between steps: resize() reallocates only if they grow
+  dev.nbuffer=workspace_size;
+  ws.buffer.resize( workspace_size*ntasks );
+  dev.buffer=ws.buffer.devicePtr();
+  ws.value_stash.resize( value_stash.size() );
+  dev.stash=ws.value_stash.devicePtr();
+  return dev;
+}
+
+template <class T>
+void AccParallelTaskManager<T>::runTasks( const unsigned* tasks, const unsigned ntasks ) {
+  ACC::DeviceScope scope(getDevice());
+  const auto dev=toDevice( tasks, ntasks, true );
+  std::size_t begin, end;
+  this->getStashRange( tasks, ntasks, myinput.nscalars, begin, end );
+  accZeroAsync( dev.stash+begin, end-begin );
+  // dev is passed by value as a kernel argument. One task per thread, as in the force kernel
+#pragma acc parallel loop gang vector async(accQueue) firstprivate(dev, ntasks) default(none)
+  for(unsigned t=0; t<ntasks; ++t) {
+    dev.calculate(t);
   }
-  std::fill(value_stash.begin(), value_stash.begin()+stash_lo, precision(0));
-  std::fill(value_stash.begin()+stash_hi, value_stash.end(), precision(0));
+  if( end>begin ) {
+    acc_memcpy_from_device_async( value_stash.data()+begin, dev.stash+begin, (end-begin)*sizeof(precision), accQueue );
+  }
   // the only synchronization of the call
   acc_wait(accQueue);
 }
-#else
-template <class T, typename precision>
-void runAllTasksACC(const typename T::input_type* ad,
-                    ParActionsInput<precision> myinput,
-                    std::vector<precision>& value_stash,
-                    const unsigned* tasks,
-                    const unsigned nactive_tasks,
-                    const std::size_t nderivatives_per_task,
-                    const std::size_t workspace_size,
-                    AccDeviceWorkspace<precision>& ws
-                   ) ;
-#endif //__PLUMED_USE_OPENACC_TASKSMINE
 
 template <class T>
-void AccParallelTaskManager<T>::runAllTasks() {
-  // Get the list of active tasks
-  std::vector<unsigned> & partialTaskList( action->getListOfActiveTasks() );
-  const unsigned nactive_tasks=partialTaskList.size();
-  // Reset the values at the start of the task loop
-  std::size_t totalvals=getValueStashSize();
-  if( value_stash.size()!=totalvals ) {
-    value_stash.resize(totalvals);
+void AccParallelTaskManager<T>::runForces( View<precision> forces, const unsigned* tasks, const unsigned ntasks, const bool reset ) {
+  ACC::DeviceScope scope(getDevice());
+  auto & ws=*devws;
+  // the input data is the one of the last runTasks, so it is not copied unless something changed in between
+  auto dev=toDevice( tasks, ntasks, false );
+  std::size_t begin, end;
+  this->getStashRange( tasks, ntasks, myinput.nforcescalars, begin, end );
+  if( end>begin ) {
+    acc_memcpy_to_device_async( dev.stash+begin, value_stash.data()+begin, (end-begin)*sizeof(precision), accQueue );
   }
-  // With MULTIGPU each process computes a block of the tasks on its GPU and
-  // the stashes are summed; otherwise the first process computes all the
-  // tasks, and the stash is sent to the others
-  const bool split = splitTasks();
-  unsigned first, count;
-  getMyTasks( nactive_tasks, first, count );
-  if( split || comm.Get_rank()==0 ) {
-    // The derivatives are only ever needed during the force calculation
-    // Please stop adding a check on whether any of the methods need the derivatives
-    // they do not need the derivatives during the forward loop.
-    myinput.noderiv = true;
-    // Get all the input data so we can broadcast it to the GPU
-    action->getInputData( input_buffer, argumentsMap );
-    myinput.dataSize = input_buffer.size();
-    myinput.inputdata = input_buffer.data();
-    // Transfer all the bookeeping information about the arguments
-    // (argumentsMap was filled by getInputData)
-    myinput.setupArguments( argumentsMap );
-    if( count>0 ) {
-      logDeviceMemory( count );
-      ACC::DeviceScope scope(getDevice());
-      runAllTasksACC<T>(
-        residentActionData(),
-        myinput,
-        value_stash,
-        partialTaskList.data()+first,
-        count,
-        nderivatives_per_task,
-        workspace_size,
-        *devws
-      );
-    } else {
-      std::fill( value_stash.begin(), value_stash.end(), precision(0) );
-      // the input data was not uploaded: applyForces must upload it if it has tasks
-      // (it can have some, when it works on the columns of a matrix)
-      devws->inputdata_src=nullptr;
-    }
-  }
-  if( split ) {
-    comm.Sum( value_stash );
-  } else if( comm.Get_size()>1 ) {
-    // the first process holds the complete result: it must be broadcast, not summed
-    // (summing would multiply the values by the number of processes)
-    comm.Bcast( value_stash.data(), value_stash.size(), 0);
-  }
-
-// And transfer the value to the output values
-  action->transferStashToValues( partialTaskList,  value_stash );
-}
-
-//use the __PLUMED_USE_OPENACC_FORCESMINE macro to debug the ptm ins a single file
-//so that compiling witha a small modification will be faster (the ptm is included nearly everywhere)
-#ifndef __PLUMED_USE_OPENACC_FORCESMINE
-/// Adds to forcesForApply the forces of the tasks tasks[0..nactive_tasks)
-/// (nactive_tasks>0). Task t reads the entries [t*nforcescalars,(t+1)*nforcescalars)
-/// of the stash of the forces on the values: only the part of the stash between
-/// the first and the last task is copied to the device
-template <class T, typename precision>
-void applyForcesWithACC(PLMD::View<precision> forcesForApply,
-                        const typename T::input_type* ad,
-                        ParActionsInput<precision> myinput,
-                        const std::vector<precision>& value_stash,
-                        const unsigned* tasks,
-                        const unsigned nactive_tasks,
-                        const std::size_t nderivatives_per_task,
-                        const std::size_t workspace_size,
-                        AccDeviceWorkspace<precision>& ws,
-                        const bool reset_forces
-                       ) {
-  const auto [tmin,tmax] = std::minmax_element(tasks,tasks+nactive_tasks);
-  const std::size_t stash_lo = std::min(std::size_t(*tmin)*myinput.nforcescalars, value_stash.size());
-  const std::size_t stash_hi = std::min((std::size_t(*tmax)+1)*myinput.nforcescalars, value_stash.size());
-  // from here on the pointers in myinput are device addresses.
-  // The input data is the one of the last runAllTasks, so nothing is copied
-  // here unless something changed in between
-  myinput = toDeviceInput(myinput, ws, false);
-
-  // the device buffers are reused between steps: resize() reallocates only if they grow
-  ws.value_stash.resize(value_stash.size());
-  auto value_stash_data = ws.value_stash.devicePtr();
-  if(stash_hi>stash_lo) {
-    acc_memcpy_to_device_async(value_stash_data+stash_lo, const_cast<precision*>(value_stash.data())+stash_lo,
-                               (stash_hi-stash_lo)*sizeof(precision), accQueue);
-  }
-
-  auto partialTaskList_data = ws.taskList.update(tasks, nactive_tasks);
-
-  // the forces are accumulated on the device and copied back as a whole.
-  // They start from zero, or from the forces already in forcesForApply when
-  // the caller is accumulating over several calls (reset_forces=false, used
-  // when the forces on the columns of a matrix are gathered separately)
-  ws.forces.resize(forcesForApply.size());
-  auto forcesForApply_data = ws.forces.devicePtr();
-  const auto forcesForApply_size = ws.forces.size();
-  if( reset_forces ) {
-    accZeroAsync(forcesForApply_data, forcesForApply_size);
+  dev.setNumberOfForces( forces.size() );
+  // the forces are accumulated on the device and copied back as a whole. They start from zero, or from those already
+  // there when the caller is accumulating over several calls (the forces on the columns of a matrix gathered separately)
+  ws.forces.resize( dev.nforces );
+  dev.forces=ws.forces.devicePtr();
+  if( reset ) {
+    accZeroAsync( dev.forces, dev.nforces );
   } else {
-    ws.forces.copyToDeviceAsync(forcesForApply.data(), accQueue);
+    ws.forces.copyToDeviceAsync( forces.data(), accQueue );
   }
-  const std::size_t nind_per_scalar = ForceIndexHolder::indexesPerScalar(myinput);
-
-  // Forces on entries that several tasks can touch (the "thread-unsafe" ones,
-  // with index >= threadunsafe_forces_start) are summed as follows:
-  // - the last nshared entries of the force array (all the thread-unsafe ones
-  //   if they are at most maxShared) are summed by each task in its own column
-  //   of a buffer, then a second kernel sums the columns. There are no atomics
-  //   and no search: this is the case of multicolvars, where the shared
-  //   entries are the virial and possibly an origin atom, and it also covers
-  //   the virial of matrices and the atoms of a small last group (e.g. GROUPB
-  //   of a contact matrix with a single atom).
-  // - the other thread-unsafe entries are added with atomics. Within a task,
-  //   the contributions of consecutive values that go to the same entry
-  //   (e.g. the central atom of a row of a matrix) are first summed in a
-  //   small private accumulator, so that only one atomic per entry and task
-  //   is done instead of one per value.
-  // With atomics the order of the sums is not fixed, so results are
-  // reproducible only up to rounding.
-  constexpr std::size_t maxShared = 32;
-  const std::size_t n_unsafe = (forcesForApply_size > myinput.threadunsafe_forces_start) ?
-                               forcesForApply_size - myinput.threadunsafe_forces_start : 0;
-  const std::size_t nshared = (n_unsafe < maxShared) ? n_unsafe : maxShared;
-  const std::size_t sharedStart = forcesForApply_size - nshared;
-  // the forces are added as soon as the indices are known, so each task needs
-  // space for the indices of one value at a time
-  const std::size_t ind_stride_task = nind_per_scalar;
-
-  auto derivatives = ws.getDerivatives(nderivatives_per_task*nactive_tasks);
-  ws.indices.resize(ind_stride_task*nactive_tasks);
-  auto indices = ws.indices.devicePtr();
-  ws.valstmp.resize(myinput.sizeOfFakeVals()*nactive_tasks);
-  auto valstmp = ws.valstmp.devicePtr();
-  ws.buffer.resize(workspace_size*nactive_tasks);
-  auto buffer = ws.buffer.devicePtr();
-  ws.sharedForces.resize(nshared*nactive_tasks);
-  auto sharedForces = ws.sharedForces.devicePtr();
-
-#define derivativeDrift(taskID,scalarID)  taskID*nderivatives_per_task \
-                           + scalarID*myinput.ncomponents*myinput.nderivatives_per_scalar
-#define stashDrift(taskID,scalarID) taskID*myinput.nforcescalars \
-                           + scalarID*myinput.ncomponents
-
-  {
-    // myinput and the scalars are passed by value as kernel arguments.
-    // One task per thread (gang vector), and every inner loop is sequential:
-    // without this, nvc++ makes the task loop gang-only and vectorizes the
-    // short inner loops, i.e. one block of 128 threads per task, mostly idle
-#pragma acc parallel loop gang vector async(accQueue) present(ad[0:1]) \
-                     firstprivate(myinput, \
-                                  nactive_tasks, \
-                                  forcesForApply_size, \
-                                  nderivatives_per_task, ind_stride_task, \
-                                  nshared, sharedStart, \
-                                  workspace_size) \
-                        deviceptr(derivatives, \
-                                  indices, \
-                                  value_stash_data, \
-                                  partialTaskList_data, \
-                                  forcesForApply_data, \
-                                  valstmp, \
-                                  sharedForces, \
-                                  buffer) \
-                          default(none)
-    for(unsigned t=0; t<nactive_tasks; ++t) {
-      std::size_t task_index = partialTaskList_data[t];
-      auto myout = ParActionsOutput<precision>::create( myinput.nscalars,
-                   valstmp+myinput.nscalars*t,
-                   nderivatives_per_task,
-                   derivatives+nderivatives_per_task*t,
-                   workspace_size,
-                   (workspace_size>0)?buffer+workspace_size*t:nullptr);
-      // Calculate the stuff in the loop for this action
-      T::performTask( task_index, *ad, myinput, myout );
-
-      // this task's column of the buffer of the shared entries
-#pragma acc loop seq
-      for(std::size_t k=0; k<nshared; ++k) {
-        sharedForces[k*nactive_tasks+t]=0.0;
-      }
-      // private accumulators of the other thread-unsafe entries: slot s holds
-      // the s-th thread-unsafe contribution of the current value; it is summed
-      // to the one of the next value if they go to the same entry, and added
-      // to the forces with an atomic otherwise
-      constexpr unsigned nslots=32;
-      constexpr std::size_t noSlot=~std::size_t(0);
-      std::size_t slotIndex[nslots];
-      precision slotForce[nslots];
-#pragma acc loop seq
-      for(unsigned s=0; s<nslots; ++s) {
-        slotIndex[s]=noSlot;
-        slotForce[s]=0.0;
-      }
-
-      // If this is a matrix this returns a number that isn't one as we have to loop over the columns
-      const std::size_t nvpt = T::getNumberOfValuesPerTask( task_index, *ad );
-#pragma acc loop seq
-      for(unsigned vID=0; vID<nvpt; ++vID) {
-        auto force_indices = ForceIndexHolder::create(myinput, indices + t*ind_stride_task);
-        // Get the indices for forces
-        T::getForceIndices( task_index,
-                            vID,
-                            forcesForApply_size,
-                            *ad,
-                            myinput,
-                            force_indices );
-
-        // Create a force input object
-        auto finput = ForcesInput<precision>::create ( myinput.nforcescalars,
-                      value_stash_data + stashDrift(task_index,vID),
-                      myinput.nderivatives_per_scalar,
-                      derivatives + derivativeDrift(t,vID));
-
-        // Gather forces that can be gathered locally
-        ParallelTaskManager<T>::gatherThreadSafeForces( myinput,
-            force_indices,
-            finput,
-            View<precision>(forcesForApply_data,
-                            forcesForApply_size));
-        // Add the forces that other tasks can also touch
-        unsigned s=0;
-#pragma acc loop seq
-        for(unsigned i=0; i<myinput.ncomponents; ++i) {
-          const precision ff = finput.force[i];
-#pragma acc loop seq
-          for(std::size_t d=force_indices.threadsafe_derivatives_end[i];
-              d<force_indices.tot_indices[i]; ++d, ++s) {
-            const std::size_t fi = force_indices.indices[i][d];
-            const precision contribution = ff*finput.deriv[i][d];
-            if(fi>=sharedStart) {
-              sharedForces[(fi-sharedStart)*nactive_tasks+t] += contribution;
-            } else if(s<nslots) {
-              if(slotIndex[s]==fi) {
-                slotForce[s]+=contribution;
-              } else {
-                if(slotIndex[s]!=noSlot) {
-                  const precision old=slotForce[s];
-#pragma acc atomic update
-                  forcesForApply_data[slotIndex[s]] += old;
-                }
-                slotIndex[s]=fi;
-                slotForce[s]=contribution;
-              }
-            } else {
-#pragma acc atomic update
-              forcesForApply_data[fi] += contribution;
-            }
-          }
-        }
-      }
-      // flush the private accumulators
-#pragma acc loop seq
-      for(unsigned s=0; s<nslots; ++s) {
-        if(slotIndex[s]!=noSlot) {
-          const precision old=slotForce[s];
-#pragma acc atomic update
-          forcesForApply_data[slotIndex[s]] += old;
-        }
-      }
-    }
-
-    // sum the columns of the buffer of the shared entries: one gang per entry,
-    // the threads of the gang sum over the tasks. It runs after the previous
-    // kernel, on the same queue, and only it writes these entries
-    if(nshared>0) {
-#pragma acc parallel loop gang async(accQueue) \
-                     firstprivate(nactive_tasks, nshared, sharedStart) \
-                        deviceptr(sharedForces, forcesForApply_data) \
-                          default(none)
-      for(std::size_t k=0; k<nshared; ++k) {
-        double tmp = 0.0;
+  ws.valstmp.resize( std::size_t(myinput.nscalars)*ntasks );
+  dev.values=ws.valstmp.devicePtr();
+  ws.indices.resize( dev.nindices*ntasks );
+  dev.indices=ws.indices.devicePtr();
+  ws.sharedForces.resize( dev.nshared*ntasks );
+  dev.sharedForces=ws.sharedForces.devicePtr();
+  // One task per thread (gang vector): without this, nvc++ makes the task loop gang-only and vectorizes the
+  // short inner loops, i.e. one block of 128 threads per task, mostly idle
+#pragma acc parallel loop gang vector async(accQueue) firstprivate(dev, ntasks) default(none)
+  for(unsigned t=0; t<ntasks; ++t) {
+    dev.applyForces( t, AccAtomicAdd<precision> {dev.forces} );
+  }
+  // sum the columns of the buffer of the shared entries: one gang per entry, the threads of the gang sum over the tasks.
+  // It runs after the previous kernel, on the same queue, and only it writes these entries
+  const std::size_t nshared=dev.nshared;
+  if( nshared>0 ) {
+    const precision* sharedForces=dev.sharedForces;
+    precision* lastForces=dev.forces+dev.nforces-nshared;
+#pragma acc parallel loop gang async(accQueue) firstprivate(ntasks, nshared) deviceptr(sharedForces, lastForces) default(none)
+    for(std::size_t k=0; k<nshared; ++k) {
+      double tmp = 0.0;
 #pragma acc loop vector reduction(+:tmp)
-        for(unsigned t=0; t<nactive_tasks; ++t) {
-          tmp += sharedForces[k*nactive_tasks+t];
-        }
-        forcesForApply_data[sharedStart+k] += tmp;
+      for(unsigned t=0; t<ntasks; ++t) {
+        tmp += sharedForces[k*ntasks+t];
       }
+      lastForces[k] += tmp;
     }
   }
-#undef derivativeDrift
-#undef stashDrift
-  ws.forces.copyFromDeviceAsync(forcesForApply.data(), accQueue);
+  ws.forces.copyFromDeviceAsync( forces.data(), accQueue );
   // the only synchronization of the call
   acc_wait(accQueue);
-}
-#else
-template <class T, typename precision>
-void applyForcesWithACC(PLMD::View<precision> forcesForApply,
-                        const typename T::input_type* ad,
-                        ParActionsInput<precision> myinput,
-                        const std::vector<precision>& value_stash,
-                        const unsigned* tasks,
-                        const unsigned nactive_tasks,
-                        const std::size_t nderivatives_per_task,
-                        const std::size_t workspace_size,
-                        AccDeviceWorkspace<precision>& ws,
-                        const bool reset_forces
-                       );
-#endif //__PLUMED_USE_OPENACC_FORCESMINE
-
-template <class T>
-void AccParallelTaskManager<T>::applyForces( std::vector<double>& forcesForApply, bool reset_forces ) {
-  // Get the list of active tasks
-  std::vector<unsigned> & partialTaskList= action->getListOfActiveTasks();
-  const unsigned nactive_tasks=partialTaskList.size();
-  // As in runAllTasks: with MULTIGPU each process computes the forces of a block
-  // of the tasks on its GPU and the forces are summed; otherwise the first
-  // process computes all of them and sends them to the others
-  const bool split = splitTasks();
-  unsigned first, count;
-  getMyTasks( nactive_tasks, first, count );
-  // With reset_forces=false the forces already in forcesForApply are kept: the
-  // caller is accumulating over several calls (the forces on the columns of a
-  // matrix are gathered separately). They are the same on all the processes,
-  // so only the first one keeps them, and the sum counts them once
-  const bool from_zero = reset_forces || (split && comm.Get_rank()!=0);
-  if( count>0 ) {
-    ACC::DeviceScope scope(getDevice());
-    // the force buffer is cleared (or not) on the device
-    forceData<precision> forces(forcesForApply);
-    myinput.noderiv = false;
-    // Retrieve the forces from the values (only those of the tasks of this process are used)
-    if( split ) {
-      my_tasks.assign( partialTaskList.begin()+first, partialTaskList.begin()+first+count );
-      action->transferForcesToStash( my_tasks, value_stash );
-    } else {
-      action->transferForcesToStash( partialTaskList, value_stash );
-    }
-    applyForcesWithACC<T>(
-      PLMD::View<precision> { forces.ffa.data(), forces.ffa.size() },
-      residentActionData(),
-      myinput,
-      value_stash,
-      partialTaskList.data()+first,
-      count,
-      nderivatives_per_task,
-      workspace_size,
-      *devws,
-      from_zero
-    );
-    forces.update();
-  } else if( (split || comm.Get_rank()==0) && from_zero ) {
-    std::fill( forcesForApply.begin(), forcesForApply.end(), 0.0 );
-  }
-  // Every process needs the complete forces, also with SERIAL (where the CPU
-  // version computes them on every process)
-  if( split ) {
-    comm.Sum( forcesForApply );
-  } else if( comm.Get_size()>1 ) {
-    comm.Bcast( forcesForApply, 0 );
-  }
 }
 
 } // namespace PLMD

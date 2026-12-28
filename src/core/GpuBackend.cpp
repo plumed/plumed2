@@ -21,6 +21,7 @@
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "GpuBackend.h"
 #include "Action.h"
+#include "ActionRegister.h"
 #include "ModuleLoader.h"
 #include "PlumedMain.h"
 #include "tools/Communicator.h"
@@ -49,14 +50,21 @@ struct BackendModule {
   std::string module;
 /// What is needed to build the module
   std::string toolkit;
+/// The end of the names of its versions of the actions, see GpuActionChoice
+  std::string suffix;
 };
+
+const std::vector<BackendModule>& allBackendModules() {
+  static const std::vector<BackendModule> all{
+    {"OPENACC","gpu_openacc","the NVIDIA HPC SDK","ACC"},
+    {"CUDA","gpu_cuda_hip","CUDA or ROCm","CUDA"}
+  };
+  return all;
+}
 
 /// Those of an interface (see GpuBackend)
 std::vector<BackendModule> backendModules(const std::string& backends) {
-  static const std::vector<BackendModule> all{
-    {"OPENACC","gpu_openacc","the NVIDIA HPC SDK"},
-    {"CUDA","gpu_cuda_hip","CUDA or ROCm"}
-  };
+  const auto & all=allBackendModules();
   const auto names=Tools::getWords(backends);
   std::vector<BackendModule> modules;
   std::copy_if(all.begin(),all.end(),std::back_inserter(modules),[&](const BackendModule& m) {
@@ -96,16 +104,20 @@ void requireOne(const std::string& actions,std::vector<std::string> names) {
   }
 }
 
-std::string selectOnThisProcess(const GpuBackendRegister& reg,Action& action,const std::string& actions,const std::string& backends,const std::string& name) {
-  const auto & images=action.plumed.getLoadedLibraryHandles();
+/// The choice of a backend, or of a version of an action. available() gives the names of those that can be used now
+template<class F>
+std::string selectOnThisProcess(Action& action,const std::string& actions,const std::string& backends,const std::string& name,F&& available) {
+  const auto has=[](const std::vector<std::string>& names,const std::string& n) {
+    return std::find(names.begin(),names.end(),n)!=names.end();
+  };
   const auto modules=backendModules(backends);
   if(action.plumed.isOnDemandLoadingEnabled()) {
     const auto installed=ModuleLoader::installedModules();
     // without a name both the backends that are available and the installed ones count, so that the choice does not depend
     // on the modules that were loaded by the actions before this one
-    auto choices=availableBackends(reg,images,actions);
+    auto choices=available();
     for(const auto & m : modules) {
-      if(std::binary_search(installed.begin(),installed.end(),m.module) && std::find(choices.begin(),choices.end(),m.name)==choices.end()) {
+      if(std::binary_search(installed.begin(),installed.end(),m.module) && !has(choices,m.name)) {
         choices.push_back(m.name);
       }
     }
@@ -116,11 +128,11 @@ std::string selectOnThisProcess(const GpuBackendRegister& reg,Action& action,con
     const auto m=std::find_if(modules.begin(),modules.end(),[&](const BackendModule& b) {
       return b.name==selected;
     });
-    if(m!=modules.end() && std::find(choices.begin(),choices.end(),selected)!=choices.end() && !reg.check(images,GpuBackendRegister::key(actions,selected))) {
+    if(m!=modules.end() && has(choices,selected) && !has(available(),selected)) {
       action.plumed.loadModule(m->module);
     }
   }
-  const auto names=availableBackends(reg,images,actions);
+  const auto names=available();
   std::string list;
   for(const auto & n : names) {
     list+=" "+n;
@@ -137,8 +149,7 @@ std::string selectOnThisProcess(const GpuBackendRegister& reg,Action& action,con
     requireOne(actions,names);
     selected=names[0];
   }
-  const auto key=GpuBackendRegister::key(actions,selected);
-  if(!reg.check(images,key)) {
+  if(!has(names,selected)) {
     throw ExceptionRegisterError()<<"GPU backend for "<<actions<<" \""<<selected<<"\" is not available, the available ones are:"<<(list.empty()?std::string(" none"):list);
   }
   return selected;
@@ -171,7 +182,9 @@ void runAndShareFailure(Action& action,const bool needed,F&& f) {
 std::string GpuBackendRegister::select(Action& action,const std::string& actions,const std::string& backends,const std::string& name) const {
   std::string selected;
   runAndShareFailure(action,true,[&]() {
-    selected=selectOnThisProcess(*this,action,actions,backends,name);
+    selected=selectOnThisProcess(action,actions,backends,name,[&]() {
+      return availableBackends(*this,action.plumed.getLoadedLibraryHandles(),actions);
+    });
   });
   return selected;
 }
@@ -182,13 +195,76 @@ std::unique_ptr<GpuBackend> GpuBackendRegister::create(Action& action,const std:
   }
   std::unique_ptr<GpuBackend> backend;
   runAndShareFailure(action,needed,[&]() {
-    const auto selected=selectOnThisProcess(*this,action,actions,backends,name);
+    const auto selected=selectOnThisProcess(action,actions,backends,name,[&]() {
+      return availableBackends(*this,action.plumed.getLoadedLibraryHandles(),actions);
+    });
     backend=get(action.plumed.getLoadedLibraryHandles(),key(actions,selected)).create(action);
     if(precision=="FLOAT" && !backend->setSinglePrecision()) {
       throw ExceptionRegisterError()<<"PRECISION=FLOAT is not available with this GPU backend, use GPU_BACKEND=CUDA";
     }
   });
   return backend;
+}
+
+void GpuActionChoice::registerKeywords(Keywords& keys,const std::string& suffix,const std::string& backends) {
+  if(!keys.exists("USEGPU")) {
+    keys.addFlag("USEGPU",false,"run this calculation on the GPU");
+    keys.addLinkInDocForFlag("USEGPU","module_gpu_openacc.md");
+  }
+  const auto modules=backendModules(backends);
+  if(modules.size()>1) {
+    keys.add("optional","GPU_BACKEND","The GPU implementation to be used with USEGPU, needed only if more than one is available: OPENACC (module gpu_openacc) or CUDA (module gpu_cuda_hip, also for AMD GPUs)");
+  }
+  for(const auto & m : modules) {
+    keys.addActionNameSuffix(suffix+m.suffix);
+  }
+}
+
+GpuActionChoice::GpuActionChoice(Action& a,const std::string& s,const std::string& b):
+  action(a),
+  suffix(s),
+  backends(b) {
+  action.parseFlag("USEGPU",gpu);
+  if(backendModules(backends).size()>1) {
+    action.parse("GPU_BACKEND",backend);
+  }
+  if(!gpu && !backend.empty()) {
+    action.error("GPU_BACKEND can only be used together with USEGPU");
+  }
+}
+
+std::string GpuActionChoice::getName() const {
+  const std::string name=action.getName()+suffix;
+  if(!gpu) {
+    return name;
+  }
+  const auto modules=backendModules(backends);
+  std::string selected;
+  runAndShareFailure(action,true,[&]() {
+    selected=selectOnThisProcess(action,action.getName(),backends,backend,[&]() {
+      std::vector<std::string> names;
+      for(const auto & m : modules) {
+        if(actionRegister().check(action.plumed.getLoadedLibraryHandles(),name+m.suffix)) {
+          names.push_back(m.name);
+        }
+      }
+      return names;
+    });
+  });
+  const auto m=std::find_if(modules.begin(),modules.end(),[&](const BackendModule& module) {
+    return module.name==selected;
+  });
+  plumed_assert(m!=modules.end());
+  return name+m->suffix;
+}
+
+std::string cpuActionName(const std::string& name) {
+  for(const auto & m : allBackendModules()) {
+    if(name.size()>m.suffix.size() && name.compare(name.size()-m.suffix.size(),m.suffix.size(),m.suffix)==0) {
+      return name.substr(0,name.size()-m.suffix.size());
+    }
+  }
+  return name;
 }
 
 }
