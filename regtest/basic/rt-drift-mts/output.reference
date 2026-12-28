@@ -1,0 +1,7 @@
+stride 1 forces PASS independent-work PASS monitor-invariance PASS
+stride 2 forces PASS independent-work PASS monitor-invariance PASS
+stride 4 forces PASS independent-work PASS monitor-invariance PASS
+stride 8 forces PASS independent-work PASS monitor-invariance PASS
+stride 16 forces PASS independent-work PASS monitor-invariance PASS
+stride 32 forces PASS independent-work PASS monitor-invariance PASS
+PASS
