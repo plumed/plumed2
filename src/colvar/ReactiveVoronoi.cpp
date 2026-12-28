@@ -1646,12 +1646,14 @@ if the bias should act outside the sharing region.
 
 The search is automatic. It checks all centers if a local search cannot
 prove the support or if the periodic cell is tilted. Use one MPI rank
-with CPU or AUTO and omit NLIST. For example, to measure the defect on
-the first of two sites that share one atom
+with CPU or AUTO and omit NLIST. This example monitors the sum of squared
+defects on two sites with one atom expected at each site. Compare the two
+normalizations on the same frames before choosing KAPPA.
 
 ```plumed
-c: VORONOI_COORDINATION CENTERS=1,2 ASSIGNED=3 REFERENCE=1,0 SELECT=1 KAPPA=20 ASSIGNMENT=ENTMAX15
-PRINT ARG=c FILE=COLVAR
+s: VORONOI_COORDINATION CENTERS=1,2 ASSIGNED=3,4 REFERENCE=1 POWER=2 KAPPA=20
+e: VORONOI_COORDINATION CENTERS=1,2 ASSIGNED=3,4 REFERENCE=1 POWER=2 KAPPA=20 ASSIGNMENT=ENTMAX15
+PRINT ARG=s,e FILE=COLVAR
 ```
 
 For monitoring or structural diagnosis, a larger KAPPA can provide sharper
