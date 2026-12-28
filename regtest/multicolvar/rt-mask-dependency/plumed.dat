@@ -1,0 +1,67 @@
+# Vectors with a MASK that no other action uses: the mask must be computed all the same. They are compared with the same vectors
+# without a mask, multiplied by an equal mask
+e: DISTANCE ATOMS1=1,2 ATOMS2=1,3 ATOMS3=1,4 ATOMS4=1,5 ATOMS5=1,6 ATOMS6=1,7
+m0: CUSTOM ARG=e FUNC=step(1.8-x) PERIODIC=NO
+distance_mask: CUSTOM ARG=e FUNC=step(1.8-x) PERIODIC=NO
+distance: DISTANCE ATOMS1=10,13 ATOMS2=17,20 ATOMS3=24,27 ATOMS4=31,34 ATOMS5=38,41 ATOMS6=45,48 MASK=distance_mask
+distance_all: DISTANCE ATOMS1=10,13 ATOMS2=17,20 ATOMS3=24,27 ATOMS4=31,34 ATOMS5=38,41 ATOMS6=45,48
+distance_sq: CUSTOM ARG=distance FUNC=x*x PERIODIC=NO
+distance_s: SUM ARG=distance_sq PERIODIC=NO
+distance_ref: CUSTOM ARG=distance_all,m0 FUNC=x*x*y PERIODIC=NO
+distance_r: SUM ARG=distance_ref PERIODIC=NO
+distance_d: COMBINE ARG=distance_s,distance_r COEFFICIENTS=1,-1 PERIODIC=NO
+angle_mask: CUSTOM ARG=e FUNC=step(1.8-x) PERIODIC=NO
+angle: ANGLE ATOMS1=10,13,16 ATOMS2=17,20,23 ATOMS3=24,27,30 ATOMS4=31,34,37 ATOMS5=38,41,44 ATOMS6=45,48,51 MASK=angle_mask
+angle_all: ANGLE ATOMS1=10,13,16 ATOMS2=17,20,23 ATOMS3=24,27,30 ATOMS4=31,34,37 ATOMS5=38,41,44 ATOMS6=45,48,51
+angle_sq: CUSTOM ARG=angle FUNC=x*x PERIODIC=NO
+angle_s: SUM ARG=angle_sq PERIODIC=NO
+angle_ref: CUSTOM ARG=angle_all,m0 FUNC=x*x*y PERIODIC=NO
+angle_r: SUM ARG=angle_ref PERIODIC=NO
+angle_d: COMBINE ARG=angle_s,angle_r COEFFICIENTS=1,-1 PERIODIC=NO
+torsion_mask: CUSTOM ARG=e FUNC=step(1.8-x) PERIODIC=NO
+torsion: TORSION ATOMS1=10,13,16,19 ATOMS2=17,20,23,26 ATOMS3=24,27,30,33 ATOMS4=31,34,37,40 ATOMS5=38,41,44,47 ATOMS6=45,48,51,54 MASK=torsion_mask
+torsion_all: TORSION ATOMS1=10,13,16,19 ATOMS2=17,20,23,26 ATOMS3=24,27,30,33 ATOMS4=31,34,37,40 ATOMS5=38,41,44,47 ATOMS6=45,48,51,54
+torsion_sq: CUSTOM ARG=torsion FUNC=x*x PERIODIC=NO
+torsion_s: SUM ARG=torsion_sq PERIODIC=NO
+torsion_ref: CUSTOM ARG=torsion_all,m0 FUNC=x*x*y PERIODIC=NO
+torsion_r: SUM ARG=torsion_ref PERIODIC=NO
+torsion_d: COMBINE ARG=torsion_s,torsion_r COEFFICIENTS=1,-1 PERIODIC=NO
+plane_mask: CUSTOM ARG=e FUNC=step(1.8-x) PERIODIC=NO
+plane: PLANE ATOMS1=10,13,16 ATOMS2=17,20,23 ATOMS3=24,27,30 ATOMS4=31,34,37 ATOMS5=38,41,44 ATOMS6=45,48,51 MASK=plane_mask
+plane_all: PLANE ATOMS1=10,13,16 ATOMS2=17,20,23 ATOMS3=24,27,30 ATOMS4=31,34,37 ATOMS5=38,41,44 ATOMS6=45,48,51
+plane_x_sq: CUSTOM ARG=plane.x FUNC=x*x PERIODIC=NO
+plane_x_s: SUM ARG=plane_x_sq PERIODIC=NO
+plane_x_ref: CUSTOM ARG=plane_all.x,m0 FUNC=x*x*y PERIODIC=NO
+plane_x_r: SUM ARG=plane_x_ref PERIODIC=NO
+plane_x_d: COMBINE ARG=plane_x_s,plane_x_r COEFFICIENTS=1,-1 PERIODIC=NO
+plane_y_sq: CUSTOM ARG=plane.y FUNC=x*x PERIODIC=NO
+plane_y_s: SUM ARG=plane_y_sq PERIODIC=NO
+plane_y_ref: CUSTOM ARG=plane_all.y,m0 FUNC=x*x*y PERIODIC=NO
+plane_y_r: SUM ARG=plane_y_ref PERIODIC=NO
+plane_y_d: COMBINE ARG=plane_y_s,plane_y_r COEFFICIENTS=1,-1 PERIODIC=NO
+plane_z_sq: CUSTOM ARG=plane.z FUNC=x*x PERIODIC=NO
+plane_z_s: SUM ARG=plane_z_sq PERIODIC=NO
+plane_z_ref: CUSTOM ARG=plane_all.z,m0 FUNC=x*x*y PERIODIC=NO
+plane_z_r: SUM ARG=plane_z_ref PERIODIC=NO
+plane_z_d: COMBINE ARG=plane_z_s,plane_z_r COEFFICIENTS=1,-1 PERIODIC=NO
+position_mask: CUSTOM ARG=e FUNC=step(1.8-x) PERIODIC=NO
+position: POSITION ATOM1=10 ATOM2=17 ATOM3=24 ATOM4=31 ATOM5=38 ATOM6=45 MASK=position_mask
+position_all: POSITION ATOM1=10 ATOM2=17 ATOM3=24 ATOM4=31 ATOM5=38 ATOM6=45
+position_x_sq: CUSTOM ARG=position.x FUNC=x*x PERIODIC=NO
+position_x_s: SUM ARG=position_x_sq PERIODIC=NO
+position_x_ref: CUSTOM ARG=position_all.x,m0 FUNC=x*x*y PERIODIC=NO
+position_x_r: SUM ARG=position_x_ref PERIODIC=NO
+position_x_d: COMBINE ARG=position_x_s,position_x_r COEFFICIENTS=1,-1 PERIODIC=NO
+position_y_sq: CUSTOM ARG=position.y FUNC=x*x PERIODIC=NO
+position_y_s: SUM ARG=position_y_sq PERIODIC=NO
+position_y_ref: CUSTOM ARG=position_all.y,m0 FUNC=x*x*y PERIODIC=NO
+position_y_r: SUM ARG=position_y_ref PERIODIC=NO
+position_y_d: COMBINE ARG=position_y_s,position_y_r COEFFICIENTS=1,-1 PERIODIC=NO
+position_z_sq: CUSTOM ARG=position.z FUNC=x*x PERIODIC=NO
+position_z_s: SUM ARG=position_z_sq PERIODIC=NO
+position_z_ref: CUSTOM ARG=position_all.z,m0 FUNC=x*x*y PERIODIC=NO
+position_z_r: SUM ARG=position_z_ref PERIODIC=NO
+position_z_d: COMBINE ARG=position_z_s,position_z_r COEFFICIENTS=1,-1 PERIODIC=NO
+# the forces must be zero, too
+BIASVALUE ARG=distance_d,angle_d,torsion_d,plane_x_d,plane_y_d,plane_z_d,position_x_d,position_y_d,position_z_d
+PRINT ARG=distance_s,distance_d,angle_s,angle_d,torsion_s,torsion_d,plane_x_s,plane_x_d,plane_y_s,plane_y_d,plane_z_s,plane_z_d,position_x_s,position_x_d,position_y_s,position_y_d,position_z_s,position_z_d FILE=colvar FMT=%8.4f
