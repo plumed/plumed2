@@ -186,6 +186,10 @@ MultiColvarTemplate<CV,myPTM>::MultiColvarTemplate(const ActionOptions&ao):
   // This sets up an array in the parallel task manager to hold all the indices
   // Sets up the index list in the task manager
   taskmanager.setupParallelTaskManager( 3*natoms_per_task + virialSize, virialSize );
+  if( usepbc ) {
+    // for the positions with the periodic boundary conditions
+    taskmanager.setWorkspaceSize( 3*natoms_per_task );
+  }
   taskmanager.setActionInput( MultiColvarInput{ usepbc, mode, natoms_per_task });
 }
 
@@ -271,47 +275,29 @@ void MultiColvarTemplate<CV,myPTM>::performTask( std::size_t task_index,
     const MultiColvarInput& actiondata,
     ParallelActionsInput& input,
     ParallelActionsOutput& output ) {
-  std::size_t pos_start = 5*actiondata.nindices_per_task*task_index;
-  using V3=VectorT<precision>;
+  const std::size_t pos_start = 5*actiondata.nindices_per_task*task_index;
+  const precision* positions = input.inputdata+pos_start;
   if( actiondata.usepbc ) {
+    using V3=VectorT<precision>;
+    // The positions with the periodic boundary conditions go in the workspace of the task, not back in the input data:
+    // these are used again for the forces, and near half of the box a second pass could choose another image
+    precision* whole = output.buffer.data();
+    V3 pos(positions[0],positions[1],positions[2]);
     if( actiondata.nindices_per_task==1 ) {
-      //this may be changed to input.pbc.apply() en mass or only on this one
-      V3 fpos=input.pbc->distance(V3(0.0,0.0,0.0),
-                                  V3(input.inputdata[pos_start],
-                                     input.inputdata[pos_start+1],
-                                     input.inputdata[pos_start+2]) );
-      input.inputdata[pos_start]  =fpos[0];
-      input.inputdata[pos_start+1]=fpos[1];
-      input.inputdata[pos_start+2]=fpos[2];
-    } else {
-      //make whole?
-      std::size_t apos_start = pos_start;
-      //if accidentaly nindices_per_task is 0, this will work by looping on all possible unsigned integers!!!!
-      for(unsigned j=0; j<actiondata.nindices_per_task-1; ++j) {
-        V3 first(input.inputdata[apos_start],
-                 input.inputdata[apos_start+1],
-                 input.inputdata[apos_start+2]);
-        V3 second(input.inputdata[apos_start+3],
-                  input.inputdata[apos_start+4],
-                  input.inputdata[apos_start+5]);
-        //calling the pbc here gives problems
-        second=first+input.pbc->distance(first,second);
-        input.inputdata[apos_start+3]=second[0];
-        input.inputdata[apos_start+4]=second[1];
-        input.inputdata[apos_start+5]=second[2];
-        apos_start += 3;
-      }
+      // the closest image to the origin
+      pos=input.pbc->distance(V3(0.0,0.0,0.0),pos);
     }
-  } else if( actiondata.nindices_per_task==1 ) {
-    //isn't this equivalent to x = x-0?
-    //why this is needed?
-    V3 fpos=delta(V3(0.0,0.0,0.0),
-                  V3(input.inputdata[pos_start],
-                     input.inputdata[pos_start+1],
-                     input.inputdata[pos_start+2]));
-    input.inputdata[pos_start]=fpos[0];
-    input.inputdata[pos_start+1]=fpos[1];
-    input.inputdata[pos_start+2]=fpos[2];
+    whole[0]=pos[0];
+    whole[1]=pos[1];
+    whole[2]=pos[2];
+    // the other atoms go next to the one before them
+    for(unsigned j=1; j<actiondata.nindices_per_task; ++j) {
+      pos+=input.pbc->distance(pos,V3(positions[3*j],positions[3*j+1],positions[3*j+2]));
+      whole[3*j]=pos[0];
+      whole[3*j+1]=pos[1];
+      whole[3*j+2]=pos[2];
+    }
+    positions=whole;
   }
   const size_t mass_start = pos_start + 3*actiondata.nindices_per_task;
   const size_t charge_start = mass_start + actiondata.nindices_per_task;
@@ -322,7 +308,7 @@ void MultiColvarTemplate<CV,myPTM>::performTask( std::size_t task_index,
                        output.derivatives.data() };
   ColvarInput cvin{actiondata.mode,
                    actiondata.nindices_per_task,
-                   input.inputdata+pos_start,
+                   positions,
                    input.inputdata+mass_start,
                    input.inputdata+charge_start,
                    *input.pbc};
