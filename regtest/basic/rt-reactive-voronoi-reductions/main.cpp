@@ -111,7 +111,7 @@ int main() {
   }
   unsigned rejected=0;
   for(const auto& extra: {
-        "CHORD_EPS=-1","NOPBC"
+        "CHORD_EPS=-1","CHORD_EPS=1e-200","CHORD_EPS=1e200","NOPBC"
       }) {
     try {
       Sample bad("CHORD_PAIR","GROUP1=1,2,3,4",id++,extra);
@@ -122,29 +122,51 @@ int main() {
       }
     }
   }
-  for(const bool indirect : {
-        false,true
+  // Symmetric assignments give defects +1 and -1. The centers are
+  // 16 apart without wrapping, but only 4 apart across the periodic boundary.
+  for(const std::string mode : {
+        "CHORD_PAIR","FOURIER","DIPOLE NOPBC","DIPOLE","direct","indirect"
       }) {
     PLMD::Plumed p;
     int n=4,step=0;
     double dt=.001;
     std::array<double,9> box{{20,0,0,0,20,0,0,0,20}},virial{};
-    std::array<double,12> x{{1,2,2, 5,2,2, 1,2.1,2, 5,2.1,2}}, f{};
+    std::array<double,12> x{{1,2,2, 17,2,2, 1,2.1,2, 17,2.1,2}}, f{};
     std::array<double,4> mass{{1,1,1,1}};
     p.cmd("setNatoms",&n);
     p.cmd("setTimestep",&dt);
     p.cmd("init");
-    p.cmd("readInputLine","d: VORONOI_DISTANCE KAPPA=3 CENTERS=1,2 ASSIGNED=3,4 GROUP1=1,2 REFERENCE=0,2 REDUCTION=DIPOLE");
-    if(indirect) {
-      p.cmd("readInputLine","u: COMBINE ARG=d COEFFICIENTS=2 PERIODIC=NO");
+    const bool bias=mode=="direct" || mode=="indirect";
+    const std::string input="d: VORONOI_DISTANCE KAPPA=3 CENTERS=1,2 ASSIGNED=3,4 GROUP1=1,2 REFERENCE=0,2 REDUCTION=";
+    p.cmd("readInputLine",(input+(bias ? "DIPOLE" : mode)).c_str());
+    double value=0;
+    if(bias) {
+      if(mode=="indirect") {
+        p.cmd("readInputLine","u: COMBINE ARG=d COEFFICIENTS=2 PERIODIC=NO");
+      }
+      p.cmd("readInputLine",mode=="indirect" ? "b: BIASVALUE ARG=u" : "b: BIASVALUE ARG=d");
+    } else {
+      long rank=-1;
+      p.cmd("getDataRank d",&rank);
+      p.cmd("setMemoryForData d",&value);
     }
-    p.cmd("readInputLine",indirect ? "b: BIASVALUE ARG=u" : "b: BIASVALUE ARG=d");
     p.cmd("setStep",&step);
     p.cmd("setPositions",x.data());
     p.cmd("setMasses",mass.data());
     p.cmd("setBox",box.data());
     p.cmd("setForces",f.data());
     p.cmd("setVirial",virial.data());
+    if(!bias) {
+      p.cmd("calc");
+      const double pi=std::acos(-1.);
+      const bool dipole=mode=="DIPOLE" || mode=="DIPOLE NOPBC";
+      const double length=dipole ? (mode=="DIPOLE" ? 4. : 16.) : 20.*std::sin(pi/5.)/pi;
+      const double eps=dipole ? 1.e-6 : 0.01;
+      if(!(std::fabs(value-(std::hypot(length,eps)-eps))<1.e-11)) {
+        throw std::runtime_error("incorrect reference value for "+mode);
+      }
+      continue;
+    }
     try {
       p.cmd("calc");
       throw std::runtime_error("accepted a periodic dipole bias");
@@ -155,7 +177,7 @@ int main() {
     }
   }
   std::ofstream("metrics")<<fd<<" "<<vd<<" "<<periodic<<"\n";
-  if(!(fd<=2e-6 && vd<=2e-6 && periodic<=2e-9 && rejected==2)) {
+  if(!(fd<=2e-6 && vd<=2e-6 && periodic<=2e-9 && rejected==4)) {
     throw std::runtime_error("distance reduction regression failed");
   }
   std::ofstream("output")<<"PASS distance reductions, atom and box derivatives, dipole guards\n";

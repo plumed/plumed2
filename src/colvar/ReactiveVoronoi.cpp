@@ -1901,7 +1901,8 @@ Write $u_{ia}$ for fractional coordinates and $L_a$ for cell vector lengths.
 - CHORD_PAIR replaces each minimum-image distance in PAIR by
   $R_\epsilon(\sqrt{\sum_a [L_a\sin(\pi(u_{ia}-u_{ka}))/\pi]^2})$.
   Use it to avoid a slope change at the half box in the pair distance.
-  In a tilted cell this is a periodic measure along the cell vectors.
+  In a tilted cell this measure omits the cross terms between cell
+  vectors, so it can differ from the Euclidean distance even at short range.
 - FOURIER measures the first periodic modes of the defect distribution.
   It returns $R_\epsilon(\sqrt{\sum_a (L_a/2\pi)^2|\sum_i q_i
   \exp(2\pi\mathrm{i}u_{ia})|^2})$. The reduction is linear in the number
@@ -1915,6 +1916,7 @@ Write $u_{ia}$ for fractional coordinates and $L_a$ for cell vector lengths.
 CHORD_PAIR and FOURIER require PBC. FOURIER and DIPOLE require the full
 neutral pool in GROUP1 without GROUP2. CHORD_EPS and FOURIER_EPS default
 to 0.01 and DIPOLE_EPS to 0.000001 in the chosen length units.
+CHORD_EPS and FOURIER_EPS must have a finite, normal square in double precision.
 
 ```plumed
 d: VORONOI_DISTANCE CENTERS=1-4 ASSIGNED=5-8 REFERENCE=1 GROUP1=1-4 KAPPA=20 REDUCTION=FOURIER
@@ -2110,7 +2112,7 @@ PRINT ARG=solvation,solution_ion_distance,site_ion_distance FILE=COLVAR
 //+ENDPLUMEDOC
 
 class VoronoiDistance : public SoftVoronoiBase {
-  std::string reduction_="PAIR";
+  std::string reduction_;
   double dipoleEpsilon_=1e-6;
   double fourierEpsilon_=1e-2;
   double chordEpsilon_=1e-2;
@@ -2138,7 +2140,7 @@ void VoronoiDistance::registerKeywords(Keywords& keys) {
   keys.addDOI("10.1021/acs.langmuir.4c05004");
   keys.addDOI("10.1021/acs.jctc.5c00705");
   registerCommonKeywords(keys);
-  keys.add("optional","REDUCTION","PAIR (legacy default), CHORD_PAIR, DIPOLE or FOURIER (complete neutral pool)");
+  keys.add("compulsory","REDUCTION","PAIR","PAIR, CHORD_PAIR, DIPOLE or FOURIER (complete neutral pool)");
   keys.add("optional","CHORD_EPS","Positive chord-distance regularizer in length units (default 0.01); CHORD_PAIR only");
   keys.add("optional","FOURIER_EPS","Positive norm regularizer in length units (default 0.01); FOURIER only");
   keys.add("optional","DIPOLE_EPS","Positive norm regularizer in length units (default 1e-6); DIPOLE only");
@@ -2164,6 +2166,10 @@ VoronoiDistance::VoronoiDistance(const ActionOptions& ao):
     parse(key,epsilon);
     if(!std::isfinite(epsilon) || epsilon<=0.0) {
       error(key+" must be finite and positive");
+    }
+    if(method!="DIPOLE" && (epsilon<std::sqrt(std::numeric_limits<double>::min()) ||
+                            epsilon>std::sqrt(std::numeric_limits<double>::max()))) {
+      error(key+" must have a finite, normal square in double precision");
     }
   };
   parseRegularizer("CHORD_EPS","CHORD_PAIR",chordEpsilon_);
@@ -2314,38 +2320,6 @@ void VoronoiDistance::calculate() {
   finalize(value,derivatives,virial);
 }
 
-// Avoid squaring extreme regularizers. The usual range keeps the fast
-// square root in the pair loop, including when the chord vanishes.
-static double periodicNorm(double squared, double epsilon) {
-  if(epsilon<std::sqrt(std::numeric_limits<double>::min()) ||
-      epsilon>std::sqrt(std::numeric_limits<double>::max())) {
-    return std::hypot(std::sqrt(squared),epsilon);
-  }
-  return std::sqrt(squared+epsilon*epsilon);
-}
-
-// For very large epsilon, even a representable virial can be lost when a
-// subnormal reciprocal is flushed to zero before multiplying by the cell.
-// Scale both denominators by the same power of two throughout the reduction.
-static double periodicScale(double epsilon) {
-  return epsilon>std::sqrt(std::numeric_limits<double>::max()) ? 0x1p-512 : 1.0;
-}
-
-static void restorePeriodicScale(double scale,double& value,std::vector<double>& sensitivity,
-                                 std::vector<Vector>& derivatives,Tensor& virial) {
-  if(scale==1.0) {
-    return;
-  }
-  value*=scale;
-  for(auto& entry:sensitivity) {
-    entry*=scale;
-  }
-  for(auto& gradient:derivatives) {
-    gradient*=scale;
-  }
-  virial*=scale;
-}
-
 void VoronoiDistance::calculateChordPair(const Assignment& assignment,
     const std::vector<double>& defect,
     const std::vector<unsigned>& selected, unsigned first) {
@@ -2373,7 +2347,6 @@ void VoronoiDistance::calculateChordPair(const Assignment& assignment,
   const bool within=firstSize_==selection_.size();
   const bool directOwner=ownsDirectDerivatives();
   Vector cellWeights;
-  const double scale=periodicScale(chordEpsilon_);
   for(unsigned row=0; row<first; ++row) {
     const unsigned i=selected[row];
     for(unsigned col=within ? row+1 : first; col<selected.size(); ++col) {
@@ -2390,8 +2363,8 @@ void VoronoiDistance::calculateChordPair(const Assignment& assignment,
         }
         squared+=lengthSquared[axis]*sine[axis]*sine[axis]/(pi*pi);
       }
-      const double norm=periodicNorm(squared,chordEpsilon_)*scale;
-      const double distance=squared/(norm+chordEpsilon_*scale);
+      const double norm=std::sqrt(squared+chordEpsilon_*chordEpsilon_);
+      const double distance=squared/(norm+chordEpsilon_);
       const double product=defect[i]*defect[k];
       value-=product*distance;
       sensitivity[i]-=defect[k]*distance;
@@ -2416,7 +2389,6 @@ void VoronoiDistance::calculateChordPair(const Assignment& assignment,
       virial+=cellWeights[axis]*Tensor(cell[axis],cell[axis]);
     }
   }
-  restorePeriodicScale(scale,value,sensitivity,derivatives,virial);
   addAssignmentDerivatives(assignment,sensitivity,derivatives,virial);
   finalize(value,derivatives,virial);
 }
@@ -2460,8 +2432,7 @@ void VoronoiDistance::calculateFourier(const Assignment& assignment) {
   for(unsigned axis=0; axis<3; ++axis) {
     squared+=prefactor[axis]*(cosineSum[axis]*cosineSum[axis]+sineSum[axis]*sineSum[axis]);
   }
-  const double scale=periodicScale(fourierEpsilon_);
-  const double norm=periodicNorm(squared,fourierEpsilon_)*scale;
+  const double norm=std::sqrt(squared+fourierEpsilon_*fourierEpsilon_);
   std::vector<double> sensitivity(centers_.size(),0.0);
   std::vector<Vector> derivatives(getNumberOfAtoms());
   Tensor virial;
@@ -2491,8 +2462,7 @@ void VoronoiDistance::calculateFourier(const Assignment& assignment) {
     }
   }
   // Stable near zero, where subtracting epsilon from norm loses precision.
-  double value=squared/(norm+fourierEpsilon_*scale);
-  restorePeriodicScale(scale,value,sensitivity,derivatives,virial);
+  const double value=squared/(norm+fourierEpsilon_);
   addAssignmentDerivatives(assignment,sensitivity,derivatives,virial);
   finalize(value,derivatives,virial);
 }
@@ -2541,7 +2511,7 @@ void VoronoiDistance::calculateDipole(const Assignment& assignment) {
       // exact tie can shift the moment by a whole charge times the box length.
       for(auto& displacement: displacements) {
         const double d=std::remainder(displacement[axis]-reference,length);
-        displacement[axis]=(d==0.5*length ? -d : d);
+        displacement[axis]=(d>=0.5*length ? -d : d);
       }
     }
   }
