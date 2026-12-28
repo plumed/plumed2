@@ -22,6 +22,10 @@ regression exercises zero remaining receive capacity, not an unreachable
 zero-global-atoms exchange. The fix nevertheless avoids arithmetic on a null
 `data()` pointer if the receive storage is empty.
 
+The same test also runs a mass-weighted center on MPI_COMM_SELF. It compares
+ordered and reordered MD arrays across two steps for both communication modes,
+including bias, forces in global atom order and the nine virial components.
+
 Run through the native regression harness with MPI enabled, in both release
 and `--enable-debug --enable-debug-glibcxx` builds. No OPES action or LAMMPS
 interface is used.

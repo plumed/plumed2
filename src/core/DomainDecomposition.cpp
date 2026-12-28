@@ -633,7 +633,9 @@ void DomainDecomposition::shareValues( const bool& allAtoms ) {
   }
   const int ndata=values_to_get.size();
 
-  if(dd && shuffledAtoms>0) {
+  // share_data has already placed local values at their global indices.
+  // A single domain has no remote values to exchange, even after atom sorting.
+  if(dd && shuffledAtoms>0 && dd.Get_size()>1) {
     if(dd.async) {
       dd.waitPending();
     }
@@ -693,7 +695,7 @@ void DomainDecomposition::wait() {
     ip->dataCanBeSet=false;
   }
 
-  if(dd && shuffledAtoms>0) {
+  if(dd && shuffledAtoms>0 && dd.Get_size()>1) {
     // the values that were sent in share()
     const std::vector<Value*> & values_to_set=values_to_get;
     const std::size_t ndata=values_to_set.size();
