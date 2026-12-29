@@ -126,8 +126,12 @@ public:
 #pragma acc routine seq
   PLUMED_HOST_DEVICE static double calc( const DiscreteKernel& params, const DiagonalKernelParams& kp, View<const double> x, View<double> der, View<double> paramderivs );
   void update() {}
-  void toACCDevice() const {}
-  void removeFromACCDevice() const  {}
+  void toACCDevice() const {
+#pragma acc enter data copyin(this[0:1])
+  }
+  void removeFromACCDevice() const  {
+#pragma acc exit data delete(this[0:1])
+  }
 };
 
 inline
