@@ -187,8 +187,8 @@ void DumpVector::registerKeywords( Keywords& keys ) {
   ActionPilot::registerKeywords( keys );
   ActionWithArguments::registerKeywords( keys );
   keys.addInputKeyword("compulsory","ARG","vector/matrix","the labels of vectors/matrices that should be output in the file");
-  keys.add("compulsory","STRIDE","0","the frequency with which the grid should be output to the file.");
-  keys.add("compulsory","FILE","density","the file on which to write the vetors");
+  keys.add("compulsory","STRIDE","0","the frequency with which the vectors should be output to the file.  The default of zero means at the end of the calculation, only for values that are collected or averaged over the trajectory, or used by another action");
+  keys.add("compulsory","FILE","density","the file on which to write the vectors");
   keys.add("optional","FMT","the format that should be used to output real numbers");
   keys.addFlag("PRINT_ONE_FILE",false,"output vectors one after the other in a single file");
   keys.addFlag("DO_AFTER_FINAL_STEP",false,"output the vector at the end of the trajectory even if the trajectory has a length that is not a multiple of the stride");
@@ -239,6 +239,7 @@ void DumpVector::buildArgnames() {
 }
 
 void DumpVector::update() {
+  checkArgumentsAreCalculated();
   OFile ofile;
   ofile.link(*this);
   if( onefile ) {
