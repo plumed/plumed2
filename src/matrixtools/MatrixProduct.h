@@ -70,12 +70,14 @@ struct MatrixProduct {
 };
 
 
+inline
 void MatrixProduct::registerKeywords( Keywords& keys ) {
   keys.setDisplayName("MATRIX_PRODUCT");
   keys.setValueDescription("matrix","the product of the two input matrices");
   keys.addFlag("ELEMENTS_ON_DIAGONAL_ARE_ZERO",false,"set all diagonal elements to zero");
 }
 
+inline
 PLUMED_HOST_DEVICE
 void MatrixProduct::calculate(  const bool noderiv,
                                 const MatrixProduct& actdata,

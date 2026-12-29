@@ -24,6 +24,7 @@
 #include "adjmat/ContactMatrix.h"
 #include "adjmat/HbondMatrix.h"
 #include "core/ActionRegister.h"
+#include "matrixtools/MatrixProduct.h"
 
 namespace PLMD {
 namespace adjmat {
@@ -32,6 +33,13 @@ typedef AdjacencyMatrixBase<ContactMatrix<SwitchingFunctionAccelerable>, CUDAPTM
 PLUMED_REGISTER_ACTION (ContactMatrixCuda, "CONTACT_MATRIX_PROPERCUDA")
 typedef AdjacencyMatrixBase<HbondMatrix<SwitchingFunctionAccelerable>, CUDAPTM> HbondMatrixCuda;
 PLUMED_REGISTER_ACTION (HbondMatrixCuda, "HBOND_MATRIX_CUDA")
+
+}
+
+namespace matrixtools {
+
+typedef MatrixTimesMatrix<MatrixProduct, CUDAPTM> MatrixProductCuda;
+PLUMED_REGISTER_ACTION (MatrixProductCuda, "MATRIX_PRODUCT_CUDA")
 
 }
 }

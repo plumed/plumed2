@@ -16,6 +16,8 @@ sphere: rejected
 sphere: rejected
 envelope: rejected
 product: rejected
+product: rejected
+dissimilarities: rejected
 kde: rejected
 kde: rejected
 kde_backend: rejected

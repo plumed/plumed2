@@ -5,7 +5,7 @@ This module contains the code that runs on a GPU with CUDA (NVIDIA GPUs) or HIP 
 - the `CUDA` backend of [SAXS](SAXS.md) and [SANS](SANS.md), used with `USEGPU` too, on one or more GPUs;
 - the `CUDA` backend of [COORDINATIONNUMBER](COORDINATIONNUMBER.md), [Q1](Q1.md), [Q3](Q3.md), [Q4](Q4.md) and [Q6](Q6.md), used with `USEGPU` too;
 - the versions for the GPU of [CONTACT_MATRIX](CONTACT_MATRIX.md), [HBOND_MATRIX](HBOND_MATRIX.md), [AROUND](AROUND.md), [INCYLINDER](INCYLINDER.md),
-  [INSPHERE](INSPHERE.md) and of the vectors of [DISTANCE](DISTANCE.md), [ANGLE](ANGLE.md), [TORSION](TORSION.md),
+  [INSPHERE](INSPHERE.md), [MATRIX_PRODUCT](MATRIX_PRODUCT.md) and of the vectors of [DISTANCE](DISTANCE.md), [ANGLE](ANGLE.md), [TORSION](TORSION.md),
   [DIHEDRAL_CORRELATION](DIHEDRAL_CORRELATION.md), [PLANE](PLANE.md), [POSITION](POSITION.md) and [DIPOLE](DIPOLE.md), used with `USEGPU` too;
 - the `CUDA` backend of [ALPHARMSD](ALPHARMSD.md), [ANTIBETARMSD](ANTIBETARMSD.md) and [PARABETARMSD](PARABETARMSD.md), used with `USEGPU` too;
 - `CUDACOORDINATION` and `CUDACOORDINATIONFLOAT`, the names of [COORDINATION](COORDINATION.md) with this backend, in double and single
@@ -103,14 +103,14 @@ and `MEAN`, for atoms at random with the density of 70 to 75 atoms per nm$^3$:
 With fewer atoms the CPU can be faster: Q6 of 2176 atoms of a protein, with neighbors among 8687, took 8.8 ms on the GPU and 3.3 on the 32 cores.
 With `MULTIGPU`, 2 or 4 GPUs were slower than one, with 100000 atoms too: adding the results of the processes takes more time than the GPUs save.
 
-## CONTACT_MATRIX, HBOND_MATRIX, volumes, and vectors of distances, angles, torsions...
+## CONTACT_MATRIX, HBOND_MATRIX, MATRIX_PRODUCT, volumes, and vectors of distances, angles, torsions...
 
 ````
 d: DISTANCE ATOMS1=1,2 ATOMS2=3,4 ATOMS3=5,6 USEGPU GPU_BACKEND=CUDA
 m: CONTACT_MATRIX GROUP=1-20000 SWITCH={RATIONAL R_0=0.3 D_MAX=0.6} USEGPU GPU_BACKEND=CUDA
 ````
 
-[CONTACT_MATRIX](CONTACT_MATRIX.md), [HBOND_MATRIX](HBOND_MATRIX.md), [AROUND](AROUND.md), [INCYLINDER](INCYLINDER.md), [INSPHERE](INSPHERE.md), [DISTANCE](DISTANCE.md) (and [DISTANCES](DISTANCES.md)), [ANGLE](ANGLE.md), [TORSION](TORSION.md),
+[CONTACT_MATRIX](CONTACT_MATRIX.md), [HBOND_MATRIX](HBOND_MATRIX.md), [MATRIX_PRODUCT](MATRIX_PRODUCT.md), [AROUND](AROUND.md), [INCYLINDER](INCYLINDER.md), [INSPHERE](INSPHERE.md), [DISTANCE](DISTANCE.md) (and [DISTANCES](DISTANCES.md)), [ANGLE](ANGLE.md), [TORSION](TORSION.md),
 [DIHEDRAL_CORRELATION](DIHEDRAL_CORRELATION.md), [PLANE](PLANE.md), [POSITION](POSITION.md) and [DIPOLE](DIPOLE.md) with more than one group of atoms.
 
 - `GPU_BACKEND=CUDA` is the name also on AMD GPUs. It can be omitted if the module [gpu_openacc](module_gpu_openacc.md) is not installed.

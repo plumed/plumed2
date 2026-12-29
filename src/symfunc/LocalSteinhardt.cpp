@@ -630,7 +630,7 @@ LocalSteinhardt::LocalSteinhardt(const ActionOptions& ao):
                    "SWITCH={" + sw_str + "}" + maskstr + doUSEGPU + CoordinationNumbers::matrixBackend(doUSEGPU));
     // And the matrix of dot products
     readInputLine( dpmatLab + ": MATRIX_PRODUCT ARG=" + vecsLab + ","
-                   + vecsTLab + " MASK=" + cmapLab + doUSEGPU);
+                   + vecsTLab + " MASK=" + cmapLab + doUSEGPU + CoordinationNumbers::matrixBackend(doUSEGPU));
   } else if( spa_str.length()>0 ) {
     // Create a group with these atoms
     readInputLine( grpLab + ": GROUP ATOMS=" + spa_str );
@@ -718,7 +718,7 @@ LocalSteinhardt::LocalSteinhardt(const ActionOptions& ao):
     readInputLine( cmapLab + ": CONTACT_MATRIX GROUPA=" + spa_str
                    + " GROUPB=" + spb_str + " SWITCH={" + sw_str + "}" + maskstr + doUSEGPU + CoordinationNumbers::matrixBackend(doUSEGPU));
     readInputLine( dpmatLab + ": MATRIX_PRODUCT ARG=" + vecsALab + "," + vecsBLab
-                   + " MASK=" + cmapLab + doUSEGPU);
+                   + " MASK=" + cmapLab + doUSEGPU + CoordinationNumbers::matrixBackend(doUSEGPU));
   }
 
   // Now create the product matrix
