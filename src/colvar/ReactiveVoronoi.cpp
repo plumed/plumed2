@@ -21,6 +21,7 @@
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "Colvar.h"
 #include "ReactiveVoronoiBackend.h"
+#include "ReactiveVoronoiCells.h"
 #include "core/ActionRegister.h"
 #include "core/ActionSet.h"
 #include "core/PlumedMain.h"
@@ -199,6 +200,8 @@ protected:
     double firstKappa=0;
     bool mixedKappa=false;
     bool valid=false;
+    // Survives snapshot changes until the first ordinary list rebuild.
+    bool trialList=false;
     long long step=0;
     std::uint64_t evaluation=0;
     std::vector<Vector> positions;
@@ -248,6 +251,8 @@ protected:
   bool firstTime_;
   bool filterCandidatePairs_;
   bool useCellList_;
+  bool entmax_=false;
+  Assignment computeEntmax();
   double kappa_;
   double neighborCutoff_;
   double neighborSkin_;
@@ -288,6 +293,7 @@ void SoftVoronoiBase::registerCommonKeywords(Keywords& keys) {
   keys.add("atoms","CENTERS","Atoms that receive the smooth assignment");
   keys.add("atoms","ASSIGNED","Atoms that are distributed over CENTERS");
   keys.add("compulsory","KAPPA","Positive soft-assignment sharpness in inverse PLUMED length units");
+  keys.add("compulsory","ASSIGNMENT","SOFTMAX","Normalization of distance scores, SOFTMAX or sparse ENTMAX15 (CPU)");
   keys.add("compulsory","REFERENCE",
            "One intended occupancy broadcast to all CENTERS, or one value per CENTER in CENTERS order");
   keys.add("compulsory","BACKEND","CPU","Assignment backend: CPU, CUDA, or opt-in AUTO detection");
@@ -518,6 +524,22 @@ SoftVoronoiBase::SoftVoronoiBase(const ActionOptions& ao):
   double neighborSkin=0.0;
   int neighborStride=0;
   parseFlag("NLIST",useNeighborList);
+  std::string method;
+  parse("ASSIGNMENT",method);
+  if(method!="SOFTMAX" && method!="ENTMAX15") {
+    error("ASSIGNMENT must be SOFTMAX or ENTMAX15");
+  }
+  entmax_=method=="ENTMAX15";
+  if(entmax_) {
+    if(backend_=="CUDA") {
+      error("ENTMAX15 requires the CPU backend");
+    }
+    // Each rank evaluates complete columns. Do not sum replicated derivatives.
+    serial_=true;
+    if(useNeighborList) {
+      error("ENTMAX15 selects its own exact search and cannot use NLIST");
+    }
+  }
   if(useNeighborList) {
     parse("NL_CUTOFF",neighborCutoff);
     parse("NL_STRIDE",neighborStride);
@@ -559,7 +581,7 @@ SoftVoronoiBase::SoftVoronoiBase(const ActionOptions& ao):
       neighborList_->setSkin(neighborSkin_);
     }
     filterCandidatePairs_=filterCandidatePairs_ || useCellList_;
-  } else {
+  } else if(!entmax_) {
     neighborList_=Tools::make_unique<NeighborList>(
                     centers_,assigned_,serial_,false,pbc_,getPbc(),comm);
   }
@@ -606,7 +628,8 @@ void SoftVoronoiBase::finishSetup(const std::string& displayName) {
           other->serial_==serial_ && other->backend_==backend_ &&
           std::tie(other->neighborCutoff_,other->neighborSkin_)==
           std::tie(neighborCutoff_,neighborSkin_) &&
-          other->neighborList_->getStride()==neighborList_->getStride() &&
+          other->entmax_==entmax_ &&
+          (entmax_ || other->neighborList_->getStride()==neighborList_->getStride()) &&
           other->useCellList_==useCellList_) {
         shared_=other->shared_;
         ++shared_->consumers;
@@ -627,16 +650,22 @@ void SoftVoronoiBase::finishSetup(const std::string& displayName) {
   }
   addValueWithDerivatives();
   setNotPeriodic();
-  if(backend_!="CPU") {
+  if(!entmax_ && backend_!="CPU") {
     // the assignment on the GPU is started as soon as the atoms are available
     setLaunchable();
   }
-  // PLUMED 2.8 needs the full atom list to preserve absolute-index mapping.
-  requestAtoms(neighborList_->getFullAtomList());
+  if(entmax_) {
+    auto atoms=centers_;
+    atoms.insert(atoms.end(),assigned_.begin(),assigned_.end());
+    requestAtoms(atoms);
+    logBackend("CPU","Entmax15 with automatic support search");
+  } else {
+    requestAtoms(neighborList_->getFullAtomList());
+  }
   log.printf("  %s assigns %u atoms over %u centers with kappa %g\n",
              displayName.c_str(),static_cast<unsigned>(assigned_.size()),
              static_cast<unsigned>(centers_.size()),kappa_);
-  if(neighborList_->getStride()>0) {
+  if(neighborList_ && neighborList_->getStride()>0) {
     log.printf("  neighbor cutoff %g skin %g stride %u using %s\n",
                neighborCutoff_,neighborSkin_,neighborList_->getStride(),
                useCellList_ ? "link cells" : "a pair scan");
@@ -644,7 +673,7 @@ void SoftVoronoiBase::finishSetup(const std::string& displayName) {
 }
 
 void SoftVoronoiBase::prepare() {
-  if(neighborList_->getStride()>0) {
+  if(neighborList_ && neighborList_->getStride()>0) {
     requestAtoms(neighborList_->getFullAtomList());
     invalidateList_=firstTime_ || getExchangeStep() ||
                     getStep()%neighborList_->getStride()==0;
@@ -758,7 +787,7 @@ const SoftVoronoiBase::Assignment& SoftVoronoiBase::calculateAssignment() {
       } else {
         ++hits_;
       }
-      firstTime_=isGeometryTrial();
+      firstTime_=false;
       return found->second;
     }
   }
@@ -766,7 +795,7 @@ const SoftVoronoiBase::Assignment& SoftVoronoiBase::calculateAssignment() {
   Assignment result=computeAssignment();
   auto inserted=shared_->assignments.emplace(kappa_,std::move(result));
   shared_->valid=true;
-  firstTime_=isGeometryTrial();
+  firstTime_=false;
   return inserted.first->second;
 }
 
@@ -864,7 +893,160 @@ void SoftVoronoiBase::packCudaNeighbors(CudaNeighbors& neighbors) {
   }
 }
 
+// Both CPU paths use the same shifted scores and summation order. A term
+// with score <= -2 vanishes throughout the bracket, including its endpoints.
+template<class Column, class Score>
+static double entmaxThreshold(const Column& column, Score score) {
+  if(column.size()==1) {
+    return -2.0;
+  }
+  double lower=-2.0, upper=0.0;
+  for(unsigned iteration=0; iteration<64; ++iteration) {
+    const double threshold=0.5*(lower+upper);
+    double total=0.0;
+    for(const auto& entry: column) {
+      const double root=std::max(0.0,0.5*(score(entry)-threshold));
+      total+=root*root;
+    }
+    if(total>1.0) {
+      lower=threshold;
+    } else {
+      upper=threshold;
+    }
+  }
+  return 0.5*(lower+upper);
+}
+
+static bool voronoiDiagonalBox(const Tensor& box) {
+  for(unsigned i=0; i<3; ++i) {
+    if(!(box(i,i)>0.0)) {
+      return false;
+    }
+    for(unsigned j=0; j<3; ++j) {
+      if(i!=j && box(i,j)!=0.0) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+SoftVoronoiBase::Assignment SoftVoronoiBase::computeEntmax() {
+  const auto& positions=getPositions();
+  const Tensor box=getPbc().getBox();
+  double numericalScale=std::max(1.0,1.0/kappa_);
+  for(const auto& position: positions) {
+    if(!finiteVector(position)) {
+      error("ENTMAX15 encountered non-finite coordinates");
+    }
+    for(unsigned axis=0; axis<3; ++axis) {
+      numericalScale=std::max(numericalScale,std::fabs(position[axis]));
+    }
+  }
+  if(pbc_) {
+    if(!getPbc().isSet() || !finiteTensor(box)) {
+      error("ENTMAX15 requires a finite periodic box");
+    }
+    const double volume=box.determinant();
+    if(!std::isfinite(volume) || std::fabs(volume)<=1.e-14) {
+      error("ENTMAX15 requires a nondegenerate periodic box");
+    }
+    for(unsigned axis=0; axis<3; ++axis) {
+      numericalScale=std::max(numericalScale,box(axis,axis));
+    }
+  }
+  const double guard=128*std::numeric_limits<double>::epsilon()*numericalScale;
+  const auto displacement=[&](const Vector& first, const Vector& second) {
+    return pbc_ ? pbcDistance(first,second) : delta(first,second);
+  };
+  const auto pairGeometry=[&](const unsigned i, const unsigned j) {
+    PairData pair= {};
+    pair.center=i;
+    pair.assigned=j;
+    pair.distance=displacement(positions[i],positions[centers_.size()+j]);
+    pair.length=pair.distance.modulo();
+    if(!finiteVector(pair.distance) || !std::isfinite(pair.length) ||
+        pair.length<=std::numeric_limits<double>::epsilon()) {
+      error("ENTMAX15 encountered invalid CENTER/ASSIGNED separation");
+    }
+    pair.score=-kappa_*pair.length;
+    if(!std::isfinite(pair.score)) {
+      error("ENTMAX15 encountered non-finite score");
+    }
+    return pair;
+  };
+  Assignment result;
+  result.occupancy.assign(centers_.size(),0.0);
+  const auto accumulateColumn=[&](std::vector<PairData> column) {
+    double maximum=-std::numeric_limits<double>::infinity();
+    for(const auto& pair: column) {
+      maximum=std::max(maximum,pair.score);
+    }
+    // A shifted score <= -2 cannot enter Entmax15 support. This is an exact
+    // mathematical support test, not a numerical small-weight threshold.
+    column.erase(std::remove_if(column.begin(),column.end(),[&](const PairData& pair) {
+      return pair.score-maximum<=-2.0;
+    }),column.end());
+    if(column.size()==1) {
+      // All other shifted scores are <= -2, so this column is exactly one-hot.
+      // The assignment Jacobian vanishes for a one-hot column.
+      result.occupancy[column.front().center]+=1.0;
+      return;
+    }
+    const double threshold=entmaxThreshold(column,[maximum](const PairData& pair) {
+      return pair.score-maximum;
+    });
+    for(auto& pair: column) {
+      const double root=std::max(0.0,0.5*(pair.score-maximum-threshold));
+      pair.weight=root*root;
+      result.occupancy[pair.center]+=pair.weight;
+      if(pair.weight>0.0) {
+        result.pairs.push_back(pair);
+      }
+    }
+  };
+  // The radius affects the work only. In a periodic box try at least
+  // the mean site spacing. Strains can make an initially diagonal box
+  // triclinic, in which case we deliberately use the complete scan.
+  ReactiveVoronoiCells cells;
+  double radius=4.0/kappa_;
+  if(!pbc_ || voronoiDiagonalBox(box)) {
+    if(pbc_) {
+      radius=std::max(radius,std::cbrt(box.determinant()/centers_.size()));
+    }
+    cells.build({positions.data(),centers_.size()},getPbc(),pbc_,radius,guard,numericalScale);
+  }
+  for(unsigned j=0; j<assigned_.size(); ++j) {
+    std::vector<PairData> column;
+    if(cells.enabled()) {
+      const auto& candidates=cells.candidates(positions[centers_.size()+j]);
+      double nearest=std::numeric_limits<double>::infinity();
+      column.reserve(candidates.size());
+      for(const unsigned i: candidates) {
+        column.push_back(pairGeometry(i,j));
+        nearest=std::min(nearest,column.back().length);
+      }
+      // Any omitted center is at least radius away. A gap of 2/kappa
+      // proves both its weight and its first derivatives are zero.
+      if(nearest+2.0/kappa_+guard<radius) {
+        accumulateColumn(std::move(column));
+        continue;
+      }
+      column.clear();
+    }
+    column.reserve(centers_.size());
+    for(unsigned i=0; i<centers_.size(); ++i) {
+      column.push_back(pairGeometry(i,j));
+    }
+    accumulateColumn(std::move(column));
+  }
+  return result;
+}
+
 SoftVoronoiBase::Assignment SoftVoronoiBase::computeAssignment(const bool wait) {
+  if(entmax_) {
+    return computeEntmax();
+  }
   const auto context=cudaContext();
   if(!context && !wait) {
     return Assignment();
@@ -872,9 +1054,12 @@ SoftVoronoiBase::Assignment SoftVoronoiBase::computeAssignment(const bool wait) 
   auto& neighbors=shared_ ? shared_->cudaNeighbors : independentCudaNeighbors_;
   // CPU and CUDA use the same rebuild and safe-skin criteria.
   if(neighborList_->getStride()>0 && !(shared_ && shared_->valid) &&
-      (invalidateList_ || isGeometryTrial() || neighborListNeedsUpdate())) {
-    // The action that first created the list may be inactive on this step.
+      (invalidateList_ || (shared_ && shared_->trialList) || isGeometryTrial() || neighborListNeedsUpdate())) {
+    // The first consumer after a trial may have been inactive during it.
     neighborList_->update(getPositions(),getPbc());
+    if(shared_) {
+      shared_->trialList=isGeometryTrial();
+    }
     ++neighbors.version;
     neighbors.offsets.clear();
   }
@@ -1281,6 +1466,23 @@ void SoftVoronoiBase::addAssignmentDerivatives(
       }
     return;
   }
+  if(entmax_) {
+    std::vector<double> totalRoot(assigned_.size(),0.0), weighted(assigned_.size(),0.0);
+    for(const auto& pair: assignment.pairs) {
+      const double root=std::sqrt(pair.weight);
+      totalRoot[pair.assigned]+=root;
+      weighted[pair.assigned]+=root*derivativeByDefect[pair.center];
+    }
+    for(const auto& pair: assignment.pairs) {
+      const double radial=-kappa_*std::sqrt(pair.weight)*
+                          (derivativeByDefect[pair.center]-weighted[pair.assigned]/totalRoot[pair.assigned]);
+      const Vector gradient=(radial/pair.length)*pair.distance;
+      derivatives[pair.center]-=gradient;
+      derivatives[centers_.size()+pair.assigned]+=gradient;
+      virial-=Tensor(gradient,pair.distance);
+    }
+    return;
+  }
   unsigned numberOfThreads=1;
 #ifdef _OPENMP
   numberOfThreads=OpenMP::getGoodNumThreads(assignment.pairs);
@@ -1425,7 +1627,7 @@ CPU with no additional library.  For CUDA, follow the
 ## Soft assignment and coordination defects
 
 For a center $i$ and an assigned atom $j$, let $d_{ij}$ be their
-minimum-image distance.  The assignment weight is
+minimum-image distance.  The default SOFTMAX assignment weight is
 
 $$
  w_{ij}=\frac{\exp(-\kappa d_{ij})}
@@ -1442,6 +1644,26 @@ units of the length set by [UNITS](UNITS.md).  Increasing KAPPA sharpens the ass
 nearest center; reducing it spreads an assigned atom over more centers.  The
 implementation uses a shifted softmax, which improves numerical stability
 without changing the mathematical value.
+
+Use ASSIGNMENT=ENTMAX15 when distant centers should have exactly zero
+weight. With $s_{ij}=-\kappa d_{ij}$ it uses
+$w_{ij}=[\max(0,(s_{ij}-\tau_j)/2)]^2$, choosing $\tau_j$ so that
+$\sum_i w_{ij}=1$. A gap of $2/\kappa$ between the two nearest distances
+gives a single owner and zero assignment forces. Choose KAPPA with care
+if the bias should act outside the sharing region.
+
+The search is automatic. It checks all centers if a local search cannot
+prove the support or if the cell is tilted or left-handed. Use CPU or AUTO
+and omit NLIST. Each MPI rank evaluates the whole assignment independently.
+This example monitors the sum of squared
+defects on two sites with one atom expected at each site. Compare the two
+normalizations on the same frames before choosing KAPPA.
+
+```plumed
+s: VORONOI_COORDINATION CENTERS=1,2 ASSIGNED=3,4 REFERENCE=1 POWER=2 KAPPA=20
+e: VORONOI_COORDINATION CENTERS=1,2 ASSIGNED=3,4 REFERENCE=1 POWER=2 KAPPA=20 ASSIGNMENT=ENTMAX15
+PRINT ARG=s,e FILE=COLVAR
+```
 
 For monitoring or structural diagnosis, a larger KAPPA can provide sharper
 state labels once the relevant basins are already known.  For biased sampling,
@@ -1568,8 +1790,9 @@ Before using NLIST in production:
 
 Auxiliary replica-exchange and no-force evaluations refresh the candidate list
 for their coordinates, including off NL_STRIDE. The first ordinary evaluation
-after a trial also rebuilds its list; repeated dependency preparation preserves
-that pending rebuild. Compatible actions can reuse the geometry and candidate
+after a trial also rebuilds its list, even if a different action uses the
+shared list first. Repeated dependency preparation preserves that pending
+rebuild. Compatible actions can reuse the geometry and candidate
 list in the same evaluation. They reuse assignment weights and occupancies when
 KAPPA also matches.
 
@@ -1633,11 +1856,11 @@ Benchmark 1, 2, 4, and 8 threads on the same frames because small candidate
 lists can spend more time entering parallel regions than doing pair work, and
 large lists can become limited by memory bandwidth.  Avoid CPU
 oversubscription.  With BACKEND=CPU, the CV runs on the CPU even if the MD
-force field runs on the GPU.  For CPU evaluation, MPI partitions pairs by
+force field runs on the GPU.  For CPU Softmax, MPI partitions pairs by
 default.  SERIAL is a debugging flag that repeats the calculation on each
 rank.
 
-For large systems, a converged NLIST is the only option here that reduces the
+For Softmax, a converged NLIST is the only option here that reduces the
 number of retained assignment pairs.  NL_CUTOFF controls truncation accuracy,
 whereas NL_STRIDE controls how often membership is rebuilt.  Start with
 NL_STRIDE=1, converge NL_CUTOFF against exact values and derivatives, and only
@@ -2288,10 +2511,30 @@ void VoronoiDistance::calculate() {
   } else {
     const bool directOwner=ownsDirectDerivatives();
     const bool within=(firstSize_==selection_.size());
-    for(unsigned row=0; row<firstSize_; ++row) {
-      const unsigned i=selection_[row];
-      for(unsigned col=within ? row+1 : firstSize_; col<selection_.size(); ++col) {
-        const unsigned k=selection_[col];
+    std::vector<unsigned> activeCenters;
+    unsigned first=firstSize_;
+    if(entmax_) {
+      // A zero defect may still have a derivative. Retain every center
+      // participating in a nontrivial assignment, including rounded ones.
+      std::vector<bool> varies(centers_.size(),false);
+      for(const auto& pair: assignment.pairs) {
+        varies[pair.center]=true;
+      }
+      for(unsigned index=0; index<selection_.size(); ++index) {
+        const unsigned i=selection_[index];
+        if(varies[i] || defect[i]!=0.0) {
+          activeCenters.push_back(i);
+        }
+        if(index+1==firstSize_) {
+          first=activeCenters.size();
+        }
+      }
+    }
+    const auto& sites=entmax_ ? activeCenters : selection_;
+    for(unsigned row=0; row<first; ++row) {
+      const unsigned i=sites[row];
+      for(unsigned col=within ? row+1 : first; col<sites.size(); ++col) {
+        const unsigned k=sites[col];
         const Vector distance=pbc_ ?
                               pbcDistance(getPosition(i),getPosition(k)) :
                               delta(getPosition(i),getPosition(k));
