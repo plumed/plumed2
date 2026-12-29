@@ -67,7 +67,7 @@ public:
 #endif //_OPENACC
 };
 
-void VolumeAround::registerKeywords( Keywords& keys ) {
+inline void VolumeAround::registerKeywords( Keywords& keys ) {
   keys.setDisplayName("AROUND");
   keys.add("atoms","ORIGIN","the atom whose vicinity we are interested in examining");
   keys.addDeprecatedKeyword("ATOM","ORIGIN");
@@ -124,7 +124,7 @@ void VolumeAround::parseInput( ActionVolume<VolumeAround, TPM>* action ) {
 }
 
 PLUMED_HOST_DEVICE
-void VolumeAround::calculateNumberInside( const VolumeInput& input,
+inline void VolumeAround::calculateNumberInside( const VolumeInput& input,
     const VolumeAround& actioninput,
     VolumeOutput& output ) {
   // Setup the histogram bead
