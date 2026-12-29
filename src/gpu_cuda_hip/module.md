@@ -120,7 +120,8 @@ m: CONTACT_MATRIX GROUP=1-20000 SWITCH={RATIONAL R_0=0.3 D_MAX=0.6} USEGPU GPU_B
 - With MPI the first process computes everything, on its GPU. With `MULTIGPU` the calculation is shared between the processes, each using its own GPU.
 - The results go back to the CPU after each action. The actions that use a matrix, such as [MATRIX_VECTOR_PRODUCT](MATRIX_VECTOR_PRODUCT.md), and the other
   actions of the module [gpu_openacc](module_gpu_openacc.md), do not have this backend yet.
-- For this reason these actions are not faster on a GPU than on many CPU cores: use the GPU if there are few cores for each GPU.
+- For this reason the gain is small: HBOND_MATRIX and the volumes are 3 to 20% faster than on 32 CPU cores, and the others are slower. Use the GPU if there
+  are few cores for each GPU.
 
 Time in ms of a step (value and forces) on the same A100 with 8 CPU threads, and on 8 and 32 cores of the CPU:
 
@@ -128,6 +129,10 @@ Time in ms of a step (value and forces) on the same A100 with 8 CPU threads, and
 |---|---|---|---|---|
 | CONTACT_MATRIX, 20000 atoms | 27.3 | 31.3 | 31.7 | 20.1 |
 | CONTACT_MATRIX, 34785 oxygens of water | 17.4 | 19.4 | 21.4 | 13.2 |
+| HBOND_MATRIX, 10000 molecules of water | 3.2 | 4.1 | 6.3 | 3.8 |
+| AROUND, 34785 atoms | 1.32 | 1.60 | 2.55 | 1.52 |
+| INCYLINDER, 34785 atoms | 1.34 | 1.68 | 2.51 | 1.51 |
+| INSPHERE, 34785 atoms | 1.32 | 1.62 | 1.68 | 1.36 |
 | DISTANCE, 100000 pairs | 5.5 | 6.3 | 6.7 | 4.9 |
 | ANGLE, 50000 angles | 4.4 | 4.9 | 5.3 | 3.8 |
 | TORSION, 50000 torsions | 6.5 | 7.0 | 7.6 | 5.3 |
