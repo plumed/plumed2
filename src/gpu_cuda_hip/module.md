@@ -120,7 +120,7 @@ m: CONTACT_MATRIX GROUP=1-20000 SWITCH={RATIONAL R_0=0.3 D_MAX=0.6} USEGPU GPU_B
 - With MPI the first process computes everything, on its GPU. With `MULTIGPU` the calculation is shared between the processes, each using its own GPU.
 - The results go back to the CPU after each action. The actions that use a matrix, such as [MATRIX_VECTOR_PRODUCT](MATRIX_VECTOR_PRODUCT.md), and the other
   actions of the module [gpu_openacc](module_gpu_openacc.md), do not have this backend yet.
-- For this reason the gain is small: HBOND_MATRIX and the volumes are 3 to 20% faster than on 32 CPU cores, and the others are slower. Use the GPU if there
+- For this reason the gain is small: HBOND_MATRIX and the volumes are 3 to 20% faster than on 32 CPU cores, and most of the others are slower. Use the GPU if there
   are few cores for each GPU.
 
 Time in ms of a step (value and forces) on the same A100 with 8 CPU threads, and on 8 and 32 cores of the CPU:
@@ -136,6 +136,15 @@ Time in ms of a step (value and forces) on the same A100 with 8 CPU threads, and
 | DISTANCE, 100000 pairs | 5.5 | 6.3 | 6.7 | 4.9 |
 | ANGLE, 50000 angles | 4.4 | 4.9 | 5.3 | 3.8 |
 | TORSION, 50000 torsions | 6.5 | 7.0 | 7.6 | 5.3 |
+
+[MATRIX_PRODUCT](MATRIX_PRODUCT.md) is faster on the GPU than on 32 cores only with a `MASK` and many columns, as those of [LOCAL_Q6](LOCAL_Q6.md). Time in ms of this action alone (value and forces):
+
+| MATRIX_PRODUCT | CUDA | OpenACC | CPU, 8 cores | CPU, 32 cores |
+|---|---|---|---|---|
+| 20000 atoms with a mask, 26 columns | 48 | 58 | 98 | 79 |
+| 20000 atoms with a mask, 3 columns | 13 | 18 | 15 | 11 |
+| 2000x3 and 3x2000, dense | 47 | 59 | 31 | 21 |
+| two contact matrices of 2000 atoms, with a mask | 198 | 217 | 134 | 41 |
 
 ## ALPHARMSD, ANTIBETARMSD and PARABETARMSD
 
@@ -181,7 +190,7 @@ Time in ms of a step (density and forces, and the calculation of the arguments o
 |---|---|---|---|---|---|
 | 100000 distances and their squares | 100x100 | 19.6 | 20.8 | 420 | 188 |
 | 100000 distances | 200 | 10.1 | 10.5 | 82 | 33 |
-| distances of 2000 atoms, up to 1 nm (radial distribution function) | 200 | 69 | 72 | 339 | 204 |
+| distances of 2000 atoms, up to 1 nm (radial distribution function) | 200 | 47 | 49 | 320 | 143 |
 | positions of 34785 atoms | 60x50x50 | 33 | 35 | 281 | 189 |
 | positions of 562 atoms, wide kernels | 60x50x50 | 16.6 | 17.5 | 186 | 120 |
 
