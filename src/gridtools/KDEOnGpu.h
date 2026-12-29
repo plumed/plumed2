@@ -192,21 +192,22 @@ void KDEGpuTaskManager<T>::setupKernels( const KDEKernelList& list, const std::s
           ids[t] = list.getId( i, j );
           View<double> p( params.data()+nparams*t, nparams );
           unsigned* range = ranges.data()+2*ndim*t;
+          // an else and not a continue, with which the Intel compiler (icpx 2026.3) never ends
           if( !K::setKernelAndCheckHeight( p, ndim, argval ) ) {
             // this kernel is not used
             std::fill( range, range+2*ndim, 0 );
-            continue;
+          } else {
+            if( !func.fixed_width ) {
+              G::getDiscreteSupport( func.g, func.kernelsum.params, View<const double>( p.data()+ndim, K::getNumberOfShapeParameters(ndim) ), nneigh, gridobject );
+            }
+            std::copy( p.data(), p.data()+ndim, center.begin() );
+            getKDERanges( static_cast<const P&>( func.kernelsum.params ), center, gridobject, nneigh, range );
+            std::size_t n = 1;
+            for(std::size_t d=0; d<ndim; ++d) {
+              n *= range[2*d+1];
+            }
+            mymax = std::max( mymax, n );
           }
-          if( !func.fixed_width ) {
-            G::getDiscreteSupport( func.g, func.kernelsum.params, View<const double>( p.data()+ndim, K::getNumberOfShapeParameters(ndim) ), nneigh, gridobject );
-          }
-          std::copy( p.data(), p.data()+ndim, center.begin() );
-          getKDERanges( static_cast<const P&>( func.kernelsum.params ), center, gridobject, nneigh, range );
-          std::size_t n = 1;
-          for(std::size_t d=0; d<ndim; ++d) {
-            n *= range[2*d+1];
-          }
-          mymax = std::max( mymax, n );
         } catch(...) {
           myexception = std::current_exception();
         }
