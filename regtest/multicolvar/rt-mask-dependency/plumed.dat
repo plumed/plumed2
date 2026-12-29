@@ -62,6 +62,14 @@ position_z_s: SUM ARG=position_z_sq PERIODIC=NO
 position_z_ref: CUSTOM ARG=position_all.z,m0 FUNC=x*x*y PERIODIC=NO
 position_z_r: SUM ARG=position_z_ref PERIODIC=NO
 position_z_d: COMBINE ARG=position_z_s,position_z_r COEFFICIENTS=1,-1 PERIODIC=NO
+gyration_mask: CUSTOM ARG=e FUNC=step(1.8-x) PERIODIC=NO
+gyration: GYRATION ATOMS1=10,13,16 ATOMS2=17,20,23 ATOMS3=24,27,30 ATOMS4=31,34,37 ATOMS5=38,41,44 ATOMS6=45,48,51 MASK=gyration_mask
+gyration_all: GYRATION ATOMS1=10,13,16 ATOMS2=17,20,23 ATOMS3=24,27,30 ATOMS4=31,34,37 ATOMS5=38,41,44 ATOMS6=45,48,51
+gyration_sq: CUSTOM ARG=gyration FUNC=x*x PERIODIC=NO
+gyration_s: SUM ARG=gyration_sq PERIODIC=NO
+gyration_ref: CUSTOM ARG=gyration_all,m0 FUNC=x*x*y PERIODIC=NO
+gyration_r: SUM ARG=gyration_ref PERIODIC=NO
+gyration_d: COMBINE ARG=gyration_s,gyration_r COEFFICIENTS=1,-1 PERIODIC=NO
 # the forces must be zero, too
-BIASVALUE ARG=distance_d,angle_d,torsion_d,plane_x_d,plane_y_d,plane_z_d,position_x_d,position_y_d,position_z_d
-PRINT ARG=distance_s,distance_d,angle_s,angle_d,torsion_s,torsion_d,plane_x_s,plane_x_d,plane_y_s,plane_y_d,plane_z_s,plane_z_d,position_x_s,position_x_d,position_y_s,position_y_d,position_z_s,position_z_d FILE=colvar FMT=%8.4f
+BIASVALUE ARG=distance_d,angle_d,torsion_d,plane_x_d,plane_y_d,plane_z_d,position_x_d,position_y_d,position_z_d,gyration_d
+PRINT ARG=distance_s,distance_d,angle_s,angle_d,torsion_s,torsion_d,plane_x_s,plane_x_d,plane_y_s,plane_y_d,plane_z_s,plane_z_d,position_x_s,position_x_d,position_y_s,position_y_d,position_z_s,position_z_d,gyration_s,gyration_d FILE=colvar FMT=%8.4f
