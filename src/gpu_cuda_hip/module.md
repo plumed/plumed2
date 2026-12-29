@@ -175,6 +175,16 @@ k: KDE ARG=d GRID_MIN=0 GRID_MAX=3 GRID_BIN=100 BANDWIDTH=0.05 USEGPU GPU_BACKEN
 - Only the parameters of the kernels, the density and the forces are copied. A GPU is useful with many kernels, or with kernels of many points.
 - With MPI the first process computes everything, on its GPU. With `MULTIGPU` the kernels are shared between the processes, each using its own GPU.
 
+Time in ms of a step (density and forces, and the calculation of the arguments on the CPU) on one A100 with 8 CPU threads, and on 8 and 32 cores of the CPU:
+
+| Kernels | Grid | CUDA | OpenACC | CPU, 8 cores | CPU, 32 cores |
+|---|---|---|---|---|---|
+| 100000 distances and their squares | 100x100 | 19.6 | 20.8 | 420 | 188 |
+| 100000 distances | 200 | 10.1 | 10.5 | 82 | 33 |
+| distances of 2000 atoms, up to 1 nm (radial distribution function) | 200 | 69 | 72 | 339 | 204 |
+| positions of 34785 atoms | 60x50x50 | 33 | 35 | 281 | 189 |
+| positions of 562 atoms, wide kernels | 60x50x50 | 16.6 | 17.5 | 186 | 120 |
+
 ## SAXS and SANS
 
 ````
