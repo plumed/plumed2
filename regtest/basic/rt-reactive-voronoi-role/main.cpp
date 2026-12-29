@@ -228,7 +228,10 @@ int main() {
   full.eval();
   numerical.eval();
   const double plumedFd=difference(full,numerical);
-  const std::array<std::string,2> methods{{" KAPPA=2",buffered}};
+  std::vector<std::string> methods{" KAPPA=2",buffered};
+  if(!gpu) {
+    methods.emplace_back(" KAPPA=2 ASSIGNMENT=ENTMAX15");
+  }
   const bool cases[][2]= {{false,false},{false,true},{true,false},{true,true}};
   for(const auto& cfg: methods) {
     for(const auto& test: cases) {
