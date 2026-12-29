@@ -5,6 +5,8 @@
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
+#include <limits>
+#include <string>
 #include <utility>
 
 // Two atoms may belong to either rank or be shared between the ranks.
@@ -77,51 +79,88 @@ int run(MPI_Comm communicator, int rank, const char* asynchronous, int owner,
   return failures;
 }
 
-// A one-rank communicator still uses domain decomposition. Reverse the MD
-// layout and reorder it between evaluations, including across the first step
-// where fixed masses are assigned. Compare force scatter and box derivatives.
-std::array<double,38> singleDomain(bool reordered) {
+// Keep the mass-3 atom moving in the MD layout. Only three of four atoms
+// are requested after the initial shareAll().
+std::array<double,44> singleDomain(bool reordered) {
   MPI_Comm self=MPI_COMM_SELF;
   PLMD::Plumed p;
   p.cmd("setMPIComm",&self);
-  p.cmd("setNatoms",3);
+  p.cmd("setNatoms",4);
   p.cmd("setTimestep",0.001);
   p.cmd("setLogFile","/dev/null");
   p.cmd("init");
   p.cmd("readInputLine","c: COM ATOMS=1,2 NOPBC");
   p.cmd("readInputLine","d: DISTANCE ATOMS=c,3 NOPBC");
   p.cmd("readInputLine","b: RESTRAINT ARG=d AT=1.5 KAPPA=2");
-  std::array<double,38> result{};
+  std::array<double,44> result{};
   for(int step=0; step<2; ++step) {
-    int indices[3]= {0,1,2};
-    if(reordered && step==0) {
-      std::swap(indices[0],indices[2]);
+    int indices[4]= {0,1,2,3};
+    if(reordered) {
+      std::swap(indices[1],indices[step==0 ? 0 : 3]);
     }
-    double positions[3][3]= {}, forces[3][3]= {}, masses[3]= {};
+    double positions[4][3]= {}, forces[4][3]= {}, masses[4]= {};
     double box[3][3]= {{12,0,0},{0,12,0},{0,0,12}}, virial[3][3]= {};
     p.cmd("setStep",step);
-    p.cmd("setAtomsNlocal",3);
+    p.cmd("setAtomsNlocal",4);
     p.cmd("setAtomsGatindex",indices);
-    for(int i=0; i<3; ++i) {
-      positions[i][0]=2.0*indices[i];
+    for(int i=0; i<4; ++i) {
+      positions[i][0]=(2.0+step)*indices[i];
       masses[i]=indices[i]==1 ? 3.0 : 1.0;
     }
-    p.cmd("setPositions",&positions[0][0], {3,3});
-    p.cmd("setForces",&forces[0][0], {3,3});
-    p.cmd("setMasses",masses, {3});
+    p.cmd("setPositions",&positions[0][0], {4,3});
+    p.cmd("setForces",&forces[0][0], {4,3});
+    p.cmd("setMasses",masses, {4});
     p.cmd("setBox",&box[0][0], {3,3});
     p.cmd("setVirial",&virial[0][0], {3,3});
     p.cmd("calc");
-    const int start=19*step;
+    const int start=22*step;
     p.cmd("getBias",&result[start]);
-    for(int i=0; i<3; ++i) {
+    for(int i=0; i<4; ++i) {
       for(int j=0; j<3; ++j) {
         result[start+1+3*indices[i]+j]=forces[i][j];
-        result[start+10+3*i+j]=virial[i][j];
+      }
+    }
+    for(int i=0; i<3; ++i) {
+      for(int j=0; j<3; ++j) {
+        result[start+13+3*i+j]=virial[i][j];
       }
     }
   }
   return result;
+}
+
+// A shuffled asynchronous receive used to call Value::set even on one rank.
+bool checkLocalInput(bool trace) {
+  MPI_Comm self=MPI_COMM_SELF;
+  PLMD::Plumed p;
+  p.cmd("setMPIComm",&self);
+  p.cmd("setTimestep",0.001);
+  p.cmd("setLogFile","/dev/null");
+  if(trace) {
+    p.cmd("setNatoms",2);
+  }
+  p.cmd("init");
+  if(!trace) {
+    p.cmd("readInputLine","dd: DOMAIN_DECOMPOSITION NATOMS=2 VALUE1=v UNIT1=number PERIODIC1=0,1 CONSTANT1=False ROLE1=v");
+  }
+  long rank=0;
+  double input[2]= {trace ? std::numeric_limits<double>::quiet_NaN() : 1.25,0.5};
+  double output[2]= {};
+  int indices[2]= {1,0};
+  p.cmd(trace ? "getDataRank posx" : "getDataRank v",&rank);
+  p.cmd(trace ? "setMemoryForData posx" : "setMemoryForData v",output, {2});
+  p.cmd("setStep",0);
+  p.cmd("setAtomsNlocal",2);
+  p.cmd("setAtomsGatindex",indices);
+  p.cmd(trace ? "setPositionsX" : "setValue v",input, {2});
+  try {
+    p.cmd("calc");
+  } catch(const PLMD::Plumed::Exception& error) {
+    const std::string message=error.what();
+    return trace && message.find("phase=forward after_action=posx ")!=std::string::npos &&
+           message.find("field=value element=1 ")!=std::string::npos;
+  }
+  return !trace && std::abs(output[0]-0.5)<1e-12 && std::abs(output[1]-0.25)<1e-12;
 }
 
 int main(int argc,char** argv) {
@@ -150,7 +189,16 @@ int main(int argc,char** argv) {
       }
       const auto ordered=singleDomain(false);
       const auto shuffled=singleDomain(true);
-      const bool passed=ordered==shuffled && ordered[0]==1.0 && ordered[7]==-2.0;
+      bool passed=ordered==shuffled && std::abs(ordered[0]-1.0)<1e-12 &&
+                  std::abs(ordered[7]+2.0)<1e-12 && std::abs(ordered[22]-5.0625)<1e-12;
+      if(std::string(asynchronous)=="yes") {
+        const bool periodic=checkLocalInput(false);
+        const bool traced=checkLocalInput(true);
+        if(!periodic || !traced) {
+          std::cerr << "local periodic=" << periodic << " nonfinite trace=" << traced << '\n';
+          passed=false;
+        }
+      }
       failures+=!passed;
       if(rank==0) {
         output << (passed ? "PASS" : "FAIL") << " single-domain async=" << asynchronous << '\n';

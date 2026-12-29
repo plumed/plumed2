@@ -23,8 +23,11 @@ zero-global-atoms exchange. The fix nevertheless avoids arithmetic on a null
 `data()` pointer if the receive storage is empty.
 
 The same test also runs a mass-weighted center on MPI_COMM_SELF. It compares
-ordered and reordered MD arrays across two steps for both communication modes,
-including bias, forces in global atom order and the nine virial components.
+ordered and reordered MD arrays in both communication modes, including bias,
+forces in global atom order and all nine virial components. The second step
+changes the coordinates and permutation and needs only three of four atoms.
+In asynchronous mode it also checks periodic input wrapping and the trace
+diagnostic for a non-finite coordinate at its global index.
 
 Run through the native regression harness with MPI enabled, in both release
 and `--enable-debug --enable-debug-glibcxx` builds. No OPES action or LAMMPS
