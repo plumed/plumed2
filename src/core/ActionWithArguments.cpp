@@ -349,7 +349,7 @@ void ActionWithArguments::checkArgumentsAreCalculated() const {
     if( action && !arg->isConstant() && !action->calculateOnUpdate() && !action->isActive() ) {
       error("the value " + arg->getName() + " was not calculated at the last step. "
             "At the end of the run (e.g. with STRIDE=0, the default) only the values that are collected or averaged over the trajectory "
-            "(e.g. with COLLECT), or used at the last step by another action, can be written. Use STRIDE to write an instantaneous value");
+            "(e.g. with COLLECT or HISTOGRAM), or used at the last step by another action, can be written. Use STRIDE to write an instantaneous value");
     }
   }
 }
