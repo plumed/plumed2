@@ -622,6 +622,20 @@ void MetainferenceCore::setup(const std::vector<double>& params, ActionWithValue
     }
   }
 
+  if(!sigma_floor_.empty()) {
+    if(!sigmaPerDatum()) {
+      action_.error("a minimum uncertainty for each data point needs NOISETYPE=MGAUSS|MARGINAL|MOUTLIERS|GENERIC");
+    }
+    if(noise_type_==GENERIC&&do_optsigmamean_>0) {
+      action_.error("with NOISETYPE=GENERIC and OPTSIGMAMEAN the minimum uncertainty is the standard error of the mean and cannot be set");
+    }
+    plumed_massert(sigma_floor_.size()==narg,"wrong number of minimum uncertainties");
+    for(unsigned i=0; i<narg; i++) {
+      sigma_min_[i] = std::max(sigma_min_[i],sigma_floor_[i]);
+      sigma_[i] = std::max(sigma_[i],sigma_min_[i]);
+    }
+  }
+
   for(unsigned i=0; i<sigma_max_.size(); i++) {
     if(sigma_min_[i]>sigma_max_[i]) {
       action_.error("SIGMA_MIN must not be larger than SIGMA_MAX");

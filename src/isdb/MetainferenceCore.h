@@ -275,6 +275,8 @@ private:
   // scale and offset regression
   bool doregres_zero_;
   int  nregres_zero_;
+  // lower limits of sigma set by the owner action (e.g. the experimental errors), empty if not set
+  std::vector<double> sigma_floor_;
   // sigma is data uncertainty
   std::vector<double> sigma_;
   std::vector<double> sigma_min_;
@@ -443,6 +445,10 @@ public:
   ~MetainferenceCore();
   MetainferenceCore(const MetainferenceCore&) = delete;
   MetainferenceCore& operator=(const MetainferenceCore&) = delete;
+  /// set a lower limit for the sigma of each datum, used if larger than SIGMA_MIN; to be called before setup()
+  void setMinimumSigmas(const std::vector<double>& input) {
+    sigma_floor_=input;
+  }
   /// set the experimental values, read the status file at restart and add the components to the owner
   void setup(const std::vector<double>& params, ActionWithValue& av, const ComponentGetter& getComponent);
   /// the back-calculated data, to be set before calculate()

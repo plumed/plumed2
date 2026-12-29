@@ -124,7 +124,29 @@ using the SOLVDENS keyword.
 The ABSOLUTE flag can be used in order to calculate intensities in the absolute scale. It is only available for
 the ATOMISTIC scheme and cannot be used with SCALE_EXPINT.
 
-[METAINFERENCE](METAINFERENCE.md) can be activated using DOSCORE and the other relevant keywords.
+[METAINFERENCE](METAINFERENCE.md) can be activated using DOSCORE and the other relevant keywords. The experimental errors
+can be given with the EXPERR keywords, in the same units as EXPINT (each EXPERR is divided by SCALE_EXPINT too). With
+SIGMA_MIN_FROM_EXPERR they are used as the minimum uncertainty of each intensity: no intensity is considered more accurate than
+measured, while its uncertainty can be larger, e.g. because of the errors of the calculated intensity. If SIGMA_MIN is also
+given the larger of the two is used, which is useful when some of the experimental errors are very small. It needs a noise model
+with one uncertainty per data point, for example:
+
+```plumed
+SAXS ...
+LABEL=mi
+ATOMS=1,2
+NOPBC
+PARAMETERS1=1.0
+PARAMETERS2=2.0
+QVALUE1=0.03 EXPINT1=8.30 EXPERR1=0.20
+QVALUE2=0.12 EXPINT2=8.80 EXPERR2=0.25
+QVALUE3=0.25 EXPINT3=5.20 EXPERR3=0.15
+DOSCORE NOISETYPE=MARGINAL SIGMA_MIN_FROM_EXPERR SIGMA_MAX=5
+SIGMA_MEAN0=0.1 TEMP=300
+... SAXS
+
+BIASVALUE ARG=mi.score
+```
 
 ##Examples
 
@@ -265,7 +287,29 @@ using the SOLVDENS keyword.
 The ABSOLUTE flag can be used in order to calculate intensities in the absolute scale. It is only available for
 the ATOMISTIC scheme and cannot be used with SCALE_EXPINT.
 
-[METAINFERENCE](METAINFERENCE.md) can be activated using DOSCORE and the other relevant keywords.
+[METAINFERENCE](METAINFERENCE.md) can be activated using DOSCORE and the other relevant keywords. The experimental errors
+can be given with the EXPERR keywords, in the same units as EXPINT (each EXPERR is divided by SCALE_EXPINT too). With
+SIGMA_MIN_FROM_EXPERR they are used as the minimum uncertainty of each intensity: no intensity is considered more accurate than
+measured, while its uncertainty can be larger, e.g. because of the errors of the calculated intensity. If SIGMA_MIN is also
+given the larger of the two is used, which is useful when some of the experimental errors are very small. It needs a noise model
+with one uncertainty per data point, for example:
+
+```plumed
+SANS ...
+LABEL=mi
+ATOMS=1,2
+NOPBC
+PARAMETERS1=1.0
+PARAMETERS2=2.0
+QVALUE1=0.03 EXPINT1=8.30 EXPERR1=0.20
+QVALUE2=0.12 EXPINT2=8.80 EXPERR2=0.25
+QVALUE3=0.25 EXPINT3=5.20 EXPERR3=0.15
+DOSCORE NOISETYPE=MARGINAL SIGMA_MIN_FROM_EXPERR SIGMA_MAX=5
+SIGMA_MEAN0=0.1 TEMP=300
+... SANS
+
+BIASVALUE ARG=mi.score
+```
 
 ##Examples
 
@@ -332,6 +376,7 @@ void SAXS::registerKeywords(Keywords& keys) {
   keys.add("compulsory","SASA_CUTOFF","1.0","SASA value to consider a residue as exposed to the solvent (ONEBEAD only)");
   keys.add("numbered","EXPINT","Add an experimental value for each q value");
   keys.add("numbered","EXPERR","Add an experimental standard uncertainty for each q value. Values are divided by SCALE_EXPINT, exactly as EXPINT");
+  keys.addFlag("SIGMA_MIN_FROM_EXPERR",false,"With DOSCORE, use the EXPERR value of each q value as the minimum of its uncertainty (or SIGMA_MIN, if larger)");
   keys.addFlag("CHI2",false,"Calculate the scale-optimized chi-squared between calculated and experimental intensities using EXPERR");
   keys.addFlag("CHI2ENSEMBLE",false,"Calculate chi-squared from arithmetic replica-averaged intensities for monitoring");
   keys.add("numbered","SIGMARES","Standard deviation of the resolution function for each q value, in inverse angstroms");
@@ -1003,6 +1048,16 @@ SAXS::SAXS(const ActionOptions&ao):
       }
     }
   }
+  bool sigma_min_from_experr=false;
+  parseFlag("SIGMA_MIN_FROM_EXPERR",sigma_min_from_experr);
+  if(sigma_min_from_experr) {
+    if(!getDoScore()) {
+      error("SIGMA_MIN_FROM_EXPERR can only be used with DOSCORE");
+    }
+    if(!experr_complete) {
+      error("SIGMA_MIN_FROM_EXPERR requires one EXPERR value for every QVALUE");
+    }
+  }
   if(chi2) {
     if(absolute) {
       error("CHI2 cannot be combined with ABSOLUTE in this first implementation because CHI2 fits a multiplicative intensity scale");
@@ -1269,6 +1324,9 @@ SAXS::SAXS(const ActionOptions&ao):
 
   if(getDoScore()) {
     setParameters(expint);
+    if(sigma_min_from_experr) {
+      setMinimumSigmas(experr);
+    }
     Initialise(numq);
   }
   setDerivatives();
