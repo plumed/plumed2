@@ -54,5 +54,9 @@ function plumed_regtest_after(){
   expect_error "MARGINAL with DSIGMA" "$I SIGMA_MIN=0.01 DSIGMA=0.1"
   expect_error "MARGINAL with MC_CHUNKSIZE" "$I SIGMA_MIN=0.01 MC_CHUNKSIZE=1"
   expect_error "MARGINAL without SIGMA_MIN" "$I"
+  expect_error "unknown DATA_TYPE" "$I SIGMA_MIN=0.01 DATA_TYPE=FOO"
+  expect_error "limits with MGAUSS" "$M DATA_TYPE=VALUE,UPPER"
+  expect_error "three DATA_TYPE for two data" "$I SIGMA_MIN=0.01 DATA_TYPE=VALUE,UPPER,LOWER"
+  expect_error "REGRES_ZERO with limits only" "$I SIGMA_MIN=0.01 DATA_TYPE=UPPER REGRES_ZERO=1"
   rm -f bad.dat bad.out
 }

@@ -86,6 +86,21 @@ The `sigma` components contain an estimate of the uncertainty of each data point
 would give the same force. It is close to the deviation when this is between $s_{min}$ and $s_{max}$, so that the data points that disagree with the
 simulation have a large `sigma`. It is the same in all the replicas, and there is no `acceptSigma` component. The scale and the offset, if any, are sampled as with the other variants.
 
+Some experiments only give a limit: a peak that is not observed has an intensity below the noise of the spectrum. With NOISETYPE=MARGINAL these data
+can be used by setting DATA_TYPE, that has one value for each data point (or one for all of them): VALUE for a measured value, UPPER or LOWER
+if the value in PARAMETERS (or the experimental value of the collective variable) is an upper or a lower limit. The likelihood of a limit is the
+probability that a measurement with the same noise is below (or above) it,
+
+$$
+\frac{E}{k_B T} = -\log \int_{s_{min}}^{s_{max}} \frac{1}{s\,\log(s_{max}/s_{min})} \frac{1}{2}\mathrm{erfc}\left(\frac{\delta}{\sqrt{2}s}\right) ds
+$$
+
+for an upper limit, where $\delta$ is the calculated value minus the limit. The force vanishes when the limit is satisfied by much more than
+$s_{max}$, and it is small but not zero when it is satisfied by less, because the uncertainty could be that large: a SIGMA_MAX not much larger than the
+plausible errors makes the limits more effective, both when they are satisfied and when they are violated.
+For a limit the `sigma` component is not directly related to the force: compare the calculated value with the limit to see if it is satisfied.
+A limit alone does not determine the scale and the offset: some of the data must be measured values. REGRES_ZERO does not use the limits.
+
 Calculated and experimental data can be compared modulo a scaling factor and/or an offset
 using SCALEDATA and/or ADDOFFSET, the sampling is obtained by a MC algorithm either using
 a flat or a gaussian prior setting it with SCALE_PRIOR or OFFSET_PRIOR. With a flat prior the
@@ -178,6 +193,23 @@ LABEL=spe
 ... METAINFERENCE
 
 PRINT ARG=spe.* FILE=BIAS STRIDE=1
+```
+
+In the following example the third [NOE](NOE.md) was not observed, and its intensity is only known to be smaller than 0.02. In the same way,
+for a [PRE](PRE.md) a completely bleached signal is an upper limit for the intensity ratio.
+
+```plumed
+NOE ...
+LABEL=noe
+GROUPA1=1 GROUPB1=2 NOEDIST1=0.6
+GROUPA2=5 GROUPB2=7 NOEDIST2=0.3
+GROUPA3=4 GROUPB3=15 NOEDIST3=0.02
+DOSCORE NOISETYPE=MARGINAL DATA_TYPE=VALUE,VALUE,UPPER
+SIGMA_MIN=0.05,0.05,0.005 SIGMA_MAX=1,1,0.05
+SIGMA_MEAN0=0.01 TEMP=300
+... NOE
+
+BIASVALUE ARG=noe.score
 ```
 
 in the following example instead of using one uncertainty parameter per data point we use

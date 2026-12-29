@@ -41,7 +41,8 @@ NOE() = (\frac{1}{N_{eq}}\sum_j^{N_{eq}} (\frac{1}{r_j^6}))
 $$
 
 NOE can be used to calculate a Metainference score over one or more replicas using the intrinsic implementation
-of [METAINFERENCE](METAINFERENCE.md) that is activated by DOSCORE.
+of [METAINFERENCE](METAINFERENCE.md) that is activated by DOSCORE. A NOE that is not observed can be used as an upper limit, see DATA_TYPE
+in [METAINFERENCE](METAINFERENCE.md).
 
 ## Examples
 

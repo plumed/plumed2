@@ -38,7 +38,9 @@ The additional parameters needed for the calculation are given as INEPT, the ine
 time, TAUC the correlation time, OMEGA, the Larmor frequency and RTWO for the relaxation
 time.
 
-[METAINFERENCE](METAINFERENCE.md) can be activated using DOSCORE and the other relevant keywords.
+[METAINFERENCE](METAINFERENCE.md) can be activated using DOSCORE and the other relevant keywords. A completely bleached signal
+can be used as an upper limit for the intensity ratio, see DATA_TYPE in [METAINFERENCE](METAINFERENCE.md). With NORATIO
+the rate is calculated instead of the ratio, and a bleached signal is a lower limit.
 
 ## Examples
 
