@@ -376,11 +376,14 @@ struct NeighborSumsAdd {
   }
 };
 
+/// The functions below take as Geometry a NeighborSumsGeometry, or a class derived from it that has its own neighborSumsVisit
+/// (gpu_cuda_hip has one that reads the neighbours from a list)
+
 /// The sums of row r (pairs.ncomponents values), over the neighbours of the slice-th of
 /// nslices parts of the search (see neighborSumsVisit)
-template<class PF>
+template<class PF, class Geometry>
 PLUMED_HOST_DEVICE
-inline void neighborSumsRow( const PF& pairs, const NeighborSumsGeometry& g, const std::size_t r, double* sum,
+inline void neighborSumsRow( const PF& pairs, const Geometry& g, const std::size_t r, double* sum,
                              const unsigned slice=0, const unsigned nslices=1 ) {
   for(unsigned k=0; k<pairs.ncomponents; ++k) {
     sum[k]=0.0;
@@ -461,9 +464,9 @@ struct NeighborSumsScatter {
 /// columns to cols (only without GROUP) and the derivative with respect to the box to virial.
 /// G are the forces on the sums of all the rows (ncomponents per row). Only the neighbours of
 /// the slice-th of nslices parts of the search are visited (see neighborSumsVisit)
-template<class PF, class Columns>
+template<class PF, class Geometry, class Columns>
 PLUMED_HOST_DEVICE
-inline Vector neighborForcesRow( const PF& pairs, const NeighborSumsGeometry& g, const double* G,
+inline Vector neighborForcesRow( const PF& pairs, const Geometry& g, const double* G,
                                  const std::size_t r, Columns& cols, double* virial,
                                  const unsigned slice=0, const unsigned nslices=1 ) {
   const unsigned ncomp=pairs.ncomponents;
@@ -521,14 +524,14 @@ struct NeighborSumsGatherColumn {
 /// The force on column c, gathered from the rows around it (only without GROUP). It is the sum of what
 /// neighborForcesRow passes to cols.add for this column. In g the two groups are swapped: the rows are the
 /// atoms of the columns, and the atoms that are searched are the rows. G are the forces on the sums of the latter
-template<class PF>
+template<class PF, class Geometry>
 PLUMED_HOST_DEVICE
-inline Vector neighborForcesColumn( const PF& pairs, const NeighborSumsGeometry& g, const double* G, const std::size_t c ) {
+inline Vector neighborForcesColumn( const PF& pairs, const Geometry& g, const double* G, const std::size_t c ) {
   const std::size_t j=g.rowstart+c;
   const Vector xj( g.positions[3*j], g.positions[3*j+1], g.positions[3*j+2] );
   NeighborSumsGatherColumn<PF> gather{pairs,G,Vector(0.0,0.0,0.0)};
   if( g.usecells ) {
-    forEachNeighbor( g.cells, xj, std::numeric_limits<unsigned>::max(), gather );
+    neighborSumsVisit( g, xj, std::numeric_limits<unsigned>::max(), gather );
     return gather.force;
   }
   for(std::size_t r=0; r<g.ncols; ++r) {
