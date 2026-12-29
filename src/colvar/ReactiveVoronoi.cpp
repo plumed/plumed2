@@ -199,6 +199,8 @@ protected:
     double firstKappa=0;
     bool mixedKappa=false;
     bool valid=false;
+    // Survives snapshot changes until the first ordinary list rebuild.
+    bool trialList=false;
     long long step=0;
     std::uint64_t evaluation=0;
     std::vector<Vector> positions;
@@ -781,7 +783,7 @@ const SoftVoronoiBase::Assignment& SoftVoronoiBase::calculateAssignment() {
       } else {
         ++hits_;
       }
-      firstTime_=isGeometryTrial();
+      firstTime_=false;
       return found->second;
     }
   }
@@ -789,7 +791,7 @@ const SoftVoronoiBase::Assignment& SoftVoronoiBase::calculateAssignment() {
   Assignment result=computeAssignment();
   auto inserted=shared_->assignments.emplace(kappa_,std::move(result));
   shared_->valid=true;
-  firstTime_=isGeometryTrial();
+  firstTime_=false;
   return inserted.first->second;
 }
 
@@ -897,9 +899,13 @@ SoftVoronoiBase::Assignment SoftVoronoiBase::computeAssignment(const bool wait) 
   if(neighborList_->getStride()>0 && !(shared_ && shared_->valid)) {
     std::vector<Vector> prefix;
     const auto& positions=assignmentPositions(prefix);
-    if(invalidateList_ || isGeometryTrial() ||
+    // The first consumer after a trial may have been inactive during it.
+    if(invalidateList_ || (shared_ && shared_->trialList) || isGeometryTrial() ||
         (neighborSkin_>0.0 && neighborList_->needsUpdate(positions,getPbc()))) {
       neighborList_->update(positions,getPbc());
+      if(shared_) {
+        shared_->trialList=isGeometryTrial();
+      }
       ++neighbors.version;
       neighbors.offsets.clear();
     }
@@ -1594,8 +1600,9 @@ Before using NLIST in production:
 
 Auxiliary replica-exchange and no-force evaluations refresh the candidate list
 for their coordinates, including off NL_STRIDE. The first ordinary evaluation
-after a trial also rebuilds its list; repeated dependency preparation preserves
-that pending rebuild. Compatible actions can reuse the geometry and candidate
+after a trial also rebuilds its list, even if a different action uses the
+shared list first. Repeated dependency preparation preserves that pending
+rebuild. Compatible actions can reuse the geometry and candidate
 list in the same evaluation. They reuse assignment weights and occupancies when
 KAPPA also matches.
 
