@@ -634,6 +634,21 @@ void DomainDecomposition::shareValues( const bool& allAtoms ) {
   const int ndata=values_to_get.size();
 
   if(dd && shuffledAtoms>0) {
+    if(dd.Get_size()==1) {
+      // The indexed copies already used global indices. Only the asynchronous
+      // receive called Value::set, and only for the atoms in the local list.
+      if(dd.async && !unique.empty()) {
+        for(auto* value : values_to_get) {
+          value->value_set=true;
+          if(value->isPeriodic()) {
+            for(const auto& atom : unique) {
+              value->applyPeriodicity(atom.index());
+            }
+          }
+        }
+      }
+      return;
+    }
     if(dd.async) {
       dd.waitPending();
     }

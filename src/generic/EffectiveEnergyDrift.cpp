@@ -239,6 +239,12 @@ EffectiveEnergyDrift::EffectiveEnergyDrift(const ActionOptions&ao):
     }
   }
   plumed_assert( posx && posy && posz );
+  // The work includes steps on which the bias does not request any atoms.
+  // With these dependencies the forces are cleared and the box is updated at every step.
+  addDependency(posx);
+  addDependency(posy);
+  addDependency(posz);
+  addDependency(pbc_action);
   //resize the received buffers
   indexR.resize((posx->copyOutput(0))->getShape()[0]);
   dataR.resize((posx->copyOutput(0))->getShape()[0]*6);
@@ -425,9 +431,10 @@ void EffectiveEnergyDrift::update() {
     if(nProc>1) {
       plumed_assert(pNLocalAtoms<=static_cast<unsigned>(std::numeric_limits<int>::max()/6))
           << "local atom count exceeds MPI count capacity";
-      //prepare the data to be sent
-      indexS.resize(pNLocalAtoms);
-      dataS.resize(pNLocalAtoms*6);
+      // A null send buffer selects MPI_IN_PLACE in Communicator. Empty
+      // ranks must use the same gather mode as their peers with count zero.
+      indexS.resize(std::max(1u,pNLocalAtoms));
+      dataS.resize(std::max(1u,pNLocalAtoms*6));
       for(unsigned i=0; i<pNLocalAtoms; i++) {
         indexS[i] = pGatindex[i];
         dataS[i*6] = pPositions[i][0];
@@ -444,6 +451,7 @@ void EffectiveEnergyDrift::update() {
       plumed.comm.Allgather(&previousLocalAtoms,1,&indexCnt[0],1);
       indexDsp[0] = 0;
       for(int i=0; i<nProc; i++) {
+        plumed_assert(indexCnt[i]>=0 && static_cast<unsigned>(indexCnt[i])<=std::numeric_limits<int>::max()/6-nrecv);
         dataCnt[i] = indexCnt[i]*6;
         if(i+1<nProc) {
           indexDsp[i+1] = indexDsp[i]+indexCnt[i];
@@ -453,8 +461,8 @@ void EffectiveEnergyDrift::update() {
       }
       plumed_assert(nrecv<=indexR.size());
       //share stored data
-      plumed.comm.Allgatherv((!indexS.empty()?&indexS[0]:NULL), pNLocalAtoms, &indexR[0], &indexCnt[0], &indexDsp[0]);
-      plumed.comm.Allgatherv((!dataS.empty()?&dataS[0]:NULL), pNLocalAtoms*6, &dataR[0], &dataCnt[0], &dataDsp[0]);
+      plumed.comm.Allgatherv(indexS.data(), pNLocalAtoms, &indexR[0], &indexCnt[0], &indexDsp[0]);
+      plumed.comm.Allgatherv(dataS.data(), pNLocalAtoms*6, &dataR[0], &dataCnt[0], &dataDsp[0]);
     } else {
       // a single process: the stored data is only reordered
       nrecv=pNLocalAtoms;
