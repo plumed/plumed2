@@ -220,10 +220,11 @@ void GpuActionChoice::registerKeywords(Keywords& keys,const std::string& suffix,
   }
 }
 
-GpuActionChoice::GpuActionChoice(Action& a,const std::string& s,const std::string& b):
+GpuActionChoice::GpuActionChoice(Action& a,const std::string& s,const std::string& b,const std::string& c):
   action(a),
   suffix(s),
-  backends(b) {
+  backends(b),
+  cpu(c) {
   action.parseFlag("USEGPU",gpu);
   if(backendModules(backends).size()>1) {
     action.parse("GPU_BACKEND",backend);
@@ -236,7 +237,7 @@ GpuActionChoice::GpuActionChoice(Action& a,const std::string& s,const std::strin
 std::string GpuActionChoice::getName() const {
   const std::string name=action.getName()+suffix;
   if(!gpu) {
-    return name;
+    return name+cpu;
   }
   const auto modules=backendModules(backends);
   std::string selected;

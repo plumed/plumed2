@@ -23,11 +23,15 @@
 #define __PLUMED_core_AccelerableShortcut_h
 
 #include "ActionShortcut.h"
+#include "GpuBackend.h"
 
 namespace PLMD {
 
-template <class CV>
+/// The shortcut that creates the version of the CPU of an action, with the suffix _CPU, or with USEGPU that of the GPU: _ACC and, if
+/// withCuda is true, _CUDA (see GpuActionChoice)
+template <class CV,bool withCuda=false>
 struct AccelerableShortcut : public ActionShortcut {
+  static constexpr const char* backends=withCuda ? "OPENACC CUDA" : "OPENACC";
 
   static void registerKeywords(Keywords& keys ) {
     CV::registerKeywords( keys );
@@ -37,22 +41,14 @@ struct AccelerableShortcut : public ActionShortcut {
       }
     }
     keys.addActionNameSuffix("_CPU");
-    keys.addActionNameSuffix("_ACC");
-    //GPU related settings
-    if (!keys.exists("USEGPU")) {
-      keys.addFlag("USEGPU",false,"run this calculation on the GPU or the accelerated version, if available");
-      keys.addLinkInDocForFlag("USEGPU","module_gpu_openacc.md");
-    }
+    GpuActionChoice::registerKeywords( keys, "_", backends );
   }
 
   AccelerableShortcut(const ActionOptions&ao):
     Action(ao),
     ActionShortcut(ao) {
-    bool usegpuFLAG=false;
-    parseFlag("USEGPU",usegpuFLAG);
-    readInputLine( getShortcutLabel() + ": "
-                   + getName()  + (usegpuFLAG ? "_ACC ":"_CPU ")
-                   + convertInputLineToString() );
+    const std::string name=GpuActionChoice( *this, "_", backends, "CPU" ).getName();
+    readInputLine( getShortcutLabel() + ": " + name + " " + convertInputLineToString() );
   }
 };
 } // namespace PLMD

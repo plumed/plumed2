@@ -11,6 +11,11 @@ rmsd: rejected
 rmsd: rejected
 rmsd_backend: rejected
 hbond: rejected
+hbond: rejected
+sphere: rejected
+sphere: rejected
+envelope: rejected
+product: rejected
 saxs: rejected
 saxs: rejected
 coordination: rejected

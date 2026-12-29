@@ -84,7 +84,7 @@ namespace volumes {
 typedef ActionVolume<VolumeInSphere<SwitchingFunction>> Vols;
 PLUMED_REGISTER_ACTION(Vols,"INSPHERE_CALC")
 char glob_sphere[] = "INSPHERE";
-typedef VolumeShortcut<glob_sphere> VolumeInSphereShortcut;
+typedef VolumeShortcut<glob_sphere,true> VolumeInSphereShortcut;
 PLUMED_REGISTER_ACTION(VolumeInSphereShortcut,"INSPHERE")
 } // namespace PLMD
 } // namespace volumes
