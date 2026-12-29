@@ -16,6 +16,9 @@ sphere: rejected
 sphere: rejected
 envelope: rejected
 product: rejected
+kde: rejected
+kde: rejected
+kde_backend: rejected
 saxs: rejected
 saxs: rejected
 coordination: rejected

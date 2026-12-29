@@ -278,12 +278,57 @@ inline double getKernelArgument( const Value* arg, std::size_t i, std::size_t j,
   return arg->get( i*arg->getShape()[1] + jind );
 }
 
+/// The kernels: the elements of the arguments. Those of a matrix are visited by row, the others are rows with one element
+class KDEKernelList {
+  const std::vector<Value*>& args;
+  const Value* pattern;
+  const bool matrix;
+public:
+  explicit KDEKernelList( const std::vector<Value*>& a ):
+    args(a),
+    pattern(getKernelPattern(a)),
+    matrix(pattern->getRank()==2) {
+  }
+  std::size_t getNumberOfRows() const {
+    return matrix ? pattern->getShape()[0] : pattern->getNumberOfStoredValues();
+  }
+  std::size_t getRowLength( std::size_t i ) const {
+    if( !matrix ) {
+      return 1;
+    }
+    const std::size_t ncols = pattern->getRowLength(i);
+    for(const auto* arg : args) {
+      plumed_massert( arg->isConstant() || ncols==arg->getRowLength(i), "all input matrices must have same sparsity pattern" );
+    }
+    return ncols;
+  }
+/// The number of the stored values of the arguments, and the index among them of the kernel j of row i
+  std::size_t getNumberOfStoredValues() const {
+    return pattern->getNumberOfStoredValues();
+  }
+  std::size_t getId( std::size_t i, std::size_t j ) const {
+    return matrix ? i*pattern->getNumberOfColumns()+j : i;
+  }
+  void getArguments( std::size_t i, std::size_t j, std::vector<double>& argval ) const {
+    if( matrix ) {
+      const std::size_t jind = pattern->getRowIndex( i, j );
+      for(std::size_t k=0; k<args.size(); ++k) {
+        argval[k] = getKernelArgument( args[k], i, j, jind );
+      }
+    } else {
+      for(std::size_t k=0; k<args.size(); ++k) {
+        argval[k] = args[k]->get(i,false);
+      }
+    }
+  }
+};
+
 template <class K, class P, class G>
 void KDEHelper<K,P,G>::transferKernels( KDEHelper<K,P,G>& func, const std::vector<Value*>& args, GridCoordinatesObject& gridobject ) {
   // Resize the kernel sum if we need to
   // Number of kernels is determined based on sparsity pattern of matrix input as matrix of heights
-  const Value* pattern = getKernelPattern( args );
-  std::size_t nkernels = pattern->getNumberOfStoredValues();
+  const KDEKernelList kernels( args );
+  const std::size_t nkernels = kernels.getNumberOfStoredValues();
   // And resize the grid counters if we need to
   std::size_t ngp = gridobject.getNumberOfPoints();
   if( func.nkernels_per_point_v.size()!=ngp ) {
@@ -305,34 +350,13 @@ void KDEHelper<K,P,G>::transferKernels( KDEHelper<K,P,G>& func, const std::vecto
   if( updateNeighborsOnEachKernel ) {
     bandwidthsAllSame = K::bandwidthsAllSame( ndim, args );
   }
-  if( pattern->getRank()==2 ) {
-    const unsigned nrows = pattern->getShape()[0];
-    const unsigned ncs   = pattern->getNumberOfColumns();
-    for(unsigned i=0; i<nrows; ++i) {
-      unsigned ncols = pattern->getRowLength(i);
-      for(unsigned k=0; k<args.size(); ++k) {
-        plumed_massert( args[k]->isConstant() || ncols==args[k]->getRowLength(i), "all input matrices must have same sparsity pattern" );
-      }
-      for(unsigned j=0; j<ncols; ++j) {
-        unsigned jind = pattern->getRowIndex( i, j );
-        for(unsigned k=0; k<args.size(); ++k) {
-          argval[k] = getKernelArgument( args[k], i, j, jind );
-        }
-        View<double> myparams( func.kernelsum.kernelParams_v.data() + nparams_per_kernel*(i*ncs+j), nparams_per_kernel );
-        KDEHelper<K,P,G>::transferParamsToKernel( argval, func, gridobject, updateNeighborsOnEachKernel, i*ncs+j, myparams );
-        if( bandwidthsAllSame ) {
-          updateNeighborsOnEachKernel = false;
-        }
-      }
-    }
-  } else {
-    for(unsigned i=0; i<nkernels; ++i) {
-      // Transfer the kernel parameters to local vector of doubles
-      for(unsigned j=0; j<args.size(); ++j) {
-        argval[j] = args[j]->get(i,false);
-      }
-      View<double> myparams( func.kernelsum.kernelParams_v.data() + nparams_per_kernel*i, nparams_per_kernel );
-      KDEHelper<K,P,G>::transferParamsToKernel( argval, func, gridobject, updateNeighborsOnEachKernel, i, myparams );
+  for(std::size_t i=0; i<kernels.getNumberOfRows(); ++i) {
+    const std::size_t ncols = kernels.getRowLength(i);
+    for(std::size_t j=0; j<ncols; ++j) {
+      kernels.getArguments( i, j, argval );
+      const std::size_t kval = kernels.getId( i, j );
+      View<double> myparams( func.kernelsum.kernelParams_v.data() + nparams_per_kernel*kval, nparams_per_kernel );
+      KDEHelper<K,P,G>::transferParamsToKernel( argval, func, gridobject, updateNeighborsOnEachKernel, kval, myparams );
       if( bandwidthsAllSame ) {
         updateNeighborsOnEachKernel = false;
       }
@@ -365,11 +389,18 @@ void KDEHelper<K,P,G>::transferKernels( KDEHelper<K,P,G>& func, const std::vecto
 template <typename myPTM>
 class KDEForceCalculator;
 
+/// True if the kernels are the tasks, and add themselves to the grid (see KDEOnGpu.h). Otherwise the tasks are the points of the grid
+template <typename myPTM>
+inline constexpr bool kernelsAreTasks=false;
+
 template <class K, class P, class G, typename myPTM=defaultPTM>
 class KDE : public ActionWithGrid {
 public:
   using input_type = KDEHelper<K, P, G>;
   using mytype=KDE<K, P, G, myPTM>;
+  using KernelParams=K;
+  using KernelType=P;
+  using GridTools=G;
   using PTM = typename myPTM::template PTM<mytype>;
   typedef typename PTM::ParallelActionsInput ParallelActionsInput;
   typedef typename PTM::ParallelActionsOutput ParallelActionsOutput;
@@ -483,6 +514,9 @@ const GridCoordinatesObject& KDE<K,P,G,myPTM>::getGridCoordinatesObject() const 
 
 template <class K, class P, class G, typename myPTM>
 int KDE<K,P,G,myPTM>::checkTaskIsActive( const unsigned& itask ) const {
+  if constexpr( kernelsAreTasks<myPTM> ) {
+    return 1;
+  }
   if( taskmanager.getActionInput().nkernels_per_point_v[itask]>0 ) {
     return 1;
   }
@@ -525,9 +559,13 @@ void KDE<K,P,G,myPTM>::calculate() {
   } else {
     KDEHelper<K,P,G>::extendGridBounds( taskmanager.getActionInput(), gridobject, getArguments(), getPntrToComponent(0), *this );
   }
-  KDEHelper<K,P,G>::transferKernels( taskmanager.getActionInput(), getArguments(), gridobject );
-  taskmanager.setupParallelTaskManager( getNumberOfArguments()*taskmanager.getActionInput().maxkernels, getNumberOfForceDerivatives() );
-  taskmanager.runAllTasks();
+  if constexpr( kernelsAreTasks<myPTM> ) {
+    taskmanager.calculateGrid( gridobject );
+  } else {
+    KDEHelper<K,P,G>::transferKernels( taskmanager.getActionInput(), getArguments(), gridobject );
+    taskmanager.setupParallelTaskManager( getNumberOfArguments()*taskmanager.getActionInput().maxkernels, getNumberOfForceDerivatives() );
+    taskmanager.runAllTasks();
+  }
 }
 
 template <class K, class P, class G, typename myPTM>
@@ -576,16 +614,20 @@ void KDE<K,P,G,myPTM>::performTask( std::size_t task_index,
 
 template <class K, class P, class G, typename myPTM>
 void KDE<K,P,G,myPTM>::applyNonZeroRankForces( std::vector<double>& outforces ) {
-  const auto& grid_tasks = getListOfActiveTasks();
-  const auto& manager = taskmanager;
-  if( manager.getActionInput().kernel_id.size()<grid_tasks.size() || grid_tasks.empty() ) {
-    taskmanager.applyForces( outforces );
-    return;
+  if constexpr( kernelsAreTasks<myPTM> ) {
+    taskmanager.applyGridForces( outforces );
+  } else {
+    const auto& grid_tasks = getListOfActiveTasks();
+    const auto& manager = taskmanager;
+    if( manager.getActionInput().kernel_id.size()<grid_tasks.size() || grid_tasks.empty() ) {
+      taskmanager.applyForces( outforces );
+      return;
+    }
+    const auto* grid = getConstPntrToComponent(0);
+    grid_forces.resize( grid->getNumberOfStoredValues() );
+    transferForcesToStash( grid_tasks, grid_forces );
+    forcecalc.computeForcesOnKernels( *this, taskmanager, comm, grid_forces, outforces );
   }
-  const auto* grid = getConstPntrToComponent(0);
-  grid_forces.resize( grid->getNumberOfStoredValues() );
-  transferForcesToStash( grid_tasks, grid_forces );
-  forcecalc.computeForcesOnKernels( *this, taskmanager, comm, grid_forces, outforces );
 }
 
 template <class K, class P, class G, typename myPTM>

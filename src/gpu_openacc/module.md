@@ -213,7 +213,7 @@ The next section contains a list of the actions that can take the USEGPU command
    - [BETWEEN](BETWEEN.md)
    - [COMBINE](COMBINE.md)
 - gridtools
-   - [KDE](KDE.md)
+   - [KDE](KDE.md) (each kernel is a GPU thread, see the module [gpu_cuda_hip](module_gpu_cuda_hip.md), that has the same calculation)
    - [SPHERICAL_KDE](SPHERICAL_KDE.md)
 - matrixtools
    - [MATRIX_PRODUCT](MATRIX_PRODUCT.md)

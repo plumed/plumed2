@@ -21,7 +21,6 @@
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "core/ActionRegister.h"
 #include "gridtools/KDE.h"
-#include "gridtools/KDEGridTools.h"
 #include "gridtools/SphericalKDEGridTools.h"
 
 #include "ACCParallelTaskManager.h"
@@ -29,6 +28,7 @@
 namespace PLMD {
 namespace gridtools {
 
+// SPHERICAL_KDE: the points of the grid are the tasks, as on the CPU. For KDE see KDEBackend.cpp
 template <>
 class KDEForceCalculator<ACCPTM> {
 public:
@@ -103,15 +103,7 @@ public:
   }
 };
 
-typedef KDE<DiagonalKernelParams,DiscreteKernel,KDEGridTools<DiagonalKernelParams,DiscreteKernel>,PLMD::ACCPTM> discretekde;
-PLUMED_REGISTER_ACTION(discretekde,"KDE_DISCRETEACC")
-typedef KDE<DiagonalKernelParams,HistogramBeadKernel,KDEGridTools<DiagonalKernelParams,HistogramBeadKernel>,PLMD::ACCPTM> beadkde;
-PLUMED_REGISTER_ACTION(beadkde,"KDE_BEADSACC")
-typedef KDE<DiagonalKernelParams,RegularKernel<DiagonalKernelParams,SwitchingFunctionAccelerable>,KDEGridTools<DiagonalKernelParams,RegularKernel<DiagonalKernelParams,SwitchingFunctionAccelerable>>,PLMD::ACCPTM> flatkde;
-PLUMED_REGISTER_ACTION(flatkde,"KDE_KERNELSACC")
 typedef KDE<VonMissesKernelParams,UniversalVonMisses,SphericalKDEGridTools,PLMD::ACCPTM> sphericalkde;
 PLUMED_REGISTER_ACTION(sphericalkde,"SPHERICAL_KDE_ACC")
-typedef KDE<NonDiagonalKernelParams,RegularKernel<NonDiagonalKernelParams,SwitchingFunctionAccelerable>,KDEGridTools<NonDiagonalKernelParams,RegularKernel<NonDiagonalKernelParams,SwitchingFunctionAccelerable>>,PLMD::ACCPTM> flatfkde;
-PLUMED_REGISTER_ACTION(flatfkde,"KDE_FULLCOVARACC")
 } // namespace gridtools
 } // namespace PLMD
