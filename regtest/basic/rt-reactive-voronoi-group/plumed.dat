@@ -1,0 +1,3 @@
+UNITS LENGTH=A
+g: VORONOI_GROUP CENTERS=1-5 GROUPS=1,2,3,2,1 ASSIGNED=6 KAPPA=8 REFERENCE=0,1,0 ORDER=2 POWER=2 CONTACT=1.5,1.35,1.75,16,2.15,3,3.6,8 ANGULAR=6 DIRECTION=0,-1,1
+PRINT ARG=g.defect,g.sharing,g.between,g.external,g.loss,g.competition,g.product,g.projection,g.mass FILE=COLVAR FMT=%14.9f
