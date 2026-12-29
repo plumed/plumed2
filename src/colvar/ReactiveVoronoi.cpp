@@ -30,6 +30,7 @@
 #include "tools/OpenMP.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <iomanip>
@@ -2082,7 +2083,7 @@ only on whether defects exist, but also on how far apart the corresponding
 sites are.  To locate a defect in a fixed frame, see
 [VORONOI_POSITION](VORONOI_POSITION.md).
 
-## Definition and group semantics
+## Default pair reduction and group semantics
 
 Let $q_i$ be the smooth coordination defect of center $i$.  When both
 GROUP1 and GROUP2 are supplied, the Action returns
@@ -2113,6 +2114,37 @@ term positive and approximately equal to their separation when the defects
 approach +1 and -1.  Multiple defects generate a sum over all requested
 pairs; the output should not then be interpreted automatically as one unique
 ion-ion distance.
+
+## Other reductions
+
+REDUCTION=PAIR is the default. The other options use the regularized
+length $R_\epsilon(x)=\sqrt{x^2+\epsilon^2}-\epsilon$.
+Write $u_{ia}$ for fractional coordinates and $L_a$ for cell vector lengths.
+
+- CHORD_PAIR replaces each minimum-image distance in PAIR by
+  $R_\epsilon(\sqrt{\sum_a [L_a\sin(\pi(u_{ia}-u_{ka}))/\pi]^2})$.
+  Use it to avoid a slope change at the half box in the pair distance.
+  In a tilted cell this measure omits the cross terms between cell
+  vectors, so it can differ from the Euclidean distance even at short range.
+- FOURIER measures the first periodic modes of the defect distribution.
+  It returns $R_\epsilon(\sqrt{\sum_a (L_a/2\pi)^2|\sum_i q_i
+  \exp(2\pi\mathrm{i}u_{ia})|^2})$. The reduction is linear in the number
+  of centers. Different defect patterns can give the same amplitude.
+- DIPOLE returns $R_\epsilon(|\sum_i q_i\mathbf r_i|)$. Use NOPBC with
+  consistently unwrapped coordinates to bias it. Under orthorhombic PBC
+  the images are chosen around the circular mean weighted by $|q_i|$.
+  This requires a well-defined mean and can jump when a site changes
+  image, so periodic DIPOLE is for observation only. Forces are rejected.
+
+CHORD_PAIR and FOURIER require PBC. FOURIER and DIPOLE require the full
+neutral pool in GROUP1 without GROUP2. CHORD_EPS and FOURIER_EPS default
+to 0.01 and DIPOLE_EPS to 0.000001 in the chosen length units.
+CHORD_EPS and FOURIER_EPS must have a finite, normal square in double precision.
+
+```plumed
+d: VORONOI_DISTANCE CENTERS=1-4 ASSIGNED=5-8 REFERENCE=1 GROUP1=1-4 KAPPA=20 REDUCTION=FOURIER
+PRINT ARG=d FILE=COLVAR
+```
 
 ## Derivatives, periodicity, and bias suitability
 
@@ -2303,6 +2335,14 @@ PRINT ARG=solvation,solution_ion_distance,site_ion_distance FILE=COLVAR
 //+ENDPLUMEDOC
 
 class VoronoiDistance : public SoftVoronoiBase {
+  std::string reduction_;
+  double dipoleEpsilon_=1e-6;
+  double fourierEpsilon_=1e-2;
+  double chordEpsilon_=1e-2;
+  void calculateChordPair(const Assignment&, const std::vector<double>&,
+                          const std::vector<unsigned>&, unsigned);
+  void calculateFourier(const Assignment&);
+  void calculateDipole(const Assignment&);
   std::uint64_t pairCount_=0;
   std::vector<unsigned> selection_;
   unsigned firstSize_=0;
@@ -2312,6 +2352,7 @@ public:
   explicit VoronoiDistance(const ActionOptions&);
   static void registerKeywords(Keywords&);
   void calculate() override;
+  void apply() override;
 };
 
 PLUMED_REGISTER_ACTION(VoronoiDistance,"VORONOI_DISTANCE")
@@ -2322,6 +2363,10 @@ void VoronoiDistance::registerKeywords(Keywords& keys) {
   keys.addDOI("10.1021/acs.langmuir.4c05004");
   keys.addDOI("10.1021/acs.jctc.5c00705");
   registerCommonKeywords(keys);
+  keys.add("compulsory","REDUCTION","PAIR","PAIR, CHORD_PAIR, DIPOLE or FOURIER (complete neutral pool)");
+  keys.add("optional","CHORD_EPS","Positive chord-distance regularizer in length units (default 0.01); CHORD_PAIR only");
+  keys.add("optional","FOURIER_EPS","Positive norm regularizer in length units (default 0.01); FOURIER only");
+  keys.add("optional","DIPOLE_EPS","Positive norm regularizer in length units (default 1e-6); DIPOLE only");
   keys.add("atoms","GROUP1","First explicit subset of CENTERS");
   keys.add("atoms","GROUP2","Optional disjoint second subset of CENTERS; if omitted, unique pairs within GROUP1 are used");
   setScalarDescription(keys,"the distance-weighted product of selected smooth occupancy defects");
@@ -2330,6 +2375,32 @@ void VoronoiDistance::registerKeywords(Keywords& keys) {
 VoronoiDistance::VoronoiDistance(const ActionOptions& ao):
   Action(ao),
   SoftVoronoiBase(ao) {
+  parse("REDUCTION",reduction_);
+  if(reduction_!="PAIR" && reduction_!="DIPOLE" && reduction_!="FOURIER" && reduction_!="CHORD_PAIR") {
+    error("REDUCTION must be PAIR, CHORD_PAIR, DIPOLE or FOURIER");
+  }
+  const auto parseRegularizer=[this](const std::string& key,const std::string& method,double& epsilon) {
+    if(reduction_!=method) {
+      if(!getKeyword(key).empty()) {
+        error(key+" requires REDUCTION="+method);
+      }
+      return;
+    }
+    parse(key,epsilon);
+    if(!std::isfinite(epsilon) || epsilon<=0.0) {
+      error(key+" must be finite and positive");
+    }
+    if(method!="DIPOLE" && (epsilon<std::sqrt(std::numeric_limits<double>::min()) ||
+                            epsilon>std::sqrt(std::numeric_limits<double>::max()))) {
+      error(key+" must have a finite, normal square in double precision");
+    }
+  };
+  parseRegularizer("CHORD_EPS","CHORD_PAIR",chordEpsilon_);
+  parseRegularizer("DIPOLE_EPS","DIPOLE",dipoleEpsilon_);
+  parseRegularizer("FOURIER_EPS","FOURIER",fourierEpsilon_);
+  if(!pbc_ && (reduction_=="CHORD_PAIR" || reduction_=="FOURIER")) {
+    error("REDUCTION="+reduction_+" requires PBC");
+  }
   std::vector<AtomNumber> group1Atoms;
   std::vector<AtomNumber> group2Atoms;
   parseAtomList("GROUP1",group1Atoms);
@@ -2352,13 +2423,64 @@ VoronoiDistance::VoronoiDistance(const ActionOptions& ao):
     selection_.insert(selection_.end(),group2.begin(),group2.end());
     pairCount_=static_cast<std::uint64_t>(firstSize_)*group2.size();
   }
+  if(reduction_=="DIPOLE" || reduction_=="FOURIER") {
+    if(!group2Atoms.empty() || selection_.size()!=centers_.size()) {
+      error("REDUCTION="+reduction_+" requires GROUP1 to contain all CENTERS and no GROUP2");
+    }
+    // Neumaier summation of the residual keeps fractional and signed
+    // references from losing small terms before the neutrality check.
+    double residual=-static_cast<double>(assigned_.size());
+    double correction=0.0;
+    for(const double value : reference_) {
+#if defined(__INTEL_LLVM_COMPILER)
+      // Reassociation would cancel the rounding correction.
+#pragma float_control(precise, on)
+#endif
+      const double next=residual+value;
+      correction+=std::fabs(residual)>=std::fabs(value) ?
+                  (residual-next)+value : (value-next)+residual;
+      residual=next;
+    }
+    residual+=correction;
+    if(!std::isfinite(residual) || std::fabs(residual)>1e-12) {
+      error("REDUCTION="+reduction_+" requires a neutral pool: sum(REFERENCE)=number of ASSIGNED atoms");
+    }
+  }
   finishSetup("VORONOI_DISTANCE");
-  log.printf("  reducing %llu explicit center pairs\n",static_cast<unsigned long long>(pairCount_));
+  if(reduction_=="DIPOLE" && pbc_) {
+    warning("Periodic DIPOLE is a diagnostic: a charged center changing its minimum image can cause "
+            "a finite jump, and a degenerate circular charge center is undefined. "
+            "This observable cannot be biased under PBC.");
+  }
+  if(reduction_=="FOURIER" || reduction_=="DIPOLE") {
+    log.printf("  %s reduction over %u centers\n",reduction_.c_str(),unsigned(centers_.size()));
+  } else {
+    log.printf("  reducing %llu explicit center pairs\n",static_cast<unsigned long long>(pairCount_));
+  }
+}
+
+void VoronoiDistance::apply() {
+  if(pbc_ && reduction_=="DIPOLE" && getPntrToComponent(0)->forcesWereAdded()) {
+    error("periodic DIPOLE is observation-only because a charged center can change image");
+  }
+  Colvar::apply();
 }
 
 void VoronoiDistance::calculate() {
   const Assignment& assignment=calculateAssignment();
+  if(reduction_=="FOURIER") {
+    calculateFourier(assignment);
+    return;
+  }
+  if(reduction_=="DIPOLE") {
+    calculateDipole(assignment);
+    return;
+  }
   const std::vector<double> defect=defects(assignment);
+  if(reduction_=="CHORD_PAIR") {
+    calculateChordPair(assignment,defect,selection_,firstSize_);
+    return;
+  }
   std::vector<double> derivativeByDefect(centers_.size(),0.0);
   std::vector<Vector> derivatives(getNumberOfAtoms());
   Tensor virial;
@@ -2438,6 +2560,229 @@ void VoronoiDistance::calculate() {
 
   addAssignmentDerivatives(assignment,derivativeByDefect,
                            derivatives,virial);
+  finalize(value,derivatives,virial);
+}
+
+void VoronoiDistance::calculateChordPair(const Assignment& assignment,
+    const std::vector<double>& defect,
+    const std::vector<unsigned>& selected, unsigned first) {
+  const auto& box=getPbc().getBox();
+  const auto& inverse=getPbc().getInvBox();
+  const double pi=std::acos(-1.0);
+  std::array<Vector,3> cell;
+  Vector lengthSquared;
+  for(unsigned axis=0; axis<3; ++axis) {
+    for(unsigned cart=0; cart<3; ++cart) {
+      if(!std::isfinite(box(axis,cart)) || !std::isfinite(inverse(cart,axis))) {
+        error("REDUCTION=CHORD_PAIR requires a finite nonsingular cell");
+      }
+      cell[axis][cart]=box(axis,cart);
+    }
+    lengthSquared[axis]=cell[axis].modulo2();
+    if(lengthSquared[axis]<=0.0) {
+      error("REDUCTION=CHORD_PAIR requires nonzero cell vectors");
+    }
+  }
+  std::vector<double> sensitivity(centers_.size(),0.0);
+  std::vector<Vector> derivatives(getNumberOfAtoms());
+  Tensor virial;
+  double value=0.0;
+  const bool within=firstSize_==selection_.size();
+  const bool directOwner=ownsDirectDerivatives();
+  Vector cellWeights;
+  for(unsigned row=0; row<first; ++row) {
+    const unsigned i=selected[row];
+    for(unsigned col=within ? row+1 : first; col<selected.size(); ++col) {
+      const unsigned k=selected[col];
+      Vector fractional=getPbc().realToScaled(getPosition(k)-getPosition(i));
+      Vector sine, cosine;
+      double squared=0.0;
+      for(unsigned axis=0; axis<3; ++axis) {
+        // Only trigonometric phases use the representative; sin^2 is periodic.
+        fractional[axis]-=std::nearbyint(fractional[axis]);
+        sine[axis]=std::sin(pi*fractional[axis]);
+        if(directOwner) {
+          cosine[axis]=std::cos(pi*fractional[axis]);
+        }
+        squared+=lengthSquared[axis]*sine[axis]*sine[axis]/(pi*pi);
+      }
+      const double norm=std::sqrt(squared+chordEpsilon_*chordEpsilon_);
+      const double distance=squared/(norm+chordEpsilon_);
+      const double product=defect[i]*defect[k];
+      value-=product*distance;
+      sensitivity[i]-=defect[k]*distance;
+      sensitivity[k]-=defect[i]*distance;
+      if(directOwner) {
+        Vector gradient;
+        for(unsigned axis=0; axis<3; ++axis) {
+          const double phaseDerivative=lengthSquared[axis]*sine[axis]*cosine[axis]/pi/norm;
+          for(unsigned cart=0; cart<3; ++cart) {
+            gradient[cart]-=product*phaseDerivative*inverse(cart,axis);
+          }
+          // Fractional phases are fixed under affine strain; differentiate cell lengths.
+          cellWeights[axis]+=product*sine[axis]*sine[axis]/(pi*pi)/norm;
+        }
+        derivatives[i]-=gradient;
+        derivatives[k]+=gradient;
+      }
+    }
+  }
+  if(directOwner) {
+    for(unsigned axis=0; axis<3; ++axis) {
+      virial+=cellWeights[axis]*Tensor(cell[axis],cell[axis]);
+    }
+  }
+  addAssignmentDerivatives(assignment,sensitivity,derivatives,virial);
+  finalize(value,derivatives,virial);
+}
+
+void VoronoiDistance::calculateFourier(const Assignment& assignment) {
+  const auto defect=defects(assignment);
+  const auto& box=getPbc().getBox();
+  const auto& inverse=getPbc().getInvBox();
+  const double pi=std::acos(-1.0);
+  // Keep the full pool's origin and accumulation order even if GROUP1
+  // is permuted or the first center has no defect or derivative support.
+  std::vector<Vector> cosine(centers_.size()), sine(centers_.size());
+  Vector cosineSum, sineSum, prefactor;
+  for(unsigned axis=0; axis<3; ++axis) {
+    double lengthSquared=0.0;
+    for(unsigned cart=0; cart<3; ++cart) {
+      if(!std::isfinite(box(axis,cart)) || !std::isfinite(inverse(cart,axis))) {
+        error("REDUCTION=FOURIER requires a finite nonsingular cell");
+      }
+      lengthSquared+=box(axis,cart)*box(axis,cart);
+    }
+    if(lengthSquared<=0.0) {
+      error("REDUCTION=FOURIER requires nonzero cell vectors");
+    }
+    prefactor[axis]=lengthSquared/(4*pi*pi);
+  }
+  // The squared mode amplitude is invariant under a common phase rotation.
+  const Vector origin=getPosition(0);
+  for(unsigned i=0; i<centers_.size(); ++i) {
+    const Vector fractional=getPbc().realToScaled(getPosition(i)-origin);
+    for(unsigned axis=0; axis<3; ++axis) {
+      // Reduce phases before trig evaluation; no discontinuous image enters the observable.
+      const double angle=2*pi*(fractional[axis]-std::nearbyint(fractional[axis]));
+      cosine[i][axis]=std::cos(angle);
+      sine[i][axis]=std::sin(angle);
+      cosineSum[axis]+=defect[i]*cosine[i][axis];
+      sineSum[axis]+=defect[i]*sine[i][axis];
+    }
+  }
+  double squared=0.0;
+  for(unsigned axis=0; axis<3; ++axis) {
+    squared+=prefactor[axis]*(cosineSum[axis]*cosineSum[axis]+sineSum[axis]*sineSum[axis]);
+  }
+  const double norm=std::sqrt(squared+fourierEpsilon_*fourierEpsilon_);
+  std::vector<double> sensitivity(centers_.size(),0.0);
+  std::vector<Vector> derivatives(getNumberOfAtoms());
+  Tensor virial;
+  const bool directOwner=ownsDirectDerivatives();
+  for(unsigned i=0; i<centers_.size(); ++i) {
+    for(unsigned axis=0; axis<3; ++axis) {
+      sensitivity[i]+=prefactor[axis]*(cosineSum[axis]*cosine[i][axis]+sineSum[axis]*sine[i][axis])/norm;
+      if(directOwner) {
+        const double phaseDerivative=2*pi*defect[i]*prefactor[axis]*
+                                     (-cosineSum[axis]*sine[i][axis]+sineSum[axis]*cosine[i][axis])/norm;
+        for(unsigned cart=0; cart<3; ++cart) {
+          derivatives[i][cart]+=phaseDerivative*inverse(cart,axis);
+        }
+      }
+    }
+  }
+  if(directOwner) {
+    // Under affine strain the fractional phases stay fixed. Only cell lengths
+    // contribute directly; assignment virial is propagated separately below.
+    for(unsigned axis=0; axis<3; ++axis) {
+      Vector cellVector;
+      for(unsigned cart=0; cart<3; ++cart) {
+        cellVector[cart]=box(axis,cart);
+      }
+      const double modeSquared=cosineSum[axis]*cosineSum[axis]+sineSum[axis]*sineSum[axis];
+      virial-=(modeSquared/(4*pi*pi)/norm)*Tensor(cellVector,cellVector);
+    }
+  }
+  // Stable near zero, where subtracting epsilon from norm loses precision.
+  const double value=squared/(norm+fourierEpsilon_);
+  addAssignmentDerivatives(assignment,sensitivity,derivatives,virial);
+  finalize(value,derivatives,virial);
+}
+
+void VoronoiDistance::calculateDipole(const Assignment& assignment) {
+  const auto defect=defects(assignment);
+  // In a neutral pool the origin drops out of the moment and its derivatives.
+  const Vector origin=getPosition(0);
+  std::vector<Vector> displacements(centers_.size());
+  for(unsigned i=0; i<centers_.size(); ++i) {
+    displacements[i]=getPosition(i)-origin;
+  }
+  if(pbc_) {
+    const auto box=getPbc().getBox();
+    const double weight=std::accumulate(defect.begin(),defect.end(),0.0,
+    [](const double sum, const double value) {
+      return sum+std::fabs(value);
+    });
+    const double pi=std::acos(-1.0);
+    for(unsigned axis=0; axis<3; ++axis) {
+      for(unsigned other=0; other<3; ++other) {
+        if(axis!=other && box(axis,other)!=0.0) {
+          error("REDUCTION=DIPOLE currently requires orthorhombic PBC");
+        }
+      }
+      const double length=box(axis,axis);
+      if(!std::isfinite(length) || length<=0.0) {
+        error("REDUCTION=DIPOLE requires positive finite box lengths");
+      }
+      // With no defects the regularized moment and its gradient vanish.
+      if(weight==0.0) {
+        continue;
+      }
+      double cosine=0.0, sine=0.0;
+      for(unsigned i=0; i<centers_.size(); ++i) {
+        const double phase=std::remainder(displacements[i][axis],length)/length;
+        const double angle=2*pi*phase;
+        cosine+=std::fabs(defect[i])*std::cos(angle);
+        sine+=std::fabs(defect[i])*std::sin(angle);
+      }
+      if(std::hypot(cosine,sine)<=1e-12*weight) {
+        error("REDUCTION=DIPOLE circular charge center is degenerate");
+      }
+      const double reference=length*std::atan2(sine,cosine)/(2*pi);
+      // Reduce in length units. Rounding a near-half displacement to an
+      // exact tie can shift the moment by a whole charge times the box length.
+      for(auto& displacement: displacements) {
+        const double d=std::remainder(displacement[axis]-reference,length);
+        displacement[axis]=(d>=0.5*length ? -d : d);
+      }
+    }
+  }
+  Vector dipole;
+  for(unsigned i=0; i<centers_.size(); ++i) {
+    dipole+=defect[i]*displacements[i];
+  }
+  // Scale both the norm and the rationalized difference to avoid squaring
+  // extreme regularizers or subtracting nearly equal lengths.
+  const double magnitude=std::hypot(dipole[0],dipole[1],dipole[2]);
+  const double norm=std::hypot(magnitude,dipoleEpsilon_);
+  const double value=magnitude*(magnitude/norm)/(1.0+dipoleEpsilon_/norm);
+  Vector direction;
+  for(unsigned axis=0; axis<3; ++axis) {
+    direction[axis]=dipole[axis]/norm;
+  }
+  std::vector<double> sensitivity(centers_.size());
+  std::vector<Vector> derivatives(getNumberOfAtoms());
+  Tensor virial;
+  for(unsigned i=0; i<centers_.size(); ++i) {
+    sensitivity[i]=dotProduct(direction,displacements[i]);
+    if(ownsDirectDerivatives()) {
+      const Vector direct=defect[i]*direction;
+      derivatives[i]+=direct;
+      virial-=Tensor(direct,displacements[i]);
+    }
+  }
+  addAssignmentDerivatives(assignment,sensitivity,derivatives,virial);
   finalize(value,derivatives,virial);
 }
 
