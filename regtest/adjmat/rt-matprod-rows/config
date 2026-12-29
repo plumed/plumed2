@@ -1,6 +1,7 @@
 type=driver
 plumed_modules="adjmat matrixtools"
-# MATRIX_PRODUCT of a sparse matrix that has empty rows with one that has fewer rows: it stopped with "cannot get value"
+# MATRIX_PRODUCT of two sparse matrices. It stopped with "cannot get value" if the first had an empty row and the second fewer rows,
+# and it was wrong if one of the rows of the second was full
 arg="--plumed plumed.dat --ixyz atoms.xyz --length-units nm --dump-forces forces --dump-forces-fmt=%8.4f"
 extra_files="../rt-matprod-sparse-forces/atoms.xyz"
 
