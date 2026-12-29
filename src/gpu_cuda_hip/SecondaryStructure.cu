@@ -49,7 +49,8 @@ namespace secondarystructure {
 
 namespace {
 
-constexpr unsigned threadsPerBlock = 128;
+/// Few segments are left by the cutoffs, and each takes long: with small blocks they are spread on more of the GPU
+constexpr unsigned threadsPerBlock = 32;
 /// The value and the virial
 constexpr unsigned nsums = 10;
 

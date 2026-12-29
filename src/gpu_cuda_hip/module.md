@@ -144,6 +144,17 @@ b: ANTIBETARMSD RESIDUES=all STRANDS_CUTOFF=1 USEGPU GPU_BACKEND=CUDA
 - The vector of the distances (the value with `LESS_THAN`) is computed on the CPU, and only if it is used elsewhere in the input.
 - With MPI all the processes compute some of the segments, each on its GPU.
 
+Time in ms of a step (value and forces) on the same A100 with 8 CPU threads, and on 8 and 32 cores of the CPU, for a protein of 8687 atoms with
+`LESS_THAN={RATIONAL R_0=0.08 NN=8 MM=12}`:
+
+| Action | CUDA | OpenACC | CPU, 8 cores | CPU, 32 cores |
+|---|---|---|---|---|
+| ALPHARMSD | 0.30 | 0.41 | 0.39 | 0.39 |
+| ANTIBETARMSD, `STRANDS_CUTOFF=1` | 0.33 | 0.46 | 2.34 | 1.30 |
+| PARABETARMSD, `STRANDS_CUTOFF=1` | 0.53 | 0.71 | 3.39 | 1.71 |
+| the three together, `STRANDS_CUTOFF=1` | 0.65 | 1.48 | 5.81 | 2.86 |
+| the three together, `STRANDS_CUTOFF=0` | 9.6 | 9.6 | 124 | 33 |
+
 ## SAXS and SANS
 
 ````
