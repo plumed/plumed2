@@ -79,7 +79,7 @@ public:
 /// Waits for the calculation queued by start(). It sets the sum over the segments of this process and its derivatives, with respect to
 /// the positions and then to the box (3*natoms+9 elements)
   virtual void finish(double& value,std::vector<double>& derivatives) = 0;
-/// Waits for the calculation queued by start(), whose results are not needed
+/// Waits for the calculation queued by start(), whose results are not needed: also its errors are ignored
   virtual void cancel() = 0;
 };
 

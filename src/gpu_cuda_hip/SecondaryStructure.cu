@@ -241,8 +241,10 @@ class CudaSecondaryStructure :
 /// again (the destructor waits for the queued work)
   template<class F>
   void run(F&& f) {
-    CUDAHELPERS::deviceGuard guard(gpu);
+    CUDAHELPERS::deviceGuard guard;
     try {
+      // if it fails the queued work must be waited for too
+      guard.enter(gpu);
       f();
     } catch(...) {
       workspace.reset();

@@ -301,7 +301,12 @@ void SecondaryStructureCount::launch() {
 
 void SecondaryStructureCount::cancelLaunch() {
   if( backend && !launchFailure ) {
-    backend->cancel();
+    try {
+      backend->cancel();
+    } catch(...) {
+      // An error of the work that is thrown away does not matter: calculate() starts it again, and if the GPU
+      // cannot be used all the processes know it there. Thrown here it would leave the others waiting
+    }
   }
   launchFailure=nullptr;
 }

@@ -77,6 +77,8 @@ public:
     queued=false;
     // the results are not those of the next calculation
     sum=1e10;
+    // an error of the work that is thrown away does not stop PLUMED
+    plumed_merror("the test backend fails in cancel");
   }
 };
 
