@@ -1,0 +1,13 @@
+type=driver
+plumed_modules="adjmat matrixtools"
+# MATRIX_PRODUCT of a sparse matrix that has empty rows with one that has fewer rows: it stopped with "cannot get value"
+arg="--plumed plumed.dat --ixyz atoms.xyz --length-units nm --dump-forces forces --dump-forces-fmt=%8.4f"
+extra_files="../rt-matprod-sparse-forces/atoms.xyz"
+
+function plumed_regtest_after(){
+  # the number of lines, and the largest force of the difference: must be zero
+  awk 'NF==4{for(i=2;i<=4;i++){v=$i<0?-$i:$i; if(v>m)m=v}; n++} END{printf("%d lines, the largest force is %.4f\n",n,m)}' forces > maxforce
+  # the sign of a zero depends on the compiler
+  sed 's/-0\.0000/ 0.0000/g' colvar > unsigned && mv unsigned colvar
+  rm -f forces
+}

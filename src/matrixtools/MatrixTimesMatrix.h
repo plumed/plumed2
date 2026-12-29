@@ -25,6 +25,9 @@
 #include "core/ActionWithMatrix.h"
 #include "core/ParallelTaskManager.h"
 
+#include <cmath>
+#include <cstddef>
+
 namespace PLMD {
 namespace matrixtools {
 
@@ -90,6 +93,7 @@ public:
   explicit MatrixTimesMatrix(const ActionOptions&);
   void prepare() override ;
   unsigned getNumberOfDerivatives() override;
+  int checkTaskIsActive( const unsigned& itask ) const override ;
   void calculate() override ;
   void getInputData( std::vector<double>& inputdata, ArgumentsBookkeeping& argumentsMap ) const override ;
   void getInputData( std::vector<float>& inputdata, ArgumentsBookkeeping& argumentsMap ) const override ;
@@ -174,6 +178,27 @@ MatrixTimesMatrix<CV, myPTM>::MatrixTimesMatrix(const ActionOptions&ao):
 template <class CV, typename myPTM>
 unsigned MatrixTimesMatrix<CV, myPTM>::getNumberOfDerivatives() {
   return getPntrToArgument(0)->getNumberOfStoredValues() + getPntrToArgument(1)->getNumberOfStoredValues();
+}
+
+/// Without a mask, a row of the product is zero if the elements of that row of the first matrix are. The rows of the second
+/// matrix are not those of the product, and can be fewer
+template <class CV, typename myPTM>
+int MatrixTimesMatrix<CV, myPTM>::checkTaskIsActive( const unsigned& itask ) const {
+  if( getNumberOfMasks()>0 ) {
+    return ActionWithMatrix::checkTaskIsActive( itask );
+  }
+  const Value* arg = getPntrToArgument(0);
+  if( isDissimilarities || !arg->isDerivativeZeroWhenValueIsZero() ) {
+    return 1;
+  }
+  const std::size_t start = itask*static_cast<std::size_t>( arg->getNumberOfColumns() );
+  const std::size_t rowlen = arg->getRowLength( itask );
+  for(std::size_t k=0; k<rowlen; ++k) {
+    if( std::fabs( arg->get( start+k, false ) )>0.0 ) {
+      return 1;
+    }
+  }
+  return -1;
 }
 
 template <class CV, typename myPTM>

@@ -1,0 +1,16 @@
+# the atoms 21-24 are far from the others: the last four rows of a are empty, and b has 8 rows
+a: CONTACT_MATRIX GROUPA=1-24 GROUPB=5-12 SWITCH={RATIONAL R_0=0.3 D_MAX=0.6}
+b: CONTACT_MATRIX GROUPA=5-12 GROUPB=1-6 SWITCH={RATIONAL R_0=0.3 D_MAX=0.6}
+p: MATRIX_PRODUCT ARG=a,b
+pf: CUSTOM ARG=p FUNC=x*x+2*x PERIODIC=NO
+ps: SUM ARG=pf PERIODIC=NO
+# the product of the transposed matrices has the same elements
+at: CONTACT_MATRIX GROUPA=5-12 GROUPB=1-24 SWITCH={RATIONAL R_0=0.3 D_MAX=0.6}
+bt: CONTACT_MATRIX GROUPA=1-6 GROUPB=5-12 SWITCH={RATIONAL R_0=0.3 D_MAX=0.6}
+q: MATRIX_PRODUCT ARG=bt,at
+qf: CUSTOM ARG=q FUNC=x*x+2*x PERIODIC=NO
+qs: SUM ARG=qf PERIODIC=NO
+# the forces of the difference must be zero
+d: COMBINE ARG=ps,qs COEFFICIENTS=1,-1 PERIODIC=NO
+BIASVALUE ARG=d
+PRINT ARG=ps,qs,d FILE=colvar FMT=%10.4f
