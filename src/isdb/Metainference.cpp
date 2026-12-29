@@ -1072,7 +1072,9 @@ double Metainference::getEnergySP(const std::vector<double> &mean, const std::ve
                                   const double scale, const double offset) {
   const double scale2 = scale*scale;
   const double sm2    = sigma_mean2_[0];
-  const double ss2    = sigma[0]*sigma[0] + scale2*sm2;
+  // sigma mean in the units of the experimental data
+  const double ssm2   = scale2*sm2;
+  const double ss2    = sigma[0]*sigma[0] + ssm2;
   const double sss    = sigma[0]*sigma[0] + sm2;
 
   double ene = 0.0;
@@ -1082,8 +1084,8 @@ double Metainference::getEnergySP(const std::vector<double> &mean, const std::ve
     for(unsigned i=0; i<narg; ++i) {
       const double dev = scale*mean[i]-parameters[i]+offset;
       const double a2 = 0.5*dev*dev + ss2;
-      if(sm2 > 0.0) {
-        ene += std::log(2.0*a2/(1.0-std::exp(-a2/sm2)));
+      if(ssm2 > 0.0) {
+        ene += std::log(2.0*a2/(1.0-std::exp(-a2/ssm2)));
       } else {
         ene += std::log(2.0*a2);
       }
@@ -1109,12 +1111,14 @@ double Metainference::getEnergySPE(const std::vector<double> &mean, const std::v
     #pragma omp for reduction( + : ene)
     for(unsigned i=0; i<narg; ++i) {
       const double sm2 = sigma_mean2_[i];
-      const double ss2 = sigma[i]*sigma[i] + scale2*sm2;
+      // sigma mean in the units of the experimental data
+      const double ssm2 = scale2*sm2;
+      const double ss2 = sigma[i]*sigma[i] + ssm2;
       const double sss = sigma[i]*sigma[i] + sm2;
       const double dev = scale*mean[i]-parameters[i]+offset;
       const double a2  = 0.5*dev*dev + ss2;
-      if(sm2 > 0.0) {
-        ene += 0.5*std::log(sss) + 0.5*std::log(0.5*M_PI*M_PI/ss2) + std::log(2.0*a2/(1.0-std::exp(-a2/sm2)));
+      if(ssm2 > 0.0) {
+        ene += 0.5*std::log(sss) + 0.5*std::log(0.5*M_PI*M_PI/ss2) + std::log(2.0*a2/(1.0-std::exp(-a2/ssm2)));
       } else {
         ene += 0.5*std::log(sss) + 0.5*std::log(0.5*M_PI*M_PI/ss2) + std::log(2.0*a2);
       }
@@ -1549,8 +1553,9 @@ double Metainference::doMonteCarlo(const std::vector<double> &mean_) {
 void Metainference::getEnergyForceSP(const std::vector<double> &mean, const std::vector<double> &dmean_x,
                                      const std::vector<double> &dmean_b) {
   const double scale2 = scale_*scale_;
-  const double sm2    = sigma_mean2_[0];
-  const double ss2    = sigma_[0]*sigma_[0] + scale2*sm2;
+  // sigma mean in the units of the experimental data
+  const double ssm2   = scale2*sigma_mean2_[0];
+  const double ss2    = sigma_[0]*sigma_[0] + ssm2;
   std::vector<double> f(narg,0);
 
   if(master) {
@@ -1560,11 +1565,11 @@ void Metainference::getEnergyForceSP(const std::vector<double> &mean, const std:
       for(unsigned i=0; i<narg; ++i) {
         const double dev = scale_*mean[i]-parameters[i]+offset_;
         const double a2 = 0.5*dev*dev + ss2;
-        if(sm2 > 0.0) {
-          const double t = std::exp(-a2/sm2);
+        if(ssm2 > 0.0) {
+          const double t = std::exp(-a2/ssm2);
           const double dt = 1./t;
           const double dit = 1./(1.-dt);
-          f[i] = -scale_*dev*(dit/sm2 + 1./a2);
+          f[i] = -scale_*dev*(dit/ssm2 + 1./a2);
         } else {
           f[i] = -scale_*dev*(1./a2);
         }
@@ -1600,15 +1605,16 @@ void Metainference::getEnergyForceSPE(const std::vector<double> &mean, const std
     {
       #pragma omp for
       for(unsigned i=0; i<narg; ++i) {
-        const double sm2 = sigma_mean2_[i];
-        const double ss2 = sigma_[i]*sigma_[i] + scale2*sm2;
+        // sigma mean in the units of the experimental data
+        const double ssm2 = scale2*sigma_mean2_[i];
+        const double ss2 = sigma_[i]*sigma_[i] + ssm2;
         const double dev = scale_*mean[i]-parameters[i]+offset_;
         const double a2  = 0.5*dev*dev + ss2;
-        if(sm2 > 0.0) {
-          const double t   = std::exp(-a2/sm2);
+        if(ssm2 > 0.0) {
+          const double t   = std::exp(-a2/ssm2);
           const double dt  = 1./t;
           const double dit = 1./(1.-dt);
-          f[i] = -scale_*dev*(dit/sm2 + 1./a2);
+          f[i] = -scale_*dev*(dit/ssm2 + 1./a2);
         } else {
           f[i] = -scale_*dev*(1./a2);
         }
