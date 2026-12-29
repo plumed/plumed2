@@ -260,7 +260,9 @@ void KDEGpuTaskManager<T>::calculateGrid( GridCoordinatesObject& gridobject ) {
 
 template <class T>
 void KDEGpuTaskManager<T>::applyGridForces( std::vector<double>& outforces ) {
-  std::fill( outforces.begin(), outforces.end(), 0.0 );
+  OpenMP::parallelFor( outforces.size(), OpenMP::getGoodNumThreads( outforces ), [&](const std::size_t i) {
+    outforces[i] = 0.0;
+  });
   runOnGpu( *action, backend!=nullptr, [&]() {
     if( kernels.nkernels==0 ) {
       return;
