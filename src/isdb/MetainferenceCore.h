@@ -248,7 +248,11 @@ private:
 
   // noise type
   unsigned noise_type_;
-  enum { GAUSS, MGAUSS, OUTLIERS, MOUTLIERS, GENERIC };
+  enum { GAUSS, MGAUSS, MARGINAL, OUTLIERS, MOUTLIERS, GENERIC };
+  /// true if each datum has its own sigma, false if there is one for all of them
+  bool sigmaPerDatum() const {
+    return noise_type_!=GAUSS&&noise_type_!=OUTLIERS;
+  }
   unsigned gen_likelihood_;
   enum { LIKE_GAUSS, LIKE_LOGN };
   bool   doscale_;
@@ -409,6 +413,12 @@ private:
                      const double scale, const double offset);
   double getEnergyGJE(const std::vector<double> &mean, const std::vector<double> &sigma,
                       const double scale, const double offset);
+  double getEnergyMarginal(const std::vector<double> &mean, const double scale, const double offset);
+  /// the energy of the noise model in use
+  double getEnergy(const std::vector<double> &mean, const std::vector<double> &sigma,
+                   const double scale, const double offset);
+  /// MARGINAL: set sigma to its estimate given the data
+  void estimateSigmas(const std::vector<double> &mean);
   double getEnergyTerm(const unsigned i, const double mean_i, const double sigma_i) const;
   void getEnergyForceSP(const std::vector<double> &mean, const std::vector<double> &dmean_x, const std::vector<double> &dmean_b);
   void getEnergyForceSPE(const std::vector<double> &mean, const std::vector<double> &dmean_x, const std::vector<double> &dmean_b);
