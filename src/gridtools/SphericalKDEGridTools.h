@@ -35,7 +35,7 @@ public:
   static void readGridParameters( SphericalKDEGridTools& g, ActionWithArguments* action, GridCoordinatesObject& gridobject, std::vector<std::size_t>& shape );
   static void setupGridBounds( SphericalKDEGridTools& g, UniversalVonMisses& p, const Tensor& box, GridCoordinatesObject& gridobject, const std::vector<Value*>& args, Value* myval, Action& action ) {}
 /// the fibonacci grid covers the whole sphere
-  static bool extendGridBounds( SphericalKDEGridTools& g, UniversalVonMisses& p, GridCoordinatesObject& gridobject, const std::vector<Value*>& args, Value* myval, Action& action ) {
+  static bool extendGridBounds( SphericalKDEGridTools& g, UniversalVonMisses& p, const bool fixedwidth, GridCoordinatesObject& gridobject, const std::vector<Value*>& args, Value* myval, Action& action ) {
     return false;
   }
   static bool hasCheckpointState( const SphericalKDEGridTools& g ) {

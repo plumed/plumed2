@@ -147,7 +147,7 @@ void KDEHelper<K,P,G>::setupGridBounds( KDEHelper<K,P,G>& func, const Tensor& bo
 
 template <class K, class P, class G>
 void KDEHelper<K,P,G>::extendGridBounds( KDEHelper<K,P,G>& func, GridCoordinatesObject& gridobject, const std::vector<Value*>& args, Value* myval, Action& action ) {
-  if( G::extendGridBounds( func.g, func.kernelsum.params, gridobject, args, myval, action ) ) {
+  if( G::extendGridBounds( func.g, func.kernelsum.params, func.fixed_width, gridobject, args, myval, action ) ) {
     setupKernelSupport( func, gridobject, args );
   }
 }
