@@ -28,6 +28,7 @@
 #include "tools/Communicator.h"
 #include "tools/NeighborList.h"
 #include "tools/OpenMP.h"
+#include "tools/SwitchingFunction.h"
 
 #include <algorithm>
 #include <array>
@@ -271,7 +272,11 @@ protected:
   std::string normalizedSign(std::string) const;
   std::vector<unsigned> mapSelection(const std::vector<AtomNumber>&,
                                      const std::string&, bool) const;
-  bool neighborListNeedsUpdate();
+  std::vector<AtomNumber> additionalAtoms_;
+  std::size_t assignmentAtomCount() const {
+    return centers_.size()+assigned_.size();
+  }
+  const std::vector<Vector>& assignmentPositions(std::vector<Vector>&) const;
   const Assignment& calculateAssignment();
   std::vector<double> defects(const Assignment&) const;
   void addAssignmentDerivatives(const Assignment&, const std::vector<double>&,
@@ -556,6 +561,14 @@ SoftVoronoiBase::SoftVoronoiBase(const ActionOptions& ao):
     if(neighborSkin>0.0 && neighborStride==1) {
       error("NL_SKIN requires NL_STRIDE greater than one");
     }
+  } else {
+    for(const std::string key : {
+          "NL_CUTOFF","NL_STRIDE","NL_SKIN"
+        }) {
+      if(!getKeyword(key).empty()) {
+        error(key+" requires NLIST");
+      }
+    }
   }
 
   if(useNeighborList) {
@@ -654,14 +667,16 @@ void SoftVoronoiBase::finishSetup(const std::string& displayName) {
     // the assignment on the GPU is started as soon as the atoms are available
     setLaunchable();
   }
+  auto atoms=centers_;
+  atoms.insert(atoms.end(),assigned_.begin(),assigned_.end());
   if(entmax_) {
-    auto atoms=centers_;
-    atoms.insert(atoms.end(),assigned_.begin(),assigned_.end());
-    requestAtoms(atoms);
     logBackend("CPU","Entmax15 with automatic support search");
-  } else {
-    requestAtoms(neighborList_->getFullAtomList());
   }
+  atoms.insert(atoms.end(),additionalAtoms_.begin(),additionalAtoms_.end());
+  if(atoms.size()>(std::numeric_limits<int>::max()-10)/3) {
+    error("Reactive Voronoi exceeds the atom derivative index range");
+  }
+  requestAtoms(atoms);
   log.printf("  %s assigns %u atoms over %u centers with kappa %g\n",
              displayName.c_str(),static_cast<unsigned>(assigned_.size()),
              static_cast<unsigned>(centers_.size()),kappa_);
@@ -674,7 +689,7 @@ void SoftVoronoiBase::finishSetup(const std::string& displayName) {
 
 void SoftVoronoiBase::prepare() {
   if(neighborList_ && neighborList_->getStride()>0) {
-    requestAtoms(neighborList_->getFullAtomList());
+    // The complete atom request, including external anchors, is fixed at setup.
     invalidateList_=firstTime_ || getExchangeStep() ||
                     getStep()%neighborList_->getStride()==0;
     // Keep firstTime_ until a list has actually been used by calculate().
@@ -682,9 +697,15 @@ void SoftVoronoiBase::prepare() {
   }
 }
 
-bool SoftVoronoiBase::neighborListNeedsUpdate() {
-  // the positions of the last update are stored in the (possibly shared) neighbor list, see NeighborListSkin
-  return neighborSkin_>0.0 && neighborList_->needsUpdate(getPositions(),getPbc());
+// NeighborList requires exactly its requested positions. Reuse the original
+// vector unless a reduction appended geometry-only atoms after ASSIGNED.
+const std::vector<Vector>& SoftVoronoiBase::assignmentPositions(std::vector<Vector>& prefix) const {
+  const auto& positions=getPositions();
+  if(additionalAtoms_.empty()) {
+    return positions;
+  }
+  prefix.assign(positions.begin(),positions.begin()+assignmentAtomCount());
+  return prefix;
 }
 
 SoftVoronoiBase::~SoftVoronoiBase() {
@@ -695,11 +716,11 @@ SoftVoronoiBase::~SoftVoronoiBase() {
 bool SoftVoronoiBase::sharedCoordinatesMatch() const {
   if(!shared_->valid || shared_->step!=getStep() ||
       shared_->evaluation!=getEvaluationId() ||
-      shared_->positions.size()!=getPositions().size()) {
+      shared_->positions.size()!=assignmentAtomCount()) {
     return false;
   }
   const auto& positions=getPositions();
-  for(unsigned i=0; i<positions.size(); ++i) {
+  for(unsigned i=0; i<shared_->positions.size(); ++i) {
     for(unsigned k=0; k<3; ++k) {
       if(positions[i][k]!=shared_->positions[i][k]) {
         return false;
@@ -731,7 +752,7 @@ void SoftVoronoiBase::resetSharedEvaluation() {
   shared_->valid=false;
   shared_->geometry.clear();
   shared_->assignments.clear();
-  shared_->positions=getPositions();
+  shared_->positions.assign(getPositions().begin(),getPositions().begin()+assignmentAtomCount());
   shared_->box=getPbc().getBox();
   shared_->step=getStep();
   shared_->evaluation=getEvaluationId();
@@ -1053,22 +1074,26 @@ SoftVoronoiBase::Assignment SoftVoronoiBase::computeAssignment(const bool wait) 
   }
   auto& neighbors=shared_ ? shared_->cudaNeighbors : independentCudaNeighbors_;
   // CPU and CUDA use the same rebuild and safe-skin criteria.
-  if(neighborList_->getStride()>0 && !(shared_ && shared_->valid) &&
-      (invalidateList_ || (shared_ && shared_->trialList) || isGeometryTrial() || neighborListNeedsUpdate())) {
+  if(neighborList_->getStride()>0 && !(shared_ && shared_->valid)) {
+    std::vector<Vector> prefix;
+    const auto& positions=assignmentPositions(prefix);
     // The first consumer after a trial may have been inactive during it.
-    neighborList_->update(getPositions(),getPbc());
-    if(shared_) {
-      shared_->trialList=isGeometryTrial();
+    if(invalidateList_ || (shared_ && shared_->trialList) || isGeometryTrial() ||
+        (neighborSkin_>0.0 && neighborList_->needsUpdate(positions,getPbc()))) {
+      neighborList_->update(positions,getPbc());
+      if(shared_) {
+        shared_->trialList=isGeometryTrial();
+      }
+      ++neighbors.version;
+      neighbors.offsets.clear();
     }
-    ++neighbors.version;
-    neighbors.offsets.clear();
   }
   if(context) {
     Assignment result;
     result.cuda=context;
     result.occupancy.resize(centers_.size());
-    std::vector<double> positions(3*getPositions().size());
-    for(unsigned atom=0; atom<getPositions().size(); ++atom) {
+    std::vector<double> positions(3*assignmentAtomCount());
+    for(unsigned atom=0; atom<assignmentAtomCount(); ++atom) {
       for(unsigned axis=0; axis<3; ++axis) {
         positions[3*atom+axis]=getPosition(atom)[axis];
       }
@@ -1449,14 +1474,14 @@ void SoftVoronoiBase::addAssignmentDerivatives(
   }
 
   if(assignment.cuda) {
-    std::vector<double> gradient(3*derivatives.size());
+    std::vector<double> gradient(3*assignmentAtomCount());
     double boxGradient[9];
     try {
       assignment.cuda->backward(derivativeByDefect.data(),gradient.data(),boxGradient);
     } catch(const std::exception& failure) {
       error(std::string(failure.what())+" step="+std::to_string(getStep()));
     }
-    for(unsigned i=0; i<derivatives.size(); ++i)
+    for(unsigned i=0; i<assignmentAtomCount(); ++i)
       for(unsigned k=0; k<3; ++k) {
         derivatives[i][k]+=gradient[3*i+k];
       }
@@ -2069,6 +2094,204 @@ void VoronoiCoordination::calculate() {
   Tensor virial;
   addAssignmentDerivatives(assignment,derivativeByDefect,
                            derivatives,virial);
+  finalize(value,derivatives,virial);
+}
+
+//+PLUMEDOC COLVAR VORONOI_ROLE
+/*
+Calculate a smooth geometry-dependent role reduction of Voronoi occupancies.
+
+For a center i and anchors a, let c_ia be the SWITCH contact of their distance.
+COMPLEMENT=1 replaces that contact by 1-c_ia. The role membership is the
+product m_i of these factors. This action returns
+
+$$ Q_p=\sum_{i\in SELECT} b_i m_i (n_i-\nu_i)^p,\qquad p=0,1,2. $$
+
+The occupancies n_i and references nu_i are defined by
+[VORONOI_COORDINATION](VORONOI_COORDINATION.md). POWER=0 counts role membership
+and does not use n_i or REFERENCE in its value. POWER=1 with REFERENCE=0
+counts assigned atoms in a dynamic role. COEFFICIENTS defaults to one.
+Use POWER=2 to measure defect activity regardless of sign. At exactly zero
+defect this term and its slope vanish, so the contact calculation can be
+skipped. POWER=1 retains the response of a neutral site to proton transfer.
+
+ANCHORS can include atoms outside CENTERS and ASSIGNED. Their coordinates
+affect membership but never change the set of assignment candidates.
+Use SWITCH for a common contact function or SWITCH1, SWITCH2 and so on
+in ANCHORS order. A single COMPLEMENT flag applies to all anchors.
+The roles can overlap and are not normalized across centers.
+
+The example counts assigned atoms on centers close to atom 7 and far from
+atom 8. Both anchor motion and changing occupancies contribute to the forces.
+
+```plumed
+r: VORONOI_ROLE CENTERS=1-3 ASSIGNED=4-6 REFERENCE=0 KAPPA=10 ANCHORS=7,8 SWITCH={RATIONAL R_0=0.3} COMPLEMENT=0,1
+PRINT ARG=r FILE=COLVAR
+```
+*/
+//+ENDPLUMEDOC
+
+class VoronoiRole : public SoftVoronoiBase {
+  std::vector<unsigned> selected_, anchors_;
+  std::vector<double> coefficients_;
+  std::vector<int> complement_;
+  std::vector<SwitchingFunction> switches_;
+  int power_=1;
+public:
+  explicit VoronoiRole(const ActionOptions&);
+  static void registerKeywords(Keywords&);
+  void calculate() override;
+};
+
+PLUMED_REGISTER_ACTION(VoronoiRole,"VORONOI_ROLE")
+
+void VoronoiRole::registerKeywords(Keywords& keys) {
+  Colvar::registerKeywords(keys);
+  registerCommonKeywords(keys);
+  keys.add("atoms","SELECT","Optional static subset of CENTERS included in the role");
+  keys.add("atoms","ANCHORS","Distinct geometry anchors; these do not enter the assignment pool");
+  keys.add("numbered","SWITCH","Common anchor-center switching function, or one per anchor "
+           "in ANCHORS order using SWITCH1, SWITCH2, etc.");
+  keys.add("optional","COMPLEMENT","One 0/1 value or one per anchor; 1 uses one minus its contact");
+  keys.add("optional","COEFFICIENTS","One coefficient or one per selected center");
+  keys.add("compulsory","POWER","1","Occupancy-defect power 0, 1, or 2; zero counts role membership");
+  setScalarDescription(keys,"the geometry-weighted reduction of Voronoi occupancies");
+}
+
+VoronoiRole::VoronoiRole(const ActionOptions& ao):
+  Action(ao), SoftVoronoiBase(ao) {
+  std::vector<AtomNumber> selectedAtoms, anchorAtoms;
+  parseAtomList("SELECT",selectedAtoms);
+  selected_=mapSelection(selectedAtoms,"SELECT",true);
+  parseAtomList("ANCHORS",anchorAtoms);
+  if(anchorAtoms.empty()) {
+    error("ANCHORS must contain at least one atom");
+  }
+  std::set<unsigned> uniqueAnchors;
+  auto requested=centers_;
+  requested.insert(requested.end(),assigned_.begin(),assigned_.end());
+  for(const auto atom: anchorAtoms) {
+    if(!uniqueAnchors.insert(atom.index()).second) {
+      error("ANCHORS contains duplicate atoms");
+    }
+    auto found=std::find(requested.begin(),requested.end(),atom);
+    if(found==requested.end()) {
+      anchors_.push_back(requested.size());
+      additionalAtoms_.push_back(atom);
+      requested.push_back(atom);
+    } else {
+      anchors_.push_back(found-requested.begin());
+    }
+  }
+  parseVector("COMPLEMENT",complement_);
+  if(complement_.empty()) {
+    complement_.assign(anchors_.size(),0);
+  } else if(complement_.size()==1) {
+    complement_.resize(anchors_.size(),complement_[0]);
+  }
+  if(complement_.size()!=anchors_.size()) {
+    error("COMPLEMENT must contain one value or one per anchor");
+  }
+  for(const int flag: complement_) {
+    if(flag!=0 && flag!=1) {
+      error("COMPLEMENT values must be 0 or 1");
+    }
+  }
+  parseVector("COEFFICIENTS",coefficients_);
+  if(coefficients_.empty()) {
+    coefficients_.assign(selected_.size(),1.0);
+  } else {
+    broadcastOrCheck(coefficients_,selected_.size(),"COEFFICIENTS");
+  }
+  parse("POWER",power_);
+  if(power_<0 || power_>2) {
+    error("POWER must be 0, 1, or 2");
+  }
+  std::string common;
+  parse("SWITCH",common);
+  switches_.resize(common.empty() ? anchors_.size() : 1);
+  for(unsigned a=0; a<anchors_.size(); ++a) {
+    std::string spec;
+    if(parseNumbered("SWITCH",a+1,spec)) {
+      if(!common.empty()) {
+        error("do not combine SWITCH with numbered switches");
+      }
+    } else if(common.empty()) {
+      error("SWITCH is required unless all numbered switches are given, missing SWITCH"+std::to_string(a+1));
+    } else if(a==0) {
+      spec=common;
+    } else {
+      continue;
+    }
+    std::string message;
+    switches_[a].set(spec,message);
+    if(!message.empty()) {
+      error("invalid SWITCH"+(common.empty() ? std::to_string(a+1) : std::string())+": "+message);
+    }
+  }
+  finishSetup("VORONOI_ROLE");
+  log.printf("  role uses %u anchors and %u selected centers, POWER=%d\n",
+             unsigned(anchors_.size()),unsigned(selected_.size()),power_);
+}
+
+void VoronoiRole::calculate() {
+  const auto& assignment=calculateAssignment();
+  const bool direct=ownsDirectDerivatives();
+  std::vector<Vector> derivatives(getNumberOfAtoms());
+  std::vector<double> byDefect(centers_.size(),0.0);
+  Tensor virial;
+  double value=0.0;
+  std::vector<double> factors(anchors_.size()), slopes(anchors_.size());
+  std::vector<Vector> displacements(anchors_.size());
+  for(const unsigned j: anchors_) {
+    if(!finiteVector(getPosition(j))) {
+      error("VORONOI_ROLE encountered a non-finite anchor coordinate");
+    }
+  }
+  for(unsigned s=0; s<selected_.size(); ++s) {
+    const unsigned i=selected_[s];
+    const double q=assignment.occupancy[i]-reference_[i];
+    // At exactly zero defect both q^2 and its derivative vanish. A linear
+    // role can still respond to proton transfer and needs its membership.
+    if(power_==2 && q==0.0) {
+      continue;
+    }
+    double membership=1.0;
+    for(unsigned a=0; a<anchors_.size(); ++a) {
+      const unsigned j=anchors_[a];
+      displacements[a]=pbc_ ? pbcDistance(getPosition(i),getPosition(j)) :
+                       delta(getPosition(i),getPosition(j));
+      const double contact=switches_[switches_.size()==1 ? 0 : a].calculateSqr(displacements[a].modulo2(),slopes[a]);
+      factors[a]=complement_[a] ? 1.0-contact : contact;
+      if(complement_[a]) {
+        slopes[a]=-slopes[a];
+      }
+      membership*=factors[a];
+    }
+    const double reduction=power_==0 ? 1.0 : (power_==1 ? q : q*q);
+    const double coefficient=coefficients_[s];
+    value+=coefficient*membership*reduction;
+    if(power_!=0) {
+      byDefect[i]+=coefficient*membership*(power_==1 ? 1.0 : 2.0*q);
+    }
+    if(direct) {
+      for(unsigned a=0; a<anchors_.size(); ++a) {
+        double rest=coefficient*reduction;
+        for(unsigned b=0; b<anchors_.size(); ++b) {
+          if(b!=a) {
+            rest*=factors[b];
+          }
+        }
+        const Vector gradient=(rest*slopes[a])*displacements[a];
+        derivatives[i]-=gradient;
+        derivatives[anchors_[a]]+=gradient;
+        virial-=Tensor(gradient,displacements[a]);
+      }
+    }
+  }
+  if(power_!=0) {
+    addAssignmentDerivatives(assignment,byDefect,derivatives,virial);
+  }
   finalize(value,derivatives,virial);
 }
 
