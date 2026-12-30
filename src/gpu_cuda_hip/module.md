@@ -4,6 +4,8 @@ This module contains the code that runs on a GPU with CUDA (NVIDIA GPUs) or HIP 
   [GHBFIX](GHBFIX.md), used with `USEGPU` (see below);
 - the `CUDA` backend of [SAXS](SAXS.md) and [SANS](SANS.md), used with `USEGPU` too, on one or more GPUs;
 - the `CUDA` backend of [COORDINATIONNUMBER](COORDINATIONNUMBER.md), [Q1](Q1.md), [Q3](Q3.md), [Q4](Q4.md) and [Q6](Q6.md), used with `USEGPU` too;
+- the versions for the GPU of [CONTACT_MATRIX](CONTACT_MATRIX.md) and of the vectors of [DISTANCE](DISTANCE.md), [ANGLE](ANGLE.md), [TORSION](TORSION.md),
+  [DIHEDRAL_CORRELATION](DIHEDRAL_CORRELATION.md), [PLANE](PLANE.md), [POSITION](POSITION.md) and [DIPOLE](DIPOLE.md), used with `USEGPU` too;
 - `CUDACOORDINATION` and `CUDACOORDINATIONFLOAT`, the names of [COORDINATION](COORDINATION.md) with this backend, in double and single
   precision, in the inputs written for the previous versions of PLUMED (see below).
 
@@ -92,12 +94,41 @@ and `MEAN`, for atoms at random with the density of 70 to 75 atoms per nm$^3$:
 | | CUDA | OpenACC | 32 CPU cores |
 |---|---|---|---|
 | COORDINATIONNUMBER, 20000 atoms | 1.2 | 2.5 | 3.4 |
-| COORDINATIONNUMBER, 100000 atoms | 4.7 | 10.6 | 20.8 |
-| Q6, 20000 atoms | 9.1 | 11.1 | 15.8 |
-| Q6, 100000 atoms | 35.5 | 46.8 | 87.7 |
+| COORDINATIONNUMBER, 100000 atoms | 3.9 | 10.6 | 20.7 |
+| Q6, 20000 atoms | 7.9 | 11.1 | 15.2 |
+| Q6, 100000 atoms | 32.9 | 46.7 | 86.4 |
 
 With fewer atoms the CPU can be faster: Q6 of 2176 atoms of a protein, with neighbors among 8687, took 8.8 ms on the GPU and 3.3 on the 32 cores.
 With `MULTIGPU`, 2 or 4 GPUs were slower than one, with 100000 atoms too: adding the results of the processes takes more time than the GPUs save.
+
+## CONTACT_MATRIX and vectors of distances, angles, torsions...
+
+````
+d: DISTANCE ATOMS1=1,2 ATOMS2=3,4 ATOMS3=5,6 USEGPU GPU_BACKEND=CUDA
+m: CONTACT_MATRIX GROUP=1-20000 SWITCH={RATIONAL R_0=0.3 D_MAX=0.6} USEGPU GPU_BACKEND=CUDA
+````
+
+[CONTACT_MATRIX](CONTACT_MATRIX.md), [DISTANCE](DISTANCE.md) (and [DISTANCES](DISTANCES.md)), [ANGLE](ANGLE.md), [TORSION](TORSION.md),
+[DIHEDRAL_CORRELATION](DIHEDRAL_CORRELATION.md), [PLANE](PLANE.md), [POSITION](POSITION.md) and [DIPOLE](DIPOLE.md) with more than one group of atoms.
+
+- `GPU_BACKEND=CUDA` is the name also on AMD GPUs. It can be omitted if the module [gpu_openacc](module_gpu_openacc.md) is not installed.
+- The calculation is that of the CPU and of the module gpu_openacc: in double precision, but for DISTANCE and TORSION, that are computed in single
+  precision (a relative error of about 1e-6). [CONTACT_MATRIX](CONTACT_MATRIX.md) can use all the switching functions but `CUSTOM`.
+- The forces on the atoms of the columns of a matrix are added by many GPU threads at the same time: their last digits can change from run to run.
+- With MPI the first process computes everything, on its GPU. With `MULTIGPU` the calculation is shared between the processes, each using its own GPU.
+- The results go back to the CPU after each action. The actions that use a matrix, such as [MATRIX_VECTOR_PRODUCT](MATRIX_VECTOR_PRODUCT.md), and the other
+  actions of the module [gpu_openacc](module_gpu_openacc.md), do not have this backend yet.
+- For this reason these actions are not faster on a GPU than on many CPU cores: use the GPU if there are few cores for each GPU.
+
+Time in ms of a step (value and forces) on the same A100 with 8 CPU threads, and on 8 and 32 cores of the CPU:
+
+| Action | CUDA | OpenACC | CPU, 8 cores | CPU, 32 cores |
+|---|---|---|---|---|
+| CONTACT_MATRIX, 20000 atoms | 27.3 | 31.3 | 31.7 | 20.1 |
+| CONTACT_MATRIX, 34785 oxygens of water | 17.4 | 19.4 | 21.4 | 13.2 |
+| DISTANCE, 100000 pairs | 5.5 | 6.3 | 6.7 | 4.9 |
+| ANGLE, 50000 angles | 4.4 | 4.9 | 5.3 | 3.8 |
+| TORSION, 50000 torsions | 6.5 | 7.0 | 7.6 | 5.3 |
 
 ## SAXS and SANS
 

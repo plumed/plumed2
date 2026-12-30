@@ -27,6 +27,7 @@
 #include "core/ParallelTaskManager.h"
 #include "core/ActionWithMatrix.h"
 #include "core/PlumedMain.h"
+#include "tools/DeviceArrays.h"
 #include "tools/LinkCells.h"
 #include "tools/HostDevice.h"
 
@@ -56,6 +57,12 @@ struct AdjacencyMatrixData {
   std::size_t* nlist_three{nullptr};
   void update() {
     nlist_three=nlist_three_v.data();
+  }
+  template <class V>
+  void forEachArray( V&& visit ) const {
+    visit( nlist_three, nlist_three_v.size() );
+    PLMD::forEachArray( matrixdata, visit );
+    PLMD::forEachArray( outmat, visit );
   }
 #ifdef _OPENACC
   void toACCDevice() const {

@@ -83,6 +83,9 @@ using the GPU, use the following input:
 CONTACT_MATRIX GROUP=1-1000 SWITCH={EXP D_0=0.2 R_0=0.1 D_MAX=0.66} USEGPU
 ```
 
+If the module [gpu_cuda_hip](module_gpu_cuda_hip.md) is installed too, `GPU_BACKEND=OPENACC` must be added to the actions that both modules
+have, as in this case.
+
 For explicit loading, put `LOAD MODULE=gpu_openacc` before the action.
 PLUMED also activates separately installed hard dependencies, such as symfunc.
 For command-line tools, use
@@ -122,7 +125,7 @@ and the forces of the spherical harmonics are contracted pair by pair, without s
 The results are those of the CPU version (in double precision). On one A100 (8 CPU threads), ms per step:
 COORDINATIONNUMBER 2.5 (20000 atoms) and 10.6 (100000), Q6 11.1 and 47; on 32 CPU cores 3.4, 21, 15.8 and 88.
 `GPU_BACKEND=OPENACC` is needed only if the module [gpu_cuda_hip](module_gpu_cuda_hip.md) is installed too: its backend for these sums,
-`GPU_BACKEND=CUDA`, works also on AMD GPUs and is faster (1.2, 4.7, 9.1 and 36 ms).
+`GPU_BACKEND=CUDA`, works also on AMD GPUs and is faster (1.2, 3.9, 7.9 and 33 ms).
 This is not used with `MASK`, and for [COORDINATION_MOMENTS](COORDINATION_MOMENTS.md): the contact matrix is then computed
 on the GPU as before. The actions of the contact matrix (e.g. `q6_mat`, `q6_sh`) are still created, and are computed (on the GPU)
 only when another action uses them.

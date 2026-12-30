@@ -44,7 +44,7 @@ src/membranefusion/FusionPoreExpansionP.cpp 1
 src/membranefusion/FusionPoreNucleationP.cpp 1
 src/membranefusion/MemFusionP.cpp 1
 src/multicolvar/Angles.cpp 1
-src/multicolvar/Distances.cpp 24
+src/multicolvar/Distances.cpp 18
 src/opes/ECVcustom.cpp 6
 src/opes/ECVlinear.cpp 1
 src/opes/OPESmetad.cpp 6

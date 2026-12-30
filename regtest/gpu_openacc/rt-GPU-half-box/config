@@ -1,0 +1,10 @@
+type=driver
+plumed_modules="gpu_openacc colvar"
+arg="--plumed plumed.dat --ixyz half.xyz --length-units nm --dump-forces forces --dump-forces-fmt=%8.4f"
+extra_files="../../gpu_cuda_hip/rt-half-box/plumed.dat ../../gpu_cuda_hip/rt-half-box/half.xyz"
+# skipped on the CI where gpu_openacc is not built, or there is no GPU
+PLUMED_ALLOW_SKIP_ON_CI=yes
+
+function plumed_regtest_before(){
+  sed 's/GPU_BACKEND=CUDA/GPU_BACKEND=OPENACC/' plumed.dat > input && mv input plumed.dat
+}

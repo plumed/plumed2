@@ -80,6 +80,21 @@ struct ParActionsInput {
     return toret;
   }
 
+  /// The arrays, except the input data (see tools/DeviceArrays.h)
+  template <class V>
+  void forEachArray( V&& visit ) const {
+    visit( pbc, 1 );
+    if( nargs>0 ) {
+      visit( ranks, ranks_size );
+      visit( shapestarts, shapestarts_size );
+      visit( shapedata, shapedata_size );
+      visit( ncols, ncols_size );
+      visit( bookstarts, bookstarts_size );
+      visit( booksizes, booksizes_size );
+      visit( bookeeping, bookeeping_size );
+      visit( argstarts, argstarts_size );
+    }
+  }
   //helper function to bring data to the device in a controlled way
   void toACCDevice()const {
 #pragma acc enter data copyin(this[0:1], noderiv, pbc[0:1],ncomponents, \

@@ -29,6 +29,6 @@ namespace PLMD {
 namespace colvar {
 typedef MultiColvarTemplate<DihedralCorrelation<double>,PLMD::ACCPTM> DihedralCorrelationMultiAcc;
 
-PLUMED_REGISTER_ACTION(DihedralCorrelationMultiAcc,"DIHEDRALCORRELATION_VECTORACC")
+PLUMED_REGISTER_ACTION(DihedralCorrelationMultiAcc,"DIHEDRAL_CORRELATION_VECTORACC")
 } // namespace colvar
 } // namespace PLMD

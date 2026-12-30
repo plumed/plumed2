@@ -1,10 +1,10 @@
 # forces.reference must be generated with the CPU version (this input without USEGPU)
 
 # square matrix: every atom is both a row and a column
-cm: CONTACT_MATRIX GROUP=1-14 SWITCH={RATIONAL R_0=1.5 D_MAX=3.0} USEGPU
+cm: CONTACT_MATRIX GROUP=1-14 SWITCH={RATIONAL R_0=1.5 D_MAX=3.0} USEGPU GPU_BACKEND=OPENACC
 cmcpu: CONTACT_MATRIX GROUP=1-14 SWITCH={RATIONAL R_0=1.5 D_MAX=3.0}
 # many rows and a single column, all rows add forces to the same atom
-cab: CONTACT_MATRIX GROUPA=2-14 GROUPB=1 SWITCH={RATIONAL R_0=1.5 D_MAX=3.0} USEGPU
+cab: CONTACT_MATRIX GROUPA=2-14 GROUPB=1 SWITCH={RATIONAL R_0=1.5 D_MAX=3.0} USEGPU GPU_BACKEND=OPENACC
 cabcpu: CONTACT_MATRIX GROUPA=2-14 GROUPB=1 SWITCH={RATIONAL R_0=1.5 D_MAX=3.0}
 
 s: SUM ARG=cm PERIODIC=NO

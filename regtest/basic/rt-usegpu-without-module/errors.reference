@@ -1,7 +1,12 @@
 scalar: noted
 distances: rejected
 distances: rejected
+distances: rejected
+distances_cuda: rejected
+distances_backend: rejected
+xdistances: rejected
 position_atoms: rejected
+matrix: rejected
 hbond: rejected
 saxs: rejected
 saxs: rejected

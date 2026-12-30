@@ -667,7 +667,7 @@ Steinhardt::Steinhardt( const ActionOptions& ao):
   // The contact matrix, the spherical harmonics and the vector of ones are created also when they are
   // not needed, as inputs can use their labels: they are computed only if something uses them
   readInputLine( getShortcutLabel() + "_mat: CONTACT_MATRIX" + matinp + " COMPONENTS"
-                 + (mask.length()>0 ? " MASK=" + mask : "") + where.matrix );
+                 + (mask.length()>0 ? " MASK=" + mask : "") + where.matrix + CoordinationNumbers::matrixBackend(where.matrix) );
   readInputLine( getShortcutLabel() + "_sh: SPHERICAL_HARMONIC ARG="
                  + getShortcutLabel() + "_mat.x,"
                  + getShortcutLabel() + "_mat.y,"

@@ -22,14 +22,16 @@
 #ifndef __PLUMED_core_GpuBackend_h
 #define __PLUMED_core_GpuBackend_h
 
+#include "Action.h"
 #include "RegisterBase.h"
+#include "tools/Communicator.h"
+#include "tools/Exception.h"
 
+#include <exception>
 #include <memory>
 #include <string>
 
 namespace PLMD {
-
-class Action;
 
 /// Base of the interfaces of the GPU implementations (backends) of a part of an action.
 ///
@@ -88,6 +90,55 @@ std::unique_ptr<Interface> createGpuBackend(Action& action,const std::string& na
 template<class Interface>
 std::string selectGpuBackend(Action& action,const std::string& name) {
   return gpuBackendRegister().select(action,Interface::actions,Interface::backends,name);
+}
+
+/// The GPU versions of the actions of the task manager (core/GpuTaskManager.h) are other actions, registered by the modules with the
+/// GPUs, whose names are those of the actions of the CPU followed by the suffix of their backend: ACC for OPENACC and CUDA for CUDA.
+/// The shortcuts create them with USEGPU [GPU_BACKEND=name], read by this class
+class GpuActionChoice {
+  Action& action;
+  std::string suffix;
+  std::string backends;
+  bool gpu=false;
+  std::string backend;
+public:
+/// Adds the keywords for the GPU versions of the actions whose names are that of the shortcut followed by suffix. backends are the names
+/// of those that have it, separated by spaces, as in GpuBackend
+  static void registerKeywords(Keywords& keys,const std::string& suffix,const std::string& backends);
+/// Reads the keywords
+  GpuActionChoice(Action& action,const std::string& suffix,const std::string& backends);
+/// True with USEGPU
+  bool useGpu() const {
+    return gpu;
+  }
+/// The name of the action to be created. With USEGPU the module of the backend is loaded if necessary, and it is an error of
+/// the input if there is none, or more than one without GPU_BACKEND. It should be called by all the processes
+  std::string getName() const;
+};
+
+/// The name of an action without the suffix of the GPU versions, see GpuActionChoice
+std::string cpuActionName(const std::string& name);
+
+/// Runs f, that uses the GPU, on the processes where it is needed. It must be called by all the processes: if it fails on one of
+/// them the others stop too, in place of waiting for its results
+template<class F>
+void runOnGpu(Action& action,const bool needed,F&& f) {
+  std::exception_ptr failure;
+  if(needed) {
+    try {
+      f();
+    } catch(...) {
+      failure=std::current_exception();
+    }
+  }
+  int failed=failure ? 1 : 0;
+  action.comm.Sum(failed);
+  if(failure) {
+    std::rethrow_exception(failure);
+  }
+  if(failed>0) {
+    plumed_merror("the calculation of " + action.getLabel() + " on the GPU failed on another process");
+  }
 }
 
 /// Registers a backend while it is in scope: to be used in a plugin as
