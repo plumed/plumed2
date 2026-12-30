@@ -99,14 +99,15 @@ class GpuActionChoice {
   Action& action;
   std::string suffix;
   std::string backends;
+  std::string cpu;
   bool gpu=false;
   std::string backend;
 public:
 /// Adds the keywords for the GPU versions of the actions whose names are that of the shortcut followed by suffix. backends are the names
-/// of those that have it, separated by spaces, as in GpuBackend
+/// of those that have it, separated by spaces, as in GpuBackend. The version of the CPU can have a suffix of its own after that, cpu
   static void registerKeywords(Keywords& keys,const std::string& suffix,const std::string& backends);
 /// Reads the keywords
-  GpuActionChoice(Action& action,const std::string& suffix,const std::string& backends);
+  GpuActionChoice(Action& action,const std::string& suffix,const std::string& backends,const std::string& cpu="");
 /// True with USEGPU
   bool useGpu() const {
     return gpu;

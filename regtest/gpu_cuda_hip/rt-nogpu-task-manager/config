@@ -1,5 +1,5 @@
 type=driver
-plumed_modules="gpu_cuda_hip adjmat colvar"
+plumed_modules="gpu_cuda_hip adjmat colvar volumes"
 # skipped on the CI where gpu_cuda_hip is not built (e.g. --enable-modules=all with PLUMED_ALL_TESTS=yes)
 # or there is no GPU: the GPU workflow checks that the tests run when they can (.ci/check-nogpu-regtests)
 PLUMED_ALLOW_SKIP_ON_CI=yes
@@ -26,6 +26,8 @@ plumed_regtest_after() {
 DISTANCE ATOMS1=1,2 ATOMS2=3,4
 DISTANCE ATOMS1=1,2 ATOMS2=3,4 MULTIGPU
 CONTACT_MATRIX GROUP=1-10 R_0=1.0
+HBOND_MATRIX DONORS=1-5 ACCEPTORS=6-10 HYDROGENS=11-20 SWITCH={RATIONAL R_0=1} HSWITCH={RATIONAL R_0=1} ASWITCH={RATIONAL R_0=1}
+INSPHERE ATOMS=1-10 CENTER=11 RADIUS={RATIONAL R_0=1}
 EOT
 }
 # loading the plugin does not need a GPU

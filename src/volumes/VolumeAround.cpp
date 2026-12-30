@@ -251,7 +251,7 @@ namespace volumes {
 typedef ActionVolume<VolumeAround> Vola;
 PLUMED_REGISTER_ACTION(Vola,"AROUND_CALC")
 char glob_around[] = "AROUND";
-typedef VolumeShortcut<glob_around> VolumeAroundShortcut;
+typedef VolumeShortcut<glob_around,true> VolumeAroundShortcut;
 PLUMED_REGISTER_ACTION(VolumeAroundShortcut,"AROUND")
 }
 }
