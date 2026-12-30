@@ -348,9 +348,9 @@ Steinhardt::Steinhardt( const ActionOptions& ao):
     for(int i=-l; i<=l; ++i) {
       snum = getSymbol( i );
       // Real part
-      readInputLine( getShortcutLabel() + "_rmn-" + snum + ": CUSTOM ARG=" + getShortcutLabel() + "_sp.rm-" + snum + "," + getShortcutLabel() + "_denom FUNC=x/y PERIODIC=NO");
+      readInputLine( getShortcutLabel() + "_rmn-" + snum + ": CUSTOM ARG=" + getShortcutLabel() + "_sp.rm-" + snum + "," + getShortcutLabel() + "_denom FUNC=select(y,x/y,0) PERIODIC=NO");
       // Imaginary part
-      readInputLine( getShortcutLabel() + "_imn-" + snum + ": CUSTOM ARG=" + getShortcutLabel() + "_sp.im-" + snum + "," + getShortcutLabel() + "_denom FUNC=x/y PERIODIC=NO");
+      readInputLine( getShortcutLabel() + "_imn-" + snum + ": CUSTOM ARG=" + getShortcutLabel() + "_sp.im-" + snum + "," + getShortcutLabel() + "_denom FUNC=select(y,x/y,0) PERIODIC=NO");
     }
   }
 
@@ -380,7 +380,7 @@ Steinhardt::Steinhardt( const ActionOptions& ao):
   // Now calculate the total length of the vector
   createVectorNormInput( getShortcutLabel() + "_sp", getShortcutLabel() + "_norm", l, ".", "m" );
   // And take average
-  readInputLine( getShortcutLabel() + ": CUSTOM ARG=" + getShortcutLabel() + "_norm," + getShortcutLabel() + "_denom FUNC=x/y PERIODIC=NO");
+  readInputLine( getShortcutLabel() + ": CUSTOM ARG=" + getShortcutLabel() + "_norm," + getShortcutLabel() + "_denom FUNC=select(y,x/y,0) PERIODIC=NO");
   multicolvar::MultiColvarShortcuts::expandFunctions( getShortcutLabel(), getShortcutLabel(), "", this );
 }
 
@@ -394,7 +394,7 @@ void Steinhardt::createVectorNormInput( const std::string& ilab, const std::stri
     norm_input += ",2,2";
   }
   readInputLine( norm_input + arg_inp );
-  readInputLine( olab + ": CUSTOM ARG=" + olab + "2 FUNC=sqrt(x) PERIODIC=NO");
+  readInputLine( olab + ": CUSTOM ARG=" + olab + "2 FUNC=select(x,sqrt(x),0) PERIODIC=NO");
 }
 
 std::string Steinhardt::getSymbol( const int& m ) const {
