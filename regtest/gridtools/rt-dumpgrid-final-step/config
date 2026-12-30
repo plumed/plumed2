@@ -1,0 +1,36 @@
+type=driver
+plumed_modules=gridtools
+# stack traces (PLUMED_STACK_TRACE=yes in the CI) would end up in the error messages that are compared
+export PLUMED_STACK_TRACE=no
+arg="--plumed plumed.dat --ixyz trajectory.xyz"
+extra_files="../../trajectories/trajectory.xyz"
+
+function expect_error(){
+# expect_error "description" "plumed input" : the input should fail with exit code 1, and the file should not be written
+  echo "$2" > bad.dat
+  $plumed_nompi driver --plumed bad.dat --ixyz trajectory.xyz > bad.out 2>&1
+  echo "$1: exit code $?" >> errors
+  grep -m1 "^PLUMED: ERROR in input" bad.out | sed -e 's/^PLUMED: //' -e 's/with label [^ ]* //' >> errors
+  if [ -e bad_grid ] ; then echo "bad_grid was written" >> errors ; fi
+  rm -f bad.dat bad.out bad_grid other
+}
+
+function plumed_regtest_after(){
+  # the grid of the last step written at the end must be the one written at that step
+  cmp every last && echo "the grids of the last step are the same" > same
+  rm -f *.every every
+  kde="d: DISTANCE ATOMS1=1,2 ATOMS2=3,4
+o: ONES SIZE=2
+k: KDE HEIGHTS=o ARG=d GRID_MIN=0.5 GRID_MAX=2 GRID_BIN=5 BANDWIDTH=0.2"
+  # the values of these grids were zero, with no message
+  expect_error "DUMPGRID of an instantaneous grid" "$kde
+DUMPGRID ARG=k FILE=bad_grid"
+  expect_error "DUMPCUBE of an instantaneous grid" "d: DISTANCE ATOMS1=1,2 ATOMS2=3,4 COMPONENTS
+o: ONES SIZE=2
+k: KDE HEIGHTS=o ARG=d.x,d.y,d.z GRID_MIN=-2,-2,-2 GRID_MAX=2,2,2 GRID_BIN=4,4,4 BANDWIDTH=0.5,0.5,0.5
+DUMPCUBE ARG=k FILE=bad_grid"
+  # and this is of step 0, but was written with those of the last step
+  expect_error "DUMPGRID of a grid that is not calculated at the last step" "$kde
+DUMPGRID ARG=k STRIDE=1000 FILE=other
+DUMPGRID ARG=k FILE=bad_grid"
+}

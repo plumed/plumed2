@@ -1,2 +1,3 @@
 values: 1 rows, CPU and GPU agree
 derivatives: 879 rows, CPU and GPU agree
+direct: 2718 rows, CPU and GPU agree

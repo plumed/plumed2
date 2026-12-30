@@ -1,0 +1,30 @@
+# QUATERNION with a MASK that no other action uses: the mask must be computed all the same. It is compared with the same vectors
+# without a mask, multiplied by an equal mask
+e: DISTANCE ATOMS1=1,2 ATOMS2=1,3 ATOMS3=1,4 ATOMS4=1,5 ATOMS5=1,6 ATOMS6=1,7
+m0: CUSTOM ARG=e FUNC=step(1.8-x) PERIODIC=NO
+quaternion_mask: CUSTOM ARG=e FUNC=step(1.8-x) PERIODIC=NO
+quaternion: QUATERNION ATOMS1=10,13,16 ATOMS2=17,20,23 ATOMS3=24,27,30 ATOMS4=31,34,37 ATOMS5=38,41,44 ATOMS6=45,48,51 MASK=quaternion_mask
+quaternion_all: QUATERNION ATOMS1=10,13,16 ATOMS2=17,20,23 ATOMS3=24,27,30 ATOMS4=31,34,37 ATOMS5=38,41,44 ATOMS6=45,48,51
+quaternion_w_sq: CUSTOM ARG=quaternion.w FUNC=x*x PERIODIC=NO
+quaternion_w_s: SUM ARG=quaternion_w_sq PERIODIC=NO
+quaternion_w_ref: CUSTOM ARG=quaternion_all.w,m0 FUNC=x*x*y PERIODIC=NO
+quaternion_w_r: SUM ARG=quaternion_w_ref PERIODIC=NO
+quaternion_w_d: COMBINE ARG=quaternion_w_s,quaternion_w_r COEFFICIENTS=1,-1 PERIODIC=NO
+quaternion_i_sq: CUSTOM ARG=quaternion.i FUNC=x*x PERIODIC=NO
+quaternion_i_s: SUM ARG=quaternion_i_sq PERIODIC=NO
+quaternion_i_ref: CUSTOM ARG=quaternion_all.i,m0 FUNC=x*x*y PERIODIC=NO
+quaternion_i_r: SUM ARG=quaternion_i_ref PERIODIC=NO
+quaternion_i_d: COMBINE ARG=quaternion_i_s,quaternion_i_r COEFFICIENTS=1,-1 PERIODIC=NO
+quaternion_j_sq: CUSTOM ARG=quaternion.j FUNC=x*x PERIODIC=NO
+quaternion_j_s: SUM ARG=quaternion_j_sq PERIODIC=NO
+quaternion_j_ref: CUSTOM ARG=quaternion_all.j,m0 FUNC=x*x*y PERIODIC=NO
+quaternion_j_r: SUM ARG=quaternion_j_ref PERIODIC=NO
+quaternion_j_d: COMBINE ARG=quaternion_j_s,quaternion_j_r COEFFICIENTS=1,-1 PERIODIC=NO
+quaternion_k_sq: CUSTOM ARG=quaternion.k FUNC=x*x PERIODIC=NO
+quaternion_k_s: SUM ARG=quaternion_k_sq PERIODIC=NO
+quaternion_k_ref: CUSTOM ARG=quaternion_all.k,m0 FUNC=x*x*y PERIODIC=NO
+quaternion_k_r: SUM ARG=quaternion_k_ref PERIODIC=NO
+quaternion_k_d: COMBINE ARG=quaternion_k_s,quaternion_k_r COEFFICIENTS=1,-1 PERIODIC=NO
+# the forces must be zero, too. Not all the components: the sum of their squares is constant, and has no forces
+BIASVALUE ARG=quaternion_w_d,quaternion_i_d
+PRINT ARG=quaternion_w_s,quaternion_w_d,quaternion_i_s,quaternion_i_d,quaternion_j_s,quaternion_j_d,quaternion_k_s,quaternion_k_d FILE=colvar FMT=%8.4f
