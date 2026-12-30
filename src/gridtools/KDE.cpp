@@ -21,6 +21,7 @@
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "KDE.h"
 #include "KDEGridTools.h"
+#include "KDEOnGpu.h"
 #include "SphericalKDEGridTools.h"
 #include "core/AccelerableShortcut.h"
 #include "core/ActionShortcut.h"
@@ -320,6 +321,17 @@ typedef AccelerableShortcut<sphericalkde> sphshortcut;
 PLUMED_REGISTER_ACTION(sphshortcut,"SPHERICAL_KDE")
 typedef KDE<NonDiagonalKernelParams,RegularKernel<NonDiagonalKernelParams>,KDEGridTools<NonDiagonalKernelParams,RegularKernel<NonDiagonalKernelParams>>> flatfkde;
 PLUMED_REGISTER_ACTION(flatfkde,"KDE_FULLCOVAR")
+// with USEGPU: the same with the switching functions of the GPU, computed by a backend (see KDEBackend.h)
+typedef RegularKernel<DiagonalKernelParams,SwitchingFunctionAccelerable> gpukernel;
+typedef RegularKernel<NonDiagonalKernelParams,SwitchingFunctionAccelerable> gpufullkernel;
+typedef KDE<DiagonalKernelParams,DiscreteKernel,KDEGridTools<DiagonalKernelParams,DiscreteKernel>,KDEGPUPTM> discretekdegpu;
+PLUMED_REGISTER_ACTION(discretekdegpu,"KDE_DISCRETE_GPU")
+typedef KDE<DiagonalKernelParams,HistogramBeadKernel,KDEGridTools<DiagonalKernelParams,HistogramBeadKernel>,KDEGPUPTM> beadkdegpu;
+PLUMED_REGISTER_ACTION(beadkdegpu,"KDE_BEADS_GPU")
+typedef KDE<DiagonalKernelParams,gpukernel,KDEGridTools<DiagonalKernelParams,gpukernel>,KDEGPUPTM> flatkdegpu;
+PLUMED_REGISTER_ACTION(flatkdegpu,"KDE_KERNELS_GPU")
+typedef KDE<NonDiagonalKernelParams,gpufullkernel,KDEGridTools<NonDiagonalKernelParams,gpufullkernel>,KDEGPUPTM> flatfkdegpu;
+PLUMED_REGISTER_ACTION(flatfkdegpu,"KDE_FULLCOVAR_GPU")
 
 
 class KDEShortcut : public ActionShortcut {
@@ -332,25 +344,38 @@ PLUMED_REGISTER_ACTION(KDEShortcut,"KDE")
 
 void KDEShortcut::registerKeywords(Keywords& keys) {
   KDE<DiagonalKernelParams,RegularKernel<DiagonalKernelParams>,KDEGridTools<DiagonalKernelParams,RegularKernel<DiagonalKernelParams>>>::registerKeywords( keys );
-  keys.addActionNameSuffix("_DISCRETE");
-  keys.addActionNameSuffix("_KERNELS");
-  keys.addActionNameSuffix("_BEADS");
-  keys.addActionNameSuffix("_FULLCOVAR");
-  keys.addActionNameSuffix("_DISCRETEACC");
-  keys.addActionNameSuffix("_KERNELSACC");
-  keys.addActionNameSuffix("_BEADSACC");
-  keys.addActionNameSuffix("_FULLCOVARACC");
+  const std::vector<std::string> names{"_DISCRETE","_KERNELS","_BEADS","_FULLCOVAR"};
+  for(const auto & name : names) {
+    keys.addActionNameSuffix(name);
+    keys.addActionNameSuffix(name+"_GPU");
+  }
+  keys.add("optional","GPU_BACKEND","the GPU implementation used with USEGPU, needed only if more than one is available: OPENACC (module gpu_openacc) or CUDA (module gpu_cuda_hip, also for AMD GPUs)");
+  keys.addFlag("MULTIGPU",false,"with USEGPU and MPI, share the kernels between the processes, each using its own GPU, and sum the results "
+               "(by default only the first process computes, on its GPU, and sends the results to the others)");
 }
 
 KDEShortcut::KDEShortcut(const ActionOptions&ao):
   Action(ao),
   ActionShortcut(ao) {
-  bool usegpuFLAG=false;
-  parseFlag("USEGPU",usegpuFLAG);
+  // the end of the name of the action, and the keywords, for the GPU
+  std::string gpu, gpukeys;
+  bool usegpu=false, multigpu=false;
+  parseFlag("USEGPU",usegpu);
+  parseFlag("MULTIGPU",multigpu);
+  std::string backend;
+  parse("GPU_BACKEND",backend);
+  if( usegpu ) {
+    gpu = "_GPU ";
+    gpukeys = " GPU_BACKEND=" + selectGpuBackend<KDEBackend>( *this, backend ) + (multigpu ? " MULTIGPU " : " ");
+  } else if( multigpu || !backend.empty() ) {
+    error("GPU_BACKEND and MULTIGPU can only be used together with USEGPU");
+  } else {
+    gpu = " ";
+  }
   std::string kerneltype;
   parse("KERNEL",kerneltype);
   if( kerneltype=="DISCRETE" ) {
-    readInputLine( getShortcutLabel() + ": KDE_DISCRETE" + (usegpuFLAG ? "ACC ":" ") + convertInputLineToString() );
+    readInputLine( getShortcutLabel() + ": KDE_DISCRETE" + gpu + gpukeys + convertInputLineToString() );
     return;
   }
   std::vector<std::string> args;
@@ -380,25 +405,25 @@ KDEShortcut::KDEShortcut(const ActionOptions&ao):
       error("invalid input for bandwidth parameter");
     } else if( bwargs[0]->getRank()<=1 ) {
       if( kerneltype.find("bin")==std::string::npos ) {
-        readInputLine( getShortcutLabel() + ": KDE_KERNELS" + (usegpuFLAG ? "ACC ":" ") + argstr + " " + bwstr + " KERNEL={" + kerneltype + "} " + convertInputLineToString() );
+        readInputLine( getShortcutLabel() + ": KDE_KERNELS" + gpu + argstr + " " + bwstr + " KERNEL={" + kerneltype + "} " + gpukeys + convertInputLineToString() );
       } else {
         std::size_t dd = kerneltype.find("-bin");
-        readInputLine( getShortcutLabel() + ": KDE_BEADS" + (usegpuFLAG ? "ACC ":" ") + argstr + " " + bwstr + " KERNEL=" + kerneltype.substr(0,dd) + " " + convertInputLineToString() );
+        readInputLine( getShortcutLabel() + ": KDE_BEADS" + gpu + argstr + " " + bwstr + " KERNEL=" + kerneltype.substr(0,dd) + " " + gpukeys + convertInputLineToString() );
       }
     } else if( bwargs[0]->getRank()==2 ) {
-      readInputLine( getShortcutLabel() + ": KDE_FULLCOVAR" + (usegpuFLAG ? "ACC ":" ") + argstr + " " + bwstr + " KERNEL={" + kerneltype + "} " + convertInputLineToString() );
+      readInputLine( getShortcutLabel() + ": KDE_FULLCOVAR" + gpu + argstr + " " + bwstr + " KERNEL={" + kerneltype + "} " + gpukeys + convertInputLineToString() );
     } else {
       error("found strange rank for bandwidth parameter");
     }
   } else if( bw.size()==argvals.size() ) {
     if( kerneltype.find("bin")==std::string::npos ) {
-      readInputLine( getShortcutLabel() + ": KDE_KERNELS" + (usegpuFLAG ? "ACC ":" ") + argstr + " " + bwstr + " KERNEL={" + kerneltype + "} " + convertInputLineToString() );
+      readInputLine( getShortcutLabel() + ": KDE_KERNELS" + gpu + argstr + " " + bwstr + " KERNEL={" + kerneltype + "} " + gpukeys + convertInputLineToString() );
     } else {
       std::size_t dd = kerneltype.find("-bin");
-      readInputLine( getShortcutLabel() + ": KDE_BEADS" + (usegpuFLAG ? "ACC ":" ") + argstr + " " + bwstr + " KERNEL=" + kerneltype.substr(0,dd) + " " + convertInputLineToString() );
+      readInputLine( getShortcutLabel() + ": KDE_BEADS" + gpu + argstr + " " + bwstr + " KERNEL=" + kerneltype.substr(0,dd) + " " + gpukeys + convertInputLineToString() );
     }
   } else if( bw.size()==argvals.size()*argvals.size() ) {
-    readInputLine( getShortcutLabel() + ": KDE_FULLCOVAR" + (usegpuFLAG ? "ACC ":" ")+ argstr + " " + bwstr + " KERNEL={" + kerneltype + "} " + convertInputLineToString() );
+    readInputLine( getShortcutLabel() + ": KDE_FULLCOVAR" + gpu + argstr + " " + bwstr + " KERNEL={" + kerneltype + "} " + gpukeys + convertInputLineToString() );
   } else {
     error("invalid input for bandwidth");
   }

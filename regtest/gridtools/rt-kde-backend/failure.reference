@@ -1,0 +1,6 @@
+the test backend fails
+on the GPU failed on another process
+GPU_BACKEND and MULTIGPU can only be used together with USEGPU
+GPU_BACKEND and MULTIGPU can only be used together with USEGPU
+USEGPU can be used with at most 6 arguments
+problem reading switching function description

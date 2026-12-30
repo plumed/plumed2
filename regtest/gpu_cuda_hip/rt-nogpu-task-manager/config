@@ -1,5 +1,5 @@
 type=driver
-plumed_modules="gpu_cuda_hip adjmat colvar volumes"
+plumed_modules="gpu_cuda_hip adjmat colvar gridtools volumes"
 # skipped on the CI where gpu_cuda_hip is not built (e.g. --enable-modules=all with PLUMED_ALL_TESTS=yes)
 # or there is no GPU: the GPU workflow checks that the tests run when they can (.ci/check-nogpu-regtests)
 PLUMED_ALLOW_SKIP_ON_CI=yes
@@ -7,12 +7,12 @@ mpiprocs=2
 arg="--plumed plumed.dat --ixyz traj-nopbc.xyz"
 export PLUMED_STACK_TRACE=no
 extra_files="../trajectories/traj-nopbc.xyz"
-# The actions of the task manager without a GPU stop all the processes with a clear error (see rt-nogpu-mpi-error)
+# The actions of the task manager, and KDE, without a GPU stop all the processes with a clear error (see rt-nogpu-mpi-error)
 plumed_regtest_after() {
   export CUDA_VISIBLE_DEVICES=-1 HIP_VISIBLE_DEVICES=-1
   rm -f errors
   while read -r action keywords ; do
-    echo "gpu: $action $keywords USEGPU GPU_BACKEND=CUDA" > nogpu.dat
+    { echo "d: DISTANCE ATOMS1=1,2 ATOMS2=3,4" ; echo "gpu: $action $keywords USEGPU GPU_BACKEND=CUDA" ; } > nogpu.dat
     rc=0
     timeout 60 $mpi $plumed driver --plumed nogpu.dat --ixyz traj-nopbc.xyz > nogpu.out 2> nogpu.err < /dev/null || rc=$?
     if test $rc -eq 124 ; then
@@ -28,6 +28,7 @@ DISTANCE ATOMS1=1,2 ATOMS2=3,4 MULTIGPU
 CONTACT_MATRIX GROUP=1-10 R_0=1.0
 HBOND_MATRIX DONORS=1-5 ACCEPTORS=6-10 HYDROGENS=11-20 SWITCH={RATIONAL R_0=1} HSWITCH={RATIONAL R_0=1} ASWITCH={RATIONAL R_0=1}
 INSPHERE ATOMS=1-10 CENTER=11 RADIUS={RATIONAL R_0=1}
+KDE ARG=d GRID_SPACING=0.1 BANDWIDTH=0.1
 EOT
 }
 # loading the plugin does not need a GPU

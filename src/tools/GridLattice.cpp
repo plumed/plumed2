@@ -439,6 +439,25 @@ std::size_t GridLattice::getMaxNeighbors(const unsigned* neigh) const {
   return n;
 }
 
+void GridLattice::getNeighborRanges(const long long* center,const unsigned* neigh,unsigned* range) const {
+  for(unsigned i=0; i<dimension_; ++i) {
+    const long long nb=nbin_[i];
+    long long first=center[i]-static_cast<long long>(neigh[i]);
+    long long last=center[i]+static_cast<long long>(neigh[i]);
+    if(pbc_[i]) {
+      last=std::min(last,first+nb-1);
+      const long long n=last-first+1;
+      first=((first%nb)+nb)%nb;
+      last=first+n-1;
+    } else {
+      first=std::max(first,0LL);
+      last=std::min(last,nb-1);
+    }
+    range[2*i]=last<first ? 0 : static_cast<unsigned>(first);
+    range[2*i+1]=last<first ? 0 : static_cast<unsigned>(last-first+1);
+  }
+}
+
 std::vector<GridLattice::index_t> GridLattice::getNeighbors(const std::vector<unsigned> &indices,const std::vector<unsigned> &nneigh) const {
   plumed_dbg_assert(indices.size()==dimension_ && nneigh.size()==dimension_);
   std::array<long long,maxdim> center;

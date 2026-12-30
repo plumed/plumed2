@@ -26,7 +26,7 @@ When these actions have a version in gpu_cuda_hip that is compiled in the CI, th
 #include "function/LessThan.h"
 #include "function/MoreThan.h"
 #include "gridtools/KDE.h"
-#include "gridtools/KDEGridTools.h"
+#include "gridtools/KDEBackend.h"
 #include "gridtools/SphericalKDEGridTools.h"
 #include "matrixtools/MatrixDissimilarities.h"
 #include "matrixtools/MatrixProduct.h"
@@ -102,7 +102,7 @@ __global__ void secondaryStructure( const secondarystructure::SecondaryStructure
   values[e]=sscount::segmentSwitch( *data, 2, *switchingFunction, pos, derivatives, best, g );
 }
 
-/// The forces of KDE on the kernels
+/// The forces of SPHERICAL_KDE on the kernels
 template<class S>
 __global__ void kdeForces( const S* kernelsum, const std::size_t* points, std::size_t npoints, const double* grid,
                            const double* gridForces, const std::size_t* argstarts, std::size_t ndim, std::size_t nparams,
@@ -110,6 +110,21 @@ __global__ void kdeForces( const S* kernelsum, const std::size_t* points, std::s
   const std::size_t i=blockIdx.x*blockDim.x+threadIdx.x;
   gridtools::accumulateKDEKernelForces( i, *kernelsum, View<const std::size_t>( points, npoints ), grid, gridForces, argstarts,
                                         View<double>( work, ndim ), View<double>( work+ndim, nparams ), forces );
+}
+
+struct AddWithoutAtomics {
+  double* array;
+  __host__ __device__ void operator()( std::size_t i, double v ) const {
+    array[i]+=v;
+  }
+};
+
+/// The kernels of KDE, on the grid and back
+template<class P>
+__global__ void kdeKernels( const gridtools::KDEKernels kernels, const P* type, const double* gridForces, double* grid, double* forces ) {
+  const std::size_t i=blockIdx.x*blockDim.x+threadIdx.x;
+  gridtools::addKDEKernelToGrid( kernels, *type, i, 0, AddWithoutAtomics{grid} );
+  gridtools::addGridForcesToKDEKernel( kernels, *type, i, 0, gridForces, AddWithoutAtomics{forces} );
 }
 
 #define DEVICE_TASK(...) \
@@ -148,10 +163,6 @@ using gridtools::DiagonalKernelParams;
 using gridtools::NonDiagonalKernelParams;
 using Gaussian=gridtools::RegularKernel<DiagonalKernelParams,SF>;
 using FullGaussian=gridtools::RegularKernel<NonDiagonalKernelParams,SF>;
-DEVICE_TASK(gridtools::KDE<DiagonalKernelParams,gridtools::DiscreteKernel,gridtools::KDEGridTools<DiagonalKernelParams,gridtools::DiscreteKernel>>)
-DEVICE_TASK(gridtools::KDE<DiagonalKernelParams,gridtools::HistogramBeadKernel,gridtools::KDEGridTools<DiagonalKernelParams,gridtools::HistogramBeadKernel>>)
-DEVICE_TASK(gridtools::KDE<DiagonalKernelParams,Gaussian,gridtools::KDEGridTools<DiagonalKernelParams,Gaussian>>)
-DEVICE_TASK(gridtools::KDE<NonDiagonalKernelParams,FullGaussian,gridtools::KDEGridTools<NonDiagonalKernelParams,FullGaussian>>)
 DEVICE_TASK(gridtools::KDE<gridtools::VonMissesKernelParams,gridtools::UniversalVonMisses,gridtools::SphericalKDEGridTools>)
 
 DEVICE_TASK(matrixtools::MatrixTimesMatrix<matrixtools::Dissimilarities>)
@@ -168,11 +179,14 @@ DEVICE_TASK(volumes::ActionVolume<volumes::VolumeInSphere<SF>>)
 #define DEVICE_KDE_FORCES(...) \
   template __global__ void kdeForces<gridtools::SumOfKernels<__VA_ARGS__>>( const gridtools::SumOfKernels<__VA_ARGS__>*, const std::size_t*, \
     std::size_t, const double*, const double*, const std::size_t*, std::size_t, std::size_t, double*, double* );
-DEVICE_KDE_FORCES(DiagonalKernelParams,gridtools::DiscreteKernel)
-DEVICE_KDE_FORCES(DiagonalKernelParams,gridtools::HistogramBeadKernel)
-DEVICE_KDE_FORCES(DiagonalKernelParams,Gaussian)
-DEVICE_KDE_FORCES(NonDiagonalKernelParams,FullGaussian)
 DEVICE_KDE_FORCES(gridtools::VonMissesKernelParams,gridtools::UniversalVonMisses)
+
+#define DEVICE_KDE_KERNELS(...) \
+  template __global__ void kdeKernels<__VA_ARGS__>( const gridtools::KDEKernels, const __VA_ARGS__*, const double*, double*, double* );
+DEVICE_KDE_KERNELS(gridtools::DiscreteKernel)
+DEVICE_KDE_KERNELS(gridtools::HistogramBeadKernel)
+DEVICE_KDE_KERNELS(Gaussian)
+DEVICE_KDE_KERNELS(FullGaussian)
 
 template __global__ void neighborSums<symfunc::ContactPairs>( const symfunc::ContactPairs*, const symfunc::NeighborSumsGeometry,
     double*, const double*, ColumnForces, double*, double* );

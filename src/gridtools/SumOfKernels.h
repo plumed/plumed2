@@ -126,8 +126,12 @@ public:
 #pragma acc routine seq
   PLUMED_HOST_DEVICE static double calc( const DiscreteKernel& params, const DiagonalKernelParams& kp, View<const double> x, View<double> der, View<double> paramderivs );
   void update() {}
-  void toACCDevice() const {}
-  void removeFromACCDevice() const  {}
+  void toACCDevice() const {
+#pragma acc enter data copyin(this[0:1])
+  }
+  void removeFromACCDevice() const  {
+#pragma acc exit data delete(this[0:1])
+  }
 };
 
 inline
@@ -157,6 +161,14 @@ public:
     domainmin = domainmin_v.data();
     domainmax = domainmax_v.data();
     gridspacing = gridspacing_v.data();
+  }
+/// The arrays that are copied to the GPU with the object (see tools/DeviceArrays.h)
+  template <class V>
+  void forEachArray( V&& visit ) const {
+    visit( periodic, periodic_v.size() );
+    visit( domainmin, domainmin_v.size() );
+    visit( domainmax, domainmax_v.size() );
+    visit( gridspacing, gridspacing_v.size() );
   }
   void toACCDevice() const {
 #pragma acc enter data copyin(this[0:1],kerneltype,periodic[0:periodic_v.size()],domainmin[0:domainmin_v.size()],domainmax[0:domainmax_v.size()],gridspacing[0:gridspacing_v.size()])
@@ -217,6 +229,13 @@ public:
     periodic = periodic_v.data();
     max_minus_min = max_minus_min_v.data();
     inv_max_minus_min = inv_max_minus_min_v.data();
+  }
+/// The arrays that are copied to the GPU with the object (see tools/DeviceArrays.h)
+  template <class V>
+  void forEachArray( V&& visit ) const {
+    visit( periodic, periodic_v.size() );
+    visit( max_minus_min, max_minus_min_v.size() );
+    visit( inv_max_minus_min, inv_max_minus_min_v.size() );
   }
 #ifdef _OPENACC
   void toACCDevice() const {
