@@ -414,7 +414,8 @@ SecondaryStructureBase<T,myPTM>::SecondaryStructureBase(const ActionOptions&ao):
   if( all_atoms.size()==0 ) {
     error("no atoms were specified -- use ATOMS");
   }
-  requestAtoms( all_atoms );
+  // the dependency on the mask is kept: it would not be computed if no other action uses it
+  requestAtoms( all_atoms, false );
 
   std::vector<std::vector<unsigned> > colvar_atoms;
   for(unsigned i=1;; ++i) {
