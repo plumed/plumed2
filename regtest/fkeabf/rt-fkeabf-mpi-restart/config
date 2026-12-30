@@ -22,7 +22,7 @@ function plumed_regtest_before(){
   $mpi $plumed driver --plumed plumed.dat --ixyz ../part1.xyz --timestep 0.01 --initial-step $s0 --checkpoint-stride 100 \
     $dd > out1 2> err1 &&
     $mpi $plumed driver --plumed plumed.dat --ixyz ../part2.xyz --timestep 0.01 --restart --initial-step $((s0 + 200)) \
-    $dd > out2 2> err2 ||
+    $dd --log-file plumed.log > out2 2> err2 ||
     echo "the restarted runs failed" > failed
   cd ../serial
   PLUMED_NUM_THREADS=1 $plumed_nompi driver --plumed plumed.dat --ixyz ../traj.xyz --timestep 0.01 --initial-step $s0 \
@@ -54,5 +54,6 @@ function plumed_regtest_after(){
       diff -u <(tail -n 1000 forces.1) <(tail -n 1000 $f) 2>&1 | head -n 20 >&2
     fi
   done >> restart_check
-  grep -h "matches it and is loaded\|is replayed" restart/out2 restart/err2 | sed 's/ *by PLUMED.*//' | head -n 2 >> restart_check
+  # the log is in its own file: in the output of mpirun a line of the other rank can cut this one
+  grep -h "matches it and is loaded\|is replayed" restart/plumed.log | sed 's/ *by PLUMED.*//' | head -n 2 >> restart_check
 }
