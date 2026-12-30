@@ -309,7 +309,7 @@ void DumpGrid::registerKeywords( Keywords& keys ) {
   ActionWithArguments::registerKeywords( keys );
   keys.addInputKeyword("compulsory","ARG","grid","the label for the grid that you would like to output");
   keys.addDeprecatedKeyword("GRID","ARG");
-  keys.add("compulsory","STRIDE","0","the frequency with which the grid should be output to the file.  Default of zero means dump at end of calculation");
+  keys.add("compulsory","STRIDE","0","the frequency with which the grid should be output to the file.  Default of zero means dump at end of calculation, only for grids that are accumulated over the trajectory, or used by another action");
   keys.add("compulsory","FILE","density","the file on which to write the grid.");
   keys.add("optional","FMT","the format that should be used to output real numbers");
   if( keys.getDisplayName()!="DUMPCUBE" ) {
@@ -411,6 +411,7 @@ Value* DumpGrid::getHistogramWeight(Value* grid) const {
 }
 
 void DumpGrid::update() {
+  checkArgumentsAreCalculated();
   OFile ofile;
   ofile.link(*this);
   if( onefile ) {

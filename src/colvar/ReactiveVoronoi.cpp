@@ -28,8 +28,10 @@
 #include "tools/Communicator.h"
 #include "tools/NeighborList.h"
 #include "tools/OpenMP.h"
+#include "tools/SwitchingFunction.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <iomanip>
@@ -270,7 +272,11 @@ protected:
   std::string normalizedSign(std::string) const;
   std::vector<unsigned> mapSelection(const std::vector<AtomNumber>&,
                                      const std::string&, bool) const;
-  bool neighborListNeedsUpdate();
+  std::vector<AtomNumber> additionalAtoms_;
+  std::size_t assignmentAtomCount() const {
+    return centers_.size()+assigned_.size();
+  }
+  const std::vector<Vector>& assignmentPositions(std::vector<Vector>&) const;
   const Assignment& calculateAssignment();
   std::vector<double> defects(const Assignment&) const;
   void addAssignmentDerivatives(const Assignment&, const std::vector<double>&,
@@ -555,6 +561,14 @@ SoftVoronoiBase::SoftVoronoiBase(const ActionOptions& ao):
     if(neighborSkin>0.0 && neighborStride==1) {
       error("NL_SKIN requires NL_STRIDE greater than one");
     }
+  } else {
+    for(const std::string key : {
+          "NL_CUTOFF","NL_STRIDE","NL_SKIN"
+        }) {
+      if(!getKeyword(key).empty()) {
+        error(key+" requires NLIST");
+      }
+    }
   }
 
   if(useNeighborList) {
@@ -653,14 +667,16 @@ void SoftVoronoiBase::finishSetup(const std::string& displayName) {
     // the assignment on the GPU is started as soon as the atoms are available
     setLaunchable();
   }
+  auto atoms=centers_;
+  atoms.insert(atoms.end(),assigned_.begin(),assigned_.end());
   if(entmax_) {
-    auto atoms=centers_;
-    atoms.insert(atoms.end(),assigned_.begin(),assigned_.end());
-    requestAtoms(atoms);
     logBackend("CPU","Entmax15 with automatic support search");
-  } else {
-    requestAtoms(neighborList_->getFullAtomList());
   }
+  atoms.insert(atoms.end(),additionalAtoms_.begin(),additionalAtoms_.end());
+  if(atoms.size()>(std::numeric_limits<int>::max()-10)/3) {
+    error("Reactive Voronoi exceeds the atom derivative index range");
+  }
+  requestAtoms(atoms);
   log.printf("  %s assigns %u atoms over %u centers with kappa %g\n",
              displayName.c_str(),static_cast<unsigned>(assigned_.size()),
              static_cast<unsigned>(centers_.size()),kappa_);
@@ -673,7 +689,7 @@ void SoftVoronoiBase::finishSetup(const std::string& displayName) {
 
 void SoftVoronoiBase::prepare() {
   if(neighborList_ && neighborList_->getStride()>0) {
-    requestAtoms(neighborList_->getFullAtomList());
+    // The complete atom request, including external anchors, is fixed at setup.
     invalidateList_=firstTime_ || getExchangeStep() ||
                     getStep()%neighborList_->getStride()==0;
     // Keep firstTime_ until a list has actually been used by calculate().
@@ -681,9 +697,15 @@ void SoftVoronoiBase::prepare() {
   }
 }
 
-bool SoftVoronoiBase::neighborListNeedsUpdate() {
-  // the positions of the last update are stored in the (possibly shared) neighbor list, see NeighborListSkin
-  return neighborSkin_>0.0 && neighborList_->needsUpdate(getPositions(),getPbc());
+// NeighborList requires exactly its requested positions. Reuse the original
+// vector unless a reduction appended geometry-only atoms after ASSIGNED.
+const std::vector<Vector>& SoftVoronoiBase::assignmentPositions(std::vector<Vector>& prefix) const {
+  const auto& positions=getPositions();
+  if(additionalAtoms_.empty()) {
+    return positions;
+  }
+  prefix.assign(positions.begin(),positions.begin()+assignmentAtomCount());
+  return prefix;
 }
 
 SoftVoronoiBase::~SoftVoronoiBase() {
@@ -694,11 +716,11 @@ SoftVoronoiBase::~SoftVoronoiBase() {
 bool SoftVoronoiBase::sharedCoordinatesMatch() const {
   if(!shared_->valid || shared_->step!=getStep() ||
       shared_->evaluation!=getEvaluationId() ||
-      shared_->positions.size()!=getPositions().size()) {
+      shared_->positions.size()!=assignmentAtomCount()) {
     return false;
   }
   const auto& positions=getPositions();
-  for(unsigned i=0; i<positions.size(); ++i) {
+  for(unsigned i=0; i<shared_->positions.size(); ++i) {
     for(unsigned k=0; k<3; ++k) {
       if(positions[i][k]!=shared_->positions[i][k]) {
         return false;
@@ -730,7 +752,7 @@ void SoftVoronoiBase::resetSharedEvaluation() {
   shared_->valid=false;
   shared_->geometry.clear();
   shared_->assignments.clear();
-  shared_->positions=getPositions();
+  shared_->positions.assign(getPositions().begin(),getPositions().begin()+assignmentAtomCount());
   shared_->box=getPbc().getBox();
   shared_->step=getStep();
   shared_->evaluation=getEvaluationId();
@@ -1052,22 +1074,26 @@ SoftVoronoiBase::Assignment SoftVoronoiBase::computeAssignment(const bool wait) 
   }
   auto& neighbors=shared_ ? shared_->cudaNeighbors : independentCudaNeighbors_;
   // CPU and CUDA use the same rebuild and safe-skin criteria.
-  if(neighborList_->getStride()>0 && !(shared_ && shared_->valid) &&
-      (invalidateList_ || (shared_ && shared_->trialList) || isGeometryTrial() || neighborListNeedsUpdate())) {
+  if(neighborList_->getStride()>0 && !(shared_ && shared_->valid)) {
+    std::vector<Vector> prefix;
+    const auto& positions=assignmentPositions(prefix);
     // The first consumer after a trial may have been inactive during it.
-    neighborList_->update(getPositions(),getPbc());
-    if(shared_) {
-      shared_->trialList=isGeometryTrial();
+    if(invalidateList_ || (shared_ && shared_->trialList) || isGeometryTrial() ||
+        (neighborSkin_>0.0 && neighborList_->needsUpdate(positions,getPbc()))) {
+      neighborList_->update(positions,getPbc());
+      if(shared_) {
+        shared_->trialList=isGeometryTrial();
+      }
+      ++neighbors.version;
+      neighbors.offsets.clear();
     }
-    ++neighbors.version;
-    neighbors.offsets.clear();
   }
   if(context) {
     Assignment result;
     result.cuda=context;
     result.occupancy.resize(centers_.size());
-    std::vector<double> positions(3*getPositions().size());
-    for(unsigned atom=0; atom<getPositions().size(); ++atom) {
+    std::vector<double> positions(3*assignmentAtomCount());
+    for(unsigned atom=0; atom<assignmentAtomCount(); ++atom) {
       for(unsigned axis=0; axis<3; ++axis) {
         positions[3*atom+axis]=getPosition(atom)[axis];
       }
@@ -1448,14 +1474,14 @@ void SoftVoronoiBase::addAssignmentDerivatives(
   }
 
   if(assignment.cuda) {
-    std::vector<double> gradient(3*derivatives.size());
+    std::vector<double> gradient(3*assignmentAtomCount());
     double boxGradient[9];
     try {
       assignment.cuda->backward(derivativeByDefect.data(),gradient.data(),boxGradient);
     } catch(const std::exception& failure) {
       error(std::string(failure.what())+" step="+std::to_string(getStep()));
     }
-    for(unsigned i=0; i<derivatives.size(); ++i)
+    for(unsigned i=0; i<assignmentAtomCount(); ++i)
       for(unsigned k=0; k<3; ++k) {
         derivatives[i][k]+=gradient[3*i+k];
       }
@@ -2071,6 +2097,204 @@ void VoronoiCoordination::calculate() {
   finalize(value,derivatives,virial);
 }
 
+//+PLUMEDOC COLVAR VORONOI_ROLE
+/*
+Calculate a smooth geometry-dependent role reduction of Voronoi occupancies.
+
+For a center i and anchors a, let c_ia be the SWITCH contact of their distance.
+COMPLEMENT=1 replaces that contact by 1-c_ia. The role membership is the
+product m_i of these factors. This action returns
+
+$$ Q_p=\sum_{i\in SELECT} b_i m_i (n_i-\nu_i)^p,\qquad p=0,1,2. $$
+
+The occupancies n_i and references nu_i are defined by
+[VORONOI_COORDINATION](VORONOI_COORDINATION.md). POWER=0 counts role membership
+and does not use n_i or REFERENCE in its value. POWER=1 with REFERENCE=0
+counts assigned atoms in a dynamic role. COEFFICIENTS defaults to one.
+Use POWER=2 to measure defect activity regardless of sign. At exactly zero
+defect this term and its slope vanish, so the contact calculation can be
+skipped. POWER=1 retains the response of a neutral site to proton transfer.
+
+ANCHORS can include atoms outside CENTERS and ASSIGNED. Their coordinates
+affect membership but never change the set of assignment candidates.
+Use SWITCH for a common contact function or SWITCH1, SWITCH2 and so on
+in ANCHORS order. A single COMPLEMENT flag applies to all anchors.
+The roles can overlap and are not normalized across centers.
+
+The example counts assigned atoms on centers close to atom 7 and far from
+atom 8. Both anchor motion and changing occupancies contribute to the forces.
+
+```plumed
+r: VORONOI_ROLE CENTERS=1-3 ASSIGNED=4-6 REFERENCE=0 KAPPA=10 ANCHORS=7,8 SWITCH={RATIONAL R_0=0.3} COMPLEMENT=0,1
+PRINT ARG=r FILE=COLVAR
+```
+*/
+//+ENDPLUMEDOC
+
+class VoronoiRole : public SoftVoronoiBase {
+  std::vector<unsigned> selected_, anchors_;
+  std::vector<double> coefficients_;
+  std::vector<int> complement_;
+  std::vector<SwitchingFunction> switches_;
+  int power_=1;
+public:
+  explicit VoronoiRole(const ActionOptions&);
+  static void registerKeywords(Keywords&);
+  void calculate() override;
+};
+
+PLUMED_REGISTER_ACTION(VoronoiRole,"VORONOI_ROLE")
+
+void VoronoiRole::registerKeywords(Keywords& keys) {
+  Colvar::registerKeywords(keys);
+  registerCommonKeywords(keys);
+  keys.add("atoms","SELECT","Optional static subset of CENTERS included in the role");
+  keys.add("atoms","ANCHORS","Distinct geometry anchors; these do not enter the assignment pool");
+  keys.add("numbered","SWITCH","Common anchor-center switching function, or one per anchor "
+           "in ANCHORS order using SWITCH1, SWITCH2, etc.");
+  keys.add("optional","COMPLEMENT","One 0/1 value or one per anchor; 1 uses one minus its contact");
+  keys.add("optional","COEFFICIENTS","One coefficient or one per selected center");
+  keys.add("compulsory","POWER","1","Occupancy-defect power 0, 1, or 2; zero counts role membership");
+  setScalarDescription(keys,"the geometry-weighted reduction of Voronoi occupancies");
+}
+
+VoronoiRole::VoronoiRole(const ActionOptions& ao):
+  Action(ao), SoftVoronoiBase(ao) {
+  std::vector<AtomNumber> selectedAtoms, anchorAtoms;
+  parseAtomList("SELECT",selectedAtoms);
+  selected_=mapSelection(selectedAtoms,"SELECT",true);
+  parseAtomList("ANCHORS",anchorAtoms);
+  if(anchorAtoms.empty()) {
+    error("ANCHORS must contain at least one atom");
+  }
+  std::set<unsigned> uniqueAnchors;
+  auto requested=centers_;
+  requested.insert(requested.end(),assigned_.begin(),assigned_.end());
+  for(const auto atom: anchorAtoms) {
+    if(!uniqueAnchors.insert(atom.index()).second) {
+      error("ANCHORS contains duplicate atoms");
+    }
+    auto found=std::find(requested.begin(),requested.end(),atom);
+    if(found==requested.end()) {
+      anchors_.push_back(requested.size());
+      additionalAtoms_.push_back(atom);
+      requested.push_back(atom);
+    } else {
+      anchors_.push_back(found-requested.begin());
+    }
+  }
+  parseVector("COMPLEMENT",complement_);
+  if(complement_.empty()) {
+    complement_.assign(anchors_.size(),0);
+  } else if(complement_.size()==1) {
+    complement_.resize(anchors_.size(),complement_[0]);
+  }
+  if(complement_.size()!=anchors_.size()) {
+    error("COMPLEMENT must contain one value or one per anchor");
+  }
+  for(const int flag: complement_) {
+    if(flag!=0 && flag!=1) {
+      error("COMPLEMENT values must be 0 or 1");
+    }
+  }
+  parseVector("COEFFICIENTS",coefficients_);
+  if(coefficients_.empty()) {
+    coefficients_.assign(selected_.size(),1.0);
+  } else {
+    broadcastOrCheck(coefficients_,selected_.size(),"COEFFICIENTS");
+  }
+  parse("POWER",power_);
+  if(power_<0 || power_>2) {
+    error("POWER must be 0, 1, or 2");
+  }
+  std::string common;
+  parse("SWITCH",common);
+  switches_.resize(common.empty() ? anchors_.size() : 1);
+  for(unsigned a=0; a<anchors_.size(); ++a) {
+    std::string spec;
+    if(parseNumbered("SWITCH",a+1,spec)) {
+      if(!common.empty()) {
+        error("do not combine SWITCH with numbered switches");
+      }
+    } else if(common.empty()) {
+      error("SWITCH is required unless all numbered switches are given, missing SWITCH"+std::to_string(a+1));
+    } else if(a==0) {
+      spec=common;
+    } else {
+      continue;
+    }
+    std::string message;
+    switches_[a].set(spec,message);
+    if(!message.empty()) {
+      error("invalid SWITCH"+(common.empty() ? std::to_string(a+1) : std::string())+": "+message);
+    }
+  }
+  finishSetup("VORONOI_ROLE");
+  log.printf("  role uses %u anchors and %u selected centers, POWER=%d\n",
+             unsigned(anchors_.size()),unsigned(selected_.size()),power_);
+}
+
+void VoronoiRole::calculate() {
+  const auto& assignment=calculateAssignment();
+  const bool direct=ownsDirectDerivatives();
+  std::vector<Vector> derivatives(getNumberOfAtoms());
+  std::vector<double> byDefect(centers_.size(),0.0);
+  Tensor virial;
+  double value=0.0;
+  std::vector<double> factors(anchors_.size()), slopes(anchors_.size());
+  std::vector<Vector> displacements(anchors_.size());
+  for(const unsigned j: anchors_) {
+    if(!finiteVector(getPosition(j))) {
+      error("VORONOI_ROLE encountered a non-finite anchor coordinate");
+    }
+  }
+  for(unsigned s=0; s<selected_.size(); ++s) {
+    const unsigned i=selected_[s];
+    const double q=assignment.occupancy[i]-reference_[i];
+    // At exactly zero defect both q^2 and its derivative vanish. A linear
+    // role can still respond to proton transfer and needs its membership.
+    if(power_==2 && q==0.0) {
+      continue;
+    }
+    double membership=1.0;
+    for(unsigned a=0; a<anchors_.size(); ++a) {
+      const unsigned j=anchors_[a];
+      displacements[a]=pbc_ ? pbcDistance(getPosition(i),getPosition(j)) :
+                       delta(getPosition(i),getPosition(j));
+      const double contact=switches_[switches_.size()==1 ? 0 : a].calculateSqr(displacements[a].modulo2(),slopes[a]);
+      factors[a]=complement_[a] ? 1.0-contact : contact;
+      if(complement_[a]) {
+        slopes[a]=-slopes[a];
+      }
+      membership*=factors[a];
+    }
+    const double reduction=power_==0 ? 1.0 : (power_==1 ? q : q*q);
+    const double coefficient=coefficients_[s];
+    value+=coefficient*membership*reduction;
+    if(power_!=0) {
+      byDefect[i]+=coefficient*membership*(power_==1 ? 1.0 : 2.0*q);
+    }
+    if(direct) {
+      for(unsigned a=0; a<anchors_.size(); ++a) {
+        double rest=coefficient*reduction;
+        for(unsigned b=0; b<anchors_.size(); ++b) {
+          if(b!=a) {
+            rest*=factors[b];
+          }
+        }
+        const Vector gradient=(rest*slopes[a])*displacements[a];
+        derivatives[i]-=gradient;
+        derivatives[anchors_[a]]+=gradient;
+        virial-=Tensor(gradient,displacements[a]);
+      }
+    }
+  }
+  if(power_!=0) {
+    addAssignmentDerivatives(assignment,byDefect,derivatives,virial);
+  }
+  finalize(value,derivatives,virial);
+}
+
 //+PLUMEDOC COLVAR VORONOI_DISTANCE
 /*
 Calculate a distance-weighted product of smooth coordination defects.
@@ -2082,7 +2306,7 @@ only on whether defects exist, but also on how far apart the corresponding
 sites are.  To locate a defect in a fixed frame, see
 [VORONOI_POSITION](VORONOI_POSITION.md).
 
-## Definition and group semantics
+## Default pair reduction and group semantics
 
 Let $q_i$ be the smooth coordination defect of center $i$.  When both
 GROUP1 and GROUP2 are supplied, the Action returns
@@ -2113,6 +2337,37 @@ term positive and approximately equal to their separation when the defects
 approach +1 and -1.  Multiple defects generate a sum over all requested
 pairs; the output should not then be interpreted automatically as one unique
 ion-ion distance.
+
+## Other reductions
+
+REDUCTION=PAIR is the default. The other options use the regularized
+length $R_\epsilon(x)=\sqrt{x^2+\epsilon^2}-\epsilon$.
+Write $u_{ia}$ for fractional coordinates and $L_a$ for cell vector lengths.
+
+- CHORD_PAIR replaces each minimum-image distance in PAIR by
+  $R_\epsilon(\sqrt{\sum_a [L_a\sin(\pi(u_{ia}-u_{ka}))/\pi]^2})$.
+  Use it to avoid a slope change at the half box in the pair distance.
+  In a tilted cell this measure omits the cross terms between cell
+  vectors, so it can differ from the Euclidean distance even at short range.
+- FOURIER measures the first periodic modes of the defect distribution.
+  It returns $R_\epsilon(\sqrt{\sum_a (L_a/2\pi)^2|\sum_i q_i
+  \exp(2\pi\mathrm{i}u_{ia})|^2})$. The reduction is linear in the number
+  of centers. Different defect patterns can give the same amplitude.
+- DIPOLE returns $R_\epsilon(|\sum_i q_i\mathbf r_i|)$. Use NOPBC with
+  consistently unwrapped coordinates to bias it. Under orthorhombic PBC
+  the images are chosen around the circular mean weighted by $|q_i|$.
+  This requires a well-defined mean and can jump when a site changes
+  image, so periodic DIPOLE is for observation only. Forces are rejected.
+
+CHORD_PAIR and FOURIER require PBC. FOURIER and DIPOLE require the full
+neutral pool in GROUP1 without GROUP2. CHORD_EPS and FOURIER_EPS default
+to 0.01 and DIPOLE_EPS to 0.000001 in the chosen length units.
+CHORD_EPS and FOURIER_EPS must have a finite, normal square in double precision.
+
+```plumed
+d: VORONOI_DISTANCE CENTERS=1-4 ASSIGNED=5-8 REFERENCE=1 GROUP1=1-4 KAPPA=20 REDUCTION=FOURIER
+PRINT ARG=d FILE=COLVAR
+```
 
 ## Derivatives, periodicity, and bias suitability
 
@@ -2303,6 +2558,14 @@ PRINT ARG=solvation,solution_ion_distance,site_ion_distance FILE=COLVAR
 //+ENDPLUMEDOC
 
 class VoronoiDistance : public SoftVoronoiBase {
+  std::string reduction_;
+  double dipoleEpsilon_=1e-6;
+  double fourierEpsilon_=1e-2;
+  double chordEpsilon_=1e-2;
+  void calculateChordPair(const Assignment&, const std::vector<double>&,
+                          const std::vector<unsigned>&, unsigned);
+  void calculateFourier(const Assignment&);
+  void calculateDipole(const Assignment&);
   std::uint64_t pairCount_=0;
   std::vector<unsigned> selection_;
   unsigned firstSize_=0;
@@ -2312,6 +2575,7 @@ public:
   explicit VoronoiDistance(const ActionOptions&);
   static void registerKeywords(Keywords&);
   void calculate() override;
+  void apply() override;
 };
 
 PLUMED_REGISTER_ACTION(VoronoiDistance,"VORONOI_DISTANCE")
@@ -2322,6 +2586,10 @@ void VoronoiDistance::registerKeywords(Keywords& keys) {
   keys.addDOI("10.1021/acs.langmuir.4c05004");
   keys.addDOI("10.1021/acs.jctc.5c00705");
   registerCommonKeywords(keys);
+  keys.add("compulsory","REDUCTION","PAIR","PAIR, CHORD_PAIR, DIPOLE or FOURIER (complete neutral pool)");
+  keys.add("optional","CHORD_EPS","Positive chord-distance regularizer in length units (default 0.01); CHORD_PAIR only");
+  keys.add("optional","FOURIER_EPS","Positive norm regularizer in length units (default 0.01); FOURIER only");
+  keys.add("optional","DIPOLE_EPS","Positive norm regularizer in length units (default 1e-6); DIPOLE only");
   keys.add("atoms","GROUP1","First explicit subset of CENTERS");
   keys.add("atoms","GROUP2","Optional disjoint second subset of CENTERS; if omitted, unique pairs within GROUP1 are used");
   setScalarDescription(keys,"the distance-weighted product of selected smooth occupancy defects");
@@ -2330,6 +2598,32 @@ void VoronoiDistance::registerKeywords(Keywords& keys) {
 VoronoiDistance::VoronoiDistance(const ActionOptions& ao):
   Action(ao),
   SoftVoronoiBase(ao) {
+  parse("REDUCTION",reduction_);
+  if(reduction_!="PAIR" && reduction_!="DIPOLE" && reduction_!="FOURIER" && reduction_!="CHORD_PAIR") {
+    error("REDUCTION must be PAIR, CHORD_PAIR, DIPOLE or FOURIER");
+  }
+  const auto parseRegularizer=[this](const std::string& key,const std::string& method,double& epsilon) {
+    if(reduction_!=method) {
+      if(!getKeyword(key).empty()) {
+        error(key+" requires REDUCTION="+method);
+      }
+      return;
+    }
+    parse(key,epsilon);
+    if(!std::isfinite(epsilon) || epsilon<=0.0) {
+      error(key+" must be finite and positive");
+    }
+    if(method!="DIPOLE" && (epsilon<std::sqrt(std::numeric_limits<double>::min()) ||
+                            epsilon>std::sqrt(std::numeric_limits<double>::max()))) {
+      error(key+" must have a finite, normal square in double precision");
+    }
+  };
+  parseRegularizer("CHORD_EPS","CHORD_PAIR",chordEpsilon_);
+  parseRegularizer("DIPOLE_EPS","DIPOLE",dipoleEpsilon_);
+  parseRegularizer("FOURIER_EPS","FOURIER",fourierEpsilon_);
+  if(!pbc_ && (reduction_=="CHORD_PAIR" || reduction_=="FOURIER")) {
+    error("REDUCTION="+reduction_+" requires PBC");
+  }
   std::vector<AtomNumber> group1Atoms;
   std::vector<AtomNumber> group2Atoms;
   parseAtomList("GROUP1",group1Atoms);
@@ -2352,13 +2646,64 @@ VoronoiDistance::VoronoiDistance(const ActionOptions& ao):
     selection_.insert(selection_.end(),group2.begin(),group2.end());
     pairCount_=static_cast<std::uint64_t>(firstSize_)*group2.size();
   }
+  if(reduction_=="DIPOLE" || reduction_=="FOURIER") {
+    if(!group2Atoms.empty() || selection_.size()!=centers_.size()) {
+      error("REDUCTION="+reduction_+" requires GROUP1 to contain all CENTERS and no GROUP2");
+    }
+    // Neumaier summation of the residual keeps fractional and signed
+    // references from losing small terms before the neutrality check.
+    double residual=-static_cast<double>(assigned_.size());
+    double correction=0.0;
+    for(const double value : reference_) {
+#if defined(__INTEL_LLVM_COMPILER)
+      // Reassociation would cancel the rounding correction.
+#pragma float_control(precise, on)
+#endif
+      const double next=residual+value;
+      correction+=std::fabs(residual)>=std::fabs(value) ?
+                  (residual-next)+value : (value-next)+residual;
+      residual=next;
+    }
+    residual+=correction;
+    if(!std::isfinite(residual) || std::fabs(residual)>1e-12) {
+      error("REDUCTION="+reduction_+" requires a neutral pool: sum(REFERENCE)=number of ASSIGNED atoms");
+    }
+  }
   finishSetup("VORONOI_DISTANCE");
-  log.printf("  reducing %llu explicit center pairs\n",static_cast<unsigned long long>(pairCount_));
+  if(reduction_=="DIPOLE" && pbc_) {
+    warning("Periodic DIPOLE is a diagnostic: a charged center changing its minimum image can cause "
+            "a finite jump, and a degenerate circular charge center is undefined. "
+            "This observable cannot be biased under PBC.");
+  }
+  if(reduction_=="FOURIER" || reduction_=="DIPOLE") {
+    log.printf("  %s reduction over %u centers\n",reduction_.c_str(),unsigned(centers_.size()));
+  } else {
+    log.printf("  reducing %llu explicit center pairs\n",static_cast<unsigned long long>(pairCount_));
+  }
+}
+
+void VoronoiDistance::apply() {
+  if(pbc_ && reduction_=="DIPOLE" && getPntrToComponent(0)->forcesWereAdded()) {
+    error("periodic DIPOLE is observation-only because a charged center can change image");
+  }
+  Colvar::apply();
 }
 
 void VoronoiDistance::calculate() {
   const Assignment& assignment=calculateAssignment();
+  if(reduction_=="FOURIER") {
+    calculateFourier(assignment);
+    return;
+  }
+  if(reduction_=="DIPOLE") {
+    calculateDipole(assignment);
+    return;
+  }
   const std::vector<double> defect=defects(assignment);
+  if(reduction_=="CHORD_PAIR") {
+    calculateChordPair(assignment,defect,selection_,firstSize_);
+    return;
+  }
   std::vector<double> derivativeByDefect(centers_.size(),0.0);
   std::vector<Vector> derivatives(getNumberOfAtoms());
   Tensor virial;
@@ -2438,6 +2783,229 @@ void VoronoiDistance::calculate() {
 
   addAssignmentDerivatives(assignment,derivativeByDefect,
                            derivatives,virial);
+  finalize(value,derivatives,virial);
+}
+
+void VoronoiDistance::calculateChordPair(const Assignment& assignment,
+    const std::vector<double>& defect,
+    const std::vector<unsigned>& selected, unsigned first) {
+  const auto& box=getPbc().getBox();
+  const auto& inverse=getPbc().getInvBox();
+  const double pi=std::acos(-1.0);
+  std::array<Vector,3> cell;
+  Vector lengthSquared;
+  for(unsigned axis=0; axis<3; ++axis) {
+    for(unsigned cart=0; cart<3; ++cart) {
+      if(!std::isfinite(box(axis,cart)) || !std::isfinite(inverse(cart,axis))) {
+        error("REDUCTION=CHORD_PAIR requires a finite nonsingular cell");
+      }
+      cell[axis][cart]=box(axis,cart);
+    }
+    lengthSquared[axis]=cell[axis].modulo2();
+    if(lengthSquared[axis]<=0.0) {
+      error("REDUCTION=CHORD_PAIR requires nonzero cell vectors");
+    }
+  }
+  std::vector<double> sensitivity(centers_.size(),0.0);
+  std::vector<Vector> derivatives(getNumberOfAtoms());
+  Tensor virial;
+  double value=0.0;
+  const bool within=firstSize_==selection_.size();
+  const bool directOwner=ownsDirectDerivatives();
+  Vector cellWeights;
+  for(unsigned row=0; row<first; ++row) {
+    const unsigned i=selected[row];
+    for(unsigned col=within ? row+1 : first; col<selected.size(); ++col) {
+      const unsigned k=selected[col];
+      Vector fractional=getPbc().realToScaled(getPosition(k)-getPosition(i));
+      Vector sine, cosine;
+      double squared=0.0;
+      for(unsigned axis=0; axis<3; ++axis) {
+        // Only trigonometric phases use the representative; sin^2 is periodic.
+        fractional[axis]-=std::nearbyint(fractional[axis]);
+        sine[axis]=std::sin(pi*fractional[axis]);
+        if(directOwner) {
+          cosine[axis]=std::cos(pi*fractional[axis]);
+        }
+        squared+=lengthSquared[axis]*sine[axis]*sine[axis]/(pi*pi);
+      }
+      const double norm=std::sqrt(squared+chordEpsilon_*chordEpsilon_);
+      const double distance=squared/(norm+chordEpsilon_);
+      const double product=defect[i]*defect[k];
+      value-=product*distance;
+      sensitivity[i]-=defect[k]*distance;
+      sensitivity[k]-=defect[i]*distance;
+      if(directOwner) {
+        Vector gradient;
+        for(unsigned axis=0; axis<3; ++axis) {
+          const double phaseDerivative=lengthSquared[axis]*sine[axis]*cosine[axis]/pi/norm;
+          for(unsigned cart=0; cart<3; ++cart) {
+            gradient[cart]-=product*phaseDerivative*inverse(cart,axis);
+          }
+          // Fractional phases are fixed under affine strain; differentiate cell lengths.
+          cellWeights[axis]+=product*sine[axis]*sine[axis]/(pi*pi)/norm;
+        }
+        derivatives[i]-=gradient;
+        derivatives[k]+=gradient;
+      }
+    }
+  }
+  if(directOwner) {
+    for(unsigned axis=0; axis<3; ++axis) {
+      virial+=cellWeights[axis]*Tensor(cell[axis],cell[axis]);
+    }
+  }
+  addAssignmentDerivatives(assignment,sensitivity,derivatives,virial);
+  finalize(value,derivatives,virial);
+}
+
+void VoronoiDistance::calculateFourier(const Assignment& assignment) {
+  const auto defect=defects(assignment);
+  const auto& box=getPbc().getBox();
+  const auto& inverse=getPbc().getInvBox();
+  const double pi=std::acos(-1.0);
+  // Keep the full pool's origin and accumulation order even if GROUP1
+  // is permuted or the first center has no defect or derivative support.
+  std::vector<Vector> cosine(centers_.size()), sine(centers_.size());
+  Vector cosineSum, sineSum, prefactor;
+  for(unsigned axis=0; axis<3; ++axis) {
+    double lengthSquared=0.0;
+    for(unsigned cart=0; cart<3; ++cart) {
+      if(!std::isfinite(box(axis,cart)) || !std::isfinite(inverse(cart,axis))) {
+        error("REDUCTION=FOURIER requires a finite nonsingular cell");
+      }
+      lengthSquared+=box(axis,cart)*box(axis,cart);
+    }
+    if(lengthSquared<=0.0) {
+      error("REDUCTION=FOURIER requires nonzero cell vectors");
+    }
+    prefactor[axis]=lengthSquared/(4*pi*pi);
+  }
+  // The squared mode amplitude is invariant under a common phase rotation.
+  const Vector origin=getPosition(0);
+  for(unsigned i=0; i<centers_.size(); ++i) {
+    const Vector fractional=getPbc().realToScaled(getPosition(i)-origin);
+    for(unsigned axis=0; axis<3; ++axis) {
+      // Reduce phases before trig evaluation; no discontinuous image enters the observable.
+      const double angle=2*pi*(fractional[axis]-std::nearbyint(fractional[axis]));
+      cosine[i][axis]=std::cos(angle);
+      sine[i][axis]=std::sin(angle);
+      cosineSum[axis]+=defect[i]*cosine[i][axis];
+      sineSum[axis]+=defect[i]*sine[i][axis];
+    }
+  }
+  double squared=0.0;
+  for(unsigned axis=0; axis<3; ++axis) {
+    squared+=prefactor[axis]*(cosineSum[axis]*cosineSum[axis]+sineSum[axis]*sineSum[axis]);
+  }
+  const double norm=std::sqrt(squared+fourierEpsilon_*fourierEpsilon_);
+  std::vector<double> sensitivity(centers_.size(),0.0);
+  std::vector<Vector> derivatives(getNumberOfAtoms());
+  Tensor virial;
+  const bool directOwner=ownsDirectDerivatives();
+  for(unsigned i=0; i<centers_.size(); ++i) {
+    for(unsigned axis=0; axis<3; ++axis) {
+      sensitivity[i]+=prefactor[axis]*(cosineSum[axis]*cosine[i][axis]+sineSum[axis]*sine[i][axis])/norm;
+      if(directOwner) {
+        const double phaseDerivative=2*pi*defect[i]*prefactor[axis]*
+                                     (-cosineSum[axis]*sine[i][axis]+sineSum[axis]*cosine[i][axis])/norm;
+        for(unsigned cart=0; cart<3; ++cart) {
+          derivatives[i][cart]+=phaseDerivative*inverse(cart,axis);
+        }
+      }
+    }
+  }
+  if(directOwner) {
+    // Under affine strain the fractional phases stay fixed. Only cell lengths
+    // contribute directly; assignment virial is propagated separately below.
+    for(unsigned axis=0; axis<3; ++axis) {
+      Vector cellVector;
+      for(unsigned cart=0; cart<3; ++cart) {
+        cellVector[cart]=box(axis,cart);
+      }
+      const double modeSquared=cosineSum[axis]*cosineSum[axis]+sineSum[axis]*sineSum[axis];
+      virial-=(modeSquared/(4*pi*pi)/norm)*Tensor(cellVector,cellVector);
+    }
+  }
+  // Stable near zero, where subtracting epsilon from norm loses precision.
+  const double value=squared/(norm+fourierEpsilon_);
+  addAssignmentDerivatives(assignment,sensitivity,derivatives,virial);
+  finalize(value,derivatives,virial);
+}
+
+void VoronoiDistance::calculateDipole(const Assignment& assignment) {
+  const auto defect=defects(assignment);
+  // In a neutral pool the origin drops out of the moment and its derivatives.
+  const Vector origin=getPosition(0);
+  std::vector<Vector> displacements(centers_.size());
+  for(unsigned i=0; i<centers_.size(); ++i) {
+    displacements[i]=getPosition(i)-origin;
+  }
+  if(pbc_) {
+    const auto box=getPbc().getBox();
+    const double weight=std::accumulate(defect.begin(),defect.end(),0.0,
+    [](const double sum, const double value) {
+      return sum+std::fabs(value);
+    });
+    const double pi=std::acos(-1.0);
+    for(unsigned axis=0; axis<3; ++axis) {
+      for(unsigned other=0; other<3; ++other) {
+        if(axis!=other && box(axis,other)!=0.0) {
+          error("REDUCTION=DIPOLE currently requires orthorhombic PBC");
+        }
+      }
+      const double length=box(axis,axis);
+      if(!std::isfinite(length) || length<=0.0) {
+        error("REDUCTION=DIPOLE requires positive finite box lengths");
+      }
+      // With no defects the regularized moment and its gradient vanish.
+      if(weight==0.0) {
+        continue;
+      }
+      double cosine=0.0, sine=0.0;
+      for(unsigned i=0; i<centers_.size(); ++i) {
+        const double phase=std::remainder(displacements[i][axis],length)/length;
+        const double angle=2*pi*phase;
+        cosine+=std::fabs(defect[i])*std::cos(angle);
+        sine+=std::fabs(defect[i])*std::sin(angle);
+      }
+      if(std::hypot(cosine,sine)<=1e-12*weight) {
+        error("REDUCTION=DIPOLE circular charge center is degenerate");
+      }
+      const double reference=length*std::atan2(sine,cosine)/(2*pi);
+      // Reduce in length units. Rounding a near-half displacement to an
+      // exact tie can shift the moment by a whole charge times the box length.
+      for(auto& displacement: displacements) {
+        const double d=std::remainder(displacement[axis]-reference,length);
+        displacement[axis]=(d>=0.5*length ? -d : d);
+      }
+    }
+  }
+  Vector dipole;
+  for(unsigned i=0; i<centers_.size(); ++i) {
+    dipole+=defect[i]*displacements[i];
+  }
+  // Scale both the norm and the rationalized difference to avoid squaring
+  // extreme regularizers or subtracting nearly equal lengths.
+  const double magnitude=std::hypot(dipole[0],dipole[1],dipole[2]);
+  const double norm=std::hypot(magnitude,dipoleEpsilon_);
+  const double value=magnitude*(magnitude/norm)/(1.0+dipoleEpsilon_/norm);
+  Vector direction;
+  for(unsigned axis=0; axis<3; ++axis) {
+    direction[axis]=dipole[axis]/norm;
+  }
+  std::vector<double> sensitivity(centers_.size());
+  std::vector<Vector> derivatives(getNumberOfAtoms());
+  Tensor virial;
+  for(unsigned i=0; i<centers_.size(); ++i) {
+    sensitivity[i]=dotProduct(direction,displacements[i]);
+    if(ownsDirectDerivatives()) {
+      const Vector direct=defect[i]*direction;
+      derivatives[i]+=direct;
+      virial-=Tensor(direct,displacements[i]);
+    }
+  }
+  addAssignmentDerivatives(assignment,sensitivity,derivatives,virial);
   finalize(value,derivatives,virial);
 }
 
