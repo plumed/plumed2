@@ -255,12 +255,11 @@ void ActionWithMatrix::matrixForcesToStashImpl( const std::vector<unsigned>& par
   }
   if( gatherForceOnColumns ) {
     // forces on the columns: element (i,j) of the matrix goes to the slot of
-    // column j; the slots of a column are filled in the order of the rows
-    const std::vector<unsigned>& rowTasks( getConstListOfActiveTasks() );
-    const unsigned nrows = rowTasks.size();
+    // column j; the slots of a column are filled in the order of the rows. All the
+    // rows, also those that are not active, as in getColumnBookeepingArrays
+    const std::size_t nrows = first->getShape()[0];
     std::vector<unsigned> column_totals( first->getShape()[1], 0 );
-    for(unsigned i=0; i<nrows; ++i) {
-      const std::size_t row = rowTasks[i];
+    for(std::size_t row=0; row<nrows; ++row) {
       const unsigned ncr = first->getRowLength(row);
       for(std::size_t j=0; j<ncr; ++j) {
         const std::size_t colno = first->getRowIndex(row,j);
