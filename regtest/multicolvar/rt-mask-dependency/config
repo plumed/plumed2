@@ -1,0 +1,12 @@
+type=driver
+plumed_modules="multicolvar colvar"
+arg="--plumed plumed.dat --trajectory-stride 10 --timestep 0.005 --ixyz trajectory.xyz --dump-forces forces --dump-forces-fmt=%8.4f"
+extra_files="../../trajectories/trajectory.xyz"
+
+function plumed_regtest_after(){
+  # the number of lines, and the largest force: must be zero
+  awk 'NF==4{for(i=2;i<=4;i++){v=$i<0?-$i:$i; if(v>m)m=v}; n++} END{printf("%d lines, the largest force is %.4f\n",n,m)}' forces > maxforce
+  # the sign of a zero depends on the compiler
+  sed 's/-0\.0000/ 0.0000/g' colvar > unsigned && mv unsigned colvar
+  rm -f forces
+}
