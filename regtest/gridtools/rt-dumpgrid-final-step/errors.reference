@@ -1,0 +1,6 @@
+DUMPGRID of an instantaneous grid: exit code 1
+ERROR in input to action DUMPGRID : the value k was not calculated at the last step. At the end of the run (e.g. with STRIDE=0, the default) only the values that are collected or averaged over the trajectory (e.g. with COLLECT or HISTOGRAM), or used at the last step by another action, can be written. Use STRIDE to write an instantaneous value 
+DUMPCUBE of an instantaneous grid: exit code 1
+ERROR in input to action DUMPCUBE : the value k was not calculated at the last step. At the end of the run (e.g. with STRIDE=0, the default) only the values that are collected or averaged over the trajectory (e.g. with COLLECT or HISTOGRAM), or used at the last step by another action, can be written. Use STRIDE to write an instantaneous value 
+DUMPGRID of a grid that is not calculated at the last step: exit code 1
+ERROR in input to action DUMPGRID : the value k was not calculated at the last step. At the end of the run (e.g. with STRIDE=0, the default) only the values that are collected or averaged over the trajectory (e.g. with COLLECT or HISTOGRAM), or used at the last step by another action, can be written. Use STRIDE to write an instantaneous value 

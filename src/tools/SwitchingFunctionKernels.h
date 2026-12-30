@@ -57,7 +57,11 @@ using ValueDerivative=std::pair<double,double>;
 PLUMED_HOST_DEVICE inline ValueDerivative applystretch(const Data&data,double distance,ValueDerivative in) {
   in.first=in.first*data.stretch+data.shift;
   in.second*=data.stretch;
+  // this is for the chain rule (derivative of rdist): for any future switching functions, be aware that
+  // multiplying by invr0 is only correct for functions of rdist = (r-d0)/r0
   in.second *= data.invr0;
+  // this is because calculate() returns the derivative divided by the distance
+  // (I think this is misleading and I would like to modify it - GB)
   in.second /= distance;
   return in;
 }
@@ -80,35 +84,6 @@ struct baseSwitch {
               applystretch(data,distance,switching::function(rdist))
               : ValueDerivative{data.stretch+data.shift,0.0};
     }
-    /* //not branchless (legacy) implementation
-        double res = 0.0;
-        double dfunc = 0.0;
-
-        if(distance <= data.dmax) {
-          res = 1.0;
-          const double rdist = (distance-data.d0)*data.invr0;
-          if(rdist > 0.0) {
-            if constexpr (switchContainersUtils::has_function_data<switching>) {
-              std::tie(res,dfunc) = switching::function(data,rdist);
-            } else {
-              std::tie(res,dfunc) = switching::function(rdist);
-            }
-            //the following comments came from the original
-            // this is for the chain rule (derivative of rdist):
-            dfunc *= data.invr0;
-            // for any future switching functions, be aware that multiplying invr0 is only
-            // correct for functions of rdist = (r-d0)/r0.
-
-            // this is because calculate() sets dfunc to the derivative divided times the
-            // distance.
-            // (I think this is misleading and I would like to modify it - GB)
-            dfunc /= distance;
-          }
-          res=res*data.stretch+data.shift;
-          dfunc*=data.stretch;
-        }
-    return {res,dfunc};
-    */
   }
 
   PLUMED_HOST_DEVICE static ValueDerivative calculateSqr(const Data&data, double distance2) {
@@ -154,7 +129,8 @@ struct rational {
     data.mm = (M==0) ? N*2 : M;
     data.preRes=static_cast<double>(data.nn)/data.mm;
     data.preDfunc=0.5*data.nn*(data.nn-data.mm)/static_cast<double>(data.mm);
-    //wolfram <3:lim_(x->1) d^2/(dx^2) (1 - x^N)/(1 - x^M) = (N (M^2 - 3 M (-1 + N) + N (-3 + 2 N)))/(6 M);
+    // the limit for x->1 of the second derivative of (1-x^N)/(1-x^M), from Wolfram Alpha:
+    // N (M^2 - 3 M (N-1) + N (2N-3)) / (6 M)
     data.preSecDev = (data.nn * (data.mm * data.mm - 3.0* data.mm * (-1 + data.nn ) + data.nn *(-3 + 2* data.nn )))/(6.0* data.mm );
     data.nnf = data.nn/2;
     data.mmf = data.mm/2;
@@ -345,17 +321,7 @@ struct nativeqSwitch: public baseSwitch<nativeqSwitch> {
         const double rdist = data.beta*(distance - data.lambda * data.ref);
         double exprdist=std::exp(rdist);
         res=1.0/(1.0+exprdist);
-        /*2.9
-        //need to see if this (5op+assign)
-        //double exprmdist=1.0 + exprdist;
-        //dfunc = - (beta *exprdist)/(exprmdist*exprmdist);
-        //or this (5op but 2 divisions) is faster
-        dfunc = - beta /(exprdist+ 2.0 +1.0/exprdist);
-        //this cames from - beta * exprdist/(exprdist*exprdist+ 2.0 *exprdist +1.0)
-        //dfunc *= invr0;
-        dfunc /= distance;
-        */
-        //2.10
+        // the derivative of 1/(1+e) is -beta e/(1+e)^2, here with the numerator and the denominator divided by e
         dfunc = - data.beta /(exprdist+ 2.0 +1.0/exprdist) /distance;
 
         dfunc*=data.stretch;

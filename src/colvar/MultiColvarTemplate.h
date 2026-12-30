@@ -166,7 +166,8 @@ MultiColvarTemplate<CV,myPTM>::MultiColvarTemplate(const ActionOptions&ao):
   if( all_atoms.size()==0 ) {
     error("No atoms have been specified");
   }
-  requestAtoms(all_atoms);
+  // the dependency on the mask is kept: it would not be computed if no other action uses it
+  requestAtoms(all_atoms,false);
   if( keywords.exists("NOPBC") ) {
     bool nopbc=!usepbc;
     parseFlag("NOPBC",nopbc);
