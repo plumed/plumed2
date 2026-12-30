@@ -58,8 +58,40 @@ dqfew: COMBINE ARG=gqfew_s,rqfew_s COEFFICIENTS=1,-1 PERIODIC=NO
 rq6: Q6 SPECIES=1-300 SWITCH={RATIONAL R_0=0.5 D_MAX=1.2} MEAN VMEAN
 gq6: Q6 SPECIES=1-300 SWITCH={RATIONAL R_0=0.5 D_MAX=1.2} MEAN VMEAN USEGPU GPU_BACKEND=TEST
 dq6: COMBINE ARG=gq6.mean,rq6.mean,gq6_vmean,rq6_vmean COEFFICIENTS=1,-1,2,-2 PERIODIC=NO
+# cubic harmonics, rotated: one group, and two groups that the processes share
+rfone: FCCUBIC SPECIES=1-300 SWITCH={RATIONAL R_0=0.3 D_MAX=0.9} PHI=0.3 THETA=0.7 PSI=-1.1
+rfone_v: CUSTOM ARG=rfone,rfone_denom FUNC=x^2+x*y PERIODIC=NO
+rfone_s: SUM ARG=rfone_v PERIODIC=NO
+gfone: FCCUBIC SPECIES=1-300 SWITCH={RATIONAL R_0=0.3 D_MAX=0.9} PHI=0.3 THETA=0.7 PSI=-1.1 USEGPU GPU_BACKEND=TEST
+gfone_v: CUSTOM ARG=gfone,gfone_denom FUNC=x^2+x*y PERIODIC=NO
+gfone_s: SUM ARG=gfone_v PERIODIC=NO
+dfone: COMBINE ARG=gfone_s,rfone_s COEFFICIENTS=1,-1 PERIODIC=NO
+rfmany: FCCUBIC SPECIESA=1-600 SPECIESB=500-700 SWITCH={EXP R_0=0.2 D_MAX=0.8} ALPHA=27
+rfmany_v: CUSTOM ARG=rfmany,rfmany_denom FUNC=x^2+x*y PERIODIC=NO
+rfmany_s: SUM ARG=rfmany_v PERIODIC=NO
+gfmany: FCCUBIC SPECIESA=1-600 SPECIESB=500-700 SWITCH={EXP R_0=0.2 D_MAX=0.8} ALPHA=27 USEGPU GPU_BACKEND=TEST MULTIGPU
+gfmany_v: CUSTOM ARG=gfmany,gfmany_denom FUNC=x^2+x*y PERIODIC=NO
+gfmany_s: SUM ARG=gfmany_v PERIODIC=NO
+dfmany: COMBINE ARG=gfmany_s,rfmany_s COEFFICIENTS=1,-1 PERIODIC=NO
+# scalar products of the vectors of the atoms: one group made of two, and two groups that the processes share
+qa: Q4 SPECIESA=1-100 SPECIESB=1-700 SWITCH={RATIONAL R_0=0.3 D_MAX=0.6}
+qb: Q4 SPECIESA=101-300 SPECIESB=1-700 SWITCH={RATIONAL R_0=0.3 D_MAX=0.6}
+rlone: LOCAL_Q4 SPECIES=qa,qb SWITCH={RATIONAL R_0=0.3 D_MAX=0.9}
+rlone_v: CUSTOM ARG=rlone,rlone_denom FUNC=x^2+x*y PERIODIC=NO
+rlone_s: SUM ARG=rlone_v PERIODIC=NO
+glone: LOCAL_Q4 SPECIES=qa,qb SWITCH={RATIONAL R_0=0.3 D_MAX=0.9} USEGPU GPU_BACKEND=TEST
+glone_v: CUSTOM ARG=glone,glone_denom FUNC=x^2+x*y PERIODIC=NO
+glone_s: SUM ARG=glone_v PERIODIC=NO
+dlone: COMBINE ARG=glone_s,rlone_s COEFFICIENTS=1,-1 PERIODIC=NO
+rlmany: LOCAL_Q4 SPECIESA=qb SPECIESB=qa,qb SWITCH={RATIONAL R_0=0.3 D_MAX=0.9}
+rlmany_v: CUSTOM ARG=rlmany,rlmany_denom FUNC=x^2+x*y PERIODIC=NO
+rlmany_s: SUM ARG=rlmany_v PERIODIC=NO
+glmany: LOCAL_Q4 SPECIESA=qb SPECIESB=qa,qb SWITCH={RATIONAL R_0=0.3 D_MAX=0.9} USEGPU GPU_BACKEND=TEST MULTIGPU
+glmany_v: CUSTOM ARG=glmany,glmany_denom FUNC=x^2+x*y PERIODIC=NO
+glmany_s: SUM ARG=glmany_v PERIODIC=NO
+dlmany: COMBINE ARG=glmany_s,rlmany_s COEFFICIENTS=1,-1 PERIODIC=NO
 
-PRINT ARG=rcone_s,rcmany_s,rcfew_s,rqone_s,rqall_s,rqmany_s,rqfew_s,rq6.mean,rq6_vmean FILE=colvar FMT=%12.4f
+PRINT ARG=rcone_s,rcmany_s,rcfew_s,rqone_s,rqall_s,rqmany_s,rqfew_s,rq6.mean,rq6_vmean,rfone_s,rfmany_s,rlone_s,rlmany_s FILE=colvar FMT=%12.4f
 # values, forces and virial of the differences: zero
-PRINT ARG=dcone,dcmany,dcfew,dqone,dqall,dqmany,dqfew,dq6 FILE=differences FMT=%9.4f
-BIASVALUE ARG=dcone,dcmany,dcfew,dqone,dqall,dqmany,dqfew,dq6
+PRINT ARG=dcone,dcmany,dcfew,dqone,dqall,dqmany,dqfew,dq6,dfone,dfmany,dlone,dlmany FILE=differences FMT=%9.4f
+BIASVALUE ARG=dcone,dcmany,dcfew,dqone,dqall,dqmany,dqfew,dq6,dfone,dfmany,dlone,dlmany

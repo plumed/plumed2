@@ -77,11 +77,17 @@ __global__ void neighborSums( const PF* pairs, const symfunc::NeighborSumsGeomet
                               const double* forcesOnSums, ColumnForces columns, double* forces, double* virial ) {
   const std::size_t r=blockIdx.x*blockDim.x+threadIdx.x;
   symfunc::neighborSumsRow( *pairs, geometry, r, sums );
-  const Vector f=symfunc::neighborForcesRow( *pairs, geometry, forcesOnSums, r, columns, virial );
+  double featureForces[PF::maxFeatures+1]= {};
+  const Vector f=symfunc::neighborForcesRow( *pairs, geometry, forcesOnSums, r, columns, virial, 0, 1, featureForces );
   // only to compile it: the geometry should be that of the search of the rows
-  const Vector g=symfunc::neighborForcesColumn( *pairs, geometry, forcesOnSums, r );
+  const Vector g=symfunc::neighborForcesColumn( *pairs, geometry, forcesOnSums, r, featureForces );
   for(unsigned k=0; k<3; ++k) {
     forces[3*r+k]=f[k]+g[k];
+  }
+  if constexpr( PF::maxFeatures>0 ) {
+    for(unsigned k=0; k<PF::maxFeatures; ++k) {
+      sums[k]+=featureForces[k];
+    }
   }
 }
 
@@ -191,6 +197,10 @@ DEVICE_KDE_KERNELS(FullGaussian)
 template __global__ void neighborSums<symfunc::ContactPairs>( const symfunc::ContactPairs*, const symfunc::NeighborSumsGeometry,
     double*, const double*, ColumnForces, double*, double* );
 template __global__ void neighborSums<symfunc::SphericalHarmonicPairs>( const symfunc::SphericalHarmonicPairs*,
+    const symfunc::NeighborSumsGeometry, double*, const double*, ColumnForces, double*, double* );
+template __global__ void neighborSums<symfunc::FccubicPairs>( const symfunc::FccubicPairs*,
+    const symfunc::NeighborSumsGeometry, double*, const double*, ColumnForces, double*, double* );
+template __global__ void neighborSums<symfunc::VectorPairs>( const symfunc::VectorPairs*,
     const symfunc::NeighborSumsGeometry, double*, const double*, ColumnForces, double*, double* );
 
 } // namespace deviceCode

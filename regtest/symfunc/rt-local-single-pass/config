@@ -1,0 +1,22 @@
+type=driver
+plumed_modules=symfunc
+mpiprocs=2
+# LOCAL_Q1,...,LOCAL_Q6 and FCCUBIC are computed in a single pass over the neighbors, but with a MASK, that needs the matrices: with a
+# MASK of ones the values, the forces and the virial must be the same. Then the atoms without neighbors, for which FCCUBIC, its mean and the
+# forces of all the atoms were not numbers.
+arg="--plumed plumed.dat --ixyz random.xyz --dump-forces forces --dump-forces-fmt %9.4f --dump-full-virial"
+
+function plumed_regtest_before(){
+  awk -f coordinates.awk > random.xyz
+}
+
+function plumed_regtest_after(){
+  # the sign of a zero depends on the compiler
+  sed 's/-0\.0000/ 0.0000/g' differences > unsigned && mv unsigned differences
+  largest='NF==4 || NF==9{for(i=(NF==4?2:1);i<=NF;i++){v=$i<0?-$i:$i; if(v>m)m=v}; n++} END{printf("%d lines, the largest value is %.4f\n",n,m)}'
+  awk "$largest" forces.0 > maxforce
+  awk "$largest" forces.1 >> maxforce
+  plumed_with_ranks 1 driver --plumed isolated.dat --ixyz isolated.xyz --dump-forces isolated_forces --dump-forces-fmt %9.4f > isolated.out 2>&1
+  sed 's/-0\.0000/ 0.0000/g' isolated_forces > unsigned && mv unsigned isolated_forces
+  rm -f forces.0 forces.1 random.xyz
+}

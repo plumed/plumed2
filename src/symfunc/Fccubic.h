@@ -23,6 +23,8 @@
 #define __PLUMED_symfunc_Fccubic_h
 #include "function/FunctionSetup.h"
 #include "tools/HostDevice.h"
+#include "tools/Tensor.h"
+#include "tools/Vector.h"
 
 #include <string>
 #include <cmath>
@@ -36,6 +38,15 @@ struct Fccubic {
   precision alpha;
   precision a1;
   precision b1;
+  /// Scaling factors such that '1' corresponds to fcc lattice and '0' corresponds to isotropic (liquid)
+  void setup( const precision a ) {
+    alpha = a;
+    a1 = 80080. / (2717. + 16*alpha);
+    b1 = 16.*(alpha-143)/(2717+16*alpha);
+  }
+  /// The function of a vector, and its derivatives
+#pragma acc routine seq
+  PLUMED_HOST_DEVICE precision evaluate( const VectorTyped<precision,3>& d, VectorTyped<precision,3>& derivs ) const;
   static void registerKeywords( Keywords& keys );
   static void read( Fccubic& func,
                     ActionWithArguments* action,
@@ -68,12 +79,43 @@ template <typename T>
 void Fccubic<T>::read( Fccubic& func,
                        ActionWithArguments* action,
                        function::FunctionOptions& funcout ) {
-  // Scaling factors such that '1' corresponds to fcc lattice
-  // and '0' corresponds to isotropic (liquid)
-  action->parse("ALPHA",func.alpha);
-  func.a1 = 80080. / (2717. + 16*func.alpha);
-  func.b1 = 16.*(func.alpha-143)/(2717+16*func.alpha);
+  precision alpha;
+  action->parse("ALPHA",alpha);
+  func.setup( alpha );
   action->log.printf("  setting alpha paramter equal to %f \n",func.alpha);
+}
+
+template <typename T>
+PLUMED_HOST_DEVICE
+inline T Fccubic<T>::evaluate( const VectorTyped<T,3>& d, VectorTyped<T,3>& derivs ) const {
+  const precision x2 = d[0]*d[0];
+  const precision x4 = x2*x2;
+
+  const precision y2 = d[1]*d[1];
+  const precision y4 = y2*y2;
+
+  const precision z2 = d[2]*d[2];
+  const precision z4 = z2*z2;
+
+  precision d2 = x2 + y2 + z2;
+  if( d2 < epsilon ) {
+    d2 = 1;
+  }
+  const precision r4 = d2*d2;
+  const precision r8 = r4*r4;
+  const precision r12 = r8*r4;
+
+  const precision tmp = ((x4*y4)+(x4*z4)+(y4*z4))/r8-alpha*x4*y4*z4/r12;
+
+  const precision t0 = (x2*y4+x2*z4)/r8-alpha*x2*y4*z4/r12;
+  const precision t1 = (y2*x4+y2*z4)/r8-alpha*y2*x4*z4/r12;
+  const precision t2 = (z2*x4+z2*y4)/r8-alpha*z2*x4*y4/r12;
+  const precision t3 = (2*tmp-alpha*x4*y4*z4/r12)/d2;
+
+  derivs[0]=4*a1*d[0]*(t0-t3);
+  derivs[1]=4*a1*d[1]*(t1-t3);
+  derivs[2]=4*a1*d[2]*(t2-t3);
+  return a1*tmp+b1;
 }
 
 template <typename T>
@@ -82,37 +124,28 @@ void Fccubic<T>::calc( const Fccubic& func,
                        bool noderiv,
                        const View<const precision> args,
                        function::FunctionOutput& funcout ) {
-  precision x2 = args[0]*args[0];
-  precision x4 = x2*x2;
-
-  precision y2 = args[1]*args[1];
-  precision y4 = y2*y2;
-
-  precision z2 = args[2]*args[2];
-  precision z4 = z2*z2;
-
-  precision d2 = x2 + y2 + z2;
-  if( d2 < epsilon ) {
-    d2 = 1;
-  }
-  precision r8 = pow( d2, 4 );
-  precision r12 = pow( d2, 6 );
-
-  precision tmp = ((x4*y4)+(x4*z4)+(y4*z4))/r8-func.alpha*x4*y4*z4/r12;
-
-  precision t0 = (x2*y4+x2*z4)/r8-func.alpha*x2*y4*z4/r12;
-  precision t1 = (y2*x4+y2*z4)/r8-func.alpha*y2*x4*z4/r12;
-  precision t2 = (z2*x4+z2*y4)/r8-func.alpha*z2*x4*y4/r12;
-  precision t3 = (2*tmp-func.alpha*x4*y4*z4/r12)/d2;
-
+  VectorTyped<precision,3> derivs;
+  funcout.values[0] = func.evaluate( VectorTyped<precision,3>( args[0], args[1], args[2] ), derivs );
   if( !noderiv ) {
-    funcout.derivs[0][0]=4*func.a1*args[0]*(t0-t3);
-    funcout.derivs[0][1]=4*func.a1*args[1]*(t1-t3);
-    funcout.derivs[0][2]=4*func.a1*args[2]*(t2-t3);
+    funcout.derivs[0][0]=derivs[0];
+    funcout.derivs[0][1]=derivs[1];
+    funcout.derivs[0][2]=derivs[2];
   }
+}
 
-  // Set the value and the derivatives
-  funcout.values[0] = (func.a1*tmp+func.b1);
+/// The rotation matrix of the Euler angles (http://mathworld.wolfram.com/EulerAngles.html), to be applied to the bond vectors
+inline Tensor eulerRotation( const double phi, const double theta, const double psi ) {
+  return Tensor(
+           std::cos(psi)*std::cos(phi) - std::cos(theta)*std::sin(phi)*std::sin(psi),
+           std::cos(psi)*std::sin(phi) + std::cos(theta)*std::cos(phi)*std::sin(psi),
+           std::sin(psi)*std::sin(theta),
+           -std::sin(psi)*std::cos(phi) - std::cos(theta)*std::sin(phi)*std::cos(psi),
+           -std::sin(psi)*std::sin(phi) + std::cos(theta)*std::cos(phi)*std::cos(psi),
+           std::cos(psi)*std::sin(theta),
+           std::sin(theta)*std::sin(phi),
+           -std::sin(theta)*std::cos(phi),
+           std::cos(theta)
+         );
 }
 
 }

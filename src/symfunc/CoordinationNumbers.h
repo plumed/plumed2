@@ -47,13 +47,15 @@ public:
     std::string matrix;
 /// for the actions that always run on the CPU
     std::string cpu;
+/// the GPU backend, empty without USEGPU
+    std::string backend;
   };
 /// Reads USEGPU, GPU_BACKEND, MULTIGPU and SERIAL. needsMatrix is empty if the sums over the neighbours are computed without
 /// the contact matrix, otherwise it is the reason for using it (for the errors)
   static Where readWhere( ActionShortcut* action, const std::string& needsMatrix );
-/// Creates the contact matrix lab_mat; flags (e.g. " USEGPU SERIAL") is added to its input
 /// To be added to the input of CONTACT_MATRIX after flags (USEGPU, or not): the actions that use the matrix with USEGPU have only the OpenACC version
   static std::string matrixBackend( const std::string& flags );
+/// Creates the contact matrix lab_mat; flags (e.g. " USEGPU SERIAL") is added to its input
   static void expandMatrix( const bool& components, const std::string& lab, const std::string& sp_str,
                             const std::string& spa_str, const std::string& spb_str, ActionShortcut* action,
                             const std::string& flags="" );

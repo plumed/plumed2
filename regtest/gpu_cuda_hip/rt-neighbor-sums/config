@@ -1,7 +1,7 @@
 type=driver
 plumed_modules="gpu_cuda_hip symfunc"
 mpiprocs=2
-# COORDINATIONNUMBER and Q1,...,Q6 with USEGPU GPU_BACKEND=CUDA compared with the CPU. The input is that of symfunc/rt-neighbor-sums-backend,
+# COORDINATIONNUMBER, Q1,...,Q6, FCCUBIC and LOCAL_Q1,...,LOCAL_Q6 with USEGPU GPU_BACKEND=CUDA compared with the CPU. The input is that of symfunc/rt-neighbor-sums-backend,
 # which compares the CPU with a backend loaded by the test.
 arg="--plumed plumed_cuda.dat --ixyz random.xyz --dump-forces forces --dump-forces-fmt %9.4f --dump-full-virial"
 extra_files="
@@ -26,7 +26,7 @@ function plumed_regtest_after(){
     awk 'NF==4 || NF==9{for(i=(NF==4?2:1);i<=NF;i++){v=$i<0?-$i:$i; if(v>m)m=v}; n++} END{printf("%d lines, the largest value is %.4f\n",n,m)}' forces.$rank
   done > maxforce
   # the results are the same, last digits included, in every run
-  sed 's/FMT=%12.4f/FMT=%.17g/; s/FMT=%9.4f/FMT=%.17g/; /^PRINT/s/FILE=/FILE=repeat_/; /^BIASVALUE/s/$/\nRESTRAINT ARG=gcmany_s,gcfew_s,gqmany_s,gqfew_s,gqone_s AT=0,0,0,0,0 KAPPA=1,1,1,1,1/' plumed_cuda.dat > plumed_repeat.dat
+  sed 's/FMT=%12.4f/FMT=%.17g/; s/FMT=%9.4f/FMT=%.17g/; /^PRINT/s/FILE=/FILE=repeat_/; /^BIASVALUE/s/$/\nRESTRAINT ARG=gcmany_s,gcfew_s,gqmany_s,gqfew_s,gqone_s,gfmany_s,glone_s,glmany_s AT=0,0,0,0,0,0,0,0 KAPPA=1,1,1,1,1,1,1,1/' plumed_cuda.dat > plumed_repeat.dat
   for run in 1 2 ; do
     plumed_with_ranks 1 driver --plumed plumed_repeat.dat --ixyz random.xyz --dump-forces repeat.$run --dump-forces-fmt %.17g --dump-full-virial > repeat.out 2>&1
     mv repeat_colvar repeat.colvar.$run

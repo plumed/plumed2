@@ -1,0 +1,6 @@
+# atom 4 has no neighbors, and with the short cutoff only atoms 1 and 2 have one: the vectors of the others are zero
+f: FCCUBIC SPECIES=1-5 SWITCH={RATIONAL R_0=0.3 D_MAX=0.8} MEAN
+q: Q6 SPECIES=1-5 SWITCH={RATIONAL R_0=0.1 D_MAX=0.318}
+l: LOCAL_Q6 SPECIES=q SWITCH={RATIONAL R_0=0.3 D_MAX=0.8} MEAN
+RESTRAINT ARG=f.mean,l.mean AT=1,1 KAPPA=1,1
+PRINT ARG=f_n,f.mean,l_av,l.mean FILE=isolated FMT=%9.4f

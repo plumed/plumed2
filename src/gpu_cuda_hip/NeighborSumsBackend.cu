@@ -20,10 +20,11 @@
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 /*
-The sums over the neighbors of COORDINATIONNUMBER and Q1,...,Q6 with USEGPU GPU_BACKEND=CUDA (symfunc/NeighborSumsBackend.h).
+The sums over the neighbors of COORDINATIONNUMBER, Q1,...,Q6, FCCUBIC and LOCAL_Q1,...,LOCAL_Q6 with USEGPU GPU_BACKEND=CUDA
+(symfunc/NeighborSumsBackend.h).
 
 The kernels are the functions of the CPU (symfunc/NeighborSums.h), as with OpenACC (gpu_openacc/NeighborSums.cpp): only the positions
-and the cells go to the GPU, and only the sums and the forces come back. There is one thread for each row; with few rows (no
+and the cells go to the GPU, and only the sums and the forces come back (for LOCAL_Qn also the vectors of the atoms, and the forces on them). There is one thread for each row; with few rows (no
 cells) the columns are split in blocks, one for each thread, and the results of the blocks of a row are then summed in order.
 With GROUP the threads take the rows in the order of the cells: those that run together then find their neighbors at the same
 points of the search, and wait less for each other (10 to 18% less time for a step with 20000 and 100000 atoms at random, on an A100).
@@ -195,6 +196,10 @@ __host__ __device__ inline void neighborSumsVisit (const ListedGeometry &g, cons
   }
 }
 
+/// The size of the arrays of a thread for the vector of an atom (VectorPairs)
+template <class PF>
+constexpr unsigned featuresOfThread = PF::maxFeatures > 0 ? PF::maxFeatures : 1;
+
 /// The number of blocks for a thread for each of n elements
 unsigned blocksFor (const std::size_t n) {
   return CUDAHELPERS::blocksFor (n, threadsPerBlock);
@@ -222,19 +227,26 @@ struct NoColumns {
   __host__ __device__ void add (unsigned, double, double, double) const {}
 };
 
-/// forces[3*task+k], and the virial of each block (see blockReduceToPartials)
+/// forces[3*task+k], and the virial of each block (see blockReduceToPartials). With VectorPairs also
+/// featureForces[task*nfeatures+k], the forces on the vector of the row
 template <class PF>
 // cppcheck-suppress passedByValue
 __global__ void forcesOnRows (const PF pairs, const NeighborSumsGeometry geometry, const PackedNeighbors list, const Tasks tasks,
-                              const double *forcesOnSums, double *forces, double *virials) {
+                              const double *forcesOnSums, double *forces, double *featureForces, double *virials) {
   const std::size_t t = CUDAHELPERS::globalThread();
   double virial[nvirial] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
   if (t < tasks.size()) {
     NoColumns columns;
+    double ff[featuresOfThread<PF>] = {};
     const Vector f = neighborForcesRow (pairs, ListedGeometry (geometry, list, t), forcesOnSums, tasks.row (t), columns, virial,
-                                        tasks.slice (t), tasks.slices);
+                                        tasks.slice (t), tasks.slices, ff);
     for (unsigned k = 0; k < 3; ++k) {
       forces[3 * tasks.output (t) + k] = f[k];
+    }
+    if constexpr (PF::maxFeatures > 0) {
+      for (unsigned k = 0; k < pairs.nfeatures; ++k) {
+        featureForces[tasks.output (t) * pairs.nfeatures + k] = ff[k];
+      }
     }
   }
   CUDAHELPERS::blockReduceToPartials<nvirial> (virial, CUDAHELPERS::dynamicSharedMemory<double>(), virials, blockIdx.x, gridDim.x);
@@ -244,14 +256,20 @@ __global__ void forcesOnRows (const PF pairs, const NeighborSumsGeometry geometr
 template <class PF>
 // cppcheck-suppress passedByValue
 __global__ void forcesOnColumns (const PF pairs, const NeighborSumsGeometry geometry, const PackedNeighbors list, const std::size_t first,
-                                 const std::size_t n, const double *forcesOnSums, double *forces) {
+                                 const std::size_t n, const double *forcesOnSums, double *forces, double *featureForces) {
   const std::size_t t = CUDAHELPERS::globalThread();
   if (t >= n) {
     return;
   }
-  const Vector f = neighborForcesColumn (pairs, ListedGeometry (geometry, list, t), forcesOnSums, first + t);
+  double ff[featuresOfThread<PF>] = {};
+  const Vector f = neighborForcesColumn (pairs, ListedGeometry (geometry, list, t), forcesOnSums, first + t, ff);
   for (unsigned k = 0; k < 3; ++k) {
     forces[3 * t + k] = f[k];
+  }
+  if constexpr (PF::maxFeatures > 0) {
+    for (unsigned k = 0; k < pairs.nfeatures; ++k) {
+      featureForces[t * pairs.nfeatures + k] = ff[k];
+    }
   }
 }
 
@@ -344,6 +362,11 @@ class Sums {
   CUDAHELPERS::mirroredBuffer<double> columnForces;
   CUDAHELPERS::deviceBuffer<double> virials;
   CUDAHELPERS::mirroredBuffer<double> virial;
+  /// the vectors of the atoms, and the forces on them (VectorPairs)
+  CUDAHELPERS::mirroredBuffer<double> rowFeatures;
+  CUDAHELPERS::mirroredBuffer<double> columnFeatures;
+  CUDAHELPERS::mirroredBuffer<double> rowFeatureForces;
+  CUDAHELPERS::mirroredBuffer<double> columnFeatureForces;
   NeighborListMemory rowListMemory;
   NeighborListMemory columnListMemory;
   /// those of the last call to calculate
@@ -362,6 +385,16 @@ class Sums {
       tasks.order = geometry.cells.lists;
     }
     return tasks;
+  }
+  /// The pairs with the vectors on the GPU: they are sent there by calculate
+  template <class PF>
+  PF pairsOnGpu (const PF &pairs) {
+    PF result = pairs;
+    if constexpr (PF::maxFeatures > 0) {
+      result.rowFeatures = rowFeatures.devicePtr();
+      result.columnFeatures = geometry.symmetric ? result.rowFeatures : columnFeatures.devicePtr();
+    }
+    return result;
   }
   void wait() {
     CUDAHELPERS::cudaCheck (cudaStreamSynchronize (stream), "cudaStreamSynchronize");
@@ -395,6 +428,12 @@ void Sums::calculate (const NeighborSumsInput &in, const PF &pairs, double *resu
   if (geometry.usecells) {
     geometry.cells = columnCells.copy (in.geometry.cells, stream);
   }
+  if constexpr (PF::maxFeatures > 0) {
+    rowFeatures.copy (pairs.rowFeatures, in.nrows * pairs.nfeatures, stream);
+    if (!geometry.symmetric) {
+      columnFeatures.copy (pairs.columnFeatures, geometry.ncols * pairs.nfeatures, stream);
+    }
+  }
   const Tasks tasks = makeTasks (in);
   const std::size_t n = tasks.count * pairs.ncomponents;
   double *out = sums.resize (n);
@@ -404,7 +443,7 @@ void Sums::calculate (const NeighborSumsInput &in, const PF &pairs, double *resu
     taskSums = slices.data();
   }
   rowList = rowListMemory.collect (geometry, tasks.first, tasks.count, tasks.order, stream);
-  sumRows<PF><<<blocksFor (tasks.size()), threadsPerBlock, 0, stream>>> (pairs, geometry, rowList, tasks, taskSums);
+  sumRows<PF><<<blocksFor (tasks.size()), threadsPerBlock, 0, stream>>> (pairsOnGpu (pairs), geometry, rowList, tasks, taskSums);
   CUDAHELPERS::cudaCheck (cudaGetLastError(), "sumRows");
   if (tasks.nslices > 1) {
     addSlices (tasks, pairs.ncomponents, out);
@@ -416,7 +455,8 @@ void Sums::calculate (const NeighborSumsInput &in, const PF &pairs, double *resu
 
 template <class PF>
 void Sums::apply (const NeighborSumsInput &in, const PF &pairs, const NeighborSumsGeometry *columns, const std::vector<double> &fsums, std::vector<double> &forces) {
-  // the positions, the cells of the columns and the lists of the rows are on the GPU since calculate
+  // the positions, the cells of the columns, the vectors and the lists of the rows are on the GPU since calculate
+  PF devPairs = pairsOnGpu (pairs);
   const double *devForcesOnSums = forcesOnSums.copy (fsums.data(), in.nrows * pairs.ncomponents, stream);
   const Tasks tasks = makeTasks (in);
   double *out = rowForces.resize (3 * tasks.count);
@@ -425,15 +465,21 @@ void Sums::apply (const NeighborSumsInput &in, const PF &pairs, const NeighborSu
     slices.resize (3 * tasks.size());
     taskForces = slices.data();
   }
+  // with the vectors there is only one part
+  const std::size_t rowFeatureCount = tasks.count * pairs.nfeatures;
+  double *devRowFeatureForces = rowFeatureCount > 0 ? rowFeatureForces.resize (rowFeatureCount) : nullptr;
   const unsigned blocks = blocksFor (tasks.size());
   virials.resize (std::size_t (nvirial) * blocks);
   forcesOnRows<PF><<<blocks, threadsPerBlock, CUDAHELPERS::blockReduceMemory<nvirial, double> (threadsPerBlock), stream>>> (
-    pairs, geometry, rowList, tasks, devForcesOnSums, taskForces, virials.data());
+    devPairs, geometry, rowList, tasks, devForcesOnSums, taskForces, devRowFeatureForces, virials.data());
   CUDAHELPERS::cudaCheck (cudaGetLastError(), "forcesOnRows");
   if (tasks.nslices > 1) {
     addSlices (tasks, 3, out);
   }
   rowForces.download (0, rowForces.size(), stream);
+  if (rowFeatureCount > 0) {
+    rowFeatureForces.download (0, rowFeatureCount, stream);
+  }
   double *devVirial = virial.resize (nvirial);
   CUDAHELPERS::reducePartials<double><<<nvirial, CUDAHELPERS::reducePartialsThreads, 0, stream>>> (virials.data(), blocks, devVirial);
   CUDAHELPERS::cudaCheck (cudaGetLastError(), "reducePartials");
@@ -455,11 +501,20 @@ void Sums::apply (const NeighborSumsInput &in, const PF &pairs, const NeighborSu
       g.cells = rowCells.copy (columns->cells, stream);
     }
     const PackedNeighbors list = columnListMemory.collect (g, firstColumn, ncolumns, nullptr, stream);
+    const std::size_t columnFeatureCount = ncolumns * pairs.nfeatures;
+    double *devColumnFeatureForces = columnFeatureCount > 0 ? columnFeatureForces.resize (columnFeatureCount) : nullptr;
     // the rows of the search are numbered from the first one of this process
+    if constexpr (PF::maxFeatures > 0) {
+      devPairs.rowFeatures += in.first * pairs.nfeatures;
+    }
     forcesOnColumns<PF><<<blocksFor (ncolumns), threadsPerBlock, 0, stream>>> (
-      pairs, g, list, firstColumn, ncolumns, devForcesOnSums + in.first * pairs.ncomponents, columnForces.resize (3 * ncolumns));
+      devPairs, g, list, firstColumn, ncolumns, devForcesOnSums + in.first * pairs.ncomponents, columnForces.resize (3 * ncolumns),
+      devColumnFeatureForces);
     CUDAHELPERS::cudaCheck (cudaGetLastError(), "forcesOnColumns");
     columnForces.download (0, columnForces.size(), stream);
+    if (columnFeatureCount > 0) {
+      columnFeatureForces.download (0, columnFeatureCount, stream);
+    }
   }
   wait();
   // each row and each column is a different atom of the action
@@ -468,6 +523,13 @@ void Sums::apply (const NeighborSumsInput &in, const PF &pairs, const NeighborSu
     columnForces.copyTo (forces.data() + 3 * (in.geometry.colstart + firstColumn), 0, 3 * ncolumns);
   }
   virial.copyTo (forces.data() + 3 * in.natoms, 0, nvirial);
+  if (rowFeatureCount > 0) {
+    double *onRows = forces.data() + 3 * in.natoms + nvirial;
+    rowFeatureForces.copyTo (onRows + in.first * pairs.nfeatures, 0, rowFeatureCount);
+    if (ncolumns > 0) {
+      columnFeatureForces.copyTo (onRows + (in.nrows + firstColumn) * pairs.nfeatures, 0, ncolumns * pairs.nfeatures);
+    }
+  }
 }
 
 class CudaNeighborSums :
@@ -510,6 +572,16 @@ public:
       s.calculate(in,pairs,result);
     });
   }
+  void calculate(const NeighborSumsInput& in,const FccubicPairs& pairs,double* result) override {
+    run([&](Sums& s) {
+      s.calculate(in,pairs,result);
+    });
+  }
+  void calculate(const NeighborSumsInput& in,const VectorPairs& pairs,double* result) override {
+    run([&](Sums& s) {
+      s.calculate(in,pairs,result);
+    });
+  }
   void apply(const NeighborSumsInput& in,const ContactPairs& pairs,const NeighborSumsGeometry* columns,
              const std::vector<double>& forcesOnSums,std::vector<double>& forces) override {
     run([&](Sums& s) {
@@ -517,6 +589,18 @@ public:
     });
   }
   void apply(const NeighborSumsInput& in,const SphericalHarmonicPairs& pairs,const NeighborSumsGeometry* columns,
+             const std::vector<double>& forcesOnSums,std::vector<double>& forces) override {
+    run([&](Sums& s) {
+      s.apply(in,pairs,columns,forcesOnSums,forces);
+    });
+  }
+  void apply(const NeighborSumsInput& in,const FccubicPairs& pairs,const NeighborSumsGeometry* columns,
+             const std::vector<double>& forcesOnSums,std::vector<double>& forces) override {
+    run([&](Sums& s) {
+      s.apply(in,pairs,columns,forcesOnSums,forces);
+    });
+  }
+  void apply(const NeighborSumsInput& in,const VectorPairs& pairs,const NeighborSumsGeometry* columns,
              const std::vector<double>& forcesOnSums,std::vector<double>& forces) override {
     run([&](Sums& s) {
       s.apply(in,pairs,columns,forcesOnSums,forces);

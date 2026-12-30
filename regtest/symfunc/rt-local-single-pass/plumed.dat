@@ -1,0 +1,58 @@
+# NAME is computed in a single pass, mNAME with the matrices (MASK)
+q: Q6 SPECIES=1-200 SWITCH={RATIONAL R_0=0.3 D_MAX=0.6}
+pa: Q3 SPECIESA=1-60 SPECIESB=1-200 SWITCH={RATIONAL R_0=0.3 D_MAX=0.6}
+pb: Q3 SPECIESA=61-200 SPECIESB=1-200 SWITCH={RATIONAL R_0=0.3 D_MAX=0.6}
+all: ONES SIZE=200
+some: ONES SIZE=60
+# one group
+one: LOCAL_Q6 SPECIES=q SWITCH={RATIONAL R_0=0.3 D_MAX=0.8} MEAN
+mone: LOCAL_Q6 SPECIES=q SWITCH={RATIONAL R_0=0.3 D_MAX=0.8} MEAN MASK=all
+one_v: CUSTOM ARG=one,one_denom FUNC=0.1*(x^2+x*y) PERIODIC=NO
+one_s: SUM ARG=one_v PERIODIC=NO
+mone_v: CUSTOM ARG=mone,mone_denom FUNC=0.1*(x^2+x*y) PERIODIC=NO
+mone_s: SUM ARG=mone_v PERIODIC=NO
+done: COMBINE ARG=one_s,mone_s,one.mean,mone.mean COEFFICIENTS=1,-1,10,-10 PERIODIC=NO
+# one group made of two, without a cutoff
+two: LOCAL_Q3 SPECIES=pa,pb SWITCH={RATIONAL R_0=0.3} MEAN
+mtwo: LOCAL_Q3 SPECIES=pa,pb SWITCH={RATIONAL R_0=0.3} MEAN MASK=all
+two_v: CUSTOM ARG=two,two_denom FUNC=0.1*(x^2+x*y) PERIODIC=NO
+two_s: SUM ARG=two_v PERIODIC=NO
+mtwo_v: CUSTOM ARG=mtwo,mtwo_denom FUNC=0.1*(x^2+x*y) PERIODIC=NO
+mtwo_s: SUM ARG=mtwo_v PERIODIC=NO
+dtwo: COMBINE ARG=two_s,mtwo_s,two.mean,mtwo.mean COEFFICIENTS=1,-1,10,-10 PERIODIC=NO
+# two groups
+ab: LOCAL_Q3 SPECIESA=pa SPECIESB=pb SWITCH={EXP R_0=0.2 D_MAX=0.8} MEAN
+mab: LOCAL_Q3 SPECIESA=pa SPECIESB=pb SWITCH={EXP R_0=0.2 D_MAX=0.8} MEAN MASK=some
+ab_v: CUSTOM ARG=ab,ab_denom FUNC=0.1*(x^2+x*y) PERIODIC=NO
+ab_s: SUM ARG=ab_v PERIODIC=NO
+mab_v: CUSTOM ARG=mab,mab_denom FUNC=0.1*(x^2+x*y) PERIODIC=NO
+mab_s: SUM ARG=mab_v PERIODIC=NO
+dab: COMBINE ARG=ab_s,mab_s,ab.mean,mab.mean COEFFICIENTS=1,-1,10,-10 PERIODIC=NO
+# two groups with atoms in common
+same: LOCAL_Q3 SPECIESA=pa SPECIESB=pa,pb SWITCH={EXP R_0=0.2 D_MAX=0.8} MEAN
+msame: LOCAL_Q3 SPECIESA=pa SPECIESB=pa,pb SWITCH={EXP R_0=0.2 D_MAX=0.8} MEAN MASK=some
+same_v: CUSTOM ARG=same,same_denom FUNC=0.1*(x^2+x*y) PERIODIC=NO
+same_s: SUM ARG=same_v PERIODIC=NO
+msame_v: CUSTOM ARG=msame,msame_denom FUNC=0.1*(x^2+x*y) PERIODIC=NO
+msame_s: SUM ARG=msame_v PERIODIC=NO
+dsame: COMBINE ARG=same_s,msame_s,same.mean,msame.mean COEFFICIENTS=1,-1,10,-10 PERIODIC=NO
+# cubic harmonics
+fcc: FCCUBIC SPECIES=1-200 SWITCH={RATIONAL R_0=0.3 D_MAX=0.8} MEAN
+mfcc: FCCUBIC SPECIES=1-200 SWITCH={RATIONAL R_0=0.3 D_MAX=0.8} MEAN MASK=all
+fcc_v: CUSTOM ARG=fcc,fcc_denom FUNC=0.1*(x^2+x*y) PERIODIC=NO
+fcc_s: SUM ARG=fcc_v PERIODIC=NO
+mfcc_v: CUSTOM ARG=mfcc,mfcc_denom FUNC=0.1*(x^2+x*y) PERIODIC=NO
+mfcc_s: SUM ARG=mfcc_v PERIODIC=NO
+dfcc: COMBINE ARG=fcc_s,mfcc_s,fcc.mean,mfcc.mean COEFFICIENTS=1,-1,10,-10 PERIODIC=NO
+# the same with a rotation, two groups
+rot: FCCUBIC SPECIESA=1-60 SPECIESB=50-200 SWITCH={RATIONAL R_0=0.3 D_MAX=0.8} ALPHA=27 PHI=0.3 THETA=0.7 PSI=-1.1 MEAN
+mrot: FCCUBIC SPECIESA=1-60 SPECIESB=50-200 SWITCH={RATIONAL R_0=0.3 D_MAX=0.8} ALPHA=27 PHI=0.3 THETA=0.7 PSI=-1.1 MEAN MASK=some
+rot_v: CUSTOM ARG=rot,rot_denom FUNC=0.1*(x^2+x*y) PERIODIC=NO
+rot_s: SUM ARG=rot_v PERIODIC=NO
+mrot_v: CUSTOM ARG=mrot,mrot_denom FUNC=0.1*(x^2+x*y) PERIODIC=NO
+mrot_s: SUM ARG=mrot_v PERIODIC=NO
+drot: COMBINE ARG=rot_s,mrot_s,rot.mean,mrot.mean COEFFICIENTS=1,-1,10,-10 PERIODIC=NO
+PRINT ARG=one_s,one.mean,two_s,two.mean,ab_s,ab.mean,same_s,same.mean,fcc_s,fcc.mean,rot_s,rot.mean FILE=colvar FMT=%12.4f
+# values, forces and virial of the differences: zero
+PRINT ARG=done,dtwo,dab,dsame,dfcc,drot FILE=differences FMT=%9.4f
+BIASVALUE ARG=done,dtwo,dab,dsame,dfcc,drot

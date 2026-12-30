@@ -20,7 +20,7 @@
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 /*
-The sums over the neighbours of COORDINATIONNUMBER and Q1,...,Q6 with USEGPU GPU_BACKEND=OPENACC
+The sums over the neighbours of COORDINATIONNUMBER, Q1,...,Q6 and FCCUBIC with USEGPU GPU_BACKEND=OPENACC
 (symfunc/NeighborSumsBackend.h). The coordination numbers of Q1,...,Q6, their denominators, are computed in the same
 pass.
 
@@ -81,6 +81,9 @@ struct NeighborSumsAtomicColumns {
 
 class NeighborSumsACC :
   public symfunc::NeighborSumsBackend {
+  // the pairs of LOCAL_Q1,...,LOCAL_Q6 are not here
+  using symfunc::NeighborSumsBackend::calculate;
+  using symfunc::NeighborSumsBackend::apply;
   const Action& action;
   ACC::Device device;
   std::unique_ptr<NeighborSumsWorkspace> ws;
@@ -108,11 +111,18 @@ public:
   void calculate( const symfunc::NeighborSumsInput& in, const symfunc::SphericalHarmonicPairs& pairs, double* sums ) override {
     computeSums( in, pairs, sums );
   }
+  void calculate( const symfunc::NeighborSumsInput& in, const symfunc::FccubicPairs& pairs, double* sums ) override {
+    computeSums( in, pairs, sums );
+  }
   void apply( const symfunc::NeighborSumsInput& in, const symfunc::ContactPairs& pairs, const symfunc::NeighborSumsGeometry*,
               const std::vector<double>& forcesOnSums, std::vector<double>& forces ) override {
     computeForces( in, pairs, forcesOnSums, forces );
   }
   void apply( const symfunc::NeighborSumsInput& in, const symfunc::SphericalHarmonicPairs& pairs, const symfunc::NeighborSumsGeometry*,
+              const std::vector<double>& forcesOnSums, std::vector<double>& forces ) override {
+    computeForces( in, pairs, forcesOnSums, forces );
+  }
+  void apply( const symfunc::NeighborSumsInput& in, const symfunc::FccubicPairs& pairs, const symfunc::NeighborSumsGeometry*,
               const std::vector<double>& forcesOnSums, std::vector<double>& forces ) override {
     computeForces( in, pairs, forcesOnSums, forces );
   }
