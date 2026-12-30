@@ -329,7 +329,7 @@ CoordinationNumbers::Where CoordinationNumbers::readWhere( ActionShortcut* actio
     if( !backend.empty() ) {
       action->error("GPU_BACKEND can only be used together with USEGPU");
     }
-    return Where{cpu,cpu+(multigpu ? " MULTIGPU" : ""),cpu};
+    return Where{cpu,cpu+(multigpu ? " MULTIGPU" : ""),cpu,""};
   }
   const std::string gpu = " USEGPU" + cpu + (multigpu ? " MULTIGPU" : "");
   if( needsMatrix.empty() ) {
@@ -337,7 +337,7 @@ CoordinationNumbers::Where CoordinationNumbers::readWhere( ActionShortcut* actio
   } else if( !backend.empty() && backend!="OPENACC" ) {
     action->error( needsMatrix + " needs the contact matrix, which can be computed on the GPU only with GPU_BACKEND=OPENACC" );
   }
-  return Where{gpu + (backend.empty() ? "" : " GPU_BACKEND=" + backend), needsMatrix.empty() && backend!="OPENACC" ? cpu : gpu,cpu};
+  return Where{gpu + (backend.empty() ? "" : " GPU_BACKEND=" + backend), needsMatrix.empty() && backend!="OPENACC" ? cpu : gpu,cpu,backend};
 }
 
 std::string CoordinationNumbers::matrixBackend( const std::string& flags ) {

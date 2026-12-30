@@ -3,7 +3,8 @@ This module contains the code that runs on a GPU with CUDA (NVIDIA GPUs) or HIP 
 - the `CUDA` backend of [COORDINATION](COORDINATION.md), [DHENERGY](DHENERGY.md), [LENNARD_JONES](LENNARD_JONES.md) and
   [GHBFIX](GHBFIX.md), used with `USEGPU` (see below);
 - the `CUDA` backend of [SAXS](SAXS.md) and [SANS](SANS.md), used with `USEGPU` too, on one or more GPUs;
-- the `CUDA` backend of [COORDINATIONNUMBER](COORDINATIONNUMBER.md), [Q1](Q1.md), [Q3](Q3.md), [Q4](Q4.md) and [Q6](Q6.md), used with `USEGPU` too;
+- the `CUDA` backend of [COORDINATIONNUMBER](COORDINATIONNUMBER.md), [Q1](Q1.md), [Q3](Q3.md), [Q4](Q4.md), [Q6](Q6.md), [FCCUBIC](FCCUBIC.md),
+  [LOCAL_Q1](LOCAL_Q1.md), [LOCAL_Q3](LOCAL_Q3.md), [LOCAL_Q4](LOCAL_Q4.md) and [LOCAL_Q6](LOCAL_Q6.md), used with `USEGPU` too;
 - the versions for the GPU of [CONTACT_MATRIX](CONTACT_MATRIX.md), [HBOND_MATRIX](HBOND_MATRIX.md), [AROUND](AROUND.md), [INCYLINDER](INCYLINDER.md),
   [INSPHERE](INSPHERE.md), [MATRIX_PRODUCT](MATRIX_PRODUCT.md) and of the vectors of [DISTANCE](DISTANCE.md), [ANGLE](ANGLE.md), [TORSION](TORSION.md),
   [DIHEDRAL_CORRELATION](DIHEDRAL_CORRELATION.md), [PLANE](PLANE.md), [POSITION](POSITION.md) and [DIPOLE](DIPOLE.md), used with `USEGPU` too;
@@ -71,15 +72,16 @@ without a cutoff and the LENNARD_JONES took 2.6 ms together with CUDA, and 3.5 m
 These numbers are for the case in which the GPU and the CPU have nothing else to do: see
 [PLUMED with GPU-resident MD codes](gpu-resident.md) for a simulation.
 
-## COORDINATIONNUMBER, Q1, Q3, Q4 and Q6
+## COORDINATIONNUMBER, FCCUBIC, Q1, Q3, Q4, Q6 and LOCAL_Q1, LOCAL_Q3, LOCAL_Q4, LOCAL_Q6
 
 ````
 c: COORDINATIONNUMBER SPECIES=1-20000 SWITCH={RATIONAL R_0=0.3 D_MAX=0.9} MEAN USEGPU GPU_BACKEND=CUDA
-q6: Q6 SPECIESA=1-2000 SPECIESB=1-20000 SWITCH={RATIONAL R_0=0.3 D_MAX=0.6} MEAN USEGPU GPU_BACKEND=CUDA
+q6: Q6 SPECIES=1-20000 SWITCH={RATIONAL R_0=0.3 D_MAX=0.6} USEGPU GPU_BACKEND=CUDA
+lq6: LOCAL_Q6 SPECIES=q6 SWITCH={RATIONAL R_0=0.3 D_MAX=0.6} MEAN USEGPU GPU_BACKEND=CUDA
 ````
 
-The sums over the neighbors of each atom, of the switching function and of the spherical harmonics, are computed on the GPU without building the
-contact matrix. Everything else is computed on the CPU.
+The sums over the neighbors of each atom, of the switching function, of the spherical (or cubic) harmonics and of the scalar products of the vectors of
+the atoms, are computed on the GPU without building the contact matrix. Everything else is computed on the CPU.
 
 - `GPU_BACKEND=CUDA` is the name also on AMD GPUs. It can be omitted if the module [gpu_openacc](module_gpu_openacc.md) is not installed.
 - The functions are those of the CPU (`src/symfunc/NeighborSums.h`), in double precision: the results are the same but for the last digits, with
@@ -89,7 +91,8 @@ contact matrix. Everything else is computed on the CPU.
 - With MPI the first process computes everything, on its GPU. With `MULTIGPU` the atoms are shared between the processes, each using its own GPU.
 - `MASK` and [COORDINATION_MOMENTS](COORDINATION_MOMENTS.md) need the contact matrix, which can be computed on the GPU only with `GPU_BACKEND=OPENACC`: they
   stop with an error. For the same reason, if an input uses the matrix of a shortcut (e.g. `q6_mat`), it is computed on the CPU.
-- Actions that use the results as their input, such as [LOCAL_Q6](LOCAL_Q6.md), can run on the GPU only with [gpu_openacc](module_gpu_openacc.md).
+- [LOCAL_Q6](LOCAL_Q6.md) and the similar ones read the vectors computed by [Q6](Q6.md) from the memory of the CPU. Other actions that use them, such as
+  [LOCAL_AVERAGE](LOCAL_AVERAGE.md), can run on the GPU only with [gpu_openacc](module_gpu_openacc.md).
 
 Time in ms of a step (value and forces) on an A100 with 8 CPU threads, and on 32 CPU cores (Xeon 8358), with `SWITCH={RATIONAL R_0=0.3 D_MAX=0.6}`
 and `MEAN`, for atoms at random with the density of 70 to 75 atoms per nm$^3$:
@@ -138,7 +141,7 @@ Time in ms of a step (value and forces) on the same A100 with 8 CPU threads, and
 | ANGLE, 50000 angles | 4.4 | 4.9 | 5.3 | 3.8 |
 | TORSION, 50000 torsions | 6.5 | 7.0 | 7.6 | 5.3 |
 
-[MATRIX_PRODUCT](MATRIX_PRODUCT.md) is faster on the GPU than on 32 cores only with a `MASK` and many columns, as those of [LOCAL_Q6](LOCAL_Q6.md). Time in ms of this action alone (value and forces):
+[MATRIX_PRODUCT](MATRIX_PRODUCT.md) is faster on the GPU than on 32 cores only with a `MASK` and many columns. Time in ms of this action alone (value and forces):
 
 | MATRIX_PRODUCT | CUDA | OpenACC | CPU, 8 cores | CPU, 32 cores |
 |---|---|---|---|---|

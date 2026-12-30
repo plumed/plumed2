@@ -55,20 +55,16 @@
 "fcc_ones" : { "type": "vector", "desciption": "" }
 }, 
 "fcc" : { 
-"action" : "MATRIX_VECTOR_PRODUCT", 
+"action" : "FCCUBIC", 
 "fcc" : { "type": "vector", "desciption": "" }
 }, 
 "fcc_denom" : { 
-"action" : "MATRIX_VECTOR_PRODUCT", 
+"action" : "FCCUBIC", 
 "fcc_denom" : { "type": "vector", "desciption": "" }
 }, 
 "fcc_n" : { 
 "action" : "CUSTOM", 
 "fcc_n" : { "type": "vector", "desciption": "" }
-}, 
-"shortcut_fcc" : { 
-"action" : "FCCUBIC", 
-"fcc" : { "type": "vector", "desciption": "" }
 }, 
 "dens_dist" : { 
 "action" : "DISTANCE", 

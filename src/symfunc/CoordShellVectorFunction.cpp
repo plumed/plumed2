@@ -20,6 +20,7 @@
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "CoordinationNumbers.h"
+#include "Fccubic.h"
 #include "multicolvar/MultiColvarShortcuts.h"
 #include "core/ActionWithValue.h"
 #include "core/ActionShortcut.h"
@@ -510,9 +511,11 @@ void CoordShellVectorFunction::registerKeywords( Keywords& keys ) {
   keys.needsAction("CUSTOM");
   keys.needsAction("ONES");
   keys.needsAction("MATRIX_VECTOR_PRODUCT");
-  keys.addFlag("USEGPU",false,"run part of this calculation on the GPU");
+  CoordinationNumbers::gpuKeywords( keys, "run part of this calculation on the GPU" );
   keys.addFlag("SERIAL",false,"do the calculation in serial: with MPI only the first process computes (with USEGPU, on its GPU), and the results are shared");
-  keys.addFlag("MULTIGPU",false,"with USEGPU and MPI, share the calculation between the processes, each using its own GPU (by default only the first process uses its GPU)");
+  // without MASK, FCCUBIC is computed without the contact matrix
+  keys.addActionNameSuffix("_SUMS");
+  keys.addActionNameSuffix("_DENOM_SUMS");
   keys.addDOI("10.1103/PhysRevB.81.125416");
   keys.addDOI("10.1103/PhysRevB.92.180102");
   keys.addDOI("10.1063/1.4997180");
@@ -528,13 +531,6 @@ CoordShellVectorFunction::CoordShellVectorFunction(const ActionOptions& ao):
   if( lowmem ) {
     warning("LOWMEM flag is deprecated and is no longer required for this action");
   }
-  bool usegpu;
-  parseFlag("USEGPU",usegpu);
-  bool serial, multigpu;
-  parseFlag("SERIAL",serial);
-  parseFlag("MULTIGPU",multigpu);
-  // passed to the actions that can run on the GPU
-  const std::string doUSEGPU = std::string(usegpu?" USEGPU":"") + (serial?" SERIAL":"") + (multigpu?" MULTIGPU":"");
   std::string sp_str;
   parse("SPECIES",sp_str);
   std::string specA;
@@ -542,11 +538,18 @@ CoordShellVectorFunction::CoordShellVectorFunction(const ActionOptions& ao):
   std::string specB;
   parse("SPECIESB",specB);
   createLabel(mat);
-  if( sp_str.length()>0 || specA.length()>0 ) {
-    CoordinationNumbers::expandMatrix( true, getShortcutLabel(),  sp_str, specA, specB, this, doUSEGPU );
-  } else {
+  if( sp_str.length()==0 && specA.length()==0 ) {
     error("found no input atoms use SPECIES/SPECIESA");
   }
+  std::string mask;
+  const std::string matinp = CoordinationNumbers::contactMatrixInput( getShortcutLabel(), sp_str, specA, specB, this, mask );
+  // FCCUBIC is computed without the contact matrix, if possible
+  const bool fused = getName()=="FCCUBIC" && mask.length()==0;
+  const CoordinationNumbers::Where where = CoordinationNumbers::readWhere( this, fused ? "" : (getName()=="FCCUBIC" ? "MASK" : getName()) );
+  // The contact matrix and what is computed from it are created also when they are not needed, as inputs can use their labels: they are
+  // computed only if something uses them
+  readInputLine( matLab + ": CONTACT_MATRIX" + matinp + " COMPONENTS" + (mask.length()>0 ? " MASK=" + mask : "")
+                 + where.matrix + CoordinationNumbers::matrixBackend(where.matrix) );
   double phi;
   parse("PHI",phi);
   double theta;
@@ -555,23 +558,12 @@ CoordShellVectorFunction::CoordShellVectorFunction(const ActionOptions& ao):
   parse("PSI",psi);
   std::string xvec = matLab + ".x", yvec = matLab + ".y", zvec = matLab + ".z";
   if( phi!=0 || theta!=0 || psi!=0 ) {
-    // The rotation matrix, from the Euler angles (http://mathworld.wolfram.com/EulerAngles.html), is applied to the
-    // bond vectors. Its elements are passed to CUSTOM as text: they are written with all their digits.
-    const double rot[9] = {
-      std::cos(psi)*std::cos(phi) - std::cos(theta)*std::sin(phi)*std::sin(psi),
-      std::cos(psi)*std::sin(phi) + std::cos(theta)*std::cos(phi)*std::sin(psi),
-      std::sin(psi)*std::sin(theta),
-      -std::sin(psi)*std::cos(phi) - std::cos(theta)*std::sin(phi)*std::cos(psi),
-      -std::sin(psi)*std::sin(phi) + std::cos(theta)*std::cos(phi)*std::cos(psi),
-      std::cos(psi)*std::sin(theta),
-      std::sin(theta)*std::sin(phi),
-      -std::sin(theta)*std::cos(phi),
-      std::cos(theta)
-    };
+    // The rotation matrix is applied to the bond vectors. Its elements are passed to CUSTOM as text: they are written with all their digits.
+    const Tensor rot = eulerRotation( phi, theta, psi );
     std::string rotelements[9];
     for(unsigned i=0; i<9; ++i) {
       char buffer[32];
-      std::snprintf(buffer,sizeof(buffer),"(%.17g)",rot[i]);
+      std::snprintf(buffer,sizeof(buffer),"(%.17g)",rot[i/3][i%3]);
       rotelements[i]=buffer;
     }
     const std::string comps[3] = { xvec, yvec, zvec };
@@ -592,8 +584,8 @@ CoordShellVectorFunction::CoordShellVectorFunction(const ActionOptions& ao):
   // Calculate FCC cubic function from bond vectors
   createLabel(vfunc)
   createLabel(r);
+  std::string alpha;
   if( getName()=="FCCUBIC" ) {
-    std::string alpha;
     parse("ALPHA",alpha);
     readInputLine( vfuncLab + ": FCCUBIC_FUNC "
                    "ARG=" + xvec + "," + yvec + "," + zvec+ " ALPHA=" + alpha + " MASK=" + matLab + ".w");
@@ -635,15 +627,25 @@ CoordShellVectorFunction::CoordShellVectorFunction(const ActionOptions& ao):
   Tools::convert( (av->copyOutput(0))->getShape()[1], size );
   createLabel(ones);
   readInputLine( onesLab + ": ONES SIZE=" + size );
-  readInputLine( getShortcutLabel() + ": MATRIX_VECTOR_PRODUCT "
-                 "ARG=" + wvfuncLab + "," + onesLab + doUSEGPU);
+  if( fused ) {
+    char rotinp[128];
+    std::snprintf(rotinp,sizeof(rotinp)," PHI=%.17g THETA=%.17g PSI=%.17g",phi,theta,psi);
+    readInputLine( getShortcutLabel() + ": FCCUBIC_SUMS" + matinp + " ALPHA=" + alpha + rotinp + where.sums );
+  } else {
+    readInputLine( getShortcutLabel() + ": MATRIX_VECTOR_PRODUCT "
+                   "ARG=" + wvfuncLab + "," + onesLab + where.matrix);
+  }
   std::string olab=getShortcutLabel();
   if( getName()!="COORDINATION_SHELL_FUNCTION" ) {
     olab = getShortcutLabel() + "_n";
     // Calculate coordination numbers for denominator
     createLabel(denom);
-    readInputLine( denomLab + ": MATRIX_VECTOR_PRODUCT "
-                   "ARG=" + matLab + ".w," + onesLab + doUSEGPU);
+    if( fused ) {
+      readInputLine( denomLab + ": FCCUBIC_DENOM_SUMS SUMS=" + getShortcutLabel() );
+    } else {
+      readInputLine( denomLab + ": MATRIX_VECTOR_PRODUCT "
+                     "ARG=" + matLab + ".w," + onesLab + where.matrix);
+    }
     // And normalise
     readInputLine( olab + ": CUSTOM "
                    "ARG=" + getShortcutLabel() + "," + denomLab + " FUNC=x/y PERIODIC=NO");

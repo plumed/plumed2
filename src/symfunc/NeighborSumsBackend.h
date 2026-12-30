@@ -50,16 +50,22 @@ struct NeighborSumsInput {
   unsigned endSlice=1;
 };
 
-/// Interface of the GPU implementations of the sums over the neighbors of COORDINATIONNUMBER and Q1,...,Q6
+/// Interface of the GPU implementations of the sums over the neighbors of COORDINATIONNUMBER, Q1,...,Q6, FCCUBIC and LOCAL_Q1,...,LOCAL_Q6
 /// (see core/GpuBackend.h): they run the functions of NeighborSums.h.
 class NeighborSumsBackend :
   public GpuBackend {
 public:
-  static constexpr const char* actions="COORDINATIONNUMBER, Q1, Q3, Q4 and Q6";
+  static constexpr const char* actions="COORDINATIONNUMBER, Q1, Q3, Q4, Q6, FCCUBIC, LOCAL_Q1, LOCAL_Q3, LOCAL_Q4 and LOCAL_Q6";
   static constexpr const char* backends="OPENACC CUDA";
 /// The sums of the rows of this process: count x ncomponents values
   virtual void calculate(const NeighborSumsInput&,const ContactPairs&,double* sums) = 0;
   virtual void calculate(const NeighborSumsInput&,const SphericalHarmonicPairs&,double* sums) = 0;
+  virtual void calculate(const NeighborSumsInput&,const FccubicPairs&,double* sums) = 0;
+/// With VectorPairs the pointers to the vectors are to the memory of the CPU. OPENACC does not have them: LOCAL_Q1,...,LOCAL_Q6 use
+/// the contact matrix with it
+  virtual void calculate(const NeighborSumsInput&,const VectorPairs&,double*) {
+    plumed_merror("this GPU_BACKEND cannot compute the sums of the scalar products");
+  }
 /// If true and there are two groups, apply is called with the geometry of the search of the rows of this process around
 /// the columns (see neighborForcesColumn)
   virtual bool gathersColumns() const {
@@ -72,6 +78,12 @@ public:
                      const std::vector<double>& forcesOnSums,std::vector<double>& forces) = 0;
   virtual void apply(const NeighborSumsInput&,const SphericalHarmonicPairs&,const NeighborSumsGeometry* columns,
                      const std::vector<double>& forcesOnSums,std::vector<double>& forces) = 0;
+  virtual void apply(const NeighborSumsInput&,const FccubicPairs&,const NeighborSumsGeometry* columns,
+                     const std::vector<double>& forcesOnSums,std::vector<double>& forces) = 0;
+/// With VectorPairs the forces on the vectors of all the rows, and then of all the columns if there are two groups, follow the others
+  virtual void apply(const NeighborSumsInput&,const VectorPairs&,const NeighborSumsGeometry*,const std::vector<double>&,std::vector<double>&) {
+    plumed_merror("this GPU_BACKEND cannot compute the sums of the scalar products");
+  }
 };
 
 }

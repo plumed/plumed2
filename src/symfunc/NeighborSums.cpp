@@ -32,6 +32,7 @@
 #include "tools/OpenMP.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <exception>
 #include <limits>
@@ -73,8 +74,8 @@ void mergeLast( const std::vector<double>& values, const std::vector<double>* la
 
 }
 
-/// The sums of Q1,...,Q6 can also give the coordination numbers (their denominators) in the same
-/// pass over the neighbours: Qn_DENOM_SUMS with SUMS gets them from here, and gives back the forces
+/// The sums of Q1,...,Q6, LOCAL_Q1,...,LOCAL_Q6 and FCCUBIC can also give the coordination numbers (their denominators) in the same
+/// pass over the neighbours: *_DENOM_SUMS with SUMS gets them from here, and gives back the forces
 /// on them, which are added in the backward pass of the sums
 class NeighborSumsDenominators {
 public:
@@ -87,7 +88,100 @@ public:
   virtual void setDenominatorForces( const std::vector<double>& f ) = 0;
 };
 
-/// The actions COORDINATIONNUMBER_SUMS and Qn_SUMS, on the CPU (OpenMP, MPI) or with a backend on the GPU
+/// The vectors of the atoms of a group of LOCAL_Qn_SUMS: the arguments, divided by their norms
+class AtomVectors {
+  unsigned nfeatures=0;
+  std::size_t natoms=0;
+  /// the arguments are in sets of nfeatures, for consecutive atoms
+  struct ArgumentSet {
+    std::vector<Value*> args;
+    std::size_t first=0, count=0;
+  };
+  std::vector<ArgumentSet> sets;
+  /// the arguments, one after the other
+  std::vector<double> x;
+  std::vector<double> norms;
+  std::vector<double> normalised;
+  static unsigned numberOfThreads( const std::size_t n ) {
+    return std::max<unsigned>( 1, std::min<std::size_t>( OpenMP::getNumThreads(), n/256 ) );
+  }
+public:
+  /// Returns the number of atoms, zero if the arguments are not right
+  std::size_t setup( const std::vector<Value*>& args, const unsigned n ) {
+    nfeatures=n;
+    if( args.empty() || args.size()%nfeatures!=0 ) {
+      return 0;
+    }
+    for(std::size_t a=0; a<args.size(); a+=nfeatures) {
+      ArgumentSet set{{args.begin()+a,args.begin()+a+nfeatures},natoms,args[a]->getNumberOfValues()};
+      for(const Value* v : set.args) {
+        if( v->getRank()!=1 || v->hasDerivatives() || v->getNumberOfValues()!=set.count ) {
+          return 0;
+        }
+      }
+      natoms+=set.count;
+      sets.push_back( set );
+    }
+    return natoms;
+  }
+  const double* calculate() {
+    norms.resize( natoms );
+    normalised.resize( natoms*nfeatures );
+    x.resize( natoms*nfeatures );
+    for(const auto & set : sets) {
+      const std::size_t n=set.count;
+      double* args = x.data()+set.first*nfeatures;
+      #pragma omp parallel num_threads(numberOfThreads(n))
+      {
+        #pragma omp for schedule(static)
+        for(unsigned k=0; k<nfeatures; ++k) {
+          set.args[k]->assignValues( View<double>( args+k*n, n ) );
+        }
+        #pragma omp for schedule(static)
+        for(std::size_t i=0; i<n; ++i) {
+          double* v = normalised.data()+(set.first+i)*nfeatures;
+          double s=0.0;
+          for(unsigned k=0; k<nfeatures; ++k) {
+            v[k] = args[k*n+i];
+            s += v[k]*v[k];
+          }
+          s = std::sqrt(s);
+          norms[set.first+i] = s;
+          // the vector of an atom without neighbours remains zero
+          for(unsigned k=0; k<nfeatures && s>0.0; ++k) {
+            v[k] /= s;
+          }
+        }
+      }
+    }
+    return normalised.data();
+  }
+  /// Adds the forces on the arguments, from those on the normalised vectors, and returns their number
+  std::size_t apply( const double* forces, double* argumentForces ) const {
+    for(const auto & set : sets) {
+      const std::size_t n=set.count;
+      double* args = argumentForces+set.first*nfeatures;
+      #pragma omp parallel for num_threads(numberOfThreads(n)) schedule(static)
+      for(std::size_t i=0; i<n; ++i) {
+        const double norm = norms[set.first+i];
+        if( norm>0.0 ) {
+          const double* v = normalised.data()+(set.first+i)*nfeatures;
+          const double* f = forces+(set.first+i)*nfeatures;
+          double fv=0.0;
+          for(unsigned k=0; k<nfeatures; ++k) {
+            fv += f[k]*v[k];
+          }
+          for(unsigned k=0; k<nfeatures; ++k) {
+            args[k*n+i] += ( f[k]-fv*v[k] )/norm;
+          }
+        }
+      }
+    }
+    return natoms*nfeatures;
+  }
+};
+
+/// The actions COORDINATIONNUMBER_SUMS, Qn_SUMS, LOCAL_Qn_SUMS and FCCUBIC_SUMS, on the CPU (OpenMP, MPI) or with a backend on the GPU
 template <class PF>
 class NeighborSums :
   public ActionWithVector,
@@ -138,6 +232,12 @@ class NeighborSums :
   std::vector<std::vector<double> > threadForces;
   std::vector<char> threadUsed;
   std::vector<double> threadVirials;
+  /// the pairs need a vector for each atom (VectorPairs)
+  static constexpr bool withVectors = PF::maxFeatures>0;
+  AtomVectors rowVectors, columnVectors;
+  /// the forces on the atoms, the virial, and then the forces on the normalised vectors of the rows and of the columns (not
+  /// with GROUP: they are the same)
+  std::vector<double> vectorForces;
   /// split the rows between the MPI processes
   bool splitRows() const {
     return !serial && comm.Get_size()>1 && (!usegpu || multigpu);
@@ -156,6 +256,8 @@ class NeighborSums :
   void computeSums();
   /// the forces of the rows of this process (whole array, zero elsewhere), from forcesOnSums
   void computeForces( std::vector<double>& outforces );
+  /// the same for the pairs with vectors: the forces on the columns are gathered from the rows
+  void computeForcesWithVectors( std::vector<double>& outforces );
   /// the input of the backend, and the search around the columns (a null pointer if it is not needed)
   NeighborSumsInput gpuInput() const;
   const NeighborSumsGeometry* buildColumnGeometry();
@@ -171,7 +273,11 @@ class NeighborSums :
   /// distance per column for 1.4 rows per thread (measured with 32 threads, 100000 columns).
   /// On the GPU building the cells on the CPU and uploading them costs more than all the distances
   /// up to several hundred rows (measured with OpenACC on an A100, 100000 columns)
+  /// Never with a vector for each atom (see NeighborSums.h)
   std::size_t fewRows() const {
+    if( withVectors ) {
+      return 0;
+    }
     return usegpu ? 512 : std::max<std::size_t>( 4, OpenMP::getNumThreads() );
   }
   /// the columns of a part of the search with all the pairs, on the CPU
@@ -181,7 +287,11 @@ public:
   static void registerKeywords( Keywords& keys );
   explicit NeighborSums( const ActionOptions& );
   unsigned getNumberOfDerivatives() override {
-    return 3*getNumberOfAtoms()+9;
+    unsigned n = 3*getNumberOfAtoms()+9;
+    for(unsigned i=0; i<getNumberOfArguments(); ++i) {
+      n += getPntrToArgument(i)->getNumberOfStoredValues();
+    }
+    return n;
   }
   void calculate() override;
   void applyNonZeroRankForces( std::vector<double>& outforces ) override;
@@ -279,7 +389,21 @@ NeighborSums<PF>::NeighborSums( const ActionOptions& ao ):
       log.printf("  with MPI the atoms are shared between the processes, each using its GPU\n");
     }
   }
-  requestAtoms( ga );
+  if constexpr( withVectors ) {
+    // the arguments of the rows, read by ActionWithArguments, and those of the columns
+    std::vector<Value*> args( getArguments() ), columnargs;
+    parseArgumentList( "ARGB", columnargs );
+    if( rowVectors.setup( args, pairs.nfeatures )!=nrows ) {
+      error("ARG should have " + std::to_string(pairs.nfeatures) + " vectors with an element for each atom of " + (symmetric ? "GROUP" : "GROUPA"));
+    }
+    if( symmetric!=columnargs.empty() || ( !symmetric && columnVectors.setup( columnargs, pairs.nfeatures )!=ncols ) ) {
+      error("ARGB should have " + std::to_string(pairs.nfeatures) + " vectors with an element for each atom of GROUPB, and is not used with GROUP");
+    }
+    args.insert( args.end(), columnargs.begin(), columnargs.end() );
+    requestArguments( args );
+  }
+  // the dependency on the arguments is kept
+  requestAtoms( ga, false );
   const std::vector<std::size_t> shape(1,nrows);
   const auto names = pairs.componentNames();
   if( names.empty() ) {
@@ -382,7 +506,7 @@ NeighborSumsInput NeighborSums<PF>::gpuInput() const {
 
 template <class PF>
 const NeighborSumsGeometry* NeighborSums<PF>::buildColumnGeometry() {
-  if( symmetric || !backend->gathersColumns() ) {
+  if( symmetric || ( backend && !backend->gathersColumns() ) ) {
     return nullptr;
   }
   columnGeometry = geometry;
@@ -408,6 +532,11 @@ void NeighborSums<PF>::calculate() {
     sums.assign( nrows*ncomp, 0.0 );
   } else {
     sums.resize( nrows*ncomp );
+  }
+  if constexpr( withVectors ) {
+    // on all the processes: all of them pass the forces to the arguments
+    pairs.rowFeatures = rowVectors.calculate();
+    pairs.columnFeatures = symmetric ? pairs.rowFeatures : columnVectors.calculate();
   }
   if( mycount>0 ) {
     buildCells();
@@ -599,6 +728,51 @@ void NeighborSums<PF>::computeForces( std::vector<double>& outforces ) {
 }
 
 template <class PF>
+void NeighborSums<PF>::computeForcesWithVectors( std::vector<double>& outforces ) {
+  // for the columns of the forces of a row
+  struct NoColumns {
+    void add( unsigned, double, double, double ) const {}
+  };
+  const std::size_t first=myfirst, count=mycount, nf=pairs.nfeatures;
+  const double* G = forcesOnSums.data();
+  double* rowForces = outforces.data()+3*getNumberOfAtoms()+9;
+  double* columnForces = rowForces+nrows*nf;
+  const NeighborSumsGeometry* columns = buildColumnGeometry();
+  // in the search around the columns the rows are numbered from the first one of this process
+  PF columnPairs = pairs;
+  columnPairs.rowFeatures += first*nf;
+  const unsigned nt = numberOfThreads( std::max( count, columns ? ncols : 0 ) );
+  std::vector<std::array<double,9> > virials( nt );
+  #pragma omp parallel num_threads(nt)
+  {
+    std::array<double,9> virial{};
+    NoColumns none;
+    #pragma omp for schedule(static)
+    for(std::size_t r=first; r<first+count; ++r) {
+      const Vector f = neighborForcesRow( pairs, geometry, G, r, none, virial.data(), 0, 1, rowForces+r*nf );
+      for(unsigned k=0; k<3; ++k) {
+        outforces[3*(rowstart+r)+k] = f[k];
+      }
+    }
+    if( columns ) {
+      #pragma omp for schedule(static)
+      for(std::size_t c=0; c<ncols; ++c) {
+        const Vector f = neighborForcesColumn( columnPairs, *columns, G+first*pairs.ncomponents, c, columnForces+c*nf );
+        for(unsigned k=0; k<3; ++k) {
+          outforces[3*(colstart+c)+k] = f[k];
+        }
+      }
+    }
+    virials[OpenMP::getThreadNum()] = virial;
+  }
+  for(const auto & virial : virials) {
+    for(unsigned k=0; k<9; ++k) {
+      outforces[3*getNumberOfAtoms()+k] += virial[k];
+    }
+  }
+}
+
+template <class PF>
 void NeighborSums<PF>::applyNonZeroRankForces( std::vector<double>& outforces ) {
   const unsigned ncomp = pairs.ncomponents;
   // the forces on the sums are the same on all the processes
@@ -614,18 +788,37 @@ void NeighborSums<PF>::applyNonZeroRankForces( std::vector<double>& outforces ) 
     transferForcesToStash( allrows, forcesOnSums );
   }
   std::fill( outforces.begin(), outforces.end(), 0.0 );
+  // the forces on the atoms are the last ones of outforces, after those on the arguments
+  std::vector<double>& atomForces = withVectors ? vectorForces : outforces;
+  if constexpr( withVectors ) {
+    atomForces.assign( 3*getNumberOfAtoms()+9+(nrows+(symmetric ? 0 : ncols))*pairs.nfeatures, 0.0 );
+  }
   // the cells and the geometry are those of the forward pass of this step
   if( usegpu ) {
     runOnGpu( *this, mycount>0, [&]() {
-      backend->apply( gpuInput(), pairs, buildColumnGeometry(), forcesOnSums, outforces );
+      backend->apply( gpuInput(), pairs, buildColumnGeometry(), forcesOnSums, atomForces );
     } );
   } else if( mycount>0 ) {
-    computeForces( outforces );
+    if constexpr( withVectors ) {
+      computeForcesWithVectors( atomForces );
+    } else {
+      computeForces( atomForces );
+    }
   }
   if( splitRows() ) {
-    comm.Sum( outforces );
+    comm.Sum( atomForces );
   } else if( firstProcessOnly() && comm.Get_size()>1 ) {
-    comm.Bcast( outforces, 0 );
+    comm.Bcast( atomForces, 0 );
+  }
+  if constexpr( withVectors ) {
+    const std::size_t natomforces = 3*getNumberOfAtoms()+9;
+    const double* f = atomForces.data()+natomforces;
+    std::size_t n = rowVectors.apply( f, outforces.data() );
+    if( !symmetric ) {
+      n += columnVectors.apply( f+n, outforces.data()+n );
+    }
+    plumed_assert( n+natomforces==outforces.size() );
+    std::copy( atomForces.begin(), atomForces.begin()+natomforces, outforces.begin()+n );
   }
 }
 
@@ -637,9 +830,16 @@ PLUMED_REGISTER_ACTION(SphericalHarmonicSums,"Q1_SUMS")
 PLUMED_REGISTER_ACTION(SphericalHarmonicSums,"Q3_SUMS")
 PLUMED_REGISTER_ACTION(SphericalHarmonicSums,"Q4_SUMS")
 PLUMED_REGISTER_ACTION(SphericalHarmonicSums,"Q6_SUMS")
+typedef NeighborSums<VectorPairs> VectorSums;
+PLUMED_REGISTER_ACTION(VectorSums,"LOCAL_Q1_SUMS")
+PLUMED_REGISTER_ACTION(VectorSums,"LOCAL_Q3_SUMS")
+PLUMED_REGISTER_ACTION(VectorSums,"LOCAL_Q4_SUMS")
+PLUMED_REGISTER_ACTION(VectorSums,"LOCAL_Q6_SUMS")
+typedef NeighborSums<FccubicPairs> FccubicSums;
+PLUMED_REGISTER_ACTION(FccubicSums,"FCCUBIC_SUMS")
 
-/// Qn_DENOM_SUMS SUMS=label: the coordination numbers of Q1,...,Q6, computed by the action
-/// Qn_SUMS label in the same pass over the neighbours as the sums of the
+/// Qn_DENOM_SUMS SUMS=label (and LOCAL_Qn_DENOM_SUMS, FCCUBIC_DENOM_SUMS): the coordination numbers of Q1,...,Q6,
+/// computed by the action Qn_SUMS label in the same pass over the neighbours as the sums of the
 /// spherical harmonics. The forces on them are passed back to that action, whose backward pass
 /// comes after this one (the actions apply their forces in reverse order).
 class NeighborSumsDenominator : public ActionWithValue {
@@ -654,7 +854,7 @@ public:
     // created by the shortcut whose name is before the suffix
     const std::string name = keys.getDisplayName();
     keys.setDisplayName( name.substr( 0, name.find("_DENOM_SUMS") ) );
-    keys.add("compulsory","SUMS","the label of the action that computes the sums of the spherical harmonics over the neighbours, which also computes the coordination numbers");
+    keys.add("compulsory","SUMS","the label of the action that computes the other sums over the neighbours, which also computes the coordination numbers");
     keys.setValueDescription("vector","the coordination numbers: the sums of the switching function over the neighbours of each atom");
   }
   explicit NeighborSumsDenominator( const ActionOptions& ao ):
@@ -706,6 +906,11 @@ PLUMED_REGISTER_ACTION(NeighborSumsDenominator,"Q1_DENOM_SUMS")
 PLUMED_REGISTER_ACTION(NeighborSumsDenominator,"Q3_DENOM_SUMS")
 PLUMED_REGISTER_ACTION(NeighborSumsDenominator,"Q4_DENOM_SUMS")
 PLUMED_REGISTER_ACTION(NeighborSumsDenominator,"Q6_DENOM_SUMS")
+PLUMED_REGISTER_ACTION(NeighborSumsDenominator,"LOCAL_Q1_DENOM_SUMS")
+PLUMED_REGISTER_ACTION(NeighborSumsDenominator,"LOCAL_Q3_DENOM_SUMS")
+PLUMED_REGISTER_ACTION(NeighborSumsDenominator,"LOCAL_Q4_DENOM_SUMS")
+PLUMED_REGISTER_ACTION(NeighborSumsDenominator,"LOCAL_Q6_DENOM_SUMS")
+PLUMED_REGISTER_ACTION(NeighborSumsDenominator,"FCCUBIC_DENOM_SUMS")
 
 /// Qn_NORM ARG=...: the norm of the vector of the arguments of each element,
 /// sqrt(sum_k x_k(i)^2), as COMBINE with POWERS=2 and the square root in one action
