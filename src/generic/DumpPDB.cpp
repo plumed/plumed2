@@ -141,7 +141,7 @@ void DumpPDB::registerKeywords( Keywords& keys ) {
   ActionWithArguments::registerKeywords( keys );
   keys.addInputKeyword("optional","ARG","vector/matrix","the values that are being output in the PDB file");
   keys.add("optional","ATOMS","value containing positions of atoms that should be output");
-  keys.add("compulsory","STRIDE","0","the frequency with which the atoms should be output");
+  keys.add("compulsory","STRIDE","0","the frequency with which the atoms should be output.  The default of zero means at the end of the calculation, only for values that are collected or averaged over the trajectory, or used by another action");
   keys.add("hidden","FMT","the format that should be used to output real numbers in the title");
   keys.add("compulsory","FILE","the name of the file on which to output these quantities");
   keys.add("compulsory","OCCUPANCY","1.0","vector of values to output in the occupancy column of the pdb file");
@@ -266,6 +266,7 @@ void DumpPDB::buildArgnames() {
 }
 
 void DumpPDB::update() {
+  checkArgumentsAreCalculated();
   OFile opdbf;
   opdbf.link(*this);
   opdbf.setBackupString("analysis");
