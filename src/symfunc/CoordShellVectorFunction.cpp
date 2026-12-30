@@ -251,7 +251,7 @@ CoordShellVectorFunction::CoordShellVectorFunction(const ActionOptions& ao):
     // Calculate coordination numbers for denominator
     readInputLine( getShortcutLabel() + "_denom: MATRIX_VECTOR_PRODUCT ARG=" + matlab + ".w," + getShortcutLabel() + "_ones");
     // And normalise
-    readInputLine( getShortcutLabel() + "_n: CUSTOM ARG=" + getShortcutLabel() + "," + getShortcutLabel() + "_denom FUNC=x/y PERIODIC=NO");
+    readInputLine( getShortcutLabel() + "_n: CUSTOM ARG=" + getShortcutLabel() + "," + getShortcutLabel() + "_denom FUNC=select(y,x/y,0) PERIODIC=NO");
   }
   // And expand the functions
   std::map<std::string,std::string> keymap;
