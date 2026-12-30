@@ -3,7 +3,6 @@
 x: DISTANCE ATOMS=1,2 NOPBC
 y: DISTANCE ATOMS=1,2 NOPBC
 z: DISTANCE ATOMS=1,2 NOPBC
-w: DISTANCE ATOMS=1,2 NOPBC
 minusy: CUSTOM ARG=y FUNC=-x PERIODIC=NO
 
 # x should be smaller than 1, y is the same written as a lower limit of -y: same bias and same force; z should be larger than 1
@@ -34,7 +33,3 @@ NOE ...
   NUMERICAL_DERIVATIVES
 ... NOE
 DUMPDERIVATIVES ARG=a.score,n.score FILE=deriv FMT=%.6f
-
-# REGRES_ZERO does not use the limits: the scale is 2/x
-fit: METAINFERENCE ARG=w,w PARAMETERS=2.0,1.0 DATA_TYPE=VALUE,UPPER REGRES_ZERO=1 NOISETYPE=MARGINAL SIGMA_MIN=0.05 SIGMA_MAX=0.5 SIGMA_MEAN0=0.1 TEMP=300 WRITE_STRIDE=1000
-PRINT ARG=w,fit.scale,fit.bias FILE=fit FMT=%.4f

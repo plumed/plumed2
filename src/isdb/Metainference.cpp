@@ -99,7 +99,7 @@ for an upper limit, where $\delta$ is the calculated value minus the limit. The 
 $s_{max}$, and it is small but not zero when it is satisfied by less, because the uncertainty could be that large: a SIGMA_MAX not much larger than the
 plausible errors makes the limits more effective, both when they are satisfied and when they are violated.
 For a limit the `sigma` component is not directly related to the force: compare the calculated value with the limit to see if it is satisfied.
-A limit alone does not determine the scale and the offset: some of the data must be measured values. REGRES_ZERO does not use the limits.
+A limit alone does not determine the scale and the offset: some of the data must be measured values.
 
 Calculated and experimental data can be compared modulo a scaling factor and/or an offset
 using SCALEDATA and/or ADDOFFSET, the sampling is obtained by a MC algorithm either using
@@ -108,8 +108,20 @@ moves are reflected into the interval given by SCALE_MIN and SCALE_MAX (OFFSET_M
 with a gaussian prior the prior is centered in SCALE0 (OFFSET0) and its width is DSCALE (DOFFSET),
 which also sets the size of the moves.
 
+If the scale is known, or if it should not change with the conformation of the system, it can be fixed by setting SCALE0, SCALE_MIN and SCALE_MAX
+to the same value and DSCALE=0 (and in the same way for the offset). A good value can be calculated before the production simulation from an
+equilibration trajectory, using [driver](driver.md) in one of these ways:
+
+- sample the scale, with many MC_STEPS for each frame, and take the average of the `scale` component;
+- repeat the calculation with different fixed values of the scale, and take the one with the lowest average bias, similarly to what
+  is usually done for [EMMIVOX](EMMIVOX.md). This is better done with NOISETYPE=MARGINAL, whose bias does not depend on the sampling of the uncertainties.
+
+With more than one replica the trajectories of all the replicas should be read together (option `--multi` of driver), so that the scale is that of the averaged data.
+A fixed scale neglects the uncertainty on its value, so that the restraint is somewhat stronger than with a sampled scale. For this reason, and because it adapts to
+the simulated ensemble, sampling is the best choice when there are no reasons to fix the scale.
+
 The prior of each uncertainty is a Jeffreys prior. With a single uncertainty for all the data (GAUSS and OUTLIERS)
-the scale and the offset (and the scale of REGRES_ZERO) add one more Jeffreys prior each, which compensates for the
+the scale and the offset add one more Jeffreys prior each, which compensates for the
 weaker restraint that results from sampling them. With an uncertainty per data point (MGAUSS, MARGINAL, MOUTLIERS and GENERIC)
 they do not change the prior.
 

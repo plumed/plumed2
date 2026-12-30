@@ -34,7 +34,6 @@ SAXS ...
 	# METAINFERENCE
 	# Uncomment the following keywords and adjust parameters to activate METAINFERENCE
 	# DOSCORE NOENSEMBLE SIGMA_MEAN0=0
-	# REGRES_ZERO=500
 	# SIGMA0=5 SIGMA_MIN=0.001 SIGMA_MAX=5.00
 	# NOISETYPE=MGAUSS
 
@@ -78,7 +77,6 @@ SAXS ...
 	# METAINFERENCE
 	# Uncomment the following keywords and adjust parameters to activate METAINFERENCE
 	# DOSCORE NOENSEMBLE SIGMA_MEAN0=0
-	# REGRES_ZERO=500
 	# SIGMA0=5 SIGMA_MIN=0.001 SIGMA_MAX=5.00
 	# NOISETYPE=MGAUSS
 

@@ -284,9 +284,6 @@ private:
   double offset_min_;
   double offset_max_;
   double Doffset_;
-  // scale and offset regression
-  bool doregres_zero_;
-  int  nregres_zero_;
   // lower limits of sigma set by the owner action (e.g. the experimental errors), empty if not set
   std::vector<double> sigma_floor_;
   // sigma is data uncertainty
@@ -444,7 +441,6 @@ private:
   double get_weights(double &weight, double &norm, double &neff);
   void replica_averaging(const double weight, const double norm, const double bias_decay, std::vector<double> &mean, std::vector<double> &dmean_b);
   void get_sigma_mean(const double weight, const double norm, const double neff, const std::vector<double> &mean);
-  void do_regression_zero(const std::vector<double> &mean);
   void moveTilde(const std::vector<double> &mean_, double &old_energy);
   void moveScaleOffset(const std::vector<double> &mean_, double &old_energy);
   void moveSigmas(const std::vector<double> &mean_, double &old_energy, const unsigned i, const std::vector<unsigned> &indices, bool &breaknow);

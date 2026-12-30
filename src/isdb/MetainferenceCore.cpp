@@ -224,7 +224,7 @@ void MetainferenceCore::registerKeywords( Keywords& keys ) {
   keys.add("optional","OFFSET_MIN","minimum value of the offset");
   keys.add("optional","OFFSET_MAX","maximum value of the offset");
   keys.add("optional","DOFFSET","maximum MC move of the offset");
-  keys.add("optional","REGRES_ZERO","stride for regression with zero offset");
+  keys.add("hidden","REGRES_ZERO","removed in PLUMED 2.12: use SCALEDATA instead");
   keys.add("compulsory","SIGMA0","1.0","initial value of the uncertainty parameter (not used with NOISETYPE=MARGINAL)");
   keys.add("compulsory","SIGMA_MIN","0.0","minimum value of the uncertainty parameter");
   keys.add("compulsory","SIGMA_MAX","10.","maximum value of the uncertainty parameter");
@@ -275,8 +275,6 @@ MetainferenceCore::MetainferenceCore(Action& action, const bool active):
   offset_min_(1),
   offset_max_(-1),
   Doffset_(-1),
-  doregres_zero_(false),
-  nregres_zero_(0),
   Dftilde_(0.1),
   random(3),
   MCsteps_(1),
@@ -510,18 +508,11 @@ MetainferenceCore::MetainferenceCore(Action& action, const bool active):
     }
   }
 
-  // regression with zero intercept
-  action_.parse("REGRES_ZERO", nregres_zero_);
-  if(nregres_zero_>0) {
-    // set flag
-    doregres_zero_=true;
-    // check if already sampling scale and offset
-    if(doscale_) {
-      action_.error("REGRES_ZERO and SCALEDATA are mutually exclusive");
-    }
-    if(dooffset_) {
-      action_.error("REGRES_ZERO and ADDOFFSET are mutually exclusive");
-    }
+  // REGRES_ZERO was removed: say what to write instead
+  std::string regres_zero;
+  action_.parse("REGRES_ZERO", regres_zero);
+  if(regres_zero.length()>0) {
+    action_.error("REGRES_ZERO was removed in PLUMED 2.12: use SCALEDATA to sample the scale, or to fix it to a value calculated before the simulation (see the manual of METAINFERENCE)");
   }
 
   std::vector<double> readsigma;
@@ -723,9 +714,6 @@ void MetainferenceCore::setup(const std::vector<double>& params, ActionWithValue
     limit_.resize(narg, limit_.empty() ? 0 : limit_[0]);
   } else if(limit_.size()!=narg) {
     action_.error("DATA_TYPE can accept either one single value or as many values as the number of arguments");
-  }
-  if(doregres_zero_ && std::find(limit_.begin(),limit_.end(),0)==limit_.end()) {
-    action_.error("REGRES_ZERO needs at least one data point that is not a limit");
   }
 
   if(!sigma_floor_.empty()) {
@@ -943,7 +931,7 @@ void MetainferenceCore::setup(const std::vector<double>& params, ActionWithValue
 
   valueNeff_=addComp("neff");
 
-  if(doscale_ || doregres_zero_) {
+  if(doscale_) {
     valueScale=addComp("scale");
   }
 
@@ -1061,10 +1049,6 @@ void MetainferenceCore::setup(const std::vector<double>& params, ActionWithValue
     }
   }
 
-  if(doregres_zero_) {
-    log.printf("  doing regression with zero intercept with stride: %d\n", nregres_zero_);
-  }
-
   log.printf("  number of experimental data points %u\n",narg);
   log.printf("  number of replicas %u\n",nrep_);
   if(noise_type_!=MARGINAL) {
@@ -1162,7 +1146,7 @@ double MetainferenceCore::getEnergySP(const std::vector<double> &mean, const std
   // add one single Jeffrey's prior and one normalisation per data point, and one more prior for each parameter common
   // to all the data (scale and offset)
   ene += 0.5*std::log(sss) + static_cast<double>(narg)*0.5*std::log(0.5*pi*pi/ss2);
-  if(doscale_ || doregres_zero_) {
+  if(doscale_) {
     ene += 0.5*std::log(sss);
   }
   if(dooffset_) {
@@ -1235,7 +1219,7 @@ double MetainferenceCore::getEnergyGJ(const std::vector<double> &mean, const std
   // add Jeffrey's prior in case one sigma for all data points + one normalisation per datapoint, and one more prior
   // for each parameter common to all the data (scale and offset)
   ene += jeffreys + static_cast<double>(narg)*normalisation;
-  if(doscale_ || doregres_zero_) {
+  if(doscale_) {
     ene += jeffreys;
   }
   if(dooffset_) {
@@ -1633,7 +1617,7 @@ double MetainferenceCore::doMonteCarlo(const std::vector<double> &mean_) {
     }
   }
   /* scale and offset */
-  if(doscale_ || doregres_zero_) {
+  if(doscale_) {
     valueScale->set(scale_);
   }
   if(dooffset_) {
@@ -2008,9 +1992,7 @@ void MetainferenceCore::get_sigma_mean(const double weight, const double norm, c
         // sigma is in the units of the data: sigma mean is multiplied by the largest value allowed for the scale
         double maxscale=1.;
         if(noise_type_!=GENERIC||gen_likelihood_!=LIKE_LOGN) {
-          if(doregres_zero_) {
-            maxscale=std::fabs(scale_);
-          } else if(doscale_&&scale_prior_==SC_FLAT) {
+          if(doscale_&&scale_prior_==SC_FLAT) {
             maxscale=std::max(std::fabs(scale_min_),std::fabs(scale_max_));
           } else if(doscale_) {
             maxscale=std::fabs(scale_mu_)+3.*Dscale_;
@@ -2066,24 +2048,6 @@ void MetainferenceCore::replica_averaging(const double weight, const double norm
   if(firstTime) {
     ftilde_ = mean;
     firstTime = false;
-  }
-}
-
-void MetainferenceCore::do_regression_zero(const std::vector<double> &mean) {
-// parameters[i] = scale_ * mean[i]: find scale_ with linear regression
-  double num = 0.0;
-  double den = 0.0;
-  for(unsigned i=0; i<parameters.size(); ++i) {
-    // a limit is not a value to be fitted
-    if(limit_[i]==0) {
-      num += mean[i] * parameters[i];
-      den += mean[i] * mean[i];
-    }
-  }
-  if(den>0) {
-    scale_ = num / den;
-  } else {
-    scale_ = 1.0;
   }
 }
 
@@ -2193,11 +2157,6 @@ double MetainferenceCore::calculate(const unsigned isel, const double reweight_b
 
   /* 3) calculates parameters */
   get_sigma_mean(weight, norm, neff, mean);
-
-  // in case of regression with zero intercept, calculate scale
-  if(doregres_zero_ && action_.getStep()%nregres_zero_==0) {
-    do_regression_zero(mean);
-  }
 
   /* 4) run monte carlo */
   double ene = doMonteCarlo(mean);
