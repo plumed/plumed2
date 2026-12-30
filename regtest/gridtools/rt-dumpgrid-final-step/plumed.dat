@@ -1,0 +1,12 @@
+# DUMPGRID at the end of the run (STRIDE=0, the default)
+d1: DISTANCE ATOMS=1,2
+h: HISTOGRAM ARG=d1 GRID_MIN=0.5 GRID_MAX=2 GRID_BIN=5 BANDWIDTH=0.2
+DUMPGRID ARG=h FILE=histogram FMT=%8.4f
+# a grid that is calculated at every step for another action: that of the last step
+d: DISTANCE ATOMS1=1,2 ATOMS2=3,4
+o: ONES SIZE=2
+k: KDE HEIGHTS=o ARG=d GRID_MIN=0.5 GRID_MAX=2 GRID_BIN=5 BANDWIDTH=0.2
+i: INTEGRATE_GRID ARG=k PERIODIC=NO
+PRINT ARG=i FILE=colvar FMT=%8.4f
+DUMPGRID ARG=k FILE=last FMT=%8.4f
+DUMPGRID ARG=k FILE=every STRIDE=1 FMT=%8.4f

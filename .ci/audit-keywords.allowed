@@ -18,7 +18,7 @@ src/colvar/Gyration.cpp 1
 src/colvar/HBonds.cpp 2
 src/colvar/LennardJones.cpp 2
 src/colvar/MultiRMSD.cpp 2
-src/colvar/ReactiveVoronoi.cpp 16
+src/colvar/ReactiveVoronoi.cpp 7
 src/colvar/Template.cpp 3
 src/contour/DumpContour.cpp 5
 src/dimred/ArrangePoints.cpp 8

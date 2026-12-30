@@ -1,0 +1,10 @@
+# Only the distances from the ideal sheets are used, and not the number of segments. With ANTIBETARMSD the mask for STRANDS_CUTOFF
+# is then used only by the action that computes them, and must be computed all the same. With PARABETARMSD it is used also by the
+# action that finds the lowest of the two distances: this was right before too
+MOLINFO STRUCTURE=amyloid.pdb
+a: ANTIBETARMSD RESIDUES=all STRANDS_CUTOFF=1 LESS_THAN={RATIONAL R_0=0.1}
+b: PARABETARMSD RESIDUES=all STRANDS_CUTOFF=1 TYPE=OPTIMAL LESS_THAN={RATIONAL R_0=0.1}
+a_s: SUM ARG=a PERIODIC=NO
+b_s: SUM ARG=b PERIODIC=NO
+BIASVALUE ARG=a_s,b_s
+PRINT ARG=a_s,b_s FILE=colvar FMT=%10.4f

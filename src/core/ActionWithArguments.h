@@ -83,6 +83,9 @@ public:
   virtual const std::vector<Value*>    & getArguments() const ;
 /// Convert a list of argument names into a list of pointers to the values
   static void interpretArgumentList(const std::vector<std::string>& c, const ActionSet& as, Action* action, std::vector<Value*>&arg);
+/// For the actions that can write at the end of the run (with STRIDE=0): it is an error if an argument was not calculated at the
+/// last step, because it is not an average, nor a constant, and no other action used it. Its value would be zero, or that of another step
+  void checkArgumentsAreCalculated() const;
 /// Used to calculate constant values in startup
   virtual bool calculateConstantValues( const bool& have_atoms );
 /// Get the gradient for this action
