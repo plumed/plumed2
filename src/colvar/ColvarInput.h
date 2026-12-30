@@ -30,6 +30,7 @@
 #include "tools/Vector.h"
 #include "tools/Tensor.h"
 #include "tools/ColvarOutput.h"
+#include "tools/HostDevice.h"
 
 namespace PLMD {
 
@@ -49,6 +50,7 @@ struct ColvarInput {
   PositionView pos;
   View<const T> mass;
   View<const T> charges;
+  PLUMED_HOST_DEVICE
   ColvarInput( unsigned m,
                unsigned natoms,
                const T* p,
@@ -63,7 +65,7 @@ struct ColvarInput {
   }
   static ColvarInput createColvarInput( unsigned m, PositionView p, const Colvar* colv );
   static ColvarInput createColvarInput( unsigned m, const std::vector<Vector>& p, const Colvar* colv );
-  static void setBoxDerivativesNoPbc( const ColvarInput<T>& inpt, ColvarOutput<T>& out );
+  PLUMED_HOST_DEVICE static void setBoxDerivativesNoPbc( const ColvarInput<T>& inpt, ColvarOutput<T>& out );
 };
 
 template <typename T>
@@ -82,7 +84,7 @@ ColvarInput<T> ColvarInput<T>::createColvarInput( unsigned m,
 }
 
 template <typename T>
-void  ColvarInput<T>::setBoxDerivativesNoPbc( const ColvarInput<T>& inpt, ColvarOutput<T>& out ) {
+PLUMED_HOST_DEVICE void  ColvarInput<T>::setBoxDerivativesNoPbc( const ColvarInput<T>& inpt, ColvarOutput<T>& out ) {
   // the virial is accumulated in local variables: building a Tensor for each atom
   // and subtracting it made the loop stall on the store-to-load forwarding of the temporary.
   // The sums are in double, as before, also when T is float

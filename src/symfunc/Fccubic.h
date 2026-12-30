@@ -22,6 +22,7 @@
 #ifndef __PLUMED_symfunc_Fccubic_h
 #define __PLUMED_symfunc_Fccubic_h
 #include "function/FunctionSetup.h"
+#include "tools/HostDevice.h"
 
 #include <string>
 #include <cmath>
@@ -39,6 +40,7 @@ struct Fccubic {
   static void read( Fccubic& func,
                     ActionWithArguments* action,
                     function::FunctionOptions& funcout );
+  PLUMED_HOST_DEVICE
   static void calc( const Fccubic& func,
                     bool noderiv,
                     View<const precision> args,
@@ -75,6 +77,7 @@ void Fccubic<T>::read( Fccubic& func,
 }
 
 template <typename T>
+PLUMED_HOST_DEVICE
 void Fccubic<T>::calc( const Fccubic& func,
                        bool noderiv,
                        const View<const precision> args,

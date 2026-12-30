@@ -24,6 +24,7 @@
 
 #include "core/ActionWithMatrix.h"
 #include "core/ParallelTaskManager.h"
+#include "tools/HostDevice.h"
 
 #include <cmath>
 #include <cstddef>
@@ -70,7 +71,7 @@ public:
   std::size_t vec2start;
   View<double> arg1;
   View<double> arg2;
-  InputVectors( std::size_t n,  double* b ) : nelem(n), vec2start(nelem), arg1(b,n), arg2(b+n,n) {}
+  PLUMED_HOST_DEVICE InputVectors( std::size_t n,  double* b ) : nelem(n), vec2start(nelem), arg1(b,n), arg2(b+n,n) {}
 };
 
 template <class CV, typename myPTM=defaultPTM>
@@ -102,12 +103,15 @@ public:
   void getInputData( std::vector<double>& inputdata, ArgumentsBookkeeping& argumentsMap ) const override ;
   void getInputData( std::vector<float>& inputdata, ArgumentsBookkeeping& argumentsMap ) const override ;
   void applyNonZeroRankForces( std::vector<double>& outforces ) override ;
+  PLUMED_HOST_DEVICE
   static void performTask( std::size_t task_index,
                            const input_type& actiondata,
                            ParallelActionsInput& input,
                            ParallelActionsOutput& output );
+  PLUMED_HOST_DEVICE
   static int getNumberOfValuesPerTask( std::size_t task_index,
                                        const input_type& actiondata );
+  PLUMED_HOST_DEVICE
   static void getForceIndices( std::size_t task_index,
                                std::size_t colno,
                                std::size_t ntotal_force,
@@ -407,6 +411,7 @@ void MatrixTimesMatrix<CV, myPTM>::getInputData( std::vector<float>& inputdata, 
 }
 
 template <class CV, typename myPTM>
+PLUMED_HOST_DEVICE
 void MatrixTimesMatrix<CV, myPTM>::performTask( std::size_t task_index,
     const input_type& actiondata,
     ParallelActionsInput& input,
@@ -605,6 +610,7 @@ void MatrixTimesMatrix<CV, myPTM>::applyNonZeroRankForces( std::vector<double>& 
 }
 
 template <class CV, typename myPTM>
+PLUMED_HOST_DEVICE
 int MatrixTimesMatrix<CV, myPTM>::getNumberOfValuesPerTask( std::size_t task_index,
     const input_type& actiondata ) {
   std::size_t fstart = task_index*(1+actiondata.outmat.ncols);
@@ -612,6 +618,7 @@ int MatrixTimesMatrix<CV, myPTM>::getNumberOfValuesPerTask( std::size_t task_ind
 }
 
 template <class CV, typename myPTM>
+PLUMED_HOST_DEVICE
 void MatrixTimesMatrix<CV, myPTM>::getForceIndices( std::size_t task_index,
     std::size_t colno,
     std::size_t ntotal_force,

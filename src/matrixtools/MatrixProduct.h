@@ -44,6 +44,7 @@
 #ifndef __PLUMED_matrixtools_MatrixProduct_h
 #define __PLUMED_matrixtools_MatrixProduct_h
 #include "MatrixTimesMatrix.h"
+#include "tools/HostDevice.h"
 
 namespace PLMD {
 namespace matrixtools {
@@ -53,6 +54,7 @@ struct MatrixProduct {
   template <typename PTM>
   void setup( MatrixTimesMatrix<MatrixProduct,PTM>* action,
               const Value* myval ) {}
+  PLUMED_HOST_DEVICE
   static void calculate( bool noderiv,
                          const MatrixProduct& actdata,
                          const InputVectors& vectors,
@@ -74,6 +76,7 @@ void MatrixProduct::registerKeywords( Keywords& keys ) {
   keys.addFlag("ELEMENTS_ON_DIAGONAL_ARE_ZERO",false,"set all diagonal elements to zero");
 }
 
+PLUMED_HOST_DEVICE
 void MatrixProduct::calculate(  const bool noderiv,
                                 const MatrixProduct& actdata,
                                 const InputVectors& vectors,

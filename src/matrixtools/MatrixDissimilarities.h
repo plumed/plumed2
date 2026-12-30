@@ -22,6 +22,7 @@
 #ifndef __PLUMED_matrixtools_MatrixDissimilarities_h
 #define __PLUMED_matrixtools_MatrixDissimilarities_h
 #include "MatrixTimesMatrix.h"
+#include "tools/HostDevice.h"
 
 namespace PLMD {
 namespace matrixtools {
@@ -37,6 +38,7 @@ struct Dissimilarities {
   template <typename PTM>
   void setup( MatrixTimesMatrix<Dissimilarities,PTM>* action,
               const Value* myval );
+  PLUMED_HOST_DEVICE
   static void calculate( bool noderiv,
                          const Dissimilarities& actdata,
                          const InputVectors& vectors,
@@ -80,6 +82,7 @@ void Dissimilarities::setup( MatrixTimesMatrix<Dissimilarities, PTM>* action,
   }
 }
 
+PLUMED_HOST_DEVICE
 void Dissimilarities::calculate( const bool noderiv,
                                  const Dissimilarities& actdata,
                                  const InputVectors& vectors,

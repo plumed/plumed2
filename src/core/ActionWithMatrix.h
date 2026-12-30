@@ -23,6 +23,7 @@
 #define __PLUMED_core_ActionWithMatrix_h
 
 #include "ActionWithVector.h"
+#include "tools/HostDevice.h"
 #include <cstddef>
 
 namespace PLMD {
@@ -46,7 +47,7 @@ public:
   std::size_t& operator[]( std::size_t i ) {
     return bookeeping_data[i];
   }
-  std::size_t operator[]( std::size_t i ) const {
+  PLUMED_HOST_DEVICE std::size_t operator[]( std::size_t i ) const {
     return bookeeping_data[i];
   }
   std::size_t size() const {
@@ -62,7 +63,7 @@ class MatrixElementOutput {
 public:
   View<double> values;
   View2D<double> derivs;
-  MatrixElementOutput( std::size_t nv, std::size_t nd, double* v, double* d ) :
+  PLUMED_HOST_DEVICE MatrixElementOutput( std::size_t nv, std::size_t nd, double* v, double* d ) :
     values( v, nv ),
     derivs( d, nv, nd ) {
   }

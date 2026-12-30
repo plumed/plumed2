@@ -27,6 +27,7 @@
 #include "core/ActionSetup.h"
 #include "FunctionSetup.h"
 #include "Custom.h"
+#include "tools/HostDevice.h"
 
 namespace PLMD {
 namespace function {
@@ -71,15 +72,17 @@ public:
   void getArgumentInputData( std::vector<double>& inputdata ) const override ;
   void getArgumentInputData( std::vector<float>& inputdata ) const override ;
 /// Calculate the function
+  PLUMED_HOST_DEVICE
   static void performTask( std::size_t task_index,
                            const FunctionData<CV>& actiondata,
                            ParallelActionsInput& input,
                            ParallelActionsOutput& output );
 /// Get the indices of the forces
-  static int getNumberOfValuesPerTask( std::size_t task_index, const FunctionData<CV>& actiondata );
+  PLUMED_HOST_DEVICE static int getNumberOfValuesPerTask( std::size_t task_index, const FunctionData<CV>& actiondata );
 /// All the components of a task have the same force indices: getForceIndices fills the
 /// rows of force_indices it gets (one on the CPU, see ParallelTaskManager::gatherSharedIndexForces)
   static constexpr bool forceIndicesSharedByComponents = true;
+  PLUMED_HOST_DEVICE
   static void getForceIndices( std::size_t task_index,
                                std::size_t colno,
                                std::size_t ntotal_force,
@@ -295,6 +298,7 @@ void FunctionOfVector<CV, myPTM>::calculate() {
 }
 
 template <class CV, typename myPTM>
+PLUMED_HOST_DEVICE
 void FunctionOfVector<CV, myPTM>::performTask( std::size_t task_index,
     const FunctionData<CV>& actiondata,
     ParallelActionsInput& input,
@@ -316,13 +320,12 @@ void FunctionOfVector<CV, myPTM>::applyNonZeroRankForces( std::vector<double>& o
 }
 
 template <class CV, typename myPTM>
-int FunctionOfVector<CV,
-    myPTM>::getNumberOfValuesPerTask( std::size_t task_index,
-const FunctionData<CV>& actiondata ) {
+PLUMED_HOST_DEVICE int FunctionOfVector<CV, myPTM>::getNumberOfValuesPerTask( std::size_t task_index, const FunctionData<CV>& actiondata ) {
   return 1;
 }
 
 template <class CV, typename myPTM>
+PLUMED_HOST_DEVICE
 void FunctionOfVector<CV, myPTM>::getForceIndices( std::size_t task_index,
     std::size_t colno,
     std::size_t ntotal_force,

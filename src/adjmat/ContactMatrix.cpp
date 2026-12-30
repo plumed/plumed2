@@ -352,7 +352,7 @@ namespace PLMD {
 namespace adjmat {
 
 
-typedef AdjacencyMatrixBase<ContactMatrix> cmap;
+typedef AdjacencyMatrixBase<ContactMatrix<SwitchingFunction>> cmap;
 PLUMED_REGISTER_ACTION(cmap,"CONTACT_MATRIX_PROPER")
 typedef ContactMatrixShortcut<cmap> CMshort;
 PLUMED_REGISTER_ACTION(CMshort,"CONTACT_MATRIX")

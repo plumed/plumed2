@@ -153,13 +153,13 @@ MASK keyword. PLUMED will use the sparsity pattern for the input matrix to reduc
 */
 //+ENDPLUMEDOC
 
-typedef FunctionShortcut<MoreThan> MoreThanShortcut;
+typedef FunctionShortcut<MoreThan<SwitchingFunction>> MoreThanShortcut;
 PLUMED_REGISTER_ACTION(MoreThanShortcut,"MORE_THAN")
-typedef FunctionOfScalar<MoreThan> ScalarMoreThan;
+typedef FunctionOfScalar<MoreThan<SwitchingFunction>> ScalarMoreThan;
 PLUMED_REGISTER_ACTION(ScalarMoreThan,"MORE_THAN_SCALAR")
-typedef FunctionOfVector<MoreThan> VectorMoreThan;
+typedef FunctionOfVector<MoreThan<SwitchingFunction>> VectorMoreThan;
 PLUMED_REGISTER_ACTION(VectorMoreThan,"MORE_THAN_VECTOR")
-typedef FunctionOfMatrix<MoreThan> MatrixMoreThan;
+typedef FunctionOfMatrix<MoreThan<SwitchingFunction>> MatrixMoreThan;
 PLUMED_REGISTER_ACTION(MatrixMoreThan,"MORE_THAN_MATRIX")
 
 }

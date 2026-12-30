@@ -22,10 +22,13 @@
 #ifndef __PLUMED_tools_HistogramBead_h
 #define __PLUMED_tools_HistogramBead_h
 
+#include <cmath>
+#include <limits>
 #include <string>
 #include <vector>
 #include "Exception.h"
 #include "Tools.h"
+#include "HostDevice.h"
 
 namespace PLMD {
 
@@ -53,12 +56,14 @@ private:
   double max_minus_min{0.0};
   double inv_max_minus_min{0.0};
 
-  double difference(double d1, double d2 ) const ;
+  static constexpr double dp2cutoff=6.25;
+
+  PLUMED_HOST_DEVICE double difference(double d1, double d2 ) const ;
 public:
   std::string description() const ;
   //Non periodic constructor
 #pragma acc routine seq
-  explicit HistogramBead(KernelType, double l, double h, double w);
+  PLUMED_HOST_DEVICE explicit HistogramBead(KernelType, double l, double h, double w);
   //with period constructor
   HistogramBead(KernelType, double mlow, double mhigh, double l, double h, double w);
   HistogramBead(const HistogramBead&);
@@ -67,17 +72,17 @@ public:
   HistogramBead& operator=(HistogramBead&&);
 
 #pragma acc routine seq
-  void isNotPeriodic();
+  PLUMED_HOST_DEVICE void isNotPeriodic();
 #pragma acc routine seq
-  void isPeriodic( double mlow, double mhigh );
+  PLUMED_HOST_DEVICE void isPeriodic( double mlow, double mhigh );
   static KernelType getKernelType( const std::string& ktype );
   void set(const std::string& params, std::string& errormsg);
 #pragma acc routine seq
-  void set(double l, double h, double w);
+  PLUMED_HOST_DEVICE void set(double l, double h, double w);
 #pragma acc routine seq
-  double calculate(double x, double&df) const;
+  PLUMED_HOST_DEVICE double calculate(double x, double&df) const;
 #pragma acc routine seq
-  double calculateWithCutoff( double x, double l, double u, double s, double& df ) const ;
+  PLUMED_HOST_DEVICE double calculateWithCutoff( double x, double l, double u, double s, double& df ) const ;
 #pragma acc routine seq
   double calculateWithCutoff( double x, double& df ) const;
   double lboundDerivative( double x ) const;
@@ -99,12 +104,12 @@ public:
 };
 
 inline
-void HistogramBead::isNotPeriodic() {
+PLUMED_HOST_DEVICE void HistogramBead::isNotPeriodic() {
   periodicity=Periodicity::notperiodic;
 }
 
 inline
-void HistogramBead::isPeriodic( const double mlow, const double mhigh ) {
+PLUMED_HOST_DEVICE void HistogramBead::isPeriodic( const double mlow, const double mhigh ) {
   periodicity=Periodicity::periodic;
   min=mlow;
   max=mhigh;
@@ -125,6 +130,135 @@ double HistogramBead::getbigb() const {
 inline
 double HistogramBead::getCutoff() const {
   return cutoff*width;
+}
+
+inline
+PLUMED_HOST_DEVICE
+HistogramBead::HistogramBead(KernelType kt,const  double l,
+                             const double h,
+                             const double w):
+  type(kt),
+  periodicity(Periodicity::notperiodic) {
+  set(l,h,w);
+}
+
+inline
+PLUMED_HOST_DEVICE void HistogramBead::set(const  double l, const double h, const double w) {
+  lowb=l;
+  highb=h;
+  width=w;
+  switch (type) {
+  case KernelType::gaussian : {
+    cutoff=std::sqrt(2.0*dp2cutoff);
+  }
+  break;
+  case KernelType::triangular : {
+    cutoff=1.0;
+  }
+  }
+}
+
+inline
+PLUMED_HOST_DEVICE double HistogramBead::calculate(const double x, double& df ) const {
+  double res=0.0;
+  switch (type) {
+  case KernelType::gaussian : {
+    const double lowB = difference( x, lowb ) / ( std::sqrt(2.0) * width );
+    const double upperB = difference( x, highb ) / ( std::sqrt(2.0) * width );
+    df = ( exp( -lowB*lowB ) - exp( -upperB*upperB ) ) / ( std::sqrt(PLMD::twopi)*width );
+    res = 0.5*( erf( upperB ) - erf( lowB ) );
+  }
+  break;
+  case KernelType::triangular : {
+    const double lowB = ( difference( x, lowb ) / width );
+    const double upperB = ( difference( x, highb ) / width );
+    df=0.0;
+    if( std::fabs(lowB)<1. ) {
+      df = (1 - std::fabs(lowB)) / width;
+    }
+    if( std::fabs(upperB)<1. ) {
+      df -= (1 - std::fabs(upperB)) / width;
+    }
+    if (upperB<=-1. || lowB >=1.) {
+      break;
+    }
+    const double ia = (lowB>-1.0) ? lowB : -1.0;
+    const double ib = (upperB<1.0) ? upperB : 1.0;
+    res = (ib*(2.-std::fabs(ib))-ia*(2.-std::fabs(ia)))*0.5;
+  }
+  }
+  return res;
+}
+
+inline
+double HistogramBead::calculateWithCutoff( double x, double& df ) const {
+  return calculateWithCutoff( x, lowb, highb, width, df );
+}
+
+inline
+PLUMED_HOST_DEVICE
+double HistogramBead::calculateWithCutoff(double x,
+    double l,
+    double u,
+    double s,
+    double& df ) const {
+  double lowB = difference( x, l ) / s;
+  double upperB = difference( x, u ) / s;
+  if( upperB<=-cutoff || lowB>=cutoff ) {
+    df=0.0;
+    return 0.0;
+  }
+  double f=0.0;
+  switch (type) {
+  case KernelType::gaussian : {
+    lowB /= std::sqrt(2.0);
+    upperB /= std::sqrt(2.0);
+    df = ( exp( -lowB*lowB ) - exp( -upperB*upperB ) ) / ( std::sqrt(2*pi)*s );
+    f = 0.5*( erf( upperB ) - erf( lowB ) );
+  }
+  break;
+  case KernelType::triangular : {
+    df=0;
+    if( std::fabs(lowB)<1. ) {
+      df = (1.0 - std::fabs(lowB)) / s;
+    }
+    if( std::fabs(upperB)<1. ) {
+      df -= (1.0 - std::fabs(upperB)) / s;
+    }
+    if (upperB<=-1. || lowB >=1.) {
+      f=0.0;
+    } else {
+      double ia, ib;
+      if( lowB>-1.0 ) {
+        ia=lowB;
+      } else {
+        ia=-1.0;
+      }
+      if( upperB<1.0 ) {
+        ib=upperB;
+      } else {
+        ib=1.0;
+      }
+      f = (ib*(2.-std::fabs(ib))-ia*(2.-std::fabs(ia)))*0.5;
+    }
+  }
+  }
+  return f;
+}
+
+inline
+PLUMED_HOST_DEVICE double HistogramBead::difference( double d1, const double d2 ) const {
+  switch (periodicity) {
+  case Periodicity::notperiodic :
+    break;
+  case Periodicity::periodic: {
+    // Make sure the point is in the target range
+    d1*=inv_max_minus_min;
+    d1=Tools::pbc(d1);
+    d1*=max_minus_min;
+  }
+  }
+  return d2-d1;
 }
 
 }

@@ -24,6 +24,7 @@
 
 #include "Vector.h"
 #include "Tools.h"
+#include "HostDevice.h"
 #include <cmath>
 #include <limits>
 
@@ -49,6 +50,7 @@ public:
   }
 /// Compute the angle between vectors v1 and v2 and its derivatives wrt v1 and v2
   template <typename T>
+  PLUMED_HOST_DEVICE
   static T compute(const VectorTyped<T,3> v1,
                    const VectorTyped<T,3> v2,
                    VectorTyped<T,3>& d1,

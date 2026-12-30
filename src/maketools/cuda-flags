@@ -71,7 +71,8 @@ case $mode in
   kind=$1
   shift
   # the options that nvcc does not know go to the host compiler (e.g. -pipe in conda builds)
-  test "$kind" = nvcc && printf '%s\n' --forward-unknown-to-host-compiler
+  # constexpr functions can be called on the GPU (hipcc always accepts them)
+  test "$kind" = nvcc && printf '%s\n' --forward-unknown-to-host-compiler --expt-relaxed-constexpr
   for flag in "$@"; do
     case $kind in
     (nvcc)

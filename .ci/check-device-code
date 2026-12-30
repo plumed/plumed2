@@ -1,0 +1,29 @@
+#! /bin/sh
+# Checks that the functions of the actions that can run on a GPU are accepted by the compiler of a GPU:
+# it compiles .ci/device-code.cu. PLUMED does not need to be configured, and no GPU is needed.
+#
+#   .ci/check-device-code nvcc    (options from NVCCFLAGS, e.g. -arch=sm_80 -ccbin g++-12)
+#   .ci/check-device-code hipcc   (targets from HIP_ARCHITECTURES, e.g. "gfx90a gfx1100")
+
+set -e
+cd "$(dirname "$0")/.."
+flags=src/maketools/cuda-flags
+out=$(mktemp)
+trap 'rm -f "$out"' EXIT
+
+case $1 in
+(nvcc)
+  # by default a call to a function that exists only on the host is just a warning
+  # shellcheck disable=SC2046,SC2086
+  nvcc $($flags compile nvcc -std=c++17) -Werror cross-execution-space-call $NVCCFLAGS -Isrc -c .ci/device-code.cu -o "$out"
+  ;;
+(hipcc)
+  # shellcheck disable=SC2046,SC2086
+  hipcc $($flags hip-options ${HIP_ARCHITECTURES:-gfx90a}) $($flags compile hipcc -std=c++17 -O2) -Isrc -c .ci/device-code.cu -o "$out"
+  ;;
+(*)
+  echo "usage: $0 nvcc|hipcc" >&2
+  exit 1
+  ;;
+esac
+echo "$1: the device code of the actions compiles"

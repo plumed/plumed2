@@ -68,12 +68,12 @@ results of each row are summed in order, so they do not depend on the number of 
 #include "tools/LinkCellsView.h"
 #include "tools/Communicator.h"
 #include "tools/OpenMP.h"
+#include "tools/HostDevice.h"
 #include "tools/Pbc.h"
 #include "SphericalHarmonic.h"
 
 #include <algorithm>
 #include <cmath>
-#include <complex>
 #include <limits>
 #include <string>
 #include <vector>
@@ -102,7 +102,7 @@ struct ContactPairs {
   /// Adds the values of the pair with vector \f$\mathbf{d}\f$ (and d2 \f$=|\mathbf{d}|^2\f$) to sum.
   /// Returns false if the pair does not contribute
 #pragma acc routine seq
-  bool addValues( const Vector&, const double d2, double* sum ) const {
+  PLUMED_HOST_DEVICE bool addValues( const Vector&, const double d2, double* sum ) const {
     double dfunc;
     const double w = switchingFunction.calculateSqr( d2, dfunc );
     if( std::fabs(w)<epsilon ) {
@@ -114,7 +114,7 @@ struct ContactPairs {
   /// \f$\mathbf{g} = \sum_k a_k\,\partial f_k/\partial\mathbf{d}\f$, with \f$a_k\f$ = A[k] + p B[k] (\f$a_k\f$ = A[k] if B is null).
   /// Returns false if the pair does not contribute
 #pragma acc routine seq
-  bool contract( const Vector& d, const double d2, const double* A, const double* B, const double p, Vector& g ) const {
+  PLUMED_HOST_DEVICE bool contract( const Vector& d, const double d2, const double* A, const double* B, const double p, Vector& g ) const {
     double dfunc;
     const double w = switchingFunction.calculateSqr( d2, dfunc );
     if( std::fabs(w)<epsilon ) {
@@ -192,7 +192,7 @@ struct SphericalHarmonicPairs {
   /// Adds the values of the pair with vector \f$\mathbf{d}\f$ (and d2 \f$=|\mathbf{d}|^2\f$) to sum, as SphericalHarmonic::calc
   /// computes them. Returns false if the pair does not contribute
 #pragma acc routine seq
-  bool addValues( const Vector& d, const double d2, double* sum ) const {
+  PLUMED_HOST_DEVICE bool addValues( const Vector& d, const double d2, double* sum ) const {
     double dfunc;
     const double w = switchingFunction.calculateSqr( d2, dfunc );
     if( std::fabs(w)<epsilon ) {
@@ -212,18 +212,19 @@ struct SphericalHarmonicPairs {
     double dpoly;
     sum[l] += w*harmonic.deriv_poly( 0, d[2]*dleninv, dpoly );
     // the imaginary part for m=0 is zero
-    const std::complex<double> com1( d[0]*dleninv, d[1]*dleninv );
-    std::complex<double> powered( 1.0, 0.0 );
+    const ComplexNumber com1{d[0]*dleninv, d[1]*dleninv};
+    ComplexNumber powered{1.0, 0.0};
     double pref = -1.0;
     for(int m=1; m<=l; ++m) {
       const double poly = harmonic.deriv_poly( m, d[2]*dleninv, dpoly );
-      const double fr = w*(poly*std::real(com1*powered));
-      const double fi = w*(poly*std::imag(com1*powered));
+      const ComplexNumber next = com1*powered;
+      const double fr = w*(poly*next.re);
+      const double fi = w*(poly*next.im);
       sum[l+m] += fr;
       sum[imbase+m] += fi;
       sum[l-m] += pref*fr;
       sum[imbase-m] += -pref*fi;
-      powered *= com1;
+      powered = next;
       pref = -pref;
     }
     return true;
@@ -233,7 +234,7 @@ struct SphericalHarmonicPairs {
   /// with \f$f_k = w\,Y_k\f$: \f$\partial f_k/\partial\mathbf{d} = w\,\partial Y_k/\partial\mathbf{d} + Y_k\,\partial w/\partial\mathbf{d}\f$.
   /// With the denominator \f$f = w\f$ has parity 1: its \f$a\f$ is A + B. Returns false if the pair does not contribute
 #pragma acc routine seq
-  bool contract( const Vector& d, const double d2, const double* A, const double* B, const double p, Vector& g ) const {
+  PLUMED_HOST_DEVICE bool contract( const Vector& d, const double d2, const double* A, const double* B, const double p, Vector& g ) const {
     double dfunc;
     const double w = switchingFunction.calculateSqr( d2, dfunc );
     if( std::fabs(w)<epsilon ) {
@@ -260,27 +261,28 @@ struct SphericalHarmonicPairs {
     double a = B ? A[l]+p*B[l] : A[l];
     double s = a*poly;
     Vector gy = (a*dpoly)*dz;
-    const std::complex<double> com1( d[0]*dleninv, d[1]*dleninv );
-    std::complex<double> powered( 1.0, 0.0 );
-    constexpr std::complex<double> ii( 0.0, 1.0 );
+    const ComplexNumber com1{d[0]*dleninv, d[1]*dleninv};
+    ComplexNumber powered{1.0, 0.0};
     double pref = -1.0;
     for(int m=1; m<=l; ++m) {
       poly = harmonic.deriv_poly( m, d[2]*dleninv, dpoly );
-      const double real_z = std::real(com1*powered);
-      const double imag_z = std::imag(com1*powered);
+      const ComplexNumber next = com1*powered;
+      const double real_z = next.re;
+      const double imag_z = next.im;
       const double md = static_cast<double>(m);
       // the derivatives of (x/r + i y/r)^m
-      const std::complex<double> dp_x = md*powered*( dleninv-(d[0]*d[0])*dlen3inv-ii*(d[0]*d[1])*dlen3inv );
-      const std::complex<double> dp_y = md*powered*( ii*dleninv-(d[0]*d[1])*dlen3inv-ii*(d[1]*d[1])*dlen3inv );
-      const std::complex<double> dp_z = md*powered*( -(d[0]*d[2])*dlen3inv-ii*(d[1]*d[2])*dlen3inv );
-      const Vector real_dz( std::real(dp_x), std::real(dp_y), std::real(dp_z) );
-      const Vector imag_dz( std::imag(dp_x), std::imag(dp_y), std::imag(dp_z) );
+      const ComplexNumber dp = md*powered;
+      const ComplexNumber dp_x = dp*ComplexNumber{dleninv-(d[0]*d[0])*dlen3inv, -(d[0]*d[1])*dlen3inv};
+      const ComplexNumber dp_y = dp*ComplexNumber{-(d[0]*d[1])*dlen3inv, dleninv-(d[1]*d[1])*dlen3inv};
+      const ComplexNumber dp_z = dp*ComplexNumber{-(d[0]*d[2])*dlen3inv, -(d[1]*d[2])*dlen3inv};
+      const Vector real_dz( dp_x.re, dp_y.re, dp_z.re );
+      const Vector imag_dz( dp_x.im, dp_y.im, dp_z.im );
       // the components +m and -m: Y_{-m} = pref Re Y_m - i pref Im Y_m
       const double ar = B ? (A[l+m]+p*B[l+m]) + pref*(A[l-m]+p*B[l-m]) : A[l+m] + pref*A[l-m];
       const double ai = B ? (A[imbase+m]+p*B[imbase+m]) - pref*(A[imbase-m]+p*B[imbase-m]) : A[imbase+m] - pref*A[imbase-m];
       s += ar*(poly*real_z) + ai*(poly*imag_z);
       gy += (ar*dpoly*real_z + ai*dpoly*imag_z)*dz + (ar*poly)*real_dz + (ai*poly)*imag_dz;
-      powered *= com1;
+      powered = next;
       pref = -pref;
     }
     g = w*gy + ((s+aden)*dfunc)*d;
@@ -319,6 +321,7 @@ struct NeighborSumsGeometry {
 /// Without the cells the search can be split in nslices parts, done by different threads: the
 /// slice-th part is a block of consecutive columns. With the cells nslices must be 1
 template<typename Visitor>
+PLUMED_HOST_DEVICE
 inline void neighborSumsVisit( const NeighborSumsGeometry& g, const Vector& x, const unsigned self, Visitor& visit,
                                const unsigned slice=0, const unsigned nslices=1 ) {
   if( g.usecells ) {
@@ -327,7 +330,7 @@ inline void neighborSumsVisit( const NeighborSumsGeometry& g, const Vector& x, c
   }
   const std::size_t cfirst=(slice*g.ncols)/nslices;
   const std::size_t cend=((slice+1)*g.ncols)/nslices;
-#ifndef _OPENACC
+#ifndef PLUMED_DEVICE_CODE
   // on the CPU, the minimum images of a block of columns at once (Pbc::apply, without branches)
   constexpr std::size_t block=64;
   Vector d[block];
@@ -362,7 +365,7 @@ template<class PF>
 struct NeighborSumsAdd {
   const PF& pairs;
   double* sum;
-  inline void operator()( const unsigned, const Vector& d, const double d2 ) {
+  PLUMED_HOST_DEVICE inline void operator()( const unsigned, const Vector& d, const double d2 ) {
     // the atom itself, or an atom that is both a row and a column
     if( d2<epsilon ) {
       return;
@@ -374,6 +377,7 @@ struct NeighborSumsAdd {
 /// The sums of row r (pairs.ncomponents values), over the neighbours of the slice-th of
 /// nslices parts of the search (see neighborSumsVisit)
 template<class PF>
+PLUMED_HOST_DEVICE
 inline void neighborSumsRow( const PF& pairs, const NeighborSumsGeometry& g, const std::size_t r, double* sum,
                              const unsigned slice=0, const unsigned nslices=1 ) {
   for(unsigned k=0; k<pairs.ncomponents; ++k) {
@@ -397,7 +401,7 @@ struct NeighborSumsGather {
   Vector force;
   /// the derivative with respect to the box, of this row only
   double virial[9] {};
-  inline void operator()( const unsigned c, const Vector& d, const double d2 ) {
+  PLUMED_HOST_DEVICE inline void operator()( const unsigned c, const Vector& d, const double d2 ) {
     Vector g;
     if( d2<epsilon || !pairs.contract( d, d2, Gr, G+c*pairs.ncomponents, pairs.parity, g ) ) {
       return;
@@ -430,7 +434,7 @@ struct NeighborSumsScatter {
   Vector force;
   /// the derivative with respect to the box, of this row only
   double virial[9] {};
-  inline void operator()( const unsigned c, const Vector& d, const double d2 ) {
+  PLUMED_HOST_DEVICE inline void operator()( const unsigned c, const Vector& d, const double d2 ) {
     Vector g;
     if( d2<epsilon || !pairs.contract( d, d2, Gr, nullptr, 0.0, g ) ) {
       return;
@@ -456,6 +460,7 @@ struct NeighborSumsScatter {
 /// G are the forces on the sums of all the rows (ncomponents per row). Only the neighbours of
 /// the slice-th of nslices parts of the search are visited (see neighborSumsVisit)
 template<class PF, class Columns>
+PLUMED_HOST_DEVICE
 inline Vector neighborForcesRow( const PF& pairs, const NeighborSumsGeometry& g, const double* G,
                                  const std::size_t r, Columns& cols, double* virial,
                                  const unsigned slice=0, const unsigned nslices=1 ) {

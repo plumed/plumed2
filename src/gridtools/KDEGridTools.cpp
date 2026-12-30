@@ -109,5 +109,20 @@ void KDEGridTools<NonDiagonalKernelParams,RegularKernel<NonDiagonalKernelParams>
   }
 }
 
+// For the kernels of the GPU: only canusevol is needed, that does not depend on the type of the switching function
+template <>
+void KDEGridTools<DiagonalKernelParams,RegularKernel<DiagonalKernelParams,SwitchingFunctionAccelerable>>::readBandwidthAndHeight( const RegularKernel<DiagonalKernelParams,SwitchingFunctionAccelerable>& params, ActionWithArguments* action ) {
+  RegularKernel<DiagonalKernelParams> p;
+  p.canusevol = params.canusevol;
+  KDEGridTools<DiagonalKernelParams,RegularKernel<DiagonalKernelParams>>::readBandwidthAndHeight( p, action );
+}
+
+template <>
+void KDEGridTools<NonDiagonalKernelParams,RegularKernel<NonDiagonalKernelParams,SwitchingFunctionAccelerable>>::readBandwidthAndHeight( const RegularKernel<NonDiagonalKernelParams,SwitchingFunctionAccelerable>& params, ActionWithArguments* action ) {
+  RegularKernel<NonDiagonalKernelParams> p;
+  p.canusevol = params.canusevol;
+  KDEGridTools<NonDiagonalKernelParams,RegularKernel<NonDiagonalKernelParams>>::readBandwidthAndHeight( p, action );
+}
+
 }
 }

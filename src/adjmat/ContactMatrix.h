@@ -24,18 +24,18 @@
 
 #include "AdjacencyMatrixBase.h"
 #include "tools/SwitchingFunction.h"
+#include "tools/HostDevice.h"
 namespace PLMD {
 namespace adjmat {
 
+/// SF is the type of the switching function: SwitchingFunction on the CPU, SwitchingFunctionAccelerable (no CUSTOM) on the GPU
+template <class SF>
 struct ContactMatrix {
-#ifdef _OPENACC
-  SwitchingFunctionAccelerable switchingFunction;
-#else
-  SwitchingFunction switchingFunction;
-#endif
+  SF switchingFunction;
   static void registerKeywords( Keywords& keys );
   template <typename myPTM>
   void parseInput( AdjacencyMatrixBase<ContactMatrix,myPTM>* action );
+  PLUMED_HOST_DEVICE
   static void calculateWeight( const ContactMatrix& data,
                                const AdjacencyMatrixInput& input,
                                MatrixOutput output );
@@ -51,7 +51,8 @@ struct ContactMatrix {
 #endif //_OPENACC
 };
 
-void ContactMatrix::registerKeywords( Keywords& keys ) {
+template <class SF>
+void ContactMatrix<SF>::registerKeywords( Keywords& keys ) {
   keys.setDisplayName("CONTACT_MATRIX");
   keys.add("compulsory","NN","6","The n parameter of the switching function ");
   keys.add("compulsory","MM","0","The m parameter of the switching function; 0 implies 2*NN");
@@ -63,8 +64,9 @@ void ContactMatrix::registerKeywords( Keywords& keys ) {
   keys.linkActionInDocs("SWITCH","LESS_THAN");
 }
 
+template <class SF>
 template <typename myPTM>
-void ContactMatrix::parseInput( AdjacencyMatrixBase<ContactMatrix,myPTM>* action ) {
+void ContactMatrix<SF>::parseInput( AdjacencyMatrixBase<ContactMatrix,myPTM>* action ) {
   std::string errors;
   std::string swinput;
   action->parse("SWITCH",swinput);
@@ -92,9 +94,11 @@ void ContactMatrix::parseInput( AdjacencyMatrixBase<ContactMatrix,myPTM>* action
   action->setLinkCellCutoff( true, switchingFunction.get_dmax(), -1.0, true );
 }
 
-void ContactMatrix::calculateWeight( const ContactMatrix& data,
-                                     const AdjacencyMatrixInput& input,
-                                     MatrixOutput output ) {
+template <class SF>
+PLUMED_HOST_DEVICE
+void ContactMatrix<SF>::calculateWeight( const ContactMatrix& data,
+    const AdjacencyMatrixInput& input,
+    MatrixOutput output ) {
   const double mod2 = input.pos.modulo2();
   if( mod2<epsilon ) {
     output.val[0]=0;

@@ -30,6 +30,7 @@
 #include "core/ParallelTaskManager.h"
 #include "tools/ColvarOutput.h"
 #include "tools/TypeUtils.h"
+#include "tools/HostDevice.h"
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -113,9 +114,9 @@ public:
   void getAtomicInputData( std::vector<double>& inputdata ) const override ;
   void getAtomicInputData( std::vector<float>& inputdata ) const override ;
   void applyNonZeroRankForces( std::vector<double>& outforces ) override ;
-  static void performTask( unsigned task_index, const T& actiondata, ParallelActionsInput& input, ParallelActionsOutput& output );
-  static int getNumberOfValuesPerTask( std::size_t task_index, const T& actiondata );
-  static void getForceIndices( std::size_t task_index, std::size_t colno, std::size_t ntotal_force, const T& actiondata, const ParallelActionsInput& input, ForceIndexHolder force_indices );
+  PLUMED_HOST_DEVICE static void performTask( unsigned task_index, const T& actiondata, ParallelActionsInput& input, ParallelActionsOutput& output );
+  PLUMED_HOST_DEVICE static int getNumberOfValuesPerTask( std::size_t task_index, const T& actiondata );
+  PLUMED_HOST_DEVICE static void getForceIndices( std::size_t task_index, std::size_t colno, std::size_t ntotal_force, const T& actiondata, const ParallelActionsInput& input, ForceIndexHolder force_indices );
 };
 
 //this is used to get some of the static non template dependant functionalities for Secondary structure
@@ -557,7 +558,7 @@ void SecondaryStructureBase<T,myPTM>::getAtomicInputData( std::vector<float>& in
 }
 
 template <class T,typename myPTM>
-void SecondaryStructureBase<T,myPTM>::performTask( unsigned task_index, const T& actiondata, ParallelActionsInput& input, ParallelActionsOutput& output ) {
+PLUMED_HOST_DEVICE void SecondaryStructureBase<T,myPTM>::performTask( unsigned task_index, const T& actiondata, ParallelActionsInput& input, ParallelActionsOutput& output ) {
   // Empty is only used to reach the static shortcut helpers (see the
   // SecondaryStructureInput alias); this body is never called for it. MSVC
   // instantiates member bodies eagerly, hence the guard.
@@ -614,12 +615,14 @@ void SecondaryStructureBase<T,myPTM>::applyNonZeroRankForces( std::vector<double
 }
 
 template <class T,typename myPTM>
+PLUMED_HOST_DEVICE
 int SecondaryStructureBase<T,myPTM>::getNumberOfValuesPerTask( std::size_t task_index,
     const T& actiondata ) {
   return 1;
 }
 
 template <class T,typename myPTM>
+PLUMED_HOST_DEVICE
 void SecondaryStructureBase<T,myPTM>::getForceIndices( std::size_t task_index,
     std::size_t /* colno */,
     std::size_t ntotal_force,

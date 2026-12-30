@@ -27,6 +27,7 @@
 #include "LoopUnroller.h"
 #include "Exception.h"
 
+#include "HostDevice.h"
 #include <array>
 #include <cmath>
 #include <limits>
@@ -153,11 +154,11 @@ public:
 /// Can be used as Tensor<2,2>(1.0,2.0,3.0,4.0)
 /// In case a wrong number of parameters is given, a static assertion will fail.
   template<typename... Args>
-  constexpr TensorTyped(T first,Args... arg);
+  PLUMED_HOST_DEVICE constexpr TensorTyped(T first,Args... arg);
 /// initialize the tensor to zero
-  constexpr TensorTyped();
+  PLUMED_HOST_DEVICE constexpr TensorTyped();
 /// initialize a tensor as an external product of two Vector
-  constexpr TensorTyped(const VectorTyped<T,n>&v1,const VectorTyped<T,m>&v2);
+  PLUMED_HOST_DEVICE constexpr TensorTyped(const VectorTyped<T,n>&v1,const VectorTyped<T,m>&v2);
 /// set it to zero
   constexpr void zero();
 /// get the underline pointer to data
@@ -216,7 +217,7 @@ constexpr void TensorTyped<T,n,m>::auxiliaryConstructor(T first,Args... arg) {
 
 template<typename T, unsigned n, unsigned m>
 template<typename... Args>
-constexpr TensorTyped<T,n,m>::TensorTyped(T first,Args... arg) {
+PLUMED_HOST_DEVICE constexpr TensorTyped<T,n,m>::TensorTyped(T first,Args... arg) {
   static_assert((sizeof...(Args))+1==n*m,"you are trying to initialize a Tensor with the wrong number of arguments");
   auxiliaryConstructor(first,arg...);
 }
@@ -231,7 +232,7 @@ constexpr const T* TensorTyped<T,n,m>::data() const {
 }
 
 template<typename T, unsigned n, unsigned m>
-constexpr TensorTyped<T,n,m>::TensorTyped() {
+PLUMED_HOST_DEVICE constexpr TensorTyped<T,n,m>::TensorTyped() {
   LoopUnroller<n*m>::_zero(d.data());
 }
 
@@ -257,7 +258,7 @@ TensorGeneric<T,n,m>::TensorGeneric(const VectorGeneric<T,n>&v1,const VectorGene
 */
 
 template<typename T, unsigned n, unsigned m>
-constexpr TensorTyped<T,n,m>::TensorTyped(const VectorTyped<T,n>&v1,const VectorTyped<T,m>&v2) {
+PLUMED_HOST_DEVICE constexpr TensorTyped<T,n,m>::TensorTyped(const VectorTyped<T,n>&v1,const VectorTyped<T,m>&v2) {
   for(unsigned i=0; i<n; i++) {
     for(unsigned j=0; j<m; j++) {
       d[i*m+j]=v1[i]*v2[j];

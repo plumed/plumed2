@@ -25,6 +25,7 @@
 #include "tools/Keywords.h"
 #include "tools/View.h"
 #include "core/ActionWithArguments.h"
+#include "tools/HostDevice.h"
 
 #include <cmath>
 #include <numeric>
@@ -90,6 +91,7 @@ public:
   static void read( Combine& func,
                     ActionWithArguments* action,
                     FunctionOptions& options );
+  PLUMED_HOST_DEVICE
   static void calc( const Combine& func,
                     bool noderiv,
                     const View<const double>& args,
@@ -213,6 +215,7 @@ void Combine::read( Combine& func, ActionWithArguments* action,
   }
 }
 
+PLUMED_HOST_DEVICE
 void Combine::calc( const Combine& func,
                     bool noderiv,
                     const View<const double>& args,

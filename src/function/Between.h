@@ -27,6 +27,7 @@
 #include "FunctionOfVector.h"
 #include "FunctionOfMatrix.h"
 #include "tools/HistogramBead.h"
+#include "tools/HostDevice.h"
 
 #include <cmath>
 
@@ -38,6 +39,7 @@ struct Between {
   static void registerKeywords( Keywords& keys );
   static void read( Between& func, ActionWithArguments* action,
                     FunctionOptions& options );
+  PLUMED_HOST_DEVICE
   static void calc( const Between& func,
                     bool noderiv,
                     const View<const double> args,
@@ -105,6 +107,7 @@ void Between::read( Between& func, ActionWithArguments* action, FunctionOptions&
   }
 }
 
+PLUMED_HOST_DEVICE
 void Between::calc( const Between& func,
                     bool noderiv,
                     const View<const double> args,
