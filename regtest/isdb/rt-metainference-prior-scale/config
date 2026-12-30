@@ -1,0 +1,7 @@
+plumed_modules=isdb
+type=driver
+arg="--plumed plumed.dat --ixyz traj.xyz"
+
+function plumed_regtest_before(){
+  awk 'BEGIN{for(i=0;i<30;i++) printf "3\n10 10 10\nX 0 0 0\nX %.3f 0 0\nX 0 %.3f 0\n", 1.2+0.2*cos(0.3*i), 1.9+0.2*sin(0.3*i)}' > traj.xyz
+}

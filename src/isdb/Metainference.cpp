@@ -78,6 +78,11 @@ moves are reflected into the interval given by SCALE_MIN and SCALE_MAX (OFFSET_M
 with a gaussian prior the prior is centered in SCALE0 (OFFSET0) and its width is DSCALE (DOFFSET),
 which also sets the size of the moves.
 
+The prior of each uncertainty is a Jeffreys prior. With a single uncertainty for all the data (GAUSS and OUTLIERS)
+the scale and the offset (and the scale of REGRES_ZERO) add one more Jeffreys prior each, which compensates for the
+weaker restraint that results from sampling them. With an uncertainty per data point (MGAUSS, MOUTLIERS and GENERIC)
+they do not change the prior.
+
 The random numbers of the Monte Carlo are seeded from the clock, so that two runs are different;
 SEED makes them reproducible. With several METAINFERENCE actions, or ISDB collective variables with DOSCORE,
 give a different SEED to each of them, otherwise they use the same random numbers. Each replica has its own

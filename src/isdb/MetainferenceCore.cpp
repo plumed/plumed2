@@ -939,6 +939,12 @@ unsigned MetainferenceCore::getSelector() const {
   return 0;
 }
 
+// The energies below include the Jeffreys prior of the uncertainties, 1/sigma for each sigma.
+// With one sigma for all the data (GAUSS, OUTLIERS) the scale and the offset add one more factor 1/sigma each, as in the
+// joint Jeffreys prior: this compensates for the integration over them, that otherwise would favour large sigmas.
+// With one sigma per datum (MGAUSS, MOUTLIERS, GENERIC) they add none: one factor per datum would double the forces, while
+// the joint prior has a single factor that depends on the calculated data and has a small effect.
+
 double MetainferenceCore::getEnergySP(const std::vector<double> &mean, const std::vector<double> &sigma,
                                       const double scale, const double offset) {
   const double scale2 = scale*scale;
@@ -958,7 +964,8 @@ double MetainferenceCore::getEnergySP(const std::vector<double> &mean, const std
       omp_ene += std::log(2.0*a2);
     }
   });
-  // add one single Jeffrey's prior and one normalisation per data point
+  // add one single Jeffrey's prior and one normalisation per data point, and one more prior for each parameter common
+  // to all the data (scale and offset)
   ene += 0.5*std::log(sss) + static_cast<double>(narg)*0.5*std::log(0.5*pi*pi/ss2);
   if(doscale_ || doregres_zero_) {
     ene += 0.5*std::log(sss);
@@ -985,12 +992,6 @@ double MetainferenceCore::getEnergySPE(const std::vector<double> &mean, const st
       omp_ene += 0.5*std::log(sss) + 0.5*std::log(0.5*pi*pi/ss2) + std::log(2.0*a2/(1.0-std::exp(-a2/ssm2)));
     } else {
       omp_ene += 0.5*std::log(sss) + 0.5*std::log(0.5*pi*pi/ss2) + std::log(2.0*a2);
-    }
-    if(doscale_ || doregres_zero_) {
-      omp_ene += 0.5*std::log(sss);
-    }
-    if(dooffset_) {
-      omp_ene += 0.5*std::log(sss);
     }
   });
   return kbt_ * ene;
@@ -1019,12 +1020,6 @@ double MetainferenceCore::getEnergyMIGEN(const std::vector<double> &mean, const 
     const double normm         = -0.5*std::log(0.5/pi*inv_sm2);
     const double jeffreys      = -0.5*std::log(2.*inv_sb2);
     omp_ene += 0.5*devb*devb*inv_sb2 + 0.5*devm*devm*inv_sm2 + normb + normm + jeffreys;
-    if(doscale_ || doregres_zero_) {
-      omp_ene += jeffreys;
-    }
-    if(dooffset_) {
-      omp_ene += jeffreys;
-    }
   });
   return kbt_ * ene;
 }
@@ -1042,7 +1037,8 @@ double MetainferenceCore::getEnergyGJ(const std::vector<double> &mean, const std
   });
   const double normalisation = -0.5*std::log(0.5/pi*inv_s2);
   const double jeffreys = -0.5*std::log(2.*inv_sss);
-  // add Jeffrey's prior in case one sigma for all data points + one normalisation per datapoint
+  // add Jeffrey's prior in case one sigma for all data points + one normalisation per datapoint, and one more prior
+  // for each parameter common to all the data (scale and offset)
   ene += jeffreys + static_cast<double>(narg)*normalisation;
   if(doscale_ || doregres_zero_) {
     ene += jeffreys;
@@ -1067,12 +1063,6 @@ double MetainferenceCore::getEnergyGJE(const std::vector<double> &mean, const st
     const double normalisation = -0.5*std::log(0.5/pi*inv_s2);
     const double jeffreys      = -0.5*std::log(2.*inv_sss);
     omp_ene += 0.5*dev*dev*inv_s2 + normalisation + jeffreys;
-    if(doscale_ || doregres_zero_) {
-      omp_ene += jeffreys;
-    }
-    if(dooffset_) {
-      omp_ene += jeffreys;
-    }
   });
   return kbt_ * ene;
 }
@@ -1093,12 +1083,6 @@ double MetainferenceCore::getEnergyTerm(const unsigned i, const double mean_i, c
     const double normalisation = -0.5*std::log(0.5/pi*inv_s2);
     const double jeffreys      = -0.5*std::log(2.*inv_sss);
     ene = 0.5*dev*dev*inv_s2 + normalisation + jeffreys;
-    if(doscale_ || doregres_zero_) {
-      ene += jeffreys;
-    }
-    if(dooffset_) {
-      ene += jeffreys;
-    }
     break;
   }
   case MOUTLIERS: {
@@ -1114,12 +1098,6 @@ double MetainferenceCore::getEnergyTerm(const unsigned i, const double mean_i, c
       ene = 0.5*std::log(sss) + 0.5*std::log(0.5*pi*pi/ss2) + std::log(2.0*a2/(1.0-std::exp(-a2/ssm2)));
     } else {
       ene = 0.5*std::log(sss) + 0.5*std::log(0.5*pi*pi/ss2) + std::log(2.0*a2);
-    }
-    if(doscale_ || doregres_zero_) {
-      ene += 0.5*std::log(sss);
-    }
-    if(dooffset_) {
-      ene += 0.5*std::log(sss);
     }
     break;
   }
@@ -1142,12 +1120,6 @@ double MetainferenceCore::getEnergyTerm(const unsigned i, const double mean_i, c
     const double normm         = -0.5*std::log(0.5/pi*inv_sm2);
     const double jeffreys      = -0.5*std::log(2.*inv_sb2);
     ene = 0.5*devb*devb*inv_sb2 + 0.5*devm*devm*inv_sm2 + normb + normm + jeffreys;
-    if(doscale_ || doregres_zero_) {
-      ene += jeffreys;
-    }
-    if(dooffset_) {
-      ene += jeffreys;
-    }
     break;
   }
   default:
