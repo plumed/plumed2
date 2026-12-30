@@ -86,6 +86,16 @@ CHI2 without EXPERR: exit code 1
 ERROR in input to action SAXS : CHI2 requires one EXPERR value for every QVALUE 
 CHI2 with a non finite EXPINT: exit code 1
 ERROR in input to action SAXS : EXPINT values must be finite when using CHI2 
+SIGMA_MIN_FROM_EXPERR without DOSCORE: exit code 1
+ERROR in input to action SAXS : SIGMA_MIN_FROM_EXPERR can only be used with DOSCORE 
+SIGMA_MIN_FROM_EXPERR without EXPERR: exit code 1
+ERROR in input to action SAXS : SIGMA_MIN_FROM_EXPERR requires one EXPERR value for every QVALUE 
+SIGMA_MIN_FROM_EXPERR with GAUSS: exit code 1
+ERROR in input to action SAXS : a minimum uncertainty for each data point needs NOISETYPE=MGAUSS|MARGINAL|MOUTLIERS|GENERIC 
+SIGMA_MIN_FROM_EXPERR with GENERIC and OPTSIGMAMEAN: exit code 1
+ERROR in input to action SAXS : with NOISETYPE=GENERIC and OPTSIGMAMEAN the minimum uncertainty is the standard error of the mean and cannot be set 
+EXPERR above SIGMA_MAX: exit code 1
+ERROR in input to action SAXS : SIGMA_MIN must not be larger than SIGMA_MAX 
 one SIGMARES for two QVALUE: exit code 1
 ERROR in input to action SAXS : found wrong number of SIGMARES values 
 SIGMARES with one QVALUE: exit code 1

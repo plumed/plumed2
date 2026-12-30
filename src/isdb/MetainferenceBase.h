@@ -79,6 +79,8 @@ public:
   void setNarg(const unsigned input);
   void setParameters(const std::vector<double>& input);
   void setParameter(const double input);
+/// Set a lower limit for the uncertainty of each datum, used if larger than SIGMA_MIN. To be called before Initialise()
+  void setMinimumSigmas(const std::vector<double>& input);
   void setCalcData(const unsigned index, const double datum);
   void setCalcData(const std::vector<double>& data);
   bool getDoScore();
@@ -162,6 +164,11 @@ void MetainferenceBase::setParameters(const std::vector<double>& input) {
 inline
 void MetainferenceBase::setParameter(const double input) {
   parameters.push_back(input);
+}
+
+inline
+void MetainferenceBase::setMinimumSigmas(const std::vector<double>& input) {
+  core_->setMinimumSigmas(input);
 }
 
 inline
