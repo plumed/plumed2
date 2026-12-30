@@ -632,7 +632,7 @@ LocalSteinhardt::LocalSteinhardt(const ActionOptions& ao):
     // Now normalise all the vectors by doing Hadammard "product" with normalising matrix
     createLabel( vecs );
     readInputLine( vecsLab + ": CUSTOM ARG=" + uvecsLab + ","
-                   + nmatLab + " FUNC=x/y PERIODIC=NO");
+                   + nmatLab + " FUNC=select(y,x/y,0) PERIODIC=NO");
     // And transpose the matrix
     createLabel( vecsT );
     readInputLine( vecsTLab + ": TRANSPOSE ARG=" + vecsLab );
@@ -684,7 +684,7 @@ LocalSteinhardt::LocalSteinhardt(const ActionOptions& ao):
     // Now normalise all the vectors by doing Hadammard "product" with normalising matrix
     createLabel( vecsA );
     readInputLine( vecsALab + ": CUSTOM ARG=" + uvecsALab + ","
-                   + nmatALab + " FUNC=x/y PERIODIC=NO");
+                   + nmatALab + " FUNC=select(y,x/y,0) PERIODIC=NO");
     // Now do second matrix
     createLabel(nmatB);
     createLabel(uvecsBT);
@@ -718,7 +718,7 @@ LocalSteinhardt::LocalSteinhardt(const ActionOptions& ao):
     // Now normalise all the vectors by doing Hadammard "product" with normalising matrix
     createLabel(vecsB);
     readInputLine( vecsBLab + ": CUSTOM ARG=" + uvecsBLab + ","
-                   + nmatBLab + " FUNC=x/y PERIODIC=NO");
+                   + nmatBLab + " FUNC=select(y,x/y,0) PERIODIC=NO");
     readInputLine( cmapLab + ": CONTACT_MATRIX GROUPA=" + spa_str
                    + " GROUPB=" + spb_str + " SWITCH={" + sw_str + "}" + maskstr + matrixFlags);
     readInputLine( dpmatLab + ": MATRIX_PRODUCT ARG=" + vecsALab + "," + vecsBLab
@@ -750,7 +750,7 @@ LocalSteinhardt::LocalSteinhardt(const ActionOptions& ao):
   // And matheval to get the final quantity
   createLabel( av );
   readInputLine( avLab + ": CUSTOM ARG=" + getShortcutLabel() + ","
-                 + getShortcutLabel() + "_denom FUNC=x/y PERIODIC=NO");
+                 + getShortcutLabel() + "_denom FUNC=select(y,x/y,0) PERIODIC=NO");
   // And this expands everything
   multicolvar::MultiColvarShortcuts::expandFunctions( getShortcutLabel(), avLab, "", this );
 #undef createLabel

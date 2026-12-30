@@ -1,0 +1,23 @@
+# Atom 22 is far from the others and is in both the groups: the only element of its row is that with itself, that is zero
+a: CONTACT_MATRIX GROUPA=22,1-6 GROUPB=7-12,22 SWITCH={RATIONAL R_0=0.3 D_MAX=0.6}
+b: CONTACT_MATRIX GROUPA=7-12,22 GROUPB=13-20 SWITCH={RATIONAL R_0=0.3 D_MAX=0.6}
+p: MATRIX_PRODUCT ARG=a,b
+pf: CUSTOM ARG=p FUNC=x*x+2*x PERIODIC=NO
+ps: SUM ARG=pf PERIODIC=NO
+q: MATRIX_PRODUCT ARG=a,b AVOID_THREAD_GATHER
+qf: CUSTOM ARG=q FUNC=x*x+2*x PERIODIC=NO
+qs: SUM ARG=qf PERIODIC=NO
+pq: COMBINE ARG=ps,qs COEFFICIENTS=1,-1 PERIODIC=NO
+# the same with OUTER_PRODUCT: the first element of v is zero
+dd: DISTANCE ATOMS1=1,22 ATOMS2=1,2 ATOMS3=1,3 ATOMS4=1,4
+v: LESS_THAN ARG=dd SWITCH={RATIONAL R_0=0.5 D_MAX=0.8}
+o: OUTER_PRODUCT ARG=v,dd
+of: CUSTOM ARG=o FUNC=x*x+2*x PERIODIC=NO
+os: SUM ARG=of PERIODIC=NO
+r: OUTER_PRODUCT ARG=v,dd AVOID_THREAD_GATHER
+rf: CUSTOM ARG=r FUNC=x*x+2*x PERIODIC=NO
+rs: SUM ARG=rf PERIODIC=NO
+or: COMBINE ARG=os,rs COEFFICIENTS=1,-1 PERIODIC=NO
+# the forces of the differences must be zero
+BIASVALUE ARG=pq,or
+PRINT ARG=ps,qs,pq,os,rs,or FILE=colvar FMT=%10.4f

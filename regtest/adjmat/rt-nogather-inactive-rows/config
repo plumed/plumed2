@@ -1,0 +1,14 @@
+type=driver
+plumed_modules="adjmat matrixtools"
+# AVOID_THREAD_GATHER with rows that have elements, but all zero: the forces were given to the wrong elements
+arg="--plumed plumed.dat --ixyz atoms.xyz --length-units nm --dump-forces forces --dump-forces-fmt=%8.4f"
+extra_files="../rt-matprod-sparse-forces/atoms.xyz"
+export PLUMED_NUM_THREADS=2
+
+function plumed_regtest_after(){
+  # the largest force of the difference: must be zero
+  awk 'NF==4{for(i=2;i<=4;i++){v=$i<0?-$i:$i; if(v>m)m=v}; n++} END{printf("%d lines, the largest force is %.4f\n",n,m)}' forces > maxforce
+  # the sign of a zero depends on the compiler
+  sed 's/-0\.0000/ 0.0000/g' colvar > unsigned && mv unsigned colvar
+  rm -f forces
+}
