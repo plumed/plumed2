@@ -21,6 +21,7 @@
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #ifndef __PLUMED_symfunc_SphericalHarmonic_h
 #define __PLUMED_symfunc_SphericalHarmonic_h
+#include "SphericalHarmonicPolynomials.h"
 #include "function/FunctionSetup.h"
 #include "function/FunctionOfMatrix.h"
 #include "tools/HostDevice.h"
@@ -31,35 +32,9 @@
 namespace PLMD {
 namespace symfunc {
 
-/// The few operations on complex numbers of the spherical harmonics: nvcc cannot use those of std::complex on the GPU
-struct ComplexNumber {
-  double re=0.0;
-  double im=0.0;
-};
-
-PLUMED_HOST_DEVICE inline ComplexNumber operator*( const ComplexNumber& a, const ComplexNumber& b ) {
-  return {a.re*b.re-a.im*b.im, a.re*b.im+a.im*b.re};
-}
-
-PLUMED_HOST_DEVICE inline ComplexNumber operator*( const double a, const ComplexNumber& b ) {
-  return {a*b.re, a*b.im};
-}
-
-class SphericalHarmonic {
-  int tmom=0;
-  std::vector<double> coeff_poly_v{};
-  std::vector<double> normaliz_v{};
-  double *coeff_poly=nullptr;
-  double *normaliz=nullptr;
+class SphericalHarmonic : public SphericalHarmonicPolynomials {
 public:
   static void registerKeywords( Keywords& keys );
-  static unsigned factorial( unsigned n );
-/// The angular momentum l
-  PLUMED_HOST_DEVICE int getL() const {
-    return tmom;
-  }
-/// Sets up the coefficients for the angular momentum l (1 to 6); returns false for other values
-  static bool setup( SphericalHarmonic& func, int l );
   static void read( SphericalHarmonic& func,
                     ActionWithArguments* action,
                     function::FunctionOptions& options );
@@ -68,59 +43,15 @@ public:
                     bool noderiv,
                     View<const double> args,
                     function::FunctionOutput funcout );
-  PLUMED_HOST_DEVICE
-  double deriv_poly(                            unsigned m,
-      double val,
-      double& df ) const;
   static inline void addVectorDerivatives( unsigned ival,
       const Vector& der,
       View2D<double> derivatives );
-  void update() {
-    coeff_poly = coeff_poly_v.data();
-    normaliz = normaliz_v.data();
-  }
-  SphericalHarmonic() = default;
-  ~SphericalHarmonic() = default;
-  SphericalHarmonic(const SphericalHarmonic&x):
-    tmom(x.tmom),
-    coeff_poly_v(x.coeff_poly_v),
-    normaliz_v(x.normaliz_v) {
-    update();
-  }
-  SphericalHarmonic(SphericalHarmonic&&x):
-    tmom(x.tmom),
-    coeff_poly_v(std::move(x.coeff_poly_v)),
-    normaliz_v(std::move(x.normaliz_v)) {
-    update();
-  }
-  SphericalHarmonic &operator=(const SphericalHarmonic&x) {
-    if (this!=&x) {
-      tmom=x.tmom;
-      coeff_poly_v=x.coeff_poly_v;
-      normaliz_v=x.normaliz_v;
-      update();
-    }
-    return *this;
-  }
-  SphericalHarmonic &operator=(SphericalHarmonic&&x) {
-    if (this!=&x) {
-      tmom=x.tmom;
-      coeff_poly_v=std::move(x.coeff_poly_v);
-      normaliz_v=std::move(x.normaliz_v);
-      update();
-    }
-    return *this;
-  }
 #ifdef _OPENACC
   void toACCDevice() const {
-    const auto num=tmom+1;
-#pragma acc enter data copyin(this[0:1], \
-  tmom, coeff_poly[0:num], normaliz[0:num])
+#pragma acc enter data copyin(this[0:1])
   }
   void removeFromACCDevice() const {
-    const auto num=tmom+1;
-#pragma acc exit data delete(normaliz[0:num], \
-  coeff_poly[0:num], tmom, this[0:1])
+#pragma acc exit data delete(this[0:1])
   }
 #endif // _OPENACC
 };
@@ -133,78 +64,6 @@ inline void SphericalHarmonic::registerKeywords( Keywords& keys ) {
                           "matrix","the real parts of the spherical harmonic values with the m value given");
   keys.add("hidden","MASKED_INPUT_ALLOWED",
            "turns on that you are allowed to use masked inputs");
-}
-
-inline unsigned SphericalHarmonic::factorial( unsigned n ) {
-  return (n == 1 || n == 0) ? 1 : factorial(n - 1) * n;
-}
-
-inline bool SphericalHarmonic::setup( SphericalHarmonic& func, const int l ) {
-  func.tmom = l;
-  if( l<1 || l>6 ) {
-    return false;
-  }
-  func.normaliz_v.resize( func.tmom+1 );
-  func.coeff_poly_v.resize( func.tmom+1 );
-  func.update();
-
-  for(decltype(func.tmom) i=0; i<=func.tmom; ++i) {
-    func.normaliz[i] = ( i%2==0 ? 1.0 : -1.0 )
-                       * sqrt( (2*func.tmom+1)
-                               * factorial(func.tmom-i)
-                               /(4*PLMD::pi*factorial(func.tmom+i)) );
-  }
-
-  switch (func.tmom) {
-  case 1:
-    // Legendre polynomial coefficients of order one
-    func.coeff_poly[0]=0;
-    func.coeff_poly[1]=1.0;
-    break;
-  case 2:
-    // Legendre polynomial coefficients of order two
-    func.coeff_poly[0]=-0.5;
-    func.coeff_poly[1]=0.0;
-    func.coeff_poly[2]=1.5;
-    break;
-  case 3:
-    // Legendre polynomial coefficients of order three
-    func.coeff_poly[0]=0.0;
-    func.coeff_poly[1]=-1.5;
-    func.coeff_poly[2]=0.0;
-    func.coeff_poly[3]=2.5;
-    break;
-  case 4:
-    // Legendre polynomial coefficients of order four
-    func.coeff_poly[0]=0.375;
-    func.coeff_poly[1]=0.0;
-    func.coeff_poly[2]=-3.75;
-    func.coeff_poly[3]=0.0;
-    func.coeff_poly[4]=4.375;
-    break;
-  case 5:
-    // Legendre polynomial coefficients of order five
-    func.coeff_poly[0]=0.0;
-    func.coeff_poly[1]=1.875;
-    func.coeff_poly[2]=0.0;
-    func.coeff_poly[3]=-8.75;
-    func.coeff_poly[4]=0.0;
-    func.coeff_poly[5]=7.875;
-    break;
-  case 6:
-    // Legendre polynomial coefficients of order six
-    func.coeff_poly[0]=-0.3125;
-    func.coeff_poly[1]=0.0;
-    func.coeff_poly[2]=6.5625;
-    func.coeff_poly[3]=0.0;
-    func.coeff_poly[4]=-19.6875;
-    func.coeff_poly[5]=0.0;
-    func.coeff_poly[6]=14.4375;
-    break;
-  default:
-    return false;
-  }
-  return true;
 }
 
 inline void SphericalHarmonic::read( SphericalHarmonic& func,
@@ -373,35 +232,6 @@ inline void SphericalHarmonic::calc( const SphericalHarmonic& func,
     //hopefully the compiler will optimize with bitflipping the sign here
     pref = -pref;
   }
-}
-
-PLUMED_HOST_DEVICE
-inline double SphericalHarmonic::deriv_poly( const unsigned m,
-    const double val,
-    double& df ) const {
-  double fact=1.0;
-  for(unsigned j=2; j<=m; ++j) {
-    fact *= j;
-  }
-  double res=coeff_poly[m]*fact;
-
-  double pow=1.0;
-  double xi=val;
-  double dxi=1.0;
-  df=0.0;
-  for(int i=m+1; i<=tmom; ++i) {
-    fact = 1.0;
-    for(int j=i-m+1; j<=i; ++j) {
-      fact *= j;
-    }
-    res += coeff_poly[i]*fact*xi;
-    df  += pow*coeff_poly[i]*fact*dxi;
-    xi  *= val;
-    dxi *= val;
-    pow += 1.0;
-  }
-  df *= normaliz[m];
-  return normaliz[m]*res;
 }
 
 }

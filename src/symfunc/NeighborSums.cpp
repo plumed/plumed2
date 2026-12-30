@@ -20,16 +20,33 @@
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "NeighborSums.h"
+#include "NeighborSumsBackend.h"
+#include "CoordinationNumbers.h"
 #include "core/ActionRegister.h"
 #include "core/ActionSet.h"
 #include "core/ActionWithArguments.h"
+#include "core/ActionWithVector.h"
 #include "core/PlumedMain.h"
+#include "tools/Communicator.h"
+#include "tools/LinkCells.h"
+#include "tools/OpenMP.h"
+
+#include <algorithm>
+#include <cmath>
+#include <exception>
+#include <limits>
+#include <memory>
+#include <string>
+#include <vector>
 
 namespace PLMD {
 namespace symfunc {
 
-void neighborSumsSplitLast( const std::vector<double>& sums, const std::size_t nrows, const unsigned ncomp,
-                            std::vector<double>& values, std::vector<double>& last ) {
+namespace {
+
+/// Copies the sums (nrows x ncomp) to values (nrows x (ncomp-1)) and last (the last of each row)
+void splitLast( const std::vector<double>& sums, const std::size_t nrows, const unsigned ncomp,
+                std::vector<double>& values, std::vector<double>& last ) {
   const std::size_t nv=ncomp-1;
   plumed_assert( ncomp>0 && sums.size()>=nrows*ncomp );
   values.resize( nrows*nv );
@@ -41,8 +58,9 @@ void neighborSumsSplitLast( const std::vector<double>& sums, const std::size_t n
   }
 }
 
-void neighborSumsMergeLast( const std::vector<double>& values, const std::vector<double>* last,
-                            const std::size_t nrows, const unsigned ncomp, std::vector<double>& sums ) {
+/// The reverse of splitLast: last can be null (zeros)
+void mergeLast( const std::vector<double>& values, const std::vector<double>* last,
+                const std::size_t nrows, const unsigned ncomp, std::vector<double>& sums ) {
   const std::size_t nv=ncomp-1;
   plumed_assert( ncomp>0 && values.size()>=nrows*nv && ( !last || last->size()>=nrows ) );
   sums.resize( nrows*ncomp );
@@ -53,31 +71,599 @@ void neighborSumsMergeLast( const std::vector<double>& values, const std::vector
   }
 }
 
-/// The actions of the core (the plugin derives its own from NeighborSums)
-template <class PF>
-class NeighborSumsCPU : public NeighborSums<PF> {
+}
+
+/// The sums of Q1,...,Q6 can also give the coordination numbers (their denominators) in the same
+/// pass over the neighbours: Qn_DENOM_SUMS with SUMS gets them from here, and gives back the forces
+/// on them, which are added in the backward pass of the sums
+class NeighborSumsDenominators {
 public:
-  static void registerKeywords( Keywords& keys ) {
-    NeighborSums<PF>::registerKeywords( keys );
+  virtual ~NeighborSumsDenominators() = default;
+  /// one more sum per row, the coordination number; false if these sums cannot give it
+  virtual bool addDenominators() = 0;
+  /// the coordination numbers of this step (one per row)
+  virtual const std::vector<double>& getDenominators() const = 0;
+  /// the forces on the coordination numbers of this step, before the backward pass of the sums
+  virtual void setDenominatorForces( const std::vector<double>& f ) = 0;
+};
+
+/// The actions COORDINATIONNUMBER_SUMS and Qn_SUMS, on the CPU (OpenMP, MPI) or with a backend on the GPU
+template <class PF>
+class NeighborSums :
+  public ActionWithVector,
+  public NeighborSumsDenominators {
+  PF pairs;
+  double dmax2=0.0;
+  /// the rows are positions rowstart..rowstart+nrows-1, the columns colstart..colstart+ncols-1
+  std::size_t rowstart=0, nrows=0, colstart=0, ncols=0;
+  bool symmetric=false;
+  bool serial=false;
+  /// the cells of the columns, rebuilt at every step by calculate()
+  LinkCells cells;
+  LinkCells::CellCollection collection;
+  std::vector<Vector> colpos;
+  std::vector<unsigned> colind;
+  /// the geometry for the kernels, on the host
+  NeighborSumsGeometry geometry;
+  /// the sums (nrows x ncomponents) and the forces on them
+  std::vector<double> sums, forcesOnSums;
+  /// all the rows, to copy sums and forcesOnSums from and to the values (transferStashToValues)
+  std::vector<unsigned> allrows;
+  /// with the coordination numbers as the last sum of each row (addDenominators): the values
+  /// (or the forces on them) without it, the coordination numbers and the forces on them
+  bool withDenominators=false;
+  bool denominatorForcesSet=false;
+  std::vector<double> valueStash, denominators, denominatorForces;
+  /// the rows of this process: first, number
+  std::size_t myfirst=0, mycount=0;
+  /// the search around each row is split in nslices parts (see neighborSumsVisit), done by
+  /// different threads; this process does the parts slicefirst..sliceend-1
+  unsigned nslices=1, slicefirst=0, sliceend=1;
+  /// with MPI and few rows, the processes share the columns instead of the rows
+  bool splitColumns=false;
+  /// the sums of each row and part (mycount x nslices x ncomponents), and the forces on the
+  /// atom of each row from each part (mycount x nslices x 3)
+  std::vector<double> sliceSums, sliceForces;
+  /// with USEGPU: only on the processes that compute. By default only the first one does, on its GPU; with MULTIGPU
+  /// the rows are split between the processes
+  bool usegpu=false;
+  bool multigpu=false;
+  std::unique_ptr<NeighborSumsBackend> backend;
+  /// the search of the rows of this process around the columns, for the backends that need it
+  NeighborSumsGeometry columnGeometry;
+  LinkCells::CellCollection rowCollection;
+  std::vector<Vector> rowpos;
+  /// the forces on the columns of each thread, and their virials (without GROUP; with nslices>1
+  /// the virials of the parts)
+  std::vector<std::vector<double> > threadForces;
+  std::vector<char> threadUsed;
+  std::vector<double> threadVirials;
+  /// split the rows between the MPI processes
+  bool splitRows() const {
+    return !serial && comm.Get_size()>1 && (!usegpu || multigpu);
   }
-  explicit NeighborSumsCPU( const ActionOptions& ao ):
-    Action(ao),
-    NeighborSums<PF>(ao) {
-    this->checkRead();
+  /// without the split, only the first process computes and sends the results to the others
+  /// (otherwise every process computes everything)
+  bool firstProcessOnly() const {
+    return usegpu;
+  }
+  /// the number of parts of the search around each row of this step (nslices): on the CPU 1,
+  /// or (all the pairs, few rows) chunks of about columnChunk columns, so that the threads share
+  /// the columns. It does not depend on the number of threads.
+  /// On the GPU, with few rows, the columns are split between the GPU threads
+  unsigned numberOfSlices() const;
+  /// the sums of rows myfirst..myfirst+mycount-1 into sums (on all the others there are zeros)
+  void computeSums();
+  /// the forces of the rows of this process (whole array, zero elsewhere), from forcesOnSums
+  void computeForces( std::vector<double>& outforces );
+  /// the input of the backend, and the search around the columns (a null pointer if it is not needed)
+  NeighborSumsInput gpuInput() const;
+  const NeighborSumsGeometry* buildColumnGeometry();
+  /// runs f, which uses the backend: if it fails on a process the others must not wait for its results
+  template<class F>
+  void runOnGpu( F&& f );
+  /// the cells and the geometry of this step
+  void buildCells();
+  /// the OpenMP threads for n tasks (at least 8 tasks per thread)
+  static unsigned numberOfThreads( const std::size_t n ) {
+    return std::max<unsigned>( 1, std::min<std::size_t>( OpenMP::getNumThreads(), n/8 ) );
+  }
+  /// without GROUP, at most this many rows are computed without the cells: all the pairs,
+  /// the columns shared between the threads (and the processes). On the CPU the number of
+  /// threads (at least 4): building the cells and searching them costs about as much as one
+  /// distance per column for 1.4 rows per thread (measured with 32 threads, 100000 columns).
+  /// On the GPU building the cells on the CPU and uploading them costs more than all the distances
+  /// up to several hundred rows (measured with OpenACC on an A100, 100000 columns)
+  std::size_t fewRows() const {
+    return usegpu ? 512 : std::max<std::size_t>( 4, OpenMP::getNumThreads() );
+  }
+  /// the columns of a part of the search with all the pairs, on the CPU
+  static constexpr std::size_t columnChunk=1024;
+  void setMyRows();
+public:
+  static void registerKeywords( Keywords& keys );
+  explicit NeighborSums( const ActionOptions& );
+  unsigned getNumberOfDerivatives() override {
+    return 3*getNumberOfAtoms()+9;
+  }
+  void calculate() override;
+  void applyNonZeroRankForces( std::vector<double>& outforces ) override;
+  bool addDenominators() override {
+    if( !pairs.addDenominator() ) {
+      return false;
+    }
+    withDenominators=true;
+    return true;
+  }
+  const std::vector<double>& getDenominators() const override {
+    return denominators;
+  }
+  void setDenominatorForces( const std::vector<double>& f ) override {
+    denominatorForces=f;
+    denominatorForcesSet=true;
+    // the backward pass runs also if the sums have no forces
+    getPntrToComponent(0)->addForce();
   }
 };
 
+template <class PF>
+void NeighborSums<PF>::registerKeywords( Keywords& keys ) {
+  ActionWithVector::registerKeywords( keys );
+  // created by the shortcut whose name is before the suffix
+  const std::string name = keys.getDisplayName();
+  keys.setDisplayName( name.substr( 0, name.find("_SUMS") ) );
+  keys.add("atoms","GROUP","the atoms: the sums are over the other atoms of the group");
+  keys.add("atoms-2","GROUPA","the atoms for which the sums are computed");
+  keys.add("atoms-2","GROUPB","the atoms over which the sums are done, for each atom in GROUPA");
+  keys.add("compulsory","NN","6","The n parameter of the switching function ");
+  keys.add("compulsory","MM","0","The m parameter of the switching function; 0 implies 2*NN");
+  keys.add("compulsory","D_0","0.0","The d_0 parameter of the switching function");
+  keys.add("compulsory","R_0","The r_0 parameter of the switching function");
+  keys.add("optional","SWITCH","the switching function. When this keyword is present you no longer need the NN, MM, D_0 and R_0 keywords.");
+  keys.linkActionInDocs("SWITCH","LESS_THAN");
+  keys.addFlag("SERIAL",false,"do the calculation in serial: with MPI, do not share the atoms between the processes");
+  CoordinationNumbers::gpuKeywords( keys, "compute the sums on the GPU" );
+  PF::registerKeywords( keys );
+}
+
+template <class PF>
+NeighborSums<PF>::NeighborSums( const ActionOptions& ao ):
+  Action(ao),
+  ActionWithVector(ao) {
+  std::vector<AtomNumber> ga, gb;
+  parseAtomList("GROUP",ga);
+  if( ga.size()>0 ) {
+    nrows=ncols=ga.size();
+    symmetric=true;
+    log.printf("  sums over the neighbours of the atoms of a group of %zu atoms\n",nrows);
+  } else {
+    parseAtomList("GROUPA",ga);
+    parseAtomList("GROUPB",gb);
+    if( ga.size()==0 || gb.size()==0 ) {
+      error("the atoms should be given with GROUP, or with GROUPA and GROUPB");
+    }
+    nrows=ga.size();
+    colstart=ga.size();
+    ncols=gb.size();
+    log.printf("  sums over the neighbours in a group of %zu atoms of the atoms of a group of %zu atoms\n",ncols,nrows);
+    ga.insert( ga.end(), gb.begin(), gb.end() );
+  }
+  std::string swinput, errors;
+  parse("SWITCH",swinput);
+  if( swinput.length()>0 ) {
+    pairs.switchingFunction.set( swinput, errors );
+    if( errors.length()!=0 ) {
+      error("problem reading switching function description " + errors);
+    }
+  } else {
+    int nn=0, mm=0;
+    double r_0=-1.0, d_0=0.0;
+    parse("NN",nn);
+    parse("MM",mm);
+    parse("R_0",r_0);
+    parse("D_0",d_0);
+    if( r_0<0.0 ) {
+      error("you must set a value for R_0");
+    }
+    pairs.switchingFunction.set(nn,mm,r_0,d_0);
+  }
+  log.printf("  switching function: %s\n",pairs.switchingFunction.description().c_str());
+  dmax2 = pairs.switchingFunction.get_dmax2();
+  pairs.read( this );
+  plumed_assert( pairs.ncomponents<=PF::maxComponents );
+  parseFlag("SERIAL",serial);
+  parseFlag("USEGPU",usegpu);
+  parseFlag("MULTIGPU",multigpu);
+  std::string gpuBackend;
+  parse("GPU_BACKEND",gpuBackend);
+  if( usegpu ) {
+    backend = createGpuBackend<NeighborSumsBackend>( *this, gpuBackend, "", comm.Get_rank()==0 || splitRows() );
+    if( splitRows() ) {
+      log.printf("  with MPI the atoms are shared between the processes, each using its GPU\n");
+    }
+  }
+  requestAtoms( ga );
+  const std::vector<std::size_t> shape(1,nrows);
+  const auto names = pairs.componentNames();
+  if( names.empty() ) {
+    addValue( shape );
+    setNotPeriodic();
+    getPntrToComponent(0)->setDerivativeIsZeroWhenValueIsZero();
+  }
+  for(const auto & name : names) {
+    addComponent( name, shape );
+    componentIsNotPeriodic( name );
+    // as the outputs of MATRIX_VECTOR_PRODUCT in the shortcuts without this action
+    copyOutput( getLabel() + "." + name )->setDerivativeIsZeroWhenValueIsZero();
+  }
+  // the cells: the neighbours are within D_MAX; two cells per cutoff (fewer candidates)
+  if( dmax2<0.25*std::numeric_limits<double>::max() ) {
+    cells.setCutoff( std::sqrt(dmax2) );
+  }
+  cells.setSubdivision( LinkCells::maxSubdivision );
+  cells.setLimitCellsByAtoms( true );
+  colind.resize( ncols );
+  for(unsigned c=0; c<ncols; ++c) {
+    colind[c]=c;
+  }
+  allrows.resize( nrows );
+  for(unsigned r=0; r<nrows; ++r) {
+    allrows[r]=r;
+  }
+  checkRead();
+}
+
+template <class PF>
+void NeighborSums<PF>::setMyRows() {
+  const std::size_t size=comm.Get_size(), rank=comm.Get_rank();
+  splitColumns = splitRows() && !symmetric && nrows<=fewRows();
+  if( splitColumns ) {
+    myfirst = 0;
+    mycount = nrows;
+  } else if( splitRows() ) {
+    myfirst = (nrows*rank)/size;
+    mycount = (nrows*(rank+1))/size - myfirst;
+  } else {
+    myfirst = 0;
+    mycount = ( firstProcessOnly() && rank>0 ) ? 0 : nrows;
+  }
+}
+
+template <class PF>
+unsigned NeighborSums<PF>::numberOfSlices() const {
+  if( usegpu ) {
+    // With the cells, one GPU thread per row: splitting the search of a row between several
+    // threads was slower in all the cases measured (A100, 20000 and 100000 rows, CN and Q6).
+    // With few rows (no cells), the columns in blocks of at least 32, for about 131k threads
+    if( geometry.usecells || mycount>fewRows() ) {
+      return 1;
+    }
+    constexpr std::size_t tasks=std::size_t(1)<<17;
+    return std::max<std::size_t>( 1, std::min( tasks/std::max<std::size_t>( 1, mycount ), ncols/32 ) );
+  }
+  if( geometry.usecells || symmetric || mycount>fewRows() ) {
+    return 1;
+  }
+  return std::max<std::size_t>( 1, (ncols+columnChunk/2)/columnChunk );
+}
+
+template <class PF>
+void NeighborSums<PF>::buildCells() {
+  const auto & pos = getPositions();
+  geometry.positions = &pos[0][0];
+  geometry.rowstart = rowstart;
+  geometry.colstart = colstart;
+  geometry.ncols = ncols;
+  geometry.symmetric = symmetric;
+  geometry.dmax2 = dmax2;
+  geometry.pbc = &getPbc();
+  geometry.usecells = false;
+  if( dmax2>=0.25*std::numeric_limits<double>::max() ) {
+    // no D_MAX: all the pairs
+    return;
+  }
+  if( !symmetric && mycount<=fewRows() ) {
+    // few rows: one distance per column costs less than sorting all the columns in the cells
+    return;
+  }
+  colpos.assign( pos.begin()+colstart, pos.begin()+colstart+ncols );
+  // without pbc the box around all the atoms (the rows must be inside it too)
+  cells.setupCells( pos, getPbc() );
+  if( !cells.cellsFixImages() ) {
+    // the box is too small: all the pairs, with Pbc::distance
+    return;
+  }
+  cells.resetCollection( collection, make_const_view(colpos), make_const_view(colind), true );
+  geometry.cells = cells.getView( collection, getPbc().isSet() );
+  geometry.usecells = true;
+}
+
+template <class PF>
+NeighborSumsInput NeighborSums<PF>::gpuInput() const {
+  return NeighborSumsInput{geometry,getNumberOfAtoms(),nrows,myfirst,mycount,nslices,slicefirst,sliceend};
+}
+
+template <class PF>
+const NeighborSumsGeometry* NeighborSums<PF>::buildColumnGeometry() {
+  if( symmetric || !backend->gathersColumns() ) {
+    return nullptr;
+  }
+  columnGeometry = geometry;
+  columnGeometry.rowstart = colstart;
+  columnGeometry.colstart = rowstart+myfirst;
+  columnGeometry.ncols = mycount;
+  if( geometry.usecells ) {
+    // the grid of the cells is that of the forward pass of this step
+    const auto first = getPositions().begin()+rowstart+myfirst;
+    rowpos.assign( first, first+mycount );
+    cells.resetCollection( rowCollection, make_const_view(rowpos), View<const unsigned>(allrows.data(),mycount), true );
+    columnGeometry.cells = cells.getView( rowCollection, getPbc().isSet() );
+  }
+  return &columnGeometry;
+}
+
+template <class PF>
+template <class F>
+void NeighborSums<PF>::runOnGpu( F&& f ) {
+  std::exception_ptr failure;
+  if( mycount>0 ) {
+    try {
+      f();
+    } catch(...) {
+      failure = std::current_exception();
+    }
+  }
+  int failed = failure ? 1 : 0;
+  comm.Sum( failed );
+  if( failure ) {
+    std::rethrow_exception( failure );
+  }
+  if( failed>0 ) {
+    plumed_merror( "the calculation of " + getLabel() + " on the GPU failed on another process" );
+  }
+}
+
+template <class PF>
+void NeighborSums<PF>::calculate() {
+  setMyRows();
+  const unsigned ncomp = pairs.ncomponents;
+  // the rows of the other processes are zero (for the sum)
+  if( mycount<nrows ) {
+    sums.assign( nrows*ncomp, 0.0 );
+  } else {
+    sums.resize( nrows*ncomp );
+  }
+  if( mycount>0 ) {
+    buildCells();
+    nslices = numberOfSlices();
+    slicefirst = 0;
+    sliceend = nslices;
+    if( splitColumns ) {
+      // the processes share the parts of the search (at least one each)
+      const unsigned size=comm.Get_size(), rank=comm.Get_rank();
+      nslices = std::max( nslices, size );
+      slicefirst = (nslices*rank)/size;
+      sliceend = (nslices*(rank+1))/size;
+    }
+    if( !usegpu ) {
+      computeSums();
+    }
+  }
+  if( usegpu ) {
+    runOnGpu( [&]() {
+      backend->calculate( gpuInput(), pairs, sums.data()+myfirst*ncomp );
+    } );
+  }
+  if( splitRows() ) {
+    comm.Sum( sums );
+  } else if( firstProcessOnly() && comm.Get_size()>1 ) {
+    comm.Bcast( sums, 0 );
+  }
+  // sums has the layout of the stash of the task manager (the components of a row together)
+  if( !withDenominators ) {
+    transferStashToValues( allrows, sums );
+    return;
+  }
+  // the coordination numbers are the last sum of each row: they are not values of this action
+  denominatorForcesSet=false;
+  splitLast( sums, nrows, ncomp, valueStash, denominators );
+  transferStashToValues( allrows, valueStash );
+}
+
+template <class PF>
+void NeighborSums<PF>::computeSums() {
+  const unsigned ncomp = pairs.ncomponents;
+  const std::size_t first=myfirst, count=mycount;
+  if( nslices==1 ) {
+    #pragma omp parallel for num_threads(numberOfThreads(count)) schedule(static)
+    for(std::size_t rr=0; rr<count; ++rr) {
+      const std::size_t r = first+rr;
+      neighborSumsRow( pairs, geometry, r, sums.data()+r*ncomp );
+    }
+    return;
+  }
+  // the parts of the search, then their sums in order (the result does not depend on the threads)
+  const unsigned S=nslices, s0=slicefirst, ns=sliceend-slicefirst;
+  sliceSums.resize( count*ns*ncomp );
+  #pragma omp parallel num_threads(numberOfThreads(count*ns))
+  {
+    #pragma omp for schedule(static)
+    for(std::size_t t=0; t<count*ns; ++t) {
+      neighborSumsRow( pairs, geometry, first+t/ns, sliceSums.data()+t*ncomp, s0+t%ns, S );
+    }
+    #pragma omp for schedule(static)
+    for(std::size_t rr=0; rr<count; ++rr) {
+      double* sum = sums.data()+(first+rr)*ncomp;
+      for(unsigned k=0; k<ncomp; ++k) {
+        double v=0.0;
+        for(unsigned s=0; s<ns; ++s) {
+          v += sliceSums[(rr*ns+s)*ncomp+k];
+        }
+        sum[k]=v;
+      }
+    }
+  }
+}
+
+/// The forces on the columns of a thread (no GROUP)
+struct NeighborSumsThreadColumns {
+  double* forces;
+  inline void add( const unsigned c, const double g0, const double g1, const double g2 ) {
+    forces[3*c] += g0;
+    forces[3*c+1] += g1;
+    forces[3*c+2] += g2;
+  }
+};
+
+/// The forces on the columns written directly: each column is visited by one thread
+struct NeighborSumsDirectColumns {
+  double* forces;
+  inline void add( const unsigned c, const double g0, const double g1, const double g2 ) {
+    forces[3*c] += g0;
+    forces[3*c+1] += g1;
+    forces[3*c+2] += g2;
+  }
+};
+
+template <class PF>
+void NeighborSums<PF>::computeForces( std::vector<double>& outforces ) {
+  const std::size_t natoms = getNumberOfAtoms();
+  if( nslices>1 ) {
+    // the threads share the parts of the search (all the pairs: each part is a block of
+    // columns): the forces on the columns are written directly, those on the rows are
+    // summed over the parts in order
+    plumed_assert( !geometry.usecells );
+    const unsigned S=nslices, s0=slicefirst, ns=sliceend-slicefirst;
+    const std::size_t first=myfirst, count=mycount;
+    const double* G = forcesOnSums.data();
+    sliceForces.resize( 3*count*ns );
+    threadVirials.assign( 9*ns, 0.0 );
+    #pragma omp parallel num_threads(std::max<unsigned>( 1, std::min<unsigned>( OpenMP::getNumThreads(), ns ) ))
+    {
+      NeighborSumsDirectColumns cols{outforces.data()+3*colstart};
+      #pragma omp for schedule(static)
+      for(unsigned s=0; s<ns; ++s) {
+        double* virial = threadVirials.data()+9*s;
+        for(std::size_t rr=0; rr<count; ++rr) {
+          const Vector fr = neighborForcesRow( pairs, geometry, G, first+rr, cols, virial, s0+s, S );
+          for(unsigned k=0; k<3; ++k) {
+            sliceForces[3*(rr*ns+s)+k] = fr[k];
+          }
+        }
+      }
+      #pragma omp for schedule(static)
+      for(std::size_t rr=0; rr<count; ++rr) {
+        for(unsigned k=0; k<3; ++k) {
+          double f=0.0;
+          for(unsigned s=0; s<ns; ++s) {
+            f += sliceForces[3*(rr*ns+s)+k];
+          }
+          outforces[3*(rowstart+first+rr)+k] += f;
+        }
+      }
+    }
+    // the virials of the parts, in order
+    for(unsigned s=0; s<ns; ++s) {
+      for(unsigned k=0; k<9; ++k) {
+        outforces[3*natoms+k] += threadVirials[9*s+k];
+      }
+    }
+    return;
+  }
+  const unsigned nt = numberOfThreads(mycount);
+  threadVirials.assign( 9*nt, 0.0 );
+  if( !symmetric ) {
+    threadForces.resize( nt );
+    // the team can have fewer threads than nt (e.g. without OpenMP, where getNumThreads() still
+    // returns PLUMED_NUM_THREADS): only the buffers of the threads that ran are summed
+    threadUsed.assign( nt, 0 );
+  }
+  const std::size_t first=myfirst, count=mycount;
+  const double* G = forcesOnSums.data();
+  #pragma omp parallel num_threads(nt)
+  {
+    const unsigned t = OpenMP::getThreadNum();
+    plumed_dbg_assert( t<nt );
+    double virial[9]= {0,0,0,0,0,0,0,0,0};
+    NeighborSumsThreadColumns cols{nullptr};
+    if( !symmetric ) {
+      threadForces[t].assign( 3*ncols, 0.0 );
+      threadUsed[t] = 1;
+      cols.forces = threadForces[t].data();
+    }
+    #pragma omp for schedule(static)
+    for(std::size_t rr=0; rr<count; ++rr) {
+      const std::size_t r = first+rr;
+      const Vector fr = neighborForcesRow( pairs, geometry, G, r, cols, virial );
+      // every row is a different atom
+      for(unsigned k=0; k<3; ++k) {
+        outforces[3*(rowstart+r)+k] += fr[k];
+      }
+    }
+    // the forces on the columns, summed over the threads in order
+    if( !symmetric ) {
+      #pragma omp for schedule(static)
+      for(std::size_t c=0; c<3*ncols; ++c) {
+        double s=0.0;
+        for(unsigned u=0; u<nt; ++u) {
+          if( threadUsed[u] ) {
+            s += threadForces[u][c];
+          }
+        }
+        outforces[3*colstart+c] += s;
+      }
+    }
+    std::copy( virial, virial+9, threadVirials.begin()+9*t );
+  }
+  for(unsigned t=0; t<nt; ++t) {
+    for(unsigned k=0; k<9; ++k) {
+      outforces[3*natoms+k] += threadVirials[9*t+k];
+    }
+  }
+}
+
+template <class PF>
+void NeighborSums<PF>::applyNonZeroRankForces( std::vector<double>& outforces ) {
+  const unsigned ncomp = pairs.ncomponents;
+  // the forces on the sums are the same on all the processes
+  forcesOnSums.resize( nrows*ncomp );
+  if( withDenominators ) {
+    // the forces on the coordination numbers (from Qn_DENOM_SUMS) are those on the last sum
+    valueStash.resize( nrows*(ncomp-1) );
+    transferForcesToStash( allrows, valueStash );
+    plumed_assert( !denominatorForcesSet || denominatorForces.size()==nrows );
+    mergeLast( valueStash, denominatorForcesSet ? &denominatorForces : nullptr, nrows, ncomp, forcesOnSums );
+    denominatorForcesSet=false;
+  } else {
+    transferForcesToStash( allrows, forcesOnSums );
+  }
+  std::fill( outforces.begin(), outforces.end(), 0.0 );
+  // the cells and the geometry are those of the forward pass of this step
+  if( usegpu ) {
+    runOnGpu( [&]() {
+      backend->apply( gpuInput(), pairs, buildColumnGeometry(), forcesOnSums, outforces );
+    } );
+  } else if( mycount>0 ) {
+    computeForces( outforces );
+  }
+  if( splitRows() ) {
+    comm.Sum( outforces );
+  } else if( firstProcessOnly() && comm.Get_size()>1 ) {
+    comm.Bcast( outforces, 0 );
+  }
+}
+
 // The names are those of the shortcuts that create these actions, with a suffix
-typedef NeighborSumsCPU<ContactPairs> ContactSums;
+typedef NeighborSums<ContactPairs> ContactSums;
 PLUMED_REGISTER_ACTION(ContactSums,"COORDINATIONNUMBER_SUMS")
-typedef NeighborSumsCPU<SphericalHarmonicPairs> SphericalHarmonicSums;
+typedef NeighborSums<SphericalHarmonicPairs> SphericalHarmonicSums;
 PLUMED_REGISTER_ACTION(SphericalHarmonicSums,"Q1_SUMS")
 PLUMED_REGISTER_ACTION(SphericalHarmonicSums,"Q3_SUMS")
 PLUMED_REGISTER_ACTION(SphericalHarmonicSums,"Q4_SUMS")
 PLUMED_REGISTER_ACTION(SphericalHarmonicSums,"Q6_SUMS")
 
 /// Qn_DENOM_SUMS SUMS=label: the coordination numbers of Q1,...,Q6, computed by the action
-/// Qn_SUMS (or Qn_SUMSACC) label in the same pass over the neighbours as the sums of the
+/// Qn_SUMS label in the same pass over the neighbours as the sums of the
 /// spherical harmonics. The forces on them are passed back to that action, whose backward pass
 /// comes after this one (the actions apply their forces in reverse order).
 class NeighborSumsDenominator : public ActionWithValue {

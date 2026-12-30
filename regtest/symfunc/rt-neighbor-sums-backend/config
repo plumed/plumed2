@@ -1,0 +1,53 @@
+type=driver
+plumed_modules=symfunc
+plumed_needs="tools:dlopen"
+mpiprocs=2
+# COORDINATIONNUMBER and Q1,...,Q6 with USEGPU and backends loaded by the test, that run on the CPU: the results are compared
+# with those without a backend. Then a backend fails at the second step on the last process: both must stop with an error, and
+# not wait for each other.
+arg="--plumed plumed.dat --ixyz random.xyz --dump-forces forces --dump-forces-fmt %9.4f --dump-full-virial"
+export PLUMED_STACK_TRACE=no
+
+function plumed_regtest_before(){
+  awk -f coordinates.awk > random.xyz
+  echo "LOAD FILE=TestBackend.cpp" | cat - plumed.dat > plumed_test.dat
+  mv plumed_test.dat plumed.dat
+}
+
+function plumed_regtest_after(){
+  # the sign of a zero depends on the compiler
+  sed 's/-0\.0000/ 0.0000/g' differences > unsigned && mv unsigned differences
+  # the largest force, and component of the virial, of the differences on each process: must be zero
+  largest='NF==4 || NF==9{for(i=(NF==4?2:1);i<=NF;i++){v=$i<0?-$i:$i; if(v>m)m=v}; n++} END{printf("%d lines, the largest value is %.4f\n",n,m)}'
+  awk "$largest" forces.0 > maxforce
+  awk "$largest" forces.1 >> maxforce
+  # the same with the other backend
+  sed 's/GPU_BACKEND=TEST/GPU_BACKEND=OTHER/; s/FILE=colvar/FILE=colvar_other/; s/FILE=differences/FILE=differences_other/' plumed.dat > plumed_other.dat
+  plumed_with_ranks 2 driver --plumed plumed_other.dat --ixyz random.xyz --dump-forces other --dump-forces-fmt %9.4f --dump-full-virial > other.out 2>&1
+  awk "$largest" other.0 >> maxforce
+  awk "$largest" other.1 >> maxforce
+  # the errors, also with MULTIGPU, when all the processes have a backend
+  export TEST_BACKEND_FAILS=1
+  for flag in "" MULTIGPU ; do
+    {
+      echo "LOAD FILE=TestBackend.cpp"
+      echo "c: COORDINATIONNUMBER SPECIES=1-100 R_0=0.3 SUM USEGPU GPU_BACKEND=TEST $flag"
+      echo "PRINT ARG=c.sum FILE=colvar_failure"
+    } > plumed_failure.dat
+    if test -z "$flag" ; then
+      # only the first process computes
+      plumed_with_ranks 1 driver --plumed plumed_failure.dat --ixyz random.xyz > failure.out 2>&1 && echo "NO ERROR"
+    else
+      plumed_with_ranks 2 driver --plumed plumed_failure.dat --ixyz random.xyz > failure.out 2>&1 && echo "NO ERROR"
+    fi
+    for text in "the test backend fails" "on the GPU failed on another process" ; do
+      grep -q "$text" failure.out && echo "${flag:-one process}: $text"
+    done
+  done > failure
+  unset TEST_BACKEND_FAILS
+  # two backends, and none selected
+  sed 's/GPU_BACKEND=TEST//' plumed_failure.dat > plumed_two.dat
+  plumed_with_ranks 2 driver --plumed plumed_two.dat --ixyz random.xyz > two.out 2>&1 && echo "NO ERROR" >> failure
+  grep -o "more than one GPU backend for .* is available" two.out | sort -u >> failure
+  rm -f forces.0 forces.1 other.0 other.1 random.xyz
+}
