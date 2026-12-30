@@ -513,7 +513,9 @@ OPESmetad<mode>::OPESmetad(const ActionOptions& ao)
     plumed_massert(adaptive_sigma_stride_>=stride_,"better to chose ADAPTIVE_SIGMA_STRIDE > PACE");
     adaptive_sigma_=true;
   } else {
-    plumed_massert(sigma_str.size()==ncv_,"number of SIGMA parameters does not match number of arguments");
+    if(sigma_str.size()!=ncv_) {
+      error("SIGMA must have one value per ARG");
+    }
     plumed_massert(adaptive_sigma_stride_==0,"if SIGMA is not ADAPTIVE you cannot set an ADAPTIVE_SIGMA_STRIDE");
     for(unsigned i=0; i<ncv_; i++) {
       plumed_massert(Tools::convertNoexcept(sigma_str[i],sigma0_[i]),error_in_input1+"SIGMA"+error_in_input2);
