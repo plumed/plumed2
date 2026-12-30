@@ -1,0 +1,34 @@
+type=make
+plumed_modules="colvar bias cltools"
+export PLUMED_NUM_THREADS=1
+export PLUMED_STACK_TRACE=no
+
+function plumed_regtest_after() {
+  # Enough independent queries for at least three chunks. Exercise both
+  # the compact and general recurrences with a tilted periodic cell.
+  awk 'BEGIN {
+    print 166; print "7 0 0 1 8 0 0 0 9"
+    for(i=1;i<=166;i++) print "H",2+sin(0.5*i),1+cos(0.12*i),1+0.01*i
+  }' > group.xyz
+  common="VORONOI_GROUP CENTERS=1-6 ASSIGNED=7-166 GROUPS=1,2,1,3,2,3 KAPPA=2 REFERENCE=0"
+  echo "g: $common NUMERICAL_DERIVATIVES" > bad.dat
+  if $plumed driver --plumed bad.dat --ixyz group.xyz > bad.out 2> bad.err ||
+      ! grep -q 'NUMERICAL_DERIVATIVES requires BIASABLE' bad.err; then
+    echo "FAILURE: expected rejection of numerical derivatives of monitors"
+  fi
+  for nt in 1 2 3; do
+    cat > group.dat <<EOF
+g: $common LOCAL ORDER=5
+a: $common BIASABLE ORDER=2
+b: $common BIASABLE ORDER=5
+RESTRAINT ARG=a,b AT=0,0 KAPPA=0.01,0.02
+PRINT ARG=g.defect,g.environment,g.between,a,b FILE=values$nt FMT=%.17g
+EOF
+    PLUMED_NUM_THREADS=$nt $plumed driver --plumed group.dat --ixyz group.xyz --dump-forces forces$nt --dump-forces-fmt %.17g > run$nt 2>&1 ||
+      echo "FAILURE: driver with $nt threads"
+    for field in values forces; do
+      test -s "$field$nt" && { test "$nt" = 1 || ../../../scripts/numeric-diff "${field}1" "$field$nt" 1e-10; } ||
+        echo "FAILURE: $field with 1 and $nt threads"
+    done
+  done
+}

@@ -1,0 +1,8 @@
+plumed_modules=isdb
+type=driver
+arg="--plumed plumed.dat --ixyz traj.xyz"
+
+# atom 2 moves away from atom 1, so that the deviations from the reference values go from small to large
+function plumed_regtest_before(){
+  awk 'BEGIN{for(i=0;i<6;i++) printf "2\n10 10 10\nX 0 0 0\nX %.2f 0.3 %.2f\n", 0.8+0.3*i, 0.1*i}' > traj.xyz
+}
