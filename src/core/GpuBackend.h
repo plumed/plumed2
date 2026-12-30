@@ -64,6 +64,8 @@ public:
   static std::string key(const std::string& actions,const std::string& name) {
     return actions+"="+name;
   }
+  /// See selectGpuBackend
+  std::string select(Action& action,const std::string& actions,const std::string& backends,const std::string& name) const;
   /// See createGpuBackend
   std::unique_ptr<GpuBackend> create(Action& action,const std::string& actions,const std::string& backends,const std::string& name,const std::string& precision,bool needed) const;
 };
@@ -78,6 +80,14 @@ GpuBackendRegister& gpuBackendRegister();
 template<class Interface>
 std::unique_ptr<Interface> createGpuBackend(Action& action,const std::string& name,const std::string& precision,const bool needed) {
   return std::unique_ptr<Interface>(static_cast<Interface*>(gpuBackendRegister().create(action,Interface::actions,Interface::backends,name,precision,needed).release()));
+}
+
+/// The name of the backend that createGpuBackend would use, for the shortcuts that need to know it: the module of the backend is
+/// loaded if necessary, and it is an error of the input if there is none, or more than one without a name.
+/// It should be called by all the processes
+template<class Interface>
+std::string selectGpuBackend(Action& action,const std::string& name) {
+  return gpuBackendRegister().select(action,Interface::actions,Interface::backends,name);
 }
 
 /// Registers a backend while it is in scope: to be used in a plugin as

@@ -96,7 +96,7 @@ void requireOne(const std::string& actions,std::vector<std::string> names) {
   }
 }
 
-std::unique_ptr<GpuBackend> createOnThisProcess(const GpuBackendRegister& reg,Action& action,const std::string& actions,const std::string& backends,const std::string& name) {
+std::string selectOnThisProcess(const GpuBackendRegister& reg,Action& action,const std::string& actions,const std::string& backends,const std::string& name) {
   const auto & images=action.plumed.getLoadedLibraryHandles();
   const auto modules=backendModules(backends);
   if(action.plumed.isOnDemandLoadingEnabled()) {
@@ -141,23 +141,16 @@ std::unique_ptr<GpuBackend> createOnThisProcess(const GpuBackendRegister& reg,Ac
   if(!reg.check(images,key)) {
     throw ExceptionRegisterError()<<"GPU backend for "<<actions<<" \""<<selected<<"\" is not available, the available ones are:"<<(list.empty()?std::string(" none"):list);
   }
-  return reg.get(images,key).create(action);
-}
+  return selected;
 }
 
-std::unique_ptr<GpuBackend> GpuBackendRegister::create(Action& action,const std::string& actions,const std::string& backends,const std::string& name,const std::string& precision,const bool needed) const {
-  if(!precision.empty() && precision!="DOUBLE" && precision!="FLOAT") {
-    action.error("PRECISION should be DOUBLE or FLOAT");
-  }
-  std::unique_ptr<GpuBackend> backend;
-  // a process that fails must not leave the others waiting
+/// Runs f if it is needed: a process that fails must not leave the others waiting
+template<class F>
+void runAndShareFailure(Action& action,const bool needed,F&& f) {
   std::string failure;
   if(needed) {
     try {
-      backend=createOnThisProcess(*this,action,actions,backends,name);
-      if(precision=="FLOAT" && !backend->setSinglePrecision()) {
-        throw ExceptionRegisterError()<<"PRECISION=FLOAT is not available with this GPU backend, use GPU_BACKEND=CUDA";
-      }
+      f();
     } catch(const std::exception & e) {
       failure=e.what();
       if(failure.empty()) {
@@ -172,6 +165,29 @@ std::unique_ptr<GpuBackend> GpuBackendRegister::create(Action& action,const std:
   if(failed>0) {
     action.error("cannot use the GPU" + (failure.empty() ? std::string(" (failure on another rank)") : ": " + failure));
   }
+}
+}
+
+std::string GpuBackendRegister::select(Action& action,const std::string& actions,const std::string& backends,const std::string& name) const {
+  std::string selected;
+  runAndShareFailure(action,true,[&]() {
+    selected=selectOnThisProcess(*this,action,actions,backends,name);
+  });
+  return selected;
+}
+
+std::unique_ptr<GpuBackend> GpuBackendRegister::create(Action& action,const std::string& actions,const std::string& backends,const std::string& name,const std::string& precision,const bool needed) const {
+  if(!precision.empty() && precision!="DOUBLE" && precision!="FLOAT") {
+    action.error("PRECISION should be DOUBLE or FLOAT");
+  }
+  std::unique_ptr<GpuBackend> backend;
+  runAndShareFailure(action,needed,[&]() {
+    const auto selected=selectOnThisProcess(*this,action,actions,backends,name);
+    backend=get(action.plumed.getLoadedLibraryHandles(),key(actions,selected)).create(action);
+    if(precision=="FLOAT" && !backend->setSinglePrecision()) {
+      throw ExceptionRegisterError()<<"PRECISION=FLOAT is not available with this GPU backend, use GPU_BACKEND=CUDA";
+    }
+  });
   return backend;
 }
 

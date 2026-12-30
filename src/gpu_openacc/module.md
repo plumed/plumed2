@@ -111,10 +111,8 @@ the donor). Set `D_MAX` in the switching functions to keep the lists short. The 
 
 With `USEGPU`, [COORDINATIONNUMBER](COORDINATIONNUMBER.md) and [Q1](Q1.md), [Q3](Q3.md), [Q4](Q4.md), [Q6](Q6.md) (and so
 [LOCAL_Q1](LOCAL_Q1.md), ..., [LOCAL_AVERAGE](LOCAL_AVERAGE.md) that use their output) compute the sums over the neighbours
-of each atom on the GPU in a single pass, without building the contact matrix (`COORDINATIONNUMBER_SUMSACC`, `Q6_SUMSACC`, ...,
-see `src/gpu_openacc/NeighborSums.cpp`): only the positions and the linked cells go to the GPU, and only the sums and the forces on the atoms
-come back. These are the actions that the CPU uses without `USEGPU` (`src/symfunc/NeighborSums.h` in PLUMED), with the same
-kernels: the linked cells are built on the CPU and searched on the GPU, in any box, one GPU thread per atom. With up to 512
+of each atom on the GPU in a single pass, without building the contact matrix (see `src/gpu_openacc/NeighborSums.cpp`): only the positions and the linked cells go to the GPU, and only the sums and the forces on the atoms
+come back. The functions are those that the CPU uses without `USEGPU` (`src/symfunc/NeighborSums.h` in PLUMED): the linked cells are built on the CPU and searched on the GPU, in any box, one GPU thread per atom. With up to 512
 atoms in `SPECIESA` (e.g. one ion against all the water molecules) the cells are not built: the GPU threads share the atoms of
 `SPECIESB` in blocks, and the partial sums of each atom are added in order by a second kernel. With `SPECIES` the force on each
 atom is gathered from its own neighbours (no atomics); with `SPECIESA` and `SPECIESB` the forces on the second group are added
@@ -122,7 +120,9 @@ with atomics.
 For Q1, ..., Q6 the coordination numbers (the denominators) are computed in the same pass as the sums of the spherical harmonics,
 and the forces of the spherical harmonics are contracted pair by pair, without storing the derivatives of the $2(2l+1)$ components.
 The results are those of the CPU version (in double precision). On one A100 (8 CPU threads), ms per step:
-COORDINATIONNUMBER 3.6 (20000 atoms) and 16 (100000), Q6 12.6 and 58; on 32 CPU cores 4.0, 22, 15.7 and 90.
+COORDINATIONNUMBER 2.5 (20000 atoms) and 10.6 (100000), Q6 11.1 and 47; on 32 CPU cores 3.4, 21, 15.8 and 88.
+`GPU_BACKEND=OPENACC` is needed only if the module [gpu_cuda_hip](module_gpu_cuda_hip.md) is installed too: its backend for these sums,
+`GPU_BACKEND=CUDA`, works also on AMD GPUs and is faster (1.2, 4.7, 9.1 and 36 ms).
 This is not used with `MASK`, and for [COORDINATION_MOMENTS](COORDINATION_MOMENTS.md): the contact matrix is then computed
 on the GPU as before. The actions of the contact matrix (e.g. `q6_mat`, `q6_sh`) are still created, and are computed (on the GPU)
 only when another action uses them.

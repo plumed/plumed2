@@ -78,8 +78,10 @@ __global__ void neighborSums( const PF* pairs, const symfunc::NeighborSumsGeomet
   const std::size_t r=blockIdx.x*blockDim.x+threadIdx.x;
   symfunc::neighborSumsRow( *pairs, geometry, r, sums );
   const Vector f=symfunc::neighborForcesRow( *pairs, geometry, forcesOnSums, r, columns, virial );
+  // only to compile it: the geometry should be that of the search of the rows
+  const Vector g=symfunc::neighborForcesColumn( *pairs, geometry, forcesOnSums, r );
   for(unsigned k=0; k<3; ++k) {
-    forces[3*r+k]=f[k];
+    forces[3*r+k]=f[k]+g[k];
   }
 }
 

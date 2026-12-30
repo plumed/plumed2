@@ -3,6 +3,7 @@ This module contains the code that runs on a GPU with CUDA (NVIDIA GPUs) or HIP 
 - the `CUDA` backend of [COORDINATION](COORDINATION.md), [DHENERGY](DHENERGY.md), [LENNARD_JONES](LENNARD_JONES.md) and
   [GHBFIX](GHBFIX.md), used with `USEGPU` (see below);
 - the `CUDA` backend of [SAXS](SAXS.md) and [SANS](SANS.md), used with `USEGPU` too, on one or more GPUs;
+- the `CUDA` backend of [COORDINATIONNUMBER](COORDINATIONNUMBER.md), [Q1](Q1.md), [Q3](Q3.md), [Q4](Q4.md) and [Q6](Q6.md), used with `USEGPU` too;
 - `CUDACOORDINATION` and `CUDACOORDINATIONFLOAT`, the names of [COORDINATION](COORDINATION.md) with this backend, in double and single
   precision, in the inputs written for the previous versions of PLUMED (see below).
 
@@ -65,6 +66,38 @@ without a cutoff and the LENNARD_JONES took 2.6 ms together with CUDA, and 3.5 m
 
 These numbers are for the case in which the GPU and the CPU have nothing else to do: see
 [PLUMED with GPU-resident MD codes](gpu-resident.md) for a simulation.
+
+## COORDINATIONNUMBER, Q1, Q3, Q4 and Q6
+
+````
+c: COORDINATIONNUMBER SPECIES=1-20000 SWITCH={RATIONAL R_0=0.3 D_MAX=0.9} MEAN USEGPU GPU_BACKEND=CUDA
+q6: Q6 SPECIESA=1-2000 SPECIESB=1-20000 SWITCH={RATIONAL R_0=0.3 D_MAX=0.6} MEAN USEGPU GPU_BACKEND=CUDA
+````
+
+The sums over the neighbors of each atom, of the switching function and of the spherical harmonics, are computed on the GPU without building the
+contact matrix. Everything else is computed on the CPU.
+
+- `GPU_BACKEND=CUDA` is the name also on AMD GPUs. It can be omitted if the module [gpu_openacc](module_gpu_openacc.md) is not installed.
+- The functions are those of the CPU (`src/symfunc/NeighborSums.h`), in double precision: the results are the same but for the last digits, with
+  the same switching functions. There are no atomic operations, so they are the same in every run.
+- The cells used to find the neighbors are built on the CPU at every step. Set `D_MAX` in the switching function: without it all the pairs are computed.
+- With MPI the first process computes everything, on its GPU. With `MULTIGPU` the atoms are shared between the processes, each using its own GPU.
+- `MASK` and [COORDINATION_MOMENTS](COORDINATION_MOMENTS.md) need the contact matrix, which can be computed on the GPU only with `GPU_BACKEND=OPENACC`: they
+  stop with an error. For the same reason, if an input uses the matrix of a shortcut (e.g. `q6_mat`), it is computed on the CPU.
+- Actions that use the results as their input, such as [LOCAL_Q6](LOCAL_Q6.md), can run on the GPU only with [gpu_openacc](module_gpu_openacc.md).
+
+Time in ms of a step (value and forces) on an A100 with 8 CPU threads, and on 32 CPU cores (Xeon 8358), with `SWITCH={RATIONAL R_0=0.3 D_MAX=0.6}`
+and `MEAN`, for atoms at random with the density of 70 to 75 atoms per nm$^3$:
+
+| | CUDA | OpenACC | 32 CPU cores |
+|---|---|---|---|
+| COORDINATIONNUMBER, 20000 atoms | 1.2 | 2.5 | 3.4 |
+| COORDINATIONNUMBER, 100000 atoms | 4.7 | 10.6 | 20.8 |
+| Q6, 20000 atoms | 9.1 | 11.1 | 15.8 |
+| Q6, 100000 atoms | 35.5 | 46.8 | 87.7 |
+
+With fewer atoms the CPU can be faster: Q6 of 2176 atoms of a protein, with neighbors among 8687, took 8.8 ms on the GPU and 3.3 on the 32 cores.
+With `MULTIGPU`, 2 or 4 GPUs were slower than one, with 100000 atoms too: adding the results of the processes takes more time than the GPUs save.
 
 ## SAXS and SANS
 
