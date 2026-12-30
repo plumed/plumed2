@@ -85,6 +85,7 @@ contact matrix. Everything else is computed on the CPU.
 - The functions are those of the CPU (`src/symfunc/NeighborSums.h`), in double precision: the results are the same but for the last digits, with
   the same switching functions. There are no atomic operations, so they are the same in every run.
 - The cells used to find the neighbors are built on the CPU at every step. Set `D_MAX` in the switching function: without it all the pairs are computed.
+- The neighbors are kept on the GPU, in 4 bytes each: with 100000 atoms, and at most 100 neighbors for each, they take 40 MB.
 - With MPI the first process computes everything, on its GPU. With `MULTIGPU` the atoms are shared between the processes, each using its own GPU.
 - `MASK` and [COORDINATION_MOMENTS](COORDINATION_MOMENTS.md) need the contact matrix, which can be computed on the GPU only with `GPU_BACKEND=OPENACC`: they
   stop with an error. For the same reason, if an input uses the matrix of a shortcut (e.g. `q6_mat`), it is computed on the CPU.
@@ -95,12 +96,12 @@ and `MEAN`, for atoms at random with the density of 70 to 75 atoms per nm$^3$:
 
 | | CUDA | OpenACC | 32 CPU cores |
 |---|---|---|---|
-| COORDINATIONNUMBER, 20000 atoms | 1.2 | 2.5 | 3.4 |
-| COORDINATIONNUMBER, 100000 atoms | 3.9 | 10.6 | 20.7 |
-| Q6, 20000 atoms | 7.9 | 11.1 | 15.2 |
-| Q6, 100000 atoms | 32.9 | 46.7 | 86.4 |
+| COORDINATIONNUMBER, 20000 atoms | 1.0 | 2.5 | 3.4 |
+| COORDINATIONNUMBER, 100000 atoms | 3.8 | 10.6 | 20.7 |
+| Q6, 20000 atoms | 4.4 | 11.1 | 15.2 |
+| Q6, 100000 atoms | 21.1 | 46.7 | 87.3 |
 
-With fewer atoms the CPU can be faster: Q6 of 2176 atoms of a protein, with neighbors among 8687, took 8.8 ms on the GPU and 3.3 on the 32 cores.
+With fewer atoms the 32 cores are as fast as the GPU: Q6 of 2176 atoms of a protein, with neighbors among 8687, took 3.2 ms on the GPU and 3.4 on the cores.
 With `MULTIGPU`, 2 or 4 GPUs were slower than one, with 100000 atoms too: adding the results of the processes takes more time than the GPUs save.
 
 ## CONTACT_MATRIX, HBOND_MATRIX, MATRIX_PRODUCT, volumes, and vectors of distances, angles, torsions...

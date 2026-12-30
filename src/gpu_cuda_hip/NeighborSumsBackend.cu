@@ -28,7 +28,13 @@ cells) the columns are split in blocks, one for each thread, and the results of 
 With GROUP the threads take the rows in the order of the cells: those that run together then find their neighbors at the same
 points of the search, and wait less for each other (10 to 18% less time for a step with 20000 and 100000 atoms at random, on an A100).
 
-There are no atomics, so the results do not depend on the scheduling. With GROUP the force on an atom is gathered from its own
+The neighbors found with the cells are first collected in a list on the GPU (PackedNeighbors), that is used for the sums and again for the
+forces. The threads that run together find their neighbors at different points of the search: without the list each pair is computed
+while most of the other threads wait. On an A100 a step takes 24 to 63% less time for Q6, that has the slowest pairs, and from 12% less to
+2% more for COORDINATIONNUMBER. The list has one word for each neighbor, to be small: with 28 bytes (the vector too) COORDINATIONNUMBER
+of 100000 atoms took twice as long.
+
+There are no atomics in the sums, so the results do not depend on the scheduling. With GROUP the force on an atom is gathered from its own
 neighbors. With GROUPA and GROUPB the forces on the second group are gathered too, by a kernel with a thread for each of its
 atoms, which searches the atoms of the first group: each pair is computed twice in the backward pass.
 */
@@ -40,6 +46,8 @@ atoms, which searches the atoms of the first group: each pair is computed twice 
 #include "cudaHelpers.cuh"
 
 #include <cstddef>
+#include <cstdint>
+#include <limits>
 #include <memory>
 #include <type_traits>
 #include <vector>
@@ -78,6 +86,115 @@ struct Tasks {
   }
 };
 
+/// The neighbors of the atom of each thread. Each is a word: its place in the cells and the periodic image, from which the vector is computed again
+struct PackedNeighbors {
+  /// the k-th neighbor of the thread t is words[k*stride+t]
+  std::uint32_t *words = nullptr;
+  /// how many they are. If they are more than max only the first ones are in the list, that cannot be used: the atom is searched again
+  unsigned *counts = nullptr;
+  /// the position of the atom, wrapped in the box as those of the cells
+  Vector *origins = nullptr;
+  std::size_t stride = 0;
+  unsigned max = 0;
+  /// The images are -2,...,2 along each lattice vector: the search needs -1, 0 and 1, one more is for an atom on the border of the
+  /// box, that because of the rounding can be wrapped to the other side here and not there
+  static constexpr unsigned imagesPerVector = 5;
+  static constexpr unsigned images = imagesPerVector * imagesPerVector * imagesPerVector;
+  /// The largest number of atoms in the cells
+  static constexpr std::size_t maxAtoms = std::numeric_limits<std::uint32_t>::max() / images;
+
+  __host__ __device__ bool complete (const std::size_t t) const {
+    return counts && counts[t] <= max;
+  }
+};
+
+/// Writes the list of a thread
+struct CollectNeighbors {
+  const PackedNeighbors &list;
+  const LinkCellsView &cells;
+  const std::size_t t = 0;
+  const unsigned self = 0;
+  const Vector origin;
+  unsigned n = 0;
+  /// A candidate (see forEachCandidate): the same test as in forEachNeighbor
+  __host__ __device__ void operator() (const std::size_t j, const Vector &d) {
+    if (d.modulo2() > cells.cutoff2 || cells.lists[j] == self) {
+      return;
+    }
+    if (n < list.max) {
+      const Vector image = matmul (cells.invBoxT, d - (cells.positions[j] - origin));
+      unsigned code = 0;
+      for (unsigned k = 0; k < 3; ++k) {
+        code = code * PackedNeighbors::imagesPerVector + static_cast<unsigned> (static_cast<int> (std::floor (image[k] + 0.5)) + 2);
+      }
+      list.words[n * list.stride + t] = static_cast<std::uint32_t> (j) * PackedNeighbors::images + code;
+    }
+    ++n;
+  }
+};
+
+/// The neighbors of the rows order[0..n-1], or first..first+n-1 if order is a null pointer. largest is the largest number of
+/// neighbors of an atom, only if it is more than list.max
+// cppcheck-suppress passedByValue
+__global__ void collectNeighbors (const NeighborSumsGeometry geometry, const PackedNeighbors list, const std::size_t first, const std::size_t n,
+                                  const unsigned *order, unsigned *largest) {
+  const std::size_t t = CUDAHELPERS::globalThread();
+  if (t >= n) {
+    return;
+  }
+  const std::size_t r = order ? order[t] : first + t;
+  const std::size_t i = geometry.rowstart + r;
+  const Vector x (geometry.positions[3 * i], geometry.positions[3 * i + 1], geometry.positions[3 * i + 2]);
+  // wrapped as in forEachCandidate
+  Vector origin = x;
+  if (!geometry.cells.nopbc) {
+    Vector scaled = matmul (geometry.cells.invBoxT, x);
+    for (unsigned k = 0; k < 3; ++k) {
+      scaled[k] = Tools::pbc (scaled[k]);
+    }
+    origin = matmul (geometry.cells.boxT, scaled);
+  }
+  CollectNeighbors collect {list, geometry.cells, t, geometry.symmetric ? static_cast<unsigned> (r) : std::numeric_limits<unsigned>::max(), origin};
+  forEachCandidate (geometry.cells, x, collect);
+  list.origins[t] = origin;
+  list.counts[t] = collect.n;
+  if (collect.n > list.max) {
+    atomicMax (largest, collect.n);
+  }
+}
+
+/// The geometry for the thread t, with the list of its neighbors (if there is one)
+struct ListedGeometry : public NeighborSumsGeometry {
+  const PackedNeighbors list;
+  const std::size_t t;
+  __host__ __device__ ListedGeometry (const NeighborSumsGeometry &g, const PackedNeighbors &l, const std::size_t thread) :
+    NeighborSumsGeometry (g), list (l), t (thread) {}
+};
+
+/// Called by the functions of NeighborSums.h: the neighbors from the list, in the order of the search
+template <class Visitor>
+__host__ __device__ inline void neighborSumsVisit (const ListedGeometry &g, const Vector &x, const unsigned self, Visitor &visit,
+    const unsigned slice = 0, const unsigned nslices = 1) {
+  const PackedNeighbors &list = g.list;
+  if (!list.complete (g.t)) {
+    neighborSumsVisit (static_cast<const NeighborSumsGeometry &> (g), x, self, visit, slice, nslices);
+    return;
+  }
+  constexpr unsigned base = PackedNeighbors::imagesPerVector;
+  const unsigned count = list.counts[g.t];
+  const Vector origin = list.origins[g.t];
+  for (unsigned k = 0; k < count; ++k) {
+    const std::uint32_t word = list.words[k * list.stride + g.t];
+    const std::size_t j = word / PackedNeighbors::images;
+    const int code = static_cast<int> (word % PackedNeighbors::images);
+    // the same operations, in the same order, as in forEachCandidate
+    const Vector shift = (double (code / base % base) - 2.0) * g.cells.lattice[1] + (double (code % base) - 2.0) * g.cells.lattice[2]
+                         + (double (code / (base * base)) - 2.0) * g.cells.lattice[0];
+    const Vector d = g.cells.positions[j] + (shift - origin);
+    visit (g.cells.lists[j], d, d.modulo2());
+  }
+}
+
 /// The number of blocks for a thread for each of n elements
 unsigned blocksFor (const std::size_t n) {
   return CUDAHELPERS::blocksFor (n, threadsPerBlock);
@@ -87,14 +204,14 @@ unsigned blocksFor (const std::size_t n) {
 template <class PF>
 // the arguments of a kernel are copied to the GPU
 // cppcheck-suppress passedByValue
-__global__ void sumRows (const PF pairs, const NeighborSumsGeometry geometry, const Tasks tasks, double *sums) {
+__global__ void sumRows (const PF pairs, const NeighborSumsGeometry geometry, const PackedNeighbors list, const Tasks tasks, double *sums) {
   const std::size_t t = CUDAHELPERS::globalThread();
   if (t >= tasks.size()) {
     return;
   }
   // a copy of the thread: the sums are updated for each pair
   double sum[PF::maxComponents] = {};
-  neighborSumsRow (pairs, geometry, tasks.row (t), sum, tasks.slice (t), tasks.slices);
+  neighborSumsRow (pairs, ListedGeometry (geometry, list, t), tasks.row (t), sum, tasks.slice (t), tasks.slices);
   for (unsigned k = 0; k < pairs.ncomponents; ++k) {
     sums[tasks.output (t) * pairs.ncomponents + k] = sum[k];
   }
@@ -108,13 +225,14 @@ struct NoColumns {
 /// forces[3*task+k], and the virial of each block (see blockReduceToPartials)
 template <class PF>
 // cppcheck-suppress passedByValue
-__global__ void forcesOnRows (const PF pairs, const NeighborSumsGeometry geometry, const Tasks tasks, const double *forcesOnSums,
-                              double *forces, double *virials) {
+__global__ void forcesOnRows (const PF pairs, const NeighborSumsGeometry geometry, const PackedNeighbors list, const Tasks tasks,
+                              const double *forcesOnSums, double *forces, double *virials) {
   const std::size_t t = CUDAHELPERS::globalThread();
   double virial[nvirial] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
   if (t < tasks.size()) {
     NoColumns columns;
-    const Vector f = neighborForcesRow (pairs, geometry, forcesOnSums, tasks.row (t), columns, virial, tasks.slice (t), tasks.slices);
+    const Vector f = neighborForcesRow (pairs, ListedGeometry (geometry, list, t), forcesOnSums, tasks.row (t), columns, virial,
+                                        tasks.slice (t), tasks.slices);
     for (unsigned k = 0; k < 3; ++k) {
       forces[3 * tasks.output (t) + k] = f[k];
     }
@@ -125,13 +243,13 @@ __global__ void forcesOnRows (const PF pairs, const NeighborSumsGeometry geometr
 /// The forces on the columns first..first+n-1. The geometry is that of the search of the rows around them (see neighborForcesColumn)
 template <class PF>
 // cppcheck-suppress passedByValue
-__global__ void forcesOnColumns (const PF pairs, const NeighborSumsGeometry geometry, const std::size_t first, const std::size_t n,
-                                 const double *forcesOnSums, double *forces) {
+__global__ void forcesOnColumns (const PF pairs, const NeighborSumsGeometry geometry, const PackedNeighbors list, const std::size_t first,
+                                 const std::size_t n, const double *forcesOnSums, double *forces) {
   const std::size_t t = CUDAHELPERS::globalThread();
   if (t >= n) {
     return;
   }
-  const Vector f = neighborForcesColumn (pairs, geometry, forcesOnSums, first + t);
+  const Vector f = neighborForcesColumn (pairs, ListedGeometry (geometry, list, t), forcesOnSums, first + t);
   for (unsigned k = 0; k < 3; ++k) {
     forces[3 * t + k] = f[k];
   }
@@ -168,6 +286,46 @@ struct UploadCells {
   }
 };
 
+/// The memory of the lists of a group
+class NeighborListMemory {
+  CUDAHELPERS::deviceBuffer<std::uint32_t> words;
+  CUDAHELPERS::deviceBuffer<unsigned> counts;
+  CUDAHELPERS::deviceBuffer<Vector> origins;
+  /// see collectNeighbors. Zero on the CPU before the first list
+  CUDAHELPERS::mirroredBuffer<unsigned> largest;
+  bool used = false;
+  /// the room for the neighbors of an atom: it grows when they are more
+  unsigned max = 64;
+public:
+  /// Queues the search (see collectNeighbors). The lists are empty (never complete) if the neighbors are not found with the cells.
+  /// The stream must have been waited for since the previous call
+  PackedNeighbors collect (const NeighborSumsGeometry &g, const std::size_t first, const std::size_t n, const unsigned *order, cudaStream_t stream) {
+    PackedNeighbors list;
+    if (!g.usecells || n == 0 || g.cells.natoms > PackedNeighbors::maxAtoms) {
+      return list;
+    }
+    if (used && largest.data()[0] > max) {
+      // some more, as the atoms move
+      max = largest.data()[0] + largest.data()[0] / 8;
+    }
+    words.resize (max * n);
+    counts.resize (n);
+    origins.resize (n);
+    list.words = words.data();
+    list.counts = counts.data();
+    list.origins = origins.data();
+    list.stride = n;
+    list.max = max;
+    unsigned *devLargest = largest.resize (1);
+    largest.zero (0, 1, stream);
+    collectNeighbors<<<blocksFor (n), threadsPerBlock, 0, stream>>> (g, list, first, n, order, devLargest);
+    CUDAHELPERS::cudaCheck (cudaGetLastError(), "collectNeighbors");
+    largest.download (0, 1, stream);
+    used = true;
+    return list;
+  }
+};
+
 /// The calculation, with its memory on the GPU
 class Sums {
   /// the first member, so that it is destroyed after the buffers have been freed on their GPU
@@ -186,8 +344,11 @@ class Sums {
   CUDAHELPERS::mirroredBuffer<double> columnForces;
   CUDAHELPERS::deviceBuffer<double> virials;
   CUDAHELPERS::mirroredBuffer<double> virial;
-  /// that of the last call to calculate
+  NeighborListMemory rowListMemory;
+  NeighborListMemory columnListMemory;
+  /// those of the last call to calculate
   NeighborSumsGeometry geometry;
+  PackedNeighbors rowList;
 
   Tasks makeTasks (const NeighborSumsInput &in) const {
     Tasks tasks;
@@ -242,7 +403,8 @@ void Sums::calculate (const NeighborSumsInput &in, const PF &pairs, double *resu
     slices.resize (tasks.size() * pairs.ncomponents);
     taskSums = slices.data();
   }
-  sumRows<PF><<<blocksFor (tasks.size()), threadsPerBlock, 0, stream>>> (pairs, geometry, tasks, taskSums);
+  rowList = rowListMemory.collect (geometry, tasks.first, tasks.count, tasks.order, stream);
+  sumRows<PF><<<blocksFor (tasks.size()), threadsPerBlock, 0, stream>>> (pairs, geometry, rowList, tasks, taskSums);
   CUDAHELPERS::cudaCheck (cudaGetLastError(), "sumRows");
   if (tasks.nslices > 1) {
     addSlices (tasks, pairs.ncomponents, out);
@@ -254,7 +416,7 @@ void Sums::calculate (const NeighborSumsInput &in, const PF &pairs, double *resu
 
 template <class PF>
 void Sums::apply (const NeighborSumsInput &in, const PF &pairs, const NeighborSumsGeometry *columns, const std::vector<double> &fsums, std::vector<double> &forces) {
-  // the positions and the cells of the columns are on the GPU since calculate
+  // the positions, the cells of the columns and the lists of the rows are on the GPU since calculate
   const double *devForcesOnSums = forcesOnSums.copy (fsums.data(), in.nrows * pairs.ncomponents, stream);
   const Tasks tasks = makeTasks (in);
   double *out = rowForces.resize (3 * tasks.count);
@@ -266,7 +428,7 @@ void Sums::apply (const NeighborSumsInput &in, const PF &pairs, const NeighborSu
   const unsigned blocks = blocksFor (tasks.size());
   virials.resize (std::size_t (nvirial) * blocks);
   forcesOnRows<PF><<<blocks, threadsPerBlock, CUDAHELPERS::blockReduceMemory<nvirial, double> (threadsPerBlock), stream>>> (
-    pairs, geometry, tasks, devForcesOnSums, taskForces, virials.data());
+    pairs, geometry, rowList, tasks, devForcesOnSums, taskForces, virials.data());
   CUDAHELPERS::cudaCheck (cudaGetLastError(), "forcesOnRows");
   if (tasks.nslices > 1) {
     addSlices (tasks, 3, out);
@@ -292,9 +454,10 @@ void Sums::apply (const NeighborSumsInput &in, const PF &pairs, const NeighborSu
     if (g.usecells) {
       g.cells = rowCells.copy (columns->cells, stream);
     }
+    const PackedNeighbors list = columnListMemory.collect (g, firstColumn, ncolumns, nullptr, stream);
     // the rows of the search are numbered from the first one of this process
     forcesOnColumns<PF><<<blocksFor (ncolumns), threadsPerBlock, 0, stream>>> (
-      pairs, g, firstColumn, ncolumns, devForcesOnSums + in.first * pairs.ncomponents, columnForces.resize (3 * ncolumns));
+      pairs, g, list, firstColumn, ncolumns, devForcesOnSums + in.first * pairs.ncomponents, columnForces.resize (3 * ncolumns));
     CUDAHELPERS::cudaCheck (cudaGetLastError(), "forcesOnColumns");
     columnForces.download (0, columnForces.size(), stream);
   }
