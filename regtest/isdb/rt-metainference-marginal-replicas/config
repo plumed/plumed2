@@ -1,0 +1,11 @@
+mpiprocs=2
+type=driver
+plumed_modules=isdb
+arg="--plumed plumed.dat --ixyz traj.xyz --timestep 1 --multi 2"
+
+function plumed_regtest_before() {
+  # a different trajectory of three atoms for each replica (traj.0.xyz and traj.1.xyz)
+  for r in 0 1 ; do
+    awk -v r=$r 'BEGIN{for(f=0;f<12;f++) printf "3\n20 20 20\nX 0 0 0\nX %.3f 0 0\nX 0 %.3f 0\n", 1.2+0.3*sin(0.4*f+r), 1.9+0.3*cos(0.5*f+2*r)}' > traj.$r.xyz
+  done
+}

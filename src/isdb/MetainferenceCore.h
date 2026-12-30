@@ -248,7 +248,11 @@ private:
 
   // noise type
   unsigned noise_type_;
-  enum { GAUSS, MGAUSS, OUTLIERS, MOUTLIERS, GENERIC };
+  enum { GAUSS, MGAUSS, MARGINAL, OUTLIERS, MOUTLIERS, GENERIC };
+  /// true if each datum has its own sigma, false if there is one for all of them
+  bool sigmaPerDatum() const {
+    return noise_type_!=GAUSS&&noise_type_!=OUTLIERS;
+  }
   unsigned gen_likelihood_;
   enum { LIKE_GAUSS, LIKE_LOGN };
   bool   doscale_;
@@ -271,6 +275,8 @@ private:
   // scale and offset regression
   bool doregres_zero_;
   int  nregres_zero_;
+  // lower limits of sigma set by the owner action (e.g. the experimental errors), empty if not set
+  std::vector<double> sigma_floor_;
   // sigma is data uncertainty
   std::vector<double> sigma_;
   std::vector<double> sigma_min_;
@@ -409,6 +415,12 @@ private:
                      const double scale, const double offset);
   double getEnergyGJE(const std::vector<double> &mean, const std::vector<double> &sigma,
                       const double scale, const double offset);
+  double getEnergyMarginal(const std::vector<double> &mean, const double scale, const double offset);
+  /// the energy of the noise model in use
+  double getEnergy(const std::vector<double> &mean, const std::vector<double> &sigma,
+                   const double scale, const double offset);
+  /// MARGINAL: set sigma to its estimate given the data
+  void estimateSigmas(const std::vector<double> &mean);
   double getEnergyTerm(const unsigned i, const double mean_i, const double sigma_i) const;
   void getEnergyForceSP(const std::vector<double> &mean, const std::vector<double> &dmean_x, const std::vector<double> &dmean_b);
   void getEnergyForceSPE(const std::vector<double> &mean, const std::vector<double> &dmean_x, const std::vector<double> &dmean_b);
@@ -433,6 +445,10 @@ public:
   ~MetainferenceCore();
   MetainferenceCore(const MetainferenceCore&) = delete;
   MetainferenceCore& operator=(const MetainferenceCore&) = delete;
+  /// set a lower limit for the sigma of each datum, used if larger than SIGMA_MIN; to be called before setup()
+  void setMinimumSigmas(const std::vector<double>& input) {
+    sigma_floor_=input;
+  }
   /// set the experimental values, read the status file at restart and add the components to the owner
   void setup(const std::vector<double>& params, ActionWithValue& av, const ComponentGetter& getComponent);
   /// the back-calculated data, to be set before calculate()
