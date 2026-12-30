@@ -112,8 +112,8 @@ struct PackedNeighbors {
 struct CollectNeighbors {
   const PackedNeighbors &list;
   const LinkCellsView &cells;
-  const std::size_t t;
-  const unsigned self;
+  const std::size_t t = 0;
+  const unsigned self = 0;
   const Vector origin;
   unsigned n = 0;
   /// A candidate (see forEachCandidate): the same test as in forEachNeighbor
