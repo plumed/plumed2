@@ -26,7 +26,7 @@ uvecs: CUSTOM ARG=vecs,normmat FUNC=x/y PERIODIC=NO
 # Notice that we use a MASK here so Q(i,j) is not calculated
 # if atoms i and j are further apart than d_max
 uvecsT: TRANSPOSE ARG=uvecs
-dpmat: MATRIX_PRODUCT ARG=uvecs,uvecsT MASK=q6mat.w USEGPU 
+dpmat: MATRIX_PRODUCT ARG=uvecs,uvecsT MASK=q6mat.w USEGPU GPU_BACKEND=OPENACC 
 prod: CUSTOM ARG=q6mat.w,dpmat FUNC=x*y PERIODIC=NO
 # Evaluate the numerator in the expression for s_i above
 numer: MATRIX_VECTOR_PRODUCT ARG=prod,aones

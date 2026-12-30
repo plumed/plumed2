@@ -129,7 +129,8 @@ namespace matrixtools {
 
 typedef MatrixTimesMatrix<MatrixProduct> mtimes;
 PLUMED_REGISTER_ACTION(mtimes,"MATRIX_PRODUCT_CPU")
-typedef AccelerableShortcut<mtimes> shortcut;
+// with USEGPU, MATRIX_PRODUCT_ACC or MATRIX_PRODUCT_CUDA of the modules gpu_openacc and gpu_cuda_hip
+typedef AccelerableShortcut<mtimes,true> shortcut;
 PLUMED_REGISTER_ACTION(shortcut,"MATRIX_PRODUCT")
 
 

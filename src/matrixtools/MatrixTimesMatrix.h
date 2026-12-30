@@ -24,6 +24,7 @@
 
 #include "core/ActionWithMatrix.h"
 #include "core/ParallelTaskManager.h"
+#include "tools/DeviceArrays.h"
 #include "tools/HostDevice.h"
 
 #include <cmath>
@@ -50,6 +51,13 @@ struct MatrixTimesMatrixInput {
   RequiredMatrixElements outmat;
   void update() {
     locations=locations_v.data();
+  }
+/// The arrays that are copied to the GPU with the object (see tools/DeviceArrays.h)
+  template <class V>
+  void forEachArray( V&& visit ) const {
+    visit( locations, locations_v.size() );
+    PLMD::forEachArray( funcinput, visit );
+    PLMD::forEachArray( outmat, visit );
   }
 #ifdef _OPENACC
   void toACCDevice() const {
