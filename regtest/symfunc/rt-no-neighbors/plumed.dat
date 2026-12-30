@@ -1,0 +1,34 @@
+# In the first frame atom 4 has no neighbors, in the second frame no atom has neighbors.
+# The order parameters are zero, and the forces finite, for the atoms without neighbors.
+q1: Q1 SPECIES=1-5 SWITCH={RATIONAL R_0=0.3 D_MAX=0.8} MEAN
+q3: Q3 SPECIES=1-5 SWITCH={RATIONAL R_0=0.3 D_MAX=0.8} MEAN
+q4: Q4 SPECIES=1-5 SWITCH={RATIONAL R_0=0.3 D_MAX=0.8} MEAN
+q6: Q6 SPECIES=1-5 SWITCH={RATIONAL R_0=0.3 D_MAX=0.8} MEAN VMEAN
+lq6: LOCAL_Q6 SPECIES=q6 SWITCH={RATIONAL R_0=0.3 D_MAX=0.8} MEAN
+la6: LOCAL_AVERAGE SPECIES=q6 SWITCH={RATIONAL R_0=0.3 D_MAX=0.8} MEAN
+# no atom has a neighbor within 0.05, but the vectors are averaged over the neighbors within 0.8
+z6: Q6 SPECIES=1-5 SWITCH={RATIONAL R_0=0.03 D_MAX=0.05} MEAN
+lz6: LOCAL_Q6 SPECIES=z6 SWITCH={RATIONAL R_0=0.3 D_MAX=0.8} MEAN
+fcc: FCCUBIC SPECIES=1-5 SWITCH={RATIONAL R_0=0.3 D_MAX=0.8} MEAN
+tet: TETRAHEDRAL SPECIES=1-5 SWITCH={RATIONAL R_0=0.3 D_MAX=0.8} MEAN
+hex: HEXACTIC_PARAMETER SPECIES=1-5 PLANE=xy SWITCH={RATIONAL R_0=0.3 D_MAX=0.8} MEAN VMEAN
+lc: LOCAL_CRYSTALINITY SPECIES=1-5 GVECTOR1=1,1,1 GVECTOR2=2,0,0 SWITCH={RATIONAL R_0=0.3 D_MAX=0.8}
+lcs: SUM ARG=lc PERIODIC=NO
+mol: DISTANCES COMPONENTS ...
+  ATOMS1=1,6 LOCATION1=1
+  ATOMS2=2,7 LOCATION2=2
+  ATOMS3=3,8 LOCATION3=3
+  ATOMS4=4,9 LOCATION4=4
+  ATOMS5=5,10 LOCATION5=5
+...
+sm: SMAC SPECIES=mol KERNEL1={GAUSSIAN CENTER=0 SIGMA=0.5} KERNEL2={GAUSSIAN CENTER=pi/4 SIGMA=0.5} SWITCH={RATIONAL R_0=0.3 D_MAX=0.8} SWITCH_COORD={EXP R_0=4} MEAN
+# atoms 1 and 2 have only one neighbor, so there are no angles
+as: ATOMIC_SMAC SPECIES=1,2,4 KERNEL1={GAUSSIAN CENTER=pi/2 SIGMA=1.0} SWITCH_COORD={EXP R_0=4} SWITCH={RATIONAL R_0=0.3 D_MAX=0.8} MEAN
+
+PRINT ARG=q1,q3,q4,q6,lq6_av,la6,lz6_av,fcc_n,tet_n,hex_norm,lc,sm_smac,as_smac FILE=elements FMT=%8.4f
+PRINT ARG=q1.mean,q3.mean,q4.mean,q6.mean,q6_vmean,lq6.mean,la6.mean,z6.mean,lz6.mean,fcc.mean,tet.mean,hex.mean,hex_vmean,lcs,sm.mean,as.mean FILE=colvar FMT=%8.4f
+RESTRAINT ...
+  ARG=q1.mean,q3.mean,q4.mean,q6.mean,q6_vmean,lq6.mean,la6.mean,z6.mean,lz6.mean,fcc.mean,tet.mean,hex.mean,hex_vmean,lcs,sm.mean,as.mean
+  AT=0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1
+  KAPPA=1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1
+...
