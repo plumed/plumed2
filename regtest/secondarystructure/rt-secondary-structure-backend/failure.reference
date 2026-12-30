@@ -1,0 +1,5 @@
+the test backend fails
+on the GPU failed on another process
+more than one GPU backend for ALPHARMSD, ANTIBETARMSD and PARABETARMSD is available
+USEGPU can only be used with TYPE=DRMSD
+GPU_BACKEND can only be used together with USEGPU

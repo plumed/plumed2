@@ -19,14 +19,15 @@
    You should have received a copy of the GNU Lesser General Public License
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
+#include "secondarystructure/SecondaryStructureBackend.h"
 #include "secondarystructure/SecondaryStructureCount.h"
-#include "core/ActionRegister.h"
 #include "tools/OpenACC.h"
 #include "ACCDevice.h"
 #include "ACCParallelTaskManager.h"
 
 #include <openacc.h>
 
+#include <algorithm>
 #include <array>
 #include <memory>
 #include <vector>
@@ -37,10 +38,8 @@ namespace secondarystructure {
 namespace {
 /// For each segment, the value of the switching function and its contribution to the virial
 constexpr std::size_t segmentColumns=10;
-}
 
-/// The GPU version of ALPHARMSD_SCALAR, ANTIBETARMSD_SCALAR and PARABETARMSD_SCALAR (only with TYPE=DRMSD), created by
-/// ALPHARMSD, ANTIBETARMSD and PARABETARMSD with USEGPU. A step is done in these kernels:
+/// The number of segments of ALPHARMSD, ANTIBETARMSD and PARABETARMSD with USEGPU GPU_BACKEND=OPENACC. A step is done in these kernels:
 /// - for the sheets, the list of the pairs of strands within STRANDS_CUTOFF and whose switching function is not zero for
 ///   certain (one thread per pair, see sscount::segmentActive; the radii of the strands are computed first);
 /// - one thread per segment of that list (or per segment, for the helices): the segment is built
@@ -48,12 +47,12 @@ constexpr std::size_t segmentColumns=10;
 ///   functions as on the CPU (sscount::segmentPositions and sscount::segmentSwitch); the derivatives
 ///   are added to the atoms with atomics, the value and the virial are written for the next kernel;
 /// - the sum of the values and of the virial.
-/// The derivatives are copied back to the host and used as in SecondaryStructureCount: there is no backward pass.
 /// The pairs, the reference distances and the switching function are copied to the GPU once.
 /// The order of the sums is not fixed, so results are reproducible only up to rounding.
-class SecondaryStructureCountACC : public SecondaryStructureCount {
-  ACC::Device device_;
-  SwitchingFunctionAccelerable switchAcc;
+class SecondaryStructureACC :
+  public SecondaryStructureBackend {
+  const Action& action;
+  ACC::Device device;
   /// the device memory, that must be freed on its GPU
   struct Buffers {
     /// a copy of the reference distances, present on the device
@@ -75,113 +74,92 @@ class SecondaryStructureCountACC : public SecondaryStructureCount {
     OpenACC::memoryManager<double> sums;
   };
   std::unique_ptr<Buffers> buf_;
-  std::vector<double> hder_;
-  std::vector<double> hsums_;
-  /// The state of the step, between the functions below: the number of pairs of this process,
-  /// the number of the ones that are computed (read from the GPU in hcount_ with a list), the device pointers
-  std::size_t nmine_=0;
+  std::vector<double> sums_;
+  /// The state of the step, between the functions below: the number of atoms, that of the segments that are computed
+  /// (read from the GPU in count_ with a list), the segments and the device pointers
+  std::size_t natoms_=0;
   std::size_t nactive_=0;
   bool uselist_=false;
-  unsigned hcount_=0;
+  unsigned count_=0;
+  const SecondaryStructureSegments* segments_=nullptr;
   const Pbc* dpbc_=nullptr;
   const SwitchingFunctionAccelerable* dsw_=nullptr;
-  /// Queues the kernel of the segments and the sums (the results are downloaded in calculate():
-  /// a download into pageable host memory returns only when it is done, so in launch() it
-  /// would make launch() wait for the GPU)
+  /// The copies that are done once
+  void copySegments( const SecondaryStructureSegments& in );
+  /// Queues the kernel of the segments and the sums (the results are downloaded in finish():
+  /// a download into pageable host memory returns only when it is done, so in start() it
+  /// would wait for the GPU)
   void enqueueSegments();
 public:
-  static void registerKeywords( Keywords& keys );
-  explicit SecondaryStructureCountACC(const ActionOptions&);
-  ~SecondaryStructureCountACC() override;
-  SecondaryStructureCountACC(const SecondaryStructureCountACC&)=delete;
-  SecondaryStructureCountACC& operator=(const SecondaryStructureCountACC&)=delete;
-  /// Queues the copy of the positions and the list of the pairs or, without a list, the whole calculation
-  void launch() override;
-  void cancelLaunch() override;
-  void calculate() override;
+  explicit SecondaryStructureACC( Action& a ):
+    action(a),
+    buf_(std::make_unique<Buffers>()) {
+  }
+  ~SecondaryStructureACC() override {
+    // the device memory is freed here, on its GPU
+    ACC::DeviceScope scope(device.id());
+    if( buf_->drmsd ) {
+      buf_->drmsd->removeFromACCDevice();
+    }
+    buf_.reset();
+  }
+  SecondaryStructureACC( const SecondaryStructureACC& )=delete;
+  SecondaryStructureACC& operator=( const SecondaryStructureACC& )=delete;
+  void start( const SecondaryStructureSegments& in, const std::vector<Vector>& positions, const Pbc* pbc ) override;
+  void finish( double& value, std::vector<double>& derivatives ) override;
+  void cancel() override;
 };
 
-PLUMED_REGISTER_ACTION(SecondaryStructureCountACC,"ALPHARMSD_SCALAR_ACC")
-PLUMED_REGISTER_ACTION(SecondaryStructureCountACC,"ANTIBETARMSD_SCALAR_ACC")
-PLUMED_REGISTER_ACTION(SecondaryStructureCountACC,"PARABETARMSD_SCALAR_ACC")
+GpuBackendRegistration<SecondaryStructureBackend,SecondaryStructureACC> registration("OPENACC");
 
-void SecondaryStructureCountACC::registerKeywords( Keywords& keys ) {
-  SecondaryStructureCount::registerKeywords( keys );
+void SecondaryStructureACC::copySegments( const SecondaryStructureSegments& in ) {
+  auto& b=*buf_;
+  b.drmsd=std::make_unique<SecondaryStructureDRMSDInput<double> >( in.drmsd );
+  b.drmsd->toACCDevice();
+  std::vector<unsigned> flat;
+  for(const auto& p : in.pairs) {
+    flat.push_back( p.first );
+    flat.push_back( p.second );
+  }
+  b.pairs.resize( flat.size() );
+  b.pairs.copyToDevice( flat.data() );
+  b.active.resize( in.size() );
+  b.count.resize( 1 );
+  b.sums.resize( segmentColumns );
+  if( in.skipDistance>=0 ) {
+    b.strands.resize( in.strands.size() );
+    b.strands.copyToDevice( in.strands.data() );
+    b.radius.resize( natoms_ );
+  }
 }
 
-SecondaryStructureCountACC::SecondaryStructureCountACC(const ActionOptions&ao):
-  Action(ao),
-  SecondaryStructureCount(ao),
-  buf_(std::make_unique<Buffers>()) {
-  if( !usedrmsd ) {
-    error("on the GPU only TYPE=DRMSD is available");
-  }
-  std::string errors;
-  switchAcc.set( switchInput, errors );
-  if( errors.length()>0 ) {
-    error("problem reading SWITCH keyword : " + errors );
-  }
-  log.printf("  computed on the GPU\n");
-  // the work on the GPU is queued as soon as the atoms are available, see Action::launch()
-  setLaunchable();
-}
-
-SecondaryStructureCountACC::~SecondaryStructureCountACC() {
-  // the device memory is freed here, on its GPU
-  ACC::DeviceScope scope(device_.id());
-  if( buf_ && buf_->drmsd ) {
-    buf_->drmsd->removeFromACCDevice();
-  }
-  buf_.reset();
-}
-
-void SecondaryStructureCountACC::launch() {
-  const unsigned npairs=pairs.size();
-  const unsigned natoms=getNumberOfAtoms();
-  const unsigned stride=comm.Get_size();
-  const unsigned rank=comm.Get_rank();
-  // the pairs rank, rank+stride, ... are computed here, as in SecondaryStructureCount
-  const std::size_t nmine = nmine_ = rank<npairs ? (npairs-1-rank)/stride+1 : 0;
-  hder_.assign( 3*natoms+9, 0.0 );
+void SecondaryStructureACC::start( const SecondaryStructureSegments& in, const std::vector<Vector>& positions, const Pbc* pbc ) {
+  segments_=&in;
+  natoms_=positions.size();
   nactive_=0;
-  if( nmine==0 ) {
-    return;
-  }
-  ACC::DeviceScope scope(device_.resolve(*this));
+  const std::size_t natoms=natoms_;
+  const std::size_t nmine=in.size();
+  const std::size_t rank=in.first;
+  const std::size_t stride=in.stride;
+  ACC::DeviceScope scope(device.resolve(action));
   auto& b=*buf_;
   if( !b.drmsd ) {
-    b.drmsd=std::make_unique<SecondaryStructureDRMSDInput<double> >( drmsd );
-    b.drmsd->toACCDevice();
-    std::vector<unsigned> flat( 2*npairs );
-    for(unsigned i=0; i<npairs; ++i) {
-      flat[2*i]=pairs[i].first;
-      flat[2*i+1]=pairs[i].second;
-    }
-    b.pairs.resize( flat.size() );
-    b.pairs.copyToDevice( flat.data() );
-    b.active.resize( nmine );
-    b.count.resize( 1 );
-    b.sums.resize( segmentColumns );
-    if( skipDistance>=0 ) {
-      b.strands.resize( strands.size() );
-      b.strands.copyToDevice( strands.data() );
-      b.radius.resize( natoms );
-    }
+    copySegments( in );
   }
   const unsigned* dpairs=b.pairs.devicePtr();
   b.positions.resize( 3*natoms );
-  b.positions.copyToDeviceAsync( &getPositions()[0][0], accQueue );
+  b.positions.copyToDeviceAsync( &positions[0][0], accQueue );
   const double* dx=b.positions.devicePtr();
-  const Pbc* dpbc = dpbc_ = nopbc ? nullptr : b.pbc.update( &getPbc(), 1 );
-  dsw_=b.switchingFunction.update( &switchAcc, 1 );
+  const Pbc* dpbc = dpbc_ = pbc ? b.pbc.update( pbc, 1 ) : nullptr;
+  dsw_=b.switchingFunction.update( &in.switchingFunction, 1 );
   unsigned* dactive=b.active.devicePtr();
 
   // the radii of the strands, to skip the pairs whose switching function is zero
   const double* drad=nullptr;
-  if( skipDistance>=0 ) {
+  if( in.skipDistance>=0 ) {
     const unsigned* dstrands=b.strands.devicePtr();
     double* dradius=b.radius.devicePtr();
-    const std::size_t nstrands=strands.size();
+    const std::size_t nstrands=in.strands.size();
 #pragma acc parallel loop gang vector async(accQueue) \
                    firstprivate(nstrands) \
                       deviceptr(dx, dpbc, dstrands, dradius) \
@@ -193,12 +171,12 @@ void SecondaryStructureCountACC::launch() {
   }
 
   // the list of the pairs that are computed
-  uselist_ = strands_cutoff>0 || drad;
+  uselist_ = in.cutoff>0 || drad;
   if( uselist_ ) {
     unsigned* dcount=b.count.devicePtr();
     accZeroAsync( dcount, 1 );
-    const double cutoff=strands_cutoff;
-    const double skip=skipDistance;
+    const double cutoff=in.cutoff;
+    const double skip=in.skipDistance;
 #pragma acc parallel loop gang vector async(accQueue) \
                    firstprivate(nmine, rank, stride, cutoff, skip) \
                       deviceptr(dx, dpairs, dpbc, drad, dactive, dcount) \
@@ -212,22 +190,22 @@ void SecondaryStructureCountACC::launch() {
         dactive[slot]=p;
       }
     }
-    // the number of pairs in the list is needed to go on: calculate() reads it
+    // the number of pairs in the list is needed to go on: finish() reads it
   } else {
     nactive_=nmine;
     enqueueSegments();
   }
 }
 
-void SecondaryStructureCountACC::enqueueSegments() {
+void SecondaryStructureACC::enqueueSegments() {
   const std::size_t nactive=nactive_;
   if( nactive==0 ) {
     return;
   }
   auto& b=*buf_;
-  const unsigned natoms=getNumberOfAtoms();
-  const unsigned stride=comm.Get_size();
-  const unsigned rank=comm.Get_rank();
+  const std::size_t natoms=natoms_;
+  const std::size_t rank=segments_->first;
+  const std::size_t stride=segments_->stride;
   const bool uselist=uselist_;
   const SecondaryStructureDRMSDInput<double>* dd=b.drmsd.get();
   const unsigned* dpairs=b.pairs.devicePtr();
@@ -241,8 +219,8 @@ void SecondaryStructureCountACC::enqueueSegments() {
   b.derivatives.resize( 3*natoms );
   double* dder=b.derivatives.devicePtr();
   accZeroAsync( dder, 3*natoms );
-  const unsigned nstr=nstructures;
-  const bool alignStrands=!alpha;
+  const unsigned nstr=segments_->nstructures;
+  const bool alignStrands=segments_->alignStrands;
   const unsigned nsegatoms=maxAtomsInSegment;
   const unsigned nstrand=sscount::strandAtoms;
   const unsigned nder=sscount::segmentDerivatives;
@@ -299,47 +277,33 @@ void SecondaryStructureCountACC::enqueueSegments() {
   }
 }
 
-void SecondaryStructureCountACC::cancelLaunch() {
-  // the queued work reads the positions of this action, that are about to change
-  if( nmine_>0 ) {
-    ACC::DeviceScope scope(device_.id());
+void SecondaryStructureACC::cancel() {
+  // the queued work reads the positions
+  ACC::DeviceScope scope(device.id());
+  acc_wait( accQueue );
+}
+
+void SecondaryStructureACC::finish( double& value, std::vector<double>& derivatives ) {
+  value=0.0;
+  derivatives.assign( 3*natoms_+9, 0.0 );
+  ACC::DeviceScope scope(device.id());
+  auto& b=*buf_;
+  if( uselist_ ) {
+    b.count.copyFromDeviceAsync( &count_, accQueue );
     acc_wait( accQueue );
+    nactive_=count_;
+    enqueueSegments();
+  }
+  if( nactive_>0 ) {
+    sums_.resize( segmentColumns );
+    b.sums.copyFromDeviceAsync( sums_.data(), accQueue );
+    b.derivatives.copyFromDeviceAsync( derivatives.data(), accQueue );
+    acc_wait( accQueue );
+    value=sums_[0];
+    std::copy( sums_.begin()+1, sums_.end(), derivatives.begin()+3*natoms_ );
   }
 }
 
-void SecondaryStructureCountACC::calculate() {
-  // unless launch() did it already
-  if( !takeLaunch() ) {
-    launch();
-  }
-  const unsigned natoms=getNumberOfAtoms();
-  const unsigned stride=comm.Get_size();
-  double value=0.0;
-  if( nmine_>0 ) {
-    ACC::DeviceScope scope(device_.id());
-    auto& b=*buf_;
-    if( uselist_ ) {
-      b.count.copyFromDeviceAsync( &hcount_, accQueue );
-      acc_wait( accQueue );
-      nactive_=hcount_;
-      enqueueSegments();
-    }
-    if( nactive_>0 ) {
-      hsums_.resize( segmentColumns );
-      b.sums.copyFromDeviceAsync( hsums_.data(), accQueue );
-      b.derivatives.copyFromDeviceAsync( hder_.data(), accQueue );
-      acc_wait( accQueue );
-      value=hsums_[0];
-      for(unsigned j=0; j<9; ++j) {
-        hder_[3*natoms+j]=hsums_[1+j];
-      }
-    }
-  }
-  if( stride>1 ) {
-    comm.Sum( value );
-    comm.Sum( hder_ );
-  }
-  setValueAndDerivatives( value, hder_ );
 }
 
 }

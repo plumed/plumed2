@@ -20,6 +20,7 @@
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "SecondaryStructureBase.h"
+#include "SecondaryStructureCount.h"
 #include "core/ActionShortcut.h"
 #include "core/ActionRegister.h"
 
@@ -110,7 +111,8 @@ distance of the segment from the reference is certainly larger than that distanc
 STRANDS_CUTOFF=0 cheaper). The vectors that appear in the expanded input
 (the distances of the strands, the distances from the reference structure and their switching functions) are only computed when they are
 used elsewhere in the input, e.g. when the vector that is the value of the action with LESS_THAN is printed. The result is the same.
-With `USEGPU` and TYPE=DRMSD the same calculation is done on the GPU by PARABETARMSD_SCALAR_ACC, from the gpu_openacc module: one GPU thread per pair of strands within `STRANDS_CUTOFF`. With `USEGPU` and the other types the number of segments is the sum of the vector of the switching functions.
+With `USEGPU` (only with TYPE=DRMSD) the same calculation is done on the GPU, by one of the modules [gpu_openacc](module_gpu_openacc.md) and
+[gpu_cuda_hip](module_gpu_cuda_hip.md) (also on AMD GPUs): choose it with `GPU_BACKEND` if both are installed.
 
 ## Chains and residues
 
@@ -165,7 +167,7 @@ void ParabetaRMSD::registerKeywords( Keywords& keys ) {
            "the default is converted). Use STRANDS_CUTOFF=0 to compute all the pairs of strands");
   keys.needsAction("LOWEST");
   keys.addActionNameSuffix("_SCALAR");
-  keys.addActionNameSuffix("_SCALAR_ACC");
+  SecondaryStructureCount::registerGpuKeywords( keys );
   keys.needsAction("DISTANCE");
   keys.needsAction("CUSTOM");
 }
@@ -276,8 +278,10 @@ ParabetaRMSD::ParabetaRMSD(const ActionOptions&ao):
   SecondaryStructureInput::addStructure( structure, 2, reference );
 
   std::string type;
-  bool nopbc=false, usegpu=false;
-  std::string distanceAction = SecondaryStructureInput::readDistanceAction( this, type, nopbc, usegpu );
+  bool nopbc=false;
+  std::string distanceAction = SecondaryStructureInput::readDistanceAction( this, type, nopbc );
+  const auto gpu = SecondaryStructureCount::readGpuKeywords( this, type );
+  distanceAction += gpu.distances;
   std::string lab = getShortcutLabel() + "_low";
   if( uselessthan ) {
     lab = getShortcutLabel();
@@ -316,28 +320,23 @@ ParabetaRMSD::ParabetaRMSD(const ActionOptions&ao):
     // Create the less than object
     readInputLine( getShortcutLabel() + "_lt: LESS_THAN ARG=" + lab + " SWITCH={" + ltmap  +"}");
   }
-  if( usegpu && type!="DRMSD" ) {
-    // there is no GPU version of the single action with the RMSD
-    SecondaryStructureInput::addSum( this, uselessthan );
-  } else {
-    // The number of segments that are similar to a sheet is computed by a single action: without the vectors above,
-    // which are only computed if they are used elsewhere in the input. With USEGPU this is its GPU version
-    std::string chainsizes=std::to_string(chains[0]);
-    for(unsigned i=1; i<chains.size(); ++i) {
-      chainsizes += "," + std::to_string(chains[i]);
-    }
-    std::string sumline = getShortcutLabel() + (uselessthan ? "_lessthan" : "") + ": PARABETARMSD_SCALAR" + (usegpu ? "_ACC " : " ") + atoms
-                          + " CHAIN_SIZES=" + chainsizes + " STYLE=" + style + " TYPE=" + type + " SWITCH={" + ltmap + "}" + structure;
-    if( strands_cutoff>0 ) {
-      std::string str_cut;
-      Tools::convert( strands_cutoff, str_cut );
-      sumline += " STRANDS_CUTOFF=" + str_cut;
-    }
-    if( nopbc ) {
-      sumline += " NOPBC";
-    }
-    readInputLine( sumline );
+  // The number of segments that are similar to a sheet is computed by a single action: without the vectors above,
+  // which are only computed if they are used elsewhere in the input.
+  std::string chainsizes=std::to_string(chains[0]);
+  for(unsigned i=1; i<chains.size(); ++i) {
+    chainsizes += "," + std::to_string(chains[i]);
   }
+  std::string sumline = getShortcutLabel() + (uselessthan ? "_lessthan" : "") + ": PARABETARMSD_SCALAR" + gpu.count + " " + atoms
+                        + " CHAIN_SIZES=" + chainsizes + " STYLE=" + style + " TYPE=" + type + " SWITCH={" + ltmap + "}" + structure;
+  if( strands_cutoff>0 ) {
+    std::string str_cut;
+    Tools::convert( strands_cutoff, str_cut );
+    sumline += " STRANDS_CUTOFF=" + str_cut;
+  }
+  if( nopbc ) {
+    sumline += " NOPBC";
+  }
+  readInputLine( sumline );
 }
 
 }

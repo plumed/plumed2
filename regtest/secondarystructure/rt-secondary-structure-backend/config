@@ -1,0 +1,53 @@
+type=driver
+plumed_modules=secondarystructure
+plumed_needs="tools:dlopen"
+mpiprocs=2
+# ALPHARMSD, ANTIBETARMSD and PARABETARMSD with USEGPU and a backend loaded by the test, that runs on the CPU: the results are compared
+# with those without a backend. Then the backend fails at the second step on the last process: both must stop with an error, and
+# not wait for each other.
+arg="--plumed plumed.dat --trajectory-stride 10 --timestep 0.005 --ixyz amyloid.xyz --dump-forces forces --dump-forces-fmt=%10.6f --dump-full-virial"
+extra_files="../rt33/amyloid.pdb ../rt33/amyloid.xyz ../../gpu_cuda_hip/rt-secondary-structure/plumed.dat"
+export PLUMED_STACK_TRACE=no
+
+function plumed_regtest_before(){
+  {
+    echo "LOAD FILE=TestBackend.cpp"
+    sed 's/GPU_BACKEND=CUDA/GPU_BACKEND=TEST/' plumed.dat
+    # six residues are a single segment: the second process has none
+    echo "one: ALPHARMSD RESIDUES=2-7 R_0=0.1 USEGPU GPU_BACKEND=TEST"
+    echo "one_cpu: ALPHARMSD RESIDUES=2-7 R_0=0.1"
+    echo "PRINT ARG=one,one_cpu FILE=one FMT=%10.6f"
+  } > plumed_test.dat
+  mv plumed_test.dat plumed.dat
+}
+
+function plumed_regtest_after(){
+  # the sign of a zero depends on the compiler
+  sed 's/-0\.000000/ 0.000000/g' differences > unsigned && mv unsigned differences
+  # the largest force, and component of the virial, of the differences on each process: must be zero
+  for rank in 0 1 ; do
+    awk 'NF==4 || NF==9{for(i=(NF==4?2:1);i<=NF;i++){v=$i<0?-$i:$i; if(v>m)m=v}; n++} END{printf("%d lines, the largest value is %.5f\n",n,m)}' forces.$rank
+  done > maxforce
+  # the errors
+  printf 'LOAD FILE=TestBackend.cpp\nMOLINFO STRUCTURE=amyloid.pdb\n' > head
+  echo "a: ALPHARMSD RESIDUES=all R_0=0.1 USEGPU GPU_BACKEND=TEST" | cat head - > plumed_failure.dat
+  echo "PRINT ARG=a FILE=colvar_failure" >> plumed_failure.dat
+  export TEST_BACKEND_FAILS=1
+  plumed_with_ranks 2 driver --plumed plumed_failure.dat --ixyz amyloid.xyz > failure.out 2>&1 && echo "NO ERROR" > failure
+  for text in "the test backend fails" "on the GPU failed on another process" ; do
+    grep -q "$text" failure.out && echo "$text"
+  done >> failure
+  unset TEST_BACKEND_FAILS
+  # two backends, and none selected; the other types; GPU_BACKEND alone
+  while read -r keywords ; do
+    echo "a: ANTIBETARMSD RESIDUES=all R_0=0.1 $keywords" | cat head - > plumed_error.dat
+    plumed_with_ranks 2 driver --plumed plumed_error.dat --ixyz amyloid.xyz > error.out 2>&1 < /dev/null && echo "NO ERROR" >> failure
+    grep -o -e "more than one GPU backend for .* is available" -e "USEGPU can only be used with TYPE=DRMSD" \
+      -e "GPU_BACKEND can only be used together with USEGPU" error.out | sort -u >> failure
+  done <<'EOT'
+USEGPU
+USEGPU GPU_BACKEND=TEST TYPE=OPTIMAL
+GPU_BACKEND=TEST
+EOT
+  rm -f forces.0 forces.1
+}

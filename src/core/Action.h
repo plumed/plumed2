@@ -323,6 +323,7 @@ public:
 /// Called instead of using it when another action changed the atoms (e.g. FIT_TO_TEMPLATE) after launch():
 /// the atoms are then retrieved again and calculate() is called as if launch() had not been.
 /// It should wait for the queued work if that reads or writes data of this action.
+/// It must not throw for an error of that work: the other processes would not know it, and wait for this one.
   virtual void cancelLaunch() {}
 
 protected:
