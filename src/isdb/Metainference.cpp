@@ -47,10 +47,10 @@ resulting from the instantaneous value of the bias the weight of each replica ca
 over a give time using the keyword AVERAGING.
 
 The data can be averaged by using multiple replicas and weighted for a bias if present.
-The functional form of Metainference can be chosen among four variants selected
-with NOISE=GAUSS,MGAUSS,OUTLIERS,MOUTLIERS,GENERIC which correspond to modelling the noise for
+The functional form of Metainference can be chosen among six variants selected
+with NOISETYPE=GAUSS,MGAUSS,MARGINAL,OUTLIERS,MOUTLIERS,GENERIC which correspond to modelling the noise for
 the arguments as a single gaussian common to all the data points, a gaussian per data
-point, a single long-tailed gaussian common to all the data points, a log-tailed
+point, a gaussian per data point whose uncertainty is not sampled (see below), a single long-tailed gaussian common to all the data points, a log-tailed
  gaussian per data point or using two distinct noises as for the most general formulation of Metainference.
 In this latter case the noise of the replica-averaging is gaussian (one per data point) and the noise for
 the comparison with the experimental data can chosen using the keyword LIKELIHOOD
@@ -71,6 +71,21 @@ too large and the acceptance rate drops it is possible to make the MC move over 
 exclusive, random subset of size MC_CHUNKSIZE and run more than one move setting MC_STEPS
 in such a way that MC_CHUNKSIZE*MC_STEPS will cover all the data points.
 
+With NOISETYPE=MARGINAL the uncertainties are not sampled: the likelihood of MGAUSS is integrated analytically over
+the uncertainty of each data point. For a data point with deviation $\delta$ between the calculated and the experimental value
+
+$$
+\frac{E}{k_B T} = -\log \int_{s_{min}}^{s_{max}} \frac{1}{s\,\log(s_{max}/s_{min})} \frac{1}{\sqrt{2\pi}s} e^{-\frac{\delta^2}{2s^2}} ds
+$$
+
+where $s_{min}^2$ and $s_{max}^2$ are the squares of SIGMA_MIN and SIGMA_MAX plus the square of the uncertainty in the mean (multiplied by the scale).
+The restraint is on average close to that of MGAUSS, without the noise of the Monte Carlo sampling and without its parameters: SIGMA0 is not used,
+and DSIGMA and MC_CHUNKSIZE are errors. The two are the same when the uncertainty in the mean is negligible with respect to SIGMA_MIN; otherwise they differ
+because here the prior is on the total uncertainty $s$. SIGMA_MIN must be larger than zero, and if it is equal to SIGMA_MAX the noise is a gaussian with that uncertainty.
+The `sigma` components contain an estimate of the uncertainty of each data point given the current deviation: the value for which MGAUSS
+would give the same force. It is close to the deviation when this is between $s_{min}$ and $s_{max}$, so that the data points that disagree with the
+simulation have a large `sigma`. It is the same in all the replicas, and there is no `acceptSigma` component. The scale and the offset, if any, are sampled as with the other variants.
+
 Calculated and experimental data can be compared modulo a scaling factor and/or an offset
 using SCALEDATA and/or ADDOFFSET, the sampling is obtained by a MC algorithm either using
 a flat or a gaussian prior setting it with SCALE_PRIOR or OFFSET_PRIOR. With a flat prior the
@@ -80,7 +95,7 @@ which also sets the size of the moves.
 
 The prior of each uncertainty is a Jeffreys prior. With a single uncertainty for all the data (GAUSS and OUTLIERS)
 the scale and the offset (and the scale of REGRES_ZERO) add one more Jeffreys prior each, which compensates for the
-weaker restraint that results from sampling them. With an uncertainty per data point (MGAUSS, MOUTLIERS and GENERIC)
+weaker restraint that results from sampling them. With an uncertainty per data point (MGAUSS, MARGINAL, MOUTLIERS and GENERIC)
 they do not change the prior.
 
 The random numbers of the Monte Carlo are seeded from the clock, so that two runs are different;
@@ -137,6 +152,32 @@ LABEL=spe
 ... METAINFERENCE
 
 PRINT ARG=spe.bias FILE=BIAS STRIDE=1
+```
+
+The same can be done without sampling the uncertainties:
+
+```plumed
+RDC ...
+LABEL=rdc
+SCALE=0.0001
+GYROM=-72.5388
+ATOMS1=22,23
+ATOMS2=25,27
+ATOMS3=29,31
+ATOMS4=33,34
+... RDC
+
+METAINFERENCE ...
+ARG=rdc.*
+NOISETYPE=MARGINAL
+PARAMETERS=1.9190,2.9190,3.9190,4.9190
+SCALEDATA SCALE0=1 SCALE_MIN=0.1 SCALE_MAX=3 DSCALE=0.01
+SIGMA_MIN=0.01 SIGMA_MAX=3
+SIGMA_MEAN0=0.001
+LABEL=spe
+... METAINFERENCE
+
+PRINT ARG=spe.* FILE=BIAS STRIDE=1
 ```
 
 in the following example instead of using one uncertainty parameter per data point we use

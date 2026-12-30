@@ -50,5 +50,9 @@ function plumed_regtest_after(){
   expect_error "three SIGMA_MIN for two data" "$M SIGMA0=1 SIGMA_MIN=0.01,0.01,0.01 SIGMA_MAX=10,10,10"
   expect_error "three DSIGMA for two data" "$M SIGMA0=1 DSIGMA=0.1,0.1,0.1"
   expect_error "SIGMA_MIN above SIGMA_MAX" "NOISETYPE=GAUSS SIGMA_MEAN0=0.1 SIGMA0=1 SIGMA_MIN=2 SIGMA_MAX=1 TEMP=300"
+  local I="NOISETYPE=MARGINAL SIGMA_MEAN0=0.1 SIGMA_MAX=10 TEMP=300"
+  expect_error "MARGINAL with DSIGMA" "$I SIGMA_MIN=0.01 DSIGMA=0.1"
+  expect_error "MARGINAL with MC_CHUNKSIZE" "$I SIGMA_MIN=0.01 MC_CHUNKSIZE=1"
+  expect_error "MARGINAL without SIGMA_MIN" "$I"
   rm -f bad.dat bad.out
 }

@@ -23,7 +23,7 @@ ERROR in input to action METAINFERENCE : Unknown OPTSIGMAMEAN type! It should be
 no SIGMA_MEAN0: exit code 1
 ERROR in input to action METAINFERENCE : If you don't use OPTSIGMAMEAN and you are not RESTARTING then you MUST SET SIGMA_MEAN0
 two SIGMA_MEAN0 with GAUSS: exit code 1
-ERROR in input to action METAINFERENCE : If you want to use more than one SIGMA_MEAN0 you should use NOISETYPE=MGAUSS|MOUTLIERS
+ERROR in input to action METAINFERENCE : If you want to use more than one SIGMA_MEAN0 you should use NOISETYPE=MGAUSS|MARGINAL|MOUTLIERS|GENERIC
 unknown SCALE_PRIOR: exit code 1
 ERROR in input to action METAINFERENCE : Unknown SCALE_PRIOR type!
 SCALEDATA without DSCALE: exit code 1
@@ -41,11 +41,11 @@ ERROR in input to action METAINFERENCE : REGRES_ZERO and SCALEDATA are mutually 
 REGRES_ZERO with ADDOFFSET: exit code 1
 ERROR in input to action METAINFERENCE : REGRES_ZERO and ADDOFFSET are mutually exclusive
 two SIGMA0 with GAUSS: exit code 1
-ERROR in input to action METAINFERENCE : If you want to use more than one SIGMA you should use NOISETYPE=MGAUSS|MOUTLIERS|GENERIC
+ERROR in input to action METAINFERENCE : If you want to use more than one SIGMA you should use NOISETYPE=MGAUSS|MARGINAL|MOUTLIERS|GENERIC
 two SIGMA_MIN with GAUSS: exit code 1
-ERROR in input to action METAINFERENCE : If you want to use more than one SIGMA you should use NOISETYPE=MGAUSS|MOUTLIERS|GENERIC
+ERROR in input to action METAINFERENCE : If you want to use more than one SIGMA you should use NOISETYPE=MGAUSS|MARGINAL|MOUTLIERS|GENERIC
 two SIGMA_MAX with GAUSS: exit code 1
-ERROR in input to action METAINFERENCE : If you want to use more than one SIGMA you should use NOISETYPE=MGAUSS|MOUTLIERS|GENERIC
+ERROR in input to action METAINFERENCE : If you want to use more than one SIGMA you should use NOISETYPE=MGAUSS|MARGINAL|MOUTLIERS|GENERIC
 different number of SIGMA_MIN and SIGMA_MAX: exit code 1
 ERROR in input to action METAINFERENCE : The number of values for SIGMA_MIN and SIGMA_MAX must be the same
 two DSIGMA with GAUSS: exit code 1
@@ -55,12 +55,18 @@ ERROR in input to action METAINFERENCE : SEED must be a non-negative integer
 no TEMP: exit code 1
 ERROR in input to action METAINFERENCE : Unless the MD engine passes the temperature to plumed, you must specify it using TEMP
 three SIGMA_MEAN0 for two data: exit code 1
-ERROR in input to action METAINFERENCE : SIGMA_MEAN0 can accept either one single value or as many values as the number of arguments (with NOISETYPE=MGAUSS|MOUTLIERS|GENERIC)
+ERROR in input to action METAINFERENCE : SIGMA_MEAN0 can accept either one single value or as many values as the number of arguments (with NOISETYPE=MGAUSS|MARGINAL|MOUTLIERS|GENERIC)
 three SIGMA0 for two data: exit code 1
-ERROR in input to action METAINFERENCE : SIGMA0 can accept either one single value or as many values as the number of arguments (with NOISETYPE=MGAUSS|MOUTLIERS|GENERIC)
+ERROR in input to action METAINFERENCE : SIGMA0 can accept either one single value or as many values as the number of arguments (with NOISETYPE=MGAUSS|MARGINAL|MOUTLIERS|GENERIC)
 three SIGMA_MIN for two data: exit code 1
-ERROR in input to action METAINFERENCE : SIGMA_MIN can accept either one single value or as many values as the number of arguments (with NOISETYPE=MGAUSS|MOUTLIERS|GENERIC)
+ERROR in input to action METAINFERENCE : SIGMA_MIN can accept either one single value or as many values as the number of arguments (with NOISETYPE=MGAUSS|MARGINAL|MOUTLIERS|GENERIC)
 three DSIGMA for two data: exit code 1
 ERROR in input to action METAINFERENCE : DSIGMA can accept either one single value or as many values as the number of arguments (with NOISETYPE=MGAUSS|MOUTLIERS|GENERIC)
 SIGMA_MIN above SIGMA_MAX: exit code 1
 ERROR in input to action METAINFERENCE : SIGMA_MIN must not be larger than SIGMA_MAX
+MARGINAL with DSIGMA: exit code 1
+ERROR in input to action METAINFERENCE : DSIGMA cannot be used with NOISETYPE=MARGINAL, that does not sample the uncertainties
+MARGINAL with MC_CHUNKSIZE: exit code 1
+ERROR in input to action METAINFERENCE : MC_CHUNKSIZE cannot be used with NOISETYPE=MARGINAL, that does not sample the uncertainties
+MARGINAL without SIGMA_MIN: exit code 1
+ERROR in input to action METAINFERENCE : SIGMA_MIN must be larger than zero with NOISETYPE=MARGINAL
