@@ -1,0 +1,10 @@
+# DUMPVECTOR and DUMPPDB at the end of the run (STRIDE=0, the default)
+d: DISTANCE ATOMS1=1,2 ATOMS2=3,4
+c: COLLECT ARG=d TYPE=vector STRIDE=2
+k: CONSTANT VALUES=1,2
+# a vector that is calculated at every step for another action: that of the last step
+e: DISTANCE ATOMS1=1,3 ATOMS2=2,4
+PRINT ARG=e FILE=colvar FMT=%8.4f
+DUMPVECTOR ARG=c FILE=collected FMT=%8.4f
+DUMPVECTOR ARG=k,e FILE=last FMT=%8.4f
+DUMPPDB ARG=e FILE=last.pdb FMT=%8.4f
