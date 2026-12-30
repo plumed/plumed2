@@ -25,6 +25,9 @@
 #include "core/ActionWithMatrix.h"
 #include "core/ParallelTaskManager.h"
 
+#include <cmath>
+#include <cstddef>
+
 namespace PLMD {
 namespace matrixtools {
 
@@ -85,11 +88,16 @@ private:
   template <typename FP>
   void fillInputData( std::vector<FP>& inputdata, ArgumentsBookkeeping& argumentsMap ) const ;
   void getBasicMatrixBookeeping( ArgumentsBookkeeping& argumentsMap ) const ;
+/// True if some elements of the matrix are not stored. The longest row can be full also in a sparse matrix
+  static bool hasMissingElements( const Value* arg );
+/// True if all the elements of the matrix are stored, in the order of the columns
+  static bool isStoredInOrder( const Value* arg );
 public:
   static void registerKeywords( Keywords& keys );
   explicit MatrixTimesMatrix(const ActionOptions&);
   void prepare() override ;
   unsigned getNumberOfDerivatives() override;
+  int checkTaskIsActive( const unsigned& itask ) const override ;
   void calculate() override ;
   void getInputData( std::vector<double>& inputdata, ArgumentsBookkeeping& argumentsMap ) const override ;
   void getInputData( std::vector<float>& inputdata, ArgumentsBookkeeping& argumentsMap ) const override ;
@@ -176,6 +184,57 @@ unsigned MatrixTimesMatrix<CV, myPTM>::getNumberOfDerivatives() {
   return getPntrToArgument(0)->getNumberOfStoredValues() + getPntrToArgument(1)->getNumberOfStoredValues();
 }
 
+/// Without a mask, a row of the product is zero if the elements of that row of the first matrix are. The rows of the second
+/// matrix are not those of the product, and can be fewer
+template <class CV, typename myPTM>
+int MatrixTimesMatrix<CV, myPTM>::checkTaskIsActive( const unsigned& itask ) const {
+  if( getNumberOfMasks()>0 ) {
+    return ActionWithMatrix::checkTaskIsActive( itask );
+  }
+  const Value* arg = getPntrToArgument(0);
+  if( isDissimilarities || !arg->isDerivativeZeroWhenValueIsZero() ) {
+    return 1;
+  }
+  const std::size_t start = itask*static_cast<std::size_t>( arg->getNumberOfColumns() );
+  const std::size_t rowlen = arg->getRowLength( itask );
+  for(std::size_t k=0; k<rowlen; ++k) {
+    if( std::fabs( arg->get( start+k, false ) )>0.0 ) {
+      return 1;
+    }
+  }
+  return -1;
+}
+
+template <class CV, typename myPTM>
+bool MatrixTimesMatrix<CV, myPTM>::hasMissingElements( const Value* arg ) {
+  const std::size_t nrows = arg->getShape()[0], ncols = arg->getShape()[1];
+  if( arg->getNumberOfColumns()<ncols ) {
+    return true;
+  }
+  for(std::size_t i=0; i<nrows; ++i) {
+    if( arg->getRowLength(i)<ncols ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+template <class CV, typename myPTM>
+bool MatrixTimesMatrix<CV, myPTM>::isStoredInOrder( const Value* arg ) {
+  if( hasMissingElements( arg ) ) {
+    return false;
+  }
+  const std::size_t nrows = arg->getShape()[0], ncols = arg->getShape()[1];
+  for(std::size_t i=0; i<nrows; ++i) {
+    for(std::size_t j=0; j<ncols; ++j) {
+      if( arg->getRowIndex( i, j )!=j ) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 template <class CV, typename myPTM>
 void MatrixTimesMatrix<CV, myPTM>::prepare() {
   ActionWithVector::prepare();
@@ -196,21 +255,15 @@ void MatrixTimesMatrix<CV, myPTM>::prepare() {
 
 template <class CV, typename myPTM>
 void MatrixTimesMatrix<CV, myPTM>::calculate() {
-  if( !getPntrToComponent(0)->isDerivativeZeroWhenValueIsZero() ) {
-    if( getPntrToArgument(0)->getNumberOfColumns()<getPntrToArgument(0)->getShape()[1] ) {
-      if( !doNotCalculateDerivatives() ) {
-        error("cannot calculate derivatives for this action with sparse matrices");
-      } else if(isDissimilarities ) {
-        error("cannot calculate dissimilarities for sparse matrices");
-      }
+  const Value* first = getPntrToArgument(0);
+  const Value* second = getPntrToArgument(1);
+  if( !getPntrToComponent(0)->isDerivativeZeroWhenValueIsZero() && !doNotCalculateDerivatives() ) {
+    if( first->getNumberOfColumns()<first->getShape()[1] || second->getNumberOfColumns()<second->getShape()[1] ) {
+      error("cannot calculate derivatives for this action with sparse matrices");
     }
-    if( getPntrToArgument(1)->getNumberOfColumns()<getPntrToArgument(1)->getShape()[1] ) {
-      if( !doNotCalculateDerivatives() ) {
-        error("cannot calculate derivatives for this action with sparse matrices");
-      } else if( isDissimilarities ) {
-        error("cannot calculate dissimilarities for sparse matrices");
-      }
-    }
+  }
+  if( isDissimilarities && ( hasMissingElements( first ) || hasMissingElements( second ) ) ) {
+    error("cannot calculate dissimilarities for sparse matrices");
   }
   if( getNumberOfMasks()>0 || diagzero ) {
     updateBookeepingArrays( taskmanager.getActionInput().outmat );
@@ -262,7 +315,7 @@ void MatrixTimesMatrix<CV, myPTM>::calculate() {
     }
     copyMatrixBookeepingFromFirstComponent( taskmanager.getActionInput().outmat );
   }
-  taskmanager.getActionInput().secondMatrixIsSparse = getPntrToArgument(1)->getNumberOfColumns()<getPntrToArgument(1)->getShape()[1];
+  taskmanager.getActionInput().secondMatrixIsSparse = !isStoredInOrder( second );
   if( no_thread_gather ) {
     taskmanager.setupParallelTaskManager( getPntrToArgument(0)->getNumberOfColumns(), 0 );
     taskmanager.setWorkspaceSize( 4*getPntrToArgument(0)->getNumberOfColumns() );
@@ -517,7 +570,9 @@ void MatrixTimesMatrix<CV, myPTM>::performTask( std::size_t task_index,
 template <class CV, typename myPTM>
 void MatrixTimesMatrix<CV, myPTM>::applyNonZeroRankForces( std::vector<double>& outforces ) {
   Value* arg1 = getPntrToArgument(1);
-  if( arg1->getNumberOfColumns()<arg1->getShape()[1] ) {
+  // read as a constant, or the data would be copied to the GPU again
+  const auto& manager = taskmanager;
+  if( manager.getActionInput().secondMatrixIsSparse ) {
     std::size_t maxcol = arg1->getLengthOfLongestColumn();
     std::vector<std::size_t>& loc = taskmanager.getActionInput().locations_v;
     if( loc.size()!=(1+maxcol)*arg1->getShape()[1] ) {
