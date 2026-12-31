@@ -1,3 +1,4 @@
 25 kernels read from 'Kernels_metad.data' and compressed to 23, written to 'Converted_metad.data'
 25 kernels read from 'Kernels_explore.data' and compressed to 16, written to 'Converted_explore.data'
 25 kernels read from 'Kernels_flat.data' and compressed to 15, written to 'Converted_flat.data'
+2 kernels read from 'Kernels_scaled.data' and compressed to 1, written to 'Converted_scaled.data'

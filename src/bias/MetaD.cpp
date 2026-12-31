@@ -20,6 +20,7 @@
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "Bias.h"
+#include "tools/LogWeights.h"
 #include "MetaDKernel.h"
 #include "MetaDGrid.h"
 #include "MetaDHills.h"
@@ -650,7 +651,7 @@ private:
   bool flying_=false;
   // kinetics from metadynamics
   bool acceleration_=false;
-  double acc_=0.0;
+  double log_acc_=logZeroWeight();
   double acc_restart_mean_=0.0;
   /// the step of the acceleration factor read from ACCELERATION_RFILE
   long long int acc_restart_step_=0;
@@ -2064,17 +2065,18 @@ void MetaD::calculate() {
   // calculate the acceleration factor
   // (only once per STRIDE steps: the action can be calculated more often when other actions need it)
   if(acceleration_&&!schedule_.isRunFirstStep(getStep())&&!isCalculationOnly()&&getStep()%getStride()==0) {
-    acc_ += static_cast<double>(getStride()) * std::exp(ene/(kbt_));
-    const double mean_acc = acc_/static_cast<double>(getStep());
+    log_acc_ = logAddExp(log_acc_,std::log(static_cast<double>(getStride()))+ene/kbt_);
+    const double mean_acc = std::exp(log_acc_-std::log(static_cast<double>(getStep())));
     getPntrToComponent("acc")->set(mean_acc);
   } else if (acceleration_ && !isCalculationOnly() && schedule_.isRunFirstStep(getStep()) && acc_restart_mean_ > 0.0) {
     if(getStep()>acc_restart_step_ && !isCalculationOnly() && getStep()%getStride()==0) {
       // the previous run did not compute this step (the steps in between, if any, are assumed to have the mean value)
-      acc_ = acc_restart_mean_ * static_cast<double>(getStep()-getStride()) + static_cast<double>(getStride()) * std::exp(ene/(kbt_));
-      getPntrToComponent("acc")->set(acc_/static_cast<double>(getStep()));
+      log_acc_ = logAddExp(std::log(acc_restart_mean_)+std::log(static_cast<double>(getStep()-getStride())),
+                           std::log(static_cast<double>(getStride()))+ene/kbt_);
+      getPntrToComponent("acc")->set(std::exp(log_acc_-std::log(static_cast<double>(getStep()))));
     } else {
       // (with STRIDE, the acceleration is accumulated at the steps that are multiples of STRIDE)
-      acc_ = acc_restart_mean_ * static_cast<double>(getStep()-getStep()%getStride());
+      log_acc_ = std::log(acc_restart_mean_)+std::log(static_cast<double>(getStep()-getStep()%getStride()));
     }
     if(fa_.enabled) {
       // has to be done here if restarting, as the acc is not defined before
@@ -2411,7 +2413,7 @@ void MetaD::updateFrequencyAdaptiveStride() {
     getPntrToComponent("pace")->set(current_stride_);
     return;
   }
-  const double mean_acc = acc_/static_cast<double>(getStep());
+  const double mean_acc = std::exp(log_acc_-std::log(static_cast<double>(getStep())));
   int tmp_stride= stride_*floor((mean_acc/fa_.min_acceleration)+0.5);
   if(mean_acc >= fa_.min_acceleration) {
     if(tmp_stride > current_stride_) {
@@ -2459,7 +2461,7 @@ void MetaD::writeCheckpoint(CheckpointWriter& w) {
     w.write("exchange_last_cv",exchange_.last_cv);
     w.endSection();
   }
-  w.write("acc",acc_);
+  w.write("log_acc",log_acc_);
   w.write("max_bias",max_bias_);
   w.write("transition_bias",transition_bias_);
   w.write("reweight_factor",reweight_factor_);
@@ -2524,7 +2526,13 @@ void MetaD::readCheckpoint(CheckpointReader& r) {
     r.read("exchange_last_cv",exchange_.last_cv);
     r.endSection();
   }
-  r.read("acc",acc_);
+  if(r.has("log_acc")) {
+    r.read("log_acc",log_acc_);
+  } else {
+    double acc;
+    r.read("acc",acc);
+    log_acc_=std::log(acc);
+  }
   r.read("max_bias",max_bias_);
   r.read("transition_bias",transition_bias_);
   r.read("reweight_factor",reweight_factor_);
