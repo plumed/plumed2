@@ -1,4 +1,5 @@
 #include <thread_mpi_tmpi.h>
+#include <thread_mpi/wait.h>
 #include "internal.h"
 #include "mpiwrap.h"
 
@@ -53,11 +54,15 @@ int run(int ranks, int throw_rank) {
 
   const int second_ranks = ranks == 4 ? 2 : ranks + 1;
   int second_result = -1;
-  const int second_status = mpiwrap::launchRanks(
-                              second_ranks, rank_callback, nullptr,
-                              &second_result,
-                              mpiwrap::MPILifecyclePolicy::internal_thread_mpi);
-  if (second_status != 0 || second_result != second_ranks) {
+  const bool previous_wait_yield = waitYield.load(std::memory_order_relaxed);
+  const auto yielding_callback = [](int rank, const void *comm, std::size_t size, void *data) {
+    return waitYield.load(std::memory_order_relaxed) ? rank_callback(rank, comm, size, data) : 102;
+  };
+  const int second_status = mpiwrap::launchInternalThreadMPI(
+                              second_ranks, yielding_callback, nullptr,
+                              &second_result, mpiwrap::ThreadMPIWaitPolicy::yield);
+  if (second_status != 0 || second_result != second_ranks ||
+      waitYield.load(std::memory_order_relaxed) != previous_wait_yield) {
     std::cerr << "sequential internal launch result mismatch: status="
               << second_status << " result=" << second_result
               << " expected=" << second_ranks << '\n';

@@ -115,11 +115,13 @@ int launchRanks(int ranks,
 #include "internal.h"
 
 #include <thread_mpi_tmpi.h>
+#include "thread_mpi/wait.h"
 #include "../tools/Exception.h"
 
 #include <cstdio>
 #include <cstddef>
 #include <cstdlib>
+#include <cstring>
 #include <exception>
 #include <string>
 
@@ -199,9 +201,30 @@ void rankEntry(const void *opaque) {
 
 int launchInternalThreadMPI(int ranks, Callback callback,
                             void *callback_context, int *result) {
+  return launchInternalThreadMPI(ranks, callback, callback_context, result,
+                                 ThreadMPIWaitPolicy::build_default);
+}
+
+int launchInternalThreadMPI(int ranks, Callback callback,
+                            void *callback_context, int *result,
+                            ThreadMPIWaitPolicy wait_policy) {
   if (ranks < 1 || !callback || !result) {
     throw ExceptionTypeError("rank count, callback, and result output are required");
   }
+  if (wait_policy == ThreadMPIWaitPolicy::build_default) {
+    const char* mode = std::getenv("PLUMED_TMPI_WAIT");
+    if (mode && mode[0]) {
+      if (std::strcmp(mode, "spin") == 0) {
+        wait_policy = ThreadMPIWaitPolicy::spin;
+      } else if (std::strcmp(mode, "yield") == 0) {
+        wait_policy = ThreadMPIWaitPolicy::yield;
+      } else {
+        throw ExceptionTypeError("PLUMED_TMPI_WAIT must be spin or yield");
+      }
+    }
+  }
+  const bool yield = wait_policy == ThreadMPIWaitPolicy::yield ||
+                     (wait_policy == ThreadMPIWaitPolicy::build_default && thread_mpi::defaultWaitYield);
 
   forceEnvironmentProvider();
   const plumed_mpi_provider *descriptor =
@@ -216,9 +239,11 @@ int launchInternalThreadMPI(int ranks, Callback callback,
   }
 
   LaunchContext launch_context{callback, callback_context, 0};
+  const bool previous_wait_yield = thread_mpi::waitYield.exchange(yield, std::memory_order_relaxed);
   const int status = thread_mpi::tMPI_Init_fn(
                        0, ranks, thread_mpi::TMPI_AFFINITY_NONE,
                        &rankEntry, &launch_context);
+  thread_mpi::waitYield.store(previous_wait_yield, std::memory_order_relaxed);
   if (status != thread_mpi::TMPI_SUCCESS) {
     std::fprintf(stderr, "PLUMED thread-MPI initialization failed (%d)\n", status);
     std::fflush(stderr);

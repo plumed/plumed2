@@ -273,7 +273,7 @@ std::vector<std::string> CLToolMain::getGlobalOptions() {
           "--mpi-ranks-are-threads", "--has-cregex", "--has-dlopen", "--has-molfile",
           "--has-external-molfile", "--has-zlib", "--has-xdrfile", "--is-installed",
           "--no-mpi", "--mpi", "--standalone-executable", "--load-module",
-          "--module-build-id", "--list-modules", "--load", "--tmpi-threads"};
+          "--module-build-id", "--list-modules", "--load", "--tmpi-threads", "--tmpi-wait"};
 }
 
 std::vector<std::string> CLToolMain::getModuleOptions() {
@@ -315,6 +315,7 @@ int CLToolMain::run(int argc, char **argv,FILE*in,FILE*out,Communicator& pc) {
   bool printhelp=false;
 
   int thread_mpi_ranks=0;
+  auto wait_policy=mpiwrap::ThreadMPIWaitPolicy::build_default;
   bool thread_mpi_requested=false;
   bool invalid_thread_mpi_option=false;
   bool explicit_mpi=false;
@@ -345,6 +346,25 @@ int CLToolMain::run(int argc, char **argv,FILE*in,FILE*out,Communicator& pc) {
         thread_mpi_requested=true;
         thread_mpi_ranks=parsed;
       }
+    } else if(std::strcmp(argv[i],"--tmpi-wait")==0 || std::strncmp(argv[i],"--tmpi-wait=",12)==0) {
+      const char* value=argv[i]+11;
+      if(*value=='=') {
+        ++value;
+      } else {
+        value=++i<argc ? argv[i] : "";
+      }
+      if(wait_policy!=mpiwrap::ThreadMPIWaitPolicy::build_default) {
+        std::fprintf(stderr,"ERROR: --tmpi-wait may be used once\n");
+        return 1;
+      }
+      if(std::strcmp(value,"spin")==0) {
+        wait_policy=mpiwrap::ThreadMPIWaitPolicy::spin;
+      } else if(std::strcmp(value,"yield")==0) {
+        wait_policy=mpiwrap::ThreadMPIWaitPolicy::yield;
+      } else {
+        std::fprintf(stderr,"ERROR: --tmpi-wait requires spin or yield\n");
+        return 1;
+      }
     } else {
       explicit_mpi=explicit_mpi || std::strcmp(argv[i],"--mpi")==0;
       explicit_no_mpi=explicit_no_mpi || std::strcmp(argv[i],"--no-mpi")==0;
@@ -356,6 +376,10 @@ int CLToolMain::run(int argc, char **argv,FILE*in,FILE*out,Communicator& pc) {
     std::fprintf(stderr,"ERROR: --tmpi-threads requires one positive rank count and may be used once\n");
     return 1;
   }
+  if(wait_policy!=mpiwrap::ThreadMPIWaitPolicy::build_default && !thread_mpi_requested) {
+    std::fprintf(stderr,"ERROR: --tmpi-wait requires --tmpi-threads\n");
+    return 1;
+  }
   if(thread_mpi_requested) {
     if(explicit_mpi || explicit_no_mpi) {
       std::fprintf(stderr,"ERROR: --tmpi-threads cannot be combined with --mpi or --no-mpi\n");
@@ -364,9 +388,8 @@ int CLToolMain::run(int argc, char **argv,FILE*in,FILE*out,Communicator& pc) {
 #if defined(__PLUMED_MPIWRAP) && defined(__PLUMED_HAS_THREAD_MPI) && !defined(__PLUMED_HAS_MPI)
     ThreadMPICommand context {filtered_arguments,in,out};
     int result=0;
-    mpiwrap::launchRanks(thread_mpi_ranks,
-                         &runThreadMPICommand,&context,&result,
-                         mpiwrap::MPILifecyclePolicy::internal_thread_mpi);
+    mpiwrap::launchInternalThreadMPI(thread_mpi_ranks,
+                                     &runThreadMPICommand,&context,&result,wait_policy);
     return result;
 #else
     std::fprintf(stderr,"ERROR: --tmpi-threads requires an embedded thread-MPI build (requested %d ranks)\n",thread_mpi_ranks);

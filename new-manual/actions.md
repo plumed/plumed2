@@ -168,6 +168,9 @@ Launch it explicitly to run four ranks as threads on one node:
 plumed --tmpi-threads 4 driver --ixyz traj.xyz
 ```
 
+When thread-MPI ranks share CPU time, `--tmpi-wait=yield` lets waiting ranks yield the processor.
+Use `--tmpi-wait=spin` to poll for low wait latency. `PLUMED_TMPI_WAIT=yield` or `PLUMED_TMPI_WAIT=spin` sets the policy for internal thread-MPI launches without an explicit option.
+
 Ordinary serial execution does not activate thread-MPI. Actions that change the working directory (`CHDIR`) cannot be used with thread ranks.
 
 A serial kernel can also use a real MPI library provided by its host application.

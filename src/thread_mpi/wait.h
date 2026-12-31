@@ -75,6 +75,22 @@
 #ifndef __PLUMED_thread_mpi_wait_h
 #define __PLUMED_thread_mpi_wait_h
 
+#include <atomic>
+#include <thread>
+
+namespace PLMD {
+namespace thread_mpi {
+
+#if TMPI_WAIT_FOR_NO_ONE
+inline constexpr bool defaultWaitYield = true;
+#else
+inline constexpr bool defaultWaitYield = false;
+#endif
+inline std::atomic<bool> waitYield {defaultWaitYield};
+
+} // namespace thread_mpi
+} // namespace PLMD
+
 #if TMPI_WAIT_FOR_NO_ONE
 
 #ifdef HAVE_CONFIG_H
@@ -85,7 +101,7 @@
 // This lets F@H throttle CPU usage
 #define TMPI_YIELD_WAIT_DATA
 #define TMPI_YIELD_WAIT_DATA_INIT(data)
-#define TMPI_YIELD_WAIT(data) fcYieldWait()
+#define TMPI_SCHEDULER_YIELD(data) fcYieldWait()
 
 #elif !(defined( _WIN32 ) || defined( _WIN64 ) )
 #ifdef HAVE_UNISTD_H
@@ -102,7 +118,7 @@
 #define TMPI_YIELD_WAIT_DATA_INIT(data)
 
 /* the waiting macro */
-#define TMPI_YIELD_WAIT(data)  sched_yield()
+#define TMPI_SCHEDULER_YIELD(data) sched_yield()
 
 #else
 /* and in Windows, we do SwitchToThread() alternated with Sleep(0). This
@@ -116,7 +132,7 @@
 #define TMPI_YIELD_WAIT_DATA_INIT(data) { (data)->yield_wait_counter = 0; }
 
 /* the waiting macro is so complicated because using SwitchToThread only schedules */
-#define TMPI_YIELD_WAIT(data)  { \
+#define TMPI_SCHEDULER_YIELD(data) { \
         if ( ((data)->yield_wait_counter++)%100 == 0) \
         { \
             SwitchToThread(); \
@@ -138,9 +154,17 @@
 #define TMPI_YIELD_WAIT_DATA_INIT(data)
 
 /* the waiting macro */
-#define TMPI_YIELD_WAIT(data)  tMPI_Atomic_memory_barrier()
+#define TMPI_SCHEDULER_YIELD(data) std::this_thread::yield()
 
 
 #endif /* !TMPI_WAIT_FOR_NO_ONE */
+
+#define TMPI_YIELD_WAIT(data) do { \
+  if (::PLMD::thread_mpi::waitYield.load(std::memory_order_relaxed)) { \
+    TMPI_SCHEDULER_YIELD(data); \
+  } else { \
+    tMPI_Atomic_memory_barrier(); \
+  } \
+} while (false)
 
 #endif /* __PLUMED_thread_mpi_wait_h */

@@ -3508,9 +3508,16 @@ standalone_owned,
 internal_thread_mpi
 };
 
+enum class ThreadMPIWaitPolicy { build_default, spin, yield };
+
 int launchInternalThreadMPI(int ranks,
                             int (*callback)(int, const void *, std::size_t, void *),
                             void *callback_context, int *result);
+
+int launchInternalThreadMPI(int ranks,
+                            int (*callback)(int, const void *, std::size_t, void *),
+                            void *callback_context, int *result,
+                            ThreadMPIWaitPolicy wait_policy);
 
 // Common C++ callback entry used by CLTools and standalone test programs.
 // Native communicator bytes are borrowed for the duration of the callback.
