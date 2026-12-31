@@ -28,6 +28,7 @@
 #include "tools/Keywords.h"
 #include "tools/Log.h"
 #include "tools/Tools.h"
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <initializer_list>
@@ -72,6 +73,17 @@ double reflect(double x, const double lo, const double hi) {
   return x;
 }
 
+/// Gauss-Legendre quadrature with 8 points in [0,1]: calls f(x,weight) for each point
+template<class F>
+void quadrature01(F&& f) {
+  constexpr double x[4] = {0.1834346424956498,0.5255324099163290,0.7966664774136267,0.9602898564975363};
+  constexpr double w[4] = {0.3626837833783620,0.3137066458778873,0.2223810344533745,0.1012285362903763};
+  for(unsigned k=0; k<4; ++k) {
+    f(0.5*(1.-x[k]),0.5*w[k]);
+    f(0.5*(1.+x[k]),0.5*w[k]);
+  }
+}
+
 /// exp(x*x)*erfc(x) for x>=0; for a large x erfc(x) underflows, and the asymptotic series is exact to machine precision
 double scaledErfc(const double x) {
   if(x<20.) {
@@ -81,11 +93,45 @@ double scaledErfc(const double x) {
   return (1.-y*(1.-3.*y*(1.-5.*y*(1.-7.*y*(1.-9.*y*(1.-11.*y))))))/(x*std::sqrt(pi));
 }
 
+/// integral of erfc(y)/y between a1 and a2, multiplied by exp(a1^2); logratio is log(a2/a1)
+double scaledIntegralErfcOverY(const double a1, const double a2, const double logratio) {
+  // the integral of erf(y)/y between 0 and x, as a power series
+  auto series=[](const double x) {
+    double sum = 0.;
+    double term = 2./std::sqrt(pi)*x;
+    for(unsigned k=0; std::fabs(term)>1e-18&&k<100; ++k) {
+      sum  += term/((2.*k+1.)*(2.*k+1.));
+      term *= -x*x/(k+1.);
+    }
+    return sum;
+  };
+  // the integral between x and infinity, multiplied by exp(x^2): with v=y^2-x^2 it is that of exp(-v) times a smooth function
+  auto tail=[](const double x) {
+    constexpr double width = 2.5;
+    double sum = 0.;
+    for(unsigned k=0; k<16; ++k) {
+      quadrature01([&](const double u,const double w) {
+        const double v = width*(k+u);
+        sum += 0.5*width*w*std::exp(-v)*scaledErfc(std::sqrt(x*x+v))/(x*x+v);
+      });
+    }
+    return sum;
+  };
+  // above this value the series would lose digits
+  constexpr double large = 2.;
+  if(a2<=large) {
+    return std::exp(a1*a1)*(logratio+series(a1)-series(a2));
+  }
+  const double de = a2*a2-a1*a1;
+  constexpr double gamma = 0.57721566490153286;
+  const double t1 = (a1<=large) ? std::exp(a1*a1)*(series(a1)-std::log(2.*a1)-0.5*gamma) : tail(a1);
+  return (de<45.) ? t1-std::exp(-de)*tail(a2) : t1;
+}
+
 /// Gaussian likelihood of the deviation dev whose uncertainty s is integrated between smin and smax (given squared) with
-/// the prior 1/(s*log(smax/smin)). Returns minus its logarithm and sets inv_s2 to the average of 1/s^2 given dev:
-/// the derivative with respect to dev is dev*inv_s2. With smin=smax it is a Gaussian.
+/// the prior 1/(s*log(smax/smin)). With smin=smax it is a Gaussian.
 /// With t=1/s it is an integral of exp(-dev^2*t^2/2), i.e. a difference of error functions.
-double marginalGaussian(const double dev, const double smin2, const double smax2, double& inv_s2) {
+MarginalLikelihood marginalGaussian(const double dev, const double smin2, const double smax2) {
   const double t1 = 1./std::sqrt(smax2);
   const double t2 = 1./std::sqrt(smin2);
   const double h  = t2-t1;
@@ -97,31 +143,64 @@ double marginalGaussian(const double dev, const double smin2, const double smax2
   const double de = 0.5*dev2*h*(t2+t1);
   // average over t of exp(e1-dev^2*t^2/2)
   double z = 0.;
+  double inv_s2 = 0.;
   if(de<0.5) {
-    // the difference of the error functions would lose digits, while the integrand is almost constant:
-    // Gauss-Legendre quadrature with 8 points
-    constexpr double x[4] = {0.1834346424956498,0.5255324099163290,0.7966664774136267,0.9602898564975363};
-    constexpr double w[4] = {0.3626837833783620,0.3137066458778873,0.2223810344533745,0.1012285362903763};
-    double zt2 = 0.;
-    for(unsigned k=0; k<4; ++k) {
-      for(const double xk : {
-            -x[k]
-            ,x[k]
-            }) {
-        const double dt = 0.5*h*(1.+xk);
-        const double p  = 0.5*w[k]*std::exp(-0.5*dev2*dt*(dt+2.*t1));
-        z   += p;
-        zt2 += p*(t1+dt)*(t1+dt);
-      }
-    }
-    inv_s2 = zt2/z;
+    // the difference of the error functions would lose digits, while the integrand is almost constant
+    quadrature01([&](const double u,const double w) {
+      const double dt = h*u;
+      const double p  = w*std::exp(-0.5*dev2*dt*(dt+2.*t1));
+      z      += p;
+      inv_s2 += p*(t1+dt)*(t1+dt);
+    });
+    inv_s2 /= z;
   } else {
     const double ede = std::exp(-de);
     const double zh  = std::sqrt(0.5*pi/dev2)*(scaledErfc(std::sqrt(e1))-ede*scaledErfc(std::sqrt(e1+de)));
     inv_s2 = (1.+(t1-t2*ede)/zh)/dev2;
     z = zh/h;
   }
-  return 0.5*std::log(2.*pi) + e1 - std::log(z*norm);
+  return {0.5*std::log(2.*pi)+e1-std::log(z*norm),dev*inv_s2,inv_s2};
+}
+
+/// Likelihood of a datum of which only an upper limit is known: the probability that a value with the noise of
+/// marginalGaussian() is below the limit, where dev is the calculated value minus the limit.
+/// The derivative of this probability is minus the likelihood of marginalGaussian().
+MarginalLikelihood marginalUpperLimit(const double dev, const double smin2, const double smax2) {
+  const MarginalLikelihood gauss = marginalGaussian(dev,smin2,smax2);
+  const double t1 = 1./std::sqrt(smax2);
+  const double t2 = 1./std::sqrt(smin2);
+  const double logratio = std::log1p((t2-t1)/t1);
+  const double a1 = std::fabs(dev)*t1/std::sqrt(2.);
+  const double a2 = std::fabs(dev)*t2/std::sqrt(2.);
+  const double ede = std::exp(a1*a1-a2*a2);
+  // average over log(s) of the probability of a deviation larger than |dev|, multiplied by exp(a1^2)
+  double q = 0.;
+  if(logratio<1.&&a2*a2-a1*a1<0.5) {
+    quadrature01([&](const double u,const double w) {
+      const double a = a1*std::exp(logratio*u);
+      q += 0.5*w*std::exp(a1*a1-a*a)*scaledErfc(a);
+    });
+  } else {
+    q = 0.5*scaledIntegralErfcOverY(a1,a2,logratio)/logratio;
+  }
+  MarginalLikelihood limit;
+  // the probability at the two extremes of s, and the common factor taken out of all the probabilities
+  double p1 = 0.5*scaledErfc(a1);
+  double p2 = 0.5*ede*scaledErfc(a2);
+  double shift = a1*a1;
+  if(dev<=0.) {
+    const double e = std::exp(-a1*a1);
+    q  = 1.-e*q;
+    p1 = 1.-e*p1;
+    p2 = 1.-e*p2;
+    shift = 0.;
+  }
+  limit.energy = shift-std::log(q);
+  limit.derivative = std::exp(limit.energy-gauss.energy);
+  // integral over s, by parts
+  limit.inv_s2 = (logratio>0.) ? (0.5*(t2*t2*p2-t1*t1*p1)/(logratio*q)+0.5*gauss.derivative*limit.derivative) : t1*t1;
+  limit.inv_s2 = std::min(std::max(limit.inv_s2,t1*t1),t2*t2);
+  return limit;
 }
 }
 
@@ -130,6 +209,7 @@ void MetainferenceCore::registerKeywords( Keywords& keys ) {
   keys.addFlag("REWEIGHT",false,"simple REWEIGHT using a bias given in ARG as energy (for METAINFERENCE the last argument, for the other actions the only argument)");
   keys.add("optional","AVERAGING", "Stride for calculation of averaged weights and sigma_mean");
   keys.add("compulsory","NOISETYPE","MGAUSS","functional form of the noise (GAUSS,MGAUSS,MARGINAL,OUTLIERS,MOUTLIERS,GENERIC)");
+  keys.add("optional","DATA_TYPE","one value for each data point (or one for all of them): VALUE (default), UPPER or LOWER if the experimental value is an upper or a lower limit. It needs NOISETYPE=MARGINAL");
   keys.add("compulsory","LIKELIHOOD","GAUSS","the likelihood for the GENERIC metainference model, GAUSS or LOGN");
   keys.add("compulsory","DFTILDE","0.1","fraction of sigma_mean used to evolve ftilde");
   keys.addFlag("SCALEDATA",false,"Set to TRUE if you want to sample a scaling factor common to all values and replicas");
@@ -290,6 +370,23 @@ MetainferenceCore::MetainferenceCore(Action& action, const bool active):
     }
 
     action_.parse("DFTILDE",Dftilde_);
+  }
+
+  std::vector<std::string> data_type;
+  action_.parseVector("DATA_TYPE",data_type);
+  for(const auto& t : data_type) {
+    if(t=="VALUE") {
+      limit_.push_back(0);
+    } else if(t=="UPPER") {
+      limit_.push_back(1);
+    } else if(t=="LOWER") {
+      limit_.push_back(-1);
+    } else {
+      action_.error("Unknown DATA_TYPE! It should be VALUE, UPPER or LOWER");
+    }
+    if(limit_.back()!=0&&noise_type_!=MARGINAL) {
+      action_.error("DATA_TYPE=UPPER and LOWER need NOISETYPE=MARGINAL");
+    }
   }
 
   action_.parse("WRITE_STRIDE",write_stride_);
@@ -622,6 +719,15 @@ void MetainferenceCore::setup(const std::vector<double>& params, ActionWithValue
     }
   }
 
+  if(limit_.size()<=1) {
+    limit_.resize(narg, limit_.empty() ? 0 : limit_[0]);
+  } else if(limit_.size()!=narg) {
+    action_.error("DATA_TYPE can accept either one single value or as many values as the number of arguments");
+  }
+  if(doregres_zero_ && std::find(limit_.begin(),limit_.end(),0)==limit_.end()) {
+    action_.error("REGRES_ZERO needs at least one data point that is not a limit");
+  }
+
   if(!sigma_floor_.empty()) {
     if(!sigmaPerDatum()) {
       action_.error("a minimum uncertainty for each data point needs NOISETYPE=MGAUSS|MARGINAL|MOUTLIERS|GENERIC");
@@ -894,6 +1000,8 @@ void MetainferenceCore::setup(const std::vector<double>& params, ActionWithValue
     break;
   case MARGINAL:
     log.printf("  with gaussian noise and a noise parameter for each data point, integrated between its minimum and its maximum\n");
+    log.printf("  with %u upper limits and %u lower limits\n",static_cast<unsigned>(std::count(limit_.begin(),limit_.end(),1)),
+               static_cast<unsigned>(std::count(limit_.begin(),limit_.end(),-1)));
     break;
   case OUTLIERS:
     log.printf("  with long tailed gaussian noise and a single noise parameter for all the data\n");
@@ -1154,27 +1262,26 @@ double MetainferenceCore::getEnergyGJE(const std::vector<double> &mean, const st
   return kbt_ * ene;
 }
 
-double MetainferenceCore::getEnergyMarginal(const std::vector<double> &mean, const double scale, const double offset) {
-  const double scale2 = scale*scale;
-
-  // summed over fixed chunks of the data, in chunk order: the result does not change from run to run
-  double ene = OpenMP::chunkedSum(narg,dataChunkSize,[&](const std::size_t i,double& omp_ene) {
-    const double ssm2 = scale2*sigma_mean2_[i];
-    double inv_s2;
-    omp_ene += marginalGaussian(scale*mean[i]-parameters[i]+offset,sigma_min_[i]*sigma_min_[i]+ssm2,sigma_max_[i]*sigma_max_[i]+ssm2,inv_s2);
-  });
-  return kbt_ * ene;
+MarginalLikelihood MetainferenceCore::getMarginal(const unsigned i, const double mean_i, const double scale, const double offset) const {
+  const double ssm2  = scale*scale*sigma_mean2_[i];
+  const double smin2 = sigma_min_[i]*sigma_min_[i]+ssm2;
+  const double smax2 = sigma_max_[i]*sigma_max_[i]+ssm2;
+  const double dev   = scale*mean_i-parameters[i]+offset;
+  if(limit_[i]==0) {
+    return marginalGaussian(dev,smin2,smax2);
+  }
+  // a lower limit is an upper limit with the opposite sign
+  MarginalLikelihood m = marginalUpperLimit(limit_[i]*dev,smin2,smax2);
+  m.derivative *= limit_[i];
+  return m;
 }
 
-void MetainferenceCore::estimateSigmas(const std::vector<double> &mean) {
-  const double scale2 = scale_*scale_;
-  OpenMP::parallelFor(narg,OpenMP::getGoodNumThreads(narg,dataChunkSize),[&](const std::size_t i) {
-    const double ssm2 = scale2*sigma_mean2_[i];
-    double inv_s2;
-    marginalGaussian(scale_*mean[i]-parameters[i]+offset_,sigma_min_[i]*sigma_min_[i]+ssm2,sigma_max_[i]*sigma_max_[i]+ssm2,inv_s2);
-    // the sigma that gives the same force in getEnergyForceGJE
-    sigma_[i] = std::min(std::max(std::sqrt(std::max(1./inv_s2-ssm2,0.)),sigma_min_[i]),sigma_max_[i]);
+double MetainferenceCore::getEnergyMarginal(const std::vector<double> &mean, const double scale, const double offset) {
+  // summed over fixed chunks of the data, in chunk order: the result does not change from run to run
+  double ene = OpenMP::chunkedSum(narg,dataChunkSize,[&](const std::size_t i,double& omp_ene) {
+    omp_ene += getMarginal(i,mean[i],scale,offset).energy;
   });
+  return kbt_ * ene;
 }
 
 double MetainferenceCore::getEnergy(const std::vector<double> &mean, const std::vector<double> &sigma,
@@ -1509,7 +1616,11 @@ double MetainferenceCore::doMonteCarlo(const std::vector<double> &mean_) {
   }
 
   if(noise_type_==MARGINAL) {
-    estimateSigmas(mean_);
+    // sigma is not sampled: this is its estimate given the data
+    for(unsigned i=0; i<narg; ++i) {
+      const double s2 = 1./getMarginal(i,mean_[i],scale_,offset_).inv_s2-scale_*scale_*sigma_mean2_[i];
+      sigma_[i] = std::min(std::max(std::sqrt(std::max(s2,0.)),sigma_min_[i]),sigma_max_[i]);
+    }
   }
 
   /* save the result of the sampling */
@@ -1696,6 +1807,32 @@ void MetainferenceCore::getEnergyForceGJE(const std::vector<double> &mean, const
     metader_[i] = kbt_*dmean_x[i]*mult;
     omp_w_tmp += kbt_*dmean_b[i]*mult;
   });
+
+  if(do_reweight_) {
+    biasDer_ = w_tmp;
+    valueBiasDer_->set(w_tmp);
+  }
+}
+
+void MetainferenceCore::getEnergyForceMarginal(const std::vector<double> &mean, const std::vector<double> &dmean_x,
+    const std::vector<double> &dmean_b) {
+  std::vector<double> der(narg,0.);
+
+  if(master) {
+    OpenMP::parallelFor(narg,OpenMP::getGoodNumThreads(narg,dataChunkSize),[&](const std::size_t i) {
+      der[i] = getMarginal(i,mean[i],scale_,offset_).derivative;
+    });
+    if(nrep_>1) {
+      multi_sim_comm.Sum(&der[0],narg);
+    }
+  }
+  comm.Sum(&der[0],narg);
+
+  double w_tmp = 0.;
+  for(unsigned i=0; i<narg; ++i) {
+    metader_[i] = kbt_*dmean_x[i]*scale_*der[i];
+    w_tmp += kbt_*dmean_b[i]*scale_*der[i];
+  }
 
   if(do_reweight_) {
     biasDer_ = w_tmp;
@@ -1937,8 +2074,11 @@ void MetainferenceCore::do_regression_zero(const std::vector<double> &mean) {
   double num = 0.0;
   double den = 0.0;
   for(unsigned i=0; i<parameters.size(); ++i) {
-    num += mean[i] * parameters[i];
-    den += mean[i] * mean[i];
+    // a limit is not a value to be fitted
+    if(limit_[i]==0) {
+      num += mean[i] * parameters[i];
+      den += mean[i] * mean[i];
+    }
   }
   if(den>0) {
     scale_ = num / den;
@@ -2068,8 +2208,10 @@ double MetainferenceCore::calculate(const unsigned isel, const double reweight_b
     getEnergyForceGJ(mean, dmean_x, dmean_b);
     break;
   case MGAUSS:
-  case MARGINAL:
     getEnergyForceGJE(mean, dmean_x, dmean_b);
+    break;
+  case MARGINAL:
+    getEnergyForceMarginal(mean, dmean_x, dmean_b);
     break;
   case OUTLIERS:
     getEnergyForceSP(mean, dmean_x, dmean_b);

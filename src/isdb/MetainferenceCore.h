@@ -211,6 +211,16 @@ public:
   }
 };
 
+/// The likelihood of a datum with the noise of MARGINAL
+struct MarginalLikelihood {
+  /// minus the logarithm of the likelihood
+  double energy;
+  /// its derivative with respect to the deviation
+  double derivative;
+  /// the average of 1/s^2, where s is the total uncertainty, given the datum
+  double inv_s2;
+};
+
 /**
 The Metainference algorithm shared by the METAINFERENCE bias and by the
 ISDB collective variables that inherit from MetainferenceBase.
@@ -241,6 +251,8 @@ private:
   unsigned narg;
   // experimental data
   std::vector<double> parameters;
+  // 1 if the experimental value is an upper limit, -1 if it is a lower limit, 0 otherwise
+  std::vector<int> limit_;
   // metainference derivatives
   std::vector<double> metader_;
   // vector of back-calculated experimental data
@@ -419,13 +431,14 @@ private:
   /// the energy of the noise model in use
   double getEnergy(const std::vector<double> &mean, const std::vector<double> &sigma,
                    const double scale, const double offset);
-  /// MARGINAL: set sigma to its estimate given the data
-  void estimateSigmas(const std::vector<double> &mean);
+  /// MARGINAL: the likelihood of datum i
+  MarginalLikelihood getMarginal(const unsigned i, const double mean_i, const double scale, const double offset) const;
   double getEnergyTerm(const unsigned i, const double mean_i, const double sigma_i) const;
   void getEnergyForceSP(const std::vector<double> &mean, const std::vector<double> &dmean_x, const std::vector<double> &dmean_b);
   void getEnergyForceSPE(const std::vector<double> &mean, const std::vector<double> &dmean_x, const std::vector<double> &dmean_b);
   void getEnergyForceGJ(const std::vector<double> &mean, const std::vector<double> &dmean_x, const std::vector<double> &dmean_b);
   void getEnergyForceGJE(const std::vector<double> &mean, const std::vector<double> &dmean_x, const std::vector<double> &dmean_b);
+  void getEnergyForceMarginal(const std::vector<double> &mean, const std::vector<double> &dmean_x, const std::vector<double> &dmean_b);
   void getEnergyForceMIGEN(const std::vector<double> &mean, const std::vector<double> &dmean_x, const std::vector<double> &dmean_b);
   // returns the derivative of the averaged bias with respect to the current bias
   double get_weights(double &weight, double &norm, double &neff);

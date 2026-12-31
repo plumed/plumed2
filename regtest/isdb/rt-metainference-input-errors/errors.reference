@@ -70,3 +70,11 @@ MARGINAL with MC_CHUNKSIZE: exit code 1
 ERROR in input to action METAINFERENCE : MC_CHUNKSIZE cannot be used with NOISETYPE=MARGINAL, that does not sample the uncertainties
 MARGINAL without SIGMA_MIN: exit code 1
 ERROR in input to action METAINFERENCE : SIGMA_MIN must be larger than zero with NOISETYPE=MARGINAL
+unknown DATA_TYPE: exit code 1
+ERROR in input to action METAINFERENCE : Unknown DATA_TYPE! It should be VALUE, UPPER or LOWER
+limits with MGAUSS: exit code 1
+ERROR in input to action METAINFERENCE : DATA_TYPE=UPPER and LOWER need NOISETYPE=MARGINAL
+three DATA_TYPE for two data: exit code 1
+ERROR in input to action METAINFERENCE : DATA_TYPE can accept either one single value or as many values as the number of arguments
+REGRES_ZERO with limits only: exit code 1
+ERROR in input to action METAINFERENCE : REGRES_ZERO needs at least one data point that is not a limit
