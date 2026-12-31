@@ -567,6 +567,11 @@ public:
       s.calculate(in,pairs,result);
     });
   }
+  void calculate(const NeighborSumsInput& in,const MomentPairs& pairs,double* result) override {
+    run([&](Sums& s) {
+      s.calculate(in,pairs,result);
+    });
+  }
   void calculate(const NeighborSumsInput& in,const SphericalHarmonicPairs& pairs,double* result) override {
     run([&](Sums& s) {
       s.calculate(in,pairs,result);
@@ -583,6 +588,12 @@ public:
     });
   }
   void apply(const NeighborSumsInput& in,const ContactPairs& pairs,const NeighborSumsGeometry* columns,
+             const std::vector<double>& forcesOnSums,std::vector<double>& forces) override {
+    run([&](Sums& s) {
+      s.apply(in,pairs,columns,forcesOnSums,forces);
+    });
+  }
+  void apply(const NeighborSumsInput& in,const MomentPairs& pairs,const NeighborSumsGeometry* columns,
              const std::vector<double>& forcesOnSums,std::vector<double>& forces) override {
     run([&](Sums& s) {
       s.apply(in,pairs,columns,forcesOnSums,forces);

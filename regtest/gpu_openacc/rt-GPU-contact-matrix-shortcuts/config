@@ -1,0 +1,22 @@
+type=driver
+plumed_modules="gpu_openacc symfunc volumes"
+mpiprocs=2
+arg="--plumed plumed.dat --ixyz random.xyz --dump-forces forces --dump-forces-fmt %9.4f --dump-full-virial"
+extra_files="../../symfunc/rt-neighbor-sums-backend/coordinates.awk ../../gpu_cuda_hip/rt-contact-matrix-shortcuts/plumed.dat"
+# skipped on the CI where gpu_openacc is not built, or there is no GPU
+PLUMED_ALLOW_SKIP_ON_CI=yes
+
+function plumed_regtest_before(){
+  awk -f coordinates.awk > random.xyz
+  sed 's/GPU_BACKEND=CUDA/GPU_BACKEND=OPENACC/' plumed.dat > input && mv input plumed.dat
+}
+
+function plumed_regtest_after(){
+  # the sign of a zero depends on the compiler
+  sed 's/-0\.0000/ 0.0000/g' differences > unsigned && mv unsigned differences
+  # the largest force, and component of the virial, of the differences on each process: must be zero
+  for rank in 0 1 ; do
+    awk 'NF==4 || NF==9{for(i=(NF==4?2:1);i<=NF;i++){v=$i<0?-$i:$i; if(v>m)m=v}; n++} END{printf("%d lines, the largest value is %.4f\n",n,m)}' forces.$rank
+  done > maxforce
+  rm -f forces.0 forces.1 random.xyz
+}

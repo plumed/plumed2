@@ -1,8 +1,8 @@
 type=driver
-plumed_modules=symfunc
+plumed_modules="symfunc volumes"
 plumed_needs="tools:dlopen"
 mpiprocs=2
-# COORDINATIONNUMBER, Q1,...,Q6, FCCUBIC and LOCAL_Q1,...,LOCAL_Q6 with USEGPU and backends loaded by the test, that run on the CPU: the results are compared
+# COORDINATIONNUMBER, COORDINATION_MOMENTS, Q1,...,Q6, FCCUBIC and LOCAL_Q1,...,LOCAL_Q6 with USEGPU and backends loaded by the test, that run on the CPU: the results are compared
 # with those without a backend. Then a backend fails at the second step on the last process: both must stop with an error, and
 # not wait for each other.
 arg="--plumed plumed.dat --ixyz random.xyz --dump-forces forces --dump-forces-fmt %9.4f --dump-full-virial"

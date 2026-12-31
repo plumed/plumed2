@@ -50,15 +50,16 @@ struct NeighborSumsInput {
   unsigned endSlice=1;
 };
 
-/// Interface of the GPU implementations of the sums over the neighbors of COORDINATIONNUMBER, Q1,...,Q6, FCCUBIC and LOCAL_Q1,...,LOCAL_Q6
+/// Interface of the GPU implementations of the sums over the neighbors of COORDINATIONNUMBER, COORDINATION_MOMENTS, Q1,...,Q6, FCCUBIC and LOCAL_Q1,...,LOCAL_Q6
 /// (see core/GpuBackend.h): they run the functions of NeighborSums.h.
 class NeighborSumsBackend :
   public GpuBackend {
 public:
-  static constexpr const char* actions="COORDINATIONNUMBER, Q1, Q3, Q4, Q6, FCCUBIC, LOCAL_Q1, LOCAL_Q3, LOCAL_Q4 and LOCAL_Q6";
+  static constexpr const char* actions="COORDINATIONNUMBER, COORDINATION_MOMENTS, Q1, Q3, Q4, Q6, FCCUBIC, LOCAL_Q1, LOCAL_Q3, LOCAL_Q4 and LOCAL_Q6";
   static constexpr const char* backends="OPENACC CUDA";
 /// The sums of the rows of this process: count x ncomponents values
   virtual void calculate(const NeighborSumsInput&,const ContactPairs&,double* sums) = 0;
+  virtual void calculate(const NeighborSumsInput&,const MomentPairs&,double* sums) = 0;
   virtual void calculate(const NeighborSumsInput&,const SphericalHarmonicPairs&,double* sums) = 0;
   virtual void calculate(const NeighborSumsInput&,const FccubicPairs&,double* sums) = 0;
 /// With VectorPairs the pointers to the vectors are to the memory of the CPU. OPENACC does not have them: LOCAL_Q1,...,LOCAL_Q6 use
@@ -75,6 +76,8 @@ public:
 /// forcesOnSums are those of all the rows (nrows x ncomponents). It is called after calculate, at the same step and with
 /// the same input. columns is a null pointer unless gathersColumns() is true and there are two groups
   virtual void apply(const NeighborSumsInput&,const ContactPairs&,const NeighborSumsGeometry* columns,
+                     const std::vector<double>& forcesOnSums,std::vector<double>& forces) = 0;
+  virtual void apply(const NeighborSumsInput&,const MomentPairs&,const NeighborSumsGeometry* columns,
                      const std::vector<double>& forcesOnSums,std::vector<double>& forces) = 0;
   virtual void apply(const NeighborSumsInput&,const SphericalHarmonicPairs&,const NeighborSumsGeometry* columns,
                      const std::vector<double>& forcesOnSums,std::vector<double>& forces) = 0;

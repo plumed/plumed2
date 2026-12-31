@@ -196,6 +196,8 @@ DEVICE_KDE_KERNELS(FullGaussian)
 
 template __global__ void neighborSums<symfunc::ContactPairs>( const symfunc::ContactPairs*, const symfunc::NeighborSumsGeometry,
     double*, const double*, ColumnForces, double*, double* );
+template __global__ void neighborSums<symfunc::MomentPairs>( const symfunc::MomentPairs*, const symfunc::NeighborSumsGeometry,
+    double*, const double*, ColumnForces, double*, double* );
 template __global__ void neighborSums<symfunc::SphericalHarmonicPairs>( const symfunc::SphericalHarmonicPairs*,
     const symfunc::NeighborSumsGeometry, double*, const double*, ColumnForces, double*, double* );
 template __global__ void neighborSums<symfunc::FccubicPairs>( const symfunc::FccubicPairs*,

@@ -31,6 +31,7 @@ function of the pair:
 
 - ContactPairs (COORDINATIONNUMBER_SUMS, Qn_DENOM_SUMS): \f$f = w(|\mathbf{d}|)\f$, the switching function.
   \f$S\f$ is the coordination number, as MATRIX_VECTOR_PRODUCT of CONTACT_MATRIX with a vector of ones.
+- MomentPairs (COORDINATION_MOMENTS_SUMS): \f$f = w\,|\mathbf{d}|^p\f$.
 - SphericalHarmonicPairs (Qn_SUMS): the components rm-[m] and im-[m] are
   \f$w\,\mathrm{Re}\,Y_{lm}(\mathbf{d})\f$ and \f$w\,\mathrm{Im}\,Y_{lm}(\mathbf{d})\f$, as computed
   by SPHERICAL_HARMONIC: as MATRIX_VECTOR_PRODUCT of the SPHERICAL_HARMONIC of a CONTACT_MATRIX
@@ -39,7 +40,11 @@ function of the pair:
 - VectorPairs (LOCAL_Qn_SUMS): \f$f = w\,\mathbf{n}_i\cdot\mathbf{n}_j\f$, where \f$\mathbf{n}_i\f$ is a vector given for each
   atom: the normalised sums of the spherical harmonics of Q1,...,Q6.
 
-These shortcuts use them when there is no MASK. This file has the functions
+With MASK only the rows of the active atoms are computed, and the sums of the others are zero. Their atoms change at every step:
+they are copied before the columns, and the calculation is that of GROUPA (the active atoms) and GROUPB (see selectRows
+in NeighborSums.cpp). The functions below, and the GPU modules, do not need to know it.
+
+This file has the functions
 that compute a row (neighborSumsRow, neighborForcesRow): the actions are in NeighborSums.cpp, and the
 GPU modules run the same functions on the GPU (see NeighborSumsBackend.h).
 
@@ -136,6 +141,67 @@ struct ContactPairs {
     }
     const double a = B ? A[0]+p*B[0] : A[0];
     g = a*(dfunc*d);
+    return true;
+  }
+#ifdef _OPENACC
+  void toACCDevice() const {
+#pragma acc enter data copyin(this[0:1])
+    switchingFunction.toACCDevice();
+  }
+  void removeFromACCDevice() const {
+    switchingFunction.removeFromACCDevice();
+#pragma acc exit data delete(this[0:1])
+  }
+#endif // _OPENACC
+};
+
+/// The pairs of COORDINATION_MOMENTS_SUMS: \f$f = w\,|\mathbf{d}|^p\f$
+struct MomentPairs {
+  static constexpr unsigned maxComponents=1;
+  static constexpr unsigned maxFeatures=0;
+  static constexpr unsigned nfeatures=0;
+  SwitchingFunctionAccelerable switchingFunction;
+  /// the exponent of the distance
+  double power=1.0;
+  unsigned ncomponents=1;
+  double parity=1.0;
+  /// not available: the shortcut does not need the coordination numbers
+  bool addDenominator() {
+    return false;
+  }
+  static void registerKeywords( Keywords& keys ) {
+    keys.add("compulsory","R_POWER","the power to which you want to raise the distance");
+    keys.setValueDescription("vector","the sum of the switching function multiplied by a power of the distance over the neighbours of each atom");
+  }
+  void read( Action* action ) {
+    action->parse("R_POWER",power);
+    action->log.printf("  the switching function is multiplied by the distance to the power %f\n",power);
+  }
+  std::vector<std::string> componentNames() const {
+    return {};
+  }
+#pragma acc routine seq
+  PLUMED_HOST_DEVICE bool addValues( const std::size_t, const std::size_t, const Vector&, const double d2, double* sum ) const {
+    double dfunc;
+    const double w = switchingFunction.calculateSqr( d2, dfunc );
+    if( std::fabs(w)<epsilon ) {
+      return false;
+    }
+    sum[0] += w*std::pow( d2, 0.5*power );
+    return true;
+  }
+#pragma acc routine seq
+  PLUMED_HOST_DEVICE bool contract( const std::size_t, const std::size_t, const Vector& d, const double d2, const double* A, const double* B, const double p,
+                                    Vector& g, double*, double* ) const {
+    double dfunc;
+    const double w = switchingFunction.calculateSqr( d2, dfunc );
+    if( std::fabs(w)<epsilon ) {
+      return false;
+    }
+    const double a = B ? A[0]+p*B[0] : A[0];
+    // the distance is never zero: d2 is at least epsilon
+    const double rp = std::pow( d2, 0.5*power );
+    g = (a*rp*(dfunc+w*power/d2))*d;
     return true;
   }
 #ifdef _OPENACC

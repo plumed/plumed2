@@ -216,9 +216,8 @@ void LocalAverage::registerKeywords( Keywords& keys ) {
   keys.needsAction("OUTER_PRODUCT");
   keys.setValueDescription("vector","the values of the local averages");
   keys.addDOI("10.1063/1.2977970");
-  keys.addFlag("USEGPU",false,"run part of this calculation on the GPU");
+  CoordinationNumbers::gpuKeywords( keys, "run part of this calculation on the GPU" );
   keys.addFlag("SERIAL",false,"do the calculation in serial: with MPI only the first process computes (with USEGPU, on its GPU), and the results are shared");
-  keys.addFlag("MULTIGPU",false,"with USEGPU and MPI, share the calculation between the processes, each using its own GPU (by default only the first process uses its GPU)");
 }
 
 LocalAverage::LocalAverage(const ActionOptions&ao):
@@ -229,13 +228,7 @@ LocalAverage::LocalAverage(const ActionOptions&ao):
   parse("SPECIESA",specA);
   parse("SPECIESB",specB);
 
-  bool usegpu;
-  parseFlag("USEGPU",usegpu);
-  bool serial, multigpu;
-  parseFlag("SERIAL",serial);
-  parseFlag("MULTIGPU",multigpu);
-  // passed to the actions that can run on the GPU
-  const std::string doUSEGPU = std::string(usegpu?" USEGPU":"") + (serial?" SERIAL":"") + (multigpu?" MULTIGPU":"");
+  const CoordinationNumbers::Where where = CoordinationNumbers::readWhere( this, true );
 
   CoordinationNumbers::expandMatrix( false,
                                      getShortcutLabel(),
@@ -243,7 +236,7 @@ LocalAverage::LocalAverage(const ActionOptions&ao):
                                      specA,
                                      specB,
                                      this,
-                                     doUSEGPU );
+                                     where.matrix );
   std::map<std::string,std::string> keymap;
   multicolvar::MultiColvarShortcuts::readShortcutKeywords( keymap, this );
   if( sp_str.length()>0 ) {
@@ -258,7 +251,7 @@ LocalAverage::LocalAverage(const ActionOptions&ao):
   std::string size;
   Tools::convert( (av->copyOutput(0))->getShape()[1], size );
   readInputLine(onesLab + ": ONES SIZE=" + size );
-  readInputLine(coordLab + ": MATRIX_VECTOR_PRODUCT ARG=" + matLab + "," + onesLab + doUSEGPU);
+  readInputLine(coordLab + ": MATRIX_VECTOR_PRODUCT ARG=" + matLab + "," + onesLab + where.product);
 
   int l=-1;
   std::vector<ActionShortcut*> shortcuts=plumed.getActionSet().select<ActionShortcut*>();
@@ -301,7 +294,7 @@ LocalAverage::LocalAverage(const ActionOptions&ao):
     const std::string vstackLab=getShortcutLabel() + "_vstack";
     const std::string vpstackLab=getShortcutLabel() + "_vpstack";
     readInputLine(vstackLab + ": VSTACK " + vargs );
-    readInputLine(prodLab + ": MATRIX_VECTOR_PRODUCT " + sargs + doUSEGPU);
+    readInputLine(prodLab + ": MATRIX_VECTOR_PRODUCT " + sargs + where.product);
     readInputLine(vpstackLab + ": VSTACK " + svargs );
     std::string twolplusone;
     Tools::convert( 2*(2*l+1), twolplusone );
@@ -321,13 +314,13 @@ LocalAverage::LocalAverage(const ActionOptions&ao):
 
     const std::string twoLab=getShortcutLabel() + "_2";
     readInputLine( twoLab+": MATRIX_VECTOR_PRODUCT ARG=" +av2Lab + "," + lonesLab
-                   + doUSEGPU);
+                   + where.product);
     readInputLine( getShortcutLabel() + ": CUSTOM "
                    "ARG=" + twoLab + " FUNC=select(x,sqrt(x),0) PERIODIC=NO");
   } else {
     readInputLine( prodLab + ": MATRIX_VECTOR_PRODUCT "
                    "ARG=" +matLab + ","+ specB
-                   + doUSEGPU);
+                   + where.product);
     readInputLine( getShortcutLabel() + ": CUSTOM "
                    "ARG=" + prodLab + "," + specA + "," +coordLab
                    + " FUNC=(x+y)/(1+z) PERIODIC=NO");

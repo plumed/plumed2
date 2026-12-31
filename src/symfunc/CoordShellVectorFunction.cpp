@@ -513,7 +513,7 @@ void CoordShellVectorFunction::registerKeywords( Keywords& keys ) {
   keys.needsAction("MATRIX_VECTOR_PRODUCT");
   CoordinationNumbers::gpuKeywords( keys, "run part of this calculation on the GPU" );
   keys.addFlag("SERIAL",false,"do the calculation in serial: with MPI only the first process computes (with USEGPU, on its GPU), and the results are shared");
-  // without MASK, FCCUBIC is computed without the contact matrix
+  // FCCUBIC is computed without the contact matrix
   keys.addActionNameSuffix("_SUMS");
   keys.addActionNameSuffix("_DENOM_SUMS");
   keys.addDOI("10.1103/PhysRevB.81.125416");
@@ -543,13 +543,13 @@ CoordShellVectorFunction::CoordShellVectorFunction(const ActionOptions& ao):
   }
   std::string mask;
   const std::string matinp = CoordinationNumbers::contactMatrixInput( getShortcutLabel(), sp_str, specA, specB, this, mask );
-  // FCCUBIC is computed without the contact matrix, if possible
-  const bool fused = getName()=="FCCUBIC" && mask.length()==0;
-  const CoordinationNumbers::Where where = CoordinationNumbers::readWhere( this, fused ? "" : (getName()=="FCCUBIC" ? "MASK" : getName()) );
+  // FCCUBIC is computed without the contact matrix
+  const bool fused = getName()=="FCCUBIC";
+  const CoordinationNumbers::Where where = CoordinationNumbers::readWhere( this, !fused );
   // The contact matrix and what is computed from it are created also when they are not needed, as inputs can use their labels: they are
   // computed only if something uses them
   readInputLine( matLab + ": CONTACT_MATRIX" + matinp + " COMPONENTS" + (mask.length()>0 ? " MASK=" + mask : "")
-                 + where.matrix + CoordinationNumbers::matrixBackend(where.matrix) );
+                 + where.matrix );
   double phi;
   parse("PHI",phi);
   double theta;
@@ -630,10 +630,10 @@ CoordShellVectorFunction::CoordShellVectorFunction(const ActionOptions& ao):
   if( fused ) {
     char rotinp[128];
     std::snprintf(rotinp,sizeof(rotinp)," PHI=%.17g THETA=%.17g PSI=%.17g",phi,theta,psi);
-    readInputLine( getShortcutLabel() + ": FCCUBIC_SUMS" + matinp + " ALPHA=" + alpha + rotinp + where.sums );
+    readInputLine( getShortcutLabel() + ": FCCUBIC_SUMS" + matinp + (mask.length()>0 ? " ACTIVE=" + mask : "") + " ALPHA=" + alpha + rotinp + where.sums );
   } else {
     readInputLine( getShortcutLabel() + ": MATRIX_VECTOR_PRODUCT "
-                   "ARG=" + wvfuncLab + "," + onesLab + where.matrix);
+                   "ARG=" + wvfuncLab + "," + onesLab + where.product);
   }
   std::string olab=getShortcutLabel();
   if( getName()!="COORDINATION_SHELL_FUNCTION" ) {
@@ -644,7 +644,7 @@ CoordShellVectorFunction::CoordShellVectorFunction(const ActionOptions& ao):
       readInputLine( denomLab + ": FCCUBIC_DENOM_SUMS SUMS=" + getShortcutLabel() );
     } else {
       readInputLine( denomLab + ": MATRIX_VECTOR_PRODUCT "
-                     "ARG=" + matLab + ".w," + onesLab + where.matrix);
+                     "ARG=" + matLab + ".w," + onesLab + where.product);
     }
     // And normalise
     readInputLine( olab + ": CUSTOM "

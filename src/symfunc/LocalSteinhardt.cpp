@@ -518,7 +518,7 @@ void LocalSteinhardt::registerKeywords( Keywords& keys ) {
   keys.needsAction("MATRIX_VECTOR_PRODUCT");
   CoordinationNumbers::gpuKeywords( keys, "run part of this calculation on the GPU" );
   keys.addFlag("SERIAL",false,"do the calculation in serial: with MPI only the first process computes (with USEGPU, on its GPU), and the results are shared");
-  // without MASK, the sums of the scalar products are computed without the contact matrix
+  // the sums of the scalar products are computed without the contact matrix, but with OpenACC
   keys.addActionNameSuffix("_SUMS");
   keys.addActionNameSuffix("_DENOM_SUMS");
 }
@@ -579,11 +579,11 @@ LocalSteinhardt::LocalSteinhardt(const ActionOptions& ao):
   parse("SWITCH",sw_str);
   std::string maskstr;
   parse("MASK",maskstr);
-  const CoordinationNumbers::Where where = CoordinationNumbers::readWhere( this, maskstr.length()>0 ? "MASK" : "" );
-  // The sums are computed without the contact matrix, if possible. The matrices are created also when they are not needed, as inputs
+  const CoordinationNumbers::Where where = CoordinationNumbers::readWhere( this, false );
+  // The sums are computed without the contact matrix, but for OPENACC. The matrices are created also when they are not needed, as inputs
   // can use their labels: they are computed only if something uses them
-  const bool fused = maskstr.length()==0 && where.backend!="OPENACC";
-  const std::string matrixFlags = where.matrix + CoordinationNumbers::matrixBackend(where.matrix);
+  const bool fused = where.backend!="OPENACC";
+  const std::string active = maskstr.length()>0 ? " ACTIVE=" + maskstr : "";
   if( maskstr.length()>0 ) {
     maskstr=" MASK=" + maskstr;
   }
@@ -637,10 +637,10 @@ LocalSteinhardt::LocalSteinhardt(const ActionOptions& ao):
     createLabel( vecsT );
     readInputLine( vecsTLab + ": TRANSPOSE ARG=" + vecsLab );
     readInputLine( cmapLab + ": CONTACT_MATRIX GROUP=" + sp_str + " "
-                   "SWITCH={" + sw_str + "}" + maskstr + matrixFlags);
+                   "SWITCH={" + sw_str + "}" + maskstr + where.matrix);
     // And the matrix of dot products
     readInputLine( dpmatLab + ": MATRIX_PRODUCT ARG=" + vecsLab + ","
-                   + vecsTLab + " MASK=" + cmapLab + matrixFlags);
+                   + vecsTLab + " MASK=" + cmapLab + where.matrix);
     sumsinp = " GROUP=" + sp_str + " ARG=" + getArgsForSums( l, sp_lab );
   } else if( spa_str.length()>0 ) {
     // Create a group with these atoms
@@ -720,9 +720,9 @@ LocalSteinhardt::LocalSteinhardt(const ActionOptions& ao):
     readInputLine( vecsBLab + ": CUSTOM ARG=" + uvecsBLab + ","
                    + nmatBLab + " FUNC=select(y,x/y,0) PERIODIC=NO");
     readInputLine( cmapLab + ": CONTACT_MATRIX GROUPA=" + spa_str
-                   + " GROUPB=" + spb_str + " SWITCH={" + sw_str + "}" + maskstr + matrixFlags);
+                   + " GROUPB=" + spb_str + " SWITCH={" + sw_str + "}" + maskstr + where.matrix);
     readInputLine( dpmatLab + ": MATRIX_PRODUCT ARG=" + vecsALab + "," + vecsBLab
-                   + " MASK=" + cmapLab + matrixFlags);
+                   + " MASK=" + cmapLab + where.matrix);
     sumsinp = " GROUPA=" + spa_str + " GROUPB=" + spb_str + " ARG=" + getArgsForSums( l, sp_laba ) + " ARGB=" + getArgsForSums( l, sp_labb );
   }
 
@@ -738,14 +738,14 @@ LocalSteinhardt::LocalSteinhardt(const ActionOptions& ao):
   readInputLine( onesLab + ": ONES SIZE=" + size );
   if( fused ) {
     // the sums of the scalar products, and the coordination numbers in the same pass over the neighbours
-    readInputLine( getShortcutLabel() + ": " + getName() + "_SUMS" + sumsinp + " SWITCH={" + sw_str + "}" + where.sums );
+    readInputLine( getShortcutLabel() + ": " + getName() + "_SUMS" + sumsinp + active + " SWITCH={" + sw_str + "}" + where.sums );
     readInputLine( getShortcutLabel() + "_denom: " + getName() + "_DENOM_SUMS SUMS=" + getShortcutLabel() );
   } else {
     readInputLine( getShortcutLabel() + ": MATRIX_VECTOR_PRODUCT "
-                   "ARG=" + prodLab +"," + getShortcutLabel() +"_ones" + where.matrix);
+                   "ARG=" + prodLab +"," + getShortcutLabel() +"_ones" + where.product);
     // And just the sum of the coordination numbers
     readInputLine( getShortcutLabel() + "_denom: MATRIX_VECTOR_PRODUCT "
-                   "ARG=" + cmapLab + "," + getShortcutLabel() +"_ones" + where.matrix);
+                   "ARG=" + cmapLab + "," + getShortcutLabel() +"_ones" + where.product);
   }
   // And matheval to get the final quantity
   createLabel( av );
