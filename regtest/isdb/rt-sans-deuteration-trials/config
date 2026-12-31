@@ -15,6 +15,7 @@ function plumed_regtest_before() {
   cp plumed.dat template.pdb traj.*.xyz noexchange
   (cd noexchange; $mpi $plumed driver --plumed plumed.dat --ixyz traj.xyz --length-units A --multi 2 < /dev/null > out 2> err)
   # one replica with analytical and numerical derivatives: the intensities are calculated many times in each step
+  # (not $plumed, that uses two processes in the builds with thread-MPI: both would write the forces on the same file)
   local d
   for d in analytical numerical; do
     mkdir $d
@@ -25,7 +26,7 @@ function plumed_regtest_before() {
   sed -e '/^s/s/$/ NUMERICAL_DERIVATIVES/' numerical/plumed.dat > numerical/plumed.tmp
   mv numerical/plumed.tmp numerical/plumed.dat
   for d in analytical numerical; do
-    (cd $d; $plumed driver --plumed plumed.dat --ixyz traj.xyz --length-units A --dump-forces forces --dump-forces-fmt %.8f < /dev/null > out 2> err)
+    (cd $d; $plumed_nompi driver --plumed plumed.dat --ixyz traj.xyz --length-units A --dump-forces forces --dump-forces-fmt %.8f < /dev/null > out 2> err)
   done
 }
 
