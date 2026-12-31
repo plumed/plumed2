@@ -1158,7 +1158,7 @@ void EDS::update() {
         continue;
       }
       const double next=current_coupling_[i]+std::copysign(std::min(remaining,increment),delta);
-      if (remaining<=tolerance || remaining+tolerance<increment || next==current_coupling_[i]) {
+      if (remaining<=tolerance || remaining+tolerance<increment || std::fpclassify(next-current_coupling_[i])==FP_ZERO) {
         current_coupling_[i]=set_coupling_[i];
       } else {
         current_coupling_[i]=next;

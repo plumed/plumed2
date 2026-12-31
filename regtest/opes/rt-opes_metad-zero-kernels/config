@@ -1,5 +1,6 @@
 plumed_modules=opes
 type=driver
+export PLUMED_STACK_TRACE=no
 arg="--plumed plumed.dat --ixyz traj.xyz --length-units nm --kt 1"
 
 plumed_regtest_after() (
@@ -20,5 +21,14 @@ plumed_regtest_after() (
     diff expected state.result
     diff expected kernels.result
     diff state.forces kernels.forces
+    sed 's/VALUE=0/VALUE=-1000/;s/ RESTART=YES//' kernels.dat > underflow.dat
+    if $plumed_nompi driver $arg --plumed underflow.dat > underflow.log 2>&1; then
+        echo "FAILURE: OPES accepted an empty bias after weight underflow"
+        exit 1
+    fi
+    grep -q 'all new weights underflowed to zero' underflow.log || {
+        cat underflow.log
+        exit 1
+    }
     echo passed > checks
 )
