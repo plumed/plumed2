@@ -1,0 +1,10 @@
+type=driver
+plumed_modules=symfunc
+export PLUMED_NUM_THREADS=2
+arg="--plumed plumed.dat --ixyz trajectory.xyz --dump-forces forces --dump-forces-fmt %.8f"
+
+function plumed_regtest_after() {
+  awk 'NF==4{for(i=2;i<=4;i++){v=$i<0?-$i:$i; if(v>m)m=v}; n++} END{printf("%d lines, the largest force of the differences is %.4f\n",n,m)}' forces > maxforce
+  # the sign of a zero depends on the compiler
+  sed 's/-0\.0000/ 0.0000/g' differences > unsigned && mv unsigned differences
+}
