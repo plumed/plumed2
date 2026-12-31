@@ -1,0 +1,4 @@
+replica 0: SIGMA_MAX divided by the scale fitted at the last step used to estimate it: 0.0707
+replica 0: GENERIC, sigma below SIGMA_MIN, after the restart the same
+replica 1: SIGMA_MAX divided by the scale fitted at the last step used to estimate it: 0.0707
+replica 1: GENERIC, sigma below SIGMA_MIN, after the restart the same

@@ -1,0 +1,13 @@
+type=driver
+plumed_modules=symfunc
+arg="--plumed plumed.dat --ixyz trajectory.xyz --dump-forces forces --dump-forces-fmt %8.4f"
+
+function plumed_regtest_before() {
+  printf "3\n10 10 10\nX 0 0 0\nX 0.2 0 0.3\nX -0.2 0 -0.3\n" > trajectory.xyz
+}
+
+function plumed_regtest_after() {
+  # the sign of a zero depends on the compiler
+  sed 's/-0\.000000/ 0.000000/g' colvar > unsigned && mv unsigned colvar
+  sed 's/-0\.0000/ 0.0000/g' forces > unsigned && mv unsigned forces
+}
