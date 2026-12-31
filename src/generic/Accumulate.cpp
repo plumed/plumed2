@@ -29,7 +29,13 @@
 
 //+PLUMEDOC GRIDCALC ACCUMULATE
 /*
-Sum the elements of this value over the course of the trajectory
+Sum the elements of this value over the course of the trajectory.
+
+With `LOGWEIGHTS`, the reported sum uses weights relative to the largest
+log weight seen since the last reset. The sum can decrease when a new
+maximum changes this scale. To obtain a weighted average, divide by the
+output of an accumulation of the weights with the same `LOGWEIGHTS`,
+`STRIDE` and `CLEAR` and the same update window.
 
 \par Examples
 

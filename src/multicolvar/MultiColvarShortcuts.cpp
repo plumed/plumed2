@@ -68,6 +68,7 @@ void MultiColvarShortcuts::shortcutKeywords( Keywords& keys ) {
   keys.needsAction("SUM");
   keys.needsAction("MEAN");
   keys.needsAction("CUSTOM");
+  keys.needsAction("SMOOTH_EXTREMUM");
   keys.needsAction("HIGHEST");
   keys.needsAction("LOWEST");
   keys.needsAction("LESS_THAN");
@@ -148,47 +149,23 @@ void MultiColvarShortcuts::expandFunctions( const std::string& labout, const std
       action->readInputLine( labout + "_morethan-" + istr + ": SUM ARG=" + sum_arg + " PERIODIC=NO");
     }
   }
-  const auto smoothExtremum=[&](const std::string& kind,const std::string& exponent,const std::string& transform) {
-    const std::string base=labout+"_"+kind;
-    action->readInputLine(base+"_log: CUSTOM ARG="+argin+" FUNC="+exponent+" PERIODIC=NO");
-    action->readInputLine(base+"_shift: HIGHEST ARG="+base+"_log");
-    action->readInputLine(base+"_terms: CUSTOM ARG="+base+"_log,"+base+"_shift FUNC=exp(x-y) PERIODIC=NO");
-    action->readInputLine(base+"_sum: SUM ARG="+base+"_terms PERIODIC=NO");
-    action->readInputLine(base+": CUSTOM ARG="+base+"_sum,"+base+"_shift FUNC="+transform+" PERIODIC=NO");
+  const auto smoothExtremum=[&](const std::string& kind,const std::string& name) {
+    const auto entry=keymap.find(kind);
+    if(entry==keymap.end()) {
+      return;
+    }
+    if(!weights.empty()) {
+      plumed_merror("cannot use "+kind+" with this shortcut");
+    }
+    const std::string& spec=entry->second;
+    const auto position=spec.find("BETA");
+    std::string beta=spec.substr(position+5);
+    beta.erase(std::remove_if(beta.begin(),beta.end(),::isspace),beta.end());
+    action->readInputLine(labout+"_"+name+": SMOOTH_EXTREMUM ARG="+argin+" FORM="+kind+" BETA="+beta);
   };
-  // Parse ALT_MIN
-  if( keymap.count("ALT_MIN") ) {
-    if( weights.length()>0 ) {
-      plumed_merror("cannot use ALT_MIN with this shortcut");
-    }
-    std::string amin_string = keymap.find("ALT_MIN")->second;
-    std::size_t dd = amin_string.find("BETA");
-    std::string beta_str = amin_string.substr(dd+5);
-    beta_str.erase(std::remove_if(beta_str.begin(), beta_str.end(), ::isspace), beta_str.end());
-    smoothExtremum("altmin","-x*"+beta_str,"-(log(x)+y)/"+beta_str);
-  }
-  // Parse MIN
-  if( keymap.count("MIN") ) {
-    if( weights.length()>0 ) {
-      plumed_merror("cannot use MIN with this shortcut");
-    }
-    std::string min_string = keymap.find("MIN")->second;
-    std::size_t dd = min_string.find("BETA");
-    std::string beta_str = min_string.substr(dd+5);
-    beta_str.erase(std::remove_if(beta_str.begin(), beta_str.end(), ::isspace), beta_str.end());
-    smoothExtremum("min",beta_str+"/(x+delta(x))+delta(x)*1e300",beta_str+"/(log(x)+y)");
-  }
-  // Parse MAX
-  if( keymap.count("MAX") ) {
-    if( weights.length()>0 ) {
-      plumed_merror("cannot use MAX with this shortcut");
-    }
-    std::string max_string = keymap.find("MAX")->second;
-    std::size_t dd = max_string.find("BETA");
-    std::string beta_str = max_string.substr(dd+5);
-    beta_str.erase(std::remove_if(beta_str.begin(), beta_str.end(), ::isspace), beta_str.end());
-    smoothExtremum("max","x/"+beta_str,beta_str+"*(log(x)+y)");
-  }
+  smoothExtremum("ALT_MIN","altmin");
+  smoothExtremum("MIN","min");
+  smoothExtremum("MAX","max");
   // Parse HIGHEST
   if( keymap.count("HIGHEST") ) {
     if( weights.length()>0 ) {

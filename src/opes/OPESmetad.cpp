@@ -789,6 +789,9 @@ OPESmetad<mode>::OPESmetad(const ActionOptions& ao)
           sum_weights2_+=weight*weight;
           counter_++;
         }
+        if(!mode::explore && counter_>1 && kernels_.empty()) {
+          error("all OPES KERNELS heights are zero. Remove any large negative offset from EXTRA_BIAS before generating KERNELS");
+        }
         KDEnorm_=mode::explore?counter_:sum_weights_;
         if(!no_Zed_ && !kernels_.empty()) {
           //all kernels evaluated at all centers, with the kernel sum used for the bias (nlist_ is off here).
@@ -1147,6 +1150,9 @@ void OPESmetad<mode>::update() {
       }
       comm.Bcast(sum_heights,0);
       comm.Bcast(sum_heights2,0);
+    }
+    if(!mode::explore && kernels_.empty() && sum_heights==0.0) {
+      error("OPES cannot deposit a kernel because all new weights underflowed to zero. Remove any large negative offset from EXTRA_BIAS");
     }
     const bool first_deposition=(counter_==1);
     counter_+=num_deposit;

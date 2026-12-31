@@ -331,7 +331,7 @@ void ActionAtomistic::interpretAtomList(std::vector<std::string>& strings, const
     if(!ok) {
       const std::size_t first=strings[i].find_first_not_of("+-");
       if(first!=std::string::npos && strings[i].find_first_not_of("0123456789",first)==std::string::npos) {
-        error("invalid atom number " + strings[i] + ": the numbers of the atoms start from 1");
+        action->error("invalid atom number " + strings[i] + ": the numbers of the atoms start from 1");
       }
     }
 // here we check if this is a special symbol for MOLINFO

@@ -38,31 +38,66 @@ bool calculateWhamWeights(const std::vector<double>& biases, unsigned replicas,
     }
   }
 
-  std::vector<double> logBias(biases.size());
-  for(std::size_t frame=0; frame<frames; ++frame) {
-    for(unsigned replica=0; replica<replicas; ++replica) {
-      const auto i=frame*replicas+replica;
-      logBias[i]=(reference[replica]-biases[i])/temperature;
-    }
-  }
-
-  std::vector<double> logZ(replicas,0.0), nextLogZ(replicas), logWeights(frames);
+  // Cache factors relative to a per-frame maximum and a reference set of
+  // replica normalizations. Between refreshes both WHAM sums use linear
+  // arithmetic, with just one scale per replica.
+  std::vector<double> logZ(replicas,0.0), nextLogZ(replicas), logZref;
+  std::vector<double> factors(biases.size()), frameMax(frames), denominator(frames);
+  std::vector<double> scale(replicas), sums(replicas);
   for(unsigned iteration=0; iteration<maxIterations; ++iteration) {
-    double largestWeight=logZeroWeight();
-    for(std::size_t frame=0; frame<frames; ++frame) {
-      double logDenominator=logZeroWeight();
-      for(unsigned replica=0; replica<replicas; ++replica) {
-        logDenominator=logAddExp(logDenominator,logBias[frame*replicas+replica]-logZ[replica]);
-      }
-      logWeights[frame]=-logDenominator;
-      largestWeight=std::max(largestWeight,logWeights[frame]);
+    bool refresh=logZref.empty();
+    for(unsigned replica=0; replica<replicas && !refresh; ++replica) {
+      // A factor that underflows under this bounded change makes a
+      // negligible contribution unless the whole replica sum is tiny.
+      refresh=std::abs(logZ[replica]-logZref[replica])>100.0;
     }
-    // A common scale on the frame weights cancels in the replica normalization.
-    std::fill(nextLogZ.begin(),nextLogZ.end(),logZeroWeight());
+    if(refresh) {
+      logZref=logZ;
+      for(std::size_t frame=0; frame<frames; ++frame) {
+        const auto start=frame*replicas;
+        double shift=logZeroWeight();
+        for(unsigned replica=0; replica<replicas; ++replica) {
+          const auto i=start+replica;
+          factors[i]=(reference[replica]-biases[i])/temperature-logZref[replica];
+          shift=std::max(shift,factors[i]);
+        }
+        frameMax[frame]=shift;
+        for(unsigned replica=0; replica<replicas; ++replica) {
+          const auto i=start+replica;
+          factors[i]=std::exp(factors[i]-shift);
+        }
+      }
+    }
+
+    for(unsigned replica=0; replica<replicas; ++replica) {
+      scale[replica]=std::exp(logZref[replica]-logZ[replica]);
+    }
+    std::fill(sums.begin(),sums.end(),0.0);
     for(std::size_t frame=0; frame<frames; ++frame) {
+      const double* row=&factors[frame*replicas];
+      double sum=0.0;
       for(unsigned replica=0; replica<replicas; ++replica) {
-        const double term=(logWeights[frame]-largestWeight)+logBias[frame*replicas+replica];
-        nextLogZ[replica]=logAddExp(nextLogZ[replica],term);
+        sum+=row[replica]*scale[replica];
+      }
+      denominator[frame]=sum;
+      const double inverse=1.0/sum;
+      for(unsigned replica=0; replica<replicas; ++replica) {
+        sums[replica]+=row[replica]*inverse;
+      }
+    }
+
+    for(unsigned replica=0; replica<replicas; ++replica) {
+      if(sums[replica]>1e-200) {
+        nextLogZ[replica]=logZref[replica]+std::log(sums[replica]);
+      } else {
+        // With exceptionally poor overlap, recover a replica whose cached
+        // linear factors could lose significant terms to underflow.
+        nextLogZ[replica]=logZeroWeight();
+        for(std::size_t frame=0; frame<frames; ++frame) {
+          const double logBias=(reference[replica]-biases[frame*replicas+replica])/temperature;
+          const double logTerm=logBias-frameMax[frame]-std::log(denominator[frame]);
+          nextLogZ[replica]=logAddExp(nextLogZ[replica],logTerm);
+        }
       }
     }
     double logNorm=logZeroWeight();
@@ -77,11 +112,16 @@ bool calculateWhamWeights(const std::vector<double>& biases, unsigned replicas,
     }
     logZ.swap(nextLogZ);
     if(change<tolerance) {
-      double sum=0.0;
       weights.resize(frames);
+      double largestWeight=logZeroWeight();
       for(std::size_t frame=0; frame<frames; ++frame) {
-        weights[frame]=std::exp(logWeights[frame]-largestWeight);
-        sum+=weights[frame];
+        weights[frame]=-frameMax[frame]-std::log(denominator[frame]);
+        largestWeight=std::max(largestWeight,weights[frame]);
+      }
+      double sum=0.0;
+      for(double& weight : weights) {
+        weight=std::exp(weight-largestWeight);
+        sum+=weight;
       }
       for(double& weight : weights) {
         weight/=sum;
