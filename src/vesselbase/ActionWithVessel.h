@@ -39,6 +39,7 @@ namespace vesselbase {
 class Vessel;
 class BridgeVessel;
 class StoreDataVessel;
+struct LogSumBuffer;
 
 /**
 \ingroup MULTIINHERIT
@@ -137,6 +138,7 @@ protected:
   void deactivateAllTasks();
 /// Get the size of the buffer
   unsigned getSizeOfBuffer( unsigned& bufsize );
+  void getLogSumBuffers(std::vector<LogSumBuffer>& buffers) const;
 /// Add a task to the full list
   void addTaskToList( const unsigned& taskCode );
 public:

@@ -21,6 +21,7 @@
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "AveragingVessel.h"
 #include "ActionWithAveraging.h"
+#include "tools/LogWeights.h"
 
 namespace PLMD {
 namespace vesselbase {
@@ -31,7 +32,7 @@ void AveragingVessel::registerKeywords( Keywords& keys ) {
 
 AveragingVessel::AveragingVessel( const vesselbase::VesselOptions& vo ):
   Vessel(vo),
-  wascleared(true) {
+  wascleared(true), logScale(logZeroWeight()) {
   if( getAction() ) {
     ActionWithAveraging* myav = dynamic_cast<ActionWithAveraging*>( getAction() );
     plumed_assert( myav );
@@ -53,6 +54,29 @@ bool AveragingVessel::wasreset() const {
 void AveragingVessel::clear() {
   plumed_assert( wascleared );
   data.assign( data.size(), 0.0 );
+  logScale=logZeroWeight();
+}
+
+double AveragingVessel::scaledWeight(double logWeight) {
+  if(logWeight==logZeroWeight()) {
+    return 0.0;
+  }
+  plumed_massert(std::isfinite(logWeight),"a logarithmic weight must be finite or negative infinity");
+  if(logWeight>logScale) {
+    const double factor=std::exp(logScale-logWeight);
+    for(double& value : data) {
+      value*=factor;
+    }
+    logScale=logWeight;
+  }
+  return std::exp(logWeight-logScale);
+}
+
+double AveragingVessel::getUnscaledNorm() const {
+  if(logScale==logZeroWeight() || logScale==0.0) {
+    return getNorm();
+  }
+  return std::exp(std::log(getNorm())+logScale);
 }
 
 void AveragingVessel::reset() {

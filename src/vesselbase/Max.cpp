@@ -61,6 +61,7 @@ Max::Max( const VesselOptions& da ) :
     error("max is not a meaningful option for periodic variables");
   }
   parse("BETA",beta);
+  logReduction=true;
 
   if( diffweight ) {
     error("can't calculate max if weight is differentiable");
@@ -74,15 +75,13 @@ std::string Max::value_descriptor() {
 }
 
 double Max::calcTransform( const double& val, double& dv ) const {
-  double f = exp(val/beta);
-  dv=f/beta;
-  return f;
+  dv=1.0/beta;
+  return val/beta;
 }
 
 double Max::finalTransform( const double& val, double& dv ) {
-  double dist=beta*std::log( val );
-  dv = beta/val;
-  return dist;
+  dv=beta;
+  return beta*val;
 }
 
 }

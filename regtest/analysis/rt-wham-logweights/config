@@ -1,0 +1,6 @@
+type=driver
+arg="--plumed plumed.dat --ixyz traj.xyz --length-units nm --kt 1"
+
+function plumed_regtest_after() {
+  awk '{$1=$1; print}' weights > normalized
+}

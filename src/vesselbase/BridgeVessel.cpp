@@ -93,6 +93,10 @@ void BridgeVessel::calculate( const unsigned& current, MultiValue& myvals, std::
   return;
 }
 
+void BridgeVessel::getLogSumBuffers(std::vector<LogSumBuffer>& buffers) const {
+  myOutputAction->getLogSumBuffers(buffers);
+}
+
 void BridgeVessel::finish( const std::vector<double>& buffer ) {
   myOutputAction->finishComputations( buffer );
   if( myOutputAction->checkNumericalDerivatives() ) {

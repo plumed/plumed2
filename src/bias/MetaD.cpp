@@ -19,6 +19,7 @@
    You should have received a copy of the GNU Lesser General Public License
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
+#include "tools/LogWeights.h"
 #include "Bias.h"
 #include "ActionRegister.h"
 #include "core/ActionSet.h"
@@ -443,7 +444,7 @@ private:
   bool flying_;
   // kinetics from metadynamics
   bool acceleration_;
-  double acc_;
+  double log_acc_;
   double acc_restart_mean_;
   // transition-tempering metadynamics
   bool calc_max_bias_;
@@ -615,7 +616,7 @@ MetaD::MetaD(const ActionOptions& ao):
   mw_n_(1), mw_dir_(""), mw_id_(0), mw_rstride_(1),
   walkers_mpi_(false), mpi_nw_(0),
   flying_(false),
-  acceleration_(false), acc_(0.0), acc_restart_mean_(0.0),
+  acceleration_(false), log_acc_(logZeroWeight()), acc_restart_mean_(0.0),
   calc_max_bias_(false), max_bias_(0.0),
   calc_transition_bias_(false), transition_bias_(0.0),
   dampfactor_(0.0),
@@ -2262,11 +2263,11 @@ void MetaD::calculate() {
   }
   // calculate the acceleration factor
   if(acceleration_&&!isFirstStep_) {
-    acc_ += static_cast<double>(getStride()) * std::exp(ene/(kbt_));
-    const double mean_acc = acc_/((double) getStep());
+    log_acc_ = logAddExp(log_acc_,std::log(static_cast<double>(getStride()))+ene/kbt_);
+    const double mean_acc = std::exp(log_acc_-std::log(static_cast<double>(getStep())));
     getPntrToComponent("acc")->set(mean_acc);
   } else if (acceleration_ && isFirstStep_ && acc_restart_mean_ > 0.0) {
-    acc_ = acc_restart_mean_ * static_cast<double>(getStep());
+    log_acc_ = std::log(acc_restart_mean_)+std::log(static_cast<double>(getStep()));
     if(freq_adaptive_) {
       // has to be done here if restarting, as the acc is not defined before
       updateFrequencyAdaptiveStride();
@@ -2620,7 +2621,7 @@ double MetaD::getTransitionBarrierBias() {
 void MetaD::updateFrequencyAdaptiveStride() {
   plumed_massert(freq_adaptive_,"should only be used if frequency adaptive metadynamics is enabled");
   plumed_massert(acceleration_,"frequency adaptive metadynamics can only be used if the acceleration factor is calculated");
-  const double mean_acc = acc_/((double) getStep());
+  const double mean_acc = std::exp(log_acc_-std::log(static_cast<double>(getStep())));
   int tmp_stride= stride_*floor((mean_acc/fa_min_acceleration_)+0.5);
   if(mean_acc >= fa_min_acceleration_) {
     if(tmp_stride > current_stride_) {

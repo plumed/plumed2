@@ -46,11 +46,14 @@ protected:
   bool norm;
 /// Are we using the tolerance
   bool usetol;
+/// Express the transform in log space and finish using the log of its sum.
+  bool logReduction=false;
 public:
   static void registerKeywords( Keywords& keys );
   explicit FunctionVessel( const VesselOptions& );
 /// This does the resizing of the buffer
   void resize() override;
+  void getLogSumBuffers(std::vector<LogSumBuffer>& buffers) const override;
 /// Do the calcualtion
   void calculate( const unsigned& current, MultiValue& myvals, std::vector<double>& buffer, std::vector<unsigned>& der_list ) const override;
 /// Do any transformations of the value that are required

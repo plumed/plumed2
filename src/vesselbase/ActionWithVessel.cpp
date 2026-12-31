@@ -20,6 +20,7 @@
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "ActionWithVessel.h"
+#include "tools/LogWeights.h"
 #include "tools/Communicator.h"
 #include "Vessel.h"
 #include "ShortcutVessel.h"
@@ -316,6 +317,12 @@ unsigned ActionWithVessel::getSizeOfBuffer( unsigned& bufsize ) {
   return bufsize;
 }
 
+void ActionWithVessel::getLogSumBuffers(std::vector<LogSumBuffer>& buffers) const {
+  for(const auto& function : functions) {
+    function->getLogSumBuffers(buffers);
+  }
+}
+
 void ActionWithVessel::runAllTasks() {
   plumed_massert( !contributorsAreUnlocked && functions.size()>0, "you must have a call to readVesselKeywords somewhere" );
   unsigned stride=comm.Get_size();
@@ -344,6 +351,11 @@ void ActionWithVessel::runAllTasks() {
   unsigned bsize=0, bufsize=getSizeOfBuffer( bsize );
   // Clear buffer
   buffer.assign( buffer.size(), 0.0 );
+  std::vector<LogSumBuffer> logSums;
+  getLogSumBuffers(logSums);
+  for(const auto& sum : logSums) {
+    buffer[sum.scale]=logZeroWeight();
+  }
   // Switch off calculation of derivatives in main loop
   if( dertime_can_be_off ) {
     dertime=false;
@@ -358,6 +370,9 @@ void ActionWithVessel::runAllTasks() {
     std::vector<double> omp_buffer;
     if( nt>1 ) {
       omp_buffer.resize( bufsize, 0.0 );
+      for(const auto& sum : logSums) {
+        omp_buffer[sum.scale]=logZeroWeight();
+      }
     }
     MultiValue myvals( getNumberOfQuantities(), getNumberOfDerivatives() );
     MultiValue bvals( getNumberOfQuantities(), getNumberOfDerivatives() );
@@ -392,6 +407,17 @@ void ActionWithVessel::runAllTasks() {
     }
     if(nt>1) {
       std::lock_guard<OpenMPLock> lock(bufferLock);
+      for(const auto& sum : logSums) {
+        const double maximum=std::max(buffer[sum.scale],omp_buffer[sum.scale]);
+        const double accumulated=buffer[sum.scale]==maximum ? 1.0 : std::exp(buffer[sum.scale]-maximum);
+        const double partial=omp_buffer[sum.scale]==maximum ? 1.0 : std::exp(omp_buffer[sum.scale]-maximum);
+        for(unsigned i=sum.begin; i<sum.scale; ++i) {
+          buffer[i]*=accumulated;
+          omp_buffer[i]*=partial;
+        }
+        buffer[sum.scale]=maximum;
+        omp_buffer[sum.scale]=0.0;
+      }
       for(unsigned i=0; i<bufsize; ++i) {
         buffer[i]+=omp_buffer[i];
       }
@@ -408,7 +434,25 @@ void ActionWithVessel::runAllTasks() {
   }
   // MPI Gather everything
   if( !serial && buffer.size()>0 ) {
+    std::vector<double> maxima;
+    if(!logSums.empty()) {
+      for(const auto& sum : logSums) {
+        maxima.push_back(buffer[sum.scale]);
+      }
+      comm.Max(maxima);
+      for(unsigned j=0; j<logSums.size(); ++j) {
+        const auto& sum=logSums[j];
+        const double scale=buffer[sum.scale]==maxima[j] ? 1.0 : std::exp(buffer[sum.scale]-maxima[j]);
+        for(unsigned i=sum.begin; i<sum.scale; ++i) {
+          buffer[i]*=scale;
+        }
+        buffer[sum.scale]=0.0;
+      }
+    }
     comm.Sum( buffer );
+    for(unsigned j=0; j<logSums.size(); ++j) {
+      buffer[logSums[j].scale]=maxima[j];
+    }
   }
   // MPI Gather index stores
   if( mydata && !lowmem && !noderiv ) {

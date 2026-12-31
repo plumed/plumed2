@@ -296,14 +296,18 @@ void FuncPathMSD::calculate() {
   Value* val_s_path=getPntrToComponent("s");
   Value* val_z_path=getPntrToComponent("z");
 
+  double minDistance=neighpair.front().first->get();
+  for(const auto& frame : neighpair) {
+    minDistance=std::min(minDistance,frame.first->get());
+  }
   for(auto & it : neighpair) {
-    it.second=std::exp(-lambda*(it.first->get()));
+    it.second=std::exp(-lambda*(it.first->get()-minDistance));
     s_path+=(indexmap[it.first])*it.second;
     partition+=it.second;
   }
   s_path/=partition;
   val_s_path->set(s_path);
-  val_z_path->set(-(1./lambda)*std::log(partition));
+  val_z_path->set(minDistance-std::log(partition)/lambda);
   int n=0;
   for(const auto & it : neighpair) {
     double expval=it.second;

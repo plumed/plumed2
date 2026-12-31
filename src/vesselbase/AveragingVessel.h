@@ -35,6 +35,8 @@ private:
   bool unormalised;
 /// The data that is being averaged
   std::vector<double> data;
+/// Reference exponent used to scale weighted data and the normalization counter.
+  double logScale;
 protected:
 /// Set the size of the data vector
   void setDataSize( const unsigned& size );
@@ -64,6 +66,8 @@ public:
 /// Functions for dealing with normalisation constant
   void setNorm( const double& snorm );
   double getNorm() const ;
+  double getUnscaledNorm() const;
+  double scaledWeight(double logWeight);
   bool applyForce(  std::vector<double>& forces ) override {
     return false;
   }

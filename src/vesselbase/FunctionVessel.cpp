@@ -20,6 +20,7 @@
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "FunctionVessel.h"
+#include "tools/LogWeights.h"
 #include "core/ActionWithValue.h"
 
 namespace PLMD {
@@ -48,6 +49,12 @@ void FunctionVessel::resize() {
   }
 }
 
+void FunctionVessel::getLogSumBuffers(std::vector<LogSumBuffer>& buffers) const {
+  if(logReduction) {
+    buffers.push_back({bufstart,bufstart+getSizeOfBuffer()-1});
+  }
+}
+
 void FunctionVessel::calculate( const unsigned& current, MultiValue& myvals, std::vector<double>& buffer, std::vector<unsigned>& der_list ) const {
   unsigned nderivatives=getFinalValue()->getNumberOfDerivatives();
   double weight=myvals.get(0);
@@ -55,6 +62,21 @@ void FunctionVessel::calculate( const unsigned& current, MultiValue& myvals, std
 
   // This deals with the value
   double dval, f=calcTransform( myvals.get(mycomp), dval );
+  if(logReduction) {
+    if(weight==0.0 || f==logZeroWeight()) {
+      return;
+    }
+    const unsigned scale=bufstart+getSizeOfBuffer()-1;
+    if(f>buffer[scale]) {
+      const double factor=std::exp(buffer[scale]-f);
+      for(unsigned i=bufstart; i<scale; ++i) {
+        buffer[i]*=factor;
+      }
+      buffer[scale]=f;
+    }
+    f=f==buffer[scale] ? 1.0 : std::exp(f-buffer[scale]);
+    dval*=f;
+  }
 
   if( norm ) {
     if( usetol && weight<getTolerance() ) {
@@ -67,7 +89,7 @@ void FunctionVessel::calculate( const unsigned& current, MultiValue& myvals, std
   }
 
   double contr=weight*f;
-  if( usetol && contr<getTolerance() ) {
+  if( !logReduction && usetol && contr<getTolerance() ) {
     return;
   }
   buffer[bufstart] += contr;
@@ -88,7 +110,17 @@ double FunctionVessel::calcTransform( const double&, double& ) const {
 
 void FunctionVessel::finish( const std::vector<double>& buffer ) {
   unsigned nderivatives=getFinalValue()->getNumberOfDerivatives();
-  if( norm && diffweight ) {
+  if(logReduction) {
+    const double sum=buffer[bufstart];
+    const double shift=buffer[bufstart+getSizeOfBuffer()-1];
+    double derivative;
+    getFinalValue()->set(finalTransform(shift+std::log(sum),derivative));
+    if(sum>0.0) {
+      for(unsigned i=0; i<nderivatives; ++i) {
+        getFinalValue()->addDerivative(i,derivative*(buffer[bufstart+1+i]/sum));
+      }
+    }
+  } else if( norm && diffweight ) {
     double dv, val=finalTransform( buffer[bufstart], dv), weight=buffer[bufstart+1+nderivatives];
     getFinalValue()->set( val / weight );
     for(unsigned i=0; i<nderivatives; ++i) {

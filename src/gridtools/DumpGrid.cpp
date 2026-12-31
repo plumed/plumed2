@@ -179,7 +179,7 @@ void DumpGrid::printGrid( OFile& ofile ) const {
       ofile.printf("\n");
     }
     ofile.fmtField(fmt);
-    ofile.printField("normalisation", ingrid->getNorm() );
+    ofile.printField("normalisation", ingrid->getUnscaledNorm() );
     for(unsigned j=0; j<ingrid->getDimension(); ++j) {
       ofile.printField("min_" + ingrid->getComponentName(j), ingrid->getMin()[j] );
       ofile.printField("max_" + ingrid->getComponentName(j), ingrid->getMax()[j] );
