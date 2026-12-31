@@ -1,0 +1,19 @@
+type=make
+plumed_modules="symfunc adjmat"
+# The input and the trajectory of rt-no-neighbors, in a program where a division by zero, or an operation that is not valid, stops the
+# execution, as in some MD codes when they are compiled for debugging: the result was right, but 0/0 was calculated, and not used
+extra_files="../rt-no-neighbors/plumed.dat ../rt-no-neighbors/trajectory.xyz"
+
+# and some actions with atoms in both groups: the vector of an atom from itself is zero
+function plumed_regtest_before(){
+  head -n 12 trajectory.xyz > first.xyz
+  cat > shells.dat <<'EOT'
+fcc: FCCUBIC SPECIESA=1-4 SPECIESB=2-5 SWITCH={RATIONAL R_0=0.3 D_MAX=0.8} MEAN
+sc: SIMPLECUBIC SPECIESA=1-4 SPECIESB=2-5 SWITCH={RATIONAL R_0=0.3 D_MAX=0.8} MEAN
+tet: TETRAHEDRAL SPECIESA=1-4 SPECIESB=2-5 SWITCH={RATIONAL R_0=0.3 D_MAX=0.8} MEAN
+av: COORDINATION_SHELL_AVERAGE SPECIESA=1-4 SPECIESB=2-5 SWITCH={RATIONAL R_0=0.3 D_MAX=0.8} FUNCTION=x*exp(-r) MEAN
+q6: Q6 SPECIESA=1-4 SPECIESB=2-5 SWITCH={RATIONAL R_0=0.3 D_MAX=0.8} MEAN
+hex: HEXACTIC_PARAMETER SPECIESA=1-4 SPECIESB=2-5 PLANE=xy SWITCH={RATIONAL R_0=0.3 D_MAX=0.8} MEAN
+BIASVALUE ARG=fcc.mean,sc.mean,tet.mean,av.mean,q6.mean,hex.mean
+EOT
+}
