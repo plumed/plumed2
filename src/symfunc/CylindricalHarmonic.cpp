@@ -53,7 +53,7 @@ Calculate the cylindrical harmonic function from the elements in two input matri
 
 class CylindricalHarmonic : public function::FunctionTemplateBase {
 private:
-  int tmom;
+  int tmom=0;
   /// squared length of the projection below which its direction is not defined
   double minlen2=0.0;
 public:
