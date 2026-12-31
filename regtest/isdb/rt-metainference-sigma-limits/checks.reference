@@ -1,0 +1,20 @@
+replica 0, equal.bias: finite
+replica 0, equalcv.score: finite
+replica 0, generic.bias: finite
+replica 0, genericcv.score: finite
+replica 0, equal.sigma-0: between its limits, sampled
+replica 0, equalcv.sigma-0: between its limits, sampled
+replica 0, wide.sigma-0: between its limits, sampled
+replica 0, widecv.sigma-0: between its limits, sampled
+replica 0, last.sigma-1: in the range estimated with the last step
+replica 0, lastcv.sigma-1: in the range estimated with the last step
+replica 1, equal.bias: finite
+replica 1, equalcv.score: finite
+replica 1, generic.bias: finite
+replica 1, genericcv.score: finite
+replica 1, equal.sigma-0: between its limits, sampled
+replica 1, equalcv.sigma-0: between its limits, sampled
+replica 1, wide.sigma-0: between its limits, sampled
+replica 1, widecv.sigma-0: between its limits, sampled
+replica 1, last.sigma-1: in the range estimated with the last step
+replica 1, lastcv.sigma-1: in the range estimated with the last step
