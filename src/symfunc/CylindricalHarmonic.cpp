@@ -24,6 +24,7 @@
 #include "function/FunctionOfMatrix.h"
 #include "core/ActionRegister.h"
 
+#include <algorithm>
 #include <complex>
 
 namespace PLMD {
@@ -86,6 +87,15 @@ void CylindricalHarmonic::setPeriodicityForOutputs( ActionWithValue* action ) {
 
 void CylindricalHarmonic::calc( const ActionWithArguments* action, const std::vector<double>& args, std::vector<double>& vals, Matrix<double>& derivatives ) const {
   double dlen2 = args[0]*args[0] + args[1]*args[1];
+  if( dlen2<epsilon ) {
+    // The direction is not defined: the harmonic is zero. This is so for the elements of a sparse matrix that are not stored (beyond
+    // the cutoff, or an atom with itself), and for two atoms on a line perpendicular to the plane
+    std::fill( vals.begin(), vals.end(), 0.0 );
+    for(unsigned i=0; i<args.size(); ++i) {
+      derivatives(0,i) = derivatives(1,i) = 0.0;
+    }
+    return;
+  }
   double dlen = sqrt( dlen2 );
   double dlen3 = dlen2*dlen;
   std::complex<double> com1( args[0]/dlen,args[1]/dlen );

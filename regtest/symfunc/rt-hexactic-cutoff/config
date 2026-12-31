@@ -1,0 +1,14 @@
+type=driver
+plumed_modules="symfunc adjmat"
+# HEXACTIC_PARAMETER was not a number with a cutoff, and with an atom in both groups. Atom 60 is exactly above atom 1: the direction in
+# the plane xy is not defined, and the harmonic is zero
+arg="--plumed plumed.dat --ixyz random.xyz --dump-forces forces --dump-forces-fmt=%10.4f --dump-full-virial"
+
+function plumed_regtest_before(){
+  awk -f coordinates.awk > random.xyz
+}
+
+function plumed_regtest_after(){
+  # the sign of a zero depends on the compiler
+  sed 's/-0\.0000/ 0.0000/g' forces > unsigned && mv unsigned forces
+}
