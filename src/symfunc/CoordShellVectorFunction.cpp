@@ -619,16 +619,18 @@ CoordShellVectorFunction::CoordShellVectorFunction(const ActionOptions& ao):
     // the definitions of intermediate variables, that follow the expression
     const std::size_t end=myfunc.find(";");
     const std::string expression = "(" + myfunc.substr(0,end) + ")";
-    const std::string definitions = end==std::string::npos ? "" : myfunc.substr(end);
+    // The definitions are read from the last one, and each can use only those that follow it. The length of the vector is the last one,
+    // so that it does not change if the user defines an intermediate variable called r, x, y or z
+    const std::string definitions = (end==std::string::npos ? "" : myfunc.substr(end)) + ";shell_d2=x*x+y*y+z*z";
     if( myfunc.find("r")!=std::string::npos ) {
       readInputLine( rLab + ": CUSTOM ARG=" + xvec + "," + yvec + "," + zvec
                      + " PERIODIC=NO FUNC=" + rfunc);
       readInputLine( vfuncLab + ": CUSTOM "
                      "ARG=" + xvec + "," + yvec + "," + zvec + "," + rLab
-                     + " VAR=x,y,z,r PERIODIC=NO FUNC=select(r," + expression + ",0)" + definitions );
+                     + " VAR=x,y,z,r PERIODIC=NO FUNC=select(shell_d2," + expression + ",0)" + definitions );
     } else {
       readInputLine( vfuncLab + ": CUSTOM ARG=" + xvec + "," + yvec + "," + zvec
-                     + " PERIODIC=NO FUNC=select(x*x+y*y+z*z," + expression + ",0)" + definitions );
+                     + " PERIODIC=NO FUNC=select(shell_d2," + expression + ",0)" + definitions );
     }
   }
   // Hadamard product of function above and weights
