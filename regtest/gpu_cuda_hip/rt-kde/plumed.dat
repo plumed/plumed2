@@ -1,0 +1,70 @@
+# KDE on the GPU against the CPU: the integral of the square of the density, that depends on all the parameters of the kernels, and the
+# forces, that are different for each kernel
+p: POSITION ATOMS=1-900:3 NOPBC
+w: CUSTOM ARG=p.x,p.z FUNC=exp(-(x-1)^2-z^2/4) VAR=x,z PERIODIC=NO
+# a periodic argument
+t: CUSTOM ARG=p.x,p.y FUNC=atan2(x-1,y-1) PERIODIC=-pi,pi
+# a bandwidth for each kernel
+bw: CUSTOM ARG=p.z FUNC=0.1+0.05*x PERIODIC=NO
+m: CONTACT_MATRIX GROUP=1-300:3 SWITCH={RATIONAL R_0=0.3 D_MAX=0.6} COMPONENTS
+r: DISTANCE ATOMS=1,4
+# a Gaussian for each oxygen: the grid is extended
+a: KDE ARG=p.x,p.y HEIGHTS=w GRID_MIN=0,0 GRID_MAX=2,2 GRID_BIN=20,15 BANDWIDTH=0.2,0.25 USEGPU GPU_BACKEND=CUDA
+a_cpu: KDE ARG=p.x,p.y HEIGHTS=w GRID_MIN=0,0 GRID_MAX=2,2 GRID_BIN=20,15 BANDWIDTH=0.2,0.25
+a_f: CUSTOM ARG=a FUNC=x*x PERIODIC=NO
+a_s: INTEGRATE_GRID ARG=a_f PERIODIC=NO
+a_cpu_f: CUSTOM ARG=a_cpu FUNC=x*x PERIODIC=NO
+a_cpu_s: INTEGRATE_GRID ARG=a_cpu_f PERIODIC=NO
+a_d: COMBINE ARG=a_s,a_cpu_s COEFFICIENTS=1,-1 PERIODIC=NO
+# the integral of the Gaussian in each bin
+b: KDE ARG=p.x,p.y,p.z HEIGHTS=w GRID_MIN=0,0,0 GRID_MAX=2,2,2 GRID_BIN=8,8,8 BANDWIDTH=0.2,0.2,0.2 KERNEL=gaussian-bin NO_EXTEND USEGPU GPU_BACKEND=CUDA MULTIGPU
+b_cpu: KDE ARG=p.x,p.y,p.z HEIGHTS=w GRID_MIN=0,0,0 GRID_MAX=2,2,2 GRID_BIN=8,8,8 BANDWIDTH=0.2,0.2,0.2 KERNEL=gaussian-bin NO_EXTEND
+b_f: CUSTOM ARG=b FUNC=x*x PERIODIC=NO
+b_s: INTEGRATE_GRID ARG=b_f PERIODIC=NO
+b_cpu_f: CUSTOM ARG=b_cpu FUNC=x*x PERIODIC=NO
+b_cpu_s: INTEGRATE_GRID ARG=b_cpu_f PERIODIC=NO
+b_d: COMBINE ARG=b_s,b_cpu_s COEFFICIENTS=1,-1 PERIODIC=NO
+# a covariance matrix, and a periodic argument
+c: KDE ARG=t,p.z HEIGHTS=w GRID_MIN=-pi,0 GRID_MAX=pi,2 GRID_BIN=24,10 BANDWIDTH=0.16,0.02,0.02,0.04 USEGPU GPU_BACKEND=CUDA
+c_cpu: KDE ARG=t,p.z HEIGHTS=w GRID_MIN=-pi,0 GRID_MAX=pi,2 GRID_BIN=24,10 BANDWIDTH=0.16,0.02,0.02,0.04
+c_f: CUSTOM ARG=c FUNC=x*x PERIODIC=NO
+c_s: INTEGRATE_GRID ARG=c_f PERIODIC=NO
+c_cpu_f: CUSTOM ARG=c_cpu FUNC=x*x PERIODIC=NO
+c_cpu_s: INTEGRATE_GRID ARG=c_cpu_f PERIODIC=NO
+c_d: COMBINE ARG=c_s,c_cpu_s COEFFICIENTS=1,-1 PERIODIC=NO
+# the elements of a matrix
+e: KDE ARG=m.x,m.y HEIGHTS=m.w GRID_MIN=-1,-1 GRID_MAX=1,1 GRID_BIN=20,20 BANDWIDTH=0.1,0.1 KERNEL={EXP D_MAX=3} USEGPU GPU_BACKEND=CUDA MULTIGPU
+e_cpu: KDE ARG=m.x,m.y HEIGHTS=m.w GRID_MIN=-1,-1 GRID_MAX=1,1 GRID_BIN=20,20 BANDWIDTH=0.1,0.1 KERNEL={EXP D_MAX=3}
+e_f: CUSTOM ARG=e FUNC=x*x PERIODIC=NO
+e_s: INTEGRATE_GRID ARG=e_f PERIODIC=NO
+e_cpu_f: CUSTOM ARG=e_cpu FUNC=x*x PERIODIC=NO
+e_cpu_s: INTEGRATE_GRID ARG=e_cpu_f PERIODIC=NO
+e_d: COMBINE ARG=e_s,e_cpu_s COEFFICIENTS=1,-1 PERIODIC=NO
+# kernels with different widths, and a grid that is set from them
+f: KDE ARG=p.x HEIGHTS=w GRID_SPACING=0.05 BANDWIDTH=bw USEGPU GPU_BACKEND=CUDA
+f_cpu: KDE ARG=p.x HEIGHTS=w GRID_SPACING=0.05 BANDWIDTH=bw
+f_f: CUSTOM ARG=f FUNC=x*x PERIODIC=NO
+f_s: INTEGRATE_GRID ARG=f_f PERIODIC=NO
+f_cpu_f: CUSTOM ARG=f_cpu FUNC=x*x PERIODIC=NO
+f_cpu_s: INTEGRATE_GRID ARG=f_cpu_f PERIODIC=NO
+f_d: COMBINE ARG=f_s,f_cpu_s COEFFICIENTS=1,-1 PERIODIC=NO
+# a single kernel
+g: KDE ARG=r GRID_SPACING=0.05 BANDWIDTH=0.1 GRID_MIN=0 GRID_MAX=3 USEGPU GPU_BACKEND=CUDA
+g_cpu: KDE ARG=r GRID_SPACING=0.05 BANDWIDTH=0.1 GRID_MIN=0 GRID_MAX=3
+g_f: CUSTOM ARG=g FUNC=x*x PERIODIC=NO
+g_s: INTEGRATE_GRID ARG=g_f PERIODIC=NO
+g_cpu_f: CUSTOM ARG=g_cpu FUNC=x*x PERIODIC=NO
+g_cpu_s: INTEGRATE_GRID ARG=g_cpu_f PERIODIC=NO
+g_d: COMBINE ARG=g_s,g_cpu_s COEFFICIENTS=1,-1 PERIODIC=NO
+# the kernels are only added to the closest point: there are no forces
+h: KDE ARG=p.x,p.y HEIGHTS=w GRID_MIN=-1,-1 GRID_MAX=4,4 GRID_BIN=25,25 KERNEL=DISCRETE USEGPU GPU_BACKEND=CUDA
+h_cpu: KDE ARG=p.x,p.y HEIGHTS=w GRID_MIN=-1,-1 GRID_MAX=4,4 GRID_BIN=25,25 KERNEL=DISCRETE
+h_s: SUM ARG=h PERIODIC=NO
+h_f: CUSTOM ARG=h,h_cpu FUNC=(x-y)^2 PERIODIC=NO
+h_d: SUM ARG=h_f PERIODIC=NO
+BIASVALUE ARG=a_d,b_d,c_d,e_d,f_d,g_d
+PRINT ARG=a_s,b_s,c_s,e_s,f_s,g_s,h_s FILE=colvar FMT=%10.4f
+PRINT ARG=a_d,b_d,c_d,e_d,f_d,g_d,h_d FILE=differences FMT=%9.6f
+# with the derivatives of the density
+DUMPGRID ARG=a FILE=grid STRIDE=1 PRINT_ONE_FILE FMT=%14.9f
+DUMPGRID ARG=a_cpu FILE=grid_cpu STRIDE=1 PRINT_ONE_FILE FMT=%14.9f

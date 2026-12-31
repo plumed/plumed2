@@ -277,6 +277,9 @@ public:
   std::size_t getNeighbors(const long long* center,const unsigned* neigh,index_t* neighbors) const;
   std::size_t getNeighbors(const long long* center,const unsigned* neigh,unsigned* neighbors) const;
   std::size_t getMaxNeighbors(const unsigned* neigh) const;
+/// the same points, as a range for each direction i: range[2*i] is the index of the first one and range[2*i+1] their number (zero
+/// if there are none). Along a periodic direction they go on from index 0 after the last point of the grid
+  void getNeighborRanges(const long long* center,const unsigned* neigh,unsigned* range) const;
 /// get nearest neighbors (those separated by exactly one lattice unit)
   std::vector<index_t> getNearestNeighbors(const index_t index) const;
   std::vector<index_t> getNearestNeighbors(const std::vector<unsigned> &indices) const;

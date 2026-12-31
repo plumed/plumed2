@@ -30,6 +30,7 @@
 #include "core/ParallelTaskManager.h"
 #include "tools/ColvarOutput.h"
 #include "tools/TypeUtils.h"
+#include "tools/HostDevice.h"
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -92,9 +93,9 @@ public:
   /// by R_0, D_0, NN and MM gets the D_MAX that the other actions use for these keywords (where the function is 1e-5): it is
   /// then stretched to be zero at D_MAX. Returns true if LESS_THAN was used
   static bool readShortcutWords( std::string& ltmap, ActionShortcut* action );
-  /// Read TYPE (returned in upper case), NOPBC and USEGPU in a shortcut: returns the name and the keywords of the action
+  /// Read TYPE (returned in upper case) and NOPBC in a shortcut: returns the name and the keywords of the action
   /// that computes the distances
-  static std::string readDistanceAction( ActionShortcut* action, std::string& type, bool& nopbc, bool& usegpu );
+  static std::string readDistanceAction( ActionShortcut* action, std::string& type, bool& nopbc );
   /// The pairs of strands of three residues that could form a parallel or antiparallel sheet with the given STYLE (all, inter
   /// or intra), in the order of the SEGMENT keywords of PARABETARMSD and ANTIBETARMSD. Each strand is given by the position
   /// of its first atom in the list of the backbone atoms (a strand is 15 consecutive atoms: N, CA, CB, C and O of three
@@ -105,17 +106,15 @@ public:
   static void addSegment( std::string& line, unsigned num, const std::vector<unsigned>& nlist );
   /// Append " STRUCTUREnum=x0,y0,z0,x1,..." (in Angstrom) to line
   static void addStructure( std::string& line, unsigned num, const std::vector<Vector>& reference );
-  /// Create the SUM of the switching functions in label_lt: the shortcut label if LESS_THAN was not used, label_lessthan otherwise
-  static void addSum( ActionShortcut* action, bool uselessthan );
   explicit SecondaryStructureBase(const ActionOptions&);
   unsigned getNumberOfDerivatives() override ;
   void calculate() override;
   void getAtomicInputData( std::vector<double>& inputdata ) const override ;
   void getAtomicInputData( std::vector<float>& inputdata ) const override ;
   void applyNonZeroRankForces( std::vector<double>& outforces ) override ;
-  static void performTask( unsigned task_index, const T& actiondata, ParallelActionsInput& input, ParallelActionsOutput& output );
-  static int getNumberOfValuesPerTask( std::size_t task_index, const T& actiondata );
-  static void getForceIndices( std::size_t task_index, std::size_t colno, std::size_t ntotal_force, const T& actiondata, const ParallelActionsInput& input, ForceIndexHolder force_indices );
+  PLUMED_HOST_DEVICE static void performTask( unsigned task_index, const T& actiondata, ParallelActionsInput& input, ParallelActionsOutput& output );
+  PLUMED_HOST_DEVICE static int getNumberOfValuesPerTask( std::size_t task_index, const T& actiondata );
+  PLUMED_HOST_DEVICE static void getForceIndices( std::size_t task_index, std::size_t colno, std::size_t ntotal_force, const T& actiondata, const ParallelActionsInput& input, ForceIndexHolder force_indices );
 };
 
 //this is used to get some of the static non template dependant functionalities for Secondary structure
@@ -162,7 +161,7 @@ bool SecondaryStructureBase<T,myPTM>::readShortcutWords( std::string& ltmap, Act
 }
 
 template <class T,typename myPTM>
-std::string SecondaryStructureBase<T,myPTM>::readDistanceAction( ActionShortcut* action, std::string& type, bool& nopbc, bool& usegpu ) {
+std::string SecondaryStructureBase<T,myPTM>::readDistanceAction( ActionShortcut* action, std::string& type, bool& nopbc ) {
   action->parse("TYPE",type);
   // RMSD only accepts upper case names
   std::transform( type.begin(), type.end(), type.begin(), [](unsigned char c) {
@@ -173,10 +172,6 @@ std::string SecondaryStructureBase<T,myPTM>::readDistanceAction( ActionShortcut*
   action->parseFlag("NOPBC",nopbc);
   if( nopbc ) {
     line += " NOPBC";
-  }
-  action->parseFlag("USEGPU",usegpu);
-  if( usegpu ) {
-    line += " USEGPU";
   }
   return line;
 }
@@ -286,12 +281,6 @@ void SecondaryStructureBase<T,myPTM>::addStructure( std::string& line, unsigned 
       line += (i==0 && k==0 ? "" : ",") + coord;
     }
   }
-}
-
-template <class T,typename myPTM>
-void SecondaryStructureBase<T,myPTM>::addSum( ActionShortcut* action, bool uselessthan ) {
-  const std::string lab = action->getShortcutLabel();
-  action->readInputLine( lab + (uselessthan ? "_lessthan" : "") + ": SUM ARG=" + lab + "_lt PERIODIC=NO");
 }
 
 template <class T,typename myPTM>
@@ -425,7 +414,8 @@ SecondaryStructureBase<T,myPTM>::SecondaryStructureBase(const ActionOptions&ao):
   if( all_atoms.size()==0 ) {
     error("no atoms were specified -- use ATOMS");
   }
-  requestAtoms( all_atoms );
+  // the dependency on the mask is kept: it would not be computed if no other action uses it
+  requestAtoms( all_atoms, false );
 
   std::vector<std::vector<unsigned> > colvar_atoms;
   for(unsigned i=1;; ++i) {
@@ -556,7 +546,7 @@ void SecondaryStructureBase<T,myPTM>::getAtomicInputData( std::vector<float>& in
 }
 
 template <class T,typename myPTM>
-void SecondaryStructureBase<T,myPTM>::performTask( unsigned task_index, const T& actiondata, ParallelActionsInput& input, ParallelActionsOutput& output ) {
+PLUMED_HOST_DEVICE void SecondaryStructureBase<T,myPTM>::performTask( unsigned task_index, const T& actiondata, ParallelActionsInput& input, ParallelActionsOutput& output ) {
   // Empty is only used to reach the static shortcut helpers (see the
   // SecondaryStructureInput alias); this body is never called for it. MSVC
   // instantiates member bodies eagerly, hence the guard.
@@ -613,12 +603,14 @@ void SecondaryStructureBase<T,myPTM>::applyNonZeroRankForces( std::vector<double
 }
 
 template <class T,typename myPTM>
+PLUMED_HOST_DEVICE
 int SecondaryStructureBase<T,myPTM>::getNumberOfValuesPerTask( std::size_t task_index,
     const T& actiondata ) {
   return 1;
 }
 
 template <class T,typename myPTM>
+PLUMED_HOST_DEVICE
 void SecondaryStructureBase<T,myPTM>::getForceIndices( std::size_t task_index,
     std::size_t /* colno */,
     std::size_t ntotal_force,

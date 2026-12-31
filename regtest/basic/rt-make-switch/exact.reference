@@ -29,3 +29,9 @@ RATIONAL NN=501 MM=999 R_0=1 D_0=0 D_MAX=1.02 NOSTRETCH: double ok float ok
 RATIONAL NN=100 MM=102 R_0=1 D_0=0 D_MAX=1.5: double ok float ok
 RATIONAL NN=100 MM=102 R_0=1 D_0=0 D_MAX=1.5 NOSTRETCH: double ok float ok
 30/32 at 32, float: 9.7656e-04 -1.9073e-06
+2/4 at 1e8, float: ok
+4/8 at 1e8, float: ok
+6/12 at 1e8, float: ok
+8/16 at 1e8, float: ok
+10/20 at 1e8, float: ok
+12/24 at 1e8, float: ok

@@ -1,0 +1,57 @@
+type=driver
+plumed_modules="gridtools adjmat"
+plumed_needs="tools:dlopen"
+mpiprocs=2
+# KDE with USEGPU and a backend loaded by the test, that runs on the CPU: the results are compared with those without a backend,
+# with one or more threads for each kernel. Then the errors: a backend that fails on one process stops the other too.
+arg="--plumed plumed.dat --ixyz water-box-512.xyz --length-units A --dump-forces forces --dump-forces-fmt %10.5f --dump-full-virial"
+extra_files="../../adjmat/rt-hbond-dmax/water-box-512.xyz ../../gpu_cuda_hip/rt-kde/plumed.dat"
+export PLUMED_STACK_TRACE=no
+
+function plumed_regtest_before(){
+  { echo "LOAD FILE=TestBackend.cpp" ; sed 's/GPU_BACKEND=CUDA/GPU_BACKEND=TEST/' plumed.dat ; } > plumed_test.dat
+  mv plumed_test.dat plumed.dat
+}
+
+function largest(){
+  # the largest force, and component of the virial, of the differences on each process, and the largest difference of the density of a
+  # and of its derivatives: must be zero
+  for rank in 0 1 ; do
+    awk 'NF==4 || NF==9{for(i=(NF==4?2:1);i<=NF;i++){v=$i<0?-$i:$i; if(v>m)m=v}; n++} END{printf("%d lines, the largest value is %.4f\n",n,m)}' $1.$rank
+  done
+  paste grid grid_cpu | awk '!/#/ && NF==10{for(i=1;i<=5;i++){v=$i-$(i+5); v=v<0?-v:v; if(v>m)m=v}; n++} END{printf("%d points, the largest difference is %.6f\n",n,m)}'
+  rm -f $1.0 $1.1 grid grid_cpu
+}
+
+function plumed_regtest_after(){
+  # the sign of a zero depends on the compiler
+  sed 's/-0\.000000/ 0.000000/g' differences > unsigned && mv unsigned differences
+  largest forces > maxforce
+  # a thread for each kernel
+  export TEST_BACKEND_LANES=1
+  sed 's/FILE=colvar/FILE=colvar_one/; s/FILE=differences/FILE=differences_one/' plumed.dat > plumed_one.dat
+  plumed_with_ranks 2 driver --plumed plumed_one.dat --ixyz water-box-512.xyz --length-units A --dump-forces one --dump-forces-fmt %10.5f --dump-full-virial > one.out 2>&1
+  largest one >> maxforce
+  unset TEST_BACKEND_LANES
+  # the errors
+  printf 'LOAD FILE=TestBackend.cpp\np: POSITION ATOMS=1-9 NOPBC\n' > head
+  export TEST_BACKEND_FAILS=1
+  { cat head ; echo "k: KDE ARG=p.x GRID_MIN=0 GRID_MAX=3 GRID_BIN=9 BANDWIDTH=0.3 USEGPU GPU_BACKEND=TEST MULTIGPU" ; } > plumed_failure.dat
+  echo "DUMPGRID ARG=k FILE=failure_grid STRIDE=1" >> plumed_failure.dat
+  plumed_with_ranks 2 driver --plumed plumed_failure.dat --ixyz water-box-512.xyz > failure.out 2>&1 && echo "NO ERROR" > failure
+  for text in "the test backend fails" "on the GPU failed on another process" ; do
+    grep -q "$text" failure.out && echo "$text"
+  done >> failure
+  unset TEST_BACKEND_FAILS
+  while read -r keywords ; do
+    { cat head ; echo "k: KDE GRID_BIN=3 $keywords" ; } > plumed_error.dat
+    plumed_with_ranks 2 driver --plumed plumed_error.dat --ixyz water-box-512.xyz > error.out 2>&1 < /dev/null && echo "NO ERROR" >> failure
+    grep -o -e "GPU_BACKEND and MULTIGPU can only be used together with USEGPU" -e "USEGPU can be used with at most 6 arguments" \
+      -e "problem reading switching function description" error.out | sort -u >> failure
+  done <<'EOT'
+ARG=p.x BANDWIDTH=0.3 GPU_BACKEND=TEST
+ARG=p.x BANDWIDTH=0.3 MULTIGPU
+ARG=p.x,p.y,p.z,p.x,p.y,p.z,p.x BANDWIDTH=1,1,1,1,1,1,1 USEGPU GPU_BACKEND=TEST
+ARG=p.x BANDWIDTH=0.3 KERNEL={CUSTOM FUNC=exp(-x2)} USEGPU GPU_BACKEND=TEST
+EOT
+}

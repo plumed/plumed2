@@ -21,7 +21,7 @@ function plumed_regtest_after(){
     awk 'NF==4 || NF==9{for(i=(NF==4?2:1);i<=NF;i++){v=$i<0?-$i:$i; if(v>m)m=v}; n++} END{printf("%d lines, the largest value is %.4f\n",n,m)}' forces.$rank
   done > maxforce
   # the input that cannot run on a GPU
-  echo "c: COORDINATION GROUPA=1-10 SWITCH={CUSTOM FUNC=exp(-x) R_0=1.0 D_MAX=2.0} USEGPU" > bad.dat
+  echo "c: COORDINATION GROUPA=1-10 SWITCH={CUSTOM FUNC=exp(-x) R_0=1.0 D_MAX=2.0} USEGPU GPU_BACKEND=OPENACC" > bad.dat
   export PLUMED_STACK_TRACE=no
   if $plumed_nompi driver --plumed bad.dat --ixyz random.xyz > bad.out 2>&1 ; then
     echo "CUSTOM: NOT REJECTED" > errors

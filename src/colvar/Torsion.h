@@ -24,6 +24,7 @@
 #include "Colvar.h"
 #include "tools/Torsion.h"
 #include "ColvarInput.h"
+#include "tools/HostDevice.h"
 
 namespace PLMD {
 namespace colvar {
@@ -42,7 +43,7 @@ public:
   static unsigned getModeAndSetupValues( ActionWithValue* av );
 // active methods:
   void calculate() override;
-  static void calculateCV( const ColvarInput<T>& cvin, ColvarOutput<T>& cvout );
+  PLUMED_HOST_DEVICE static void calculateCV( const ColvarInput<T>& cvin, ColvarOutput<T>& cvout );
   static void registerKeywords(Keywords& keys);
 };
 
@@ -169,7 +170,7 @@ void Torsion<T>::calculate() {
 }
 
 template <typename T>
-void Torsion<T>::calculateCV( const ColvarInput<T>& cvin, ColvarOutput<T>& cvout ) {
+PLUMED_HOST_DEVICE void Torsion<T>::calculateCV( const ColvarInput<T>& cvin, ColvarOutput<T>& cvout ) {
   auto d0=delta(cvin.pos[1],cvin.pos[0]);
   auto d1=delta(cvin.pos[3],cvin.pos[2]);
   auto d2=delta(cvin.pos[5],cvin.pos[4]);

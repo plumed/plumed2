@@ -28,8 +28,10 @@
 #include "tools/Keywords.h"
 #include "tools/Log.h"
 #include "tools/Tools.h"
+#include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <initializer_list>
 #include <iomanip>
 #include <limits>
 #include <numeric>
@@ -70,13 +72,144 @@ double reflect(double x, const double lo, const double hi) {
   }
   return x;
 }
+
+/// Gauss-Legendre quadrature with 8 points in [0,1]: calls f(x,weight) for each point
+template<class F>
+void quadrature01(F&& f) {
+  constexpr double x[4] = {0.1834346424956498,0.5255324099163290,0.7966664774136267,0.9602898564975363};
+  constexpr double w[4] = {0.3626837833783620,0.3137066458778873,0.2223810344533745,0.1012285362903763};
+  for(unsigned k=0; k<4; ++k) {
+    f(0.5*(1.-x[k]),0.5*w[k]);
+    f(0.5*(1.+x[k]),0.5*w[k]);
+  }
+}
+
+/// exp(x*x)*erfc(x) for x>=0; for a large x erfc(x) underflows, and the asymptotic series is exact to machine precision
+double scaledErfc(const double x) {
+  if(x<20.) {
+    return std::exp(x*x)*std::erfc(x);
+  }
+  const double y = 0.5/(x*x);
+  return (1.-y*(1.-3.*y*(1.-5.*y*(1.-7.*y*(1.-9.*y*(1.-11.*y))))))/(x*std::sqrt(pi));
+}
+
+/// integral of erfc(y)/y between a1 and a2, multiplied by exp(a1^2); logratio is log(a2/a1)
+double scaledIntegralErfcOverY(const double a1, const double a2, const double logratio) {
+  // the integral of erf(y)/y between 0 and x, as a power series
+  auto series=[](const double x) {
+    double sum = 0.;
+    double term = 2./std::sqrt(pi)*x;
+    for(unsigned k=0; std::fabs(term)>1e-18&&k<100; ++k) {
+      sum  += term/((2.*k+1.)*(2.*k+1.));
+      term *= -x*x/(k+1.);
+    }
+    return sum;
+  };
+  // the integral between x and infinity, multiplied by exp(x^2): with v=y^2-x^2 it is that of exp(-v) times a smooth function
+  auto tail=[](const double x) {
+    constexpr double width = 2.5;
+    double sum = 0.;
+    for(unsigned k=0; k<16; ++k) {
+      quadrature01([&](const double u,const double w) {
+        const double v = width*(k+u);
+        sum += 0.5*width*w*std::exp(-v)*scaledErfc(std::sqrt(x*x+v))/(x*x+v);
+      });
+    }
+    return sum;
+  };
+  // above this value the series would lose digits
+  constexpr double large = 2.;
+  if(a2<=large) {
+    return std::exp(a1*a1)*(logratio+series(a1)-series(a2));
+  }
+  const double de = a2*a2-a1*a1;
+  constexpr double gamma = 0.57721566490153286;
+  const double t1 = (a1<=large) ? std::exp(a1*a1)*(series(a1)-std::log(2.*a1)-0.5*gamma) : tail(a1);
+  return (de<45.) ? t1-std::exp(-de)*tail(a2) : t1;
+}
+
+/// Gaussian likelihood of the deviation dev whose uncertainty s is integrated between smin and smax (given squared) with
+/// the prior 1/(s*log(smax/smin)). With smin=smax it is a Gaussian.
+/// With t=1/s it is an integral of exp(-dev^2*t^2/2), i.e. a difference of error functions.
+MarginalLikelihood marginalGaussian(const double dev, const double smin2, const double smax2) {
+  const double t1 = 1./std::sqrt(smax2);
+  const double t2 = 1./std::sqrt(smin2);
+  const double h  = t2-t1;
+  // h divided by log(smax/smin)
+  const double norm = (h>0.) ? h/std::log1p(h/t1) : t1;
+  const double dev2 = dev*dev;
+  const double e1 = 0.5*dev2*t1*t1;
+  // how much the exponent changes between the two limits
+  const double de = 0.5*dev2*h*(t2+t1);
+  // average over t of exp(e1-dev^2*t^2/2)
+  double z = 0.;
+  double inv_s2 = 0.;
+  if(de<0.5) {
+    // the difference of the error functions would lose digits, while the integrand is almost constant
+    quadrature01([&](const double u,const double w) {
+      const double dt = h*u;
+      const double p  = w*std::exp(-0.5*dev2*dt*(dt+2.*t1));
+      z      += p;
+      inv_s2 += p*(t1+dt)*(t1+dt);
+    });
+    inv_s2 /= z;
+  } else {
+    const double ede = std::exp(-de);
+    const double zh  = std::sqrt(0.5*pi/dev2)*(scaledErfc(std::sqrt(e1))-ede*scaledErfc(std::sqrt(e1+de)));
+    inv_s2 = (1.+(t1-t2*ede)/zh)/dev2;
+    z = zh/h;
+  }
+  return {0.5*std::log(2.*pi)+e1-std::log(z*norm),dev*inv_s2,inv_s2};
+}
+
+/// Likelihood of a datum of which only an upper limit is known: the probability that a value with the noise of
+/// marginalGaussian() is below the limit, where dev is the calculated value minus the limit.
+/// The derivative of this probability is minus the likelihood of marginalGaussian().
+MarginalLikelihood marginalUpperLimit(const double dev, const double smin2, const double smax2) {
+  const MarginalLikelihood gauss = marginalGaussian(dev,smin2,smax2);
+  const double t1 = 1./std::sqrt(smax2);
+  const double t2 = 1./std::sqrt(smin2);
+  const double logratio = std::log1p((t2-t1)/t1);
+  const double a1 = std::fabs(dev)*t1/std::sqrt(2.);
+  const double a2 = std::fabs(dev)*t2/std::sqrt(2.);
+  const double ede = std::exp(a1*a1-a2*a2);
+  // average over log(s) of the probability of a deviation larger than |dev|, multiplied by exp(a1^2)
+  double q = 0.;
+  if(logratio<1.&&a2*a2-a1*a1<0.5) {
+    quadrature01([&](const double u,const double w) {
+      const double a = a1*std::exp(logratio*u);
+      q += 0.5*w*std::exp(a1*a1-a*a)*scaledErfc(a);
+    });
+  } else {
+    q = 0.5*scaledIntegralErfcOverY(a1,a2,logratio)/logratio;
+  }
+  MarginalLikelihood limit;
+  // the probability at the two extremes of s, and the common factor taken out of all the probabilities
+  double p1 = 0.5*scaledErfc(a1);
+  double p2 = 0.5*ede*scaledErfc(a2);
+  double shift = a1*a1;
+  if(dev<=0.) {
+    const double e = std::exp(-a1*a1);
+    q  = 1.-e*q;
+    p1 = 1.-e*p1;
+    p2 = 1.-e*p2;
+    shift = 0.;
+  }
+  limit.energy = shift-std::log(q);
+  limit.derivative = std::exp(limit.energy-gauss.energy);
+  // integral over s, by parts
+  limit.inv_s2 = (logratio>0.) ? (0.5*(t2*t2*p2-t1*t1*p1)/(logratio*q)+0.5*gauss.derivative*limit.derivative) : t1*t1;
+  limit.inv_s2 = std::min(std::max(limit.inv_s2,t1*t1),t2*t2);
+  return limit;
+}
 }
 
 void MetainferenceCore::registerKeywords( Keywords& keys ) {
   keys.addFlag("NOENSEMBLE",false,"don't perform any replica-averaging");
   keys.addFlag("REWEIGHT",false,"simple REWEIGHT using a bias given in ARG as energy (for METAINFERENCE the last argument, for the other actions the only argument)");
   keys.add("optional","AVERAGING", "Stride for calculation of averaged weights and sigma_mean");
-  keys.add("compulsory","NOISETYPE","MGAUSS","functional form of the noise (GAUSS,MGAUSS,OUTLIERS,MOUTLIERS,GENERIC)");
+  keys.add("compulsory","NOISETYPE","MGAUSS","functional form of the noise (GAUSS,MGAUSS,MARGINAL,OUTLIERS,MOUTLIERS,GENERIC)");
+  keys.add("optional","DATA_TYPE","one value for each data point (or one for all of them): VALUE (default), UPPER or LOWER if the experimental value is an upper or a lower limit. It needs NOISETYPE=MARGINAL");
   keys.add("compulsory","LIKELIHOOD","GAUSS","the likelihood for the GENERIC metainference model, GAUSS or LOGN");
   keys.add("compulsory","DFTILDE","0.1","fraction of sigma_mean used to evolve ftilde");
   keys.addFlag("SCALEDATA",false,"Set to TRUE if you want to sample a scaling factor common to all values and replicas");
@@ -91,28 +224,28 @@ void MetainferenceCore::registerKeywords( Keywords& keys ) {
   keys.add("optional","OFFSET_MIN","minimum value of the offset");
   keys.add("optional","OFFSET_MAX","maximum value of the offset");
   keys.add("optional","DOFFSET","maximum MC move of the offset");
-  keys.add("optional","REGRES_ZERO","stride for regression with zero offset");
-  keys.add("compulsory","SIGMA0","1.0","initial value of the uncertainty parameter");
+  keys.add("hidden","REGRES_ZERO","removed in PLUMED 2.12: use SCALEDATA instead");
+  keys.add("compulsory","SIGMA0","1.0","initial value of the uncertainty parameter (not used with NOISETYPE=MARGINAL)");
   keys.add("compulsory","SIGMA_MIN","0.0","minimum value of the uncertainty parameter");
   keys.add("compulsory","SIGMA_MAX","10.","maximum value of the uncertainty parameter");
   keys.add("optional","DSIGMA","maximum MC move of the uncertainty parameter");
-  keys.add("compulsory","OPTSIGMAMEAN","NONE","Set to NONE/SEM to manually set sigma mean, or to estimate it on the fly");
+  keys.add("compulsory","OPTSIGMAMEAN","NONE","NONE to set sigma mean manually, SEM to estimate it on the fly, SEM_MAX to also estimate SIGMA_MAX once, after SIGMA_MAX_STEPS");
   keys.add("optional","SIGMA_MEAN0","starting value for the uncertainty in the mean estimate");
-  keys.add("optional","SIGMA_MAX_STEPS", "Number of steps used to optimise SIGMA_MAX, before that the SIGMA_MAX value is used");
+  keys.add("optional","SIGMA_MAX_STEPS", "Number of steps used to optimise SIGMA_MAX, before that the SIGMA_MAX value is used. It must be greater than AVERAGING, the default is 2000 times AVERAGING");
   keys.add("optional","TEMP","the system temperature - this is only needed if code doesn't pass the temperature to plumed");
   keys.add("optional","MC_STEPS","number of MC steps");
   keys.add("optional","MC_CHUNKSIZE","number of uncertainty parameters that are changed together in each Monte Carlo move (by default all of them)");
-  keys.add("optional","SEED","seed of the random number generators used by the Monte Carlo sampling (by default a different seed is taken from the clock at every run)");
+  keys.add("optional","SEED","seed of the random number generators used by the Monte Carlo sampling (by default a different seed is taken from the clock at every run). Actions with the same SEED use the same random numbers: give a different SEED to each of them");
   keys.add("optional","STATUS_FILE","write a file with all the data useful for restart/continuation of Metainference. With a CHECKPOINT the state is restored from the checkpoint and this file is not read");
   keys.add("optional","FMT","specify format for STATUS files (useful for decrease the number of digits in regtests)");
   keys.add("compulsory","WRITE_STRIDE","10000","write the status to a file every N steps, this can be used for restart/continuation");
   keys.add("optional","SELECTOR","name of the [SELECTOR](SELECTOR.md) used to choose which set of parameters is active, e.g. in multiple-temperature simulations");
   keys.add("optional","NSELECT","range of values for selector [0, N-1]");
   keys.use("RESTART");
-  keys.addOutputComponent("sigma",        "default",      "scalar","uncertainty parameter");
+  keys.addOutputComponent("sigma",        "default",      "scalar","uncertainty parameter (with NOISETYPE=MARGINAL, its estimate given the current data)");
   keys.addOutputComponent("sigmaMean",    "default",      "scalar","uncertainty in the mean estimate");
   keys.addOutputComponent("neff",         "default",      "scalar","effective number of replicas");
-  keys.addOutputComponent("acceptSigma",  "default",      "scalar","MC acceptance for sigma values");
+  keys.addOutputComponent("acceptSigma",  "default",      "scalar","MC acceptance for sigma values (not with NOISETYPE=MARGINAL)");
   keys.addOutputComponent("acceptScale",  "SCALEDATA",    "scalar","MC acceptance for scale value");
   keys.addOutputComponent("acceptFT",     "GENERIC",      "scalar","MC acceptance for general metainference f tilde value");
   keys.addOutputComponent("weight",       "REWEIGHT",     "scalar","weights of the weighted average");
@@ -142,8 +275,6 @@ MetainferenceCore::MetainferenceCore(Action& action, const bool active):
   offset_min_(1),
   offset_max_(-1),
   Doffset_(-1),
-  doregres_zero_(false),
-  nregres_zero_(0),
   Dftilde_(0.1),
   random(3),
   MCsteps_(1),
@@ -173,6 +304,7 @@ MetainferenceCore::MetainferenceCore(Action& action, const bool active):
   replica_ = action_.getReplicaIndex();
   if(noensemble) {
     nrep_ = 1;
+    replica_ = 0;
   }
 
   action_.parse("SELECTOR", selector_);
@@ -212,6 +344,8 @@ MetainferenceCore::MetainferenceCore(Action& action, const bool active):
       noise_type_ = GAUSS;
     } else if(stringa_noise=="MGAUSS") {
       noise_type_ = MGAUSS;
+    } else if(stringa_noise=="MARGINAL") {
+      noise_type_ = MARGINAL;
     } else if(stringa_noise=="OUTLIERS") {
       noise_type_ = OUTLIERS;
     } else if(stringa_noise=="MOUTLIERS") {
@@ -236,6 +370,23 @@ MetainferenceCore::MetainferenceCore(Action& action, const bool active):
     action_.parse("DFTILDE",Dftilde_);
   }
 
+  std::vector<std::string> data_type;
+  action_.parseVector("DATA_TYPE",data_type);
+  for(const auto& t : data_type) {
+    if(t=="VALUE") {
+      limit_.push_back(0);
+    } else if(t=="UPPER") {
+      limit_.push_back(1);
+    } else if(t=="LOWER") {
+      limit_.push_back(-1);
+    } else {
+      action_.error("Unknown DATA_TYPE! It should be VALUE, UPPER or LOWER");
+    }
+    if(limit_.back()!=0&&noise_type_!=MARGINAL) {
+      action_.error("DATA_TYPE=UPPER and LOWER need NOISETYPE=MARGINAL");
+    }
+  }
+
   action_.parse("WRITE_STRIDE",write_stride_);
   action_.parse("STATUS_FILE",status_file_name_);
   if(status_file_name_=="") {
@@ -252,6 +403,8 @@ MetainferenceCore::MetainferenceCore(Action& action, const bool active):
     do_optsigmamean_=1;
   } else if(stringa_optsigma=="SEM_MAX") {
     do_optsigmamean_=2;
+  } else {
+    action_.error("Unknown OPTSIGMAMEAN type! It should be NONE, SEM or SEM_MAX (without quotes)");
   }
 
   unsigned aver_max_steps=0;
@@ -265,7 +418,11 @@ MetainferenceCore::MetainferenceCore(Action& action, const bool active):
   if(aver_max_steps>0&&do_optsigmamean_==2) {
     N_optimized_step_=aver_max_steps;
   }
-  if(aver_max_steps>0&&aver_max_steps<averaging) {
+  // SIGMA_MAX is estimated on the steps after the first AVERAGING ones
+  if(do_optsigmamean_==2&&aver_max_steps==0) {
+    action_.error("OPTSIGMAMEAN=SEM_MAX needs AVERAGING or SIGMA_MAX_STEPS");
+  }
+  if(aver_max_steps>0&&aver_max_steps<=averaging) {
     action_.error("SIGMA_MAX_STEPS must be greater than AVERAGING");
   }
 
@@ -275,7 +432,7 @@ MetainferenceCore::MetainferenceCore(Action& action, const bool active):
     action_.error("If you don't use OPTSIGMAMEAN and you are not RESTARTING then you MUST SET SIGMA_MEAN0");
   }
 
-  if(noise_type_==MGAUSS||noise_type_==MOUTLIERS||noise_type_==GENERIC) {
+  if(sigmaPerDatum()) {
     if(read_sigma_mean_.size()>0) {
       sigma_mean2_.resize(read_sigma_mean_.size());
       for(unsigned i=0; i<read_sigma_mean_.size(); i++) {
@@ -290,7 +447,7 @@ MetainferenceCore::MetainferenceCore(Action& action, const bool active):
     } else if(read_sigma_mean_.size()==0) {
       sigma_mean2_.resize(1, 0.000001);
     } else {
-      action_.error("If you want to use more than one SIGMA_MEAN0 you should use NOISETYPE=MGAUSS|MOUTLIERS");
+      action_.error("If you want to use more than one SIGMA_MEAN0 you should use NOISETYPE=MGAUSS|MARGINAL|MOUTLIERS|GENERIC");
     }
   }
 
@@ -351,26 +508,19 @@ MetainferenceCore::MetainferenceCore(Action& action, const bool active):
     }
   }
 
-  // regression with zero intercept
-  action_.parse("REGRES_ZERO", nregres_zero_);
-  if(nregres_zero_>0) {
-    // set flag
-    doregres_zero_=true;
-    // check if already sampling scale and offset
-    if(doscale_) {
-      action_.error("REGRES_ZERO and SCALEDATA are mutually exclusive");
-    }
-    if(dooffset_) {
-      action_.error("REGRES_ZERO and ADDOFFSET are mutually exclusive");
-    }
+  // REGRES_ZERO was removed: say what to write instead
+  std::string regres_zero;
+  action_.parse("REGRES_ZERO", regres_zero);
+  if(regres_zero.length()>0) {
+    action_.error("REGRES_ZERO was removed in PLUMED 2.12: use SCALEDATA to sample the scale, or to fix it to a value calculated before the simulation (see the manual of METAINFERENCE)");
   }
 
   std::vector<double> readsigma;
   action_.parseVector("SIGMA0",readsigma);
-  if((noise_type_!=MGAUSS&&noise_type_!=MOUTLIERS&&noise_type_!=GENERIC)&&readsigma.size()>1) {
-    action_.error("If you want to use more than one SIGMA you should use NOISETYPE=MGAUSS|MOUTLIERS|GENERIC");
+  if(!sigmaPerDatum()&&readsigma.size()>1) {
+    action_.error("If you want to use more than one SIGMA you should use NOISETYPE=MGAUSS|MARGINAL|MOUTLIERS|GENERIC");
   }
-  if(noise_type_==MGAUSS||noise_type_==MOUTLIERS||noise_type_==GENERIC) {
+  if(sigmaPerDatum()) {
     sigma_.resize(readsigma.size());
     sigma_=readsigma;
   } else {
@@ -379,10 +529,10 @@ MetainferenceCore::MetainferenceCore(Action& action, const bool active):
 
   std::vector<double> readsigma_min;
   action_.parseVector("SIGMA_MIN",readsigma_min);
-  if((noise_type_!=MGAUSS&&noise_type_!=MOUTLIERS&&noise_type_!=GENERIC)&&readsigma_min.size()>1) {
-    action_.error("If you want to use more than one SIGMA you should use NOISETYPE=MGAUSS|MOUTLIERS|GENERIC");
+  if(!sigmaPerDatum()&&readsigma_min.size()>1) {
+    action_.error("If you want to use more than one SIGMA you should use NOISETYPE=MGAUSS|MARGINAL|MOUTLIERS|GENERIC");
   }
-  if(noise_type_==MGAUSS||noise_type_==MOUTLIERS||noise_type_==GENERIC) {
+  if(sigmaPerDatum()) {
     sigma_min_.resize(readsigma_min.size());
     sigma_min_=readsigma_min;
   } else {
@@ -391,10 +541,10 @@ MetainferenceCore::MetainferenceCore(Action& action, const bool active):
 
   std::vector<double> readsigma_max;
   action_.parseVector("SIGMA_MAX",readsigma_max);
-  if((noise_type_!=MGAUSS&&noise_type_!=MOUTLIERS&&noise_type_!=GENERIC)&&readsigma_max.size()>1) {
-    action_.error("If you want to use more than one SIGMA you should use NOISETYPE=MGAUSS|MOUTLIERS|GENERIC");
+  if(!sigmaPerDatum()&&readsigma_max.size()>1) {
+    action_.error("If you want to use more than one SIGMA you should use NOISETYPE=MGAUSS|MARGINAL|MOUTLIERS|GENERIC");
   }
-  if(noise_type_==MGAUSS||noise_type_==MOUTLIERS||noise_type_==GENERIC) {
+  if(sigmaPerDatum()) {
     sigma_max_.resize(readsigma_max.size());
     sigma_max_=readsigma_max;
   } else {
@@ -407,8 +557,11 @@ MetainferenceCore::MetainferenceCore(Action& action, const bool active):
 
   std::vector<double> read_dsigma;
   action_.parseVector("DSIGMA",read_dsigma);
-  if((noise_type_!=MGAUSS&&noise_type_!=MOUTLIERS&&noise_type_!=GENERIC)&&read_dsigma.size()>1) {
+  if(!sigmaPerDatum()&&read_dsigma.size()>1) {
     action_.error("If you want to use more than one DSIGMA you should use NOISETYPE=MGAUSS|MOUTLIERS|GENERIC");
+  }
+  if(noise_type_==MARGINAL&&read_dsigma.size()>0) {
+    action_.error("DSIGMA cannot be used with NOISETYPE=MARGINAL, that does not sample the uncertainties");
   }
   if(read_dsigma.size()>0) {
     Dsigma_.resize(read_dsigma.size());
@@ -423,12 +576,14 @@ MetainferenceCore::MetainferenceCore(Action& action, const bool active):
   // monte carlo stuff
   action_.parse("MC_STEPS",MCsteps_);
   action_.parse("MC_CHUNKSIZE", MCchunksize_);
-  int seed=-1;
-  action_.parse("SEED",seed);
-  if(seed<-1) {
+  if(noise_type_==MARGINAL&&MCchunksize_>0) {
+    action_.error("MC_CHUNKSIZE cannot be used with NOISETYPE=MARGINAL, that does not sample the uncertainties");
+  }
+  action_.parse("SEED",seed_);
+  if(seed_<-1) {
     action_.error("SEED must be a non-negative integer");
   }
-  const bool fixed_seed=(seed>=0);
+  const bool fixed_seed=(seed_>=0);
   // get temperature
   kbt_=action_.getkBT();
   if(kbt_==0.0&&active_) {
@@ -442,7 +597,7 @@ MetainferenceCore::MetainferenceCore(Action& action, const bool active):
   const unsigned nreplicas = action_.getNumberOfReplicas();
   const unsigned ireplica = action_.getReplicaIndex();
   auto fixedSeed=[&](const unsigned k, const unsigned r) {
-    const unsigned long long s = 3ULL*(static_cast<unsigned long long>(seed)*nreplicas+r)+k;
+    const unsigned long long s = 3ULL*(static_cast<unsigned long long>(seed_)*nreplicas+r)+k;
     return static_cast<unsigned>(1 + s % 2147483646ULL);
   };
   unsigned iseed;
@@ -450,7 +605,7 @@ MetainferenceCore::MetainferenceCore(Action& action, const bool active):
     iseed = fixedSeed(0,ireplica);
   } else if(master) {
     auto ts = std::chrono::time_point_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now()).time_since_epoch().count();
-    iseed = static_cast<unsigned>(ts)+replica_;
+    iseed = static_cast<unsigned>(ts)+ireplica;
   } else {
     iseed = 0;
   }
@@ -480,7 +635,7 @@ MetainferenceCore::MetainferenceCore(Action& action, const bool active):
     iseed = fixedSeed(2,ireplica);
   } else if(master) {
     auto ts = std::chrono::time_point_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now()).time_since_epoch().count();
-    iseed = static_cast<unsigned>(ts)+replica_;
+    iseed = static_cast<unsigned>(ts)+ireplica;
   } else {
     iseed = 0;
   }
@@ -507,12 +662,12 @@ void MetainferenceCore::setup(const std::vector<double>& params, ActionWithValue
     // the history is longer than one value only when sigma mean is optimised
     sigma_mean2_last_[i].resize(narg, SigmaMeanHistory(do_optsigmamean_>0 ? optsigmamean_stride_ : 1));
   }
-  if(noise_type_==MGAUSS||noise_type_==MOUTLIERS||noise_type_==GENERIC) {
+  if(sigmaPerDatum()) {
     if(sigma_mean2_.size()==1) {
       double tmp = sigma_mean2_[0];
       sigma_mean2_.resize(narg, tmp);
     } else if(sigma_mean2_.size()>1&&sigma_mean2_.size()!=narg) {
-      action_.error("SIGMA_MEAN0 can accept either one single value or as many values as the number of arguments (with NOISETYPE=MGAUSS|MOUTLIERS|GENERIC)");
+      action_.error("SIGMA_MEAN0 can accept either one single value or as many values as the number of arguments (with NOISETYPE=MGAUSS|MARGINAL|MOUTLIERS|GENERIC)");
     }
     // set the initial value for the history
     for(unsigned i=0; i<nsel_; i++)
@@ -528,24 +683,24 @@ void MetainferenceCore::setup(const std::vector<double>& params, ActionWithValue
   }
 
   // set sigma_bias
-  if(noise_type_==MGAUSS||noise_type_==MOUTLIERS||noise_type_==GENERIC) {
+  if(sigmaPerDatum()) {
     if(sigma_.size()==1) {
       double tmp = sigma_[0];
       sigma_.resize(narg, tmp);
     } else if(sigma_.size()>1&&sigma_.size()!=narg) {
-      action_.error("SIGMA0 can accept either one single value or as many values as the number of arguments (with NOISETYPE=MGAUSS|MOUTLIERS|GENERIC)");
+      action_.error("SIGMA0 can accept either one single value or as many values as the number of arguments (with NOISETYPE=MGAUSS|MARGINAL|MOUTLIERS|GENERIC)");
     }
     if(sigma_min_.size()==1) {
       double tmp = sigma_min_[0];
       sigma_min_.resize(narg, tmp);
     } else if(sigma_min_.size()>1&&sigma_min_.size()!=narg) {
-      action_.error("SIGMA_MIN can accept either one single value or as many values as the number of arguments (with NOISETYPE=MGAUSS|MOUTLIERS|GENERIC)");
+      action_.error("SIGMA_MIN can accept either one single value or as many values as the number of arguments (with NOISETYPE=MGAUSS|MARGINAL|MOUTLIERS|GENERIC)");
     }
     if(sigma_max_.size()==1) {
       double tmp = sigma_max_[0];
       sigma_max_.resize(narg, tmp);
     } else if(sigma_max_.size()>1&&sigma_max_.size()!=narg) {
-      action_.error("SIGMA_MAX can accept either one single value or as many values as the number of arguments (with NOISETYPE=MGAUSS|MOUTLIERS|GENERIC)");
+      action_.error("SIGMA_MAX can accept either one single value or as many values as the number of arguments (with NOISETYPE=MGAUSS|MARGINAL|MOUTLIERS|GENERIC)");
     }
     if(Dsigma_.size()==1) {
       double tmp = Dsigma_[0];
@@ -555,9 +710,32 @@ void MetainferenceCore::setup(const std::vector<double>& params, ActionWithValue
     }
   }
 
+  if(limit_.size()<=1) {
+    limit_.resize(narg, limit_.empty() ? 0 : limit_[0]);
+  } else if(limit_.size()!=narg) {
+    action_.error("DATA_TYPE can accept either one single value or as many values as the number of arguments");
+  }
+
+  if(!sigma_floor_.empty()) {
+    if(!sigmaPerDatum()) {
+      action_.error("a minimum uncertainty for each data point needs NOISETYPE=MGAUSS|MARGINAL|MOUTLIERS|GENERIC");
+    }
+    if(noise_type_==GENERIC&&do_optsigmamean_>0) {
+      action_.error("with NOISETYPE=GENERIC and OPTSIGMAMEAN the minimum uncertainty is the standard error of the mean and cannot be set");
+    }
+    plumed_massert(sigma_floor_.size()==narg,"wrong number of minimum uncertainties");
+    for(unsigned i=0; i<narg; i++) {
+      sigma_min_[i] = std::max(sigma_min_[i],sigma_floor_[i]);
+      sigma_[i] = std::max(sigma_[i],sigma_min_[i]);
+    }
+  }
+
   for(unsigned i=0; i<sigma_max_.size(); i++) {
     if(sigma_min_[i]>sigma_max_[i]) {
       action_.error("SIGMA_MIN must not be larger than SIGMA_MAX");
+    }
+    if(noise_type_==MARGINAL&&sigma_min_[i]<=0.) {
+      action_.error("SIGMA_MIN must be larger than zero with NOISETYPE=MARGINAL");
     }
   }
 
@@ -621,7 +799,7 @@ void MetainferenceCore::setup(const std::vector<double>& params, ActionWithValue
       std::string msg_i;
       Tools::convert(i,msg_i);
       // narg
-      if(noise_type_==MGAUSS||noise_type_==MOUTLIERS||noise_type_==GENERIC) {
+      if(sigmaPerDatum()) {
         for(unsigned j=0; j<narg; ++j) {
           std::string msg_j;
           Tools::convert(j,msg_j);
@@ -724,6 +902,11 @@ void MetainferenceCore::setup(const std::vector<double>& params, ActionWithValue
       comm.Sum(&average_weights_[i][0], nrep_);
     }
 
+    // files written when SEM_MAX could give a SIGMA_MAX smaller than SIGMA_MIN
+    for(unsigned i=0; i<sigma_.size(); ++i) {
+      sigma_max_[i] = std::max(sigma_max_[i],sigma_min_[i]);
+      sigma_[i] = std::max(std::min(sigma_[i],sigma_max_[i]),sigma_min_[i]);
+    }
     restart_sfile.scanField();
     restart_sfile.close();
   }
@@ -748,7 +931,7 @@ void MetainferenceCore::setup(const std::vector<double>& params, ActionWithValue
 
   valueNeff_=addComp("neff");
 
-  if(doscale_ || doregres_zero_) {
+  if(doscale_) {
     valueScale=addComp("scale");
   }
 
@@ -764,9 +947,11 @@ void MetainferenceCore::setup(const std::vector<double>& params, ActionWithValue
     valueAcceptFT=addComp("acceptFT");
   }
 
-  valueAccept=addComp("acceptSigma");
+  if(noise_type_!=MARGINAL) {
+    valueAccept=addComp("acceptSigma");
+  }
 
-  if(noise_type_==MGAUSS||noise_type_==MOUTLIERS||noise_type_==GENERIC) {
+  if(sigmaPerDatum()) {
     for(unsigned i=0; i<sigma_mean2_.size(); ++i) {
       std::string num;
       Tools::convert(i,num);
@@ -800,6 +985,11 @@ void MetainferenceCore::setup(const std::vector<double>& params, ActionWithValue
     break;
   case MGAUSS:
     log.printf("  with gaussian noise and a noise parameter for each data point\n");
+    break;
+  case MARGINAL:
+    log.printf("  with gaussian noise and a noise parameter for each data point, integrated between its minimum and its maximum\n");
+    log.printf("  with %u upper limits and %u lower limits\n",static_cast<unsigned>(std::count(limit_.begin(),limit_.end(),1)),
+               static_cast<unsigned>(std::count(limit_.begin(),limit_.end(),-1)));
     break;
   case OUTLIERS:
     log.printf("  with long tailed gaussian noise and a single noise parameter for all the data\n");
@@ -859,17 +1049,15 @@ void MetainferenceCore::setup(const std::vector<double>& params, ActionWithValue
     }
   }
 
-  if(doregres_zero_) {
-    log.printf("  doing regression with zero intercept with stride: %d\n", nregres_zero_);
-  }
-
   log.printf("  number of experimental data points %u\n",narg);
   log.printf("  number of replicas %u\n",nrep_);
-  log.printf("  initial data uncertainties");
-  for(unsigned i=0; i<sigma_.size(); ++i) {
-    log.printf(" %f", sigma_[i]);
+  if(noise_type_!=MARGINAL) {
+    log.printf("  initial data uncertainties");
+    for(unsigned i=0; i<sigma_.size(); ++i) {
+      log.printf(" %f", sigma_[i]);
+    }
+    log.printf("\n");
   }
-  log.printf("\n");
   log.printf("  minimum data uncertainties");
   for(unsigned i=0; i<sigma_.size(); ++i) {
     log.printf(" %f",sigma_min_[i]);
@@ -880,11 +1068,13 @@ void MetainferenceCore::setup(const std::vector<double>& params, ActionWithValue
     log.printf(" %f",sigma_max_[i]);
   }
   log.printf("\n");
-  log.printf("  maximum MC move of data uncertainties");
-  for(unsigned i=0; i<sigma_.size(); ++i) {
-    log.printf(" %f",Dsigma_[i]);
+  if(noise_type_!=MARGINAL) {
+    log.printf("  maximum MC move of data uncertainties");
+    for(unsigned i=0; i<sigma_.size(); ++i) {
+      log.printf(" %f",Dsigma_[i]);
+    }
+    log.printf("\n");
   }
-  log.printf("\n");
   log.printf("  temperature of the system %f\n",kbt_);
   log.printf("  MC steps %u\n",MCsteps_);
   if(do_optsigmamean_>0&&nrep_<2) {
@@ -928,26 +1118,35 @@ unsigned MetainferenceCore::getSelector() const {
   return 0;
 }
 
+// The energies below include the Jeffreys prior of the uncertainties, 1/sigma for each sigma.
+// With one sigma for all the data (GAUSS, OUTLIERS) the scale and the offset add one more factor 1/sigma each, as in the
+// joint Jeffreys prior: this compensates for the integration over them, that otherwise would favour large sigmas.
+// With one sigma per datum (MGAUSS, MARGINAL, MOUTLIERS, GENERIC) they add none: one factor per datum would double the forces, while
+// the joint prior has a single factor that depends on the calculated data and has a small effect.
+
 double MetainferenceCore::getEnergySP(const std::vector<double> &mean, const std::vector<double> &sigma,
                                       const double scale, const double offset) {
   const double scale2 = scale*scale;
   const double sm2    = sigma_mean2_[0];
-  const double ss2    = sigma[0]*sigma[0] + scale2*sm2;
+  // sigma mean in the units of the experimental data
+  const double ssm2   = scale2*sm2;
+  const double ss2    = sigma[0]*sigma[0] + ssm2;
   const double sss    = sigma[0]*sigma[0] + sm2;
 
   // summed over fixed chunks of the data, in chunk order: the result does not change from run to run
   double ene = OpenMP::chunkedSum(narg,dataChunkSize,[&](const std::size_t i,double& omp_ene) {
     const double dev = scale*mean[i]-parameters[i]+offset;
     const double a2 = 0.5*dev*dev + ss2;
-    if(sm2 > 0.0) {
-      omp_ene += std::log(2.0*a2/(1.0-std::exp(-a2/sm2)));
+    if(ssm2 > 0.0) {
+      omp_ene += std::log(2.0*a2/(1.0-std::exp(-a2/ssm2)));
     } else {
       omp_ene += std::log(2.0*a2);
     }
   });
-  // add one single Jeffrey's prior and one normalisation per data point
+  // add one single Jeffrey's prior and one normalisation per data point, and one more prior for each parameter common
+  // to all the data (scale and offset)
   ene += 0.5*std::log(sss) + static_cast<double>(narg)*0.5*std::log(0.5*pi*pi/ss2);
-  if(doscale_ || doregres_zero_) {
+  if(doscale_) {
     ene += 0.5*std::log(sss);
   }
   if(dooffset_) {
@@ -962,20 +1161,16 @@ double MetainferenceCore::getEnergySPE(const std::vector<double> &mean, const st
   // summed over fixed chunks of the data, in chunk order: the result does not change from run to run
   double ene = OpenMP::chunkedSum(narg,dataChunkSize,[&](const std::size_t i,double& omp_ene) {
     const double sm2 = sigma_mean2_[i];
-    const double ss2 = sigma[i]*sigma[i] + scale2*sm2;
+    // sigma mean in the units of the experimental data
+    const double ssm2 = scale2*sm2;
+    const double ss2 = sigma[i]*sigma[i] + ssm2;
     const double sss = sigma[i]*sigma[i] + sm2;
     const double dev = scale*mean[i]-parameters[i]+offset;
     const double a2  = 0.5*dev*dev + ss2;
-    if(sm2 > 0.0) {
-      omp_ene += 0.5*std::log(sss) + 0.5*std::log(0.5*pi*pi/ss2) + std::log(2.0*a2/(1.0-std::exp(-a2/sm2)));
+    if(ssm2 > 0.0) {
+      omp_ene += 0.5*std::log(sss) + 0.5*std::log(0.5*pi*pi/ss2) + std::log(2.0*a2/(1.0-std::exp(-a2/ssm2)));
     } else {
       omp_ene += 0.5*std::log(sss) + 0.5*std::log(0.5*pi*pi/ss2) + std::log(2.0*a2);
-    }
-    if(doscale_ || doregres_zero_) {
-      omp_ene += 0.5*std::log(sss);
-    }
-    if(dooffset_) {
-      omp_ene += 0.5*std::log(sss);
     }
   });
   return kbt_ * ene;
@@ -1004,12 +1199,6 @@ double MetainferenceCore::getEnergyMIGEN(const std::vector<double> &mean, const 
     const double normm         = -0.5*std::log(0.5/pi*inv_sm2);
     const double jeffreys      = -0.5*std::log(2.*inv_sb2);
     omp_ene += 0.5*devb*devb*inv_sb2 + 0.5*devm*devm*inv_sm2 + normb + normm + jeffreys;
-    if(doscale_ || doregres_zero_) {
-      omp_ene += jeffreys;
-    }
-    if(dooffset_) {
-      omp_ene += jeffreys;
-    }
   });
   return kbt_ * ene;
 }
@@ -1027,9 +1216,10 @@ double MetainferenceCore::getEnergyGJ(const std::vector<double> &mean, const std
   });
   const double normalisation = -0.5*std::log(0.5/pi*inv_s2);
   const double jeffreys = -0.5*std::log(2.*inv_sss);
-  // add Jeffrey's prior in case one sigma for all data points + one normalisation per datapoint
+  // add Jeffrey's prior in case one sigma for all data points + one normalisation per datapoint, and one more prior
+  // for each parameter common to all the data (scale and offset)
   ene += jeffreys + static_cast<double>(narg)*normalisation;
-  if(doscale_ || doregres_zero_) {
+  if(doscale_) {
     ene += jeffreys;
   }
   if(dooffset_) {
@@ -1052,14 +1242,50 @@ double MetainferenceCore::getEnergyGJE(const std::vector<double> &mean, const st
     const double normalisation = -0.5*std::log(0.5/pi*inv_s2);
     const double jeffreys      = -0.5*std::log(2.*inv_sss);
     omp_ene += 0.5*dev*dev*inv_s2 + normalisation + jeffreys;
-    if(doscale_ || doregres_zero_) {
-      omp_ene += jeffreys;
-    }
-    if(dooffset_) {
-      omp_ene += jeffreys;
-    }
   });
   return kbt_ * ene;
+}
+
+MarginalLikelihood MetainferenceCore::getMarginal(const unsigned i, const double mean_i, const double scale, const double offset) const {
+  const double ssm2  = scale*scale*sigma_mean2_[i];
+  const double smin2 = sigma_min_[i]*sigma_min_[i]+ssm2;
+  const double smax2 = sigma_max_[i]*sigma_max_[i]+ssm2;
+  const double dev   = scale*mean_i-parameters[i]+offset;
+  if(limit_[i]==0) {
+    return marginalGaussian(dev,smin2,smax2);
+  }
+  // a lower limit is an upper limit with the opposite sign
+  MarginalLikelihood m = marginalUpperLimit(limit_[i]*dev,smin2,smax2);
+  m.derivative *= limit_[i];
+  return m;
+}
+
+double MetainferenceCore::getEnergyMarginal(const std::vector<double> &mean, const double scale, const double offset) {
+  // summed over fixed chunks of the data, in chunk order: the result does not change from run to run
+  double ene = OpenMP::chunkedSum(narg,dataChunkSize,[&](const std::size_t i,double& omp_ene) {
+    omp_ene += getMarginal(i,mean[i],scale,offset).energy;
+  });
+  return kbt_ * ene;
+}
+
+double MetainferenceCore::getEnergy(const std::vector<double> &mean, const std::vector<double> &sigma,
+                                    const double scale, const double offset) {
+  switch(noise_type_) {
+  case GAUSS:
+    return getEnergyGJ(mean,sigma,scale,offset);
+  case MGAUSS:
+    return getEnergyGJE(mean,sigma,scale,offset);
+  case MARGINAL:
+    return getEnergyMarginal(mean,scale,offset);
+  case OUTLIERS:
+    return getEnergySP(mean,sigma,scale,offset);
+  case MOUTLIERS:
+    return getEnergySPE(mean,sigma,scale,offset);
+  case GENERIC:
+    return getEnergyMIGEN(mean,ftilde_,sigma,scale,offset);
+  default:
+    plumed_error();
+  }
 }
 
 // energy (in kBT) of datum i with uncertainty sigma_i, for the noise models with one sigma per datum;
@@ -1078,31 +1304,21 @@ double MetainferenceCore::getEnergyTerm(const unsigned i, const double mean_i, c
     const double normalisation = -0.5*std::log(0.5/pi*inv_s2);
     const double jeffreys      = -0.5*std::log(2.*inv_sss);
     ene = 0.5*dev*dev*inv_s2 + normalisation + jeffreys;
-    if(doscale_ || doregres_zero_) {
-      ene += jeffreys;
-    }
-    if(dooffset_) {
-      ene += jeffreys;
-    }
     break;
   }
   case MOUTLIERS: {
     const double scale2 = scale*scale;
     const double sm2 = sigma_mean2_[i];
-    const double ss2 = sigma_i*sigma_i + scale2*sm2;
+    // sigma mean in the units of the experimental data
+    const double ssm2 = scale2*sm2;
+    const double ss2 = sigma_i*sigma_i + ssm2;
     const double sss = sigma_i*sigma_i + sm2;
     const double dev = scale*mean_i-parameters[i]+offset;
     const double a2  = 0.5*dev*dev + ss2;
-    if(sm2 > 0.0) {
-      ene = 0.5*std::log(sss) + 0.5*std::log(0.5*pi*pi/ss2) + std::log(2.0*a2/(1.0-std::exp(-a2/sm2)));
+    if(ssm2 > 0.0) {
+      ene = 0.5*std::log(sss) + 0.5*std::log(0.5*pi*pi/ss2) + std::log(2.0*a2/(1.0-std::exp(-a2/ssm2)));
     } else {
       ene = 0.5*std::log(sss) + 0.5*std::log(0.5*pi*pi/ss2) + std::log(2.0*a2);
-    }
-    if(doscale_ || doregres_zero_) {
-      ene += 0.5*std::log(sss);
-    }
-    if(dooffset_) {
-      ene += 0.5*std::log(sss);
     }
     break;
   }
@@ -1125,12 +1341,6 @@ double MetainferenceCore::getEnergyTerm(const unsigned i, const double mean_i, c
     const double normm         = -0.5*std::log(0.5/pi*inv_sm2);
     const double jeffreys      = -0.5*std::log(2.*inv_sb2);
     ene = 0.5*devb*devb*inv_sb2 + 0.5*devm*devm*inv_sm2 + normb + normm + jeffreys;
-    if(doscale_ || doregres_zero_) {
-      ene += jeffreys;
-    }
-    if(dooffset_) {
-      ene += jeffreys;
-    }
     break;
   }
   default:
@@ -1230,25 +1440,7 @@ void MetainferenceCore::moveScaleOffset(const std::vector<double> &mean_, double
   }
 
   // calculate new energy
-  double new_energy = 0.;
-
-  switch(noise_type_) {
-  case GAUSS:
-    new_energy = getEnergyGJ(mean_,sigma_,new_scale,new_offset);
-    break;
-  case MGAUSS:
-    new_energy = getEnergyGJE(mean_,sigma_,new_scale,new_offset);
-    break;
-  case OUTLIERS:
-    new_energy = getEnergySP(mean_,sigma_,new_scale,new_offset);
-    break;
-  case MOUTLIERS:
-    new_energy = getEnergySPE(mean_,sigma_,new_scale,new_offset);
-    break;
-  case GENERIC:
-    new_energy = getEnergyMIGEN(mean_,ftilde_,sigma_,new_scale,new_offset);
-    break;
-  }
+  const double new_energy = getEnergy(mean_,sigma_,new_scale,new_offset);
 
   // for the scale/offset we need to consider the total energy;
   // scale and offset stay the same on all the replicas because they use the same random numbers
@@ -1333,7 +1525,7 @@ void MetainferenceCore::moveSigmas(const std::vector<double> &mean_, double &old
   // calculate new energy
   double new_energy = 0.;
   // with one sigma per datum, moving a chunk of sigmas only changes the energy of those data
-  const bool chunk_delta = MCchunksize_>0 && (noise_type_==MGAUSS||noise_type_==MOUTLIERS||noise_type_==GENERIC);
+  const bool chunk_delta = MCchunksize_>0 && sigmaPerDatum();
   if(chunk_delta) {
     double diff = 0.;
     for(const auto j : moved_) {
@@ -1341,23 +1533,7 @@ void MetainferenceCore::moveSigmas(const std::vector<double> &mean_, double &old
     }
     new_energy = old_energy + kbt_*diff;
   } else {
-    switch(noise_type_) {
-    case GAUSS:
-      new_energy = getEnergyGJ(mean_,new_sigma,scale_,offset_);
-      break;
-    case MGAUSS:
-      new_energy = getEnergyGJE(mean_,new_sigma,scale_,offset_);
-      break;
-    case OUTLIERS:
-      new_energy = getEnergySP(mean_,new_sigma,scale_,offset_);
-      break;
-    case MOUTLIERS:
-      new_energy = getEnergySPE(mean_,new_sigma,scale_,offset_);
-      break;
-    case GENERIC:
-      new_energy = getEnergyMIGEN(mean_,ftilde_,new_sigma,scale_,offset_);
-      break;
-    }
+    new_energy = getEnergy(mean_,new_sigma,scale_,offset_);
   }
 
   // accept or reject
@@ -1382,25 +1558,7 @@ void MetainferenceCore::moveSigmas(const std::vector<double> &mean_, double &old
 
 double MetainferenceCore::doMonteCarlo(const std::vector<double> &mean_) {
   // calculate old energy with the updated coordinates
-  double old_energy=0.;
-
-  switch(noise_type_) {
-  case GAUSS:
-    old_energy = getEnergyGJ(mean_,sigma_,scale_,offset_);
-    break;
-  case MGAUSS:
-    old_energy = getEnergyGJE(mean_,sigma_,scale_,offset_);
-    break;
-  case OUTLIERS:
-    old_energy = getEnergySP(mean_,sigma_,scale_,offset_);
-    break;
-  case MOUTLIERS:
-    old_energy = getEnergySPE(mean_,sigma_,scale_,offset_);
-    break;
-  case GENERIC:
-    old_energy = getEnergyMIGEN(mean_,ftilde_,sigma_,scale_,offset_);
-    break;
-  }
+  double old_energy = getEnergy(mean_,sigma_,scale_,offset_);
 
   // every evaluation starts from the state at the beginning of the step (see beginEvaluation()),
   // so the trial evaluations of replica exchange repeat the same moves and keep nothing
@@ -1427,7 +1585,9 @@ double MetainferenceCore::doMonteCarlo(const std::vector<double> &mean_) {
       moveScaleOffset(mean_, old_energy);
     }
     // propose move for sigma
-    moveSigmas(mean_, old_energy, i, indices, breaknow);
+    if(noise_type_!=MARGINAL) {
+      moveSigmas(mean_, old_energy, i, indices, breaknow);
+    }
     // exit from the loop if this is the case
     if(breaknow) {
       break;
@@ -1436,18 +1596,14 @@ double MetainferenceCore::doMonteCarlo(const std::vector<double> &mean_) {
   // the energy obtained by adding differences is recomputed, so that it does not depend on the history of the moves
   if(energy_from_differences_) {
     energy_from_differences_=false;
-    switch(noise_type_) {
-    case MGAUSS:
-      old_energy = getEnergyGJE(mean_,sigma_,scale_,offset_);
-      break;
-    case MOUTLIERS:
-      old_energy = getEnergySPE(mean_,sigma_,scale_,offset_);
-      break;
-    case GENERIC:
-      old_energy = getEnergyMIGEN(mean_,ftilde_,sigma_,scale_,offset_);
-      break;
-    default:
-      plumed_error();
+    old_energy = getEnergy(mean_,sigma_,scale_,offset_);
+  }
+
+  if(noise_type_==MARGINAL) {
+    // sigma is not sampled: this is its estimate given the data
+    for(unsigned i=0; i<narg; ++i) {
+      const double s2 = 1./getMarginal(i,mean_[i],scale_,offset_).inv_s2-scale_*scale_*sigma_mean2_[i];
+      sigma_[i] = std::min(std::max(std::sqrt(std::max(s2,0.)),sigma_min_[i]),sigma_max_[i]);
     }
   }
 
@@ -1461,7 +1617,7 @@ double MetainferenceCore::doMonteCarlo(const std::vector<double> &mean_) {
     }
   }
   /* scale and offset */
-  if(doscale_ || doregres_zero_) {
+  if(doscale_) {
     valueScale->set(scale_);
   }
   if(dooffset_) {
@@ -1475,8 +1631,9 @@ double MetainferenceCore::doMonteCarlo(const std::vector<double> &mean_) {
   for(unsigned i=0; i<sigma_.size(); i++) {
     valueSigma[i]->set(sigma_[i]);
   }
-  double accept = static_cast<double>(MCaccept_) / static_cast<double>(MCtrial_);
-  valueAccept->set(accept);
+  if(valueAccept) {
+    valueAccept->set(static_cast<double>(MCaccept_) / static_cast<double>(MCtrial_));
+  }
 
   // here we sum the score over the replicas to get the full metainference score that we save as a bias
   if(master) {
@@ -1501,8 +1658,9 @@ double MetainferenceCore::doMonteCarlo(const std::vector<double> &mean_) {
 void MetainferenceCore::getEnergyForceSP(const std::vector<double> &mean, const std::vector<double> &dmean_x,
     const std::vector<double> &dmean_b) {
   const double scale2 = scale_*scale_;
-  const double sm2    = sigma_mean2_[0];
-  const double ss2    = sigma_[0]*sigma_[0] + scale2*sm2;
+  // sigma mean in the units of the experimental data
+  const double ssm2   = scale2*sigma_mean2_[0];
+  const double ss2    = sigma_[0]*sigma_[0] + ssm2;
   std::vector<double> f(narg,0);
 
   if(master) {
@@ -1511,11 +1669,11 @@ void MetainferenceCore::getEnergyForceSP(const std::vector<double> &mean, const 
       for(unsigned i=0; i<narg; ++i) {
         const double dev = scale_*mean[i]-parameters[i]+offset_;
         const double a2 = 0.5*dev*dev + ss2;
-        if(sm2 > 0.0) {
-          const double t = std::exp(-a2/sm2);
+        if(ssm2 > 0.0) {
+          const double t = std::exp(-a2/ssm2);
           const double dt = 1./t;
           const double dit = 1./(1.-dt);
-          f[i] = -scale_*dev*(dit/sm2 + 1./a2);
+          f[i] = -scale_*dev*(dit/ssm2 + 1./a2);
         } else {
           f[i] = -scale_*dev*(1./a2);
         }
@@ -1550,15 +1708,16 @@ void MetainferenceCore::getEnergyForceSPE(const std::vector<double> &mean, const
     OpenMP::parallel(OpenMP::getNumThreads(),[&]() {
       #pragma omp for
       for(unsigned i=0; i<narg; ++i) {
-        const double sm2 = sigma_mean2_[i];
-        const double ss2 = sigma_[i]*sigma_[i] + scale2*sm2;
+        // sigma mean in the units of the experimental data
+        const double ssm2 = scale2*sigma_mean2_[i];
+        const double ss2 = sigma_[i]*sigma_[i] + ssm2;
         const double dev = scale_*mean[i]-parameters[i]+offset_;
         const double a2  = 0.5*dev*dev + ss2;
-        if(sm2 > 0.0) {
-          const double t   = std::exp(-a2/sm2);
+        if(ssm2 > 0.0) {
+          const double t   = std::exp(-a2/ssm2);
           const double dt  = 1./t;
           const double dit = 1./(1.-dt);
-          f[i] = -scale_*dev*(dit/sm2 + 1./a2);
+          f[i] = -scale_*dev*(dit/ssm2 + 1./a2);
         } else {
           f[i] = -scale_*dev*(1./a2);
         }
@@ -1639,6 +1798,32 @@ void MetainferenceCore::getEnergyForceGJE(const std::vector<double> &mean, const
   }
 }
 
+void MetainferenceCore::getEnergyForceMarginal(const std::vector<double> &mean, const std::vector<double> &dmean_x,
+    const std::vector<double> &dmean_b) {
+  std::vector<double> der(narg,0.);
+
+  if(master) {
+    OpenMP::parallelFor(narg,OpenMP::getGoodNumThreads(narg,dataChunkSize),[&](const std::size_t i) {
+      der[i] = getMarginal(i,mean[i],scale_,offset_).derivative;
+    });
+    if(nrep_>1) {
+      multi_sim_comm.Sum(&der[0],narg);
+    }
+  }
+  comm.Sum(&der[0],narg);
+
+  double w_tmp = 0.;
+  for(unsigned i=0; i<narg; ++i) {
+    metader_[i] = kbt_*dmean_x[i]*scale_*der[i];
+    w_tmp += kbt_*dmean_b[i]*scale_*der[i];
+  }
+
+  if(do_reweight_) {
+    biasDer_ = w_tmp;
+    valueBiasDer_->set(w_tmp);
+  }
+}
+
 void MetainferenceCore::getEnergyForceMIGEN(const std::vector<double> &mean, const std::vector<double> &dmean_x, const std::vector<double> &dmean_b) {
   std::vector<double> inv_s2(sigma_.size(),0.);
   std::vector<double> dev(sigma_.size(),0.);
@@ -1667,7 +1852,8 @@ void MetainferenceCore::getEnergyForceMIGEN(const std::vector<double> &mean, con
   }
 }
 
-void MetainferenceCore::get_weights(double &weight, double &norm, double &neff) {
+double MetainferenceCore::get_weights(double &weight, double &norm, double &neff) {
+  double bias_decay=decay_w_;
   const double dnrep = static_cast<double>(nrep_);
   // calculate the weights either from BIAS
   if(do_reweight_) {
@@ -1687,7 +1873,9 @@ void MetainferenceCore::get_weights(double &weight, double &norm, double &neff) 
         average_weights_[iselect][i]+=decay_w_*delta;
       }
     } else {
+      // the first bias sets the average directly
       firstTimeW[iselect] = false;
+      bias_decay=1.0;
       for(unsigned i=0; i<nrep_; ++i) {
         average_weights_[iselect][i] = bias[i];
       }
@@ -1714,6 +1902,7 @@ void MetainferenceCore::get_weights(double &weight, double &norm, double &neff) 
     norm = dnrep;
   }
   valueNeff_->set(neff);
+  return bias_decay;
 }
 
 void MetainferenceCore::get_sigma_mean(const double weight, const double norm, const double neff, const std::vector<double> &mean) {
@@ -1759,14 +1948,16 @@ void MetainferenceCore::get_sigma_mean(const double weight, const double norm, c
   };
 
   if(do_optsigmamean_>0) {
-    if(noise_type_==MGAUSS||noise_type_==MOUTLIERS||noise_type_==GENERIC) {
+    if(sigmaPerDatum()) {
       for(unsigned i=0; i<narg; ++i) {
         /* set to the maximum in history std::vector */
         sigma_mean2_tmp[i] = historyMax(i);
         /* the standard error of the mean */
         valueSigmaMean[i]->set(std::sqrt(sigma_mean2_tmp[i]));
         if(noise_type_==GENERIC) {
-          sigma_min_[i] = std::sqrt(sigma_mean2_tmp[i]);
+          // sigma is in the units of the data (relative to the data with LOGN)
+          const double scale = (gen_likelihood_==LIKE_LOGN) ? 1. : std::fabs(scale_);
+          sigma_min_[i] = scale*std::sqrt(sigma_mean2_tmp[i]);
           if(sigma_[i] < sigma_min_[i]) {
             sigma_[i] = sigma_min_[i];
           }
@@ -1798,9 +1989,22 @@ void MetainferenceCore::get_sigma_mean(const double weight, const double norm, c
       }
       // ready to set once and for all the value of sigma_max
       if(optimized_step_==N_optimized_step_) {
+        // sigma is in the units of the data: sigma mean is multiplied by the largest value allowed for the scale
+        double maxscale=1.;
+        if(noise_type_!=GENERIC||gen_likelihood_!=LIKE_LOGN) {
+          if(doscale_&&scale_prior_==SC_FLAT) {
+            maxscale=std::max(std::fabs(scale_min_),std::fabs(scale_max_));
+          } else if(doscale_) {
+            maxscale=std::fabs(scale_mu_)+3.*Dscale_;
+          }
+        }
         sigmamax_opt_done_=true;
         for(unsigned i=0; i<sigma_max_.size(); i++) {
-          sigma_max_[i]=std::sqrt(sigma_max_est_[i]*dnrep);
+          sigma_max_[i]=maxscale*std::sqrt(sigma_max_est_[i]*dnrep);
+          if(sigma_max_[i]<sigma_min_[i]) {
+            log.printf("  WARNING: the SIGMA_MAX estimated for datum %u (%g) is smaller than SIGMA_MIN (%g): sigma is set to SIGMA_MIN\n",i,sigma_max_[i],sigma_min_[i]);
+            sigma_max_[i]=sigma_min_[i];
+          }
           Dsigma_[i] = 0.05*(sigma_max_[i] - sigma_min_[i]);
           if(sigma_[i]>sigma_max_[i]) {
             sigma_[i]=sigma_max_[i];
@@ -1811,7 +2015,7 @@ void MetainferenceCore::get_sigma_mean(const double weight, const double norm, c
     }
     // end sigma max optimization
   } else {
-    if(noise_type_==MGAUSS||noise_type_==MOUTLIERS||noise_type_==GENERIC) {
+    if(sigmaPerDatum()) {
       for(unsigned i=0; i<narg; ++i) {
         sigma_mean2_tmp[i] = sigma_mean2_last_[iselect][i].get(0);
         valueSigmaMean[i]->set(std::sqrt(sigma_mean2_tmp[i]));
@@ -1825,7 +2029,7 @@ void MetainferenceCore::get_sigma_mean(const double weight, const double norm, c
   sigma_mean2_ = sigma_mean2_tmp;
 }
 
-void MetainferenceCore::replica_averaging(const double weight, const double norm, std::vector<double> &mean, std::vector<double> &dmean_b) {
+void MetainferenceCore::replica_averaging(const double weight, const double norm, const double bias_decay, std::vector<double> &mean, std::vector<double> &dmean_b) {
   if(master) {
     for(unsigned i=0; i<narg; ++i) {
       mean[i] = weight/norm*calc_data_[i];
@@ -1837,28 +2041,13 @@ void MetainferenceCore::replica_averaging(const double weight, const double norm
   comm.Sum(&mean[0], narg);
   // set the derivative of the mean with respect to the bias
   for(unsigned i=0; i<narg; ++i) {
-    dmean_b[i] = weight/norm/kbt_*(calc_data_[i]-mean[i])*decay_w_;
+    dmean_b[i] = weight/norm/kbt_*(calc_data_[i]-mean[i])*bias_decay;
   }
 
   // this is only for generic metainference
   if(firstTime) {
     ftilde_ = mean;
     firstTime = false;
-  }
-}
-
-void MetainferenceCore::do_regression_zero(const std::vector<double> &mean) {
-// parameters[i] = scale_ * mean[i]: find scale_ with linear regression
-  double num = 0.0;
-  double den = 0.0;
-  for(unsigned i=0; i<parameters.size(); ++i) {
-    num += mean[i] * parameters[i];
-    den += mean[i] * mean[i];
-  }
-  if(den>0) {
-    scale_ = num / den;
-  } else {
-    scale_ = 1.0;
   }
 }
 
@@ -1955,7 +2144,7 @@ double MetainferenceCore::calculate(const unsigned isel, const double reweight_b
   double weight = 0.;
   double neff = 0.;
   double norm = 0.;
-  get_weights(weight, norm, neff);
+  const double bias_decay=get_weights(weight, norm, neff);
 
   /* 2) calculate average */
   std::vector<double> mean(narg,0);
@@ -1964,15 +2153,10 @@ double MetainferenceCore::calculate(const unsigned isel, const double reweight_b
   // this is the derivative of the mean with respect to the bias
   std::vector<double> dmean_b(narg,0);
   // calculate it
-  replica_averaging(weight, norm, mean, dmean_b);
+  replica_averaging(weight, norm, bias_decay, mean, dmean_b);
 
   /* 3) calculates parameters */
   get_sigma_mean(weight, norm, neff, mean);
-
-  // in case of regression with zero intercept, calculate scale
-  if(doregres_zero_ && action_.getStep()%nregres_zero_==0) {
-    do_regression_zero(mean);
-  }
 
   /* 4) run monte carlo */
   double ene = doMonteCarlo(mean);
@@ -1984,6 +2168,9 @@ double MetainferenceCore::calculate(const unsigned isel, const double reweight_b
     break;
   case MGAUSS:
     getEnergyForceGJE(mean, dmean_x, dmean_b);
+    break;
+  case MARGINAL:
+    getEnergyForceMarginal(mean, dmean_x, dmean_b);
     break;
   case OUTLIERS:
     getEnergyForceSP(mean, dmean_x, dmean_b);
@@ -2038,7 +2225,7 @@ void MetainferenceCore::writeStatus() {
     for(unsigned j=0; j<narg; ++j) {
       Tools::convert(j,msg_j);
       std::string msg = msg_i+"_"+msg_j;
-      if(noise_type_==MGAUSS||noise_type_==MOUTLIERS||noise_type_==GENERIC) {
+      if(sigmaPerDatum()) {
         sfile_.printField("sigmaMean_"+msg,std::sqrt(sigma_mean2_last_[i][j].max()));
       } else {
         // find maximum for each data point

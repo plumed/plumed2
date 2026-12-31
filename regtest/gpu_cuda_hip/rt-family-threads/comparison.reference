@@ -1,0 +1,6 @@
+DOUBLE: the forces are the same with 1 and 2 threads
+DOUBLE: the forces are the same with 1 and 3 threads
+DOUBLE: 24006 lines, 0 numbers different from the CPU
+FLOAT: the forces are the same with 1 and 2 threads
+FLOAT: the forces are the same with 1 and 3 threads
+FLOAT: 24006 lines, 0 numbers different from the CPU

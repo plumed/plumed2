@@ -88,6 +88,13 @@ jobs:
           "$HOME/cuda-$v/bin/nvcc" --version
         done
 
+    - name: Compile the device code of the actions
+      # the functions that the actions of the other modules run on a GPU (.ci/device-code.cu)
+      run: |
+        for v in $CUDA_VERSIONS ; do
+          PATH="$HOME/cuda-$v/bin:$PATH" NVCCFLAGS=-arch=sm_80 .ci/check-device-code nvcc
+        done
+
     - name: Build gpu_cuda_hip and gpu_voronoi as extensions and run the tests that do not need a GPU
       run: |
         export PATH="$HOME/opt/bin:$PATH"
@@ -254,6 +261,10 @@ jobs:
         sudo apt-get update -q
         sudo apt-get install -y -q --no-install-recommends rocm-hip-runtime-dev rocthrust-dev rocprim-dev hipcub-dev
         /opt/rocm/bin/hipcc --version
+
+    - name: Compile the device code of the actions
+      # the functions that the actions of the other modules run on a GPU (.ci/device-code.cu)
+      run: PATH="/opt/rocm/bin:$PATH" .ci/check-device-code hipcc
 
     - name: Build PLUMED with gpu_cuda_hip and gpu_voronoi (HIP) in the kernel and run the tests that do not need a GPU
       run: |

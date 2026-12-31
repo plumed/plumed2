@@ -47,10 +47,10 @@ resulting from the instantaneous value of the bias the weight of each replica ca
 over a give time using the keyword AVERAGING.
 
 The data can be averaged by using multiple replicas and weighted for a bias if present.
-The functional form of Metainference can be chosen among four variants selected
-with NOISE=GAUSS,MGAUSS,OUTLIERS,MOUTLIERS,GENERIC which correspond to modelling the noise for
+The functional form of Metainference can be chosen among six variants selected
+with NOISETYPE=GAUSS,MGAUSS,MARGINAL,OUTLIERS,MOUTLIERS,GENERIC which correspond to modelling the noise for
 the arguments as a single gaussian common to all the data points, a gaussian per data
-point, a single long-tailed gaussian common to all the data points, a log-tailed
+point, a gaussian per data point whose uncertainty is not sampled (see below), a single long-tailed gaussian common to all the data points, a log-tailed
  gaussian per data point or using two distinct noises as for the most general formulation of Metainference.
 In this latter case the noise of the replica-averaging is gaussian (one per data point) and the noise for
 the comparison with the experimental data can chosen using the keyword LIKELIHOOD
@@ -71,6 +71,36 @@ too large and the acceptance rate drops it is possible to make the MC move over 
 exclusive, random subset of size MC_CHUNKSIZE and run more than one move setting MC_STEPS
 in such a way that MC_CHUNKSIZE*MC_STEPS will cover all the data points.
 
+With NOISETYPE=MARGINAL the uncertainties are not sampled: the likelihood of MGAUSS is integrated analytically over
+the uncertainty of each data point. For a data point with deviation $\delta$ between the calculated and the experimental value
+
+$$
+\frac{E}{k_B T} = -\log \int_{s_{min}}^{s_{max}} \frac{1}{s\,\log(s_{max}/s_{min})} \frac{1}{\sqrt{2\pi}s} e^{-\frac{\delta^2}{2s^2}} ds
+$$
+
+where $s_{min}^2$ and $s_{max}^2$ are the squares of SIGMA_MIN and SIGMA_MAX plus the square of the uncertainty in the mean (multiplied by the scale).
+The restraint is on average close to that of MGAUSS, without the noise of the Monte Carlo sampling and without its parameters: SIGMA0 is not used,
+and DSIGMA and MC_CHUNKSIZE are errors. The two are the same when the uncertainty in the mean is negligible with respect to SIGMA_MIN; otherwise they differ
+because here the prior is on the total uncertainty $s$. SIGMA_MIN must be larger than zero, and if it is equal to SIGMA_MAX the noise is a gaussian with that uncertainty.
+The `sigma` components contain an estimate of the uncertainty of each data point given the current deviation: the value for which MGAUSS
+would give the same force. It is close to the deviation when this is between $s_{min}$ and $s_{max}$, so that the data points that disagree with the
+simulation have a large `sigma`. It is the same in all the replicas, and there is no `acceptSigma` component. The scale and the offset, if any, are sampled as with the other variants.
+
+Some experiments only give a limit: a peak that is not observed has an intensity below the noise of the spectrum. With NOISETYPE=MARGINAL these data
+can be used by setting DATA_TYPE, that has one value for each data point (or one for all of them): VALUE for a measured value, UPPER or LOWER
+if the value in PARAMETERS (or the experimental value of the collective variable) is an upper or a lower limit. The likelihood of a limit is the
+probability that a measurement with the same noise is below (or above) it,
+
+$$
+\frac{E}{k_B T} = -\log \int_{s_{min}}^{s_{max}} \frac{1}{s\,\log(s_{max}/s_{min})} \frac{1}{2}\mathrm{erfc}\left(\frac{\delta}{\sqrt{2}s}\right) ds
+$$
+
+for an upper limit, where $\delta$ is the calculated value minus the limit. The force vanishes when the limit is satisfied by much more than
+$s_{max}$, and it is small but not zero when it is satisfied by less, because the uncertainty could be that large: a SIGMA_MAX not much larger than the
+plausible errors makes the limits more effective, both when they are satisfied and when they are violated.
+For a limit the `sigma` component is not directly related to the force: compare the calculated value with the limit to see if it is satisfied.
+A limit alone does not determine the scale and the offset: some of the data must be measured values.
+
 Calculated and experimental data can be compared modulo a scaling factor and/or an offset
 using SCALEDATA and/or ADDOFFSET, the sampling is obtained by a MC algorithm either using
 a flat or a gaussian prior setting it with SCALE_PRIOR or OFFSET_PRIOR. With a flat prior the
@@ -78,10 +108,31 @@ moves are reflected into the interval given by SCALE_MIN and SCALE_MAX (OFFSET_M
 with a gaussian prior the prior is centered in SCALE0 (OFFSET0) and its width is DSCALE (DOFFSET),
 which also sets the size of the moves.
 
+If the scale is known, or if it should not change with the conformation of the system, it can be fixed by setting SCALE0, SCALE_MIN and SCALE_MAX
+to the same value and DSCALE=0 (and in the same way for the offset). A good value can be calculated before the production simulation from an
+equilibration trajectory, using [driver](driver.md) in one of these ways:
+
+- sample the scale, with many MC_STEPS for each frame, and take the average of the `scale` component;
+- repeat the calculation with different fixed values of the scale, and take the one with the lowest average bias, similarly to what
+  is usually done for [EMMIVOX](EMMIVOX.md). This is better done with NOISETYPE=MARGINAL, whose bias does not depend on the sampling of the uncertainties.
+
+With more than one replica the trajectories of all the replicas should be read together (option `--multi` of driver), so that the scale is that of the averaged data.
+A fixed scale neglects the uncertainty on its value, so that the restraint is somewhat stronger than with a sampled scale. For this reason, and because it adapts to
+the simulated ensemble, sampling is the best choice when there are no reasons to fix the scale.
+
+The prior of each uncertainty is a Jeffreys prior. With a single uncertainty for all the data (GAUSS and OUTLIERS)
+the scale and the offset add one more Jeffreys prior each, which compensates for the
+weaker restraint that results from sampling them. With an uncertainty per data point (MGAUSS, MARGINAL, MOUTLIERS and GENERIC)
+they do not change the prior.
+
 The random numbers of the Monte Carlo are seeded from the clock, so that two runs are different;
-SEED makes them reproducible. The status of Metainference (uncertainties, history of sigma mean,
-scale, offset, averaged weights) is written every WRITE_STRIDE steps in the file MISTATUS followed
-by the label of the action (STATUS_FILE changes MISTATUS) and is read back when restarting.
+SEED makes them reproducible. With several METAINFERENCE actions, or ISDB collective variables with DOSCORE,
+give a different SEED to each of them, otherwise they use the same random numbers. Each replica has its own
+random numbers, except those of the scale and of the offset, which are shared (unless NOENSEMBLE is used).
+
+The status of Metainference (uncertainties, history of sigma mean, scale, offset, averaged weights) is
+written every WRITE_STRIDE steps in the file MISTATUS followed by the label of the action (STATUS_FILE
+changes MISTATUS) and is read back when restarting.
 
 The same keywords can be used in the ISDB collective variables (e.g. [NOE](NOE.md), [RDC](RDC.md))
 together with DOSCORE: in this case the score is calculated directly by the collective variable,
@@ -128,6 +179,49 @@ LABEL=spe
 ... METAINFERENCE
 
 PRINT ARG=spe.bias FILE=BIAS STRIDE=1
+```
+
+The same can be done without sampling the uncertainties:
+
+```plumed
+RDC ...
+LABEL=rdc
+SCALE=0.0001
+GYROM=-72.5388
+ATOMS1=22,23
+ATOMS2=25,27
+ATOMS3=29,31
+ATOMS4=33,34
+... RDC
+
+METAINFERENCE ...
+ARG=rdc.*
+NOISETYPE=MARGINAL
+PARAMETERS=1.9190,2.9190,3.9190,4.9190
+SCALEDATA SCALE0=1 SCALE_MIN=0.1 SCALE_MAX=3 DSCALE=0.01
+SIGMA_MIN=0.01 SIGMA_MAX=3
+SIGMA_MEAN0=0.001
+LABEL=spe
+... METAINFERENCE
+
+PRINT ARG=spe.* FILE=BIAS STRIDE=1
+```
+
+In the following example the third [NOE](NOE.md) was not observed, and its intensity is only known to be smaller than 0.02. In the same way,
+for a [PRE](PRE.md) a completely bleached signal is an upper limit for the intensity ratio.
+
+```plumed
+NOE ...
+LABEL=noe
+GROUPA1=1 GROUPB1=2 NOEDIST1=0.6
+GROUPA2=5 GROUPB2=7 NOEDIST2=0.3
+GROUPA3=4 GROUPB3=15 NOEDIST3=0.02
+DOSCORE NOISETYPE=MARGINAL DATA_TYPE=VALUE,VALUE,UPPER
+SIGMA_MIN=0.05,0.05,0.005 SIGMA_MAX=1,1,0.05
+SIGMA_MEAN0=0.01 TEMP=300
+... NOE
+
+BIASVALUE ARG=noe.score
 ```
 
 in the following example instead of using one uncertainty parameter per data point we use

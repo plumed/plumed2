@@ -20,6 +20,7 @@
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "ActionWithMatrix.h"
+#include "GpuBackend.h"
 #include "tools/Communicator.h"
 #include "tools/OpenMP.h"
 
@@ -53,7 +54,7 @@ ActionWithMatrix::ActionWithMatrix(const ActionOptions&ao):
   bool ignore;
   parseFlag("DO_THREAD_GATHER",ignore);
   // on the CPU there is nothing to avoid with one thread
-  if( getName().find("ACC")==std::string::npos && OpenMP::getNumThreads()==1 ) {
+  if( cpuActionName(getName())==getName() && OpenMP::getNumThreads()==1 ) {
     no_thread_gather = false;
   }
   if( no_thread_gather ) {
@@ -62,8 +63,8 @@ ActionWithMatrix::ActionWithMatrix(const ActionOptions&ao):
 }
 
 void ActionWithMatrix::checkThreadGatherWithMPI( const bool serial ) {
-  // the GPU versions (gpu_openacc module) parallelise the low memory gathering with MPI
-  if( no_thread_gather && comm.Get_size()>1 && !serial && getName().find("ACC")==std::string::npos ) {
+  // the GPU versions parallelise the low memory gathering with MPI
+  if( no_thread_gather && comm.Get_size()>1 && !serial && cpuActionName(getName())==getName() ) {
     error("AVOID_THREAD_GATHER cannot be used with more than one MPI process unless SERIAL is also used (the low memory gathering of the forces is not parallelised with MPI)");
   }
 }
@@ -255,12 +256,11 @@ void ActionWithMatrix::matrixForcesToStashImpl( const std::vector<unsigned>& par
   }
   if( gatherForceOnColumns ) {
     // forces on the columns: element (i,j) of the matrix goes to the slot of
-    // column j; the slots of a column are filled in the order of the rows
-    const std::vector<unsigned>& rowTasks( getConstListOfActiveTasks() );
-    const unsigned nrows = rowTasks.size();
+    // column j; the slots of a column are filled in the order of the rows. All the
+    // rows, also those that are not active, as in getColumnBookeepingArrays
+    const std::size_t nrows = first->getShape()[0];
     std::vector<unsigned> column_totals( first->getShape()[1], 0 );
-    for(unsigned i=0; i<nrows; ++i) {
-      const std::size_t row = rowTasks[i];
+    for(std::size_t row=0; row<nrows; ++row) {
       const unsigned ncr = first->getRowLength(row);
       for(std::size_t j=0; j<ncr; ++j) {
         const std::size_t colno = first->getRowIndex(row,j);

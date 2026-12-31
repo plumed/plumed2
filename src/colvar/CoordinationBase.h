@@ -77,10 +77,15 @@ class CoordinationBase : public Colvar {
 /// With USEGPU: the implementation on the GPU (only on the first process), the options that it needs,
 /// the absolute indexes of the atoms (only if samePairsPossible) and its results
   bool useGpu=false;
+  bool gpuOnlyRational=false;
   bool pairOption=false;
   std::unique_ptr<CoordinationBackend> backend;
   std::vector<unsigned> absoluteIndexes;
   std::unique_ptr<CoordinationResult> gpuResult;
+/// calculate() has been called by launch(): calculateOnGpu only queues the work
+  bool launching=false;
+/// An error in launch(), raised by calculate()
+  std::exception_ptr launchFailure;
 
   template<bool usePbc,class Pair>
   void calculateBlocks(const Pair&);
@@ -104,7 +109,8 @@ class CoordinationBase : public Colvar {
   void sumAndSetDerivatives();
 
 protected:
-/// Compute the value and the derivatives with an interaction of CoordinationPairs.h: to be called by calculate().
+/// Compute the value and the derivatives with an interaction of CoordinationPairs.h: to be called by calculate(), which
+/// should do nothing else but preparing the interaction (with a GPU it can be called twice, see launch()).
 /// The source file of the action should include CoordinationBaseLoops.h
   template<class Pair>
   void calculatePairs(const Pair&);
@@ -118,12 +124,19 @@ protected:
   bool usingGpu() const {
     return useGpu;
   }
+/// With USEGPU: the switching functions that are not rational are not available
+  bool isGpuOnlyRational() const {
+    return gpuOnlyRational;
+  }
 
 public:
   explicit CoordinationBase(const ActionOptions&);
   ~CoordinationBase();
 // active methods:
   void calculate() override;
+/// Only with a GPU backend that is asynchronous: they queue the work of calculate(), and discard it
+  void launch() override;
+  void cancelLaunch() override;
   void prepare() override;
 /// The value of a pair at a squared distance, with dfunc the derivative divided by the distance: used by calculate()
 /// for the actions that do not call calculatePairs with their own interaction, which is faster

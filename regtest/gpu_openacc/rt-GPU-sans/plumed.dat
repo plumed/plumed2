@@ -2,7 +2,7 @@ MOLINFO STRUCTURE=template.pdb
 
 # SANS
 SANS ...
-  USEGPU
+  USEGPU GPU_BACKEND=OPENACC
 
 	LABEL=sans
 	ATOMS=1-270
@@ -30,7 +30,6 @@ SANS ...
 	# METAINFERENCE
 	# Uncomment the following keywords and adjust parameters to activate METAINFERENCE
 	# DOSCORE NOENSEMBLE SIGMA_MEAN0=0
-	# REGRES_ZERO=500
 	# SIGMA0=5 SIGMA_MIN=0.001 SIGMA_MAX=5.00
 	# NOISETYPE=MGAUSS
 

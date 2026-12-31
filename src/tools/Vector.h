@@ -27,6 +27,7 @@
 #include <iosfwd>
 #include <array>
 #include <type_traits>
+#include "HostDevice.h"
 #include "LoopUnroller.h"
 
 namespace PLMD {
@@ -103,7 +104,7 @@ public:
   template<typename... Args,unsigned m=n,typename=std::enable_if_t<m!=3,void>>
   VectorTyped(T first,Args... arg);
 /// create it null
-  constexpr VectorTyped();
+  PLUMED_HOST_DEVICE constexpr VectorTyped();
 /// Returns a pointer to the underlying array serving as element storage.
   constexpr T* data() noexcept;
 /// Returns a pointer to the underlying array serving as element storage.
@@ -207,7 +208,7 @@ constexpr void VectorTyped<T, n>::zero() {
 }
 
 template<typename T, unsigned n>
-constexpr VectorTyped<T, n>::VectorTyped() {
+PLUMED_HOST_DEVICE constexpr VectorTyped<T, n>::VectorTyped() {
   LoopUnroller<n>::_zero(d.data());
 }
 
@@ -402,31 +403,33 @@ using VectorT=VectorTyped<T,3>;
 static_assert(sizeof(VectorGeneric<2>)==2*sizeof(double), "code cannot work if this is not satisfied");
 static_assert(sizeof(VectorGeneric<3>)==3*sizeof(double), "code cannot work if this is not satisfied");
 static_assert(sizeof(VectorGeneric<4>)==4*sizeof(double), "code cannot work if this is not satisfied");
+/// The versors of the axes and their opposites. They are functions because the kernels compiled by nvcc
+/// cannot use constexpr variables of a class type
 namespace Versors {
 template <typename T>
-constexpr auto xp= PLMD::VectorTyped<T,3>( {
-  T( 1),T( 0),T( 0)
-});
+constexpr VectorTyped<T,3> xp() {
+  return VectorTyped<T,3>(T( 1),T( 0),T( 0));
+}
 template <typename T>
-constexpr auto xm= PLMD::VectorTyped<T,3>( {
-  T(-1),T( 0),T( 0)
-});
+constexpr VectorTyped<T,3> xm() {
+  return VectorTyped<T,3>(T(-1),T( 0),T( 0));
+}
 template <typename T>
-constexpr auto yp= PLMD::VectorTyped<T,3>( {
-  T( 0),T( 1),T( 0)
-});
+constexpr VectorTyped<T,3> yp() {
+  return VectorTyped<T,3>(T( 0),T( 1),T( 0));
+}
 template <typename T>
-constexpr auto ym= PLMD::VectorTyped<T,3>( {
-  T( 0),T(-1),T( 0)
-});
+constexpr VectorTyped<T,3> ym() {
+  return VectorTyped<T,3>(T( 0),T(-1),T( 0));
+}
 template <typename T>
-constexpr auto zp= PLMD::VectorTyped<T,3>( {
-  T( 0),T( 0),T( 1)
-});
+constexpr VectorTyped<T,3> zp() {
+  return VectorTyped<T,3>(T( 0),T( 0),T( 1));
+}
 template <typename T>
-constexpr auto zm= PLMD::VectorTyped<T,3>( {
-  T( 0),T( 0),T(-1)
-});
+constexpr VectorTyped<T,3> zm() {
+  return VectorTyped<T,3>(T( 0),T( 0),T(-1));
+}
 } // namespace Versors
 } //PLMD
 

@@ -1,0 +1,27 @@
+type=driver
+# stack traces (PLUMED_STACK_TRACE=yes in the CI) would end up in the error messages that are compared
+export PLUMED_STACK_TRACE=no
+arg="--plumed plumed.dat --ixyz trajectory.xyz"
+extra_files="../../trajectories/trajectory.xyz"
+
+function expect_error(){
+# expect_error "description" "plumed input" : the input should fail with exit code 1, and the file should not be written
+  echo "$2" > bad.dat
+  $plumed_nompi driver --plumed bad.dat --ixyz trajectory.xyz > bad.out 2>&1
+  echo "$1: exit code $?" >> errors
+  grep -m1 "^PLUMED: ERROR in input" bad.out | sed -e 's/^PLUMED: //' -e 's/with label [^ ]* //' >> errors
+  if [ -e bad_vector ] ; then echo "bad_vector was written" >> errors ; fi
+  rm -f bad.dat bad.out bad_vector other
+}
+
+function plumed_regtest_after(){
+  # the values of these vectors were zero, with no message
+  expect_error "DUMPVECTOR of an instantaneous vector" "d: DISTANCE ATOMS1=1,2 ATOMS2=3,4
+DUMPVECTOR ARG=d FILE=bad_vector"
+  expect_error "DUMPPDB of an instantaneous vector" "d: DISTANCE ATOMS1=1,2 ATOMS2=3,4
+DUMPPDB ARG=d FILE=bad_vector"
+  # and these are of step 0, but were written with the time of the last step
+  expect_error "DUMPVECTOR of a vector that is not calculated at the last step" "d: DISTANCE ATOMS1=1,2 ATOMS2=3,4
+PRINT ARG=d STRIDE=1000 FILE=other
+DUMPVECTOR ARG=d FILE=bad_vector"
+}

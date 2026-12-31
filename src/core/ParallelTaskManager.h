@@ -30,6 +30,7 @@
 
 #include "tools/ColvarOutput.h"
 #include "tools/OpenACC.h"
+#include "tools/HostDevice.h"
 
 #include <exception>
 #include <type_traits>
@@ -79,6 +80,21 @@ struct ParActionsInput {
     return toret;
   }
 
+  /// The arrays, except the input data (see tools/DeviceArrays.h)
+  template <class V>
+  void forEachArray( V&& visit ) const {
+    visit( pbc, 1 );
+    if( nargs>0 ) {
+      visit( ranks, ranks_size );
+      visit( shapestarts, shapestarts_size );
+      visit( shapedata, shapedata_size );
+      visit( ncols, ncols_size );
+      visit( bookstarts, bookstarts_size );
+      visit( booksizes, booksizes_size );
+      visit( bookeeping, bookeeping_size );
+      visit( argstarts, argstarts_size );
+    }
+  }
   //helper function to bring data to the device in a controlled way
   void toACCDevice()const {
 #pragma acc enter data copyin(this[0:1], noderiv, pbc[0:1],ncomponents, \
@@ -156,7 +172,7 @@ struct ArgumentBookeepingHolder {
   View<const std::size_t> bookeeping;
 
   template<typename precision>
-  static ArgumentBookeepingHolder create ( std::size_t argno, const ParActionsInput<precision>& inp ) {
+  PLUMED_HOST_DEVICE static ArgumentBookeepingHolder create ( std::size_t argno, const ParActionsInput<precision>& inp ) {
     return ArgumentBookeepingHolder{
       inp.ranks[argno], // rank
       inp.ncols[argno], // ncols
@@ -173,6 +189,7 @@ struct ParActionsOutput {
   View<precision> derivatives;
   View<precision> buffer;
 
+  PLUMED_HOST_DEVICE
   static ParActionsOutput create( std::size_t ncomp,
                                   precision* v,
                                   std::size_t ndev,
@@ -196,6 +213,7 @@ struct ForceIndexHolder {
 /// \param nc Definition here (number of components?)
 /// \param nd Definition here (number of derivatives?)
 /// \param ind Pointer to an array storing index data. It should have a size of at least 2*nc + nc*nd.
+  PLUMED_HOST_DEVICE
   static ForceIndexHolder create(const std::size_t nc,
                                  const std::size_t nd,
                                  std::size_t* ind ) {
@@ -207,6 +225,7 @@ struct ForceIndexHolder {
   }
 
   template<typename precision>
+  PLUMED_HOST_DEVICE
   static ForceIndexHolder create(const ParActionsInput<precision>& inp,
                                  std::size_t* ind ) {
     return create(inp.ncomponents,
@@ -238,7 +257,7 @@ class ForcesInput {
 public:
   View<precision> force;
   View2D<precision> deriv;
-  static ForcesInput create( std::size_t nv, precision* f, std::size_t nd, precision* d ) {
+  PLUMED_HOST_DEVICE static ForcesInput create( std::size_t nv, precision* f, std::size_t nd, precision* d ) {
     return ForcesInput{
       View{f,nv},     //force
       View2D{d,nv,nd} //deriv
@@ -429,6 +448,7 @@ public:
 /// Apply the forces on the parallel object
   void applyForces( std::vector<double>& forcesForApply, bool reset_forces=true );
 /// This is used to gather forces that are thread safe
+  PLUMED_HOST_DEVICE
   static void gatherThreadSafeForces( const ParallelActionsInput& input,
                                       const ForceIndexHolder& force_indices,
                                       const ForceInput& fdata,
@@ -864,6 +884,7 @@ void ParallelTaskManager<T>::applyForces( std::vector<double>& forcesForApply, b
 }
 
 template <class T>
+PLUMED_HOST_DEVICE
 void ParallelTaskManager<T>::gatherThreadSafeForces( const ParallelActionsInput& input,
     const ForceIndexHolder& force_indices,
     const ForceInput& fdata,

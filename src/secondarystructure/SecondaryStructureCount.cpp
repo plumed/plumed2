@@ -46,7 +46,6 @@ PLUMED_REGISTER_ACTION(SecondaryStructureCount,"PARABETARMSD_SCALAR")
 
 void SecondaryStructureCount::registerKeywords( Keywords& keys ) {
   Colvar::registerKeywords( keys );
-  // the names are ALPHARMSD_SCALAR, ANTIBETARMSD_SCALAR and PARABETARMSD_SCALAR, with _ACC for the GPU version
   const bool helix=keys.getDisplayName().rfind("ALPHARMSD",0)==0;
   if( helix ) {
     keys.setDisplayName("ALPHARMSD");
@@ -64,7 +63,35 @@ void SecondaryStructureCount::registerKeywords( Keywords& keys ) {
   keys.add("compulsory","TYPE","DRMSD","the distance from the reference structures: DRMSD, OPTIMAL, OPTIMAL-FAST or SIMPLE");
   keys.add("compulsory","SWITCH","the switching function of the distance from the reference structures that is summed over the segments");
   keys.add("numbered","STRUCTURE","the coordinates (in Angstrom) of the 30 atoms of a reference structure; with more than one, the distance of a segment is the lowest");
+  registerGpuKeywords( keys );
   keys.setValueDescription("scalar",helix ? "the number of segments that are similar to an alpha helix" : "the number of segments that are similar to a beta sheet");
+}
+
+void SecondaryStructureCount::registerGpuKeywords( Keywords& keys ) {
+  if( keys.exists("USEGPU") ) {
+    // that of the vector of the distances
+    keys.remove("USEGPU");
+  }
+  keys.addFlag("USEGPU",false,"do the calculation on the GPU, only with TYPE=DRMSD");
+  keys.add("optional","GPU_BACKEND","the GPU implementation used with USEGPU, needed only if more than one is available: OPENACC (module gpu_openacc) or CUDA (module gpu_cuda_hip, also for AMD GPUs)");
+}
+
+SecondaryStructureCount::GpuKeywords SecondaryStructureCount::readGpuKeywords( ActionShortcut* action, const std::string& type ) {
+  bool usegpu;
+  action->parseFlag("USEGPU",usegpu);
+  std::string backend;
+  action->parse("GPU_BACKEND",backend);
+  if( !usegpu ) {
+    if( !backend.empty() ) {
+      action->error("GPU_BACKEND can only be used together with USEGPU");
+    }
+    return {};
+  }
+  if( type!="DRMSD" ) {
+    action->error("USEGPU can only be used with TYPE=DRMSD");
+  }
+  backend = selectGpuBackend<SecondaryStructureBackend>( *action, backend );
+  return { " USEGPU GPU_BACKEND=" + backend, backend=="OPENACC" ? " USEGPU" : "" };
 }
 
 SecondaryStructureCount::SecondaryStructureCount(const ActionOptions&ao):
@@ -74,9 +101,7 @@ SecondaryStructureCount::SecondaryStructureCount(const ActionOptions&ao):
   parallel(getName().rfind("PARABETARMSD",0)==0),
   nopbc(false),
   usedrmsd(true),
-  strands_cutoff(-1.0),
-  skipDistance(-1.0),
-  nstructures(0) {
+  usegpu(false) {
   if( plumed.usingNaturalUnits() ) {
     error("cannot use this collective variable when using natural units");
   }
@@ -91,6 +116,8 @@ SecondaryStructureCount::SecondaryStructureCount(const ActionOptions&ao):
   if( ntot!=atoms.size() ) {
     error("the sum of CHAIN_SIZES is not the number of atoms in ATOMS");
   }
+  auto& pairs=segments.pairs;
+  segments.alignStrands=!alpha;
   if( alpha ) {
     // all the segments of six consecutive residues of each chain, as in ALPHARMSD
     unsigned nprevious=0;
@@ -110,16 +137,16 @@ SecondaryStructureCount::SecondaryStructureCount(const ActionOptions&ao):
     SecondaryStructureInput::getSheetPairs( this, chains, parallel, style, pairs );
     log.printf("  %zu pairs of strands that could form a %s sheet\n", pairs.size(), parallel ? "parallel" : "antiparallel" );
 
-    parse("STRANDS_CUTOFF",strands_cutoff);
-    if( strands_cutoff>0 ) {
-      log.printf("  only the pairs of strands whose central CA atoms are closer than %f are computed\n", strands_cutoff );
+    parse("STRANDS_CUTOFF",segments.cutoff);
+    if( segments.cutoff>0 ) {
+      log.printf("  only the pairs of strands whose central CA atoms are closer than %f are computed\n", segments.cutoff );
     }
   }
   std::string type;
   parse("TYPE",type);
   usedrmsd = (type=="DRMSD");
   parseFlag("NOPBC",nopbc);
-  std::string errors;
+  std::string errors, switchInput;
   parse("SWITCH",switchInput);
   switchingFunction.set(switchInput,errors);
   if( errors.length()>0 ) {
@@ -149,17 +176,38 @@ SecondaryStructureCount::SecondaryStructureCount(const ActionOptions&ao):
       }
     }
     if( usedrmsd ) {
-      drmsd.setReferenceStructure( type, bondlength, structure );
+      segments.drmsd.setReferenceStructure( type, bondlength, structure );
     } else {
       rmsd.setReferenceStructure( type, 0.0, structure );
     }
     references.push_back( structure );
-    nstructures++;
+    segments.nstructures++;
   }
-  if( nstructures==0 || nstructures>2 ) {
+  if( segments.nstructures==0 || segments.nstructures>2 ) {
     error("there must be one or two STRUCTURE keywords");
   }
   setSkipDistance( references, bondlength );
+  // all the processes compute some of the segments, also on their GPUs
+  segments.stride=comm.Get_size();
+  segments.first=comm.Get_rank();
+  parseFlag("USEGPU",usegpu);
+  std::string gpuBackend;
+  parse("GPU_BACKEND",gpuBackend);
+  if( usegpu ) {
+    if( !usedrmsd ) {
+      error("USEGPU can only be used with TYPE=DRMSD");
+    }
+    segments.switchingFunction.set( switchInput, errors );
+    if( errors.length()>0 ) {
+      error("problem reading SWITCH keyword : " + errors );
+    }
+    backend=createGpuBackend<SecondaryStructureBackend>( *this, gpuBackend, "", segments.size()>0 );
+    log.printf("  computed on the GPU\n");
+    // the work on the GPU is queued as soon as the atoms are available, see Action::launch()
+    setLaunchable();
+  } else if( !gpuBackend.empty() ) {
+    error("GPU_BACKEND can only be used together with USEGPU");
+  }
   checkRead();
   log<<"  Bibliography "<<plumed.cite("Pietrucci and Laio, J. Chem. Theory Comput. 5, 2197 (2009)")<<"\n";
 
@@ -170,7 +218,7 @@ SecondaryStructureCount::SecondaryStructureCount(const ActionOptions&ao):
 }
 
 void SecondaryStructureCount::setSkipDistance( const std::vector<std::vector<Vector> >& references, const double bondlength ) {
-  skipDistance=-1.0;
+  segments.skipDistance=-1.0;
   const double dmax=switchingFunction.get_dmax();
   if( alpha || !(dmax<std::numeric_limits<double>::max()) ) {
     return;
@@ -224,25 +272,70 @@ void SecondaryStructureCount::setSkipDistance( const std::vector<std::vector<Vec
   }
   // a margin for the rounding
   skip *= 1.0+1e-6;
-  if( strands_cutoff>0 && strands_cutoff<=skip ) {
+  if( segments.cutoff>0 && segments.cutoff<=skip ) {
     // STRANDS_CUTOFF already skips these pairs
     return;
   }
-  skipDistance=skip;
-  for(const auto& p : pairs) {
+  segments.skipDistance=skip;
+  auto& strands=segments.strands;
+  for(const auto& p : segments.pairs) {
     strands.push_back( p.first );
     strands.push_back( p.second );
   }
   std::sort( strands.begin(), strands.end() );
   strands.erase( std::unique( strands.begin(), strands.end() ), strands.end() );
-  log.printf("  the pairs of strands whose central CA atoms are further apart than %f plus the radii of the strands are skipped, because their switching function is zero\n", skipDistance );
+  log.printf("  the pairs of strands whose central CA atoms are further apart than %f plus the radii of the strands are skipped, because their switching function is zero\n", segments.skipDistance );
 }
 
-void SecondaryStructureCount::calculate() {
+void SecondaryStructureCount::launch() {
+  launchFailure=nullptr;
+  try {
+    if( backend ) {
+      backend->start( segments, getPositions(), nopbc ? nullptr : &getPbc() );
+    }
+  } catch(...) {
+    // an error in calculate(), for all the processes
+    launchFailure=std::current_exception();
+  }
+}
+
+void SecondaryStructureCount::cancelLaunch() {
+  if( backend && !launchFailure ) {
+    try {
+      backend->cancel();
+    } catch(...) {
+      // An error of the work that is thrown away does not matter: calculate() starts it again, and if the GPU
+      // cannot be used all the processes know it there. Thrown here it would leave the others waiting
+    }
+  }
+  launchFailure=nullptr;
+}
+
+double SecondaryStructureCount::calculateOnGpu() {
+  // unless launch() did it already
+  if( !takeLaunch() ) {
+    launch();
+  }
+  double value=0.0;
+  runOnGpu( *this, backend!=nullptr, [&]() {
+    if( launchFailure ) {
+      std::rethrow_exception( launchFailure );
+    }
+    backend->finish( value, derivatives );
+  } );
+  if( !backend ) {
+    derivatives.assign( derivatives.size(), 0.0 );
+  }
+  return value;
+}
+
+double SecondaryStructureCount::calculateOnCpu() {
+  const auto& pairs=segments.pairs;
+  const auto& strands=segments.strands;
   const unsigned npairs=pairs.size();
   const unsigned natoms=getNumberOfAtoms();
-  unsigned stride=comm.Get_size();
-  unsigned rank=comm.Get_rank();
+  const unsigned stride=segments.stride;
+  const unsigned rank=segments.first;
   // a pair of strands costs much more than reading it: at least 10 pairs per thread (see OpenMP.h)
   const unsigned nt=OpenMP::getGoodNumThreads(npairs/stride,10);
   if( omp_derivatives.size()<nt ) {
@@ -252,14 +345,14 @@ void SecondaryStructureCount::calculate() {
   const double* x=&getPositions()[0][0];
   const Pbc* pbc = nopbc ? nullptr : &getPbc();
   const double* rad=nullptr;
-  if( skipDistance>=0 ) {
+  if( segments.skipDistance>=0 ) {
     radius.resize( natoms );
     rad=radius.data();
   }
-  const bool skip = strands_cutoff>0 || rad;
+  const bool skip = segments.cutoff>0 || rad;
   // the value is summed over fixed chunks of the pairs of this rank, in chunk order: it does not
   // depend on the number of threads (see OpenMP.h)
-  const unsigned nlocal=rank<npairs ? (npairs-rank+stride-1)/stride : 0;
+  const std::size_t nlocal=segments.size();
   OpenMP::ChunkedSum<double> chunkValues(nlocal,10);
   // The buffers of the threads are cleared and summed with loops over the nt buffers and over the derivatives
   // shared between the threads: all the nt buffers are summed, and fewer threads may run (OpenMP may give fewer
@@ -285,14 +378,14 @@ void SecondaryStructureCount::calculate() {
       for(std::size_t e=chunkValues.begin(chunk); e<chunkValues.end(chunk); ++e) {
         const unsigned i=rank+e*stride;
         const unsigned s1=pairs[i].first, s2=pairs[i].second;
-        if( skip && !sscount::segmentActive( x, s1, s2, pbc, strands_cutoff, rad, skipDistance ) ) {
+        if( skip && !sscount::segmentActive( x, s1, s2, pbc, segments.cutoff, rad, segments.skipDistance ) ) {
           continue;
         }
-        sscount::segmentPositions( x, s1, s2, pbc, !alpha, pos );
+        sscount::segmentPositions( x, s1, s2, pbc, segments.alignStrands, pos );
         unsigned best=0;
         double g=0.0;
-        omp_value += usedrmsd ? sscount::segmentSwitch( drmsd, nstructures, switchingFunction, pos, der, best, g )
-                     : sscount::segmentSwitch( rmsd, nstructures, switchingFunction, pos, der, best, g );
+        omp_value += usedrmsd ? sscount::segmentSwitch( segments.drmsd, segments.nstructures, switchingFunction, pos, der, best, g )
+                     : sscount::segmentSwitch( rmsd, segments.nstructures, switchingFunction, pos, der, best, g );
         if( g==0.0 ) {
           continue;
         }
@@ -319,15 +412,20 @@ void SecondaryStructureCount::calculate() {
       derivatives[j]=sum;
     }
   });
-  double value=chunkValues.total();
-  if( stride>1 ) {
+  return chunkValues.total();
+}
+
+void SecondaryStructureCount::calculate() {
+  double value = usegpu ? calculateOnGpu() : calculateOnCpu();
+  if( comm.Get_size()>1 ) {
     comm.Sum( value );
     comm.Sum( derivatives );
   }
-  setValueAndDerivatives( value, derivatives );
+  setValueAndDerivatives( value );
 }
 
-void SecondaryStructureCount::setValueAndDerivatives( const double value, const std::vector<double>& der ) {
+void SecondaryStructureCount::setValueAndDerivatives( const double value ) {
+  const auto& der=derivatives;
   const unsigned natoms=getNumberOfAtoms();
   setValue( value );
   for(unsigned a=0; a<natoms; ++a) {

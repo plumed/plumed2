@@ -1,6 +1,8 @@
 plumed_modules=isdb
 type=driver
 export PLUMED_STACK_TRACE=no
+# the errors without a GPU backend, also where the GPU modules are installed
+export PLUMED_AUTOLOAD=0
 arg="--plumed plumed.dat --ixyz trajectory.xyz"
 extra_files="../../trajectories/trajectory.xyz"
 driver_args="--ixyz trajectory.xyz"
@@ -36,6 +38,8 @@ SAXS ATOMS=1,2 NOPBC ATOMISTIC ABSOLUTE $Q EXPINT1=1 EXPINT2=0.5 EXPERR1=1 EXPER
   expect_error2 "USEGPU without a GPU backend" "SAXS $P $Q USEGPU"
   expect_error2 "USEGPU with an unknown GPU_BACKEND" "SAXS $P $Q USEGPU GPU_BACKEND=foo"
   expect_error "GPU_BACKEND without USEGPU" "SAXS $P $Q GPU_BACKEND=openacc"
+  expect_error "PRECISION without USEGPU" "SAXS $P $Q PRECISION=FLOAT"
+  expect_error "wrong PRECISION" "SAXS $P $Q USEGPU PRECISION=HALF"
   expect_error "MARTINI_FF out of range" "SAXS ATOMS=1,2 MARTINI MARTINI_FF=4 $Q"
   expect_error "MARTINI_FF without MARTINI" "SAXS $P $Q MARTINI_FF=3"
   expect_error "MARTINI and ATOMISTIC" "SAXS ATOMS=1,2 MARTINI ATOMISTIC $Q"
@@ -51,6 +55,8 @@ SAXS ATOMS=1,2 NOPBC ATOMISTIC ABSOLUTE $Q EXPINT1=1 EXPINT2=0.5 EXPERR1=1 EXPER
   expect_error "CHI2ENSEMBLE without CHI2" "SAXS $P $Q CHI2ENSEMBLE"
   expect_error "ABSOLUTE without ATOMISTIC" "SAXS $P $Q ABSOLUTE"
   expect_error "SOLVATION_STRIDE equal to zero" "SAXS $P $Q SOLVATION_STRIDE=0"
+  expect_error "SOLVATION_AVERAGING without ONEBEAD" "SAXS $P $Q SOLVATION_AVERAGING=100"
+  expect_error "SOLVATION_AVERAGING smaller than SOLVATION_STRIDE" "SAXS ATOMS=1,2 ONEBEAD $Q SOLVATION_STRIDE=10 SOLVATION_AVERAGING=5"
   expect_error "SASA_CUTOFF equal to zero" "SAXS $P $Q SASA_CUTOFF=0"
   expect_error "DEUTER_CONC with PARAMETERSFILE" "SANS ATOMS=1,2 NOPBC PARAMETERSFILE=params.dat DEUTER_CONC=0.5 $Q"
   expect_error "DEUTER_CONC above one" "SANS ATOMS=1,2 NOPBC PARAMETERS1=1 PARAMETERS2=2 DEUTER_CONC=1.5 $Q"
@@ -69,6 +75,12 @@ SAXS ATOMS=1-3 ONEBEAD NOPBC $Q"
   expect_error "CHI2 without EXPINT" "SAXS $P $Q CHI2"
   expect_error "CHI2 without EXPERR" "SAXS $P $Q EXPINT1=1 EXPINT2=0.5 CHI2"
   expect_error "CHI2 with a non finite EXPINT" "SAXS $P $Q EXPINT1=1 EXPINT2=nan EXPERR1=1 EXPERR2=1 CHI2"
+  local D="DOSCORE SIGMA_MEAN0=0.1 TEMP=300 SIGMA_MIN_FROM_EXPERR EXPINT1=1 EXPINT2=0.5"
+  expect_error "SIGMA_MIN_FROM_EXPERR without DOSCORE" "SAXS $P $Q EXPERR1=1 EXPERR2=1 SIGMA_MIN_FROM_EXPERR"
+  expect_error "SIGMA_MIN_FROM_EXPERR without EXPERR" "SAXS $P $Q $D"
+  expect_error "SIGMA_MIN_FROM_EXPERR with GAUSS" "SAXS $P $Q $D EXPERR1=1 EXPERR2=1 NOISETYPE=GAUSS"
+  expect_error "SIGMA_MIN_FROM_EXPERR with GENERIC and OPTSIGMAMEAN" "SAXS $P $Q $D EXPERR1=1 EXPERR2=1 NOISETYPE=GENERIC OPTSIGMAMEAN=SEM"
+  expect_error "EXPERR above SIGMA_MAX" "SAXS $P $Q $D EXPERR1=1 EXPERR2=1 SIGMA_MAX=0.5"
   expect_error "one SIGMARES for two QVALUE" "SAXS $P $Q SIGMARES1=0.01"
   expect_error "SIGMARES with one QVALUE" "SAXS $P QVALUE1=0.1 SIGMARES1=0.01"
   expect_error "SIGMARES equal to zero" "SAXS $P $Q SIGMARES1=0.01 SIGMARES2=0"

@@ -25,6 +25,7 @@
 #include "core/ActionWithValue.h"
 #include "core/ActionWithArguments.h"
 #include "core/ActionWithVector.h"
+#include "tools/HostDevice.h"
 
 #include <cmath>
 
@@ -168,6 +169,7 @@ void FunctionData<T>::setup( T& myfunc,
 struct FunctionOutput {
   View<double> values;
   View2D<double> derivs;
+  PLUMED_HOST_DEVICE
   static FunctionOutput create( unsigned nvals,
                                 double* vals,
                                 unsigned ndev,

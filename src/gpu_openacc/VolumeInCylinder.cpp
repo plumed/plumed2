@@ -29,7 +29,7 @@ namespace PLMD {
 namespace volumes {
 
 
-typedef ActionVolume<VolumeInCylinder, PLMD::ACCPTM> Volc;
+typedef ActionVolume<VolumeInCylinder<SwitchingFunctionAccelerable>, PLMD::ACCPTM> Volc;
 PLUMED_REGISTER_ACTION(Volc,"INCYLINDER_ACC")
 
 }

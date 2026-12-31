@@ -71,8 +71,14 @@ case $mode in
   kind=$1
   shift
   # the options that nvcc does not know go to the host compiler (e.g. -pipe in conda builds)
-  test "$kind" = nvcc && printf '%s\n' --forward-unknown-to-host-compiler
+  # constexpr functions can be called on the GPU (hipcc always accepts them)
+  test "$kind" = nvcc && printf '%s\n' --forward-unknown-to-host-compiler --expt-relaxed-constexpr
   for flag in "$@"; do
+    # no OpenMP in the files for the GPU: the regions compiled by hipcc need the runtime of LLVM, while PLUMED normally uses that of
+    # GCC, and the clang of ROCm can be without omp.h
+    case $flag in
+    (-fopenmp|-fopenmp=*) continue ;;
+    esac
     case $kind in
     (nvcc)
       case $flag in

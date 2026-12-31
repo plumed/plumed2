@@ -100,7 +100,7 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
         ("none:ves", {"bias", "cltools"}),
         ("none:dimred", {"gridtools", "mapping", "function", "colvar"}),
         ("none:colvar", set()),
-        ("none:gpu_cuda_hip", {"cltools"}),
+        ("none:gpu_cuda_hip", {"cltools", "colvar"}),
         ("none:isdb-pytorch", {"colvar"}),
         ("none:-bias:ves:+bias", {"cltools"}),
         ("none:-bias:-bias:ves:+bias", {"cltools"}),
@@ -131,6 +131,7 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
         ("none:-bias:ves", "ves -> bias"),
         ("none:dimred:-colvar", "dimred -> mapping -> colvar"),
         ("none:gpu_cuda_hip:-cltools", "gpu_cuda_hip -> cltools"),
+        ("none:gpu_cuda_hip:-colvar", "gpu_cuda_hip -> colvar"),
     ):
         result = resolve(expression)
         assert result.returncode != 0

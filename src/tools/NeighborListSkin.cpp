@@ -20,8 +20,10 @@
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "NeighborListSkin.h"
+#include "OpenMP.h"
 
 #include <algorithm>
+#include <atomic>
 
 namespace PLMD {
 
@@ -65,18 +67,36 @@ bool NeighborListSkin::exceeded(const std::vector<Vector>& positions,const Pbc* 
   const double maxDisplacement2=maxDisplacement*maxDisplacement;
   // Check raw displacements first. Only atoms exceeding the threshold need a
   // minimum-image calculation, for example after wrapping by the MD engine.
-  const Vector zero;
-  for(unsigned i=0; i<positions.size(); ++i) {
-    Vector d=delta(reference_[i],positions[i]);
-    if(boxChanged) {
-      d+=matmul(deformation,positions[i]);
+  const Vector* const reference=reference_.data();
+  const Vector* const current=positions.data();
+  const Pbc* const referencePbc=periodic ? &referencePbc_.value() : nullptr;
+  const auto anyMoved=[=](const std::size_t first,const std::size_t last) {
+    for(std::size_t i=first; i<last; ++i) {
+      Vector d=delta(reference[i],current[i]);
+      if(boxChanged) {
+        d+=matmul(deformation,current[i]);
+      }
+      if(d.modulo2()>maxDisplacement2 &&
+          (!referencePbc || referencePbc->distance(Vector(),d).modulo2()>maxDisplacement2)) {
+        return true;
+      }
     }
-    if(d.modulo2()>maxDisplacement2 &&
-        (!periodic || referencePbc_->distance(zero,d).modulo2()>maxDisplacement2)) {
-      return true;
-    }
+    return false;
+  };
+  const std::size_t n=positions.size();
+  // blocks of a few microseconds
+  constexpr std::size_t blockSize=2048;
+  const unsigned nt=OpenMP::getGoodNumThreads(n,blockSize);
+  if(nt==1) {
+    return anyMoved(0,n);
   }
-  return false;
+  std::atomic<bool> moved(false);
+  OpenMP::parallelFor((n+blockSize-1)/blockSize,nt,[&](const std::size_t block) {
+    if(!moved && anyMoved(block*blockSize,std::min(n,(block+1)*blockSize))) {
+      moved=true;
+    }
+  });
+  return moved;
 }
 
 }

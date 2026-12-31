@@ -211,6 +211,16 @@ public:
   }
 };
 
+/// The likelihood of a datum with the noise of MARGINAL
+struct MarginalLikelihood {
+  /// minus the logarithm of the likelihood
+  double energy;
+  /// its derivative with respect to the deviation
+  double derivative;
+  /// the average of 1/s^2, where s is the total uncertainty, given the datum
+  double inv_s2;
+};
+
 /**
 The Metainference algorithm shared by the METAINFERENCE bias and by the
 ISDB collective variables that inherit from MetainferenceBase.
@@ -241,6 +251,8 @@ private:
   unsigned narg;
   // experimental data
   std::vector<double> parameters;
+  // 1 if the experimental value is an upper limit, -1 if it is a lower limit, 0 otherwise
+  std::vector<int> limit_;
   // metainference derivatives
   std::vector<double> metader_;
   // vector of back-calculated experimental data
@@ -248,7 +260,11 @@ private:
 
   // noise type
   unsigned noise_type_;
-  enum { GAUSS, MGAUSS, OUTLIERS, MOUTLIERS, GENERIC };
+  enum { GAUSS, MGAUSS, MARGINAL, OUTLIERS, MOUTLIERS, GENERIC };
+  /// true if each datum has its own sigma, false if there is one for all of them
+  bool sigmaPerDatum() const {
+    return noise_type_!=GAUSS&&noise_type_!=OUTLIERS;
+  }
   unsigned gen_likelihood_;
   enum { LIKE_GAUSS, LIKE_LOGN };
   bool   doscale_;
@@ -268,9 +284,8 @@ private:
   double offset_min_;
   double offset_max_;
   double Doffset_;
-  // scale and offset regression
-  bool doregres_zero_;
-  int  nregres_zero_;
+  // lower limits of sigma set by the owner action (e.g. the experimental errors), empty if not set
+  std::vector<double> sigma_floor_;
   // sigma is data uncertainty
   std::vector<double> sigma_;
   std::vector<double> sigma_min_;
@@ -287,6 +302,8 @@ private:
 
   // Monte Carlo stuff
   std::vector<Random> random;
+  // the value of SEED, -1 if not given
+  int seed_=-1;
   unsigned MCsteps_;
   long long unsigned MCaccept_;
   long long unsigned MCacceptScale_;
@@ -407,16 +424,23 @@ private:
                      const double scale, const double offset);
   double getEnergyGJE(const std::vector<double> &mean, const std::vector<double> &sigma,
                       const double scale, const double offset);
+  double getEnergyMarginal(const std::vector<double> &mean, const double scale, const double offset);
+  /// the energy of the noise model in use
+  double getEnergy(const std::vector<double> &mean, const std::vector<double> &sigma,
+                   const double scale, const double offset);
+  /// MARGINAL: the likelihood of datum i
+  MarginalLikelihood getMarginal(const unsigned i, const double mean_i, const double scale, const double offset) const;
   double getEnergyTerm(const unsigned i, const double mean_i, const double sigma_i) const;
   void getEnergyForceSP(const std::vector<double> &mean, const std::vector<double> &dmean_x, const std::vector<double> &dmean_b);
   void getEnergyForceSPE(const std::vector<double> &mean, const std::vector<double> &dmean_x, const std::vector<double> &dmean_b);
   void getEnergyForceGJ(const std::vector<double> &mean, const std::vector<double> &dmean_x, const std::vector<double> &dmean_b);
   void getEnergyForceGJE(const std::vector<double> &mean, const std::vector<double> &dmean_x, const std::vector<double> &dmean_b);
+  void getEnergyForceMarginal(const std::vector<double> &mean, const std::vector<double> &dmean_x, const std::vector<double> &dmean_b);
   void getEnergyForceMIGEN(const std::vector<double> &mean, const std::vector<double> &dmean_x, const std::vector<double> &dmean_b);
-  void get_weights(double &weight, double &norm, double &neff);
-  void replica_averaging(const double weight, const double norm, std::vector<double> &mean, std::vector<double> &dmean_b);
+  // returns the derivative of the averaged bias with respect to the current bias
+  double get_weights(double &weight, double &norm, double &neff);
+  void replica_averaging(const double weight, const double norm, const double bias_decay, std::vector<double> &mean, std::vector<double> &dmean_b);
   void get_sigma_mean(const double weight, const double norm, const double neff, const std::vector<double> &mean);
-  void do_regression_zero(const std::vector<double> &mean);
   void moveTilde(const std::vector<double> &mean_, double &old_energy);
   void moveScaleOffset(const std::vector<double> &mean_, double &old_energy);
   void moveSigmas(const std::vector<double> &mean_, double &old_energy, const unsigned i, const std::vector<unsigned> &indices, bool &breaknow);
@@ -430,6 +454,10 @@ public:
   ~MetainferenceCore();
   MetainferenceCore(const MetainferenceCore&) = delete;
   MetainferenceCore& operator=(const MetainferenceCore&) = delete;
+  /// set a lower limit for the sigma of each datum, used if larger than SIGMA_MIN; to be called before setup()
+  void setMinimumSigmas(const std::vector<double>& input) {
+    sigma_floor_=input;
+  }
   /// set the experimental values, read the status file at restart and add the components to the owner
   void setup(const std::vector<double>& params, ActionWithValue& av, const ComponentGetter& getComponent);
   /// the back-calculated data, to be set before calculate()
@@ -458,8 +486,16 @@ public:
   unsigned getWriteStride() const {
     return write_stride_;
   }
+/// The number of replicas that are averaged (1 with NOENSEMBLE)
+  unsigned getNumberOfAveragedReplicas() const {
+    return nrep_;
+  }
   unsigned getNarg() const {
     return narg;
+  }
+  /// the value of SEED, -1 if not given
+  int getSeed() const {
+    return seed_;
   }
   /// keep the state of the last evaluation and write the status file if this is a step at which it should be written
   void update();

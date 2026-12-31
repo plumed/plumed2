@@ -1,0 +1,23 @@
+type=driver
+plumed_modules="gpu_cuda_hip adjmat colvar multicolvar"
+mpiprocs=2
+arg="--plumed plumed.dat --ixyz random.xyz --mc mcfile --dump-forces forces --dump-forces-fmt %9.3f --dump-full-virial"
+extra_files="../../symfunc/rt-neighbor-sums-backend/coordinates.awk"
+# skipped on the CI where gpu_cuda_hip is not built, or there is no GPU
+PLUMED_ALLOW_SKIP_ON_CI=yes
+plumed_needs_device=cuda
+
+function plumed_regtest_before(){
+  awk -f coordinates.awk > random.xyz
+  awk 'BEGIN{print "#! FIELDS index mass charge"; for(i=0;i<700;i++) print i,1+i%3,(i%5-2)*0.1}' > mcfile
+}
+
+function plumed_regtest_after(){
+  # the sign of a zero depends on the compiler
+  sed 's/-0\.000/ 0.000/g' differences > unsigned && mv unsigned differences
+  # the largest force, and component of the virial, of the differences on each process: must be zero
+  for rank in 0 1 ; do
+    awk 'NF==4 || NF==9{for(i=(NF==4?2:1);i<=NF;i++){v=$i<0?-$i:$i; if(v>m)m=v}; n++} END{printf("%d lines, the largest value is %.2f\n",n,m)}' forces.$rank
+  done > maxforce
+  rm -f forces.0 forces.1 random.xyz mcfile
+}

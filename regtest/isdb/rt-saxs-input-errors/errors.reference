@@ -8,12 +8,16 @@ CHI2 with ABSOLUTE: exit code 1
 ERROR in input to action SAXS : CHI2 cannot be combined with ABSOLUTE in this first implementation because CHI2 fits a multiplicative intensity scale 
 USEGPU without a GPU backend: exit code 1
 ERROR in input to action SAXS : cannot use the GPU: 
-no GPU backend for SAXS/SANS is available: it is provided by the gpu_openacc module, which is built separately with the NVIDIA HPC SDK, against an installed PLUMED (see the documentation of the module): load it with LOAD MODULE=gpu_openacc before this action 
+no GPU backend for SAXS/SANS is available: it is provided by the gpu_openacc module, which is built separately with the NVIDIA HPC SDK, or (GPU_BACKEND=CUDA) by the gpu_cuda_hip module, which is built separately with CUDA or ROCm, against an installed PLUMED (see the documentation of the module): load it with LOAD MODULE=gpu_openacc before this action 
 USEGPU with an unknown GPU_BACKEND: exit code 1
 ERROR in input to action SAXS : cannot use the GPU: 
 GPU backend for SAXS/SANS "foo" is not available, the available ones are: none 
 GPU_BACKEND without USEGPU: exit code 1
 ERROR in input to action SAXS : GPU_BACKEND can only be used together with USEGPU 
+PRECISION without USEGPU: exit code 1
+ERROR in input to action SAXS : PRECISION can only be used together with USEGPU 
+wrong PRECISION: exit code 1
+ERROR in input to action SAXS : PRECISION should be DOUBLE or FLOAT 
 MARTINI_FF out of range: exit code 1
 ERROR in input to action SAXS : MARTINI_FF must be 2 (Martini 2.2) or 3 (Martini 3) 
 MARTINI_FF without MARTINI: exit code 1
@@ -44,6 +48,10 @@ ABSOLUTE without ATOMISTIC: exit code 1
 ERROR in input to action SAXS : ABSOLUTE can be used only combined with ATOMISTIC without SCALE_EXPINT 
 SOLVATION_STRIDE equal to zero: exit code 1
 ERROR in input to action SAXS : SOLVATION_STRIDE must be greater than 0 
+SOLVATION_AVERAGING without ONEBEAD: exit code 1
+ERROR in input to action SAXS : SOLVATION_AVERAGING can only be used with ONEBEAD 
+SOLVATION_AVERAGING smaller than SOLVATION_STRIDE: exit code 1
+ERROR in input to action SAXS : SOLVATION_AVERAGING is a number of steps and cannot be smaller than SOLVATION_STRIDE 
 SASA_CUTOFF equal to zero: exit code 1
 ERROR in input to action SAXS : SASA_CUTOFF must be greater than 0 
 DEUTER_CONC with PARAMETERSFILE: exit code 1
@@ -78,6 +86,16 @@ CHI2 without EXPERR: exit code 1
 ERROR in input to action SAXS : CHI2 requires one EXPERR value for every QVALUE 
 CHI2 with a non finite EXPINT: exit code 1
 ERROR in input to action SAXS : EXPINT values must be finite when using CHI2 
+SIGMA_MIN_FROM_EXPERR without DOSCORE: exit code 1
+ERROR in input to action SAXS : SIGMA_MIN_FROM_EXPERR can only be used with DOSCORE 
+SIGMA_MIN_FROM_EXPERR without EXPERR: exit code 1
+ERROR in input to action SAXS : SIGMA_MIN_FROM_EXPERR requires one EXPERR value for every QVALUE 
+SIGMA_MIN_FROM_EXPERR with GAUSS: exit code 1
+ERROR in input to action SAXS : a minimum uncertainty for each data point needs NOISETYPE=MGAUSS|MARGINAL|MOUTLIERS|GENERIC 
+SIGMA_MIN_FROM_EXPERR with GENERIC and OPTSIGMAMEAN: exit code 1
+ERROR in input to action SAXS : with NOISETYPE=GENERIC and OPTSIGMAMEAN the minimum uncertainty is the standard error of the mean and cannot be set 
+EXPERR above SIGMA_MAX: exit code 1
+ERROR in input to action SAXS : SIGMA_MIN must not be larger than SIGMA_MAX 
 one SIGMARES for two QVALUE: exit code 1
 ERROR in input to action SAXS : found wrong number of SIGMARES values 
 SIGMARES with one QVALUE: exit code 1

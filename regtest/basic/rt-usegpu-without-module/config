@@ -1,5 +1,6 @@
 type=driver
 arg="--plumed plumed.dat --ixyz traj.xyz"
+extra_files="../../secondarystructure/rt32/helix.pdb"
 export PLUMED_STACK_TRACE=no
 export PLUMED_AUTOLOAD=0
 # USEGPU without the gpu_openacc module: the GPU versions of the actions are provided by the module,
@@ -20,14 +21,42 @@ function plumed_regtest_after(){
       echo "$name: NOT REJECTED PROPERLY" >> errors
     fi
   done <<'EOT'
-distances is provided by module "gpu_openacc", which is built separately with the NVIDIA HPC SDK
+distances it is provided by the gpu_openacc module, which is built separately with the NVIDIA HPC SDK
+distances or (GPU_BACKEND=CUDA) by the gpu_cuda_hip module, which is built separately with CUDA or ROCm
 distances load it with LOAD MODULE=gpu_openacc before this action
-position_atoms is provided by module "gpu_openacc", which is built separately with the NVIDIA HPC SDK
-hbond is provided by module "gpu_openacc", which is built separately with the NVIDIA HPC SDK
+distances_cuda "CUDA" is not available
+distances_backend GPU_BACKEND can only be used together with USEGPU
+xdistances it is provided by the gpu_openacc module, which is built separately with the NVIDIA HPC SDK
+position_atoms it is provided by the gpu_openacc module, which is built separately with the NVIDIA HPC SDK
+matrix it is provided by the gpu_openacc module, which is built separately with the NVIDIA HPC SDK
+rmsd it is provided by the gpu_openacc module, which is built separately with the NVIDIA HPC SDK
+rmsd or (GPU_BACKEND=CUDA) by the gpu_cuda_hip module, which is built separately with CUDA or ROCm
+rmsd_backend GPU_BACKEND can only be used together with USEGPU
+hbond it is provided by the gpu_openacc module, which is built separately with the NVIDIA HPC SDK
+hbond or (GPU_BACKEND=CUDA) by the gpu_cuda_hip module, which is built separately with CUDA or ROCm
+sphere it is provided by the gpu_openacc module, which is built separately with the NVIDIA HPC SDK
+sphere or (GPU_BACKEND=CUDA) by the gpu_cuda_hip module, which is built separately with CUDA or ROCm
+envelope USEGPU can not be used here
+product it is provided by the gpu_openacc module, which is built separately with the NVIDIA HPC SDK
+product or (GPU_BACKEND=CUDA) by the gpu_cuda_hip module, which is built separately with CUDA or ROCm
+dissimilarities it is provided by the gpu_openacc module, which is built separately with the NVIDIA HPC SDK
+kde it is provided by the gpu_openacc module, which is built separately with the NVIDIA HPC SDK
+kde or (GPU_BACKEND=CUDA) by the gpu_cuda_hip module, which is built separately with CUDA or ROCm
+kde_backend GPU_BACKEND and MULTIGPU can only be used together with USEGPU
 saxs it is provided by the gpu_openacc module, which is built separately with the NVIDIA HPC SDK
 saxs load it with LOAD MODULE=gpu_openacc before this action
 coordination it is provided by the gpu_openacc module, which is built separately with the NVIDIA HPC SDK
+coordination or (GPU_BACKEND=CUDA) by the gpu_cuda_hip module, which is built separately with CUDA or ROCm
 coordination_backend GPU_BACKEND can only be used together with USEGPU
+coordination_cuda "CUDA" is not available
+coordination_precision PRECISION can only be used together with USEGPU
+coordination_precision_name PRECISION should be DOUBLE or FLOAT
+q6 it is provided by the gpu_openacc module, which is built separately with the NVIDIA HPC SDK
+q6 or (GPU_BACKEND=CUDA) by the gpu_cuda_hip module, which is built separately with CUDA or ROCm
+q6_cuda "CUDA" is not available
+q6_backend GPU_BACKEND can only be used together with USEGPU
+q6_mask MASK needs the contact matrix, which can be computed on the GPU only with GPU_BACKEND=OPENACC
+moments COORDINATION_MOMENTS needs the contact matrix, which can be computed on the GPU only with GPU_BACKEND=OPENACC
 vector USEGPU can not be used here: the GPU versions of the actions are provided by the gpu_openacc module
 EOT
 }

@@ -25,6 +25,8 @@
 #include "KDE.h"
 #include "tools/GridExtension.h"
 #include <cstdio>
+#include <exception>
+#include <mutex>
 
 namespace PLMD {
 namespace gridtools {
@@ -82,10 +84,11 @@ public:
   static void readGridParameters( KDEGridTools<K,P>& g, ActionWithArguments* action, GridCoordinatesObject& gridobject, std::vector<std::size_t>& shape );
 /// the grid at the first step: periodic domains, the box, GRID_MIN and GRID_MAX, or a first range of one bin
   static void setupGridBounds( KDEGridTools<K,P>& g, P& p, const Tensor& box, GridCoordinatesObject& gridobject, const std::vector<Value*>& args, Value* myval, Action& action );
-/// place the grid around the kernels (pristine grid) or extend it if the kernels do not fit in it; true if the grid changed
-  static bool extendGridBounds( KDEGridTools<K,P>& g, P& p, GridCoordinatesObject& gridobject, const std::vector<Value*>& args, Value* myval, Action& action );
+/// place the grid around the kernels (pristine grid) or extend it if the kernels do not fit in it; true if the grid changed.
+/// fixedwidth is true if it is known that all the kernels have the same bandwidth
+  static bool extendGridBounds( KDEGridTools<K,P>& g, P& p, const bool fixedwidth, GridCoordinatesObject& gridobject, const std::vector<Value*>& args, Value* myval, Action& action );
 /// the range of the kernels with a non-zero height along each argument (centers plus and minus the support); false if there are none
-  static bool getKernelsRange( P& p, const std::vector<Value*>& args, std::size_t ndim, std::vector<double>& lower, std::vector<double>& upper );
+  static bool getKernelsRange( P& p, const bool fixedwidth, const std::vector<Value*>& args, std::size_t ndim, std::vector<double>& lower, std::vector<double>& upper );
   static bool hasCheckpointState( const KDEGridTools<K,P>& g );
   static void writeCheckpoint( const KDEGridTools<K,P>& g, const GridCoordinatesObject& gridobject, CheckpointWriter& w );
   static void readCheckpoint( KDEGridTools<K,P>& g, GridCoordinatesObject& gridobject, Value* myval, CheckpointReader& r );
@@ -357,69 +360,70 @@ void KDEGridTools<K,P>::setupGridBounds( KDEGridTools<K,P>& g, P& p, const Tenso
 }
 
 template <class K, class P>
-bool KDEGridTools<K,P>::getKernelsRange( P& p, const std::vector<Value*>& args, std::size_t ndim, std::vector<double>& lower, std::vector<double>& upper ) {
+bool KDEGridTools<K,P>::getKernelsRange( P& p, const bool fixedwidth, const std::vector<Value*>& args, std::size_t ndim, std::vector<double>& lower, std::vector<double>& upper ) {
   lower.assign( ndim, std::numeric_limits<double>::max() );
   upper.assign( ndim, -std::numeric_limits<double>::max() );
-  std::vector<double> argval( args.size() ), support( ndim, 0.0 ), kparams( K::getNumberOfParameters(ndim), 0.0 );
-  View<double> kview( kparams.data(), kparams.size() );
-  // with the same bandwidth for all the kernels the support is computed once
-  const bool samewidth = K::bandwidthsAllSame( ndim, args );
-  bool havesupport=false, found=false;
-  auto addKernel = [&]() {
-    if( !K::setKernelAndCheckHeight( kview, ndim, argval ) ) {
-      return;
-    }
-    if( !havesupport ) {
-      std::fill( support.begin(), support.end(), 0.0 );
-      P::getSupport( p, View<const double>( kparams.data()+ndim, K::getNumberOfShapeParameters(ndim) ), support );
-      havesupport=samewidth;
-    }
-    for(unsigned i=0; i<ndim; ++i) {
-      lower[i]=std::min( lower[i], kparams[i]-support[i] );
-      upper[i]=std::max( upper[i], kparams[i]+support[i] );
-    }
-    found=true;
-  };
-  // the kernels are the stored values of the pattern (usually the heights, the last argument), as in KDEHelper::transferKernels
-  const Value* pattern=getKernelPattern( args );
-  if( pattern->getRank()==2 ) {
-    const unsigned nrows = pattern->getShape()[0];
-    for(unsigned i=0; i<nrows; ++i) {
-      const unsigned ncols = pattern->getRowLength(i);
-      for(unsigned k=0; k<args.size(); ++k) {
-        if( !args[k]->isConstant() && ncols!=args[k]->getRowLength(i) ) {
-          // reported, with a message, by KDEHelper::transferKernels
-          return false;
+  const KDEKernelList kernels( args );
+  // with the same bandwidth for all the kernels each thread computes the support once
+  const bool samewidth = fixedwidth || K::bandwidthsAllSame( ndim, args );
+  bool found=false;
+  std::exception_ptr exception;
+  OpenMPLock lock;
+  // the cost of a kernel is about 50 ns
+  OpenMP::parallel( OpenMP::getGoodNumThreads( kernels.getNumberOfStoredValues(), 200 ), [&]() {
+    std::vector<double> argval( args.size() ), support( ndim, 0.0 ), kparams( K::getNumberOfParameters(ndim), 0.0 );
+    std::vector<double> mylower( lower.size(), std::numeric_limits<double>::max() ), myupper( upper.size(), -std::numeric_limits<double>::max() );
+    View<double> kview( kparams.data(), kparams.size() );
+    bool havesupport=false, myfound=false;
+    std::exception_ptr myexception;
+    #pragma omp for schedule(static)
+    for(std::size_t i=0; i<kernels.getNumberOfRows(); ++i) {
+      try {
+        const std::size_t ncols = kernels.getRowLength(i);
+        for(std::size_t j=0; j<ncols; ++j) {
+          kernels.getArguments( i, j, argval );
+          if( !K::setKernelAndCheckHeight( kview, ndim, argval ) ) {
+            continue;
+          }
+          if( !havesupport ) {
+            std::fill( support.begin(), support.end(), 0.0 );
+            P::getSupport( p, View<const double>( kparams.data()+ndim, K::getNumberOfShapeParameters(ndim) ), support );
+            havesupport=samewidth;
+          }
+          for(unsigned k=0; k<ndim; ++k) {
+            mylower[k]=std::min( mylower[k], kparams[k]-support[k] );
+            myupper[k]=std::max( myupper[k], kparams[k]+support[k] );
+          }
+          myfound=true;
         }
-      }
-      for(unsigned j=0; j<ncols; ++j) {
-        const unsigned jind = pattern->getRowIndex( i, j );
-        for(unsigned k=0; k<args.size(); ++k) {
-          argval[k] = getKernelArgument( args[k], i, j, jind );
-        }
-        addKernel();
+      } catch(...) {
+        myexception = std::current_exception();
       }
     }
-  } else {
-    const std::size_t nkernels = pattern->getNumberOfStoredValues();
-    for(unsigned i=0; i<nkernels; ++i) {
-      for(unsigned j=0; j<args.size(); ++j) {
-        argval[j] = args[j]->get(i,false);
-      }
-      addKernel();
+    std::lock_guard<OpenMPLock> guard( lock );
+    for(unsigned k=0; k<ndim; ++k) {
+      lower[k]=std::min( lower[k], mylower[k] );
+      upper[k]=std::max( upper[k], myupper[k] );
     }
+    found = found || myfound;
+    if( myexception ) {
+      exception = myexception;
+    }
+  });
+  if( exception ) {
+    std::rethrow_exception( exception );
   }
   return found;
 }
 
 template <class K, class P>
-bool KDEGridTools<K,P>::extendGridBounds( KDEGridTools<K,P>& g, P& p, GridCoordinatesObject& gridobject, const std::vector<Value*>& args, Value* myval, Action& action ) {
+bool KDEGridTools<K,P>::extendGridBounds( KDEGridTools<K,P>& g, P& p, const bool fixedwidth, GridCoordinatesObject& gridobject, const std::vector<Value*>& args, Value* myval, Action& action ) {
   if( std::find(g.extendable.begin(),g.extendable.end(),true)==g.extendable.end() && !g.pristine ) {
     return false;
   }
   const std::size_t ndim = gridobject.getDimension();
   std::vector<double> lower, upper;
-  if( !getKernelsRange( p, args, ndim, lower, upper ) ) {
+  if( !getKernelsRange( p, fixedwidth, args, ndim, lower, upper ) ) {
     // no kernels with a non-zero height: nothing to fit in the grid
     return false;
   }

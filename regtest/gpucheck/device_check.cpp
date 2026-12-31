@@ -29,9 +29,10 @@ The program plays the MD code: it selects a GPU with the CUDA runtime and keeps 
 buffer on it, as GROMACS does, then runs PLUMED with the actions of the modules it
 is given (loaded with LOAD MODULE: in the kernel, or installed as extensions), biased
 so that the forces are computed too:
-- gpu_openacc: a DISTANCE (task manager, runAllTasks and applyForces) and a SAXS with CHI2
-  (backend compute and contract), with USEGPU;
-- gpu_cuda_hip: a CUDACOORDINATION.
+- gpu_openacc: a SAXS with CHI2 (backend compute and contract), with USEGPU;
+- gpu_cuda_hip: a CUDACOORDINATION, and a COORDINATION with USEGPU GPU_BACKEND=CUDA;
+- both: a DISTANCE (task manager) and a COORDINATIONNUMBER, with USEGPU and the
+  GPU_BACKEND of the module.
 After every call to PLUMED, and after PLUMED is destroyed, the GPU of the caller
 must still be the current one and its buffer must still be usable.
 
@@ -127,20 +128,33 @@ int main(int argc, char** argv) {
       p.cmd("readInputLine", ("LOAD MODULE=" + module).c_str());
       if(module=="gpu_openacc") {
         // a vector of distances: a single DISTANCE is computed on the CPU also with USEGPU
-        p.cmd("readInputLine", "d: DISTANCE ATOMS1=1,2 ATOMS2=3,4 USEGPU");
+        p.cmd("readInputLine", "d: DISTANCE ATOMS1=1,2 ATOMS2=3,4 USEGPU GPU_BACKEND=OPENACC");
         p.cmd("readInputLine", "dsum: SUM ARG=d PERIODIC=NO");
         p.cmd("readInputLine", "RESTRAINT ARG=dsum AT=0.5 KAPPA=10");
-        p.cmd("readInputLine", "s: SAXS ATOMS=1-4 NOPBC USEGPU CHI2 "
+        p.cmd("readInputLine", "s: SAXS ATOMS=1-4 NOPBC USEGPU GPU_BACKEND=OPENACC CHI2 "
               "PARAMETERS1=1.0 PARAMETERS2=2.0 PARAMETERS3=1.5 PARAMETERS4=0.5 "
               "QVALUE1=0.03 EXPINT1=8.3 EXPERR1=0.2 QVALUE2=0.12 EXPINT2=8.8 EXPERR2=0.25 "
               "QVALUE3=0.25 EXPINT3=5.2 EXPERR3=0.15 QVALUE4=0.40 EXPINT4=2.0 EXPERR4=0.10");
         p.cmd("readInputLine", "RESTRAINT ARG=s.chi2 AT=0 KAPPA=1");
+        p.cmd("readInputLine", "na: COORDINATIONNUMBER SPECIES=1-4 R_0=0.3 SUM USEGPU GPU_BACKEND=OPENACC");
+        p.cmd("readInputLine", "RESTRAINT ARG=na.sum AT=0 KAPPA=1");
         labels.push_back("d");
         labels.push_back("s");
+        labels.push_back("na");
       } else if(module=="gpu_cuda_hip") {
         p.cmd("readInputLine", "c: CUDACOORDINATION GROUPA=1-4 R_0=0.3 D_MAX=1.0 NOPBC");
         p.cmd("readInputLine", "RESTRAINT ARG=c AT=0 KAPPA=1");
+        p.cmd("readInputLine", "b: COORDINATION GROUPA=1-4 R_0=0.3 NOPBC USEGPU GPU_BACKEND=CUDA");
+        p.cmd("readInputLine", "RESTRAINT ARG=b AT=0 KAPPA=1");
+        p.cmd("readInputLine", "nc: COORDINATIONNUMBER SPECIES=1-4 R_0=0.3 SUM USEGPU GPU_BACKEND=CUDA");
+        p.cmd("readInputLine", "RESTRAINT ARG=nc.sum AT=0 KAPPA=1");
+        p.cmd("readInputLine", "dc: DISTANCE ATOMS1=1,2 ATOMS2=3,4 USEGPU GPU_BACKEND=CUDA");
+        p.cmd("readInputLine", "dcs: SUM ARG=dc PERIODIC=NO");
+        p.cmd("readInputLine", "RESTRAINT ARG=dcs AT=0 KAPPA=1");
         labels.push_back("c");
+        labels.push_back("b");
+        labels.push_back("nc");
+        labels.push_back("dc");
       } else {
         check(false, "known module " + module);
       }

@@ -53,6 +53,10 @@ permuted indexes (e.g. pair (i,j) and (j,i)) twice and ensures that the calculat
 
 Notice that if there are common atoms between GROUPA and GROUPB their interaction is discarded.
 
+With USEGPU the pairs are computed on a GPU, with the module [gpu_openacc](module_gpu_openacc.md) or, with `GPU_BACKEND=CUDA`,
+[gpu_cuda_hip](module_gpu_cuda_hip.md) (that page has a table that shows when the GPU is faster). Without CUTOFF it is much
+faster than the CPU already with a few thousand atoms in each group.
+
 ## Examples
 
 ```plumed

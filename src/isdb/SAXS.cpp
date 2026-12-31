@@ -83,6 +83,17 @@ nucleobases / monosaccharides with a SASA (computed via LCPO algorithm) greater 
 according to an electron density term. Both the surface cut-off threshold and the electron density term can be
 set by the user with the SASA_CUTOFF and SOLVATION_CORRECTION keywords. Moreover, SASA stride calculation can be
 modified using SOLVATION_STRIDE, which is set to 10 steps by default.
+The change of the exposed beads does not contribute to the forces: the intensities, and the energy of a bias applied on them,
+jump at the updates when a bead has crossed SASA_CUTOFF. When the intensities are biased
+(also with DOSCORE) use a SOLVATION_STRIDE larger than 1: values between 10 and 100 steps have been tested.
+Use SOLVATION_STRIDE=1 to analyse a trajectory, e.g. with [driver](driver.md), so that the exposure is that of each frame.
+The residues close to the threshold often change their exposure back and forth. With SOLVATION_AVERAGING=N each bead has the
+running average of its exposure over about N steps (at first the plain average of the updates done so far), and an
+intermediate form factor: the jumps are much smaller, and the intensities are on average almost the same. After a real change
+of conformation the exposure takes about N steps to follow it, also after an accepted replica exchange, as the average
+belongs to the replica and not to the coordinates. N should thus be a few hundred to a few thousand steps (1000 steps are 2 ps with a time step
+of 2 fs). The average is stored in the checkpoint (see [CHECKPOINT](CHECKPOINT.md)): without it, a restart begins a new average.
+Use SOLVATION_AVERAGING only when biasing, not to analyse a trajectory.
 The ONEBEAD mapping is built from the atom names, residue names and chains of the structure given to the
 latest [MOLINFO](MOLINFO.md) that precedes this action, as for ATOMISTIC and MARTINI. The structure can contain
 more atoms than those selected by ATOMS: only the atoms in ATOMS are used. The atoms in ATOMS must be listed
@@ -113,7 +124,29 @@ using the SOLVDENS keyword.
 The ABSOLUTE flag can be used in order to calculate intensities in the absolute scale. It is only available for
 the ATOMISTIC scheme and cannot be used with SCALE_EXPINT.
 
-[METAINFERENCE](METAINFERENCE.md) can be activated using DOSCORE and the other relevant keywords.
+[METAINFERENCE](METAINFERENCE.md) can be activated using DOSCORE and the other relevant keywords. The experimental errors
+can be given with the EXPERR keywords, in the same units as EXPINT (each EXPERR is divided by SCALE_EXPINT too). With
+SIGMA_MIN_FROM_EXPERR they are used as the minimum uncertainty of each intensity: no intensity is considered more accurate than
+measured, while its uncertainty can be larger, e.g. because of the errors of the calculated intensity. If SIGMA_MIN is also
+given the larger of the two is used, which is useful when some of the experimental errors are very small. It needs a noise model
+with one uncertainty per data point, for example:
+
+```plumed
+SAXS ...
+LABEL=mi
+ATOMS=1,2
+NOPBC
+PARAMETERS1=1.0
+PARAMETERS2=2.0
+QVALUE1=0.03 EXPINT1=8.30 EXPERR1=0.20
+QVALUE2=0.12 EXPINT2=8.80 EXPERR2=0.25
+QVALUE3=0.25 EXPINT3=5.20 EXPERR3=0.15
+DOSCORE NOISETYPE=MARGINAL SIGMA_MIN_FROM_EXPERR SIGMA_MAX=5
+SIGMA_MEAN0=0.1 TEMP=300
+... SAXS
+
+BIASVALUE ARG=mi.score
+```
 
 ##Examples
 
@@ -149,10 +182,13 @@ QVALUE10=0.30 EXPINT10=0.00880634
 PRINT ARG=(SAXS\.q-.*),(SAXS\.exp-.*) FILE=saxsdata STRIDE=1
 ```
 
-The Debye sum can be computed on a GPU with the USEGPU flag. The GPU implementation is provided by
-the [gpu_openacc](module_gpu_openacc.md) module, which is built separately with the NVIDIA HPC SDK.
-Use `LOAD MODULE=gpu_openacc` before SAXS/SANS or set `PLUMED_AUTOLOAD=AUTO` to activate
-the installed backend when requested. The GPU is the one
+The Debye sum can be computed on a GPU with the USEGPU flag. There are two implementations, in modules
+that are built separately: `GPU_BACKEND=OPENACC`, in [gpu_openacc](module_gpu_openacc.md), needs the NVIDIA HPC SDK;
+`GPU_BACKEND=CUDA`, in [gpu_cuda_hip](module_gpu_cuda_hip.md), needs CUDA or, for AMD GPUs, ROCm.
+`GPU_BACKEND` can be omitted if only one of them is installed.
+Use `LOAD MODULE=gpu_openacc` or `LOAD MODULE=gpu_cuda_hip` before SAXS/SANS or set `PLUMED_AUTOLOAD=AUTO` to activate
+the installed backend when requested. With `GPU_BACKEND=CUDA` the sum can also be computed in single precision, with `PRECISION=FLOAT`:
+the relative error of the intensities is normally less than about 1e-5 (see the documentation of the module). The GPU is the one
 assigned to PLUMED by the MD code, otherwise the one the MD code is using, or the first one (see the
 documentation of the module). With MPI each rank computes a share
 of the sum on its own GPU; with SERIAL only the first rank uses its GPU and the results are shared with the others.
@@ -203,7 +239,21 @@ with the SASA_CUTOFF and SOLVATION_CORRECTION keywords. Moreover, SASA stride ca
 SOLVATION_STRIDE, which is set to 10 steps by default. The deuteration of the solvent-exposed residues is chosen
 with a probability equal to the deuterium concentration in the buffer. The deuterated residues are updated with a
 stride equal to SOLVATION_STRIDE. The fraction of deuterated water can be set with DEUTER_CONC, the default value
-is 0.
+is 0. Each replica draws its own deuterated residues. The random numbers are the same in every run, unless a different SEED is given.
+The change of the exposed and of the deuterated beads does not contribute to the forces: the intensities, and the energy of
+a bias applied on them, jump at the updates when a bead has crossed SASA_CUTOFF or when the deuterated residues are drawn again.
+When the intensities are biased (also with DOSCORE) use a SOLVATION_STRIDE larger than 1: values between 10 and 100 steps
+have been tested.
+Use SOLVATION_STRIDE=1 to analyse a trajectory, e.g. with [driver](driver.md), so that the exposure is that of each frame.
+The residues close to the threshold often change their exposure back and forth. With SOLVATION_AVERAGING=N each bead has the
+running average of its exposure over about N steps (at first the plain average of the updates done so far), and an
+intermediate form factor: the jumps are much smaller, and the intensities are on average almost the same. After a real change
+of conformation the exposure takes about N steps to follow it, also after an accepted replica exchange, as the average
+belongs to the replica and not to the coordinates. N should thus be a few hundred to a few thousand steps (1000 steps are 2 ps with a time step
+of 2 fs). The average is stored in the checkpoint (see [CHECKPOINT](CHECKPOINT.md)): without it, a restart begins a new average.
+Use SOLVATION_AVERAGING only when biasing, not to analyse a trajectory.
+With the average no random numbers are used: an exposed residue is deuterated for a fraction DEUTER_CONC. The intensities are
+close to the mean of those obtained with many random draws; the difference is largest close to the contrast match, where the intensities are small.
 The ONEBEAD mapping is built from the atom names, residue names and chains of the structure given to the
 latest [MOLINFO](MOLINFO.md) that precedes this action, as for ATOMISTIC and MARTINI. The structure can contain
 more atoms than those selected by ATOMS: only the atoms in ATOMS are used. The atoms in ATOMS must be listed
@@ -237,7 +287,29 @@ using the SOLVDENS keyword.
 The ABSOLUTE flag can be used in order to calculate intensities in the absolute scale. It is only available for
 the ATOMISTIC scheme and cannot be used with SCALE_EXPINT.
 
-[METAINFERENCE](METAINFERENCE.md) can be activated using DOSCORE and the other relevant keywords.
+[METAINFERENCE](METAINFERENCE.md) can be activated using DOSCORE and the other relevant keywords. The experimental errors
+can be given with the EXPERR keywords, in the same units as EXPINT (each EXPERR is divided by SCALE_EXPINT too). With
+SIGMA_MIN_FROM_EXPERR they are used as the minimum uncertainty of each intensity: no intensity is considered more accurate than
+measured, while its uncertainty can be larger, e.g. because of the errors of the calculated intensity. If SIGMA_MIN is also
+given the larger of the two is used, which is useful when some of the experimental errors are very small. It needs a noise model
+with one uncertainty per data point, for example:
+
+```plumed
+SANS ...
+LABEL=mi
+ATOMS=1,2
+NOPBC
+PARAMETERS1=1.0
+PARAMETERS2=2.0
+QVALUE1=0.03 EXPINT1=8.30 EXPERR1=0.20
+QVALUE2=0.12 EXPINT2=8.80 EXPERR2=0.25
+QVALUE3=0.25 EXPINT3=5.20 EXPERR3=0.15
+DOSCORE NOISETYPE=MARGINAL SIGMA_MIN_FROM_EXPERR SIGMA_MAX=5
+SIGMA_MEAN0=0.1 TEMP=300
+... SANS
+
+BIASVALUE ARG=mi.score
+```
 
 ##Examples
 
@@ -270,7 +342,8 @@ PRINT ARG=(SANS\.q-.*),(SANS\.exp-.*) FILE=sansdata STRIDE=1
 ```
 
 As for [SAXS](SAXS.md), the Debye sum can be computed on a GPU with the USEGPU flag (and
-GPU_BACKEND), using the backend provided by the [gpu_openacc](module_gpu_openacc.md) module.
+GPU_BACKEND and PRECISION), using the backends provided by the [gpu_openacc](module_gpu_openacc.md) and
+[gpu_cuda_hip](module_gpu_cuda_hip.md) modules.
 Everything else, including the deuteration and the solvation correction, is computed as usual.
 
 */
@@ -285,7 +358,8 @@ void SAXS::registerKeywords(Keywords& keys) {
   keys.addFlag("NOPBC",false,"Ignore the periodic boundary conditions when calculating distances");
   keys.addFlag("SERIAL",false,"Perform the calculation in serial - for debug purpose. With USEGPU only the first rank uses its GPU");
   keys.addFlag("USEGPU",false,"Calculate the Debye sum on the GPU using an installed backend");
-  keys.add("optional","GPU_BACKEND","The GPU backend to be used with USEGPU, needed only if more than one is loaded");
+  keys.add("optional","GPU_BACKEND","The GPU implementation to be used with USEGPU, needed only if more than one is available: OPENACC (module gpu_openacc) or CUDA (module gpu_cuda_hip, also for AMD GPUs)");
+  keys.add("optional","PRECISION","The floating point precision of the calculation on the GPU: DOUBLE (default) or FLOAT, only with GPU_BACKEND=CUDA");
   keys.addFlag("ABSOLUTE",false,"Absolute intensity: the intensities for each q-value are not normalised for the intensity at q=0.");
   keys.addFlag("ATOMISTIC",false,"Calculate SAXS for an atomistic model");
   keys.addFlag("MARTINI",false,"Calculate SAXS for a Martini model");
@@ -302,11 +376,13 @@ void SAXS::registerKeywords(Keywords& keys) {
   keys.add("compulsory","SASA_CUTOFF","1.0","SASA value to consider a residue as exposed to the solvent (ONEBEAD only)");
   keys.add("numbered","EXPINT","Add an experimental value for each q value");
   keys.add("numbered","EXPERR","Add an experimental standard uncertainty for each q value. Values are divided by SCALE_EXPINT, exactly as EXPINT");
+  keys.addFlag("SIGMA_MIN_FROM_EXPERR",false,"With DOSCORE, use the EXPERR value of each q value as the minimum of its uncertainty (or SIGMA_MIN, if larger)");
   keys.addFlag("CHI2",false,"Calculate the scale-optimized chi-squared between calculated and experimental intensities using EXPERR");
   keys.addFlag("CHI2ENSEMBLE",false,"Calculate chi-squared from arithmetic replica-averaged intensities for monitoring");
   keys.add("numbered","SIGMARES","Standard deviation of the resolution function for each q value, in inverse angstroms");
   keys.add("compulsory","N","20","Number of points in the resolution function integral");
   keys.add("compulsory","SOLVATION_STRIDE","10","Number of steps between every new residues solvation estimation via LCPO (ONEBEAD only)");
+  keys.add("compulsory","SOLVATION_AVERAGING","0","Number of steps of the running average of the exposure of the beads to the solvent, 0 for no average (ONEBEAD only)");
   keys.add("compulsory","SCALE_EXPINT","1.0","Scaling value for experimental data normalization");
   keys.addOutputComponent("q","default","scalar","The # SAXS of q");
   keys.addOutputComponent("exp","EXPINT","scalar","The # experimental intensity");
@@ -329,6 +405,8 @@ SAXS::SAXS(const ActionOptions&ao):
   has_rows_(true),
   reduce_(false),
   usegpu_(false),
+  gpuErrorStopsReplicas_(false),
+  gpuScoreErrorStopsReplicas_(false),
   onebead(false),
   chi2(false),
   chi2ensemble(false),
@@ -363,6 +441,11 @@ SAXS::SAXS(const ActionOptions&ao):
   const bool usegpu=usegpu_;
   std::string gpu_backend;
   parse("GPU_BACKEND",gpu_backend);
+  std::string precision;
+  parse("PRECISION",precision);
+  if(!precision.empty() && !usegpu) {
+    error("PRECISION can only be used together with USEGPU");
+  }
   // rows of the Debye sum of this rank: on the CPU, with SERIAL every rank computes
   // everything; on the GPU, with SERIAL only the first rank does
   if(!serial) {
@@ -372,12 +455,7 @@ SAXS::SAXS(const ActionOptions&ao):
     has_rows_ = false;
   }
   reduce_ = (!serial || usegpu) && comm.Get_size()>1;
-  if(usegpu) {
-    backend_ = createGpuBackend<SAXSDebyeBackend>(*this,gpu_backend,has_rows_);
-    log.printf("  using GPU to calculate the Debye sum\n");
-    // the Debye sum is queued on the GPU as soon as the atoms are available
-    setLaunchable();
-  } else if(!gpu_backend.empty()) {
+  if(!usegpu && !gpu_backend.empty()) {
     error("GPU_BACKEND can only be used together with USEGPU");
   }
 
@@ -486,6 +564,29 @@ SAXS::SAXS(const ActionOptions&ao):
     chi2ensemble_replicas = comm.Get_rank()==0 ? multi_sim_comm.Get_size() : 0;
     comm.Sum(&chi2ensemble_replicas,1);
   }
+  if(getScoreReplicas()>1 || chi2ensemble_replicas>1) {
+    // the replicas can have different inputs
+    std::vector<int> gpus {usegpu ? 1 : 0, usegpu && getDoScore() ? 1 : 0};
+    if(comm.Get_rank()==0) {
+      multi_sim_comm.Sum(gpus);
+    }
+    comm.Bcast(gpus,0);
+    gpuErrorStopsReplicas_=gpus[0]>0;
+    gpuScoreErrorStopsReplicas_=gpus[1]>0;
+  }
+  if(usegpu) {
+    try {
+      backend_ = createGpuBackend<SAXSDebyeBackend>(*this,gpu_backend,precision,has_rows_);
+    } catch(...) {
+      gpuFailure_=std::current_exception();
+    }
+  }
+  checkGpu(gpuErrorStopsReplicas_);
+  if(usegpu) {
+    log.printf("  using GPU to calculate the Debye sum%s\n",precision=="FLOAT" ? " in single precision" : "");
+    // the Debye sum is queued on the GPU as soon as the atoms are available
+    setLaunchable();
+  }
 
   if((!atomistic&&absolute)||(absolute&&scale_expint!=1)) {
     error("ABSOLUTE can be used only combined with ATOMISTIC without SCALE_EXPINT");
@@ -511,6 +612,16 @@ SAXS::SAXS(const ActionOptions&ao):
   }
   if(onebead&&(rho_corr!=rho)) {
     log.printf("  SASA calculation stride: %u\n", solv_stride);
+  }
+
+  parse("SOLVATION_AVERAGING", solv_averaging_);
+  if(solv_averaging_>0) {
+    if(!onebead) {
+      error("SOLVATION_AVERAGING can only be used with ONEBEAD");
+    }
+    if(solv_averaging_<solv_stride) {
+      error("SOLVATION_AVERAGING is a number of steps and cannot be smaller than SOLVATION_STRIDE");
+    }
   }
 
   sasa_cutoff = 1.0;
@@ -586,6 +697,14 @@ SAXS::SAXS(const ActionOptions&ao):
       });
     }
     bead_sign.assign(nres, 1.);
+    bead_magnitude_.assign(nres, 0.);
+    if(!solventCheckpoint()) {
+      // the exposure is not used
+      solv_averaging_=0;
+    }
+    if(solv_averaging_>0) {
+      log.printf("  running average of the exposure of the beads over %u steps\n", solv_averaging_);
+    }
     if(saxs) {
       Iq0_vac.resize(nres);
       Iq0_solv.resize(nres);
@@ -929,6 +1048,16 @@ SAXS::SAXS(const ActionOptions&ao):
       }
     }
   }
+  bool sigma_min_from_experr=false;
+  parseFlag("SIGMA_MIN_FROM_EXPERR",sigma_min_from_experr);
+  if(sigma_min_from_experr) {
+    if(!getDoScore()) {
+      error("SIGMA_MIN_FROM_EXPERR can only be used with DOSCORE");
+    }
+    if(!experr_complete) {
+      error("SIGMA_MIN_FROM_EXPERR requires one EXPERR value for every QVALUE");
+    }
+  }
   if(chi2) {
     if(absolute) {
       error("CHI2 cannot be combined with ABSOLUTE in this first implementation because CHI2 fits a multiplicative intensity scale");
@@ -1112,8 +1241,15 @@ SAXS::SAXS(const ActionOptions&ao):
     qref_maxeps_ = std::max(qref_maxeps_, std::fabs(qref_eps_[k]));
   }
 
-  // the deuteration of the exposed residues is drawn by the first rank and broadcast
-  random_deut_.setSeed(-1);
+  // the deuteration of the exposed residues is drawn by the first rank and broadcast.
+  // Each replica has its own seed: 1+replica by default; with SEED the seeds go down from
+  // 2^31-1, so that they are not those of the Monte Carlo of metainference, which go up from 1
+  if(getSeed()<0) {
+    random_deut_.setSeed(1+getReplicaIndex());
+  } else {
+    const unsigned long long s=static_cast<unsigned long long>(getSeed())*getNumberOfReplicas()+getReplicaIndex();
+    random_deut_.setSeed(2147483647-static_cast<int>(s%2147483646ULL));
+  }
 
   // compute resolution function after converting units
   if (resolution) {
@@ -1188,6 +1324,9 @@ SAXS::SAXS(const ActionOptions&ao):
 
   if(getDoScore()) {
     setParameters(expint);
+    if(sigma_min_from_experr) {
+      setMinimumSigmas(experr);
+    }
     Initialise(numq);
   }
   setDerivatives();
@@ -1342,6 +1481,42 @@ void SAXS::debye_cpu(const std::vector<Vector> &pos, std::vector<double> &sum, s
   }
 }
 
+template<class F>
+void SAXS::onGpu(F&& f) {
+  if(!has_rows_ || gpuFailure_) {
+    return;
+  }
+  try {
+    f();
+  } catch(...) {
+    gpuFailure_=std::current_exception();
+  }
+}
+
+void SAXS::checkGpu(const bool replicas) {
+  if(!usegpu_ && !replicas) {
+    return;
+  }
+  int failed=gpuFailure_ ? 1 : 0;
+  if(comm.Get_size()>1) {
+    comm.Sum(failed);
+  }
+  if(replicas) {
+    if(comm.Get_rank()==0) {
+      multi_sim_comm.Sum(failed);
+    }
+    comm.Bcast(failed,0);
+  }
+  if(gpuFailure_) {
+    const auto failure=gpuFailure_;
+    gpuFailure_=nullptr;
+    std::rethrow_exception(failure);
+  }
+  if(failed>0) {
+    plumed_merror("the calculation of "+getLabel()+" on the GPU failed on another process");
+  }
+}
+
 void SAXS::calculate_cpu(std::vector<Vector> &pos, std::vector<Vector> &deriv, const bool reduce_deriv) {
   unsigned size;
   if(onebead) {
@@ -1355,14 +1530,15 @@ void SAXS::calculate_cpu(std::vector<Vector> &pos, std::vector<Vector> &deriv, c
   }
 
   std::vector<double> sum(numq,0);
-  if(has_rows_) {
-    if(usegpu_) {
-      // the work was queued by launch(); with DOSCORE the derivatives stay on the GPU and are contracted later
+  if(usegpu_) {
+    // the work was queued by launch(); with DOSCORE the derivatives stay on the GPU and are contracted later
+    onGpu([&]() {
       backend_->finish(sum, getDoScore() ? nullptr : &deriv);
-    } else {
-      debye_cpu(pos, sum, deriv);
-    }
+    });
+  } else if(has_rows_) {
+    debye_cpu(pos, sum, deriv);
   }
+  checkGpu(gpuErrorStopsReplicas_);
 
   if(reduce_) {
     comm.Sum(&sum[0], numq);
@@ -1446,6 +1622,11 @@ void SAXS::writeCheckpoint(CheckpointWriter& w) {
   w.write("onebead_q",q_list);
   w.write("onebead_types",atoi);
   w.write("onebead_state",solventState_);
+  if(solv_averaging_>0) {
+    w.write("onebead_averaging",solv_averaging_);
+    w.write("onebead_exposure",exposure_);
+    w.write("onebead_updates",exposureUpdates_);
+  }
   if(!saxs) {
     w.write("deuteration_next",random_deut_.stateToString());
     if(formFactorRandomValid_) {
@@ -1470,8 +1651,19 @@ void SAXS::readCheckpoint(CheckpointReader& r) {
       r.get<unsigned>("onebead_stride")!=solv_stride ||
       r.get<std::vector<double>>("onebead_settings")!=std::vector<double> {rho,rho_corr,sasa_cutoff,deuter_conc} ||
       r.get<std::vector<double>>("onebead_q")!=q_list ||
-      r.get<std::vector<unsigned>>("onebead_types")!=atoi) {
+      r.get<std::vector<unsigned>>("onebead_types")!=atoi ||
+      (r.has("onebead_averaging") ? r.get<unsigned>("onebead_averaging") : 0)!=solv_averaging_) {
     error("ONEBEAD checkpoint does not match the scattering model");
+  }
+  if(solv_averaging_>0) {
+    r.read("onebead_exposure",exposure_);
+    r.read("onebead_updates",exposureUpdates_);
+    if(!exposure_.empty()) {
+      if(exposure_.size()!=nres) {
+        error("Invalid ONEBEAD average exposure in checkpoint");
+      }
+      updateAveragedFactors(exposure_);
+    }
   }
   staleFactors_=r.get<int>("onebead_stale")!=0;
   r.read("onebead_state",solventState_);
@@ -1505,7 +1697,8 @@ void SAXS::updateOnebeadFactors(const std::string& state) {
       // every bead shares a sign, which is always the case in SAXS.
       const double rho_i = (state[i]!='B') ? rho_corr : rho;
       bead_sign[i] = beadSign(Iq0_solv[i], Iq0_mix[i], rho_i);
-      Iq0 += std::sqrt(std::fabs(Iq0_vac[i] + rho_i*rho_i*Iq0_solv[i] - rho_i*Iq0_mix[i]));
+      bead_magnitude_[i] = std::sqrt(std::fabs(Iq0_vac[i] + rho_i*rho_i*Iq0_solv[i] - rho_i*Iq0_mix[i]));
+      Iq0 += bead_magnitude_[i];
     }
     // Form Factors
     for(unsigned k=0; k<numq; ++k) {
@@ -1543,7 +1736,8 @@ void SAXS::updateOnebeadFactors(const std::string& state) {
         mix_i = Iq0_mix_H[i];
       }
       bead_sign[i] = beadSign(Iq0_solv_H[i], mix_i, rho_i);
-      Iq0 += std::sqrt(std::fabs(vac_i + rho_i*rho_i*Iq0_solv_H[i] - rho_i*mix_i));
+      bead_magnitude_[i] = std::sqrt(std::fabs(vac_i + rho_i*rho_i*Iq0_solv_H[i] - rho_i*mix_i));
+      Iq0 += bead_magnitude_[i];
     }
     // Form Factors
     for(unsigned k=0; k<numq; ++k) {
@@ -1569,6 +1763,92 @@ void SAXS::updateOnebeadFactors(const std::string& state) {
   }
 }
 
+// The amplitude of a bead is the average of those of its states (buried, exposed, exposed and deuterated),
+// where an exposed bead is deuterated with probability DEUTER_CONC. The normalisation and the self term
+// are the averages of the magnitudes at q=0 and of the squared amplitudes, so that the intensities are
+// close to the average of those of the single states.
+void SAXS::updateAveragedFactors(const std::vector<double>& exposure) {
+  const std::size_t numq=q_list.size();
+  if(beadAmplitudes_.empty()) {
+    for(const char state : std::string(saxs ? "BH" : "BHD")) {
+      updateOnebeadFactors(std::string(nres,state));
+      BeadAmplitudes a;
+      a.zero=bead_magnitude_;
+      a.q.resize(numq*nres);
+      for(std::size_t k=0; k<numq; ++k) {
+        for(unsigned i=0; i<nres; ++i) {
+          a.q[k*nres+i]=FF_value[i][k]*Iq0;
+        }
+      }
+      beadAmplitudes_.push_back(std::move(a));
+    }
+  }
+  const std::size_t nstates=beadAmplitudes_.size();
+  std::vector<double> weight(nstates*nres);
+  Iq0=0.;
+  for(unsigned i=0; i<nres; ++i) {
+    double* w=&weight[i*nstates];
+    w[0]=1.-exposure[i];
+    w[1]=saxs ? exposure[i] : (1.-deuter_conc)*exposure[i];
+    if(!saxs) {
+      w[2]=deuter_conc*exposure[i];
+    }
+    for(std::size_t j=0; j<nstates; ++j) {
+      Iq0+=w[j]*beadAmplitudes_[j].zero[i];
+    }
+  }
+  for(std::size_t k=0; k<numq; ++k) {
+    double self=0.;
+    for(unsigned i=0; i<nres; ++i) {
+      double mean=0.;
+      for(std::size_t j=0; j<nstates; ++j) {
+        const double a=beadAmplitudes_[j].q[k*nres+i];
+        mean+=weight[i*nstates+j]*a;
+        self+=weight[i*nstates+j]*a*a;
+      }
+      FF_value[i][k]=mean/Iq0;
+    }
+    FF_rank[k]=self/(Iq0*Iq0);
+  }
+}
+
+// SOLVATION_AVERAGING: at a solvation update of a regular evaluation, the new average exposure and its form factors.
+// It always starts from the average kept by the last update(), so that a step can be evaluated more than once.
+// The other evaluations (e.g. the trials of replica exchange) use the present average, as a parameter of the bias.
+void SAXS::launchAveragedExposure() {
+  if(isCalculationOnly() && !(exposure_.empty() && newExposure_.empty())) {
+    return;
+  }
+  if(!exposure_.empty() && getStep()%solv_stride!=0) {
+    if(!newExposure_.empty()) {
+      // the last evaluation was not followed by update()
+      newExposure_.clear();
+      updateAveragedFactors(exposure_);
+    }
+    return;
+  }
+  std::vector<bool> exposed(nres,false);
+  sasa_calculate(exposed);
+  // a plain average until there are enough updates, then an exponential one
+  const double gain=std::max(1./static_cast<double>(exposureUpdates_+1),
+                             static_cast<double>(solv_stride)/static_cast<double>(solv_averaging_));
+  newExposure_=exposure_;
+  newExposure_.resize(nres,0.);
+  for(unsigned i=0; i<nres; ++i) {
+    newExposure_[i]+=gain*((exposed[i] ? 1. : 0.)-newExposure_[i]);
+  }
+  updateAveragedFactors(newExposure_);
+}
+
+void SAXS::update() {
+  MetainferenceBase::update();
+  if(!newExposure_.empty()) {
+    exposure_.swap(newExposure_);
+    newExposure_.clear();
+    ++exposureUpdates_;
+  }
+}
+
 void SAXS::launch() {
   // the state of the SANS deuteration, restored by cancelLaunch()
   launchFirstStep_=isFirstStep;
@@ -1577,7 +1857,7 @@ void SAXS::launch() {
   launchRandomValid_=formFactorRandomValid_;
   const bool scheduledRefresh=isFirstStep || getStep()%solv_stride==0;
   launchPreserveRandom_=onebead && (isCalculationOnly() || (staleFactors_ && !scheduledRefresh));
-  if(onebead) {
+  if(onebead && solv_averaging_==0) {
     if(launchPreserveRandom_ && formFactorRandomValid_) {
       random_deut_=formFactorRandom_;
     } else if(scheduledRefresh && !isCalculationOnly()) {
@@ -1612,7 +1892,9 @@ void SAXS::launch() {
     mapping_->getBeadPositions(getPositions(), beads_pos);
     // SASA
     launchSolventState_.clear();
-    if(getStep()%solv_stride==0 || isFirstStep) {
+    if(solv_averaging_>0) {
+      launchAveragedExposure();
+    } else if(getStep()%solv_stride==0 || isFirstStep) {
       isFirstStep=false;
       std::vector<bool> exposed(nres,false);
       if(solventCheckpoint()) {
@@ -1647,27 +1929,39 @@ void SAXS::launch() {
     }
   }
 
-  // the Debye sum on the GPU is queued here, and waited for in calculate()
+  // the Debye sum on the GPU is queued here, and waited for in calculate(), where all the ranks know if it failed
+  gpuFailure_=nullptr;
   if(usegpu_ && has_rows_) {
     ff_flat_.resize(beads_size*numq);
     for(unsigned i=0; i<beads_size; ++i) {
       std::copy(FF_value[i].begin(), FF_value[i].end(), ff_flat_.begin()+i*numq);
     }
-    backend_->start(beads_pos, ff_flat_, q_list, first_row_, row_stride_, !getDoScore());
+    onGpu([&]() {
+      backend_->start(beads_pos, ff_flat_, q_list, first_row_, row_stride_, !getDoScore());
+    });
   }
 }
 
 void SAXS::cancelLaunch() {
   // the queued work reads beads_pos_, that is about to be computed again
-  if(usegpu_ && has_rows_) {
+  // (an error of the work that is thrown away does not matter)
+  if(usegpu_) {
     std::vector<double> sum(q_list.size());
-    backend_->finish(sum, nullptr);
+    onGpu([&]() {
+      backend_->finish(sum, nullptr);
+    });
+    gpuFailure_=nullptr;
   }
   isFirstStep=launchFirstStep_;
   random_deut_=launchRandomDeut_;
   formFactorRandom_=launchFormFactorRandom_;
   formFactorRandomValid_=launchRandomValid_;
-  if(onebead) {
+  if(solv_averaging_>0) {
+    newExposure_.clear();
+    if(!exposure_.empty()) {
+      updateAveragedFactors(exposure_);
+    }
+  } else if(onebead) {
     staleFactors_=true;
   }
 }
@@ -1683,7 +1977,8 @@ void SAXS::calculate() {
 
   // the derivatives of the intensities with respect to the beads, [k*beads_size+i]
   // (with USEGPU and DOSCORE they stay on the GPU)
-  std::vector<Vector> bd_deriv((usegpu_ && getDoScore()) ? 0 : numq*beads_size);
+  std::vector<Vector> & bd_deriv(bd_deriv_);
+  bd_deriv.assign((usegpu_ && getDoScore()) ? 0 : numq*beads_size, Vector());
 
   // with DOSCORE the derivatives of the intensities are first contracted with the
   // derivatives of the score, and only then summed over the ranks
@@ -1865,9 +2160,9 @@ void SAXS::calculate() {
           }
         }
       }
-      if(has_rows_) {
+      onGpu([&]() {
         backend_->contract(w, score_deriv);
-      }
+      });
     } else {
       OpenMP::parallelFor(beads_size,OpenMP::getNumThreads(),[&](unsigned i) {
         for(unsigned k=0; k<numq; ++k) {
@@ -1875,6 +2170,7 @@ void SAXS::calculate() {
         }
       });
     }
+    checkGpu(gpuScoreErrorStopsReplicas_);
     // calculate_cpu does not sum the derivatives over the ranks with DOSCORE
     if(reduce_) {
       comm.Sum(&score_deriv[0][0], 3*score_deriv.size());
@@ -1890,6 +2186,9 @@ void SAXS::calculate() {
       deriv_box += Tensor(beads_pos[b], score_deriv[b]);
     }
     setBoxDerivatives(val, -deriv_box);
+  } else if(gpuScoreErrorStopsReplicas_) {
+    // the replicas can have different inputs: the check of those that calculate a score
+    checkGpu(true);
   }
 
   if(chi2 && !getDoScore()) {
@@ -1906,7 +2205,7 @@ void SAXS::calculate() {
   if(launchPreserveRandom_) {
     random_deut_=launchRandomDeut_;
   }
-  if(onebead) {
+  if(onebead && solv_averaging_==0) {
     // a solvation update is committed only by a regular evaluation: after any other
     // (trials, repeated or calculation-only evaluations) the form factors are stale
     staleFactors_=isCalculationOnly() && !launchSolventState_.empty();

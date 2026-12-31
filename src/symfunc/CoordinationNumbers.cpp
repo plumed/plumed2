@@ -20,6 +20,7 @@
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "CoordinationNumbers.h"
+#include "NeighborSumsBackend.h"
 #include "multicolvar/MultiColvarShortcuts.h"
 #include "core/ActionWithValue.h"
 #include "core/ActionRegister.h"
@@ -308,15 +309,39 @@ std::string CoordinationNumbers::contactMatrixInput( const std::string& lab, con
   return matinp;
 }
 
-std::string CoordinationNumbers::fusedAction( const bool usegpu, const std::string& mask, const std::string& base, ActionShortcut* action ) {
-  if( mask.length()>0 ) {
-    return "";
+void CoordinationNumbers::gpuKeywords( Keywords& keys, const std::string& usegpu ) {
+  keys.addFlag("USEGPU",false,usegpu);
+  keys.addLinkInDocForFlag("USEGPU","module_gpu_openacc.md");
+  keys.add("optional","GPU_BACKEND","The GPU implementation to be used with USEGPU, needed only if more than one is available: OPENACC (module gpu_openacc) or CUDA (module gpu_cuda_hip, also for AMD GPUs)");
+  keys.addFlag("MULTIGPU",false,"with USEGPU and MPI, share the calculation between the processes, each using its own GPU (by default only the first process uses its GPU)");
+}
+
+CoordinationNumbers::Where CoordinationNumbers::readWhere( ActionShortcut* action, const std::string& needsMatrix ) {
+  bool usegpu, serial, multigpu;
+  action->parseFlag("USEGPU",usegpu);
+  action->parseFlag("SERIAL",serial);
+  action->parseFlag("MULTIGPU",multigpu);
+  std::string backend;
+  action->parse("GPU_BACKEND",backend);
+  // on the CPU only SERIAL applies
+  const std::string cpu = serial ? " SERIAL" : "";
+  if( !usegpu ) {
+    if( !backend.empty() ) {
+      action->error("GPU_BACKEND can only be used together with USEGPU");
+    }
+    return Where{cpu,cpu+(multigpu ? " MULTIGPU" : ""),cpu,""};
   }
-  if( usegpu ) {
-    const std::string acc = base + "_SUMSACC";
-    return action->plumed.resolveAction( acc ) ? acc : "";
+  const std::string gpu = " USEGPU" + cpu + (multigpu ? " MULTIGPU" : "");
+  if( needsMatrix.empty() ) {
+    backend = selectGpuBackend<NeighborSumsBackend>( *action, backend );
+  } else if( !backend.empty() && backend!="OPENACC" ) {
+    action->error( needsMatrix + " needs the contact matrix, which can be computed on the GPU only with GPU_BACKEND=OPENACC" );
   }
-  return base + "_SUMS";
+  return Where{gpu + (backend.empty() ? "" : " GPU_BACKEND=" + backend), needsMatrix.empty() && backend!="OPENACC" ? cpu : gpu,cpu,backend};
+}
+
+std::string CoordinationNumbers::matrixBackend( const std::string& flags ) {
+  return flags.find("USEGPU")!=std::string::npos ? " GPU_BACKEND=OPENACC" : "";
 }
 
 void CoordinationNumbers::expandMatrix( const bool& components, const std::string& lab, const std::string& sp_str,
@@ -330,7 +355,7 @@ void CoordinationNumbers::expandMatrix( const bool& components, const std::strin
   if( maskstr.length()>0 ) {
     matinp += " MASK=" + maskstr;
   }
-  action->readInputLine( matinp + flags );
+  action->readInputLine( matinp + flags + matrixBackend(flags) );
 }
 
 void CoordinationNumbers::registerKeywords( Keywords& keys ) {
@@ -342,17 +367,14 @@ void CoordinationNumbers::registerKeywords( Keywords& keys ) {
   keys.add("optional","MOMENTS","the list of moments that you would like to calculate");
   keys.addOutputComponent("moment","MOMENTS","scalar","the moments of the distribution");
   keys.reset_style("MOMENTS","deprecated");
-  keys.addFlag("USEGPU",false,"compute the contact matrix and the coordination numbers on the GPU");
-  keys.addLinkInDocForFlag("USEGPU","module_gpu_openacc.md");
+  gpuKeywords( keys, "compute the coordination numbers on the GPU" );
   keys.addFlag("SERIAL",false,"do the calculation in serial: with MPI only the first process computes (with USEGPU, on its GPU), and the results are shared");
-  keys.addFlag("MULTIGPU",false,"with USEGPU and MPI, share the calculation between the processes, each using its own GPU (by default only the first process uses its GPU)");
   keys.needsAction("MATRIX_VECTOR_PRODUCT");
   keys.needsAction("ONES");
   keys.needsAction("MOMENTS");
   keys.setValueDescription("vector","the coordination numbers of the specified atoms");
-  // without MASK, computed without the contact matrix (on the GPU by the gpu_openacc module)
+  // without MASK, computed without the contact matrix
   keys.addActionNameSuffix("_SUMS");
-  keys.addActionNameSuffix("_SUMSACC");
 }
 
 CoordinationNumbers::CoordinationNumbers(const ActionOptions& ao):
@@ -363,12 +385,6 @@ CoordinationNumbers::CoordinationNumbers(const ActionOptions& ao):
   if( lowmem ) {
     warning("LOWMEM flag is deprecated and is no longer required for this action");
   }
-  bool usegpu, serial, multigpu;
-  parseFlag("USEGPU",usegpu);
-  parseFlag("SERIAL",serial);
-  parseFlag("MULTIGPU",multigpu);
-  // passed to the actions that can run on the GPU
-  const std::string doUSEGPU = std::string(usegpu?" USEGPU":"") + (serial?" SERIAL":"") + (multigpu?" MULTIGPU":"");
   // Setup the contract matrix if that is what is needed
   std::string sp_str, specA, specB;
   parse("SPECIES",sp_str);
@@ -380,12 +396,13 @@ CoordinationNumbers::CoordinationNumbers(const ActionOptions& ao):
   const bool comp = getName()=="COORDINATION_MOMENTS";
   std::string mask;
   const std::string matinp = contactMatrixInput( getShortcutLabel(), sp_str, specA, specB, this, mask );
-  // the coordination numbers without the contact matrix, if possible
-  const std::string fused = comp ? "" : fusedAction( usegpu, mask, "COORDINATIONNUMBER", this );
-  // The contact matrix and the vector of ones are created also with the fused action, as inputs
+  // the coordination numbers are computed without the contact matrix, if possible
+  const bool fused = !comp && mask.length()==0;
+  const Where where = readWhere( this, fused ? "" : (comp ? getName() : "MASK") );
+  // The contact matrix and the vector of ones are created also when it is not needed, as inputs
   // can use their labels: they are computed only if something uses them
   std::string matlab = getShortcutLabel() + "_mat";
-  readInputLine( matlab + ": CONTACT_MATRIX" + matinp + (comp ? " COMPONENTS" : "") + (mask.length()>0 ? " MASK=" + mask : "") + doUSEGPU );
+  readInputLine( matlab + ": CONTACT_MATRIX" + matinp + (comp ? " COMPONENTS" : "") + (mask.length()>0 ? " MASK=" + mask : "") + where.matrix + matrixBackend(where.matrix) );
   ActionWithValue* mb=plumed.getActionSet().selectWithLabel<ActionWithValue*>( matlab );
   if( !mb ) {
     error("could not find action with name " + matlab );
@@ -398,9 +415,8 @@ CoordinationNumbers::CoordinationNumbers(const ActionOptions& ao):
   std::string nones;
   Tools::convert( arg->getShape()[1], nones );
   readInputLine( getShortcutLabel() + "_ones: ONES SIZE=" + nones );
-  if( fused.length()>0 ) {
-    // on the CPU only SERIAL applies
-    readInputLine( getShortcutLabel() + ": " + fused + matinp + (usegpu ? doUSEGPU : std::string(serial ? " SERIAL" : "")) );
+  if( fused ) {
+    readInputLine( getShortcutLabel() + ": COORDINATIONNUMBER_SUMS" + matinp + where.sums );
   } else {
     if( comp ) {
       // Calculate the lengths of the vectors
@@ -411,7 +427,7 @@ CoordinationNumbers::CoordinationNumbers(const ActionOptions& ao):
       matlab = getShortcutLabel() + "_pow";
     }
     // Calcualte coordination numbers as matrix vector times vector of ones
-    readInputLine( getShortcutLabel() + ": MATRIX_VECTOR_PRODUCT  ARG=" + matlab + "," + getShortcutLabel() + "_ones" + doUSEGPU );
+    readInputLine( getShortcutLabel() + ": MATRIX_VECTOR_PRODUCT  ARG=" + matlab + "," + getShortcutLabel() + "_ones" + where.matrix );
   }
   std::vector<std::string> moments;
   parseVector("MOMENTS",moments);

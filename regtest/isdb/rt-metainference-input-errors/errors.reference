@@ -12,10 +12,18 @@ SIGMA_MAX_STEPS without SEM_MAX: exit code 1
 ERROR in input to action METAINFERENCE : SIGMA_MAX_STEPS can only be used together with OPTSIGMAMEAN=SEM_MAX
 SIGMA_MAX_STEPS shorter than AVERAGING: exit code 1
 ERROR in input to action METAINFERENCE : SIGMA_MAX_STEPS must be greater than AVERAGING
+SIGMA_MAX_STEPS equal to AVERAGING: exit code 1
+ERROR in input to action METAINFERENCE : SIGMA_MAX_STEPS must be greater than AVERAGING
+SEM_MAX without AVERAGING and SIGMA_MAX_STEPS: exit code 1
+ERROR in input to action METAINFERENCE : OPTSIGMAMEAN=SEM_MAX needs AVERAGING or SIGMA_MAX_STEPS
+unknown OPTSIGMAMEAN: exit code 1
+ERROR in input to action METAINFERENCE : Unknown OPTSIGMAMEAN type! It should be NONE, SEM or SEM_MAX (without quotes)
+OPTSIGMAMEAN between quotes: exit code 1
+ERROR in input to action METAINFERENCE : Unknown OPTSIGMAMEAN type! It should be NONE, SEM or SEM_MAX (without quotes)
 no SIGMA_MEAN0: exit code 1
 ERROR in input to action METAINFERENCE : If you don't use OPTSIGMAMEAN and you are not RESTARTING then you MUST SET SIGMA_MEAN0
 two SIGMA_MEAN0 with GAUSS: exit code 1
-ERROR in input to action METAINFERENCE : If you want to use more than one SIGMA_MEAN0 you should use NOISETYPE=MGAUSS|MOUTLIERS
+ERROR in input to action METAINFERENCE : If you want to use more than one SIGMA_MEAN0 you should use NOISETYPE=MGAUSS|MARGINAL|MOUTLIERS|GENERIC
 unknown SCALE_PRIOR: exit code 1
 ERROR in input to action METAINFERENCE : Unknown SCALE_PRIOR type!
 SCALEDATA without DSCALE: exit code 1
@@ -28,16 +36,14 @@ gaussian OFFSET_PRIOR without DOFFSET: exit code 1
 ERROR in input to action METAINFERENCE : DOFFSET must be set when using OFFSET_PRIOR=GAUSS
 OFFSET_MAX below OFFSET_MIN: exit code 1
 ERROR in input to action METAINFERENCE : OFFSET_MAX and OFFSET_MIN must be set when using OFFSET_PRIOR=FLAT
-REGRES_ZERO with SCALEDATA: exit code 1
-ERROR in input to action METAINFERENCE : REGRES_ZERO and SCALEDATA are mutually exclusive
-REGRES_ZERO with ADDOFFSET: exit code 1
-ERROR in input to action METAINFERENCE : REGRES_ZERO and ADDOFFSET are mutually exclusive
+REGRES_ZERO, removed in 2.12: exit code 1
+ERROR in input to action METAINFERENCE : REGRES_ZERO was removed in PLUMED 2.12: use SCALEDATA to sample the scale, or to fix it to a value calculated before the simulation (see the manual of METAINFERENCE)
 two SIGMA0 with GAUSS: exit code 1
-ERROR in input to action METAINFERENCE : If you want to use more than one SIGMA you should use NOISETYPE=MGAUSS|MOUTLIERS|GENERIC
+ERROR in input to action METAINFERENCE : If you want to use more than one SIGMA you should use NOISETYPE=MGAUSS|MARGINAL|MOUTLIERS|GENERIC
 two SIGMA_MIN with GAUSS: exit code 1
-ERROR in input to action METAINFERENCE : If you want to use more than one SIGMA you should use NOISETYPE=MGAUSS|MOUTLIERS|GENERIC
+ERROR in input to action METAINFERENCE : If you want to use more than one SIGMA you should use NOISETYPE=MGAUSS|MARGINAL|MOUTLIERS|GENERIC
 two SIGMA_MAX with GAUSS: exit code 1
-ERROR in input to action METAINFERENCE : If you want to use more than one SIGMA you should use NOISETYPE=MGAUSS|MOUTLIERS|GENERIC
+ERROR in input to action METAINFERENCE : If you want to use more than one SIGMA you should use NOISETYPE=MGAUSS|MARGINAL|MOUTLIERS|GENERIC
 different number of SIGMA_MIN and SIGMA_MAX: exit code 1
 ERROR in input to action METAINFERENCE : The number of values for SIGMA_MIN and SIGMA_MAX must be the same
 two DSIGMA with GAUSS: exit code 1
@@ -47,12 +53,24 @@ ERROR in input to action METAINFERENCE : SEED must be a non-negative integer
 no TEMP: exit code 1
 ERROR in input to action METAINFERENCE : Unless the MD engine passes the temperature to plumed, you must specify it using TEMP
 three SIGMA_MEAN0 for two data: exit code 1
-ERROR in input to action METAINFERENCE : SIGMA_MEAN0 can accept either one single value or as many values as the number of arguments (with NOISETYPE=MGAUSS|MOUTLIERS|GENERIC)
+ERROR in input to action METAINFERENCE : SIGMA_MEAN0 can accept either one single value or as many values as the number of arguments (with NOISETYPE=MGAUSS|MARGINAL|MOUTLIERS|GENERIC)
 three SIGMA0 for two data: exit code 1
-ERROR in input to action METAINFERENCE : SIGMA0 can accept either one single value or as many values as the number of arguments (with NOISETYPE=MGAUSS|MOUTLIERS|GENERIC)
+ERROR in input to action METAINFERENCE : SIGMA0 can accept either one single value or as many values as the number of arguments (with NOISETYPE=MGAUSS|MARGINAL|MOUTLIERS|GENERIC)
 three SIGMA_MIN for two data: exit code 1
-ERROR in input to action METAINFERENCE : SIGMA_MIN can accept either one single value or as many values as the number of arguments (with NOISETYPE=MGAUSS|MOUTLIERS|GENERIC)
+ERROR in input to action METAINFERENCE : SIGMA_MIN can accept either one single value or as many values as the number of arguments (with NOISETYPE=MGAUSS|MARGINAL|MOUTLIERS|GENERIC)
 three DSIGMA for two data: exit code 1
 ERROR in input to action METAINFERENCE : DSIGMA can accept either one single value or as many values as the number of arguments (with NOISETYPE=MGAUSS|MOUTLIERS|GENERIC)
 SIGMA_MIN above SIGMA_MAX: exit code 1
 ERROR in input to action METAINFERENCE : SIGMA_MIN must not be larger than SIGMA_MAX
+MARGINAL with DSIGMA: exit code 1
+ERROR in input to action METAINFERENCE : DSIGMA cannot be used with NOISETYPE=MARGINAL, that does not sample the uncertainties
+MARGINAL with MC_CHUNKSIZE: exit code 1
+ERROR in input to action METAINFERENCE : MC_CHUNKSIZE cannot be used with NOISETYPE=MARGINAL, that does not sample the uncertainties
+MARGINAL without SIGMA_MIN: exit code 1
+ERROR in input to action METAINFERENCE : SIGMA_MIN must be larger than zero with NOISETYPE=MARGINAL
+unknown DATA_TYPE: exit code 1
+ERROR in input to action METAINFERENCE : Unknown DATA_TYPE! It should be VALUE, UPPER or LOWER
+limits with MGAUSS: exit code 1
+ERROR in input to action METAINFERENCE : DATA_TYPE=UPPER and LOWER need NOISETYPE=MARGINAL
+three DATA_TYPE for two data: exit code 1
+ERROR in input to action METAINFERENCE : DATA_TYPE can accept either one single value or as many values as the number of arguments

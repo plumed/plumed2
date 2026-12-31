@@ -24,6 +24,7 @@
 #include "Colvar.h"
 #include "ColvarInput.h"
 #include "tools/Pbc.h"
+#include "tools/HostDevice.h"
 
 #include <string>
 #include <cmath>
@@ -48,7 +49,7 @@ public:
   static unsigned getModeAndSetupValues( ActionWithValue* av );
 // active methods:
   void calculate() override;
-  static void calculateCV( const ColvarInput<T>& cvin, ColvarOutput<T>& cvout );
+  PLUMED_HOST_DEVICE static void calculateCV( const ColvarInput<T>& cvin, ColvarOutput<T>& cvout );
 };
 
 template <typename T>
@@ -143,7 +144,7 @@ void Plane<T>::calculate() {
 }
 
 template <typename T>
-void Plane<T>::calculateCV( const ColvarInput<T>& cvin, ColvarOutput<T>& cvout ) {
+PLUMED_HOST_DEVICE void Plane<T>::calculateCV( const ColvarInput<T>& cvin, ColvarOutput<T>& cvout ) {
   const auto d1=delta( cvin.pos[1], cvin.pos[0] );
   const auto d2=delta( cvin.pos[2], cvin.pos[3] );
   const auto cp = crossProduct( d1, d2 );
@@ -154,24 +155,24 @@ void Plane<T>::calculateCV( const ColvarInput<T>& cvin, ColvarOutput<T>& cvout )
   if( cvin.noderiv ) {
     return;
   }
-  cvout.derivs[0][0] = crossProduct( Versors::xm<T>, d2 );
-  cvout.derivs[0][1] = crossProduct( Versors::xp<T>, d2 );
-  cvout.derivs[0][2] = crossProduct( Versors::xm<T>, d1 );
-  cvout.derivs[0][3] = crossProduct( Versors::xp<T>, d1 );
-  cvout.virial.set( 0, T33(d1,crossProduct(Versors::xp<T>, d2))
-                    + T33(d2, crossProduct(Versors::xm<T>, d1)));
-  cvout.derivs[1][0] = crossProduct( Versors::ym<T>, d2 );
-  cvout.derivs[1][1] = crossProduct( Versors::yp<T>, d2 );
-  cvout.derivs[1][2] = crossProduct( Versors::ym<T>, d1 );
-  cvout.derivs[1][3] = crossProduct( Versors::yp<T>, d1 );
-  cvout.virial.set(1, T33(d1,crossProduct(Versors::yp<T>, d2))
-                   + T33(d2, crossProduct(Versors::ym<T>, d1)));
-  cvout.derivs[2][0] = crossProduct( Versors::zm<T>, d2 );
-  cvout.derivs[2][1] = crossProduct( Versors::zp<T>, d2 );
-  cvout.derivs[2][2] = crossProduct( Versors::zm<T>, d1 );
-  cvout.derivs[2][3] = crossProduct( Versors::zp<T>, d1 );
-  cvout.virial.set(2, T33(d1,crossProduct(Versors::zp<T>, d2))
-                   + T33(d2, crossProduct(Versors::zm<T>, d1)));
+  cvout.derivs[0][0] = crossProduct( Versors::xm<T>(), d2 );
+  cvout.derivs[0][1] = crossProduct( Versors::xp<T>(), d2 );
+  cvout.derivs[0][2] = crossProduct( Versors::xm<T>(), d1 );
+  cvout.derivs[0][3] = crossProduct( Versors::xp<T>(), d1 );
+  cvout.virial.set( 0, T33(d1,crossProduct(Versors::xp<T>(), d2))
+                    + T33(d2, crossProduct(Versors::xm<T>(), d1)));
+  cvout.derivs[1][0] = crossProduct( Versors::ym<T>(), d2 );
+  cvout.derivs[1][1] = crossProduct( Versors::yp<T>(), d2 );
+  cvout.derivs[1][2] = crossProduct( Versors::ym<T>(), d1 );
+  cvout.derivs[1][3] = crossProduct( Versors::yp<T>(), d1 );
+  cvout.virial.set(1, T33(d1,crossProduct(Versors::yp<T>(), d2))
+                   + T33(d2, crossProduct(Versors::ym<T>(), d1)));
+  cvout.derivs[2][0] = crossProduct( Versors::zm<T>(), d2 );
+  cvout.derivs[2][1] = crossProduct( Versors::zp<T>(), d2 );
+  cvout.derivs[2][2] = crossProduct( Versors::zm<T>(), d1 );
+  cvout.derivs[2][3] = crossProduct( Versors::zp<T>(), d1 );
+  cvout.virial.set(2, T33(d1,crossProduct(Versors::zp<T>(), d2))
+                   + T33(d2, crossProduct(Versors::zm<T>(), d1)));
 }
 
 }

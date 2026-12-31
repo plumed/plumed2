@@ -299,9 +299,9 @@ struct tiledFaceCenteredCubic:public AtomDistribution {
 
     auto s=posToUpdate.begin();
     auto e=posToUpdate.end();
-#define X PLMD::Versors::xp<double>
-#define Y PLMD::Versors::yp<double>
-#define Z PLMD::Versors::zp<double>
+#define X PLMD::Versors::xp<double>()
+#define Y PLMD::Versors::yp<double>()
+#define Z PLMD::Versors::zp<double>()
     const auto a=sqrt(2)*0.5*(X+Y);
     const auto b=sqrt(2)*0.5*(X+Z);
     const auto c=sqrt(2)*0.5*(Y+Z);
@@ -341,9 +341,9 @@ struct tiledBodyCenteredCubic:public AtomDistribution {
 
     auto s=posToUpdate.begin();
     auto e=posToUpdate.end();
-#define X PLMD::Versors::xp<double>
-#define Y PLMD::Versors::yp<double>
-#define Z PLMD::Versors::zp<double>
+#define X PLMD::Versors::xp<double>()
+#define Y PLMD::Versors::yp<double>()
+#define Z PLMD::Versors::zp<double>()
     const auto a=0.5*(-X+Y+Z);
     const auto b=0.5*( X-Y+Z);
     const auto c=0.5*( X+Y-Z);

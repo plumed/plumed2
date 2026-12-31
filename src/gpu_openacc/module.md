@@ -83,6 +83,9 @@ using the GPU, use the following input:
 CONTACT_MATRIX GROUP=1-1000 SWITCH={EXP D_0=0.2 R_0=0.1 D_MAX=0.66} USEGPU
 ```
 
+If the module [gpu_cuda_hip](module_gpu_cuda_hip.md) is installed too, `GPU_BACKEND=OPENACC` must be added to the actions that both modules
+have, as in this case.
+
 For explicit loading, put `LOAD MODULE=gpu_openacc` before the action.
 PLUMED also activates separately installed hard dependencies, such as symfunc.
 For command-line tools, use
@@ -109,20 +112,22 @@ the donor). Set `D_MAX` in the switching functions to keep the lists short. The 
 
 ### Coordination numbers and Steinhardt parameters
 
-With `USEGPU`, [COORDINATIONNUMBER](COORDINATIONNUMBER.md) and [Q1](Q1.md), [Q3](Q3.md), [Q4](Q4.md), [Q6](Q6.md) (and so
+With `USEGPU`, [COORDINATIONNUMBER](COORDINATIONNUMBER.md), [FCCUBIC](FCCUBIC.md) and [Q1](Q1.md), [Q3](Q3.md), [Q4](Q4.md), [Q6](Q6.md) (and so
 [LOCAL_Q1](LOCAL_Q1.md), ..., [LOCAL_AVERAGE](LOCAL_AVERAGE.md) that use their output) compute the sums over the neighbours
-of each atom on the GPU in a single pass, without building the contact matrix (`COORDINATIONNUMBER_SUMSACC`, `Q6_SUMSACC`, ...,
-see `src/gpu_openacc/NeighborSums.cpp`): only the positions and the linked cells go to the GPU, and only the sums and the forces on the atoms
-come back. These are the actions that the CPU uses without `USEGPU` (`src/symfunc/NeighborSums.h` in PLUMED), with the same
-kernels: the linked cells are built on the CPU and searched on the GPU, in any box, one GPU thread per atom. With up to 512
+of each atom on the GPU in a single pass, without building the contact matrix (see `src/gpu_openacc/NeighborSums.cpp`): only the positions and the linked cells go to the GPU, and only the sums and the forces on the atoms
+come back. The functions are those that the CPU uses without `USEGPU` (`src/symfunc/NeighborSums.h` in PLUMED): the linked cells are built on the CPU and searched on the GPU, in any box, one GPU thread per atom. With up to 512
 atoms in `SPECIESA` (e.g. one ion against all the water molecules) the cells are not built: the GPU threads share the atoms of
 `SPECIESB` in blocks, and the partial sums of each atom are added in order by a second kernel. With `SPECIES` the force on each
 atom is gathered from its own neighbours (no atomics); with `SPECIESA` and `SPECIESB` the forces on the second group are added
 with atomics.
+The scalar products of [LOCAL_Q1](LOCAL_Q1.md), ..., [LOCAL_Q6](LOCAL_Q6.md) are not among them: with this module they are computed from the matrices of the
+contacts and of the products. The single pass of the CPU, used without `USEGPU`, and that of the module [gpu_cuda_hip](module_gpu_cuda_hip.md) do much less work.
 For Q1, ..., Q6 the coordination numbers (the denominators) are computed in the same pass as the sums of the spherical harmonics,
 and the forces of the spherical harmonics are contracted pair by pair, without storing the derivatives of the $2(2l+1)$ components.
 The results are those of the CPU version (in double precision). On one A100 (8 CPU threads), ms per step:
-COORDINATIONNUMBER 3.6 (20000 atoms) and 16 (100000), Q6 12.6 and 58; on 32 CPU cores 4.0, 22, 15.7 and 90.
+COORDINATIONNUMBER 2.5 (20000 atoms) and 10.6 (100000), Q6 11.1 and 47; on 32 CPU cores 3.4, 21, 15.8 and 88.
+`GPU_BACKEND=OPENACC` is needed only if the module [gpu_cuda_hip](module_gpu_cuda_hip.md) is installed too: its backend for these sums,
+`GPU_BACKEND=CUDA`, works also on AMD GPUs and is faster (1.2, 3.9, 7.9 and 33 ms).
 This is not used with `MASK`, and for [COORDINATION_MOMENTS](COORDINATION_MOMENTS.md): the contact matrix is then computed
 on the GPU as before. The actions of the contact matrix (e.g. `q6_mat`, `q6_sh`) are still created, and are computed (on the GPU)
 only when another action uses them.
@@ -132,14 +137,14 @@ computed on the CPU, which is faster than moving the $2(2l+1)$ vectors to the GP
 ### Secondary structure
 
 With `USEGPU` and `TYPE=DRMSD`, the number of segments that are similar to a helix or a sheet computed by [ALPHARMSD](ALPHARMSD.md),
-[ANTIBETARMSD](ANTIBETARMSD.md) and [PARABETARMSD](PARABETARMSD.md) (the value, or the `lessthan` component) comes from
-`ALPHARMSD_SCALAR_ACC`, `ANTIBETARMSD_SCALAR_ACC` and `PARABETARMSD_SCALAR_ACC` (`src/gpu_openacc/SecondaryStructureCount.cpp`), the GPU
-version of the single action that PLUMED uses on the CPU
-(`src/secondarystructure/SecondaryStructureCount.h`), with the same functions for a segment: a first kernel lists the pairs of strands
+[ANTIBETARMSD](ANTIBETARMSD.md) and [PARABETARMSD](PARABETARMSD.md) (the value, or the `lessthan` component) is computed on the GPU
+(`src/gpu_openacc/SecondaryStructure.cpp`) with the functions that PLUMED uses on the CPU
+(`src/secondarystructure/SecondaryStructureCount.h`): a first kernel lists the pairs of strands
 within `STRANDS_CUTOFF` (1 nm by default) and whose switching function is not certainly zero (see the documentation of
 ANTIBETARMSD), one GPU thread per listed segment computes its distance from the references, the switching function
 and the derivatives, which are added to the atoms with atomics, and a last kernel sums the values and the virial. The forces
 need no second pass. The vectors of the expanded input are computed (on the GPU) only when another action uses them.
+`GPU_BACKEND=OPENACC` is needed only if the module [gpu_cuda_hip](module_gpu_cuda_hip.md) is installed too.
 
 On one A100 (8 CPU threads), for 144 peptides of 8 residues (20160 atoms, 370800 pairs of strands, about 5000 of them
 within `STRANDS_CUTOFF=1`), [ALPHARMSD](ALPHARMSD.md), ANTIBETARMSD and PARABETARMSD together take 1.8 ms per step
@@ -194,9 +199,9 @@ The next section contains a list of the actions that can take the USEGPU command
    - ~~[QUATERNION_BOND_PRODUCT_MATRIX](QUATERNION_BOND_PRODUCT_MATRIX.md)~~ setup, but deactivated
  - secondarystructure:
    - [SECONDARY_STRUCTURE_DRMSD](SECONDARY_STRUCTURE_DRMSD.md), and in particular:
-     - [ALPHARMSD](ALPHARMSD.md) only with **TYPE=DRMSD** (the number of segments: `ALPHARMSD_SCALAR_ACC`, see below)
-     - [ANTIBETARMSD](ANTIBETARMSD.md) only with **TYPE=DRMSD** (the number of segments: `ANTIBETARMSD_SCALAR_ACC`, see below)
-     - [PARABETARMSD](PARABETARMSD.md) only with **TYPE=DRMSD** (the number of segments: `PARABETARMSD_SCALAR_ACC`, see below)
+     - [ALPHARMSD](ALPHARMSD.md) only with **TYPE=DRMSD** (see above)
+     - [ANTIBETARMSD](ANTIBETARMSD.md) only with **TYPE=DRMSD** (see above)
+     - [PARABETARMSD](PARABETARMSD.md) only with **TYPE=DRMSD** (see above)
  - volumes:
    - [AROUND](AROUND.md)
    - [INCYLINDER](INCYLINDER.md)
@@ -210,7 +215,7 @@ The next section contains a list of the actions that can take the USEGPU command
    - [BETWEEN](BETWEEN.md)
    - [COMBINE](COMBINE.md)
 - gridtools
-   - [KDE](KDE.md)
+   - [KDE](KDE.md) (each kernel is a GPU thread, see the module [gpu_cuda_hip](module_gpu_cuda_hip.md), that has the same calculation)
    - [SPHERICAL_KDE](SPHERICAL_KDE.md)
 - matrixtools
    - [MATRIX_PRODUCT](MATRIX_PRODUCT.md)
@@ -257,13 +262,15 @@ c: COORDINATION GROUPA=1-2000 GROUPB=2001-20000 SWITCH={RATIONAL R_0=0.3 D_MAX=0
   then the distances of all the pairs are computed.
 - [COORDINATION](COORDINATION.md) can use all the switching functions but `CUSTOM`.
 - With MPI the first rank computes everything, on its GPU: there is no `MULTIGPU`.
-- `GPU_BACKEND=OPENACC` is needed only if another backend for these actions is loaded too.
+- `GPU_BACKEND=OPENACC` is needed only if another backend for these actions is available too: that of the module
+  [gpu_cuda_hip](module_gpu_cuda_hip.md), `GPU_BACKEND=CUDA`, that has only the rational switching functions but also the single precision.
 
 Each GPU thread computes the pairs of one atom (or some of them, when there are few atoms), so each pair is computed twice, once from
 each of its atoms, but there are no atomic operations. The positions are uploaded and the derivatives downloaded at every step, which
 costs about as much as the calculation itself for small groups. The GPU is convenient when there are many
-pairs: groups of thousands of atoms, or [DHENERGY](DHENERGY.md) without `CUTOFF`. With a few atoms in one of the groups the CPU
-is normally faster.
+pairs: groups of tens of thousands of atoms, or a calculation without a cutoff (e.g. [DHENERGY](DHENERGY.md) without `CUTOFF`). In the other cases
+the CPU with `NLISTCELLS` is normally faster. The page of the module [gpu_cuda_hip](module_gpu_cuda_hip.md) has a table with the times on
+the CPU and with the two backends: CUDA is the faster one, when it can be used.
 
 ## SAXS and SANS
 
@@ -292,13 +299,24 @@ SAXS ...
   are shared with the others.
 - With `DOSCORE` the derivatives of the intensities stay on the GPU and only the forces are copied back. Without it the
   derivatives of every intensity with respect to every particle are copied back, which costs more for many q values.
-- `GPU_BACKEND=OPENACC` is needed only if another backend for SAXS/SANS (from another module or plugin) is loaded too.
+- `GPU_BACKEND=OPENACC` is needed only if another backend for SAXS/SANS is available too: that of the module
+  [gpu_cuda_hip](module_gpu_cuda_hip.md), `GPU_BACKEND=CUDA`, that works also on AMD GPUs and in single precision.
 
 The form factors and the q values are uploaded only when they change; the positions are uploaded at every step.
 Each GPU thread computes the rows of particle i for a chunk of 8 q values, looping over all the other particles, so
 each pair is computed twice, but there are no atomic operations and the derivative of particle i is complete in its thread.
 For each pair the distance is computed once per chunk and sin(qr) and cos(qr) are obtained by angle addition along the
-q values, as on the CPU (exact sin and cos when the q values are far from a uniform grid or there are fewer than 4).
+q values. This loop is in `src/isdb/DebyeKernel.h` (`DebyeSums`) and has three versions, chosen at each step from the q values:
+
+- evenly spaced q values (at least 4, equal to a uniform grid to machine precision) are the cheapest: e.g. 0.01, 0.02, 0.03, ...,
+  but not a grid with values rounded to a few decimals, such as 0.0133, 0.0267, 0.04, ...;
+- when they are not far from a uniform grid sin(qr) and cos(qr) are corrected with a Taylor expansion, as on the CPU;
+- otherwise sin and cos are computed for every q value, which is the slowest.
+
+On one A100, for 54648 atoms and 50 q values, a step takes 919, 1331 and 1563 ms.
+
+The results are equally accurate, so with many particles it is convenient to give evenly spaced q values.
+
 For small systems the loop over the other particles is also split in tiles, whose results are summed in a fixed order,
 to have enough threads. The result does not depend on the scheduling, and the rows are summed on the GPU for each q value.
 The chunk size and the number of threads below which tiles are used can be changed at compile time with
@@ -322,5 +340,6 @@ The results agree with the CPU to 1e-12 (relative).
 - One GPU is 20-40 times faster than the 32 cores, more for small numbers of q values.
 - Several ranks, each with its own GPU, pay off with `DOSCORE` for large systems (more than about 10000 particles).
   Without `DOSCORE` every rank needs the derivatives of all the intensities with respect to all the particles, which
-  are summed over the ranks: in this case a single GPU per simulation (or per replica) is the best choice.
+  are summed over the ranks: the gain is smaller, e.g. from 62 to 28 ms with 4 GPUs for 13464 atoms and 50 evenly spaced q values,
+  and from 942 to 311 ms for 54648 atoms.
 - `ONEBEAD` without `DOSCORE` also stores the derivatives with respect to all the atoms, which is done on the CPU.

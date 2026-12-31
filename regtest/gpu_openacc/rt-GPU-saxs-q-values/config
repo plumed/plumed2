@@ -1,0 +1,20 @@
+type=driver
+plumed_modules=gpu_openacc
+mpiprocs=2
+# SAXS and SANS on the GPU compared with the CPU, with q values that are evenly spaced, almost evenly spaced and irregular
+# (they use different versions of the kernel), and that are not a multiple of the 8 of a GPU thread
+arg="--plumed plumed.dat --ixyz traj.xyz --length-units A --dump-forces forces --dump-forces-fmt %10.5f"
+extra_files="../../isdb/rt-saxs-onebead-lcpo/protein.pdb ../../isdb/rt-saxs-onebead-lcpo/traj.xyz"
+# skipped on the CI where gpu_openacc is not built (it is built only as an extension, with nvc++)
+PLUMED_ALLOW_SKIP_ON_CI=yes
+
+function plumed_regtest_after(){
+  # the largest force, and component of the virial, of the differences: must be zero
+  for rank in 0 1 ; do
+    awk 'NF==4 || NF==3{for(i=NF-2;i<=NF;i++){v=$i<0?-$i:$i; if(v>m)m=v}; n++} END{printf("%d lines, the largest value is %.4f\n",n,m)}' forces.$rank
+  done > maxforce
+  rm -f forces.?
+  # the sign of a zero is not relevant
+  sed 's/-0\.0000/ 0.0000/g' differences > differences.tmp
+  mv differences.tmp differences
+}

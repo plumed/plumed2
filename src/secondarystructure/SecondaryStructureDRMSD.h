@@ -22,7 +22,9 @@
 #ifndef __PLUMED_secondarystructure_SecondaryStructureDRMSD_h
 #define __PLUMED_secondarystructure_SecondaryStructureDRMSD_h
 #include "SecondaryStructureBase.h"
+#include "tools/DeviceArrays.h"
 #include "tools/Matrix.h"
+#include "tools/HostDevice.h"
 
 #include <array>
 #include <vector>
@@ -66,7 +68,7 @@ public:
     return sizes.size();
   }
 //Access the i-th view of the data, use this to access the elements
-  constexpr View< const T> get(size_t i) const {
+  PLUMED_HOST_DEVICE constexpr View< const T> get(size_t i) const {
     //use this  at the start of your function, to not calculate again and again the initial index
     size_t init=0;
     for(size_t j=0; j<i; j++) {
@@ -78,6 +80,12 @@ public:
     data.insert(data.end(),v.begin(),v.end());
     sizes.push_back(v.size());
     update();
+  }
+  /// See tools/DeviceArrays.h
+  template <class V>
+  void forEachArray( V&& visit ) const {
+    visit( d, data.size() );
+    visit( sz, sizes.size() );
   }
   void toACCDevice()const {
 #pragma acc enter data copyin(this[0:1], d[0:data.size()], sz[0:sizes.size()])
@@ -113,6 +121,7 @@ public:
   bool align_strands{false};
 /// The atoms involved in each of the secondary structure segments
   Matrix<unsigned> colvar_atoms{};
+  PLUMED_HOST_DEVICE
   static void calculateDistance( const unsigned n,
                                  const bool noderiv,
                                  const SecondaryStructureDRMSDInput& actiondata,
@@ -190,6 +199,11 @@ public:
       plumed_merror("input structures have a different number of atoms");
     }
 
+  }
+  /// The arrays used by calculateDistance, see tools/DeviceArrays.h
+  template <class V>
+  void forEachArray( V&& visit ) const {
+    PLMD::forEachArray( drmsd_targets, visit );
   }
   void toACCDevice()const {
 #pragma acc enter data copyin(this[0:1], natoms,nstructures,nindices_per_task,nopbc,align_strands)

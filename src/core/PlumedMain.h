@@ -609,6 +609,8 @@ public:
   bool getEndPlumed() const ;
 /// Get the value of the gpuDeviceId
   int getGpuDeviceId() const ;
+/// Get the name of the MD engine (cmd "setMDEngine")
+  const std::string& getMDEngine() const ;
 /// Number of replicas in a multi-replica simulation (1 otherwise).
 /// Unlike multi_sim_comm.Get_size(), this is correct on every rank of a replica,
 /// not only on the rank that received the inter-replica communicator.
@@ -740,6 +742,11 @@ bool PlumedMain::getEndPlumed() const {
 inline
 int PlumedMain::getGpuDeviceId() const {
   return gpuDeviceId;
+}
+
+inline
+const std::string& PlumedMain::getMDEngine() const {
+  return MDEngine;
 }
 
 inline

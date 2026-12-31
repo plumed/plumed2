@@ -20,35 +20,33 @@
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 /*
-The sums over the neighbours of COORDINATIONNUMBER and Q1,...,Q6 (src/symfunc/NeighborSums.h)
-on the GPU: COORDINATIONNUMBER_SUMSACC, Q1_SUMSACC,...,Q6_SUMSACC (whose coordination numbers,
-the denominators of Q1,...,Q6, are computed in the same pass and given by Qn_DENOM_SUMS).
+The sums over the neighbours of COORDINATIONNUMBER, Q1,...,Q6 and FCCUBIC with USEGPU GPU_BACKEND=OPENACC
+(symfunc/NeighborSumsBackend.h). The coordination numbers of Q1,...,Q6, their denominators, are computed in the same
+pass.
 
-They are the actions of the core (keywords, outputs, cells) with the kernels of the core run on
-the GPU: only the positions and the cells go to the GPU, and only the sums and the forces on the
-atoms come back. One GPU thread per row; with few rows (no cells) the columns are split in
-blocks between the GPU threads, and the results of the blocks of a row are summed in order by a
-second kernel. The link cells are built on the CPU (LinkCells) and
-searched on the GPU (LinkCellsView, forEachNeighbor). With GROUP the force on each atom is
-gathered from its own neighbours (no atomics); with GROUPA/GROUPB the forces on the columns are
-added with atomics.
-
-The COORDINATIONNUMBER and Q1,...,Q6 shortcuts use them with USEGPU when the gpu_openacc module is loaded.
-With MPI the first process computes everything and sends the results to the others; with
-MULTIGPU (and without SERIAL) the rows are split in blocks between the processes, each using its
-GPU, and the results are summed.
+The kernels are the functions of the CPU (symfunc/NeighborSums.h): only the positions and the cells
+go to the GPU, and only the sums and the forces on the atoms come back. One GPU thread per row; with
+few rows (no cells) the columns are split in blocks between the GPU threads, and the results of the
+blocks of a row are summed in order by a second kernel. The link cells are built on the CPU
+(LinkCells) and searched on the GPU (LinkCellsView, forEachNeighbor). With GROUP the force on each
+atom is gathered from its own neighbours (no atomics); with GROUPA/GROUPB the forces on the columns
+are added with atomics.
 */
-#include "symfunc/NeighborSums.h"
-#include "core/ActionRegister.h"
+#include "symfunc/NeighborSumsBackend.h"
 #include "tools/OpenACC.h"
 
 #include "ACCDevice.h"
 #include "ACCParallelTaskManager.h"
 
+#include <algorithm>
+#include <cstddef>
 #include <memory>
+#include <vector>
 
 namespace PLMD {
 namespace openacc {
+
+namespace {
 
 /// The device copies of the input and of the results, kept between steps
 struct NeighborSumsWorkspace {
@@ -81,82 +79,64 @@ struct NeighborSumsAtomicColumns {
   }
 };
 
-template <class PF>
-class NeighborSumsACC : public symfunc::NeighborSums<PF> {
-  using Base = symfunc::NeighborSums<PF>;
-  bool multigpu=false;
+class NeighborSumsACC :
+  public symfunc::NeighborSumsBackend {
+  // the pairs of LOCAL_Q1,...,LOCAL_Q6 are not here
+  using symfunc::NeighborSumsBackend::calculate;
+  using symfunc::NeighborSumsBackend::apply;
+  const Action& action;
   ACC::Device device;
   std::unique_ptr<NeighborSumsWorkspace> ws;
-  bool splitRows() const override {
-    return multigpu && !this->serial && this->comm.Get_size()>1;
-  }
-  bool firstProcessOnly() const override {
-    return true;
-  }
   /// the geometry of this step on the device
-  symfunc::NeighborSumsGeometry toDevice();
-  /// with few rows, the columns are split between the GPU threads (see neighborSumsVisit)
-  unsigned numberOfSlices() const override;
-  /// without the cells up to 512 rows: building the cells on the host and uploading them costs
-  /// more than all the distances on the GPU up to several hundred rows (A100, 100000 columns)
-  std::size_t fewRows() const override {
-    return 512;
-  }
-  void computeSums() override;
-  void computeForces( std::vector<double>& outforces ) override;
+  symfunc::NeighborSumsGeometry toDevice( const symfunc::NeighborSumsInput& in );
+  template <class PF>
+  void computeSums( const symfunc::NeighborSumsInput& in, const PF& pairs, double* sums );
+  template <class PF>
+  void computeForces( const symfunc::NeighborSumsInput& in, const PF& pairs, const std::vector<double>& forcesOnSums, std::vector<double>& outforces );
 public:
-  static void registerKeywords( Keywords& keys );
-  explicit NeighborSumsACC( const ActionOptions& );
-  ~NeighborSumsACC();
+  explicit NeighborSumsACC( Action& a ):
+    action(a),
+    ws(std::make_unique<NeighborSumsWorkspace>()) {
+  }
+  ~NeighborSumsACC() override {
+    // the device memory is freed on its GPU
+    ACC::DeviceScope scope(device.id());
+    ws.reset();
+  }
+  NeighborSumsACC( const NeighborSumsACC& )=delete;
+  NeighborSumsACC& operator=( const NeighborSumsACC& )=delete;
+  void calculate( const symfunc::NeighborSumsInput& in, const symfunc::ContactPairs& pairs, double* sums ) override {
+    computeSums( in, pairs, sums );
+  }
+  void calculate( const symfunc::NeighborSumsInput& in, const symfunc::SphericalHarmonicPairs& pairs, double* sums ) override {
+    computeSums( in, pairs, sums );
+  }
+  void calculate( const symfunc::NeighborSumsInput& in, const symfunc::FccubicPairs& pairs, double* sums ) override {
+    computeSums( in, pairs, sums );
+  }
+  void apply( const symfunc::NeighborSumsInput& in, const symfunc::ContactPairs& pairs, const symfunc::NeighborSumsGeometry*,
+              const std::vector<double>& forcesOnSums, std::vector<double>& forces ) override {
+    computeForces( in, pairs, forcesOnSums, forces );
+  }
+  void apply( const symfunc::NeighborSumsInput& in, const symfunc::SphericalHarmonicPairs& pairs, const symfunc::NeighborSumsGeometry*,
+              const std::vector<double>& forcesOnSums, std::vector<double>& forces ) override {
+    computeForces( in, pairs, forcesOnSums, forces );
+  }
+  void apply( const symfunc::NeighborSumsInput& in, const symfunc::FccubicPairs& pairs, const symfunc::NeighborSumsGeometry*,
+              const std::vector<double>& forcesOnSums, std::vector<double>& forces ) override {
+    computeForces( in, pairs, forcesOnSums, forces );
+  }
 };
 
-typedef NeighborSumsACC<symfunc::ContactPairs> ContactSumsACC;
-PLUMED_REGISTER_ACTION(ContactSumsACC,"COORDINATIONNUMBER_SUMSACC")
-typedef NeighborSumsACC<symfunc::SphericalHarmonicPairs> SphericalHarmonicSumsACC;
-PLUMED_REGISTER_ACTION(SphericalHarmonicSumsACC,"Q1_SUMSACC")
-PLUMED_REGISTER_ACTION(SphericalHarmonicSumsACC,"Q3_SUMSACC")
-PLUMED_REGISTER_ACTION(SphericalHarmonicSumsACC,"Q4_SUMSACC")
-PLUMED_REGISTER_ACTION(SphericalHarmonicSumsACC,"Q6_SUMSACC")
-
-template <class PF>
-void NeighborSumsACC<PF>::registerKeywords( Keywords& keys ) {
-  Base::registerKeywords( keys );
-  keys.addFlag("MULTIGPU",false,"with MPI, share the atoms between the processes, each using its own GPU, and sum the results (by default only the first process computes, on its GPU)");
-  keys.addFlag("USEGPU",false,"ignored: this action always runs on the GPU");
-}
-
-template <class PF>
-NeighborSumsACC<PF>::NeighborSumsACC( const ActionOptions& ao ):
-  Action(ao),
-  Base(ao),
-  ws(std::make_unique<NeighborSumsWorkspace>()) {
-  this->parseFlag("MULTIGPU",multigpu);
-  bool usegpu;
-  this->parseFlag("USEGPU",usegpu);
-  if( multigpu && !this->serial ) {
-    this->log.printf("  with MPI the atoms are shared between the processes, each using its GPU\n");
-  }
-  this->checkRead();
-}
-
-template <class PF>
-NeighborSumsACC<PF>::~NeighborSumsACC() {
-  // the device memory is freed on its GPU
-  ACC::DeviceScope scope(device.id());
-  ws.reset();
-}
-
-template <class PF>
-symfunc::NeighborSumsGeometry NeighborSumsACC<PF>::toDevice() {
+symfunc::NeighborSumsGeometry NeighborSumsACC::toDevice( const symfunc::NeighborSumsInput& in ) {
   NeighborSumsWorkspace& w=*ws;
-  const auto & pos = this->getPositions();
-  w.positions.resize( 3*pos.size() );
-  w.positions.copyToDeviceAsync( &pos[0][0], accQueue );
-  symfunc::NeighborSumsGeometry g = this->geometry;
+  w.positions.resize( 3*in.natoms );
+  w.positions.copyToDeviceAsync( in.geometry.positions, accQueue );
+  symfunc::NeighborSumsGeometry g = in.geometry;
   g.positions = w.positions.devicePtr();
-  g.pbc = w.pbc.update( &this->getPbc(), 1 );
+  g.pbc = w.pbc.update( in.geometry.pbc, 1 );
   if( g.usecells ) {
-    const LinkCellsView& v = this->geometry.cells;
+    const LinkCellsView& v = in.geometry.cells;
     w.cellStarts.resize( v.ncellstot );
     w.cellStarts.copyToDeviceAsync( v.starts, accQueue );
     w.cellTots.resize( v.ncellstot );
@@ -174,35 +154,22 @@ symfunc::NeighborSumsGeometry NeighborSumsACC<PF>::toDevice() {
 }
 
 template <class PF>
-unsigned NeighborSumsACC<PF>::numberOfSlices() const {
-  // With the cells, one GPU thread per row: splitting the search of a row between several
-  // threads was slower in all the cases measured (A100, 20000 and 100000 rows, CN and Q6).
-  // With few rows (no cells), the columns in blocks of at least 32, for about 131k threads
-  if( this->geometry.usecells || this->mycount>fewRows() ) {
-    return 1;
-  }
-  constexpr std::size_t tasks=std::size_t(1)<<17;
-  const std::size_t rows=std::max<std::size_t>( 1, this->mycount );
-  return std::max<std::size_t>( 1, std::min( tasks/rows, this->ncols/32 ) );
-}
-
-template <class PF>
-void NeighborSumsACC<PF>::computeSums() {
-  ACC::DeviceScope scope( device.resolve(*this) );
-  const unsigned ncomp = this->pairs.ncomponents;
+void NeighborSumsACC::computeSums( const symfunc::NeighborSumsInput& in, const PF& pairs, double* sums ) {
+  ACC::DeviceScope scope( device.resolve(action) );
+  const unsigned ncomp = pairs.ncomponents;
   NeighborSumsWorkspace& w=*ws;
   // the positions and the cells are also used by the backward pass of this step
-  const symfunc::NeighborSumsGeometry g = toDevice();
-  const std::size_t first=this->myfirst, count=this->mycount;
+  const symfunc::NeighborSumsGeometry g = toDevice( in );
+  const std::size_t first=in.first, count=in.count;
   // one GPU thread for each row and part of its search (row-major: the threads of a row are
   // next to each other), then the sums of the parts of each row in order
-  const unsigned S=this->nslices, s0=this->slicefirst, ns=this->sliceend-this->slicefirst;
+  const unsigned S=in.slices, s0=in.firstSlice, ns=in.endSlice-in.firstSlice;
   const std::size_t ntasks=count*ns;
   w.sums.resize( ntasks*ncomp + count*ncomp );
   double* parts = w.sums.devicePtr();
   double* out = parts + ntasks*ncomp;
   // a local copy on the device for the kernel (as the task manager does with the action data)
-  PF data = this->pairs;
+  PF data = pairs;
   auto data_acc = OpenACC::fromToDataHelper( data );
 #pragma acc parallel loop gang vector async(accQueue) present(data) \
                     firstprivate(g, ncomp, first, ntasks, ns, s0, S) deviceptr(parts) default(none)
@@ -219,20 +186,20 @@ void NeighborSumsACC<PF>::computeSums() {
     }
     out[e]=v;
   }
-  acc_memcpy_from_device_async( this->sums.data()+first*ncomp, out, count*ncomp*sizeof(double), accQueue );
+  acc_memcpy_from_device_async( sums, out, count*ncomp*sizeof(double), accQueue );
   acc_wait(accQueue);
 }
 
 template <class PF>
-void NeighborSumsACC<PF>::computeForces( std::vector<double>& outforces ) {
-  ACC::DeviceScope scope( device.resolve(*this) );
-  const unsigned ncomp = this->pairs.ncomponents;
-  const std::size_t natoms = this->getNumberOfAtoms();
+void NeighborSumsACC::computeForces( const symfunc::NeighborSumsInput& in, const PF& pairs, const std::vector<double>& forcesOnSums, std::vector<double>& outforces ) {
+  ACC::DeviceScope scope( device.resolve(action) );
+  const unsigned ncomp = pairs.ncomponents;
+  const std::size_t natoms = in.natoms;
   NeighborSumsWorkspace& w=*ws;
   // the positions and the cells are those of the forward pass of this step
-  symfunc::NeighborSumsGeometry g = this->geometry;
+  symfunc::NeighborSumsGeometry g = in.geometry;
   g.positions = w.positions.devicePtr();
-  g.pbc = w.pbc.update( &this->getPbc(), 1 );
+  g.pbc = w.pbc.update( in.geometry.pbc, 1 );
   if( g.usecells ) {
     g.cells.starts = w.cellStarts.devicePtr();
     g.cells.tots = w.cellTots.devicePtr();
@@ -240,20 +207,20 @@ void NeighborSumsACC<PF>::computeForces( std::vector<double>& outforces ) {
     g.cells.positions = reinterpret_cast<const Vector*>( w.cellPositions.devicePtr() );
   }
   // the forces on the sums of all the rows (with GROUP those of the neighbours are needed too)
-  w.forcesOnSums.resize( this->nrows*ncomp );
-  w.forcesOnSums.copyToDeviceAsync( this->forcesOnSums.data(), accQueue );
+  w.forcesOnSums.resize( in.nrows*ncomp );
+  w.forcesOnSums.copyToDeviceAsync( forcesOnSums.data(), accQueue );
   w.forces.resize( 3*natoms );
   accZeroAsync( w.forces.devicePtr(), 3*natoms );
   const double* G = w.forcesOnSums.devicePtr();
   double* forces = w.forces.devicePtr();
-  const std::size_t first=this->myfirst, count=this->mycount, rowstart=this->rowstart;
-  const unsigned S=this->nslices, s0=this->slicefirst, ns=this->sliceend-this->slicefirst;
+  const std::size_t first=in.first, count=in.count, rowstart=in.geometry.rowstart;
+  const unsigned S=in.slices, s0=in.firstSlice, ns=in.endSlice-in.firstSlice;
   const std::size_t ntasks=count*ns;
   w.rowForces.resize( 3*ntasks );
   double* rowForces = w.rowForces.devicePtr();
-  NeighborSumsAtomicColumns cols{forces,this->colstart};
+  NeighborSumsAtomicColumns cols{forces,in.geometry.colstart};
   double v0=0, v1=0, v2=0, v3=0, v4=0, v5=0, v6=0, v7=0, v8=0;
-  PF data = this->pairs;
+  PF data = pairs;
   auto data_acc = OpenACC::fromToDataHelper( data );
   // one GPU thread for each row and part of its search; the forces on the columns with atomics
 #pragma acc parallel loop gang vector async(accQueue) present(data) \
@@ -291,6 +258,10 @@ void NeighborSumsACC<PF>::computeForces( std::vector<double>& outforces ) {
   acc_wait(accQueue);
   const double vir[9]= {v0,v1,v2,v3,v4,v5,v6,v7,v8};
   std::copy( vir, vir+9, outforces.begin()+3*natoms );
+}
+
+GpuBackendRegistration<symfunc::NeighborSumsBackend,NeighborSumsACC> registration("OPENACC");
+
 }
 
 } // namespace openacc

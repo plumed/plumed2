@@ -26,20 +26,23 @@
 #include "core/ActionRegister.h"
 #include "core/PlumedMain.h"
 #include "core/ActionSet.h"
+#include "core/GpuBackend.h"
 #include "core/Group.h"
 
 namespace PLMD {
 namespace volumes {
 
-template <const char* v>
+/// withGpu is true for the volumes that have the versions for the GPU, _ACC and _CUDA (see GpuActionChoice)
+template <const char* v,bool withGpu=false>
 class VolumeShortcut : public ActionShortcut {
+  static constexpr const char* backends="OPENACC CUDA";
 public:
   static void registerKeywords( Keywords& keys );
   VolumeShortcut(const ActionOptions&ao);
 };
 
-template <const char* v>
-void VolumeShortcut<v>::registerKeywords( Keywords& keys ) {
+template <const char* v,bool withGpu>
+void VolumeShortcut<v,withGpu>::registerKeywords( Keywords& keys ) {
   actionRegister().getKeywords( std::string(v) + "_CALC", keys );
   keys.add("hidden","IS_SHORTCUT","hidden keyword to tell if actions are shortcuts so that example generator can provide expansions of shortcuts");
   keys.addDeprecatedKeyword("DATA","");
@@ -54,7 +57,11 @@ void VolumeShortcut<v>::registerKeywords( Keywords& keys ) {
   keys.addDeprecatedFlag("MEAN","");
   keys.addOutputComponent("mean","MEAN","scalar","the average values of the colvar in the region of interest");
   keys.addActionNameSuffix("_CALC");
-  keys.addActionNameSuffix("_ACC");
+  if( withGpu ) {
+    GpuActionChoice::registerKeywords( keys, "_", backends );
+  } else {
+    keys.remove("USEGPU");
+  }
   keys.needsAction("LESS_THAN");
   keys.needsAction("MORE_THAN");
   keys.needsAction("GROUP");
@@ -65,22 +72,16 @@ void VolumeShortcut<v>::registerKeywords( Keywords& keys ) {
   keys.setValueDescription("scalar","sum of values of input CVs in regin of interest");
 }
 
-template <const char* v>
-VolumeShortcut<v>::VolumeShortcut(const ActionOptions&ao):
+template <const char* v,bool withGpu>
+VolumeShortcut<v,withGpu>::VolumeShortcut(const ActionOptions&ao):
   Action(ao),
   ActionShortcut(ao) {
-  std::string voltype(v), mc_lab;
+  const std::string voltype(v);
+  std::string mc_lab;
   parse("DATA",mc_lab);
   bool dosum;
   parseFlag("SUM",dosum);
-  std::string shortcutType="_CALC ";
-  {
-    bool usegpu;
-    parseFlag("USEGPU",usegpu);
-    if (usegpu) {
-      shortcutType="_ACC ";
-    }
-  }
+  const std::string volume=(withGpu ? GpuActionChoice( *this, "_", backends, "CALC" ).getName() : voltype + "_CALC") + " ";
   if( mc_lab.length()>0 ) {
     Group* mygrp = plumed.getActionSet().template selectWithLabel<Group*>(mc_lab);
     Group* mygrp2 = plumed.getActionSet().template selectWithLabel<Group*>(mc_lab + "_grp");
@@ -99,7 +100,7 @@ VolumeShortcut<v>::VolumeShortcut(const ActionOptions&ao):
       atomsd=mc_lab;
     }
     // Create the apprpriate volume object
-    readInputLine( getShortcutLabel() + ": " + voltype + shortcutType + convertInputLineToString() + " ATOMS=" + atomsd );
+    readInputLine( getShortcutLabel() + ": " + volume + convertInputLineToString() + " ATOMS=" + atomsd );
     // Now create input for sums
     if( dosum || domean ) {
       readInputLine( getShortcutLabel() + "_prod: CUSTOM ARG=" + mc_lab + "," + getShortcutLabel() + " FUNC=x*y PERIODIC=NO");
@@ -144,10 +145,10 @@ VolumeShortcut<v>::VolumeShortcut(const ActionOptions&ao):
       readInputLine( getShortcutLabel() + "_between: SUM ARG=" + getShortcutLabel() + "_bt PERIODIC=NO");
     }
   } else if( dosum ) {
-    readInputLine( getShortcutLabel() + "_vols: " + voltype + shortcutType + convertInputLineToString() );
+    readInputLine( getShortcutLabel() + "_vols: " + volume + convertInputLineToString() );
     readInputLine( getShortcutLabel() + ": SUM ARG=" + getShortcutLabel() + "_vols PERIODIC=NO");
   } else {
-    readInputLine( getShortcutLabel() + ": " + voltype + shortcutType + convertInputLineToString() );
+    readInputLine( getShortcutLabel() + ": " + volume + convertInputLineToString() );
   }
 }
 

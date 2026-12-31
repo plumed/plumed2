@@ -1,0 +1,7 @@
+# atoms 1 and 2 are at half of the box: with single precision a second calculation from the positions already made whole
+# chooses the other image, and the force has the wrong sign
+d: DISTANCE ATOMS1=1,2 ATOMS2=3,4 USEGPU GPU_BACKEND=CUDA
+s: SUM ARG=d PERIODIC=NO
+BIASVALUE ARG=s
+c: DISTANCE ATOMS1=1,2 ATOMS2=3,4 COMPONENTS USEGPU GPU_BACKEND=CUDA
+PRINT ARG=d,c.x,c.y,c.z FILE=colvar FMT=%8.4f

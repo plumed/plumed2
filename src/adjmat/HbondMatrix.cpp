@@ -203,10 +203,10 @@ should be relatively straightforward.
 
 namespace PLMD {
 namespace adjmat {
-typedef AdjacencyMatrixBase<HbondMatrix> hmap;
+typedef AdjacencyMatrixBase<HbondMatrix<SwitchingFunction>> hmap;
 PLUMED_REGISTER_ACTION(hmap,"HBOND_MATRIX_CPU")
-// with USEGPU, HBOND_MATRIX_ACC of the gpu_openacc module
-typedef AccelerableShortcut<hmap> hmapshortcut;
+// with USEGPU, HBOND_MATRIX_ACC or HBOND_MATRIX_CUDA of the modules gpu_openacc and gpu_cuda_hip
+typedef AccelerableShortcut<hmap,true> hmapshortcut;
 PLUMED_REGISTER_ACTION(hmapshortcut,"HBOND_MATRIX")
 
 }

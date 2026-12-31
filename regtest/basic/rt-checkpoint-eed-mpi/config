@@ -38,18 +38,18 @@ function plumed_regtest_before() {
   # A) four processes, restart with four processes from step 20
   mkdir dd-dd ; cd dd-dd ; cp ../plumed.dat .
   checkpoint_step 1 write $mpi $plumed driver --plumed plumed.dat --ixyz ../part.xyz --checkpoint-stride 10 --debug-dd yes || return 1
-  checkpoint_step 2 restart $mpi $plumed driver --plumed plumed.dat --ixyz ../traj.xyz --checkpoint-stride 10 --debug-dd yes --restart-from-checkpoint plumed.cpt || return 1
+  checkpoint_step 2 restart $mpi $plumed driver --plumed plumed.dat --ixyz ../traj.xyz --checkpoint-stride 10 --debug-dd yes --restart-from-checkpoint plumed.cpt --log-file plumed.log || return 1
   cd ..
   # B) checkpoint written by four processes (STRIDE=7), restart with one process from step 21
   mkdir dd-serial ; cd dd-serial
   sed 's/^CHECKPOINT.*/CHECKPOINT FILE=plumed.cpt STRIDE=7/' ../plumed.dat > plumed.dat
   checkpoint_step 1 write $mpi $plumed driver --plumed plumed.dat --ixyz ../part.xyz --debug-dd yes || return 1
-  checkpoint_step 2 restart $plumed_nompi driver --plumed plumed.dat --ixyz ../traj.xyz --restart-from-checkpoint plumed.cpt || return 1
+  checkpoint_step 2 restart $plumed_nompi driver --plumed plumed.dat --ixyz ../traj.xyz --restart-from-checkpoint plumed.cpt --log-file plumed.log || return 1
   cd ..
   # C) checkpoint written by one process, restart with four processes from step 20
   mkdir serial-dd ; cd serial-dd ; cp ../plumed.dat .
   checkpoint_step 1 write $plumed_nompi driver --plumed plumed.dat --ixyz ../part.xyz --checkpoint-stride 10 || return 1
-  checkpoint_step 2 restart $mpi $plumed driver --plumed plumed.dat --ixyz ../traj.xyz --checkpoint-stride 10 --debug-dd yes --restart-from-checkpoint plumed.cpt || return 1
+  checkpoint_step 2 restart $mpi $plumed driver --plumed plumed.dat --ixyz ../traj.xyz --checkpoint-stride 10 --debug-dd yes --restart-from-checkpoint plumed.cpt --log-file plumed.log || return 1
   cd ..
 }
 
@@ -61,7 +61,8 @@ function plumed_regtest_after() {
       $1!~/^#/{m++; if($1!=t[m]) bad=1; x=$2-e[m]; if(x<0) x=-x; s=(e[m]<0?-e[m]:e[m]); if(s<1) s=1; if(x>1e-9*s) bad=1}
       END{if(m!=n) bad=1; print d "/eed.dat " (bad?"DIFFERENT":"SAME WITHIN 1e-9")}' eed.dat $d/eed.dat
     test $d = serial && continue
-    if grep -q "not stored in the checkpoint\|not in the checkpoint" $d/out2 $d/err2 ; then echo "$d: state not restored" ; fi
-    grep -h "Checkpoint state restored" $d/out2 | sed 's/by PLUMED.*//' | sort -u
+    # the log is in its own file: in the output of mpirun a line of another process can cut these
+    if grep -q "not stored in the checkpoint\|not in the checkpoint" $d/plumed.log $d/err2 ; then echo "$d: state not restored" ; fi
+    grep -h "Checkpoint state restored" $d/plumed.log | sed 's/by PLUMED.*//' | sort -u
   done > restart_check
 }

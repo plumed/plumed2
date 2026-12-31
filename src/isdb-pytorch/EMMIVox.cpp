@@ -38,7 +38,7 @@
 #include <cmath>
 #include <map>
 #include <numeric>
-#include <ctime>
+#include <chrono>
 #include <algorithm>
 #include <utility>
 #include "tools/Random.h"
@@ -301,7 +301,7 @@ void EMMIVOX::registerKeywords( Keywords& keys ) {
   keys.addFlag("BFACT_READ",false,"Read Bfactor on RESTART (automatic with DBFACT>0)");
   keys.addFlag("BFACT_MINIMIZE",false,"Accept only moves that decrease energy");
   keys.addFlag("MARTINI",false,"Use Martini scattering factors");
-  keys.add("optional","SEED","seed of the random number generator used by the Monte Carlo sampling of the Bfactors (by default it is taken from the clock at every run)");
+  keys.add("optional","SEED","seed of the random number generator used by the Monte Carlo sampling of the Bfactors (by default it is taken from the clock at every run). Actions with the same SEED use the same random numbers: give a different SEED to each of them");
   keys.addOutputComponent("scoreb","default","scalar","Bayesian score");
   keys.addOutputComponent("scale", "default","scalar","scale factor");
   keys.addOutputComponent("offset","default","scalar","offset");
@@ -595,9 +595,10 @@ EMMIVOX::EMMIVOX(const ActionOptions&ao):
     const unsigned long long nr = multi_sim_comm.Get_size();
     iseed = static_cast<unsigned>(1 + (static_cast<unsigned long long>(seed)*nr+replica_) % 2147483646ULL);
   } else {
-    iseed = time(NULL)+replica_;
+    auto ts = std::chrono::time_point_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now()).time_since_epoch().count();
+    iseed = static_cast<unsigned>(ts)+replica_;
   }
-  random_.setSeed(-static_cast<int>(iseed));
+  random_.setSeed(-iseed);
 
   // request atoms
   requestAtoms(atoms);

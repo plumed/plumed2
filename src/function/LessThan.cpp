@@ -447,13 +447,13 @@ was described in the previous section is not performed.
 */
 //+ENDPLUMEDOC
 
-typedef FunctionShortcut<LessThan> LessThanShortcut;
+typedef FunctionShortcut<LessThan<SwitchingFunction>> LessThanShortcut;
 PLUMED_REGISTER_ACTION(LessThanShortcut,"LESS_THAN")
-typedef FunctionOfScalar<LessThan> ScalarLessThan;
+typedef FunctionOfScalar<LessThan<SwitchingFunction>> ScalarLessThan;
 PLUMED_REGISTER_ACTION(ScalarLessThan,"LESS_THAN_SCALAR")
-typedef FunctionOfVector<LessThan> VectorLessThan;
+typedef FunctionOfVector<LessThan<SwitchingFunction>> VectorLessThan;
 PLUMED_REGISTER_ACTION(VectorLessThan,"LESS_THAN_VECTOR")
-typedef FunctionOfMatrix<LessThan> MatrixLessThan;
+typedef FunctionOfMatrix<LessThan<SwitchingFunction>> MatrixLessThan;
 PLUMED_REGISTER_ACTION(MatrixLessThan,"LESS_THAN_MATRIX")
 
 }

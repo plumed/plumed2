@@ -23,24 +23,24 @@
 #define __PLUMED_function_LessThan_h
 #include "FunctionSetup.h"
 #include "tools/SwitchingFunction.h"
+#include "tools/HostDevice.h"
 
 #include <cmath>
 
 namespace PLMD {
 namespace function {
 
+/// SF is the type of the switching function: SwitchingFunction on the CPU, SwitchingFunctionAccelerable (no CUSTOM) on the GPU
+template <class SF>
 class LessThan {
 public:
   bool squared{false};
-#ifdef _OPENACC
-  SwitchingFunctionAccelerable switchingFunction;
-#else
-  SwitchingFunction switchingFunction;
-#endif //_OPENACC
+  SF switchingFunction;
   static void registerKeywords( Keywords& keys );
   static void read( LessThan& func,
                     ActionWithArguments* action,
                     FunctionOptions& options );
+  PLUMED_HOST_DEVICE
   static void calc( const LessThan& func,
                     bool noderiv,
                     const View<const double>& args,
@@ -57,7 +57,8 @@ public:
 #endif //_OPENACC
 };
 
-void LessThan::registerKeywords(Keywords& keys) {
+template <class SF>
+void LessThan<SF>::registerKeywords(Keywords& keys) {
   keys.add("compulsory","NN","6","The n parameter of the switching function ");
   keys.add("compulsory","MM","0","The m parameter of the switching function; 0 implies 2*NN");
   keys.add("compulsory","D_0","0.0","The d_0 parameter of the switching function");
@@ -69,7 +70,8 @@ void LessThan::registerKeywords(Keywords& keys) {
   keys.setValueDescription("scalar/vector/matrix","a function that is one if the input is less than a threshold");
 }
 
-void LessThan::read( LessThan& func, ActionWithArguments* action, FunctionOptions& options ) {
+template <class SF>
+void LessThan<SF>::read( LessThan& func, ActionWithArguments* action, FunctionOptions& options ) {
   options.derivativeZeroIfValueIsZero = true;
   if( action->getNumberOfArguments()!=1 ) {
     ActionWithVector* av = dynamic_cast<ActionWithVector*>( action );
@@ -111,10 +113,12 @@ void LessThan::read( LessThan& func, ActionWithArguments* action, FunctionOption
   }
 }
 
-void LessThan::calc( const LessThan& func,
-                     bool noderiv,
-                     const View<const double>& args,
-                     FunctionOutput& funcout ) {
+template <class SF>
+PLUMED_HOST_DEVICE
+void LessThan<SF>::calc( const LessThan& func,
+                         bool noderiv,
+                         const View<const double>& args,
+                         FunctionOutput& funcout ) {
   double d;
   if( func.squared ) {
     funcout.values[0] = func.switchingFunction.calculateSqr( args[0], d );

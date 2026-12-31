@@ -1,0 +1,18 @@
+type=driver
+plumed_modules="gpu_cuda_hip adjmat matrixtools"
+mpiprocs=2
+arg="--plumed plumed.dat --ixyz water-box-512.xyz --length-units A --dump-forces forces --dump-forces-fmt %10.5f --dump-full-virial"
+extra_files="../../adjmat/rt-hbond-dmax/water-box-512.xyz"
+# skipped on the CI where gpu_cuda_hip is not built, or there is no GPU
+PLUMED_ALLOW_SKIP_ON_CI=yes
+plumed_needs_device=cuda
+
+function plumed_regtest_after(){
+  # the sign of a zero depends on the compiler
+  sed 's/-0\.000000/ 0.000000/g' differences > unsigned && mv unsigned differences
+  # the largest force, and component of the virial, of the differences on each process: must be zero
+  for rank in 0 1 ; do
+    awk 'NF==4 || NF==9{for(i=(NF==4?2:1);i<=NF;i++){v=$i<0?-$i:$i; if(v>m)m=v}; n++} END{printf("%d lines, the largest value is %.4f\n",n,m)}' forces.$rank
+  done > maxforce
+  rm -f forces.0 forces.1
+}

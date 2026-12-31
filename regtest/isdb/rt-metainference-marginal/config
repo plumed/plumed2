@@ -1,0 +1,12 @@
+plumed_modules=isdb
+type=driver
+arg="--plumed plumed.dat --ixyz traj.xyz"
+
+function plumed_regtest_before(){
+  awk 'BEGIN{for(i=0;i<12;i++) printf "3\n20 20 20\nX 0 0 0\nX %.3f 0 0\nX 0.3 %.3f 0\n", 1+0.02*i*i, 1.2+0.1*i}' > traj.xyz
+}
+
+function plumed_regtest_after(){
+  # deriv: time, index of the derivative, derivative of a.score, derivative of n.score
+  awk '!/^#/{d=$3-$4; if(d<0)d=-d; if(d>m)m=d; n++} END{printf "%d derivatives, max |analytical - numerical| below 1e-3: %s\n", n, (m<1e-3?"yes":"no")}' deriv > deriv_check
+}

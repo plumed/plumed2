@@ -30,6 +30,7 @@
 #include "Vector.h"
 #include "Tensor.h"
 #include "core/Colvar.h"
+#include "HostDevice.h"
 
 namespace PLMD {
 
@@ -41,8 +42,8 @@ private:
     std::size_t nderivPerComponent;
     T* derivatives;
   public:
-    DerivHelper(T* d, std::size_t n ) : nderivPerComponent(n), derivatives(d) {}
-    View2D<T, helpers::dynamic_extent, 3> operator[](std::size_t i) {
+    PLUMED_HOST_DEVICE DerivHelper(T* d, std::size_t n ) : nderivPerComponent(n), derivatives(d) {}
+    PLUMED_HOST_DEVICE View2D<T, helpers::dynamic_extent, 3> operator[](std::size_t i) {
       //the -9 is to "exclude" the virial (even if tecnically is still accessible)
       return { derivatives + i*nderivPerComponent, nderivPerComponent-9 };
     }
@@ -52,7 +53,7 @@ private:
       return Vector( derivatives[base], derivatives[base+1], derivatives[base+2] );
     }
 
-    View<T,3> getView( std::size_t valueID, std::size_t atomID) {
+    PLUMED_HOST_DEVICE View<T,3> getView( std::size_t valueID, std::size_t atomID) {
       std::size_t base = valueID*nderivPerComponent + 3*atomID;
       return View<T,3> { derivatives +base};
     }
@@ -63,7 +64,7 @@ public:
     std::size_t nderivPerComponent;
     T* derivatives;
   public:
-    VirialHelper(T* d, std::size_t n ) : nderivPerComponent(n), derivatives(d) {}
+    PLUMED_HOST_DEVICE VirialHelper(T* d, std::size_t n ) : nderivPerComponent(n), derivatives(d) {}
     Tensor operator[](std::size_t i) const {
       std::size_t n=(i+1)*nderivPerComponent;
       return Tensor( derivatives[n-9],
@@ -80,7 +81,7 @@ public:
       std::size_t n=(i+1)*nderivPerComponent-9;
       return View<T,9> {derivatives+n};
     }
-    void set( std::size_t i, const Tensor& v ) {
+    PLUMED_HOST_DEVICE void set( std::size_t i, const Tensor& v ) {
       std::size_t n=(i+1)*nderivPerComponent;
       derivatives[n-9]=v[0][0];
       derivatives[n-8]=v[0][1];
@@ -97,7 +98,7 @@ public:
   View<T> values;
   DerivHelper derivs;
   VirialHelper virial;
-  ColvarOutput( View<T> v, std::size_t nderivPerComponent, T *derivatives ):
+  PLUMED_HOST_DEVICE ColvarOutput( View<T> v, std::size_t nderivPerComponent, T *derivatives ):
     ncomponents(v.size()),
     values(v),
     derivs(derivatives,nderivPerComponent),

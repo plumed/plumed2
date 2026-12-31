@@ -23,6 +23,7 @@
 #define __PLUMED_colvar_ColvarShortcut_h
 
 #include "core/ActionShortcut.h"
+#include "core/GpuBackend.h"
 
 namespace PLMD {
 namespace colvar {
@@ -46,9 +47,7 @@ void ColvarShortcut<T>::registerKeywords(Keywords& keys ) {
   keys.addActionNameSuffix("_SCALAR");
   keys.addActionNameSuffix("_VECTOR");
   //GPU related settings
-  keys.addFlag("USEGPU",false,"run this calculation on the GPU");
-  keys.addLinkInDocForFlag("USEGPU","module_gpu_openacc.md");
-  keys.addActionNameSuffix("_VECTORACC");
+  GpuActionChoice::registerKeywords( keys, "_VECTOR", "OPENACC CUDA" );
 }
 
 template <class T>
@@ -56,15 +55,13 @@ ColvarShortcut<T>::ColvarShortcut(const ActionOptions&ao):
   Action(ao),
   ActionShortcut(ao) {
   bool scalar=true;
-  // with USEGPU the vector is computed by the GPU version (provided by the gpu_openacc module)
-  bool usegpuFLAG=false;
-  parseFlag("USEGPU",usegpuFLAG);
-  const std::string vector=getName() + "_VECTOR" + (usegpuFLAG ? "ACC " : " ");
+  // with USEGPU the vector is computed by the GPU version (provided by the GPU modules)
+  const GpuActionChoice vector( *this, "_VECTOR", "OPENACC CUDA" );
   if( getName()=="MASS" || getName()=="CHARGE" || getName()=="POSITION" ) {
     std::string inpt;
     parse("ATOMS",inpt);
     if( inpt.length()>0 ) {
-      readInputLine( getShortcutLabel() + ": " + vector + "ATOMS=" + inpt + " " + convertInputLineToString() );
+      readInputLine( getShortcutLabel() + ": " + vector.getName() + " ATOMS=" + inpt + " " + convertInputLineToString() );
       scalar=false;
     }
   }
@@ -74,7 +71,7 @@ ColvarShortcut<T>::ColvarShortcut(const ActionOptions&ao):
         std::string inpt;
         parseNumbered( key, 1, inpt );
         if( inpt.length()>0 ) {
-          readInputLine( getShortcutLabel() + ": " + vector + key + "1=" + inpt + " " + convertInputLineToString() );
+          readInputLine( getShortcutLabel() + ": " + vector.getName() + " " + key + "1=" + inpt + " " + convertInputLineToString() );
           scalar=false;
           break;
         }
@@ -82,7 +79,7 @@ ColvarShortcut<T>::ColvarShortcut(const ActionOptions&ao):
     }
   }
   if( scalar ) {
-    if( usegpuFLAG ) {
+    if( vector.useGpu() ) {
       log.printf("  USEGPU is ignored: a single %s is computed on the CPU\n",getName().c_str());
     }
     readInputLine( getShortcutLabel() + ": " + getName() + "_SCALAR " + convertInputLineToString() );

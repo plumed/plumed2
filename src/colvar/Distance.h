@@ -25,6 +25,7 @@
 #include "ColvarInput.h"
 #include "MultiColvarTemplate.h"
 #include "tools/Pbc.h"
+#include "tools/HostDevice.h"
 
 namespace PLMD {
 namespace colvar {
@@ -53,6 +54,7 @@ public:
   static unsigned getModeAndSetupValues( ActionWithValue* av );
 // active methods:
   void calculate() override;
+  PLUMED_HOST_DEVICE
   static void calculateCV( const ColvarInput<T>& cvin,
                            ColvarOutput<T>& cvout );
 };
@@ -220,7 +222,7 @@ void  Distance<T>::calculate() {
 }
 
 template <typename T>
-void  Distance<T>::calculateCV( const ColvarInput<T>& cvin, ColvarOutput<T>& cvout ) {
+PLUMED_HOST_DEVICE void  Distance<T>::calculateCV( const ColvarInput<T>& cvin, ColvarOutput<T>& cvout ) {
   auto distance=delta(cvin.pos[0],cvin.pos[1]);
   //these six can be compacted in a scoped `using namespac3 PLMD::Versors` but plumedcheck won't approve (even in a comment, hence the 3)
   using PLMD::Versors::xp;
@@ -236,14 +238,14 @@ void  Distance<T>::calculateCV( const ColvarInput<T>& cvin, ColvarOutput<T>& cvo
     if( cvin.noderiv ) {
       return;
     }
-    cvout.derivs[0][0] = xm<T>;
-    cvout.derivs[0][1] = xp<T>;
+    cvout.derivs[0][0] = xm<T>();
+    cvout.derivs[0][1] = xp<T>();
 
-    cvout.derivs[1][0] = ym<T>;
-    cvout.derivs[1][1] = yp<T>;
+    cvout.derivs[1][0] = ym<T>();
+    cvout.derivs[1][1] = yp<T>();
 
-    cvout.derivs[2][0] = zm<T>;
-    cvout.derivs[2][1] = zp<T>;
+    cvout.derivs[2][0] = zm<T>();
+    cvout.derivs[2][1] = zp<T>();
     ColvarInput<T>::setBoxDerivativesNoPbc( cvin, cvout );
   } else if(cvin.mode==components::scaled) {
     auto d=cvin.pbc.realToScaled(distance);
@@ -253,12 +255,12 @@ void  Distance<T>::calculateCV( const ColvarInput<T>& cvin, ColvarOutput<T>& cvo
     if( cvin.noderiv ) {
       return;
     }
-    cvout.derivs[0][0].copyConv(matmul(cvin.pbc.getInvBox(),xm<T>));
-    cvout.derivs[0][1].copyConv(matmul(cvin.pbc.getInvBox(),xp<T>));
-    cvout.derivs[1][0].copyConv(matmul(cvin.pbc.getInvBox(),ym<T>));
-    cvout.derivs[1][1].copyConv(matmul(cvin.pbc.getInvBox(),yp<T>));
-    cvout.derivs[2][0].copyConv(matmul(cvin.pbc.getInvBox(),zm<T>));
-    cvout.derivs[2][1].copyConv(matmul(cvin.pbc.getInvBox(),zp<T>));
+    cvout.derivs[0][0].copyConv(matmul(cvin.pbc.getInvBox(),xm<T>()));
+    cvout.derivs[0][1].copyConv(matmul(cvin.pbc.getInvBox(),xp<T>()));
+    cvout.derivs[1][0].copyConv(matmul(cvin.pbc.getInvBox(),ym<T>()));
+    cvout.derivs[1][1].copyConv(matmul(cvin.pbc.getInvBox(),yp<T>()));
+    cvout.derivs[2][0].copyConv(matmul(cvin.pbc.getInvBox(),zm<T>()));
+    cvout.derivs[2][1].copyConv(matmul(cvin.pbc.getInvBox(),zp<T>()));
   } else if(cvin.mode==components::squared) {
     const double value=distance.modulo2();
     cvout.values[0] = value;

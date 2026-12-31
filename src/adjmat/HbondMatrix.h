@@ -25,6 +25,7 @@
 #include "AdjacencyMatrixBase.h"
 #include "tools/SwitchingFunction.h"
 #include "tools/Angle.h"
+#include "tools/HostDevice.h"
 
 #include <string>
 #include <cmath>
@@ -32,20 +33,17 @@
 
 namespace PLMD {
 namespace adjmat {
+/// SF is the type of the switching function: SwitchingFunction on the CPU, SwitchingFunctionAccelerable (no CUSTOM) on the GPU
+template <class SF>
 class HbondMatrix {
 public:
-#ifdef _OPENACC
-  SwitchingFunctionAccelerable distanceOOSwitch;
-  SwitchingFunctionAccelerable distanceOHSwitch;
-  SwitchingFunctionAccelerable angleSwitch;
-#else
-  SwitchingFunction distanceOOSwitch;
-  SwitchingFunction distanceOHSwitch;
-  SwitchingFunction angleSwitch;
-#endif
+  SF distanceOOSwitch;
+  SF distanceOHSwitch;
+  SF angleSwitch;
   static void registerKeywords( Keywords& keys );
   template <typename myPTM>
   void parseInput( AdjacencyMatrixBase<HbondMatrix,myPTM>* action );
+  PLUMED_HOST_DEVICE
   static void calculateWeight( const HbondMatrix& data,
                                const AdjacencyMatrixInput& input,
                                MatrixOutput output );
@@ -66,7 +64,8 @@ public:
 };
 
 
-inline void HbondMatrix::registerKeywords( Keywords& keys ) {
+template <class SF>
+void HbondMatrix<SF>::registerKeywords( Keywords& keys ) {
   // the CPU and GPU versions (HBOND_MATRIX_CPU, HBOND_MATRIX_ACC) are documented with the shortcut HBOND_MATRIX
   keys.setDisplayName("HBOND_MATRIX");
   keys.reset_style("GROUP","deprecated");
@@ -87,8 +86,9 @@ inline void HbondMatrix::registerKeywords( Keywords& keys ) {
   keys.linkActionInDocs("ASWITCH","LESS_THAN");
 }
 
+template <class SF>
 template <typename myPTM>
-void HbondMatrix::parseInput( AdjacencyMatrixBase<HbondMatrix,myPTM>* action ) {
+void HbondMatrix<SF>::parseInput( AdjacencyMatrixBase<HbondMatrix,myPTM>* action ) {
   std::string errors;
   std::string OOinput;
   action->parse("SWITCH",OOinput);
@@ -125,9 +125,11 @@ void HbondMatrix::parseInput( AdjacencyMatrixBase<HbondMatrix,myPTM>* action ) {
   action->setLinkCellCutoff( false, distanceOOSwitch.get_dmax(), distanceOHSwitch.get_dmax(), true, true );
 }
 
-inline void HbondMatrix::calculateWeight( const HbondMatrix& data,
-    const AdjacencyMatrixInput& input,
-    MatrixOutput output ) {
+template <class SF>
+PLUMED_HOST_DEVICE
+void HbondMatrix<SF>::calculateWeight( const HbondMatrix& data,
+                                       const AdjacencyMatrixInput& input,
+                                       MatrixOutput output ) {
   Vector ood = input.pos;
   double ood_l = ood.modulo2(); // acceptor - donor
   if( ood_l<epsilon) {

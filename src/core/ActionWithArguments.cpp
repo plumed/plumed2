@@ -397,6 +397,17 @@ void ActionWithArguments::calculateNumericalDerivatives( ActionWithValue* a ) {
   }
 }
 
+void ActionWithArguments::checkArgumentsAreCalculated() const {
+  for(const auto & arg : arguments) {
+    ActionWithValue* action=arg->getPntrToAction();
+    if( action && !arg->isConstant() && !action->calculateOnUpdate() && !action->isActive() ) {
+      error("the value " + arg->getName() + " was not calculated at the last step. "
+            "At the end of the run (e.g. with STRIDE=0, the default) only the values that are collected or averaged over the trajectory "
+            "(e.g. with COLLECT or HISTOGRAM), or used at the last step by another action, can be written. Use STRIDE to write an instantaneous value");
+    }
+  }
+}
+
 double ActionWithArguments::getProjection(unsigned i,unsigned j)const {
   plumed_massert(i<arguments.size()," making projections with an index which  is too large");
   plumed_massert(j<arguments.size()," making projections with an index which  is too large");
@@ -483,6 +494,11 @@ bool constantDependsOnAtoms( Value* value, std::unordered_set<const Value*>& vis
 bool ActionWithArguments::calculateConstantValues( const bool& haveatoms ) {
   ActionWithValue* awval = castToActionWithValue();
   if( !awval || arguments.size()==0 ) {
+    return false;
+  }
+  const auto* atomistic=castToActionAtomistic();
+  if( atomistic && atomistic->getNumberOfAtoms()>0 ) {
+    // The requested atom data can vary even when every argument is constant.
     return false;
   }
   bool constant = true, atoms=false;

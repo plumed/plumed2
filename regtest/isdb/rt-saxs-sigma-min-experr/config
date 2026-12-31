@@ -1,0 +1,8 @@
+plumed_modules=isdb
+type=driver
+arg="--plumed plumed.dat --mf_pdb traj.pdb"
+
+# the same structure for 10 steps: only the Monte Carlo of MGAUSS changes the sigmas
+function plumed_regtest_before(){
+  for ((i=0;i<10;i++)) ; do cat structure.pdb ; done > traj.pdb
+}

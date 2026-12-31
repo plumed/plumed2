@@ -25,11 +25,14 @@
 #include "tools/SwitchingFunction.h"
 #include "ActionVolume.h"
 #include "tools/HistogramBead.h"
+#include "tools/HostDevice.h"
 
 
 namespace PLMD {
 namespace volumes {
 
+/// SF is the type of the switching function: SwitchingFunction on the CPU, SwitchingFunctionAccelerable (no CUSTOM) on the GPU
+template <class SF>
 class VolumeInCylinder {
 public:
   using precision=double;
@@ -39,11 +42,7 @@ public:
   double min{0.0}, max{0.0}, sigma{0.0};
   HistogramBead::KernelType kerneltype{HistogramBead::KernelType::gaussian};
   std::array<unsigned,3> dir{};
-#ifdef _OPENACC
-  SwitchingFunctionAccelerable switchingFunction;
-#else
-  SwitchingFunction switchingFunction;
-#endif //_OPENACC
+  SF switchingFunction;
   static void registerKeywords( Keywords& keys );
   template<typename TPM>
   void parseInput( ActionVolume<VolumeInCylinder, TPM>* action );
@@ -54,6 +53,7 @@ public:
   template<typename TPM>
   static void parseAtoms( ActionVolume<VolumeInCylinder, TPM>* action,
                           std::vector<AtomNumber>& atom );
+  PLUMED_HOST_DEVICE
   static void calculateNumberInside( const VolumeInput& input,
                                      const VolumeInCylinder& actioninput,
                                      VolumeOutput& output );
@@ -71,7 +71,8 @@ docylinder, min, max, sigma, kerneltype, dir[0:3])
 #endif //_OPENACC
 };
 
-void VolumeInCylinder::registerKeywords( Keywords& keys ) {
+template <class SF>
+void VolumeInCylinder<SF>::registerKeywords( Keywords& keys ) {
   keys.setDisplayName("INCYLINDER");
   keys.add("atoms","CENTER","the atom whose vicinity we are interested in examining");
   keys.add("optional","SIGMA","the width of the function to be used for kernel density estimation");
@@ -83,8 +84,9 @@ void VolumeInCylinder::registerKeywords( Keywords& keys ) {
   keys.linkActionInDocs("RADIUS","LESS_THAN");
 }
 
+template <class SF>
 template<typename TPM>
-void VolumeInCylinder::parseInput( ActionVolume<VolumeInCylinder, TPM>* action ) {
+void VolumeInCylinder<SF>::parseInput( ActionVolume<VolumeInCylinder, TPM>* action ) {
   action->parse("SIGMA",sigma);
   std::string mykerneltype;
   action->parse("KERNEL",mykerneltype);
@@ -129,9 +131,10 @@ void VolumeInCylinder::parseInput( ActionVolume<VolumeInCylinder, TPM>* action )
   }
 }
 
+template <class SF>
 template<typename TPM>
-void VolumeInCylinder::parseAtoms( ActionVolume<VolumeInCylinder, TPM>* action,
-                                   std::vector<AtomNumber>& atom ) {
+void VolumeInCylinder<SF>::parseAtoms( ActionVolume<VolumeInCylinder, TPM>* action,
+                                       std::vector<AtomNumber>& atom ) {
   action->parseAtomList("CENTER",atom);
   if( atom.size()!=1 ) {
     action->error("should only be one atom specified");
@@ -139,7 +142,9 @@ void VolumeInCylinder::parseAtoms( ActionVolume<VolumeInCylinder, TPM>* action,
   action->log.printf("  center of cylinder is at position of atom : %d\n",atom[0].serial() );
 }
 
-void VolumeInCylinder::calculateNumberInside( const VolumeInput& input,
+template <class SF>
+PLUMED_HOST_DEVICE
+void VolumeInCylinder<SF>::calculateNumberInside( const VolumeInput& input,
     const VolumeInCylinder& actioninput,
     VolumeOutput& output ) {
   // Calculate position of atom wrt to origin

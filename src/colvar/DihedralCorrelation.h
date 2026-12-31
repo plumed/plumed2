@@ -24,6 +24,7 @@
 #include "Colvar.h"
 #include "ColvarInput.h"
 #include "tools/Torsion.h"
+#include "tools/HostDevice.h"
 
 #include <string>
 #include <cmath>
@@ -44,7 +45,7 @@ public:
   static void parseAtomList( const int& num, std::vector<AtomNumber>& t, ActionAtomistic* aa );
   static unsigned getModeAndSetupValues( ActionWithValue* av );
   void calculate() override;
-  static void calculateCV( const ColvarInput<T>& cvin, ColvarOutput<T>& cvout );
+  PLUMED_HOST_DEVICE static void calculateCV( const ColvarInput<T>& cvin, ColvarOutput<T>& cvout );
 };
 
 template <typename T>
@@ -118,7 +119,7 @@ void DihedralCorrelation<T>::calculate() {
 }
 
 template <typename T>
-void DihedralCorrelation<T>::calculateCV( const ColvarInput<T>& cvin, ColvarOutput<T>& cvout ) {
+PLUMED_HOST_DEVICE void DihedralCorrelation<T>::calculateCV( const ColvarInput<T>& cvin, ColvarOutput<T>& cvout ) {
   const auto d10=delta(cvin.pos[1],cvin.pos[0]);
   const auto d11=delta(cvin.pos[2],cvin.pos[1]);
   const auto d12=delta(cvin.pos[3],cvin.pos[2]);

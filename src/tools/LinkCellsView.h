@@ -25,6 +25,7 @@
 #include "Vector.h"
 #include "Tensor.h"
 #include "Tools.h"
+#include "HostDevice.h"
 #include <cmath>
 #include <cstddef>
 #include <limits>
@@ -120,7 +121,7 @@ struct LinkCellsView {
 /// No `acc routine` pragma: as the templated kernels of the actions, the device versions
 /// of these templates are generated where they are called from a compute region
 template<typename Visitor>
-inline void forEachCandidate( const LinkCellsView& view, const Vector& pos, Visitor& visit ) {
+PLUMED_HOST_DEVICE inline void forEachCandidate( const LinkCellsView& view, const Vector& pos, Visitor& visit ) {
   constexpr int maxoff=LinkCellsView::maxSubdivision;
   // the cell of the position and where it is inside it (from 0 to 1), as in LinkCells::findCellUnchecked
   Vector fpos=matmul( view.invBoxT, view.nopbc ? pos-view.origin : pos );
@@ -238,7 +239,7 @@ struct LinkCellsNeighborFilter {
   // cppcheck-suppress uninitMemberVarNoCtor
   Visitor& visit;
 
-  inline void operator()( const std::size_t j, const Vector& d ) {
+  PLUMED_HOST_DEVICE inline void operator()( const std::size_t j, const Vector& d ) {
     const double d2=d.modulo2();
     const unsigned atom=view.lists[j];
     if( d2<=view.cutoff2 && atom!=self ) {
@@ -248,7 +249,7 @@ struct LinkCellsNeighborFilter {
 };
 
 template<typename Visitor>
-inline void forEachNeighbor( const LinkCellsView& view, const Vector& pos, const unsigned self, Visitor& visit ) {
+PLUMED_HOST_DEVICE inline void forEachNeighbor( const LinkCellsView& view, const Vector& pos, const unsigned self, Visitor& visit ) {
   LinkCellsNeighborFilter<Visitor> filter{view,self,visit};
   forEachCandidate( view, pos, filter );
 }

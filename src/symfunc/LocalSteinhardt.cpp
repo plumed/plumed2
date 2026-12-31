@@ -25,6 +25,7 @@
 #include "core/PlumedMain.h"
 #include "core/ActionSet.h"
 #include "core/ActionWithValue.h"
+#include "CoordinationNumbers.h"
 
 namespace PLMD {
 namespace symfunc {
@@ -481,6 +482,8 @@ class LocalSteinhardt : public ActionShortcut {
 private:
   std::string getSymbol( const int& m ) const ;
   std::string getArgsForStack( const int& l, const std::string& lab ) const;
+/// the list of the arguments of LOCAL_Qn_SUMS for the labels of a group
+  std::string getArgsForSums( const int& l, const std::vector<std::string>& labs ) const;
 public:
   static void registerKeywords( Keywords& keys );
   explicit LocalSteinhardt(const ActionOptions&);
@@ -513,9 +516,11 @@ void LocalSteinhardt::registerKeywords( Keywords& keys ) {
   keys.needsAction("CUSTOM");
   keys.needsAction("TRANSPOSE");
   keys.needsAction("MATRIX_VECTOR_PRODUCT");
-  keys.addFlag("USEGPU",false,"run part of this calculation on the GPU");
+  CoordinationNumbers::gpuKeywords( keys, "run part of this calculation on the GPU" );
   keys.addFlag("SERIAL",false,"do the calculation in serial: with MPI only the first process computes (with USEGPU, on its GPU), and the results are shared");
-  keys.addFlag("MULTIGPU",false,"with USEGPU and MPI, share the calculation between the processes, each using its own GPU (by default only the first process uses its GPU)");
+  // without MASK, the sums of the scalar products are computed without the contact matrix
+  keys.addActionNameSuffix("_SUMS");
+  keys.addActionNameSuffix("_DENOM_SUMS");
 }
 
 std::string LocalSteinhardt::getSymbol( const int& m ) const {
@@ -544,17 +549,17 @@ std::string LocalSteinhardt::getArgsForStack( const int& l, const std::string& s
   return data_mat;
 }
 
+std::string LocalSteinhardt::getArgsForSums( const int& l, const std::vector<std::string>& labs ) const {
+  std::string args;
+  for(const auto & lab : labs) {
+    args += (args.empty() ? "" : ",") + getArgsForStack( l, lab ).substr( std::string(" ARG=").length() );
+  }
+  return args;
+}
+
 LocalSteinhardt::LocalSteinhardt(const ActionOptions& ao):
   Action(ao),
   ActionShortcut(ao) {
-
-  bool usegpu;
-  parseFlag("USEGPU",usegpu);
-  bool serial, multigpu;
-  parseFlag("SERIAL",serial);
-  parseFlag("MULTIGPU",multigpu);
-  // passed to the actions that can run on the GPU
-  const std::string doUSEGPU = std::string(usegpu?" USEGPU":"") + (serial?" SERIAL":"") + (multigpu?" MULTIGPU":"");
 
 #define createLabel(name) const std::string name##Lab = getShortcutLabel()+"_"#name;
   bool lowmem;
@@ -570,6 +575,19 @@ LocalSteinhardt::LocalSteinhardt(const ActionOptions& ao):
   Tools::convert( 2*(2*l+1), twolplusone );
   createLabel( uvec );
   readInputLine( uvecLab + ": ONES SIZE=" + twolplusone );
+  std::string sw_str;
+  parse("SWITCH",sw_str);
+  std::string maskstr;
+  parse("MASK",maskstr);
+  const CoordinationNumbers::Where where = CoordinationNumbers::readWhere( this, maskstr.length()>0 ? "MASK" : "" );
+  // The sums are computed without the contact matrix, if possible. The matrices are created also when they are not needed, as inputs
+  // can use their labels: they are computed only if something uses them
+  const bool fused = maskstr.length()==0 && where.backend!="OPENACC";
+  const std::string matrixFlags = where.matrix + CoordinationNumbers::matrixBackend(where.matrix);
+  if( maskstr.length()>0 ) {
+    maskstr=" MASK=" + maskstr;
+  }
+  std::string sumsinp;
   // Read in species keyword
   std::string sp_str;
   parse("SPECIES",sp_str);
@@ -614,22 +632,16 @@ LocalSteinhardt::LocalSteinhardt(const ActionOptions& ao):
     // Now normalise all the vectors by doing Hadammard "product" with normalising matrix
     createLabel( vecs );
     readInputLine( vecsLab + ": CUSTOM ARG=" + uvecsLab + ","
-                   + nmatLab + " FUNC=x/y PERIODIC=NO");
+                   + nmatLab + " FUNC=select(y,x/y,0) PERIODIC=NO");
     // And transpose the matrix
     createLabel( vecsT );
     readInputLine( vecsTLab + ": TRANSPOSE ARG=" + vecsLab );
-    std::string sw_str;
-    parse("SWITCH",sw_str);
-    std::string maskstr;
-    parse("MASK",maskstr);
-    if( maskstr.length()>0 ) {
-      maskstr=" MASK=" + maskstr;
-    }
     readInputLine( cmapLab + ": CONTACT_MATRIX GROUP=" + sp_str + " "
-                   "SWITCH={" + sw_str + "}" + maskstr + doUSEGPU);
+                   "SWITCH={" + sw_str + "}" + maskstr + matrixFlags);
     // And the matrix of dot products
     readInputLine( dpmatLab + ": MATRIX_PRODUCT ARG=" + vecsLab + ","
-                   + vecsTLab + " MASK=" + cmapLab + doUSEGPU);
+                   + vecsTLab + " MASK=" + cmapLab + matrixFlags);
+    sumsinp = " GROUP=" + sp_str + " ARG=" + getArgsForSums( l, sp_lab );
   } else if( spa_str.length()>0 ) {
     // Create a group with these atoms
     readInputLine( grpLab + ": GROUP ATOMS=" + spa_str );
@@ -672,7 +684,7 @@ LocalSteinhardt::LocalSteinhardt(const ActionOptions& ao):
     // Now normalise all the vectors by doing Hadammard "product" with normalising matrix
     createLabel( vecsA );
     readInputLine( vecsALab + ": CUSTOM ARG=" + uvecsALab + ","
-                   + nmatALab + " FUNC=x/y PERIODIC=NO");
+                   + nmatALab + " FUNC=select(y,x/y,0) PERIODIC=NO");
     // Now do second matrix
     createLabel(nmatB);
     createLabel(uvecsBT);
@@ -706,18 +718,12 @@ LocalSteinhardt::LocalSteinhardt(const ActionOptions& ao):
     // Now normalise all the vectors by doing Hadammard "product" with normalising matrix
     createLabel(vecsB);
     readInputLine( vecsBLab + ": CUSTOM ARG=" + uvecsBLab + ","
-                   + nmatBLab + " FUNC=x/y PERIODIC=NO");
-    std::string sw_str;
-    parse("SWITCH",sw_str);
-    std::string maskstr;
-    parse("MASK",maskstr);
-    if( maskstr.length()>0 ) {
-      maskstr=" MASK=" + maskstr;
-    }
+                   + nmatBLab + " FUNC=select(y,x/y,0) PERIODIC=NO");
     readInputLine( cmapLab + ": CONTACT_MATRIX GROUPA=" + spa_str
-                   + " GROUPB=" + spb_str + " SWITCH={" + sw_str + "}" + maskstr + doUSEGPU);
+                   + " GROUPB=" + spb_str + " SWITCH={" + sw_str + "}" + maskstr + matrixFlags);
     readInputLine( dpmatLab + ": MATRIX_PRODUCT ARG=" + vecsALab + "," + vecsBLab
-                   + " MASK=" + cmapLab + doUSEGPU);
+                   + " MASK=" + cmapLab + matrixFlags);
+    sumsinp = " GROUPA=" + spa_str + " GROUPB=" + spb_str + " ARG=" + getArgsForSums( l, sp_laba ) + " ARGB=" + getArgsForSums( l, sp_labb );
   }
 
   // Now create the product matrix
@@ -730,15 +736,21 @@ LocalSteinhardt::LocalSteinhardt(const ActionOptions& ao):
   Tools::convert( (av->copyOutput(0))->getShape()[1], size );
   createLabel( ones );
   readInputLine( onesLab + ": ONES SIZE=" + size );
-  readInputLine( getShortcutLabel() + ": MATRIX_VECTOR_PRODUCT "
-                 "ARG=" + prodLab +"," + getShortcutLabel() +"_ones" + doUSEGPU);
-  // And just the sum of the coordination numbers
-  readInputLine( getShortcutLabel() + "_denom: MATRIX_VECTOR_PRODUCT "
-                 "ARG=" + cmapLab + "," + getShortcutLabel() +"_ones" + doUSEGPU);
+  if( fused ) {
+    // the sums of the scalar products, and the coordination numbers in the same pass over the neighbours
+    readInputLine( getShortcutLabel() + ": " + getName() + "_SUMS" + sumsinp + " SWITCH={" + sw_str + "}" + where.sums );
+    readInputLine( getShortcutLabel() + "_denom: " + getName() + "_DENOM_SUMS SUMS=" + getShortcutLabel() );
+  } else {
+    readInputLine( getShortcutLabel() + ": MATRIX_VECTOR_PRODUCT "
+                   "ARG=" + prodLab +"," + getShortcutLabel() +"_ones" + where.matrix);
+    // And just the sum of the coordination numbers
+    readInputLine( getShortcutLabel() + "_denom: MATRIX_VECTOR_PRODUCT "
+                   "ARG=" + cmapLab + "," + getShortcutLabel() +"_ones" + where.matrix);
+  }
   // And matheval to get the final quantity
   createLabel( av );
   readInputLine( avLab + ": CUSTOM ARG=" + getShortcutLabel() + ","
-                 + getShortcutLabel() + "_denom FUNC=x/y PERIODIC=NO");
+                 + getShortcutLabel() + "_denom FUNC=select(y,x/y,0) PERIODIC=NO");
   // And this expands everything
   multicolvar::MultiColvarShortcuts::expandFunctions( getShortcutLabel(), avLab, "", this );
 #undef createLabel

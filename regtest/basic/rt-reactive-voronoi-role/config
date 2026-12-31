@@ -1,0 +1,8 @@
+type=make
+plumed_modules="colvar bias function"
+export PLUMED_NUM_THREADS=1
+if [[ -n "${RV_TEST_CUDA:-}" ]]; then
+  plumed_link=runtime
+  plumed_modules="$plumed_modules gpu_voronoi gpu_cuda_hip"
+  plumed_needs_device=cuda
+fi

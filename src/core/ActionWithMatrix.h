@@ -23,6 +23,7 @@
 #define __PLUMED_core_ActionWithMatrix_h
 
 #include "ActionWithVector.h"
+#include "tools/HostDevice.h"
 #include <cstddef>
 
 namespace PLMD {
@@ -43,10 +44,14 @@ public:
   void removeFromACCDevice() const {
 #pragma acc exit data delete(bookeeping_data[0:bookeeping.size()],this[0:1])
   }
+  template <class V>
+  void forEachArray( V&& visit ) const {
+    visit( bookeeping_data, bookeeping.size() );
+  }
   std::size_t& operator[]( std::size_t i ) {
     return bookeeping_data[i];
   }
-  std::size_t operator[]( std::size_t i ) const {
+  PLUMED_HOST_DEVICE std::size_t operator[]( std::size_t i ) const {
     return bookeeping_data[i];
   }
   std::size_t size() const {
@@ -62,7 +67,7 @@ class MatrixElementOutput {
 public:
   View<double> values;
   View2D<double> derivs;
-  MatrixElementOutput( std::size_t nv, std::size_t nd, double* v, double* d ) :
+  PLUMED_HOST_DEVICE MatrixElementOutput( std::size_t nv, std::size_t nd, double* v, double* d ) :
     values( v, nv ),
     derivs( d, nv, nd ) {
   }
@@ -95,8 +100,8 @@ protected:
   void getColumnBookeepingArrays( RequiredMatrixElements& outmat );
 /// With AVOID_THREAD_GATHER the forces are gathered in two passes that are not combined across MPI processes:
 /// stop with an error if the action is parallelised with MPI (serial is the SERIAL flag of the task manager,
-/// so this is called by the derived actions after it has been read). The GPU versions of the gpu_openacc
-/// module do combine them, and are not stopped
+/// so this is called by the derived actions after it has been read). The GPU versions
+/// do combine them, and are not stopped
   void checkThreadGatherWithMPI( const bool serial );
 public:
   static void registerKeywords( Keywords& keys );

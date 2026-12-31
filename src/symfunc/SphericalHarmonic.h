@@ -21,88 +21,37 @@
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #ifndef __PLUMED_symfunc_SphericalHarmonic_h
 #define __PLUMED_symfunc_SphericalHarmonic_h
+#include "SphericalHarmonicPolynomials.h"
 #include "function/FunctionSetup.h"
 #include "function/FunctionOfMatrix.h"
+#include "tools/HostDevice.h"
 
-#include <complex>
+#include <cmath>
+#include <vector>
 
 namespace PLMD {
 namespace symfunc {
 
-class SphericalHarmonic {
-  int tmom=0;
-  std::vector<double> coeff_poly_v{};
-  std::vector<double> normaliz_v{};
-  double *coeff_poly=nullptr;
-  double *normaliz=nullptr;
+class SphericalHarmonic : public SphericalHarmonicPolynomials {
 public:
   static void registerKeywords( Keywords& keys );
-  static unsigned factorial( unsigned n );
-/// The angular momentum l
-  int getL() const {
-    return tmom;
-  }
-/// Sets up the coefficients for the angular momentum l (1 to 6); returns false for other values
-  static bool setup( SphericalHarmonic& func, int l );
   static void read( SphericalHarmonic& func,
                     ActionWithArguments* action,
                     function::FunctionOptions& options );
+  PLUMED_HOST_DEVICE
   static void calc( const SphericalHarmonic& func,
                     bool noderiv,
                     View<const double> args,
                     function::FunctionOutput funcout );
-  double deriv_poly(                            unsigned m,
-      double val,
-      double& df ) const;
   static inline void addVectorDerivatives( unsigned ival,
       const Vector& der,
       View2D<double> derivatives );
-  void update() {
-    coeff_poly = coeff_poly_v.data();
-    normaliz = normaliz_v.data();
-  }
-  SphericalHarmonic() = default;
-  ~SphericalHarmonic() = default;
-  SphericalHarmonic(const SphericalHarmonic&x):
-    tmom(x.tmom),
-    coeff_poly_v(x.coeff_poly_v),
-    normaliz_v(x.normaliz_v) {
-    update();
-  }
-  SphericalHarmonic(SphericalHarmonic&&x):
-    tmom(x.tmom),
-    coeff_poly_v(std::move(x.coeff_poly_v)),
-    normaliz_v(std::move(x.normaliz_v)) {
-    update();
-  }
-  SphericalHarmonic &operator=(const SphericalHarmonic&x) {
-    if (this!=&x) {
-      tmom=x.tmom;
-      coeff_poly_v=x.coeff_poly_v;
-      normaliz_v=x.normaliz_v;
-      update();
-    }
-    return *this;
-  }
-  SphericalHarmonic &operator=(SphericalHarmonic&&x) {
-    if (this!=&x) {
-      tmom=x.tmom;
-      coeff_poly_v=std::move(x.coeff_poly_v);
-      normaliz_v=std::move(x.normaliz_v);
-      update();
-    }
-    return *this;
-  }
 #ifdef _OPENACC
   void toACCDevice() const {
-    const auto num=tmom+1;
-#pragma acc enter data copyin(this[0:1], \
-  tmom, coeff_poly[0:num], normaliz[0:num])
+#pragma acc enter data copyin(this[0:1])
   }
   void removeFromACCDevice() const {
-    const auto num=tmom+1;
-#pragma acc exit data delete(normaliz[0:num], \
-  coeff_poly[0:num], tmom, this[0:1])
+#pragma acc exit data delete(this[0:1])
   }
 #endif // _OPENACC
 };
@@ -115,78 +64,6 @@ inline void SphericalHarmonic::registerKeywords( Keywords& keys ) {
                           "matrix","the real parts of the spherical harmonic values with the m value given");
   keys.add("hidden","MASKED_INPUT_ALLOWED",
            "turns on that you are allowed to use masked inputs");
-}
-
-inline unsigned SphericalHarmonic::factorial( unsigned n ) {
-  return (n == 1 || n == 0) ? 1 : factorial(n - 1) * n;
-}
-
-inline bool SphericalHarmonic::setup( SphericalHarmonic& func, const int l ) {
-  func.tmom = l;
-  if( l<1 || l>6 ) {
-    return false;
-  }
-  func.normaliz_v.resize( func.tmom+1 );
-  func.coeff_poly_v.resize( func.tmom+1 );
-  func.update();
-
-  for(decltype(func.tmom) i=0; i<=func.tmom; ++i) {
-    func.normaliz[i] = ( i%2==0 ? 1.0 : -1.0 )
-                       * sqrt( (2*func.tmom+1)
-                               * factorial(func.tmom-i)
-                               /(4*PLMD::pi*factorial(func.tmom+i)) );
-  }
-
-  switch (func.tmom) {
-  case 1:
-    // Legendre polynomial coefficients of order one
-    func.coeff_poly[0]=0;
-    func.coeff_poly[1]=1.0;
-    break;
-  case 2:
-    // Legendre polynomial coefficients of order two
-    func.coeff_poly[0]=-0.5;
-    func.coeff_poly[1]=0.0;
-    func.coeff_poly[2]=1.5;
-    break;
-  case 3:
-    // Legendre polynomial coefficients of order three
-    func.coeff_poly[0]=0.0;
-    func.coeff_poly[1]=-1.5;
-    func.coeff_poly[2]=0.0;
-    func.coeff_poly[3]=2.5;
-    break;
-  case 4:
-    // Legendre polynomial coefficients of order four
-    func.coeff_poly[0]=0.375;
-    func.coeff_poly[1]=0.0;
-    func.coeff_poly[2]=-3.75;
-    func.coeff_poly[3]=0.0;
-    func.coeff_poly[4]=4.375;
-    break;
-  case 5:
-    // Legendre polynomial coefficients of order five
-    func.coeff_poly[0]=0.0;
-    func.coeff_poly[1]=1.875;
-    func.coeff_poly[2]=0.0;
-    func.coeff_poly[3]=-8.75;
-    func.coeff_poly[4]=0.0;
-    func.coeff_poly[5]=7.875;
-    break;
-  case 6:
-    // Legendre polynomial coefficients of order six
-    func.coeff_poly[0]=-0.3125;
-    func.coeff_poly[1]=0.0;
-    func.coeff_poly[2]=6.5625;
-    func.coeff_poly[3]=0.0;
-    func.coeff_poly[4]=-19.6875;
-    func.coeff_poly[5]=0.0;
-    func.coeff_poly[6]=14.4375;
-    break;
-  default:
-    return false;
-  }
-  return true;
 }
 
 inline void SphericalHarmonic::read( SphericalHarmonic& func,
@@ -226,6 +103,7 @@ inline void SphericalHarmonic::read( SphericalHarmonic& func,
                                          ->isDerivativeZeroWhenValueIsZero() );
 }
 
+PLUMED_HOST_DEVICE
 inline void SphericalHarmonic::calc( const SphericalHarmonic& func,
                                      bool noderiv,
                                      const View<const double> args,
@@ -276,12 +154,8 @@ inline void SphericalHarmonic::calc( const SphericalHarmonic& func,
   }
 
   // The complex number of which we have to take powers
-  std::complex<double> com1( args[0]*dleninv, args[1]*dleninv );
-  std::complex<double> powered(1.0, 0.0);
-  constexpr std::complex<double> ii(0.0, 1.0);
-  std::complex<double> dp_x;
-  std::complex<double> dp_y;
-  std::complex<double> dp_z;
+  const ComplexNumber com1{args[0]*dleninv, args[1]*dleninv};
+  ComplexNumber powered{1.0, 0.0};
   Vector myrealvec;
   Vector myimagvec;
   Vector real_dz;
@@ -305,8 +179,9 @@ inline void SphericalHarmonic::calc( const SphericalHarmonic& func,
     // Calculate Legendre Polynomial
     poly_ass=func.deriv_poly( m, args[2]*dleninv, dpoly_ass );
     // Real and imaginary parts of z
-    double real_z = real(com1*powered);
-    double imag_z = imag(com1*powered);
+    const ComplexNumber next = com1*powered;
+    double real_z = next.re;
+    double imag_z = next.im;
 
     // Calculate steinhardt parameter
     double tq6 =poly_ass*real_z;  // Real part of steinhardt parameter
@@ -326,16 +201,17 @@ inline void SphericalHarmonic::calc( const SphericalHarmonic& func,
     if( !noderiv ) {
       // Derivatives wrt ( x/r + iy )^m
       double md=static_cast<double>(m);
-      dp_x = md*powered*( (1.0*dleninv)-(args[0]*args[0])*dlen3inv-ii*(args[0]*args[1])*dlen3inv );
-      dp_y = md*powered*( ii*(1.0*dleninv)-(args[0]*args[1])*dlen3inv-ii*(args[1]*args[1])*dlen3inv );
-      dp_z = md*powered*( -(args[0]*args[2])*dlen3inv-ii*(args[1]*args[2])*dlen3inv );
+      const ComplexNumber dp = md*powered;
+      const ComplexNumber dp_x = dp*ComplexNumber{dleninv-(args[0]*args[0])*dlen3inv, -(args[0]*args[1])*dlen3inv};
+      const ComplexNumber dp_y = dp*ComplexNumber{-(args[0]*args[1])*dlen3inv, dleninv-(args[1]*args[1])*dlen3inv};
+      const ComplexNumber dp_z = dp*ComplexNumber{-(args[0]*args[2])*dlen3inv, -(args[1]*args[2])*dlen3inv};
       // Derivatives of real and imaginary parts of above
-      real_dz[0] = real( dp_x );
-      real_dz[1] = real( dp_y );
-      real_dz[2] = real( dp_z );
-      imag_dz[0] = imag( dp_x );
-      imag_dz[1] = imag( dp_y );
-      imag_dz[2] = imag( dp_z );
+      real_dz[0] = dp_x.re;
+      real_dz[1] = dp_y.re;
+      real_dz[2] = dp_z.re;
+      imag_dz[0] = dp_x.im;
+      imag_dz[1] = dp_y.im;
+      imag_dz[2] = dp_z.im;
       // Complete derivative of steinhardt parameter
       myrealvec = weight*(dpoly_ass*real_z*dz + poly_ass*real_dz);
       myimagvec = weight*(dpoly_ass*imag_z*dz + poly_ass*imag_dz);
@@ -352,38 +228,10 @@ inline void SphericalHarmonic::calc( const SphericalHarmonic& func,
       }
     }
     // Calculate next power of complex number
-    powered *= com1;
+    powered = next;
     //hopefully the compiler will optimize with bitflipping the sign here
     pref = -pref;
   }
-}
-
-inline double SphericalHarmonic::deriv_poly( const unsigned m,
-    const double val,
-    double& df ) const {
-  double fact=1.0;
-  for(unsigned j=2; j<=m; ++j) {
-    fact *= j;
-  }
-  double res=coeff_poly[m]*fact;
-
-  double pow=1.0;
-  double xi=val;
-  double dxi=1.0;
-  df=0.0;
-  for(int i=m+1; i<=tmom; ++i) {
-    fact = 1.0;
-    for(int j=i-m+1; j<=i; ++j) {
-      fact *= j;
-    }
-    res += coeff_poly[i]*fact*xi;
-    df  += pow*coeff_poly[i]*fact*dxi;
-    xi  *= val;
-    dxi *= val;
-    pow += 1.0;
-  }
-  df *= normaliz[m];
-  return normaliz[m]*res;
 }
 
 }

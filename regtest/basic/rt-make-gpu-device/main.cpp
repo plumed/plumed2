@@ -111,10 +111,28 @@ int main() {
     pm.cmd("readInputLine","b: GPU_DEVICE_TEST NDEVICES=2 CALLER=1");
     pm.cmd("readInputLine","c: GPU_DEVICE_TEST NDEVICES=0");
   }
-  std::ifstream log("gpu.log");
-  for(std::string line; std::getline(log,line);) {
-    if(line.find("runs on GPU")!=std::string::npos || line.find("chosen:")!=std::string::npos) {
-      out<<line<<"\n";
+  // with HIP the runtime always has a current GPU: that of an MD code is used, but driver has not chosen it
+  setenv("OMPI_COMM_WORLD_LOCAL_RANK","2",1);
+  for(const std::string engine : {
+        "gromacs","driver","benchmarks"
+      }) {
+    PlumedMain pm;
+    int natoms=1;
+    pm.cmd("setNatoms",&natoms);
+    pm.cmd("setMDEngine",engine.c_str());
+    pm.cmd("setLogFile",(engine+".log").c_str());
+    pm.cmd("init");
+    pm.cmd("readInputLine",(engine+": GPU_DEVICE_TEST NDEVICES=4 CALLER=0").c_str());
+  }
+  clearRank();
+  for(const std::string name : {
+        "gpu.log","gromacs.log","driver.log","benchmarks.log"
+      }) {
+    std::ifstream log(name);
+    for(std::string line; std::getline(log,line);) {
+      if(line.find("runs on GPU")!=std::string::npos || line.find("chosen:")!=std::string::npos) {
+        out<<line<<"\n";
+      }
     }
   }
   return 0;

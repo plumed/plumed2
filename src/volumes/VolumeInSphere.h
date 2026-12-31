@@ -24,19 +24,18 @@
 #include "tools/Pbc.h"
 #include "tools/SwitchingFunction.h"
 #include "ActionVolume.h"
+#include "tools/HostDevice.h"
 
 namespace PLMD {
 namespace volumes {
 
+/// SF is the type of the switching function: SwitchingFunction on the CPU, SwitchingFunctionAccelerable (no CUSTOM) on the GPU
+template <class SF>
 struct VolumeInSphere {
   using precision=double;
   typedef VolumeIn<precision> VolumeInput;
   typedef VolumeOut<precision> VolumeOutput;
-#ifdef _OPENACC
-  SwitchingFunctionAccelerable switchingFunction;
-#else
-  SwitchingFunction switchingFunction;
-#endif //_OPENACC
+  SF switchingFunction;
   static void registerKeywords( Keywords& keys );
   template<typename TPM>
   void parseInput( ActionVolume<VolumeInSphere, TPM>* action );
@@ -47,6 +46,7 @@ struct VolumeInSphere {
   template<typename TPM>
   static void parseAtoms( ActionVolume<VolumeInSphere, TPM>* action,
                           std::vector<AtomNumber>& atom );
+  PLUMED_HOST_DEVICE
   static void calculateNumberInside( const VolumeInput& input,
                                      const VolumeInSphere& actioninput,
                                      VolumeOutput& output );
@@ -62,7 +62,8 @@ struct VolumeInSphere {
 #endif //_OPENACC
 };
 
-void VolumeInSphere::registerKeywords( Keywords& keys ) {
+template <class SF>
+void VolumeInSphere<SF>::registerKeywords( Keywords& keys ) {
   keys.setDisplayName("INSPHERE");
   keys.add("atoms","CENTER","the atom whose vicinity we are interested in examining");
   keys.addDeprecatedKeyword("ATOM","CENTER");
@@ -70,8 +71,9 @@ void VolumeInSphere::registerKeywords( Keywords& keys ) {
   keys.linkActionInDocs("RADIUS","LESS_THAN");
 }
 
+template <class SF>
 template<typename TPM>
-void VolumeInSphere::parseInput( ActionVolume<VolumeInSphere, TPM>* action ) {
+void VolumeInSphere<SF>::parseInput( ActionVolume<VolumeInSphere, TPM>* action ) {
   std::string errors;
   std::string swinput;
   action->parse("RADIUS",swinput);
@@ -85,9 +87,10 @@ void VolumeInSphere::parseInput( ActionVolume<VolumeInSphere, TPM>* action ) {
                      switchingFunction.description().c_str() );
 }
 
+template <class SF>
 template<typename TPM>
-void VolumeInSphere::parseAtoms( ActionVolume<VolumeInSphere, TPM>* action,
-                                 std::vector<AtomNumber>& atom ) {
+void VolumeInSphere<SF>::parseAtoms( ActionVolume<VolumeInSphere, TPM>* action,
+                                     std::vector<AtomNumber>& atom ) {
   action->parseAtomList("CENTER",atom);
   if( atom.size()==0 ) {
     action->parseAtomList("ATOM",atom);
@@ -98,7 +101,9 @@ void VolumeInSphere::parseAtoms( ActionVolume<VolumeInSphere, TPM>* action,
   action->log.printf("  center of sphere is at position of atom : %d\n",atom[0].serial() );
 }
 
-void VolumeInSphere::calculateNumberInside( const VolumeInput& input,
+template <class SF>
+PLUMED_HOST_DEVICE
+void VolumeInSphere<SF>::calculateNumberInside( const VolumeInput& input,
     const VolumeInSphere& actioninput,
     VolumeOutput& output ) {
   // Calculate position of atom wrt to origin

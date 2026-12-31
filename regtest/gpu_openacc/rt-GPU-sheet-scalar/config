@@ -1,7 +1,6 @@
 type=driver
 plumed_modules=gpu_openacc
-# ANTIBETARMSD and PARABETARMSD with USEGPU and TYPE=DRMSD compute the number of segments with
-# ANTIBETARMSD_SCALAR_ACC and PARABETARMSD_SCALAR_ACC: with and without STRANDS_CUTOFF and LESS_THAN, STYLE all, inter
+# ANTIBETARMSD and PARABETARMSD with USEGPU: with and without STRANDS_CUTOFF and LESS_THAN, STYLE all, inter
 # and intra, NOPBC, one (antiparallel) and two (parallel) reference structures.
 # The references were computed on the CPU (the same input without USEGPU)
 extra_files="../../secondarystructure/rt33/amyloid.pdb ../../secondarystructure/rt33/amyloid.xyz"

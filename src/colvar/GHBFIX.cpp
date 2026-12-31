@@ -49,6 +49,9 @@ in which case the order of the two atoms of a pair is not specified) the file sh
 This collective variable can be used to analyze hydrogen bond interactions, or to generate bias potentials.
 Notice that the value of the GHBFIX is returned in plumed units (see [UNITS](UNITS.md)), unless the ENERGY_UNITS keyword is employed.
 
+With USEGPU the pairs are computed on a GPU, with the module [gpu_openacc](module_gpu_openacc.md) or, with `GPU_BACKEND=CUDA`,
+[gpu_cuda_hip](module_gpu_cuda_hip.md) (that page has a table that shows when the GPU is faster).
+
 This example prints the GHBFIX interaction in kcal/mol between two groups of atoms using D_0, D_MAX and C
 It is applied in the functional form introduced in the pioneering paper.
 The types of atoms 1-6 should be defined in typesTable_examples.dat while their interaction parameters should be defined in scalingParameters_examples.dat in kBT units.
