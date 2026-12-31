@@ -9,8 +9,9 @@ function plumed_regtest_before(){
 }
 
 function plumed_regtest_after(){
-  # Two atoms almost on a line perpendicular to the plane (0.001 nm from it): the direction is defined, and the result should be 1 in all the units
-  printf "2\n1.5 1.5 1.5\nX 0.5 0.5 0.5\nX 0.501 0.5 0.75\n" > pair.xyz
+  # Two atoms almost on a line perpendicular to the plane (0.001 nm from it): the direction is defined, and the result should be 1 in all the units.
+  # The box is large enough not to be taken as missing when it is divided by LENGTH
+  printf "2\n5 5 5\nX 0.5 0.5 0.5\nX 0.501 0.5 0.75\n" > pair.xyz
   rm -f units
   local length r0
   for length in 1:0.3 100000:0.3e-5 ; do
