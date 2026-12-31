@@ -1,2 +1,12 @@
 type=driver
 arg="--plumed plumed.dat --trajectory-stride 10 --timestep 0.005 --ixyz trajectory.xyz"
+
+# without GROUPA: an error, and not a crash
+function plumed_regtest_after(){
+  export PLUMED_STACK_TRACE=no
+  echo "PRE INEPT=8 TAUC=4 OMEGA=700 SPINLABEL=108 RTWO=0.02" > bad.dat
+  $plumed_nompi driver --ixyz trajectory.xyz --plumed bad.dat > bad.out 2>&1
+  echo "no GROUPA:" > errors
+  grep -m1 -e "^PLUMED: ERROR in input" bad.out | sed -e "s/^PLUMED: //" -e "s/with label [^ ]* //" >> errors
+  rm -f bad.dat bad.out
+}

@@ -1,0 +1,4 @@
+no ATOMS:
+ERROR in input to action CS2BACKBONE : ATOMS is needed: the atoms of the protein
+shifts of three chains:
+ERROR in input to action CS2BACKBONE : the chemical shifts in chains/CAshifts.dat are for more chains than the 2 of the protein structure. The first and the last residue of each chain should be annotated as #
