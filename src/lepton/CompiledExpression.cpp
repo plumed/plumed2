@@ -82,6 +82,10 @@ static constexpr size_t stackPageSize = 4096;
 
 // AsmJit does not probe the stack. Touch it in increments smaller than the
 // minimum supported page size before entering JIT code with a large frame.
+// Keep recursive inlining from combining multiple probes into one large frame.
+#if defined(__GNUC__)
+__attribute__((noinline))
+#endif
 static void touchStack(size_t size) {
     volatile char block[stackPageSize / 2];
     // A runtime index keeps the whole block allocated in optimized builds.

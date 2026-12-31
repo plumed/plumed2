@@ -27,6 +27,7 @@
 #include <vector>
 #include <limits>
 #include <algorithm>
+#include <array>
 
 #pragma GCC diagnostic error "-Wswitch"
 /*
@@ -190,6 +191,11 @@ class leptonSwitch {
   Data data;
 
   std::pair<double,double> evaluate(double x) const {
+    std::array<double, 16> scratch;
+    if(expressions->value.scratchSize() <= scratch.size() &&
+        expressions->derivative.scratchSize() <= scratch.size()) {
+      return {expressions->value.evaluate(&x, scratch.data()), expressions->derivative.evaluate(&x, scratch.data())};
+    }
     return {evaluateLepton(expressions->value, &x), evaluateLepton(expressions->derivative, &x)};
   }
 
