@@ -54,6 +54,8 @@ Calculate the cylindrical harmonic function from the elements in two input matri
 class CylindricalHarmonic : public function::FunctionTemplateBase {
 private:
   int tmom;
+  /// squared length of the projection below which its direction is not defined
+  double minlen2=0.0;
 public:
   void registerKeywords( Keywords& keys ) override;
   void read( ActionWithArguments* action ) override;
@@ -74,6 +76,9 @@ void CylindricalHarmonic::registerKeywords( Keywords& keys ) {
 
 void CylindricalHarmonic::read( ActionWithArguments* action ) {
   parse(action,"DEGREE",tmom);
+  // rounding errors of the positions: the threshold is on a length in nm, so that it does not depend on the units of the input
+  const double length=action->plumed.getUnits().getLength();
+  minlen2 = epsilon/(length*length);
   action->log.printf("  calculating %dth order cylindrical harmonic with %s and %s as input \n", tmom, action->getPntrToArgument(0)->getName().c_str(), action->getPntrToArgument(1)->getName().c_str() );
   if( action->getNumberOfArguments()==3 ) {
     action->log.printf("  multiplying cylindrical harmonic by weight from %s \n", action->getPntrToArgument(2)->getName().c_str() );
@@ -87,7 +92,7 @@ void CylindricalHarmonic::setPeriodicityForOutputs( ActionWithValue* action ) {
 
 void CylindricalHarmonic::calc( const ActionWithArguments* action, const std::vector<double>& args, std::vector<double>& vals, Matrix<double>& derivatives ) const {
   double dlen2 = args[0]*args[0] + args[1]*args[1];
-  if( dlen2<epsilon ) {
+  if( dlen2<minlen2 ) {
     // The direction is not defined: the harmonic is zero. This is so for the elements of a sparse matrix that are not stored (beyond
     // the cutoff, or an atom with itself), and for two atoms on a line perpendicular to the plane
     std::fill( vals.begin(), vals.end(), 0.0 );
