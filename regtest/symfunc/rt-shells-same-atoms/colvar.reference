@@ -1,0 +1,3 @@
+#! FIELDS time cubic_mean tetra_mean shell_s norm_s average_mean
+ 0.000000    0.62508    0.09889    2.36056    2.44247   -0.00962
+ 1.000000    0.60827    0.02514    3.15676    2.41102   -0.00440

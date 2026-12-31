@@ -592,6 +592,9 @@ CoordShellVectorFunction::CoordShellVectorFunction(const ActionOptions& ao):
   // Calculate FCC cubic function from bond vectors
   createLabel(vfunc)
   createLabel(r);
+  // An atom that is in both SPECIESA and SPECIESB is in the list of its own neighbours, with a vector and a weight that are zero:
+  // the length, its derivatives and the functions are set to zero there. Their weight is zero, but the forces would not be numbers
+  const std::string rfunc = "select(x*x+y*y+z*z,sqrt(x*x+y*y+z*z),0)";
   if( getName()=="FCCUBIC" ) {
     std::string alpha;
     parse("ALPHA",alpha);
@@ -599,29 +602,33 @@ CoordShellVectorFunction::CoordShellVectorFunction(const ActionOptions& ao):
                    "ARG=" + xvec + "," + yvec + "," + zvec+ " ALPHA=" + alpha + " MASK=" + matLab + ".w");
   } else if( getName()=="TETRAHEDRAL" ) {
     readInputLine( rLab + ": CUSTOM ARG=" + xvec + "," + yvec + "," + zvec + " "
-                   "PERIODIC=NO FUNC=sqrt(x*x+y*y+z*z)");
+                   "PERIODIC=NO FUNC=" + rfunc);
     readInputLine( vfuncLab + ": CUSTOM "
                    "ARG=" + xvec + "," + yvec + "," + zvec + "," + rLab
                    + " VAR=x,y,z,r PERIODIC=NO "
-                   "FUNC=((x+y+z)/r)^3+((x-y-z)/r)^3+((-x+y-z)/r)^3+((-x-y+z)/r)^3" );
+                   "FUNC=select(r,((x+y+z)/r)^3+((x-y-z)/r)^3+((-x+y-z)/r)^3+((-x-y+z)/r)^3,0)" );
   } else if( getName()=="SIMPLECUBIC" ) {
     readInputLine( rLab + ": CUSTOM ARG=" + xvec + "," + yvec + "," + zvec
-                   + " PERIODIC=NO FUNC=sqrt(x*x+y*y+z*z)");
+                   + " PERIODIC=NO FUNC=" + rfunc);
     readInputLine( vfuncLab + ": CUSTOM "
                    "ARG=" + xvec + "," + yvec + "," + zvec + "," + rLab
-                   + " VAR=x,y,z,r PERIODIC=NO FUNC=(x^4+y^4+z^4)/(r^4)" );
+                   + " VAR=x,y,z,r PERIODIC=NO FUNC=select(r,(x^4+y^4+z^4)/(r^4),0)" );
   } else {
     std::string myfunc;
     parse("FUNCTION",myfunc);
+    // the definitions of intermediate variables, that follow the expression
+    const std::size_t end=myfunc.find(";");
+    const std::string expression = "(" + myfunc.substr(0,end) + ")";
+    const std::string definitions = end==std::string::npos ? "" : myfunc.substr(end);
     if( myfunc.find("r")!=std::string::npos ) {
       readInputLine( rLab + ": CUSTOM ARG=" + xvec + "," + yvec + "," + zvec
-                     + " PERIODIC=NO FUNC=sqrt(x*x+y*y+z*z)");
+                     + " PERIODIC=NO FUNC=" + rfunc);
       readInputLine( vfuncLab + ": CUSTOM "
                      "ARG=" + xvec + "," + yvec + "," + zvec + "," + rLab
-                     + " VAR=x,y,z,r PERIODIC=NO FUNC=" + myfunc );
+                     + " VAR=x,y,z,r PERIODIC=NO FUNC=select(r," + expression + ",0)" + definitions );
     } else {
       readInputLine( vfuncLab + ": CUSTOM ARG=" + xvec + "," + yvec + "," + zvec
-                     + " PERIODIC=NO FUNC=" + myfunc );
+                     + " PERIODIC=NO FUNC=select(x*x+y*y+z*z," + expression + ",0)" + definitions );
     }
   }
   // Hadamard product of function above and weights
