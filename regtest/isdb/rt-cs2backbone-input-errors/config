@@ -1,0 +1,23 @@
+type=driver
+extra_files="../rt-cs2backbone-trials/data/template.pdb ../rt-cs2backbone-trials/data/CAshifts.dat ../rt-cs2backbone/data/camshift.db"
+arg="--plumed plumed.dat --mf_pdb template.pdb"
+
+# expect_error "description" "keywords": the input should fail; the message is recorded
+function expect_error(){
+  echo "CS2BACKBONE TEMPLATE=template.pdb NOPBC CAMSHIFT $2" > bad.dat
+  $plumed_nompi driver --mf_pdb template.pdb --plumed bad.dat > bad.out 2>&1
+  echo "$1:" >> errors
+  grep -m1 -e "^PLUMED: ERROR in input" bad.out | sed -e "s/^PLUMED: //" -e "s/with label [^ ]* //" -e "s/ *$//" >> errors
+}
+
+function plumed_regtest_after(){
+  export PLUMED_STACK_TRACE=no
+  rm -f errors
+  expect_error "no ATOMS" "DATADIR=./"
+  # the structure has two chains
+  mkdir -p chains
+  cp camshift.db template.pdb chains/
+  { cat CAshifts.dat ; echo "#1 0.0" ; echo "2 61.472" ; echo "#11 0.0" ; } > chains/CAshifts.dat
+  expect_error "shifts of three chains" "ATOMS=1-292 DATADIR=chains"
+  rm -rf bad.dat bad.out chains
+}
