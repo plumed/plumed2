@@ -338,6 +338,9 @@ private:
   double deuter_conc;
   // draws the deuterated residues
   Random random_deut;
+  // random number of each residue, and step at which they have been drawn
+  std::vector<double> deut_draw;
+  long long int deut_step=-1;
   unsigned solv_stride;
   std::vector<double> Iq0_vac;
   std::vector<double> Iq0_solv;
@@ -1503,6 +1506,15 @@ void SAXS::calculate() {
   // these are the derivatives particle,q
   std::vector<Vector> bd_deriv(numq*beads_size);
 
+  // the form factors of a replica-exchange trial are those of the trial coordinates:
+  // the ones in use are put back at the end, so that the next steps do not depend on the trial
+  const bool keep_factors = onebead && getExchangeStep() && (getStep()%solv_stride == 0 || isFirstStep);
+  const bool saved_first = isFirstStep;
+  std::vector<std::vector<double> > saved_FF_value;
+  std::vector<std::vector<float> > saved_FFf_value;
+  std::vector<double> saved_FF_rank;
+  double saved_Iq0 = 0.;
+
   std::vector<Vector> beads_pos(beads_size);
   if(onebead) {
     for(unsigned resid=0; resid<nres; resid++) {
@@ -1524,6 +1536,12 @@ void SAXS::calculate() {
     }
     // SASA
     std::vector<bool> solv_res(nres, 0);
+    if(keep_factors) {
+      saved_FF_value = FF_value;
+      saved_FFf_value = FFf_value;
+      saved_FF_rank = FF_rank;
+      saved_Iq0 = Iq0;
+    }
     if(saxs) {
       if(getStep()%solv_stride == 0 || isFirstStep) {
         isFirstStep = 0;
@@ -1575,16 +1593,29 @@ void SAXS::calculate() {
           sasa_calculate(solv_res);
         }
         // the exposed residues are deuterated with probability deuter_conc:
-        // the first rank draws them, so that all the ranks use the same ones
-        std::vector<int> deut_res(nres, 0);
-        if(comm.Get_rank()==0) {
-          for(unsigned i=0; i<nres; ++i) {
-            if(solv_res[i] == 1 && random_deut.RandU01()<deuter_conc) {
-              deut_res[i] = 1;
+        // the first rank draws them, so that all the ranks use the same ones.
+        // There is one draw per step, also if the step is calculated again (numerical derivatives,
+        // replica-exchange trials), and a trial does not advance the generator.
+        if(getStep()!=deut_step) {
+          Random random_new(random_deut);
+          deut_draw.assign(nres, 0.);
+          if(comm.Get_rank()==0) {
+            for(unsigned i=0; i<nres; ++i) {
+              deut_draw[i] = random_new.RandU01();
             }
           }
+          comm.Bcast(deut_draw,0);
+          if(!getExchangeStep()) {
+            random_deut = random_new;
+            deut_step = getStep();
+          }
         }
-        comm.Bcast(deut_res,0);
+        std::vector<int> deut_res(nres, 0);
+        for(unsigned i=0; i<nres; ++i) {
+          if(solv_res[i] == 1 && deut_draw[i]<deuter_conc) {
+            deut_res[i] = 1;
+          }
+        }
         Iq0=0.;
         for(unsigned i=0; i<nres; ++i) {
           if(solv_res[i] == 1 ) {
@@ -1712,6 +1743,14 @@ void SAXS::calculate() {
       }
     }
     setBoxDerivatives(val, -deriv_box);
+  }
+
+  if(keep_factors) {
+    FF_value = saved_FF_value;
+    FFf_value = saved_FFf_value;
+    FF_rank = saved_FF_rank;
+    Iq0 = saved_Iq0;
+    isFirstStep = saved_first;
   }
 }
 

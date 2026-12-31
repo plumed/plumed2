@@ -1,0 +1,5 @@
+# the label of a group can be used in place of the numbers of its atoms
+g: GROUP ATOMS=3,4
+c: CENTER ATOMS=1-2,g
+p: POSITION ATOM=c
+PRINT ARG=p.x,p.y,p.z FILE=COLVAR FMT=%.4f
