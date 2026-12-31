@@ -93,8 +93,8 @@ double scaledErfc(const double x) {
   return (1.-y*(1.-3.*y*(1.-5.*y*(1.-7.*y*(1.-9.*y*(1.-11.*y))))))/(x*std::sqrt(pi));
 }
 
-/// integral of erfc(y)/y between a1 and a2, multiplied by exp(a1^2); logratio is log(a2/a1)
-double scaledIntegralErfcOverY(const double a1, const double a2, const double logratio) {
+/// integral of erfc(y)/y between a1 and a2, multiplied by exp(a1^2); logratio is log(a2/a1), and de is a2^2-a1^2
+double scaledIntegralErfcOverY(const double a1, const double a2, const double logratio, const double de) {
   // the integral of erf(y)/y between 0 and x, as a power series
   auto series=[](const double x) {
     double sum = 0.;
@@ -122,7 +122,6 @@ double scaledIntegralErfcOverY(const double a1, const double a2, const double lo
   if(a2<=large) {
     return std::exp(a1*a1)*(logratio+series(a1)-series(a2));
   }
-  const double de = a2*a2-a1*a1;
   constexpr double gamma = 0.57721566490153286;
   const double t1 = (a1<=large) ? std::exp(a1*a1)*(series(a1)-std::log(2.*a1)-0.5*gamma) : tail(a1);
   return (de<45.) ? t1-std::exp(-de)*tail(a2) : t1;
@@ -172,16 +171,19 @@ MarginalLikelihood marginalUpperLimit(const double dev, const double smin2, cons
   const double logratio = std::log1p((t2-t1)/t1);
   const double a1 = std::fabs(dev)*t1/std::sqrt(2.);
   const double a2 = std::fabs(dev)*t2/std::sqrt(2.);
-  const double ede = std::exp(a1*a1-a2*a2);
+  // a2^2-a1^2, and below a1^2-a^2: the difference of the squares would have an error of the order of their rounding, that is large for a
+  // large deviation (also if they are equal, with the fused operations of some processors)
+  const double de = 0.5*dev*dev*(t2-t1)*(t2+t1);
+  const double ede = std::exp(-de);
   // average over log(s) of the probability of a deviation larger than |dev|, multiplied by exp(a1^2)
   double q = 0.;
-  if(logratio<1.&&a2*a2-a1*a1<0.5) {
+  if(logratio<1.&&de<0.5) {
     quadrature01([&](const double u,const double w) {
       const double a = a1*std::exp(logratio*u);
-      q += 0.5*w*std::exp(a1*a1-a*a)*scaledErfc(a);
+      q += 0.5*w*std::exp(-a1*a1*std::expm1(2.*logratio*u))*scaledErfc(a);
     });
   } else {
-    q = 0.5*scaledIntegralErfcOverY(a1,a2,logratio)/logratio;
+    q = 0.5*scaledIntegralErfcOverY(a1,a2,logratio,de)/logratio;
   }
   MarginalLikelihood limit;
   // the probability at the two extremes of s, and the common factor taken out of all the probabilities
