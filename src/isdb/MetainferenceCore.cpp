@@ -1250,6 +1250,24 @@ void MetainferenceCore::moveScaleOffset(const std::vector<double> &mean_, double
     }
   }
 
+  // With GENERIC and OPTSIGMAMEAN the lower limit of sigma is sigma mean multiplied by the scale (not with LOGN), so it moves with the scale:
+  // a move that would leave a sigma below its new limit is refused. If the limit is already above SIGMA_MAX sigma is equal to the limit,
+  // and it follows it: refusing the move the scale could only decrease
+  const bool move_limits = doscale_ && noise_type_==GENERIC && gen_likelihood_==LIKE_GAUSS && do_optsigmamean_>0;
+  bool refused = false;
+  std::vector<double> new_sigma(sigma_);
+  std::vector<double> new_sigma_min(sigma_min_);
+  if(move_limits) {
+    for(unsigned i=0; i<narg; ++i) {
+      new_sigma_min[i] = std::fabs(new_scale)*std::sqrt(sigma_mean2_[i]);
+      if(sigma_min_[i]>sigma_max_[i]) {
+        new_sigma[i] = std::max(new_sigma_min[i],sigma_max_[i]);
+      } else if(sigma_[i]<new_sigma_min[i]) {
+        refused = true;
+      }
+    }
+  }
+
   // calculate new energy
   double new_energy = 0.;
 
@@ -1267,8 +1285,12 @@ void MetainferenceCore::moveScaleOffset(const std::vector<double> &mean_, double
     new_energy = getEnergySPE(mean_,sigma_,new_scale,new_offset);
     break;
   case GENERIC:
-    new_energy = getEnergyMIGEN(mean_,ftilde_,sigma_,new_scale,new_offset);
+    new_energy = getEnergyMIGEN(mean_,ftilde_,new_sigma,new_scale,new_offset);
     break;
+  }
+  // it is summed over the replicas: the move is refused by all of them
+  if(refused) {
+    new_energy = std::numeric_limits<double>::infinity();
   }
 
   // for the scale/offset we need to consider the total energy;
@@ -1295,6 +1317,8 @@ void MetainferenceCore::moveScaleOffset(const std::vector<double> &mean_, double
     old_energy = new_energy;
     scale_ = new_scale;
     offset_ = new_offset;
+    sigma_ = new_sigma;
+    sigma_min_ = new_sigma_min;
     MCacceptScale_++;
     // otherwise extract random number
   } else {
@@ -1303,6 +1327,8 @@ void MetainferenceCore::moveScaleOffset(const std::vector<double> &mean_, double
       old_energy = new_energy;
       scale_ = new_scale;
       offset_ = new_offset;
+      sigma_ = new_sigma;
+      sigma_min_ = new_sigma_min;
       MCacceptScale_++;
     }
   }
