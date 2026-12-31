@@ -24,10 +24,10 @@
 namespace PLMD {
 
 double logAddExp(double first, double second) {
-  if(first==second) {
-    return first+std::log(2.0);
-  }
   const double maximum=std::max(first,second);
+  if(std::isinf(maximum) && !std::isnan(first) && !std::isnan(second)) {
+    return maximum;
+  }
   return maximum+std::log1p(std::exp(-std::abs(first-second)));
 }
 
