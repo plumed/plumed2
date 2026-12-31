@@ -707,7 +707,7 @@ Steinhardt::Steinhardt( const ActionOptions& ao):
       //realImg is "r" or "i"
       return getShortcutLabel() + "_" +realImg + "mn-" + numstr + ": CUSTOM "
       "ARG=" + getShortcutLabel() + "_sp." +realImg + "m-" + numstr + ","
-      + denomLab + " FUNC=x/y PERIODIC=NO";
+      + denomLab + " FUNC=select(y,x/y,0) PERIODIC=NO";
     };
     // Divide all components by coordination numbers
     for(int i=-l; i<=l; ++i) {
@@ -779,7 +779,7 @@ Steinhardt::Steinhardt( const ActionOptions& ao):
   // And take average
   readInputLine( getShortcutLabel() + ": CUSTOM "
                  "ARG=" + getShortcutLabel() + "_norm,"
-                 + denomLab + " FUNC=x/y PERIODIC=NO");
+                 + denomLab + " FUNC=select(y,x/y,0) PERIODIC=NO");
   multicolvar::MultiColvarShortcuts::expandFunctions( getShortcutLabel(),
       getShortcutLabel(), "", this );
 }
@@ -808,7 +808,7 @@ void Steinhardt::createVectorNormInput( const std::string& ilab,
   if( normAction.length()>0 ) {
     readInputLine( olab + ": " + normAction + "_NORM ARG=" + arg_inp );
   } else {
-    readInputLine( olab + ": CUSTOM ARG=" + olab + "2 FUNC=sqrt(x) PERIODIC=NO");
+    readInputLine( olab + ": CUSTOM ARG=" + olab + "2 FUNC=select(x,sqrt(x),0) PERIODIC=NO");
   }
 }
 

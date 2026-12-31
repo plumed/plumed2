@@ -648,7 +648,7 @@ CoordShellVectorFunction::CoordShellVectorFunction(const ActionOptions& ao):
     }
     // And normalise
     readInputLine( olab + ": CUSTOM "
-                   "ARG=" + getShortcutLabel() + "," + denomLab + " FUNC=x/y PERIODIC=NO");
+                   "ARG=" + getShortcutLabel() + "," + denomLab + " FUNC=select(y,x/y,0) PERIODIC=NO");
   }
   // And expand the functions
   std::map<std::string,std::string> keymap;
