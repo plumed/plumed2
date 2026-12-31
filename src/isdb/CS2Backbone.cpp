@@ -605,6 +605,9 @@ CS2Backbone::CS2Backbone(const ActionOptions&ao):
   serial(false) {
   std::vector<AtomNumber> used_atoms;
   parseAtomList("ATOMS",used_atoms);
+  if(used_atoms.empty()) {
+    error("ATOMS is needed: the atoms of the protein");
+  }
 
   parseFlag("CAMSHIFT",camshift);
   if(camshift&&getDoScore()) {
@@ -790,6 +793,10 @@ void CS2Backbone::init_cs(const std::string &file, const std::string &nucl, cons
     double cs = atof(tok.c_str());
     if(cs==0) {
       continue;
+    }
+    if(ichain>=chains.size()) {
+      error("the chemical shifts in " + file + " are for more chains than the " + std::to_string(chains.size()) +
+            " of the protein structure. The first and the last residue of each chain should be annotated as #");
     }
 
     int fres, lres;
