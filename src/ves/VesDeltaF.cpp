@@ -131,12 +131,15 @@ private:
   double log_tot_prob_;
   std::vector<double> weighted_prob_;
   std::vector<double> prob_;
+  std::vector<double> prob_scale_;
   std::vector< std::vector<double> > der_prob_;
+  std::vector< std::vector<double> > der_prob_scale_;
 
 //local basins
   std::vector< std::unique_ptr<Grid> > grid_p_; //pointers because of GridBase::create
   std::vector<double> log_norm_;
   std::vector<double> log_grid_scale_;
+  std::vector<std::vector<double>> node_log_prob_; // only needed for grids with wide energy ranges
 
 //optimizer-related stuff
   long long unsigned mean_counter_;
@@ -171,7 +174,9 @@ private:
 //functions
   void update_alpha();
   void update_tg_and_rct();
-  double mixtureWeights(const std::vector<double>& probability,const std::vector<double>& logAlpha,
+  void interpolateWideGrid(unsigned n,const std::vector<double>& cv);
+  double mixtureWeights(const std::vector<double>& probability,const std::vector<double>& scales,
+                        const std::vector<double>& logAlpha,
                         std::vector<double>& weighted,double& shift) const;
   inline unsigned get_index(const unsigned, const unsigned) const;
 
@@ -281,6 +286,7 @@ VesDeltaF::VesDeltaF(const ActionOptions&ao)
   parseFlag("NORMALIZE",normalize);
   log_norm_.resize(grid_p_.size());
   log_grid_scale_.resize(grid_p_.size());
+  node_log_prob_.resize(grid_p_.size());
   std::vector<double> c_norm(grid_p_.size());
   //convert the FESs to probability distributions
   //NB: the spline interpolation will be done on the probability distributions, not on the given FESs
@@ -291,23 +297,43 @@ VesDeltaF::VesDeltaF(const ActionOptions&ao)
       error("a local free energy grid must have a finite minimum");
     }
     double sum=0.0;
+    bool wideGrid=false;
     for(Grid::index_t t=0; t<grid_p_[n]->getSize(); t++) {
-      std::vector<double> der(ncv);
-      const double val=std::exp(-beta_*(grid_p_[n]->getValueAndDerivatives(t,der)-minimum));
-      for(unsigned s=0; s<ncv; s++) {
-        der[s]*=-beta_*val;
-      }
-      grid_p_[n]->setValueAndDerivatives(t,val,der);
-      sum+=val;
+      const double energy=grid_p_[n]->getValue(t);
+      const double shifted=-beta_*(energy-minimum);
+      wideGrid=wideGrid || (std::isfinite(energy) && shifted<-700.0);
+      sum+=std::exp(shifted);
     }
     if(!(sum>0.0) || !std::isfinite(sum)) {
       error("a local free energy grid must have a finite positive normalization");
     }
     log_grid_scale_[n]=-beta_*minimum;
-    log_norm_[n]=log_grid_scale_[n]+std::log(sum);
+    const double logSum=std::log(sum);
+    log_norm_[n]=log_grid_scale_[n]+logSum;
     c_norm[n]=log_norm_[n]/beta_;
+    // Keep the original energies and their derivatives when a single grid
+    // scale would erase finite tails. The spline then uses a local log sum.
+    if(wideGrid) {
+      auto& nodeLog=node_log_prob_[n];
+      nodeLog.resize(grid_p_[n]->getSize());
+      for(Grid::index_t t=0; t<nodeLog.size(); ++t) {
+        const double energy=grid_p_[n]->getValue(t);
+        nodeLog[t]=normalize ? -beta_*(energy-minimum)-logSum : -beta_*energy;
+      }
+    } else {
+      std::vector<double> der(ncv);
+      for(Grid::index_t t=0; t<grid_p_[n]->getSize(); t++) {
+        const double val=std::exp(-beta_*(grid_p_[n]->getValueAndDerivatives(t,der)-minimum));
+        for(unsigned s=0; s<ncv; s++) {
+          der[s]*=-beta_*val;
+        }
+        grid_p_[n]->setValueAndDerivatives(t,val,der);
+      }
+      if(normalize) {
+        grid_p_[n]->scaleAllValuesAndDerivatives(1.0/sum);
+      }
+    }
     if(normalize) {
-      grid_p_[n]->scaleAllValuesAndDerivatives(1.0/sum);
       log_grid_scale_[n]=0.0;
       log_norm_[n]=0.0;
     }
@@ -513,7 +539,9 @@ VesDeltaF::VesDeltaF(const ActionOptions&ao)
 
 //last initializations
   prob_.resize(grid_p_.size());
+  prob_scale_.resize(grid_p_.size());
   der_prob_.resize(grid_p_.size(),std::vector<double>(getNumberOfArguments()));
+  der_prob_scale_=der_prob_;
   update_tg_and_rct();
 }
 
@@ -521,22 +549,126 @@ namespace {
 double scaledValue(double value,double logScale) {
   return value==0.0 ? 0.0 : std::copysign(std::exp(std::log(std::abs(value))+logScale),value);
 }
+
+struct SignedLogSum {
+  double positive=logZeroWeight();
+  double negative=logZeroWeight();
+
+  void add(double logWeight,double factor) {
+    if(factor!=0.0) {
+      double& sum=factor>0.0 ? positive : negative;
+      sum=logAddExp(sum,logWeight+std::log(std::abs(factor)));
+    }
+  }
+
+  double value(double& scale) const {
+    if(positive==negative) {
+      scale=logZeroWeight();
+      return 0.0;
+    }
+    scale=std::max(positive,negative);
+    scale+=std::log(-std::expm1(std::min(positive,negative)-scale));
+    return positive>negative ? 1.0 : -1.0;
+  }
+};
 }
 
-double VesDeltaF::mixtureWeights(const std::vector<double>& probability,const std::vector<double>& logAlpha,
+void VesDeltaF::interpolateWideGrid(unsigned n,const std::vector<double>& cv) {
+  const Grid& grid=*grid_p_[n];
+  const auto bins=grid.getNbin();
+  const auto periodic=grid.getIsPeriodic();
+  const auto spacing=grid.getDx();
+  const unsigned dim=cv.size();
+  plumed_massert(dim<std::numeric_limits<std::size_t>::digits,"too many dimensions for spline interpolation");
+  const auto origin=grid.getPoint(std::vector<unsigned>(dim,0));
+  auto x=cv;
+  for(unsigned j=0; j<dim; ++j) {
+    if(periodic[j]) {
+      const double width=bins[j]*spacing[j];
+      const double offset=std::fmod(cv[j]-origin[j],width);
+      x[j]=origin[j]+(offset<0.0 ? offset+width : offset);
+      if(x[j]>=origin[j]+width) {
+        x[j]=origin[j];
+      }
+    }
+  }
+  const auto lower=grid.getIndices(x);
+  const auto floor=grid.getPoint(lower);
+  auto node=lower;
+  std::vector<double> energyDerivatives(dim), factors(dim), derivatives(dim);
+  SignedLogSum probability;
+  std::vector<SignedLogSum> gradient(dim);
+  // Use the same separable cubic Hermite basis as the probability grid,
+  // accumulating the signed corner contributions on their logarithmic scales.
+  for(std::size_t corner=0; corner<(std::size_t(1)<<dim); ++corner) {
+    bool inside=true;
+    for(unsigned j=0; j<dim; ++j) {
+      const bool upper=(corner>>j)&1;
+      if(upper && bins[j]==1) {
+        inside=false;
+        break;
+      }
+      node[j]=lower[j]+upper;
+      if(node[j]==bins[j]) {
+        if(!periodic[j]) {
+          inside=false;
+          break;
+        }
+        node[j]=0;
+      }
+    }
+    if(!inside) {
+      continue;
+    }
+    const auto index=grid.getIndex(node);
+    const double logWeight=node_log_prob_[n][index];
+    if(std::isinf(logWeight) && logWeight<0.0) {
+      continue;
+    }
+    grid.getValueAndDerivatives(index,energyDerivatives);
+    double product=1.0;
+    for(unsigned j=0; j<dim; ++j) {
+      const bool upper=node[j]!=lower[j];
+      const double direction=upper ? -1.0 : 1.0;
+      const double distance=std::abs((x[j]-floor[j])/spacing[j]-(upper ? 1.0 : 0.0));
+      const double remaining=1.0-distance;
+      const double slope=direction*beta_*energyDerivatives[j];
+      factors[j]=remaining*remaining*(1.0+2.0*distance-slope*distance*spacing[j]);
+      derivatives[j]=direction*(-6.0*distance*remaining/spacing[j]-slope*remaining*(1.0-3.0*distance));
+      product*=factors[j];
+    }
+    probability.add(logWeight,product);
+    for(unsigned j=0; j<dim; ++j) {
+      double derivative=derivatives[j];
+      for(unsigned k=0; k<dim; ++k) {
+        if(k!=j) {
+          derivative*=factors[k];
+        }
+      }
+      gradient[j].add(logWeight,derivative);
+    }
+  }
+  prob_[n]=probability.value(prob_scale_[n]);
+  for(unsigned j=0; j<dim; ++j) {
+    der_prob_[n][j]=gradient[j].value(der_prob_scale_[n][j]);
+  }
+}
+
+double VesDeltaF::mixtureWeights(const std::vector<double>& probability,const std::vector<double>& scales,
+                                 const std::vector<double>& logAlpha,
                                  std::vector<double>& weighted,double& shift) const {
   shift=logZeroWeight();
   for(unsigned n=0; n<probability.size(); ++n) {
     if(probability[n]!=0.0) {
-      const double coefficient=log_grid_scale_[n]+(n==0 ? 0.0 : logAlpha[n-1]);
+      const double coefficient=scales[n]+(n==0 ? 0.0 : logAlpha[n-1]);
       shift=std::max(shift,coefficient+std::log(std::abs(probability[n])));
     }
   }
   weighted.resize(probability.size());
   double sum=0.0;
   for(unsigned n=0; n<probability.size(); ++n) {
-    const double coefficient=log_grid_scale_[n]+(n==0 ? 0.0 : logAlpha[n-1]);
-    weighted[n]=scaledValue(probability[n],coefficient-shift);
+    const double coefficient=scales[n]+(n==0 ? 0.0 : logAlpha[n-1]);
+    weighted[n]=probability[n]==0.0 ? 0.0 : scaledValue(probability[n],coefficient-shift);
     sum+=weighted[n];
   }
   return sum;
@@ -551,10 +683,19 @@ void VesDeltaF::calculate() {
   }
 //get probabilities for each basin, and total one
   for(unsigned n=0; n<grid_p_.size(); n++) {
-    prob_[n]=grid_p_[n]->getValueAndDerivatives(cv,der_prob_[n]);
+    if(!node_log_prob_[n].empty()) {
+      interpolateWideGrid(n,cv);
+    } else {
+      prob_[n]=grid_p_[n]->getValueAndDerivatives(cv,der_prob_[n]);
+      prob_scale_[n]=log_grid_scale_[n];
+      std::fill(der_prob_scale_[n].begin(),der_prob_scale_[n].end(),log_grid_scale_[n]);
+    }
   }
   double shift;
-  tot_prob_=mixtureWeights(prob_,log_alpha_,weighted_prob_,shift);
+  tot_prob_=mixtureWeights(prob_,prob_scale_,log_alpha_,weighted_prob_,shift);
+  if(!(tot_prob_>0.0)) {
+    error("the VES_DELTA_F mixture is nonpositive at the current coordinates");
+  }
   log_tot_prob_=shift+std::log(tot_prob_);
 
 //update bias and forces: V=-(1-inv_gamma_)*fes
@@ -562,7 +703,7 @@ void VesDeltaF::calculate() {
   for(unsigned s=0; s<ncv; s++) {
     double dProb_dCV_s=0.0;
     for(unsigned n=0; n<grid_p_.size(); ++n) {
-      const double coefficient=log_grid_scale_[n]+(n==0 ? 0.0 : log_alpha_[n-1]);
+      const double coefficient=der_prob_scale_[n][s]+(n==0 ? 0.0 : log_alpha_[n-1]);
       dProb_dCV_s+=scaledValue(der_prob_[n][s],coefficient-shift);
     }
     setOutputForce(s,-(1-inv_gamma_)/beta_/tot_prob_*dProb_dCV_s);
@@ -604,7 +745,10 @@ void VesDeltaF::update() {
 //update work
   double prevShift;
   std::vector<double> prevWeighted;
-  const double prevTotal=mixtureWeights(prob_,prev_log_alpha_,prevWeighted,prevShift);
+  const double prevTotal=mixtureWeights(prob_,prob_scale_,prev_log_alpha_,prevWeighted,prevShift);
+  if(!(prevTotal>0.0)) {
+    error("the previous VES_DELTA_F mixture is nonpositive at the current coordinates");
+  }
   work_+=(1-inv_gamma_)/beta_*(log_tot_prob_-(prevShift+std::log(prevTotal)));
 
 //update coefficients
@@ -631,16 +775,25 @@ void VesDeltaF::update_tg_and_rct() {
   }
   double Z_tg=0.0;
   double targetScale=logZeroWeight();
-  std::vector<double> prob(grid_p_.size()), weighted;
+  std::vector<double> prob(grid_p_.size()), scales(grid_p_.size()), weighted;
   std::fill(tg_dV_dAlpha_.begin(),tg_dV_dAlpha_.end(),0);
   std::fill(tg_d2V_dAlpha2_.begin(),tg_d2V_dAlpha2_.end(),0);
   for(Grid::index_t t=rank_; t<grid_p_[0]->getSize(); t+=NumParallel_) {
     //TODO can we recycle some code?
     for(unsigned n=0; n<grid_p_.size(); n++) {
-      prob[n]=grid_p_[n]->getValue(t);
+      if(node_log_prob_[n].empty()) {
+        prob[n]=grid_p_[n]->getValue(t);
+        scales[n]=log_grid_scale_[n];
+      } else {
+        scales[n]=node_log_prob_[n][t];
+        prob[n]=std::isinf(scales[n]) && scales[n]<0.0 ? 0.0 : 1.0;
+      }
     }
     double shift;
-    const double tot_prob=mixtureWeights(prob,log_alpha_,weighted,shift);
+    const double tot_prob=mixtureWeights(prob,scales,log_alpha_,weighted,shift);
+    if(tot_prob==0.0) {
+      continue;
+    }
     std::vector<double> dV_dAlpha(alpha_size_);
     std::vector<double> d2V_dAlpha2(sym_alpha_size_);
     for(unsigned i=0; i<alpha_size_; i++) {
@@ -676,7 +829,7 @@ void VesDeltaF::update_tg_and_rct() {
   if(NumParallel_>1) {
     double globalScale=targetScale;
     comm.Max(globalScale);
-    const double rescale=std::exp(targetScale-globalScale);
+    const double rescale=Z_tg==0.0 ? 0.0 : std::exp(targetScale-globalScale);
     Z_tg*=rescale;
     for(double& value : tg_dV_dAlpha_) {
       value*=rescale;
@@ -688,6 +841,9 @@ void VesDeltaF::update_tg_and_rct() {
     comm.Sum(Z_tg);
     comm.Sum(tg_dV_dAlpha_);
     comm.Sum(tg_d2V_dAlpha2_);
+  }
+  if(!(Z_tg>0.0)) {
+    error("the VES_DELTA_F basin grids have no target support");
   }
   for(unsigned i=0; i<alpha_size_; i++) {
     tg_dV_dAlpha_[i]/=Z_tg;
@@ -750,7 +906,9 @@ void VesDeltaF::update_alpha() {
     }
     damping[i]=std::sqrt(past_increment2_[i]);
     prev_log_alpha_[i]=-beta_*mean_alpha_[i];
-    inst_alpha_[i]-=minimization_step_/damping[i]*increment_i;
+    if(damping[i]>0.0) {
+      inst_alpha_[i]-=minimization_step_*(increment_i/damping[i]);
+    }
     mean_alpha_[i]+=(inst_alpha_[i]-mean_alpha_[i])/mean_weight;
     log_alpha_[i]=-beta_*mean_alpha_[i];
   }

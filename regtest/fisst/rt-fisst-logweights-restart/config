@@ -1,0 +1,39 @@
+plumed_modules=fisst
+type=driver
+arg="--plumed plumed.dat --ixyz traj.xyz --length-units nm --kt 1"
+
+export PLUMED_STACK_TRACE=no
+
+plumed_regtest_after() (
+    trap 'if [ "$?" -ne 0 ]; then echo "FAILURE: FISST log-weight restart checks"; fi' EXIT
+    set -e
+    test "$(grep -c '^#! FIELDS' mixed.restart)" -ge 2 || {
+        echo "FAILURE: missing transition to logarithmic fields"
+        exit 1
+    }
+    for kind in mixed gauss; do
+        if grep -Ei '(^|[[:space:]])[+-]?(inf|nan)([[:space:]]|$)' "$kind.restart"; then
+            echo "FAILURE: nonfinite numeric field in $kind restart"
+            exit 1
+        fi
+        sed "s/@FILE@/$kind/g" restart.dat > read.dat
+        $plumed_nompi driver $arg --plumed read.dat --ixyz last.xyz > read.log 2>&1 || {
+            cat read.log
+            exit 1
+        }
+        tail -n 1 "$kind.values" > expected
+        tail -n 1 "$kind.restarted" > actual
+        awk 'NR == 1 {bias = $2; force = $3}
+             NR == 2 {b = bias - $2; f = force - $3}
+             END {exit !(NR == 2 && b*b < 1e-14 && f*f < 1e-14)}' expected actual
+    done
+    if $plumed_nompi driver $arg --plumed bad-stride.dat --ixyz last.xyz > bad.log 2>&1; then
+        echo "FAILURE: negative FISST update was accepted"
+        exit 1
+    fi
+    grep -q 'the FISST update gives a negative force weight' bad.log || {
+        cat bad.log
+        exit 1
+    }
+    echo passed > checks
+)

@@ -24,18 +24,21 @@ tmp_plumed_file=args.tmpname
 #get info
 with open(filename,'r') as f:
   line=f.readline() #fields
-  if line.split()[1]!='FIELDS':
+  fields=line.split()
+  if fields[:2]!=['#!','FIELDS']:
     sys.exit(error%(' no FIELDS found in file "'+filename+'"'))
-  if len(line.split())<7:
+  if fields[-1]=='height_log_scale':
+    fields.pop()
+  if len(fields)<7:
     sys.exit(error%(' not enough FIELDS found in file "'+filename+'"'))
-  if (len(line.split())-5)%2!=0:
+  if (len(fields)-5)%2!=0:
     sys.exit(error%(' wrong number of FIELDS found in file "'+filename+'"'))
-  ncv=int((len(line.split())-5)/2)
+  ncv=(len(fields)-5)//2
   cvname=[]
   for i in range(ncv):
-    cvname.append(line.split()[3+i])
-    if line.split()[3+ncv+i]!='sigma_'+cvname[i]:
-      sys.exit(error%(' expected "sigma_%s" instead of "%s"'%(cvname[i],line.split()[4+i])))
+    cvname.append(fields[3+i])
+    if fields[3+ncv+i]!='sigma_'+cvname[i]:
+      sys.exit(error%(' expected "sigma_%s" instead of "%s"'%(cvname[i],fields[3+ncv+i])))
   line=f.readline() #action
   if line.split()[3]=='OPES_METAD_kernels':
     action='OPES_METAD'
