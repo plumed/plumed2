@@ -1,0 +1,6 @@
+GROUPA1=1 GROUPB1=20 GROUPB2=17:
+ERROR in input to action NOE : There should be the same number of GROUPA and GROUPB keywords 
+GROUPA1=1 GROUPA2=3 GROUPB1=20:
+ERROR in input to action NOE : There should be the same number of GROUPA and GROUPB keywords 
+GROUPB1=20 GROUPB2=17:
+ERROR in input to action NOE : There should be the same number of GROUPA and GROUPB keywords 
