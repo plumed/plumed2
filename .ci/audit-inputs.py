@@ -318,7 +318,9 @@ def read_header(path):
             for line in f:
                 if not line.startswith("#"):
                     break
-                header.append(line.rstrip("\n") + "\n")  # the last line can be without newline
+                header.append(
+                    line.rstrip("\n") + "\n"
+                )  # the last line can be without newline
     return header
 
 
