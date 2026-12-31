@@ -522,7 +522,8 @@ void FISST::readInRestart() {
     if(in_restart_.FieldExist(name)) {
       auto value=expected;
       in_restart_.scanField(name,value);
-      if(value!=expected) {
+      // Each header repeats the same serialized constant.
+      if(!std::isfinite(value) || std::abs(value-expected)>0.0) {
         error(std::string("restart parameter changed between FISST records: ")+name);
       }
     }
@@ -760,7 +761,7 @@ void FISST::update_statistics()  {
         if(previous>next) {
           error("the FISST update gives a negative force weight. Use STRIDE <= PERIOD");
         }
-        log_force_weight_[j]=previous==next ? logZeroWeight() : next+std::log(-std::expm1(previous-next));
+        log_force_weight_[j]=previous<next ? next+std::log(-std::expm1(previous-next)) : logZeroWeight();
       }
     }
   }

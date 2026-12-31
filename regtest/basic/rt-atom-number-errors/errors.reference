@@ -1,0 +1,6 @@
+ATOMS=0: error: invalid atom number 0: the numbers of the atoms start from 1
+ATOMS=0-2: error: invalid atom number 0: the numbers of the atoms start from 1
+ATOMS=-1: error: invalid atom number -1: the numbers of the atoms start from 1
+ATOMS=1,0: error: invalid atom number 0: the numbers of the atoms start from 1
+ATOMS=2147483648: error: invalid atom number 2147483648: the numbers of the atoms start from 1
+ATOMS=group: 0.0000 1.0000 1.5000

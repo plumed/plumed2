@@ -85,6 +85,10 @@ between two points on your grid rather than the value of a (continuous) function
 Additional material and examples can be also found in [this tutorial](https://www.plumed-tutorials.org/lessons/21/002/data/NAVIGATION.html),
 which also introduces the technique known as block averaging.
 
+The `ndata` and `false` normalization modes preserve the absolute scale of the
+weights. When only relative weights matter, use `NORMALIZATION=true` to avoid
+overflow or underflow from large common offsets in `LOGWEIGHTS`.
+
 ## Examples
 
 The following input monitors two torsional angles during a simulation
