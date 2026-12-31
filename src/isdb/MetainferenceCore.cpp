@@ -732,6 +732,10 @@ void MetainferenceCore::setup(const std::vector<double>& params, ActionWithValue
 
     // files written when SEM_MAX could give a SIGMA_MAX smaller than SIGMA_MIN
     for(unsigned i=0; i<sigma_.size(); ++i) {
+      // with GENERIC and OPTSIGMAMEAN the lower limit is not SIGMA_MIN but sigma mean, and it is applied by get_sigma_mean()
+      if(noise_type_==GENERIC && do_optsigmamean_>0) {
+        continue;
+      }
       sigma_max_[i] = std::max(sigma_max_[i],sigma_min_[i]);
       sigma_[i] = std::max(std::min(sigma_[i],sigma_max_[i]),sigma_min_[i]);
     }
@@ -1531,8 +1535,7 @@ void MetainferenceCore::getEnergyForceSP(const std::vector<double> &mean, const 
         const double a2 = 0.5*dev*dev + ss2;
         if(ssm2 > 0.0) {
           const double t = std::exp(-a2/ssm2);
-          const double dt = 1./t;
-          const double dit = 1./(1.-dt);
+          const double dit = t/(t-1.); // t can be zero
           f[i] = -scale_*dev*(dit/ssm2 + 1./a2);
         } else {
           f[i] = -scale_*dev*(1./a2);
@@ -1575,8 +1578,7 @@ void MetainferenceCore::getEnergyForceSPE(const std::vector<double> &mean, const
         const double a2  = 0.5*dev*dev + ss2;
         if(ssm2 > 0.0) {
           const double t   = std::exp(-a2/ssm2);
-          const double dt  = 1./t;
-          const double dit = 1./(1.-dt);
+          const double dit = t/(t-1.); // t can be zero
           f[i] = -scale_*dev*(dit/ssm2 + 1./a2);
         } else {
           f[i] = -scale_*dev*(1./a2);
@@ -1836,7 +1838,13 @@ void MetainferenceCore::get_sigma_mean(const double weight, const double norm, c
         }
         sigmamax_opt_done_=true;
         for(unsigned i=0; i<sigma_max_.size(); i++) {
-          sigma_max_[i]=maxscale*std::sqrt(sigma_max_est_[i]*dnrep);
+          const double estimate=maxscale*std::sqrt(sigma_max_est_[i]*dnrep);
+          if(estimate>0. || sigma_min_[i]>0.) {
+            sigma_max_[i]=estimate;
+          } else {
+            // sigma would be zero, and the energy infinite when also sigma mean is zero
+            log.printf("  WARNING: the SIGMA_MAX estimated for datum %u is zero (equal replicas, or a scale equal to zero), as SIGMA_MIN: SIGMA_MAX is not changed (%g)\n",i,sigma_max_[i]);
+          }
           if(sigma_max_[i]<sigma_min_[i]) {
             log.printf("  WARNING: the SIGMA_MAX estimated for datum %u (%g) is smaller than SIGMA_MIN (%g): sigma is set to SIGMA_MIN\n",i,sigma_max_[i],sigma_min_[i]);
             sigma_max_[i]=sigma_min_[i];
@@ -1859,6 +1867,16 @@ void MetainferenceCore::get_sigma_mean(const double weight, const double norm, c
     } else if(noise_type_==GAUSS||noise_type_==OUTLIERS) {
       sigma_mean2_tmp[0] = sigma_mean2_last_[iselect][0].get(0);
       valueSigmaMean[0]->set(std::sqrt(sigma_mean2_tmp[0]));
+    }
+  }
+
+  // GENERIC divides by sigma mean: if the replicas are equal the previous value is kept
+  if(noise_type_==GENERIC) {
+    for(unsigned i=0; i<narg; ++i) {
+      if(sigma_mean2_tmp[i]<=0.) {
+        sigma_mean2_tmp[i] = sigma_mean2_[i];
+        valueSigmaMean[i]->set(std::sqrt(sigma_mean2_tmp[i]));
+      }
     }
   }
 
@@ -1909,6 +1927,7 @@ void MetainferenceCore::saveState(State& s) const {
   s.sigma_min=sigma_min_;
   s.sigma_max=sigma_max_;
   s.Dsigma=Dsigma_;
+  s.sigma_mean2=sigma_mean2_;
   s.ftilde=ftilde_;
   s.sigma_max_est=sigma_max_est_;
   s.random=random;
@@ -1930,6 +1949,7 @@ void MetainferenceCore::loadState(const State& s) {
   sigma_min_=s.sigma_min;
   sigma_max_=s.sigma_max;
   Dsigma_=s.Dsigma;
+  sigma_mean2_=s.sigma_mean2;
   ftilde_=s.ftilde;
   sigma_max_est_=s.sigma_max_est;
   random=s.random;
@@ -2007,12 +2027,12 @@ double MetainferenceCore::calculate(const unsigned isel, const double reweight_b
   replica_averaging(weight, norm, bias_decay, mean, dmean_b);
 
   /* 3) calculates parameters */
-  get_sigma_mean(weight, norm, neff, mean);
-
-  // in case of regression with zero intercept, calculate scale
+  // in case of regression with zero intercept, calculate scale: before the limits of sigma, which depend on it
   if(doregres_zero_ && action_.getStep()%nregres_zero_==0) {
     do_regression_zero(mean);
   }
+
+  get_sigma_mean(weight, norm, neff, mean);
 
   /* 4) run monte carlo */
   double ene = doMonteCarlo(mean);
