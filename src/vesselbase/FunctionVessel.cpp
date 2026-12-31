@@ -59,40 +59,56 @@ void FunctionVessel::getLogSumBuffers(std::vector<LogSumBuffer>& buffers) const 
 }
 
 void FunctionVessel::calculate( const unsigned& current, MultiValue& myvals, std::vector<double>& buffer, std::vector<unsigned>& der_list ) const {
-  unsigned nderivatives=getFinalValue()->getNumberOfDerivatives();
-  double weight=myvals.get(0);
-  plumed_dbg_assert( weight>=getTolerance() );
+  const double weight=myvals.get(0);
+  plumed_dbg_assert(weight>=getTolerance());
 
-  // This deals with the value
-  double dval, f=calcTransform( myvals.get(mycomp), dval );
+  double dval, f=calcTransform(myvals.get(mycomp),dval);
   if(logReduction) {
-    if(weight==0.0 || f==logZeroWeight()) {
+    if(weight==0.0) {
       return;
     }
+    constexpr double limit=100.0;
     const unsigned scale=bufstart+getSizeOfBuffer()-1;
-    if(f>buffer[scale]) {
-      if(std::isfinite(buffer[scale])) {
-        const double factor=std::exp(buffer[scale]-f);
+    double shift=buffer[scale];
+    // Ordinary exponents can share the unshifted scale. Changing the scale
+    // sparsely avoids repeatedly sweeping through the derivative buffer.
+    if(shift!=0.0 || std::abs(f)>limit) {
+      if(f==logZeroWeight()) {
+        return;
+      }
+      if(shift==logZeroWeight()) {
+        shift=std::abs(f)<=limit ? 0.0 : f;
+        buffer[scale]=shift;
+      } else if(f-shift>limit) {
+        const double factor=std::exp(shift-f);
         for(unsigned i=bufstart; i<scale; ++i) {
           buffer[i]*=factor;
         }
+        buffer[scale]=shift=f;
       }
-      buffer[scale]=f;
+      f=f==shift ? 0.0 : f-shift;
+      // A nonzero shift comes from an actual contribution. Zero is also
+      // used as the neutral scale and is not a bound for neglecting terms.
+      if(usetol && !diffweight && weight<=1.0 && shift!=0.0 && f<logTolerance) {
+        return;
+      }
     }
-    const double shifted=f-buffer[scale];
-    // ALT_MIN can ignore terms below its tolerance relative to the
-    // running maximum. This also applies when every absolute term is tiny.
-    if(usetol && !diffweight && weight<=1.0 && shifted<logTolerance) {
-      return;
+    const double factor=std::exp(f);
+    buffer[bufstart]+=weight*factor;
+    if(diffweight) {
+      myvals.chainRule(0,0,1,0,factor,bufstart,buffer);
     }
-    f=shifted==0.0 ? 1.0 : std::exp(shifted);
-    dval*=f;
+    if(getAction()->derivativesAreRequired() && factor!=0.0 && std::abs(dval)>0.0) {
+      myvals.chainRule(mycomp,0,1,0,weight*dval*factor,bufstart,buffer);
+    }
+    return;
   }
 
   if( norm ) {
     if( usetol && weight<getTolerance() ) {
       return;
     }
+    const unsigned nderivatives=getFinalValue()->getNumberOfDerivatives();
     buffer[bufstart+1+nderivatives] += weight;
     if( getAction()->derivativesAreRequired() && diffweight ) {
       myvals.chainRule( 0, 1, 1, 0, 1.0, bufstart, buffer );
@@ -100,7 +116,7 @@ void FunctionVessel::calculate( const unsigned& current, MultiValue& myvals, std
   }
 
   double contr=weight*f;
-  if( !logReduction && usetol && contr<getTolerance() ) {
+  if( usetol && contr<getTolerance() ) {
     return;
   }
   buffer[bufstart] += contr;
