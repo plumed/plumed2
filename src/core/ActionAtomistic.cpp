@@ -204,6 +204,13 @@ void ActionAtomistic::interpretAtomList(std::vector<std::string>& strings, std::
     if(ok) {
       t.push_back(atom);
     }
+// a number that is not a valid serial (e.g. the 0 of 0-10) is an error, also if a group has that label
+    if(!ok) {
+      const std::size_t first=strings[i].find_first_not_of("+-");
+      if(first!=std::string::npos && strings[i].find_first_not_of("0123456789",first)==std::string::npos) {
+        error("invalid atom number " + strings[i] + ": the numbers of the atoms start from 1");
+      }
+    }
 // here we check if this is a special symbol for MOLINFO
     if( !ok && strings[i].compare(0,1,"@")==0 ) {
       std::string symbol=strings[i].substr(1);
