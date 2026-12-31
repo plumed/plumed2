@@ -891,7 +891,7 @@ void EDS::update_statistics() {
   // update weight max, if necessary
   if (b_weights_) {
     const double logWeight=logweights_->getLogWeight();
-    if(logWeight==-std::numeric_limits<double>::infinity()) {
+    if(std::isinf(logWeight) && logWeight<0.0) {
       return;
     }
     if(!std::isfinite(logWeight)) {
@@ -1148,15 +1148,20 @@ void EDS::update() {
     // equilibrating
     // check if we've reached the setpoint
     for (unsigned int i = 0; i < ncvs_; ++i) {
-      const double remaining=std::abs(current_coupling_[i]-set_coupling_[i]);
+      const double delta=set_coupling_[i]-current_coupling_[i];
+      const double remaining=std::abs(delta);
       const double increment=std::abs(coupling_rate_[i]);
       // An exactly full remaining step must take the same branch after rounding.
       const double tolerance=8*std::numeric_limits<double>::epsilon()
                              *std::max(std::abs(current_coupling_[i]),std::abs(set_coupling_[i]));
-      if (increment==0.0 || remaining+tolerance<increment) {
-        b_finished_equil_flag &= 1;
+      if (increment==0.0) {
+        continue;
+      }
+      const double next=current_coupling_[i]+std::copysign(std::min(remaining,increment),delta);
+      if (remaining<=tolerance || remaining+tolerance<increment || next==current_coupling_[i]) {
+        current_coupling_[i]=set_coupling_[i];
       } else {
-        current_coupling_[i] += coupling_rate_[i];
+        current_coupling_[i]=next;
         b_finished_equil_flag = 0;
       }
     }

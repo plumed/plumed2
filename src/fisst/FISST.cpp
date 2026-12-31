@@ -21,11 +21,13 @@ along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 #include "tools/Matrix.h"
 #include "tools/Random.h"
 #include "tools/Checkpoint.h"
+#include "tools/Tools.h"
 #include "core/PlumedMain.h"
 #include "core/Checkpointing.h"
 #include "legendre_rule_fast.h"
 
 #include <iostream>
+#include <limits>
 
 
 using namespace PLMD;
@@ -516,7 +518,33 @@ void FISST::readInRestart() {
   std::string cv_name;
   double tmp, time;
 
+  const auto checkConstant = [this](const char* name, double expected) {
+    if(in_restart_.FieldExist(name)) {
+      auto value=expected;
+      in_restart_.scanField(name,value);
+      if(value!=expected) {
+        error(std::string("restart parameter changed between FISST records: ")+name);
+      }
+    }
+  };
+  const auto readLogValue = [this](const std::string& name) {
+    std::string field;
+    in_restart_.scanField(name,field);
+    if(field=="-inf") {
+      return logZeroWeight();
+    }
+    double value=0.0;
+    Tools::convert(field,value);
+    return value;
+  };
   while(in_restart_.scanField("time",time)) {
+    // OFile repeats the constants whenever the logarithmic columns change.
+    checkConstant("kbt",kbt_);
+    checkConstant("period",period_);
+    checkConstant("reset_period",reset_period_);
+    checkConstant("n_interpolation",n_interpolation_);
+    checkConstant("min_force",min_force_);
+    checkConstant("max_force",max_force_);
     in_restart_.scanField("nsamples",n_samples_);
 
     observable_weight_.resize(n_interpolation_);
@@ -532,15 +560,18 @@ void FISST::readInRestart() {
         in_restart_.scanField(cv_name + "_f"+std::to_string(j),forces_[j]);
         in_restart_.scanField(cv_name + "_g"+std::to_string(j),gauss_weight_[j]);
         const std::string index=std::to_string(j);
-        double weight, estimate;
-        in_restart_.scanField(cv_name+"_w"+index,weight);
-        in_restart_.scanField(cv_name+"_z"+index,estimate);
         if(in_restart_.FieldExist(cv_name+"_log_w"+index)) {
-          in_restart_.scanField(cv_name+"_log_w"+index,log_force_weight_[j]);
-          in_restart_.scanField(cv_name+"_log_z"+index,log_partition_estimate_[j]);
+          std::string ignored;
+          in_restart_.scanField(cv_name+"_w"+index,ignored);
+          in_restart_.scanField(cv_name+"_z"+index,ignored);
+          log_force_weight_[j]=readLogValue(cv_name+"_log_w"+index);
+          log_partition_estimate_[j]=readLogValue(cv_name+"_log_z"+index);
         } else {
-          log_force_weight_[j]=std::log(weight);
-          log_partition_estimate_[j]=std::log(estimate);
+          double weight, estimate;
+          in_restart_.scanField(cv_name+"_w"+index,weight);
+          in_restart_.scanField(cv_name+"_z"+index,estimate);
+          log_force_weight_[j]=weight==0.0 ? logZeroWeight() : std::log(weight);
+          log_partition_estimate_[j]=estimate==0.0 ? logZeroWeight() : std::log(estimate);
         }
       }
     }
@@ -592,6 +623,11 @@ void FISST::setupOutRestart() {
 }
 
 void FISST::writeOutRestart() {
+  const double maxLogValue=std::log(std::numeric_limits<double>::max());
+  const auto linearValue = [maxLogValue](double logValue) {
+    // A zero placeholder selects the logarithmic fields without overflowing.
+    return logValue>maxLogValue ? 0.0 : std::exp(logValue);
+  };
   std::string cv_name;
   out_restart_.printField("time",getTimeStep()*getStep());
   out_restart_.printField("nsamples",n_samples_);
@@ -605,8 +641,8 @@ void FISST::writeOutRestart() {
       out_restart_.printField(cv_name + "_f"+std::to_string(j),forces_[j]);
       out_restart_.printField(cv_name + "_g"+std::to_string(j),gauss_weight_[j]);
       const std::string index=std::to_string(j);
-      const double weight=std::exp(log_force_weight_[j]);
-      const double estimate=std::exp(log_partition_estimate_[j]);
+      const double weight=linearValue(log_force_weight_[j]);
+      const double estimate=linearValue(log_partition_estimate_[j]);
       out_restart_.printField(cv_name+"_w"+index,weight);
       out_restart_.printField(cv_name+"_z"+index,estimate);
       if(!std::isnormal(weight) || !std::isnormal(estimate)) {
@@ -721,7 +757,10 @@ void FISST::update_statistics()  {
         log_force_weight_[j]=logAddExp(previous,next);
       } else {
         // An update longer than PERIOD subtracts the old contribution.
-        log_force_weight_[j]=next+std::log(-std::expm1(previous-next));
+        if(previous>next) {
+          error("the FISST update gives a negative force weight. Use STRIDE <= PERIOD");
+        }
+        log_force_weight_[j]=previous==next ? logZeroWeight() : next+std::log(-std::expm1(previous-next));
       }
     }
   }
