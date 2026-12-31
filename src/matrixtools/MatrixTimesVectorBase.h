@@ -208,7 +208,7 @@ MatrixTimesVectorBase<CV, myPTM>::MatrixTimesVectorBase(const ActionOptions&ao):
   if( getNumberOfArguments()<2 ) {
     error("Not enough arguments specified");
   }
-  bool vectormask=false, derivbool = true;
+  bool vectormask=false;
   for(unsigned i=0; i<getNumberOfArguments(); ++i) {
     if( getPntrToArgument(i)->hasDerivatives() ) {
       error("arguments should be vectors or matrices");
@@ -219,22 +219,18 @@ MatrixTimesVectorBase<CV, myPTM>::MatrixTimesVectorBase(const ActionOptions&ao):
         vectormask=true;
       }
     }
-    if( !getPntrToArgument(i)->isDerivativeZeroWhenValueIsZero() ) {
-      derivbool = false;
-    }
   }
   if( !vectormask ) {
     ignoreMaskArguments();
   }
 
+  // The derivative of an element of the product can be different from zero when the element is zero: the terms of the sum
+  // can have different signs. So setDerivativeIsZeroWhenValueIsZero is not used
   std::vector<std::size_t> shape(1);
   shape[0]=getPntrToArgument(0)->getShape()[0];
   if( getNumberOfArguments()==2 ) {
     addValue( shape );
     setNotPeriodic();
-    if( derivbool ) {
-      getPntrToComponent(0)->setDerivativeIsZeroWhenValueIsZero();
-    }
   } else {
     unsigned namestart=1, nameend=getNumberOfArguments();
     if( getPntrToArgument(1)->getRank()==2 ) {
@@ -250,9 +246,6 @@ MatrixTimesVectorBase<CV, myPTM>::MatrixTimesVectorBase(const ActionOptions&ao):
       }
       addComponent( name, shape );
       componentIsNotPeriodic( name );
-      if( derivbool ) {
-        copyOutput( getLabel() + "." + name )->setDerivativeIsZeroWhenValueIsZero();
-      }
     }
   }
   // This sets up an array in the parallel task manager to hold all the indices
