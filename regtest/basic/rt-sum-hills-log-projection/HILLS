@@ -1,0 +1,4 @@
+#! FIELDS time d1 d2 sigma_d1 sigma_d2 height biasf
+#! SET multivariate false
+#! SET kerneltype stretched-gaussian
+0.0 0.0 0.0 1.0 1.0 -1100.0 1.0

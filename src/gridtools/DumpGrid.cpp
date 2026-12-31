@@ -26,6 +26,7 @@
 #include "core/PlumedMain.h"
 #include "core/ActionWithGrid.h"
 #include "Histogram.h"
+#include "tools/LogWeights.h"
 #include "tools/OFile.h"
 #include "tools/GridFile.h"
 
@@ -511,8 +512,12 @@ void DumpGrid::update() {
   } else {
     Value* gval=getPntrToArgument(0);
     std::vector<std::string> argn( ag->getGridCoordinateNames() );
+    double totalWeight=0.0;
     if(normalization) {
       ofile.addConstantField("normalisation");
+      const auto* scale=dynamic_cast<const AccumulationLogScale*>(normalization->getPntrToAction());
+      const double sum=normalization->get();
+      totalWeight=scale ? scale->unscaledSum(sum) : sum;
     }
     if( mygrid.getGridType()=="flat" ) {
       // the same writer as the grids of METAD (GridFile.h), in the style of DUMPGRID
@@ -524,7 +529,7 @@ void DumpGrid::update() {
         }
         if(normalization) {
           ofile.fmtField(fmt);
-          ofile.printField("normalisation",normalization->get());
+          ofile.printField("normalisation",totalWeight);
         }
         writer.write( i, gval->get(i), der.data() );
       }
@@ -539,7 +544,7 @@ void DumpGrid::update() {
       mygrid.getGridPointCoordinates( i, ind, xx );
       ofile.fmtField(fmt);
       if(normalization) {
-        ofile.printField("normalisation",normalization->get());
+        ofile.printField("normalisation",totalWeight);
       }
       ofile.printField("nbins", static_cast<int>(gval->getNumberOfValues()) );
       for(unsigned j=0; j<gval->getRank(); ++j) {

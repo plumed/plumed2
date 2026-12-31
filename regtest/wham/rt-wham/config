@@ -1,4 +1,7 @@
 plumed_modules=wham
 mpiprocs=6
 type=driver
-arg="--mf_xtc alltraj.xtc --multi 6" 
+arg="--mf_xtc alltraj.xtc --multi 6"
+
+# Different shifts can round the converged FES to an adjacent printed value.
+plumed_tolerance=("fes.0.dat:1.1e-4")

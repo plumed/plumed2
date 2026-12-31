@@ -250,6 +250,7 @@ private:
   void update_pseudo_virial();
   void calc_lm_step_size();
   void calc_covar_step_size();
+  double normalizedVariance(unsigned i) const;
   void calc_ssd_step_size();
   void reset_statistics();
   void update_bias();
@@ -424,6 +425,10 @@ EDS::EDS(const ActionOptions &ao) : PLUMED_BIAS_INIT(ao),
     error("LOGWEIGHTS can only support one weight set. Please only pass one action");
   } else if (wvalues.size() == 1) {
     logweights_ = dynamic_cast<ReweightBase *>(wvalues[0]->getPntrToAction());
+    if(!logweights_) {
+      error("LOGWEIGHTS requires a reweighting action");
+    }
+    addDependency(logweights_);
     b_weights_ = true;
   }
 
@@ -766,7 +771,7 @@ void EDS::writeOutRestart() {
       out_restart_.printField(cv_name + "_pseudovirial", pseudo_virial_[i]);
     }
     if (!b_covar_ && !b_lm_) {
-      out_restart_.printField(cv_name + "_std", ssds_[i] / (fmax(1, update_calls_ - 1)));
+      out_restart_.printField(cv_name + "_std", normalizedVariance(i));
     } else {
       out_restart_.printField(cv_name + "_std", covar_(i, i) / (fmax(1, update_calls_ - 1)));
     }
@@ -880,41 +885,47 @@ void EDS::apply_bias() {
 }
 
 void EDS::update_statistics() {
-  double s, N, w = 1.0;
+  double N, w = 1.0;
   std::vector<double> deltas(ncvs_);
 
   // update weight max, if necessary
   if (b_weights_) {
-    w = logweights_->getLogWeight();
-    if (max_logweight_ < w) {
-      // we have new max. Need to shift existing values
-      wsum_ *= exp(max_logweight_ - w);
-      max_logweight_ = w;
+    const double logWeight=logweights_->getLogWeight();
+    if(logWeight==-std::numeric_limits<double>::infinity()) {
+      return;
     }
-    // convert to weight
-    w = exp(w - max_logweight_);
-    wsum_ += w;
-    N = wsum_;
+    if(!std::isfinite(logWeight)) {
+      error("LOGWEIGHTS must be finite or negative infinity");
+    }
+    if(wsum_==0.0 || logWeight>max_logweight_) {
+      const double scale=wsum_==0.0 ? 0.0 : std::exp(max_logweight_-logWeight);
+      wsum_*=scale;
+      for(double& ssd : ssds_) {
+        ssd*=scale;
+      }
+      max_logweight_=logWeight;
+    }
+    w=std::exp(logWeight-max_logweight_);
+    wsum_+=w;
+    N=wsum_;
   } else {
-    N = fmax(1, update_calls_);
+    N=fmax(1,update_calls_);
   }
 
-  // Welford, West, and Hanso online variance method
-  // with weights (default =  1.0)
-  for (unsigned int i = 0; i < ncvs_; ++i) {
-    deltas[i] = difference(i, means_[i], getArgument(i)) * w;
-    means_[i] += deltas[i] / N;
-    if (!b_covar_ && !b_lm_) {
-      ssds_[i] += deltas[i] * difference(i, means_[i], getArgument(i));
+  // Weighted online mean, central second moment and covariance.
+  const double fraction=w/N;
+  for(unsigned i=0; i<ncvs_; ++i) {
+    deltas[i]=difference(i,means_[i],getArgument(i));
+    means_[i]+=fraction*deltas[i];
+    if(!b_covar_ && !b_lm_) {
+      ssds_[i]+=w*deltas[i]*difference(i,means_[i],getArgument(i));
     }
   }
-  if (b_covar_ || b_lm_) {
-    for (unsigned int i = 0; i < ncvs_; ++i) {
-      for (unsigned int j = i; j < ncvs_; ++j) {
-        s = (N - 1) * deltas[i] * deltas[j] / N / N - covar_(i, j) / N;
-        covar_(i, j) += s;
-        // do this so we don't double count
-        covar_(j, i) = covar_(i, j);
+  if(b_covar_ || b_lm_) {
+    for(unsigned i=0; i<ncvs_; ++i) {
+      for(unsigned j=i; j<ncvs_; ++j) {
+        covar_(i,j)=(1.0-fraction)*(covar_(i,j)+fraction*deltas[i]*deltas[j]);
+        covar_(j,i)=covar_(i,j);
       }
     }
   }
@@ -980,6 +991,14 @@ void EDS::calc_covar_step_size() {
   }
 }
 
+double EDS::normalizedVariance(unsigned i) const {
+  const double samples=static_cast<double>(update_calls_);
+  if(!b_weights_) {
+    return ssds_[i]/std::max(1.0,samples-1.0);
+  }
+  return wsum_>0.0 ? ssds_[i]/wsum_*(samples/std::max(1.0,samples-1.0)) : 0.0;
+}
+
 void EDS::calc_ssd_step_size() {
   double tmp;
   for (unsigned int i = 0; i < ncvs_; ++i) {
@@ -989,7 +1008,7 @@ void EDS::calc_ssd_step_size() {
       step_size_[i] = 0;
       continue;
     }
-    tmp = 2. * difference(i, center_[i], means_[i]) * ssds_[i] / (update_calls_ - 1);
+    tmp = 2. * difference(i, center_[i], means_[i]) * normalizedVariance(i);
     step_size_[i] = tmp / kbt_ / scale_[i];
   }
 }
@@ -1129,7 +1148,12 @@ void EDS::update() {
     // equilibrating
     // check if we've reached the setpoint
     for (unsigned int i = 0; i < ncvs_; ++i) {
-      if (coupling_rate_[i] == 0 || pow(current_coupling_[i] - set_coupling_[i], 2) < pow(coupling_rate_[i], 2)) {
+      const double remaining=std::abs(current_coupling_[i]-set_coupling_[i]);
+      const double increment=std::abs(coupling_rate_[i]);
+      // An exactly full remaining step must take the same branch after rounding.
+      const double tolerance=8*std::numeric_limits<double>::epsilon()
+                             *std::max(std::abs(current_coupling_[i]),std::abs(set_coupling_[i]));
+      if (increment==0.0 || remaining+tolerance<increment) {
         b_finished_equil_flag &= 1;
       } else {
         current_coupling_[i] += coupling_rate_[i];

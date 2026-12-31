@@ -1,0 +1,10 @@
+type=driver
+arg="--plumed plumed.dat --ixyz traj.xyz --length-units nm --kt 1"
+
+function plumed_regtest_before() {
+  awk '{frame[NR]=$0} END {for (i=0;i<120;i++) for (j=1;j<=NR;j++) print frame[j]}' frame.xyz > traj.xyz
+}
+
+function plumed_regtest_after() {
+  awk '!/^#/ {v=$3} END {if (v>4.82725039e306 && v<4.82725040e306) print "Finite acceleration agrees with the bias history"}' values > check
+}

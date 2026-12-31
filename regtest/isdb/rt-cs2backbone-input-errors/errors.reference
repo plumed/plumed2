@@ -14,3 +14,7 @@ no chemical shifts: exit code 1
 There are no chemical shifts to calculate, there must be at least a not empty file (CA|CB|C|HA|H|N|shifts.dat)
 shift of the first residue: exit code 1
 First and Last residue of each chain should be annotated as # in firstres/CAshifts.dat Remember that residue numbers should match
+no ATOMS: exit code 1
+ATOMS is needed: the atoms of the protein
+shifts of three chains: exit code 1
+the chemical shifts in chains/CAshifts.dat are for more chains than the 2 of the protein structure. The first and the last residue of each chain should be annotated as #

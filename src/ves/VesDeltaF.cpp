@@ -20,6 +20,7 @@
    along with the VES code module.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 
+#include "tools/LogWeights.h"
 #include "bias/Bias.h"
 #include "core/Checkpointing.h"
 #include "core/PlumedMain.h"
@@ -114,12 +115,15 @@ private:
 
 //prob
   double tot_prob_;
+  double log_tot_prob_;
+  std::vector<double> weighted_prob_;
   std::vector<double> prob_;
   std::vector< std::vector<double> > der_prob_;
 
 //local basins
   std::vector< std::unique_ptr<Grid> > grid_p_; //pointers because of GridBase::create
-  std::vector<double> norm_;
+  std::vector<double> log_norm_;
+  std::vector<double> log_grid_scale_;
 
 //optimizer-related stuff
   long long unsigned mean_counter_;
@@ -147,13 +151,15 @@ private:
   unsigned print_stride_;
   OFile alphaOfile_;
 //other
-  std::vector<double> exp_alpha_;
-  std::vector<double> prev_exp_alpha_;
+  std::vector<double> log_alpha_;
+  std::vector<double> prev_log_alpha_;
   double work_;
 
 //functions
   void update_alpha();
   void update_tg_and_rct();
+  double mixtureWeights(const std::vector<double>& probability,const std::vector<double>& logAlpha,
+                        std::vector<double>& weighted,double& shift) const;
   inline unsigned get_index(const unsigned, const unsigned) const;
 
 public:
@@ -262,25 +268,37 @@ VesDeltaF::VesDeltaF(const ActionOptions&ao)
   }
   bool normalize=false;
   parseFlag("NORMALIZE",normalize);
-  norm_.resize(grid_p_.size(),0);
+  log_norm_.resize(grid_p_.size());
+  log_grid_scale_.resize(grid_p_.size());
   std::vector<double> c_norm(grid_p_.size());
   //convert the FESs to probability distributions
   //NB: the spline interpolation will be done on the probability distributions, not on the given FESs
   const unsigned ncv=getNumberOfArguments(); //just for ease
   for(unsigned n=0; n<grid_p_.size(); n++) {
+    const double minimum=grid_p_[n]->getMinValue();
+    if(!std::isfinite(minimum)) {
+      error("a local free energy grid must have a finite minimum");
+    }
+    double sum=0.0;
     for(Grid::index_t t=0; t<grid_p_[n]->getSize(); t++) {
       std::vector<double> der(ncv);
-      const double val=std::exp(-beta_*grid_p_[n]->getValueAndDerivatives(t,der));
+      const double val=std::exp(-beta_*(grid_p_[n]->getValueAndDerivatives(t,der)-minimum));
       for(unsigned s=0; s<ncv; s++) {
         der[s]*=-beta_*val;
       }
       grid_p_[n]->setValueAndDerivatives(t,val,der);
-      norm_[n]+=val;
+      sum+=val;
     }
-    c_norm[n]=1./beta_*std::log(norm_[n]);
+    if(!(sum>0.0) || !std::isfinite(sum)) {
+      error("a local free energy grid must have a finite positive normalization");
+    }
+    log_grid_scale_[n]=-beta_*minimum;
+    log_norm_[n]=log_grid_scale_[n]+std::log(sum);
+    c_norm[n]=log_norm_[n]/beta_;
     if(normalize) {
-      grid_p_[n]->scaleAllValuesAndDerivatives(1./norm_[n]);
-      norm_[n]=1;
+      grid_p_[n]->scaleAllValuesAndDerivatives(1.0/sum);
+      log_grid_scale_[n]=0.0;
+      log_norm_[n]=0.0;
     }
   }
 
@@ -323,11 +341,11 @@ VesDeltaF::VesDeltaF(const ActionOptions&ao)
     mean_alpha_.resize(alpha_size_,0);
   }
   inst_alpha_=mean_alpha_;
-  exp_alpha_.resize(alpha_size_);
+  log_alpha_.resize(alpha_size_);
   for(unsigned i=0; i<alpha_size_; i++) {
-    exp_alpha_[i]=std::exp(-beta_*mean_alpha_[i]);
+    log_alpha_[i]=-beta_*mean_alpha_[i];
   }
-  prev_exp_alpha_=exp_alpha_;
+  prev_log_alpha_=log_alpha_;
 
   damping_off_=false;
   parseFlag("DAMPING_OFF",damping_off_);
@@ -396,7 +414,7 @@ VesDeltaF::VesDeltaF(const ActionOptions&ao)
       while(ifile.scanField("time",time)) { //room for improvements: only last line is important
         for(unsigned i=0; i<alpha_size_; i++) {
           const std::string index(std::to_string(i+1));
-          prev_exp_alpha_[i]=std::exp(-beta_*mean_alpha_[i]);
+          prev_log_alpha_[i]=-beta_*mean_alpha_[i];
           ifile.scanField("alpha_"+index,mean_alpha_[i]);
           ifile.scanField("auxiliary_"+index,inst_alpha_[i]);
           ifile.scanField("damping_"+index,damping[i]);
@@ -405,7 +423,7 @@ VesDeltaF::VesDeltaF(const ActionOptions&ao)
         mean_counter_+=print_stride_;
       }
       for(unsigned i=0; i<alpha_size_; i++) {
-        exp_alpha_[i]=std::exp(-beta_*mean_alpha_[i]);
+        log_alpha_[i]=-beta_*mean_alpha_[i];
         past_increment2_[i]=damping[i]*damping[i];
       }
       //sync all walkers and treads. Not sure is mandatory but is no harm
@@ -499,6 +517,31 @@ VesDeltaF::VesDeltaF(const ActionOptions&ao)
   update_tg_and_rct();
 }
 
+namespace {
+double scaledValue(double value,double logScale) {
+  return value==0.0 ? 0.0 : std::copysign(std::exp(std::log(std::abs(value))+logScale),value);
+}
+}
+
+double VesDeltaF::mixtureWeights(const std::vector<double>& probability,const std::vector<double>& logAlpha,
+                                 std::vector<double>& weighted,double& shift) const {
+  shift=logZeroWeight();
+  for(unsigned n=0; n<probability.size(); ++n) {
+    if(probability[n]!=0.0) {
+      const double coefficient=log_grid_scale_[n]+(n==0 ? 0.0 : logAlpha[n-1]);
+      shift=std::max(shift,coefficient+std::log(std::abs(probability[n])));
+    }
+  }
+  weighted.resize(probability.size());
+  double sum=0.0;
+  for(unsigned n=0; n<probability.size(); ++n) {
+    const double coefficient=log_grid_scale_[n]+(n==0 ? 0.0 : logAlpha[n-1]);
+    weighted[n]=scaledValue(probability[n],coefficient-shift);
+    sum+=weighted[n];
+  }
+  return sum;
+}
+
 void VesDeltaF::calculate() {
 //get CVs
   const unsigned ncv=getNumberOfArguments(); //just for ease
@@ -510,17 +553,17 @@ void VesDeltaF::calculate() {
   for(unsigned n=0; n<grid_p_.size(); n++) {
     prob_[n]=grid_p_[n]->getValueAndDerivatives(cv,der_prob_[n]);
   }
-  tot_prob_=prob_[0];
-  for(unsigned i=0; i<alpha_size_; i++) {
-    tot_prob_+=prob_[i+1]*exp_alpha_[i];
-  }
+  double shift;
+  tot_prob_=mixtureWeights(prob_,log_alpha_,weighted_prob_,shift);
+  log_tot_prob_=shift+std::log(tot_prob_);
 
 //update bias and forces: V=-(1-inv_gamma_)*fes
-  setBias((1-inv_gamma_)/beta_*std::log(tot_prob_));
+  setBias((1-inv_gamma_)/beta_*log_tot_prob_);
   for(unsigned s=0; s<ncv; s++) {
-    double dProb_dCV_s=der_prob_[0][s];
-    for(unsigned i=0; i<alpha_size_; i++) {
-      dProb_dCV_s+=der_prob_[i+1][s]*exp_alpha_[i];
+    double dProb_dCV_s=0.0;
+    for(unsigned n=0; n<grid_p_.size(); ++n) {
+      const double coefficient=log_grid_scale_[n]+(n==0 ? 0.0 : log_alpha_[n-1]);
+      dProb_dCV_s+=scaledValue(der_prob_[n][s],coefficient-shift);
     }
     setOutputForce(s,-(1-inv_gamma_)/beta_/tot_prob_*dProb_dCV_s);
   }
@@ -540,7 +583,7 @@ void VesDeltaF::update() {
   std::vector<double> dV_dAlpha(alpha_size_);
   std::vector<double> d2V_dAlpha2(sym_alpha_size_);
   for(unsigned i=0; i<alpha_size_; i++) {
-    dV_dAlpha[i]=-(1-inv_gamma_)/tot_prob_*prob_[i+1]*exp_alpha_[i];
+    dV_dAlpha[i]=-(1-inv_gamma_)/tot_prob_*weighted_prob_[i+1];
   }
   for(unsigned i=0; i<alpha_size_; i++) {
     d2V_dAlpha2[get_index(i,i)]=-beta_*dV_dAlpha[i];
@@ -559,11 +602,10 @@ void VesDeltaF::update() {
     }
   }
 //update work
-  double prev_tot_prob=prob_[0];
-  for(unsigned i=0; i<alpha_size_; i++) {
-    prev_tot_prob+=prob_[i+1]*prev_exp_alpha_[i];
-  }
-  work_+=(1-inv_gamma_)/beta_*std::log(tot_prob_/prev_tot_prob);
+  double prevShift;
+  std::vector<double> prevWeighted;
+  const double prevTotal=mixtureWeights(prob_,prev_log_alpha_,prevWeighted,prevShift);
+  work_+=(1-inv_gamma_)/beta_*(log_tot_prob_-(prevShift+std::log(prevTotal)));
 
 //update coefficients
   if(av_counter_==av_stride_) {
@@ -583,27 +625,26 @@ void VesDeltaF::update() {
 
 void VesDeltaF::update_tg_and_rct() {
 //calculate target averages
-  double Z_0=norm_[0];
+  double logZ0=log_norm_[0];
   for(unsigned i=0; i<alpha_size_; i++) {
-    Z_0+=norm_[i+1]*exp_alpha_[i];
+    logZ0=logAddExp(logZ0,log_norm_[i+1]+log_alpha_[i]);
   }
-  double Z_tg=0;
+  double Z_tg=0.0;
+  double targetScale=logZeroWeight();
+  std::vector<double> prob(grid_p_.size()), weighted;
   std::fill(tg_dV_dAlpha_.begin(),tg_dV_dAlpha_.end(),0);
   std::fill(tg_d2V_dAlpha2_.begin(),tg_d2V_dAlpha2_.end(),0);
   for(Grid::index_t t=rank_; t<grid_p_[0]->getSize(); t+=NumParallel_) {
     //TODO can we recycle some code?
-    std::vector<double> prob(grid_p_.size());
     for(unsigned n=0; n<grid_p_.size(); n++) {
       prob[n]=grid_p_[n]->getValue(t);
     }
-    double tot_prob=prob[0];
-    for(unsigned i=0; i<alpha_size_; i++) {
-      tot_prob+=prob[i+1]*exp_alpha_[i];
-    }
+    double shift;
+    const double tot_prob=mixtureWeights(prob,log_alpha_,weighted,shift);
     std::vector<double> dV_dAlpha(alpha_size_);
     std::vector<double> d2V_dAlpha2(sym_alpha_size_);
     for(unsigned i=0; i<alpha_size_; i++) {
-      dV_dAlpha[i]=-(1-inv_gamma_)/tot_prob*prob[i+1]*exp_alpha_[i];
+      dV_dAlpha[i]=-(1-inv_gamma_)/tot_prob*weighted[i+1];
     }
     for(unsigned i=0; i<alpha_size_; i++) {
       d2V_dAlpha2[get_index(i,i)]=-beta_*dV_dAlpha[i];
@@ -611,7 +652,19 @@ void VesDeltaF::update_tg_and_rct() {
         d2V_dAlpha2[get_index(i,j)]-=beta_/(1-inv_gamma_)*dV_dAlpha[i]*dV_dAlpha[j];
       }
     }
-    const double unnorm_tg_p=std::pow(tot_prob,inv_gamma_);
+    const double logTarget=inv_gamma_==0.0 ? 0.0 : inv_gamma_*(shift+std::log(tot_prob));
+    if(logTarget>targetScale) {
+      const double rescale=std::exp(targetScale-logTarget);
+      Z_tg*=rescale;
+      for(double& value : tg_dV_dAlpha_) {
+        value*=rescale;
+      }
+      for(double& value : tg_d2V_dAlpha2_) {
+        value*=rescale;
+      }
+      targetScale=logTarget;
+    }
+    const double unnorm_tg_p=std::exp(logTarget-targetScale);
     Z_tg+=unnorm_tg_p;
     for(unsigned i=0; i<alpha_size_; i++) {
       tg_dV_dAlpha_[i]+=unnorm_tg_p*dV_dAlpha[i];
@@ -621,6 +674,17 @@ void VesDeltaF::update_tg_and_rct() {
     }
   }
   if(NumParallel_>1) {
+    double globalScale=targetScale;
+    comm.Max(globalScale);
+    const double rescale=std::exp(targetScale-globalScale);
+    Z_tg*=rescale;
+    for(double& value : tg_dV_dAlpha_) {
+      value*=rescale;
+    }
+    for(double& value : tg_d2V_dAlpha2_) {
+      value*=rescale;
+    }
+    targetScale=globalScale;
     comm.Sum(Z_tg);
     comm.Sum(tg_dV_dAlpha_);
     comm.Sum(tg_d2V_dAlpha2_);
@@ -631,7 +695,7 @@ void VesDeltaF::update_tg_and_rct() {
   for(unsigned ij=0; ij<sym_alpha_size_; ij++) {
     tg_d2V_dAlpha2_[ij]/=Z_tg;
   }
-  getPntrToComponent("rct")->set(-1./beta_*std::log(Z_tg/Z_0)); //Z_tg is the best available estimate of Z_V
+  getPntrToComponent("rct")->set((logZ0-targetScale-std::log(Z_tg))/beta_);
 }
 
 void VesDeltaF::update_alpha() {
@@ -685,10 +749,10 @@ void VesDeltaF::update_alpha() {
       past_increment2_[i]+=increment_i*increment_i;
     }
     damping[i]=std::sqrt(past_increment2_[i]);
-    prev_exp_alpha_[i]=std::exp(-beta_*mean_alpha_[i]);
+    prev_log_alpha_[i]=-beta_*mean_alpha_[i];
     inst_alpha_[i]-=minimization_step_/damping[i]*increment_i;
     mean_alpha_[i]+=(inst_alpha_[i]-mean_alpha_[i])/mean_weight;
-    exp_alpha_[i]=std::exp(-beta_*mean_alpha_[i]);
+    log_alpha_[i]=-beta_*mean_alpha_[i];
   }
 
 //update the Alpha file

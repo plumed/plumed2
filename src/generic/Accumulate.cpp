@@ -26,6 +26,7 @@
 #include "core/ActionRegister.h"
 #include "core/PlumedMain.h"
 #include "core/ActionSet.h"
+#include "tools/LogWeights.h"
 #include "tools/GridCoordinatesObject.h"
 #include "tools/Checkpoint.h"
 
@@ -143,7 +144,8 @@ class Accumulate :
   public ActionWithValue,
   public ActionWithArguments,
   public ActionPilot,
-  public GridOutput {
+  public GridOutput,
+  public AccumulationLogScale {
 private:
   bool clearnextstep;
   unsigned clearstride;
@@ -191,6 +193,7 @@ void Accumulate::registerKeywords( Keywords& keys ) {
   keys.use("UPDATE_UNTIL");
   keys.remove("NUMERICAL_DERIVATIVES");
   keys.addInputKeyword("compulsory","ARG","scalar/grid","the label of the argument that is being added to on each timestep");
+  keys.addInputKeyword("optional","LOGWEIGHTS","scalar","scale the accumulated sum relative to the maximum of this log weight");
   keys.add("compulsory","STRIDE","1","the frequency with which the data should be collected and added to the quantity being averaged");
   keys.add("compulsory","CLEAR","0","the frequency with which to clear all the accumulated data.  The default value "
            "of 0 implies that all the data will be used and that the grid will never be cleared");
@@ -211,6 +214,17 @@ Accumulate::Accumulate( const ActionOptions& ao ):
     error("input to the accumulate action should be a scalar or a grid");
   }
 
+  std::vector<Value*> weights;
+  parseArgumentList("LOGWEIGHTS",weights);
+  if( weights.size()>1 ) {
+    error("LOGWEIGHTS takes one nonperiodic scalar");
+  }
+  if( !weights.empty() ) {
+    if( weights[0]->getRank()!=0 || weights[0]->isPeriodic() ) {
+      error("LOGWEIGHTS takes one nonperiodic scalar");
+    }
+    requestArguments({getPntrToArgument(0),weights[0]});
+  }
   if( getStride()==0 ) {
     error("STRIDE should be a positive number of steps");
   }
@@ -256,6 +270,9 @@ void Accumulate::writeCheckpoint(CheckpointWriter& w) {
     w.write("grid_set",1LL);
     gridcoords.writeCheckpoint( w, "grid_" );
   }
+  if( getNumberOfArguments()==2 ) {
+    w.write("log_weight_scale",logScale);
+  }
   const Value* myout = getPntrToComponent(0);
   std::vector<long long> shape;
   for(const auto& d : myout->getShape()) {
@@ -290,6 +307,11 @@ void Accumulate::readCheckpoint(CheckpointReader& r) {
   if( r.has("grid_set") ) {
     gridcoords.readCheckpoint( r, "grid_" );
     gridset=true;
+  }
+  if( r.has("log_weight_scale") ) {
+    r.read("log_weight_scale",logScale);
+  } else {
+    logScale=0.0;
   }
   Value* myout = getPntrToComponent(0);
   std::vector<long long> shape;
@@ -410,6 +432,7 @@ void Accumulate::update() {
       myout->setShape( myarg->getShape() );
     }
     clearnextstep=false;
+    logScale=getNumberOfArguments()==2 ? logZeroWeight() : 0.0;
     myout->set(0,0.0);
     myout->clearDerivatives(true);
     if( myarg->getRank()>0 ) {
@@ -420,23 +443,42 @@ void Accumulate::update() {
     return;
   }
 
+  double rescale=1.0, weight=1.0;
+  if( getNumberOfArguments()==2 ) {
+    const double current=getArgument(1);
+    if( current==logZeroWeight() ) {
+      weight=0.0;
+    } else {
+      if( !std::isfinite(current) ) {
+        error("LOGWEIGHTS must be finite or negative infinity");
+      }
+      if( current>logScale ) {
+        rescale=std::exp(logScale-current);
+        logScale=current;
+      }
+      weight=std::exp(current-logScale);
+    }
+  }
+
   if( myarg->getRank()>0 ) {
     if( myarg->getNumberOfValues()!=myout->getNumberOfValues() ) {
       extendGrid();
     }
-    const std::size_t nvals = myarg->getNumberOfValues();
-    const unsigned nder = myarg->getNumberOfGridDerivatives();
-    for(std::size_t i=0; i<nvals; ++i) {
-      myout->set( i, myout->get(i) + myarg->get(i) );
-      for(unsigned j=0; j<nder; ++j) {
-        myout->addGridDerivatives( i, j, myarg->getGridDerivative( i, j ) );
+    if( weight>0.0 ) {
+      const std::size_t nvals=myarg->getNumberOfValues();
+      const unsigned nder=myarg->getNumberOfGridDerivatives();
+      for(std::size_t i=0; i<nvals; ++i) {
+        myout->set(i,rescale*myout->get(i)+weight*myarg->get(i));
+        for(unsigned j=0; j<nder; ++j) {
+          myout->setGridDerivatives(i,j,rescale*myout->getGridDerivative(i,j)+weight*myarg->getGridDerivative(i,j));
+        }
       }
     }
     if( !gridset ) {
       copyGrid();
     }
-  } else {
-    myout->add( myarg->get() );
+  } else if( weight>0.0 ) {
+    myout->set(rescale*myout->get()+weight*myarg->get());
   }
 
   // Clear if required
