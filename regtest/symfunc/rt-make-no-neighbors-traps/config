@@ -1,0 +1,5 @@
+type=make
+plumed_modules="symfunc adjmat"
+# The input and the trajectory of rt-no-neighbors, in a program where a division by zero, or an operation that is not valid, stops the
+# execution, as in some MD codes when they are compiled for debugging: the result was right, but 0/0 was calculated, and not used
+extra_files="../rt-no-neighbors/plumed.dat ../rt-no-neighbors/trajectory.xyz"
