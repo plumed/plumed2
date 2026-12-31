@@ -71,6 +71,8 @@ class ActionWithValue :
 private:
 /// This finishes setup on first step to check if actions are calculated during update
   bool firststep;
+/// The last step at which the values were calculated in the forward loop
+  long long int lastCalculatedStep=-1;
 /// An array containing the values for this action
   std::vector<std::unique_ptr<Value>> values;
 /// A vector that is used to hold the forces that we will apply on the input quantities
@@ -83,6 +85,15 @@ private:
 /// Return the index for the component named name
   int getComponent( const std::string& name ) const;
 public:
+/// Called by PlumedMain after the calculation of the values in the forward loop
+  void setCalculatedAtThisStep() {
+    lastCalculatedStep=getStep();
+  }
+/// True if the values were calculated in the forward loop of the current step. At the end of the run isActive() is not enough:
+/// the actions that are used by an average are activated again, and their values are not calculated
+  bool calculatedAtThisStep() const {
+    return lastCalculatedStep==getStep();
+  }
 
 // -------- The action has one value only  ---------------- //
 
