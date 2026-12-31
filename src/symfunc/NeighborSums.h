@@ -689,8 +689,7 @@ NeighborSums<PF>::NeighborSums( const ActionOptions& ao ):
   for(const auto & name : names) {
     addComponent( name, shape );
     componentIsNotPeriodic( name );
-    // as the outputs of MATRIX_VECTOR_PRODUCT in the shortcuts without this action
-    copyOutput( getLabel() + "." + name )->setDerivativeIsZeroWhenValueIsZero();
+    // these sums have terms of both signs: they can be zero with derivatives that are not zero
   }
   // the cells: the neighbours are within D_MAX; two cells per cutoff (fewer candidates)
   if( dmax2<0.25*std::numeric_limits<double>::max() ) {

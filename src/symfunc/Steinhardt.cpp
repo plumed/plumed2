@@ -673,7 +673,7 @@ Steinhardt::Steinhardt( const ActionOptions& ao):
   // the coordination numbers, that divide the sums of the spherical harmonics
   const std::string denomLab = getShortcutLabel() + "_denom";
   // the sums without the contact matrix, if possible
-  const std::string fused = CoordinationNumbers::fusedAction( usegpu, mask, getName(), this );
+  const std::string fused = CoordinationNumbers::fusedAction( usegpu, matinp, mask, getName(), this );
   // The contact matrix, the spherical harmonics and the vector of ones are created also with
   // the fused action, as inputs can use their labels: they are computed only if something uses them
   readInputLine( getShortcutLabel() + "_mat: CONTACT_MATRIX" + matinp + " COMPONENTS"

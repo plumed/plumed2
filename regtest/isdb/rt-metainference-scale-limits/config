@@ -1,0 +1,31 @@
+plumed_modules=isdb
+mpiprocs=2
+type=driver
+arg="--plumed plumed.dat --ixyz traj.xyz --multi 2 --timestep 0.002"
+
+# the distances of the two replicas always differ by 0.1. At step 6, the last one used to estimate SIGMA_MAX,
+# they become about twice as large, so that the fitted scale is halved
+function plumed_regtest_before(){
+  local i
+  for ((i=0;i<10;i++)) ; do
+    if ((i<6)) ; then printf "3\n10 10 10\nX 0 0 0\nX 1 0 0\nX 1.1 0 0\n"
+    else printf "3\n10 10 10\nX 0 0 0\nX 2 0 0\nX 2.1 0 0\n" ; fi
+  done > traj.xyz
+  for i in 1 2 3 4 5 6 7 8 9 10 ; do printf "3\n10 10 10\nX 0 0 0\nX 1 0 0\nX 1.1 0 0\n" ; done > generic.xyz
+  # the restarted run has DSIGMA=0: sigma should stay where the first run left it
+  { echo RESTART ; sed -e 's/DSIGMA=0.02/DSIGMA=0/' -e 's/FILE=SIGMA/FILE=SIGMA_RESTART/' generic.dat ; } > restart.dat
+  $mpi $plumed driver --plumed generic.dat --ixyz generic.xyz --multi 2 --timestep 0.002 < /dev/null > g1.out 2> g1.err || return 1
+  $mpi $plumed driver --plumed restart.dat --ixyz generic.xyz --multi 2 --timestep 0.002 < /dev/null > g2.out 2> g2.err || return 1
+}
+
+function plumed_regtest_after(){
+  {
+    for r in 0 1; do
+      awk -v r=$r '/^#! FIELDS/{for(i=3;i<=NF;i++) name[$i]=i-2}
+        !/^#/{ratio=$name["sigma_max_0"]/$name["scale0_"]}
+        END{printf "replica %d: SIGMA_MAX divided by the scale fitted at the last step used to estimate it: %.4f\n",r,ratio}' FITfit.$r
+      paste SIGMA.$r SIGMA_RESTART.$r | awk -v r=$r '!/^#/{if($2<0.099) low++; last=$2; if(NR==2) first=$4}
+        END{d=last-first; print "replica " r ": GENERIC, sigma " (low ? "" : "never ") "below SIGMA_MIN, after the restart " (d*d<1e-10 ? "the same" : "different")}'
+    done
+  } > checks
+}

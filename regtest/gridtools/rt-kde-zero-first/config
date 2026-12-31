@@ -1,0 +1,7 @@
+type=driver
+plumed_modules=gridtools
+arg="--plumed plumed.dat --ixyz traj.xyz"
+
+function plumed_regtest_before(){
+  printf "4\n0 0 0\nX 0 0 0\nX 1.5 0 0\nX 0 2 0.5\nX 1 1 2\n4\n0 0 0\nX 0 0 0\nX 1.7 0.3 0\nX 0 2.2 0.5\nX 1 1.4 2\n" > traj.xyz
+}

@@ -1,0 +1,26 @@
+plumed_modules=isdb
+mpiprocs=2
+type=driver
+arg="--plumed plumed.dat --ixyz traj.xyz --multi 2 --timestep 0.002"
+
+# the distances of the two replicas always differ by 0.1
+function plumed_regtest_before(){
+  local i
+  for ((i=0;i<400;i++)) ; do printf "3\n10 10 10\nX 0 0 0\nX 1 0 0\nX 1.1 0 0\n" ; done > traj.xyz
+}
+
+function plumed_regtest_after(){
+  # the random numbers are not compared with a reference: only what must be true for any generator
+  {
+    for r in 0 1; do
+      awk -v r=$r '!/^#/{n++
+          if($3<$2*$4-1e-6) low++
+          d=$6-$5*$7; if(d>1e-6||d<-1e-6) out++
+          if(n>1) {if($2!=s) moved++; if($5>a+1e-6) up++; if($5<a-1e-6) down++}
+          s=$2; a=$5}
+        END{print "replica " r ", " n " steps: sigma " (low ? "" : "never ") "below its limit, scale " (moved>20 ? "" : "not ") "sampled"
+            print "replica " r ", limit above SIGMA_MAX: sigma " (out ? "not " : "") "equal to the limit, scale " (up>20&&down>20 ? "" : "not ") "moving up and down"}' COLVAR.$r
+    done
+    paste COLVAR.0 COLVAR.1 | awk '!/^#/{if($2!=$9||$5!=$12) d++} END{print "the scale is " (d ? "not " : "") "the same in the two replicas"}'
+  } > checks
+}
