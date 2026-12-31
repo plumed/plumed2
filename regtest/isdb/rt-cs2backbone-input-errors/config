@@ -18,7 +18,7 @@ function expect_error(){
   { echo "${3-MOLINFO STRUCTURE=template.pdb}" ; echo "CS2BACKBONE $2" ; } > bad.dat
   $plumed_nompi driver --ipdb template.pdb --plumed bad.dat > bad.out 2>&1
   echo "$1: exit code $?" >> errors
-  grep -m1 -A2 "^ERROR : in input" bad.out | tail -1 | sed -e "s/^ERROR in input to action [^:]* : //" -e "s/ *$//" >> errors
+  grep -m1 -A2 "^ERROR : in input" bad.out | tail -1 | sed -e "s/with label [^ ]* //" -e "s/ *$//" >> errors
 }
 
 function plumed_regtest_after(){
@@ -39,6 +39,7 @@ function plumed_regtest_after(){
   sed -e "s/^#1 /1 /" CAshifts.dat > firstres/CAshifts.dat
   expect_error "shift of the first residue" "ATOMS=1-292 DATADIR=firstres $B"
   expect_error "no ATOMS" "DATADIR=./ $B"
+  # the structure has two chains
   mkdir -p chains
   cp camshift.db chains/
   { cat CAshifts.dat ; echo "#1 0.0" ; echo "2 61.472" ; echo "#11 0.0" ; } > chains/CAshifts.dat
