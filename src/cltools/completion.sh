@@ -62,7 +62,7 @@
             ((plumed_index+=1))
             plumed_load_options+=("$plumed_word" "${plumed_words[plumed_index]}") ;;
           --load=*|--load-module=*) plumed_load_options+=("$plumed_word") ;;
-          --tmpi-threads) ((plumed_index+=1)) ;;
+          --tmpi-threads|--tmpi-wait) ((plumed_index+=1)) ;;
           --*) ;;
           *) plumed_command=$plumed_word; plumed_command_index=$plumed_index ;;
         esac

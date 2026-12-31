@@ -388,8 +388,13 @@ int CLToolMain::run(int argc, char **argv,FILE*in,FILE*out,Communicator& pc) {
 #if defined(__PLUMED_MPIWRAP) && defined(__PLUMED_HAS_THREAD_MPI) && !defined(__PLUMED_HAS_MPI)
     ThreadMPICommand context {filtered_arguments,in,out};
     int result=0;
-    mpiwrap::launchInternalThreadMPI(thread_mpi_ranks,
-                                     &runThreadMPICommand,&context,&result,wait_policy);
+    try {
+      mpiwrap::launchInternalThreadMPI(thread_mpi_ranks,
+                                       &runThreadMPICommand,&context,&result,wait_policy);
+    } catch(const ExceptionTypeError& e) {
+      std::fprintf(stderr,"ERROR: %s\n",e.what());
+      return 1;
+    }
     return result;
 #else
     std::fprintf(stderr,"ERROR: --tmpi-threads requires an embedded thread-MPI build (requested %d ranks)\n",thread_mpi_ranks);

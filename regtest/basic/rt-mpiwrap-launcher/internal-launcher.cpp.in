@@ -36,11 +36,21 @@ int run(int ranks, int throw_rank) {
       mpiwrap::MPILifecyclePolicy::internal_thread_mpi);
     return 1;
   }
+  const bool previous_wait_yield = waitYield.load(std::memory_order_relaxed);
+  const char *wait_mode = std::getenv("PLUMED_TMPI_WAIT");
+  bool expected_wait_yield = wait_mode && wait_mode[0]
+                             ? std::strcmp(wait_mode, "yield") == 0 : defaultWaitYield;
+  const auto check_wait_policy = [](int rank, const void *comm, std::size_t size, void *data) {
+    const bool expected = *static_cast<const bool *>(data);
+    return waitYield.load(std::memory_order_relaxed) == expected
+           ? rank_callback(rank, comm, size, nullptr) : 102;
+  };
   int result = -1;
   const int status = mpiwrap::launchRanks(
-                       ranks, rank_callback, nullptr, &result,
+                       ranks, check_wait_policy, &expected_wait_yield, &result,
                        mpiwrap::MPILifecyclePolicy::internal_thread_mpi);
-  if (status != 0 || result != ranks) {
+  if (status != 0 || result != ranks ||
+      waitYield.load(std::memory_order_relaxed) != previous_wait_yield) {
     std::cerr << "internal launch result mismatch: status=" << status
               << " result=" << result << " expected=" << ranks << '\n';
     return 1;
@@ -54,13 +64,12 @@ int run(int ranks, int throw_rank) {
 
   const int second_ranks = ranks == 4 ? 2 : ranks + 1;
   int second_result = -1;
-  const bool previous_wait_yield = waitYield.load(std::memory_order_relaxed);
-  const auto yielding_callback = [](int rank, const void *comm, std::size_t size, void *data) {
-    return waitYield.load(std::memory_order_relaxed) ? rank_callback(rank, comm, size, data) : 102;
-  };
+  expected_wait_yield = !expected_wait_yield;
+  const auto wait_policy = expected_wait_yield ? mpiwrap::ThreadMPIWaitPolicy::yield
+                           : mpiwrap::ThreadMPIWaitPolicy::spin;
   const int second_status = mpiwrap::launchInternalThreadMPI(
-                              second_ranks, yielding_callback, nullptr,
-                              &second_result, mpiwrap::ThreadMPIWaitPolicy::yield);
+                              second_ranks, check_wait_policy, &expected_wait_yield,
+                              &second_result, wait_policy);
   if (second_status != 0 || second_result != second_ranks ||
       waitYield.load(std::memory_order_relaxed) != previous_wait_yield) {
     std::cerr << "sequential internal launch result mismatch: status="
