@@ -424,7 +424,10 @@ void MatrixTimesMatrix<CV, myPTM>::performTask( std::size_t task_index,
   // Number of nonzero/active multiplications for this selected row of arg0.
   std::size_t arg0_start = task_index*arg0.ncols;
   std::size_t arg0_bookstart = task_index*(1+arg0.ncols);
-  std::size_t nmult = arg0.bookeeping[arg0_bookstart];
+  // When the forces are gathered on the columns task_index is a column of the second matrix: the row
+  // of the first one is found below, and task_index can be larger than the number of its rows.
+  const bool taskIsColumn = actiondata.no_thread_gather && actiondata.gatherForceOnColumns;
+  std::size_t nmult = taskIsColumn ? 0 : arg0.bookeeping[arg0_bookstart];
   // Output bookkeeping entry for this task row.
   std::size_t outrowstart = task_index*(1+actiondata.outmat.ncols);
   std::size_t output_rowlen = actiondata.outmat[outrowstart];
