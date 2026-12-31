@@ -112,6 +112,9 @@ private:
   bool launchPreserveRandom_=false;
   Random formFactorRandom_;
   Random launchFormFactorRandom_;
+  // step of the last draw of the deuterated residues, now and before launch(): there is one draw per step
+  long long int deuterationStep_=-1;
+  long long int launchDeuterationStep_=-1;
   bool onebead;
   bool resolution;
   bool chi2;
