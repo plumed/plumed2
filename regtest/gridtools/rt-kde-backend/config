@@ -38,7 +38,11 @@ function plumed_regtest_after(){
   export TEST_BACKEND_FAILS=1
   { cat head ; echo "k: KDE ARG=p.x GRID_MIN=0 GRID_MAX=3 GRID_BIN=9 BANDWIDTH=0.3 USEGPU GPU_BACKEND=TEST MULTIGPU" ; } > plumed_failure.dat
   echo "DUMPGRID ARG=k FILE=failure_grid STRIDE=1" >> plumed_failure.dat
-  plumed_with_ranks 2 driver --plumed plumed_failure.dat --ixyz water-box-512.xyz > failure.out 2>&1 && echo "NO ERROR" > failure
+  # (one process can be stopped by the other before it prints its message: the run is repeated until both are there)
+  for attempt in 1 2 3 4 5 ; do
+    plumed_with_ranks 2 driver --plumed plumed_failure.dat --ixyz water-box-512.xyz > failure.out 2>&1 && echo "NO ERROR" > failure
+    grep -q "the test backend fails" failure.out && grep -q "failed on another process" failure.out && break
+  done
   for text in "the test backend fails" "on the GPU failed on another process" ; do
     grep -q "$text" failure.out && echo "$text"
   done >> failure
