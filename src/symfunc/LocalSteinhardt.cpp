@@ -580,9 +580,9 @@ LocalSteinhardt::LocalSteinhardt(const ActionOptions& ao):
   std::string maskstr;
   parse("MASK",maskstr);
   const CoordinationNumbers::Where where = CoordinationNumbers::readWhere( this, false );
-  // The sums are computed without the contact matrix, but for OPENACC. The matrices are created also when they are not needed, as inputs
+  // The sums are computed without the contact matrix, but for OPENACC and with a CUSTOM switching function. The matrices are created also when they are not needed, as inputs
   // can use their labels: they are computed only if something uses them
-  const bool fused = where.backend!="OPENACC";
+  const bool fused = where.backend!="OPENACC" && !( where.backend.empty() && CoordinationNumbers::hasCustomSwitch( " SWITCH={" + sw_str ) );
   const std::string active = maskstr.length()>0 ? " ACTIVE=" + maskstr : "";
   if( maskstr.length()>0 ) {
     maskstr=" MASK=" + maskstr;

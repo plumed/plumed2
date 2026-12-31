@@ -97,6 +97,8 @@ namespace symfunc {
 struct ContactPairs {
   /// the largest number of components
   static constexpr unsigned maxComponents=1;
+  /// true if no pair contributes a negative number: then a sum that is zero has derivatives that are zero
+  static constexpr bool notNegative=true;
   /// the size of the vector of an atom, and its largest value, only for the pairs that need one (VectorPairs)
   static constexpr unsigned maxFeatures=0;
   static constexpr unsigned nfeatures=0;
@@ -158,6 +160,7 @@ struct ContactPairs {
 /// The pairs of COORDINATION_MOMENTS_SUMS: \f$f = w\,|\mathbf{d}|^p\f$
 struct MomentPairs {
   static constexpr unsigned maxComponents=1;
+  static constexpr bool notNegative=true;
   static constexpr unsigned maxFeatures=0;
   static constexpr unsigned nfeatures=0;
   SwitchingFunctionAccelerable switchingFunction;
@@ -220,6 +223,7 @@ struct MomentPairs {
 struct SphericalHarmonicPairs {
   /// the largest number of components: l=6, with the denominator
   static constexpr unsigned maxComponents=27;
+  static constexpr bool notNegative=false;
   static constexpr unsigned maxFeatures=0;
   static constexpr unsigned nfeatures=0;
   SwitchingFunctionAccelerable switchingFunction;
@@ -388,6 +392,7 @@ struct SphericalHarmonicPairs {
 /// The pairs of FCCUBIC_SUMS: \f$f = w\,c(\mathbf{R}\mathbf{d})\f$, with the cubic harmonic \f$c\f$ of FCCUBIC_FUNC and a rotation \f$\mathbf{R}\f$
 struct FccubicPairs {
   static constexpr unsigned maxComponents=2;
+  static constexpr bool notNegative=false;
   static constexpr unsigned maxFeatures=0;
   static constexpr unsigned nfeatures=0;
   SwitchingFunctionAccelerable switchingFunction;
@@ -473,6 +478,7 @@ struct FccubicPairs {
 /// The pairs of LOCAL_Q1_SUMS,...,LOCAL_Q6_SUMS: \f$f = w\,\mathbf{n}_i\cdot\mathbf{n}_j\f$, with a vector for each atom
 struct VectorPairs {
   static constexpr unsigned maxComponents=2;
+  static constexpr bool notNegative=false;
   /// l=6
   static constexpr unsigned maxFeatures=26;
   SwitchingFunctionAccelerable switchingFunction;

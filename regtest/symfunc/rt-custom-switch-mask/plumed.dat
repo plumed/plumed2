@@ -1,0 +1,51 @@
+# With MASK a CUSTOM switching function gives the same values and forces as the equivalent RATIONAL one: the first uses the contact matrix,
+# the second a single pass over the neighbors. The forces of the differences should be zero
+s: INSPHERE ATOMS=1-60 CENTER=1 RADIUS={GAUSSIAN R_0=0.2 D_0=0.3 D_MAX=0.7}
+v: Q6 SPECIES=1-60 SWITCH={RATIONAL R_0=0.3 D_MAX=0.7}
+cn_c: COORDINATIONNUMBER SPECIES=1-60 SWITCH={CUSTOM FUNC=1/(1+x^6) R_0=0.3 D_MAX=0.7} MASK=s
+cn_r: COORDINATIONNUMBER SPECIES=1-60 SWITCH={RATIONAL R_0=0.3 D_MAX=0.7} MASK=s
+cn_cs: CUSTOM ARG=cn_c,s FUNC=x*y PERIODIC=NO
+cn_rs: CUSTOM ARG=cn_r,s FUNC=x*y PERIODIC=NO
+cn_cm: SUM ARG=cn_cs PERIODIC=NO
+cn_rm: SUM ARG=cn_rs PERIODIC=NO
+cn_d: CUSTOM ARG=cn_cm,cn_rm FUNC=100*(x-y) PERIODIC=NO
+mom_c: COORDINATION_MOMENTS SPECIES=1-60 SWITCH={CUSTOM FUNC=1/(1+x^6) R_0=0.3 D_MAX=0.7} R_POWER=2 MASK=s
+mom_r: COORDINATION_MOMENTS SPECIES=1-60 SWITCH={RATIONAL R_0=0.3 D_MAX=0.7} R_POWER=2 MASK=s
+mom_cs: CUSTOM ARG=mom_c,s FUNC=x*y PERIODIC=NO
+mom_rs: CUSTOM ARG=mom_r,s FUNC=x*y PERIODIC=NO
+mom_cm: SUM ARG=mom_cs PERIODIC=NO
+mom_rm: SUM ARG=mom_rs PERIODIC=NO
+mom_d: CUSTOM ARG=mom_cm,mom_rm FUNC=100*(x-y) PERIODIC=NO
+q4_c: Q4 SPECIES=1-60 SWITCH={CUSTOM FUNC=1/(1+x^6) R_0=0.3 D_MAX=0.7} MASK=s
+q4_r: Q4 SPECIES=1-60 SWITCH={RATIONAL R_0=0.3 D_MAX=0.7} MASK=s
+q4_cs: CUSTOM ARG=q4_c,s FUNC=x*y PERIODIC=NO
+q4_rs: CUSTOM ARG=q4_r,s FUNC=x*y PERIODIC=NO
+q4_cm: SUM ARG=q4_cs PERIODIC=NO
+q4_rm: SUM ARG=q4_rs PERIODIC=NO
+q4_d: CUSTOM ARG=q4_cm,q4_rm FUNC=100*(x-y) PERIODIC=NO
+fcc_c: FCCUBIC SPECIES=1-60 SWITCH={CUSTOM FUNC=1/(1+x^6) R_0=0.3 D_MAX=0.7} MASK=s
+fcc_r: FCCUBIC SPECIES=1-60 SWITCH={RATIONAL R_0=0.3 D_MAX=0.7} MASK=s
+fcc_cs: CUSTOM ARG=fcc_c_n,s FUNC=x*y PERIODIC=NO
+fcc_rs: CUSTOM ARG=fcc_r_n,s FUNC=x*y PERIODIC=NO
+fcc_cm: SUM ARG=fcc_cs PERIODIC=NO
+fcc_rm: SUM ARG=fcc_rs PERIODIC=NO
+fcc_d: CUSTOM ARG=fcc_cm,fcc_rm FUNC=100*(x-y) PERIODIC=NO
+loc_c: LOCAL_Q6 SPECIES=v SWITCH={CUSTOM FUNC=1/(1+x^6) R_0=0.3 D_MAX=0.7} MASK=s
+loc_r: LOCAL_Q6 SPECIES=v SWITCH={RATIONAL R_0=0.3 D_MAX=0.7} MASK=s
+loc_cs: CUSTOM ARG=loc_c_av,s FUNC=x*y PERIODIC=NO
+loc_rs: CUSTOM ARG=loc_r_av,s FUNC=x*y PERIODIC=NO
+loc_cm: SUM ARG=loc_cs PERIODIC=NO
+loc_rm: SUM ARG=loc_rs PERIODIC=NO
+loc_d: CUSTOM ARG=loc_cm,loc_rm FUNC=100*(x-y) PERIODIC=NO
+# R_POWER can be an expression: it is the power also for the matrix
+pow_c: COORDINATION_MOMENTS SPECIES=1-60 SWITCH={CUSTOM FUNC=1/(1+x^6) R_0=0.3 D_MAX=0.7} R_POWER=1+1
+pow_r: COORDINATION_MOMENTS SPECIES=1-60 SWITCH={RATIONAL R_0=0.3 D_MAX=0.7} R_POWER=1+1
+pow_cs: CUSTOM ARG=pow_c,s FUNC=x*y PERIODIC=NO
+pow_rs: CUSTOM ARG=pow_r,s FUNC=x*y PERIODIC=NO
+pow_cm: SUM ARG=pow_cs PERIODIC=NO
+pow_rm: SUM ARG=pow_rs PERIODIC=NO
+pow_d: CUSTOM ARG=pow_cm,pow_rm FUNC=100*(x-y) PERIODIC=NO
+two: CUSTOM ARG=pow_rm,mom_rm FUNC=100*(x-y) PERIODIC=NO
+BIASVALUE ARG=cn_d,mom_d,q4_d,fcc_d,loc_d,pow_d,two
+PRINT ARG=cn_cm,mom_cm,q4_cm,fcc_cm,loc_cm,pow_cm FILE=colvar FMT=%.4f
+PRINT ARG=cn_d,mom_d,q4_d,fcc_d,loc_d,pow_d,two FILE=differences FMT=%8.4f

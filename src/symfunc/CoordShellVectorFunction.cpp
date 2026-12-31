@@ -543,9 +543,9 @@ CoordShellVectorFunction::CoordShellVectorFunction(const ActionOptions& ao):
   }
   std::string mask;
   const std::string matinp = CoordinationNumbers::contactMatrixInput( getShortcutLabel(), sp_str, specA, specB, this, mask );
-  // FCCUBIC is computed without the contact matrix
-  const bool fused = getName()=="FCCUBIC";
-  const CoordinationNumbers::Where where = CoordinationNumbers::readWhere( this, !fused );
+  // FCCUBIC is computed without the contact matrix, but with a CUSTOM switching function
+  const CoordinationNumbers::Where where = CoordinationNumbers::readWhere( this, getName()!="FCCUBIC" );
+  const bool fused = getName()=="FCCUBIC" && !( where.backend.empty() && CoordinationNumbers::hasCustomSwitch( matinp ) );
   // The contact matrix and what is computed from it are created also when they are not needed, as inputs can use their labels: they are
   // computed only if something uses them
   readInputLine( matLab + ": CONTACT_MATRIX" + matinp + " COMPONENTS" + (mask.length()>0 ? " MASK=" + mask : "")

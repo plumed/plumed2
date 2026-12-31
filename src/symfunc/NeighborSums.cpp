@@ -421,7 +421,10 @@ NeighborSums<PF>::NeighborSums( const ActionOptions& ao ):
   if( names.empty() ) {
     addValue( shape );
     setNotPeriodic();
-    getPntrToComponent(0)->setDerivativeIsZeroWhenValueIsZero();
+    // with terms of different sign (FCCUBIC, LOCAL_Qn) the sum can be zero and its derivatives different from zero
+    if( PF::notNegative ) {
+      getPntrToComponent(0)->setDerivativeIsZeroWhenValueIsZero();
+    }
   }
   for(const auto & name : names) {
     addComponent( name, shape );

@@ -611,6 +611,7 @@ void Steinhardt::registerKeywords( Keywords& keys ) {
   keys.needsAction("CONTACT_MATRIX");
   keys.needsAction("SPHERICAL_HARMONIC");
   keys.needsAction("ONES");
+  keys.needsAction("MATRIX_VECTOR_PRODUCT");
   keys.needsAction("COMBINE");
   keys.needsAction("CUSTOM");
   keys.needsAction("MEAN");
@@ -677,9 +678,14 @@ Steinhardt::Steinhardt( const ActionOptions& ao):
   Tools::convert( (av->copyOutput(0))->getShape()[1], size );
   readInputLine( getShortcutLabel() + "_denom_ones: ONES SIZE=" + size );
   // the sums of the spherical harmonics over the neighbours, and the coordination numbers
-  readInputLine( getShortcutLabel() + "_sp: " + getName() + "_SUMS" + matinp + (mask.length()>0 ? " ACTIVE=" + mask : "") + where.sums );
-  // computed in the same pass over the neighbours by the sums
-  readInputLine( denomLab + ": " + getName() + "_DENOM_SUMS SUMS=" + getShortcutLabel() + "_sp" );
+  if( where.backend.empty() && CoordinationNumbers::hasCustomSwitch( matinp ) ) {
+    readInputLine( denomLab + ": MATRIX_VECTOR_PRODUCT ARG=" + getShortcutLabel() + "_mat.w," + getShortcutLabel() + "_denom_ones" + where.product );
+    readInputLine( getShortcutLabel() + "_sp: MATRIX_VECTOR_PRODUCT ARG=" + getShortcutLabel() + "_sh.*," + getShortcutLabel() + "_denom_ones" + where.product );
+  } else {
+    readInputLine( getShortcutLabel() + "_sp: " + getName() + "_SUMS" + matinp + (mask.length()>0 ? " ACTIVE=" + mask : "") + where.sums );
+    // computed in the same pass over the neighbours by the sums
+    readInputLine( denomLab + ": " + getName() + "_DENOM_SUMS SUMS=" + getShortcutLabel() + "_sp" );
+  }
 
   // If we are doing VMEAN determine sum of vector components
   std::string snum;

@@ -29,6 +29,7 @@
 
 #include <string>
 #include <cmath>
+#include <sstream>
 
 namespace PLMD {
 namespace symfunc {
@@ -309,6 +310,18 @@ std::string CoordinationNumbers::contactMatrixInput( const std::string& lab, con
   return matinp;
 }
 
+bool CoordinationNumbers::hasCustomSwitch( const std::string& matinp ) {
+  const std::string key = " SWITCH={";
+  const std::size_t start = matinp.find(key);
+  if( start==std::string::npos ) {
+    return false;
+  }
+  std::istringstream input( matinp.substr(start+key.length()) );
+  std::string name;
+  input >> name;
+  return name=="CUSTOM" || name=="MATHEVAL";
+}
+
 void CoordinationNumbers::gpuKeywords( Keywords& keys, const std::string& usegpu ) {
   keys.addFlag("USEGPU",false,usegpu);
   keys.addLinkInDocForFlag("USEGPU","module_gpu_openacc.md");
@@ -365,6 +378,7 @@ void CoordinationNumbers::registerKeywords( Keywords& keys ) {
   gpuKeywords( keys, "compute the coordination numbers on the GPU" );
   keys.addFlag("SERIAL",false,"do the calculation in serial: with MPI only the first process computes (with USEGPU, on its GPU), and the results are shared");
   keys.needsAction("ONES");
+  keys.needsAction("MATRIX_VECTOR_PRODUCT");
   keys.needsAction("MOMENTS");
   keys.setValueDescription("vector","the coordination numbers of the specified atoms");
   keys.addActionNameSuffix("_SUMS");
@@ -412,10 +426,15 @@ CoordinationNumbers::CoordinationNumbers(const ActionOptions& ao):
     std::string r_power;
     parse("R_POWER",r_power);
     readInputLine( getShortcutLabel() + "_pow: CUSTOM ARG=" + matlab + ".x," + matlab + ".y," + matlab + ".z," + matlab + ".w VAR=x,y,z,w "
-                   + "PERIODIC=NO FUNC=w*(sqrt(x*x+y*y+z*z)^" + r_power +")");
+                   + "PERIODIC=NO FUNC=w*(sqrt(x*x+y*y+z*z)^(" + r_power +"))");
     sumsinp += " R_POWER=" + r_power;
   }
-  readInputLine( sumsinp + where.sums );
+  if( where.backend.empty() && hasCustomSwitch( matinp ) ) {
+    readInputLine( getShortcutLabel() + ": MATRIX_VECTOR_PRODUCT ARG=" + (comp ? getShortcutLabel() + "_pow" : matlab) + ","
+                   + getShortcutLabel() + "_ones" + where.product );
+  } else {
+    readInputLine( sumsinp + where.sums );
+  }
   std::vector<std::string> moments;
   parseVector("MOMENTS",moments);
   Tools::interpretRanges( moments );
