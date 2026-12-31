@@ -1013,6 +1013,28 @@ void MetainferenceBase::moveTilde(const std::vector<double> &mean_, double &old_
   }
 }
 
+/// reflect a Monte Carlo move into [lo,hi]: a move larger than the interval needs more than two reflections
+static double reflect(double x, const double lo, const double hi) {
+  if(hi<=lo) {
+    return lo;
+  }
+  if(x > hi) {
+    x = 2.0 * hi - x;
+  }
+  if(x < lo) {
+    x = 2.0 * lo - x;
+  }
+  if(x > hi || x < lo) {
+    const double w = hi - lo;
+    double y = std::fmod(x - lo, 2.0*w);
+    if(y < 0.0) {
+      y += 2.0*w;
+    }
+    x = (y <= w) ? lo + y : lo + 2.0*w - y;
+  }
+  return x;
+}
+
 void MetainferenceBase::moveScaleOffset(const std::vector<double> &mean_, double &old_energy) {
   double new_scale = scale_;
 
@@ -1022,12 +1044,7 @@ void MetainferenceBase::moveScaleOffset(const std::vector<double> &mean_, double
       const double ds1 = Dscale_*r1;
       new_scale += ds1;
       // check boundaries
-      if(new_scale > scale_max_) {
-        new_scale = 2.0 * scale_max_ - new_scale;
-      }
-      if(new_scale < scale_min_) {
-        new_scale = 2.0 * scale_min_ - new_scale;
-      }
+      new_scale = reflect(new_scale, scale_min_, scale_max_);
     } else {
       const double r1 = random[1].Gaussian();
       const double ds1 = 0.5*(scale_mu_-new_scale)+Dscale_*std::exp(1)/M_PI*r1;
@@ -1043,12 +1060,7 @@ void MetainferenceBase::moveScaleOffset(const std::vector<double> &mean_, double
       const double ds1 = Doffset_*r1;
       new_offset += ds1;
       // check boundaries
-      if(new_offset > offset_max_) {
-        new_offset = 2.0 * offset_max_ - new_offset;
-      }
-      if(new_offset < offset_min_) {
-        new_offset = 2.0 * offset_min_ - new_offset;
-      }
+      new_offset = reflect(new_offset, offset_min_, offset_max_);
     } else {
       const double r1 = random[1].Gaussian();
       const double ds1 = 0.5*(offset_mu_-new_offset)+Doffset_*std::exp(1)/M_PI*r1;
@@ -1134,14 +1146,7 @@ void MetainferenceBase::moveSigmas(const std::vector<double> &mean_, double &old
       const double ds2 = Dsigma_[index]*r2;
       new_sigma[index] = sigma_[index] + ds2;
       // check boundaries
-      if(new_sigma[index] > sigma_max_[index]) {
-        new_sigma[index] = 2.0 * sigma_max_[index] - new_sigma[index];
-      }
-      if(new_sigma[index] < sigma_min_[index]) {
-        new_sigma[index] = 2.0 * sigma_min_[index] - new_sigma[index];
-      }
-      // a move larger than the interval could still be outside
-      new_sigma[index] = std::max(std::min(new_sigma[index],sigma_max_[index]),sigma_min_[index]);
+      new_sigma[index] = reflect(new_sigma[index], sigma_min_[index], sigma_max_[index]);
     }
   } else {
     // change all sigmas
@@ -1150,14 +1155,7 @@ void MetainferenceBase::moveSigmas(const std::vector<double> &mean_, double &old
       const double ds2 = Dsigma_[j]*r2;
       new_sigma[j] = sigma_[j] + ds2;
       // check boundaries
-      if(new_sigma[j] > sigma_max_[j]) {
-        new_sigma[j] = 2.0 * sigma_max_[j] - new_sigma[j];
-      }
-      if(new_sigma[j] < sigma_min_[j]) {
-        new_sigma[j] = 2.0 * sigma_min_[j] - new_sigma[j];
-      }
-      // a move larger than the interval could still be outside
-      new_sigma[j] = std::max(std::min(new_sigma[j],sigma_max_[j]),sigma_min_[j]);
+      new_sigma[j] = reflect(new_sigma[j], sigma_min_[j], sigma_max_[j]);
     }
   }
 
@@ -1323,8 +1321,7 @@ void MetainferenceBase::getEnergyForceSP(const std::vector<double> &mean, const 
         const double a2 = 0.5*dev*dev + ss2;
         if(ssm2 > 0.0) {
           const double t = std::exp(-a2/ssm2);
-          const double dt = 1./t;
-          const double dit = 1./(1.-dt);
+          const double dit = t/(t-1.); // t can be zero
           f[i] = -scale_*dev*(dit/ssm2 + 1./a2);
         } else {
           f[i] = -scale_*dev*(1./a2);
@@ -1368,8 +1365,7 @@ void MetainferenceBase::getEnergyForceSPE(const std::vector<double> &mean, const
         const double a2  = 0.5*dev*dev + ss2;
         if(ssm2 > 0.0) {
           const double t   = std::exp(-a2/ssm2);
-          const double dt  = 1./t;
-          const double dit = 1./(1.-dt);
+          const double dit = t/(t-1.); // t can be zero
           f[i] = -scale_*dev*(dit/ssm2 + 1./a2);
         } else {
           f[i] = -scale_*dev*(1./a2);
@@ -1615,19 +1611,24 @@ void MetainferenceBase::get_sigma_mean(const double weight, const double norm, c
         if(sigma_max_est_[i]<sigma_mean2_tmp[i]&&optimized_step_>optsigmamean_stride_) {
           sigma_max_est_[i]=sigma_mean2_tmp[i];
         }
-        // ready to set once and for all the value of sigma_max
-        if(optimized_step_==N_optimized_step_) {
-          sigmamax_opt_done_=true;
-          for(unsigned i=0; i<sigma_max_.size(); i++) {
+      }
+      // ready to set once and for all the value of sigma_max
+      if(optimized_step_==N_optimized_step_) {
+        sigmamax_opt_done_=true;
+        for(unsigned i=0; i<sigma_max_.size(); i++) {
+          if(sigma_max_est_[i]>0. || sigma_min_[i]>0.) {
             sigma_max_[i]=std::sqrt(sigma_max_est_[i]*dnrep);
-            if(sigma_max_[i]<sigma_min_[i]) {
-              log.printf("  WARNING: the SIGMA_MAX estimated for datum %u (%g) is smaller than SIGMA_MIN (%g): sigma is set to SIGMA_MIN\n",i,sigma_max_[i],sigma_min_[i]);
-              sigma_max_[i]=sigma_min_[i];
-            }
-            Dsigma_[i] = 0.05*(sigma_max_[i] - sigma_min_[i]);
-            if(sigma_[i]>sigma_max_[i]) {
-              sigma_[i]=sigma_max_[i];
-            }
+          } else {
+            // the replicas have always been equal: sigma would be zero, as sigma mean, and the energy infinite
+            log.printf("  WARNING: the values of datum %u are equal in all the replicas and SIGMA_MIN is zero: SIGMA_MAX is not changed (%g)\n",i,sigma_max_[i]);
+          }
+          if(sigma_max_[i]<sigma_min_[i]) {
+            log.printf("  WARNING: the SIGMA_MAX estimated for datum %u (%g) is smaller than SIGMA_MIN (%g): sigma is set to SIGMA_MIN\n",i,sigma_max_[i],sigma_min_[i]);
+            sigma_max_[i]=sigma_min_[i];
+          }
+          Dsigma_[i] = 0.05*(sigma_max_[i] - sigma_min_[i]);
+          if(sigma_[i]>sigma_max_[i]) {
+            sigma_[i]=sigma_max_[i];
           }
         }
       }
@@ -1643,6 +1644,16 @@ void MetainferenceBase::get_sigma_mean(const double weight, const double norm, c
     } else if(noise_type_==GAUSS||noise_type_==OUTLIERS) {
       sigma_mean2_tmp[0] = sigma_mean2_last_[iselect][0][0];
       valueSigmaMean[0]->set(std::sqrt(sigma_mean2_tmp[0]));
+    }
+  }
+
+  // GENERIC divides by sigma mean: if the replicas are equal the previous value is kept
+  if(noise_type_==GENERIC) {
+    for(unsigned i=0; i<narg; ++i) {
+      if(sigma_mean2_tmp[i]<=0.) {
+        sigma_mean2_tmp[i] = sigma_mean2_[i];
+        valueSigmaMean[i]->set(std::sqrt(sigma_mean2_tmp[i]));
+      }
     }
   }
 
