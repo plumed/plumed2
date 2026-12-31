@@ -148,6 +148,14 @@ void MultiColvarShortcuts::expandFunctions( const std::string& labout, const std
       action->readInputLine( labout + "_morethan-" + istr + ": SUM ARG=" + sum_arg + " PERIODIC=NO");
     }
   }
+  const auto smoothExtremum=[&](const std::string& kind,const std::string& exponent,const std::string& transform) {
+    const std::string base=labout+"_"+kind;
+    action->readInputLine(base+"_log: CUSTOM ARG="+argin+" FUNC="+exponent+" PERIODIC=NO");
+    action->readInputLine(base+"_shift: HIGHEST ARG="+base+"_log");
+    action->readInputLine(base+"_terms: CUSTOM ARG="+base+"_log,"+base+"_shift FUNC=exp(x-y) PERIODIC=NO");
+    action->readInputLine(base+"_sum: SUM ARG="+base+"_terms PERIODIC=NO");
+    action->readInputLine(base+": CUSTOM ARG="+base+"_sum,"+base+"_shift FUNC="+transform+" PERIODIC=NO");
+  };
   // Parse ALT_MIN
   if( keymap.count("ALT_MIN") ) {
     if( weights.length()>0 ) {
@@ -157,9 +165,7 @@ void MultiColvarShortcuts::expandFunctions( const std::string& labout, const std
     std::size_t dd = amin_string.find("BETA");
     std::string beta_str = amin_string.substr(dd+5);
     beta_str.erase(std::remove_if(beta_str.begin(), beta_str.end(), ::isspace), beta_str.end());
-    action->readInputLine( labout + "_me_altmin: CUSTOM ARG=" + argin + " FUNC=exp(-x*" + beta_str + ") PERIODIC=NO");
-    action->readInputLine( labout + "_mec_altmin: SUM ARG=" + labout + "_me_altmin PERIODIC=NO");
-    action->readInputLine( labout + "_altmin: CUSTOM ARG=" + labout + "_mec_altmin FUNC=-log(x)/" + beta_str + " PERIODIC=NO");
+    smoothExtremum("altmin","-x*"+beta_str,"-(log(x)+y)/"+beta_str);
   }
   // Parse MIN
   if( keymap.count("MIN") ) {
@@ -170,9 +176,7 @@ void MultiColvarShortcuts::expandFunctions( const std::string& labout, const std
     std::size_t dd = min_string.find("BETA");
     std::string beta_str = min_string.substr(dd+5);
     beta_str.erase(std::remove_if(beta_str.begin(), beta_str.end(), ::isspace), beta_str.end());
-    action->readInputLine( labout + "_me_min: CUSTOM ARG=" + argin + " FUNC=exp(" + beta_str + "/x) PERIODIC=NO");
-    action->readInputLine( labout + "_mec_min: SUM ARG=" + labout + "_me_min PERIODIC=NO");
-    action->readInputLine( labout + "_min: CUSTOM ARG=" + labout + "_mec_min FUNC=" + beta_str + "/log(x) PERIODIC=NO");
+    smoothExtremum("min",beta_str+"/(x+delta(x))+delta(x)*1e300",beta_str+"/(log(x)+y)");
   }
   // Parse MAX
   if( keymap.count("MAX") ) {
@@ -183,9 +187,7 @@ void MultiColvarShortcuts::expandFunctions( const std::string& labout, const std
     std::size_t dd = max_string.find("BETA");
     std::string beta_str = max_string.substr(dd+5);
     beta_str.erase(std::remove_if(beta_str.begin(), beta_str.end(), ::isspace), beta_str.end());
-    action->readInputLine( labout + "_me_max: CUSTOM ARG=" + argin + " FUNC=exp(x/" + beta_str + ") PERIODIC=NO");
-    action->readInputLine( labout + "_mec_max: SUM ARG=" + labout + "_me_max PERIODIC=NO");
-    action->readInputLine( labout + "_max: CUSTOM ARG=" + labout + "_mec_max FUNC=" + beta_str  + "*log(x) PERIODIC=NO");
+    smoothExtremum("max","x/"+beta_str,beta_str+"*(log(x)+y)");
   }
   // Parse HIGHEST
   if( keymap.count("HIGHEST") ) {

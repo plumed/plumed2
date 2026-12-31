@@ -24,9 +24,10 @@
 
 //+PLUMEDOC ANALYSIS LOGSUMEXP
 /*
-This action takes the exponential of a vector of logarithms and divides each element of the vector by the sum of the exponentials.
+This action converts a vector of log weights to linear weights that sum to one.
 
-The log-exp-sum trick is used here
+It subtracts the largest log weight before exponentiating. The shifted exponentials
+are divided directly by their sum, which preserves the normalization at large common offsets.
 
 \par Examples
 
@@ -49,7 +50,7 @@ PLUMED_REGISTER_ACTION(LogSumExp,"LOGSUMEXP")
 void LogSumExp::registerKeywords( Keywords& keys ) {
   ActionShortcut::registerKeywords( keys );
   keys.add("compulsory","ARG","the vector of logweights that you would like to normalise using the logsumexp trick");
-  keys.setValueDescription("the logarithms of the input weights logweights that are computed with the log-sum weights formula");
+  keys.setValueDescription("the normalized linear weights");
   keys.needsAction("HIGHEST");
   keys.needsAction("CUSTOM");
   keys.needsAction("SUM");
@@ -64,7 +65,6 @@ LogSumExp::LogSumExp( const ActionOptions& ao ):
   parse("ARG",argn);
   // Find the maximum weight
   readInputLine( getShortcutLabel() + "_maxlogweight: HIGHEST ARG=" + argn );
-  readInputLine( getShortcutLabel() + "_maxweight: CUSTOM ARG=" + getShortcutLabel() + "_maxlogweight FUNC=exp(x) PERIODIC=NO");
   // Calculate the maximum
   readInputLine( getShortcutLabel() + "_shiftw: CUSTOM ARG=" + argn + "," + getShortcutLabel() + "_maxlogweight FUNC=exp(x-y) PERIODIC=NO");
   // compute the sum of all the exponentials
@@ -72,7 +72,7 @@ LogSumExp::LogSumExp( const ActionOptions& ao ):
   // and the logsum
   readInputLine( getShortcutLabel() + "_logsum: CUSTOM ARG=" + getShortcutLabel() + "_sumw," + getShortcutLabel() + "_maxlogweight FUNC=y+log(x) PERIODIC=NO");
   // And the final weights
-  readInputLine( getShortcutLabel() + ": CUSTOM ARG=" + argn + "," +  getShortcutLabel() + "_logsum FUNC=exp(x-y) PERIODIC=NO");
+  readInputLine( getShortcutLabel() + ": CUSTOM ARG=" + getShortcutLabel() + "_shiftw," + getShortcutLabel() + "_sumw FUNC=x/y PERIODIC=NO");
 }
 
 }

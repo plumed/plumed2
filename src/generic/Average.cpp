@@ -121,13 +121,6 @@ Average::Average( const ActionOptions& ao ):
   std::string stride, clearstride;
   parse("STRIDE",stride);
   parse("CLEAR",clearstride);
-  if( lw.length()>0 ) {
-    readInputLine( getShortcutLabel() + "_wsum: COMBINE ARG=" + lw + " PERIODIC=NO");
-    readInputLine( getShortcutLabel() + "_weight: CUSTOM ARG=" + getShortcutLabel() + "_wsum FUNC=exp(x) PERIODIC=NO");
-  } else {
-    readInputLine( getShortcutLabel() + "_weight: ONES SIZE=1" );
-  }
-
   std::vector<std::string> arg;
   parseVector("ARG",arg);
   if( arg.size()!=1 ) {
@@ -135,20 +128,32 @@ Average::Average( const ActionOptions& ao ):
   }
   std::vector<Value*> vals;
   ActionWithArguments::interpretArgumentList( arg, plumed.getActionSet(), this, vals );
+  std::string normstr;
+  parse("NORMALIZATION",normstr);
+  const bool scaled=!lw.empty() && (vals[0]->isPeriodic() || normstr!="false");
+  const std::string label=getShortcutLabel();
+  const std::string scaleInput=scaled ? " LOGWEIGHTS="+label+"_wsum" : "";
+  const std::string accumulation=" STRIDE="+stride+" CLEAR="+clearstride+scaleInput;
+  if( !lw.empty() ) {
+    readInputLine(label+"_wsum: COMBINE ARG="+lw+" PERIODIC=NO");
+  }
+  if( lw.empty() || scaled ) {
+    readInputLine(label+"_weight: ONES SIZE=1");
+  } else {
+    readInputLine(label+"_weight: CUSTOM ARG="+label+"_wsum FUNC=exp(x) PERIODIC=NO");
+  }
 
-  readInputLine( getShortcutLabel() + "_denom: ACCUMULATE ARG=" + getShortcutLabel() + "_weight STRIDE=" + stride + " CLEAR=" + clearstride );
+  readInputLine(label+"_denom: ACCUMULATE ARG="+label+"_weight"+accumulation);
   if( vals[0]->isPeriodic() ) {
     std::string lbound, ubound, pfactor;
     vals[0]->getDomain( lbound, ubound );
     pfactor = "((" + ubound + "-" + lbound + ")/(pi+pi))";
     readInputLine( getShortcutLabel() + "_sin: CUSTOM ARG=" + arg[0] + "," + getShortcutLabel() + "_weight FUNC=y*sin((x-" + lbound + ")/" + pfactor + ") PERIODIC=NO");
     readInputLine( getShortcutLabel() + "_cos: CUSTOM ARG=" + arg[0] + "," + getShortcutLabel() + "_weight FUNC=y*cos((x-" + lbound + ")/" + pfactor + ") PERIODIC=NO");
-    readInputLine( getShortcutLabel() + "_sinsum: ACCUMULATE ARG=" + getShortcutLabel() + "_sin STRIDE=" + stride + " CLEAR=" + clearstride );
-    readInputLine( getShortcutLabel() + "_cossum: ACCUMULATE ARG=" + getShortcutLabel() + "_cos STRIDE=" + stride + " CLEAR=" + clearstride );
+    readInputLine( getShortcutLabel() + "_sinsum: ACCUMULATE ARG=" + getShortcutLabel() + "_sin" + accumulation );
+    readInputLine( getShortcutLabel() + "_cossum: ACCUMULATE ARG=" + getShortcutLabel() + "_cos" + accumulation );
     readInputLine( getShortcutLabel() + ": CUSTOM ARG=" + getShortcutLabel() + "_sinsum," + getShortcutLabel() + "_cossum," + getShortcutLabel() + "_denom FUNC=" + lbound + "+" + pfactor + "*atan2(x/z,y/z) PERIODIC=" + lbound +"," + ubound);
   } else {
-    std::string normstr;
-    parse("NORMALIZATION",normstr);
     if( normstr=="true" || normstr=="false" ) {
       warning("NORMALIZATION is deprecated. You are advised to take this out of input files in future and use the new syntax with ACCUMULATE for unormalized data rather than the shortcut AVERAGE");
     } else if( normstr.length()>0 ) {
@@ -156,10 +161,10 @@ Average::Average( const ActionOptions& ao ):
     }
     readInputLine( getShortcutLabel() + "_prod: CUSTOM ARG=" + arg[0] + "," + getShortcutLabel() + "_weight FUNC=x*y PERIODIC=NO");
     if( normstr.length()==0 || normstr=="true" ) {
-      readInputLine( getShortcutLabel() + "_numer: ACCUMULATE ARG=" + getShortcutLabel() + "_prod STRIDE=" + stride + " CLEAR=" + clearstride  );
+      readInputLine( getShortcutLabel() + "_numer: ACCUMULATE ARG=" + getShortcutLabel() + "_prod" + accumulation  );
       readInputLine( getShortcutLabel() + ": CUSTOM ARG=" + getShortcutLabel() + "_numer," + getShortcutLabel() + "_denom FUNC=x/y PERIODIC=NO");
     } else if( normstr=="false" ) {
-      readInputLine( getShortcutLabel() + ": ACCUMULATE ARG=" + getShortcutLabel() + "_prod STRIDE=" + stride + " CLEAR=" + clearstride  );
+      readInputLine( getShortcutLabel() + ": ACCUMULATE ARG=" + getShortcutLabel() + "_prod" + accumulation  );
     } else {
       plumed_error();
     }

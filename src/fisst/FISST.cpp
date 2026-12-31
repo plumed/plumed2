@@ -14,6 +14,7 @@ GNU Lesser General Public License for more details.
 You should have received a copy of the GNU Lesser General Public License
 along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
+#include "tools/LogWeights.h"
 #include "bias/Bias.h"
 #include "core/ActionRegister.h"
 #include "tools/File.h"
@@ -105,9 +106,9 @@ private:
   std::vector<double> current_avg_force_;
 
   std::vector<double> forces_;
-  std::vector<double> force_weight_;
+  std::vector<double> log_force_weight_;
   std::vector<double> gauss_weight_;
-  std::vector<double> partition_estimate_;
+  std::vector<double> log_partition_estimate_;
   std::vector<double> observable_weight_;
 
   std::string in_restart_name_;
@@ -142,6 +143,7 @@ private:
   Value* value_force2_;
   void readInRestart();
   void NormalizeForceWeights();
+  double logPartition(double coordinate) const;
   /*setup output restart*/
   void setupOutRestart();
   void setupOutObservable();
@@ -294,7 +296,7 @@ FISST::FISST(const ActionOptions&ao):
     }
 
     forces_.resize(n_interpolation_);
-    force_weight_.resize(n_interpolation_);
+    log_force_weight_.resize(n_interpolation_);
     //using code from the MIST project
     gauss_weight_.resize(n_interpolation_);
     legendre_compute_glr(n_interpolation_, &forces_[0], &gauss_weight_[0]);
@@ -302,30 +304,26 @@ FISST::FISST(const ActionOptions&ao):
 
     log.printf("Using weight distribution %s with rate %f\n",initial_weight_dist_.c_str(),initial_weight_rate_);
     if(initial_weight_dist_ == "UNIFORM" ) {
-      for(unsigned int i = 0; i<n_interpolation_; i++) {
-        force_weight_[i] = 1.0;
-      }
-    } else if (initial_weight_dist_ == "EXP" ) {
-      for(unsigned int i = 0; i<n_interpolation_; i++) {
-        force_weight_[i] = exp(-fabs(forces_[i])*initial_weight_rate_);
-      }
-    } else if (initial_weight_dist_ == "GAUSS" ) {
-      for(unsigned int i = 0; i<n_interpolation_; i++) {
-        force_weight_[i] = exp(-pow(forces_[i],2)*initial_weight_rate_);
+      std::fill(log_force_weight_.begin(),log_force_weight_.end(),0.0);
+    } else if(initial_weight_dist_=="EXP" || initial_weight_dist_=="GAUSS") {
+      const bool gaussian=initial_weight_dist_=="GAUSS";
+      for(int i=0; i<n_interpolation_; ++i) {
+        const double magnitude=gaussian ? forces_[i]*forces_[i] : std::abs(forces_[i]);
+        log_force_weight_[i]=-magnitude*initial_weight_rate_;
       }
     } else {
       error("  Specified weight distribution is not from the allowed list.");
 
     }
 
-    partition_estimate_.resize(n_interpolation_);
+    log_partition_estimate_.resize(n_interpolation_);
     NormalizeForceWeights();
     double sum = 0.0;
     for(unsigned int i = 0; i<n_interpolation_; i++) {
       //setting partition estimate as 1/w_i
-      partition_estimate_[i] = 1/force_weight_[i];
-      log.printf("force/gauss weight/force_weight: %i %f %f %f\n",i,forces_[i],gauss_weight_[i],force_weight_[i]);
-      sum+=gauss_weight_[i]*force_weight_[i];
+      log_partition_estimate_[i] = -log_force_weight_[i];
+      log.printf("force/gauss weight/force_weight: %i %f %f %f\n",i,forces_[i],gauss_weight_[i],std::exp(log_force_weight_[i]));
+      sum+=gauss_weight_[i]*std::exp(log_force_weight_[i]);
     }
     log.printf("--Sum_i w_i g_i: %f\n",sum);
 
@@ -357,14 +355,12 @@ FISST::FISST(const ActionOptions&ao):
 }
 
 void FISST::NormalizeForceWeights() {
-  double denom = 0.0;
-
-  for(unsigned i=0; i<n_interpolation_; i++) {
-    denom += gauss_weight_[i] * force_weight_[i];
+  double logNorm=logZeroWeight();
+  for(int j=0; j<n_interpolation_; ++j) {
+    logNorm=logAddExp(logNorm,std::log(gauss_weight_[j])+log_force_weight_[j]);
   }
-
-  for(unsigned i=0; i<n_interpolation_; i++) {
-    force_weight_[i] /= denom;
+  for(double& weight : log_force_weight_) {
+    weight-=logNorm;
   }
 }
 
@@ -417,8 +413,8 @@ void FISST::readInRestart() {
     in_restart_.scanField("nsamples",n_samples_);
 
     observable_weight_.resize(n_interpolation_);
-    partition_estimate_.resize(n_interpolation_);
-    force_weight_.resize(n_interpolation_);
+    log_partition_estimate_.resize(n_interpolation_);
+    log_force_weight_.resize(n_interpolation_);
     gauss_weight_.resize(n_interpolation_);
     forces_.resize(n_interpolation_);
 
@@ -428,8 +424,17 @@ void FISST::readInRestart() {
       for(unsigned int j =0; j<n_interpolation_; ++j) {
         in_restart_.scanField(cv_name + "_f"+std::to_string(j),forces_[j]);
         in_restart_.scanField(cv_name + "_g"+std::to_string(j),gauss_weight_[j]);
-        in_restart_.scanField(cv_name + "_w"+std::to_string(j),force_weight_[j]);
-        in_restart_.scanField(cv_name + "_z"+std::to_string(j),partition_estimate_[j]);
+        const std::string index=std::to_string(j);
+        double weight, estimate;
+        in_restart_.scanField(cv_name+"_w"+index,weight);
+        in_restart_.scanField(cv_name+"_z"+index,estimate);
+        if(in_restart_.FieldExist(cv_name+"_log_w"+index)) {
+          in_restart_.scanField(cv_name+"_log_w"+index,log_force_weight_[j]);
+          in_restart_.scanField(cv_name+"_log_z"+index,log_partition_estimate_[j]);
+        } else {
+          log_force_weight_[j]=std::log(weight);
+          log_partition_estimate_[j]=std::log(estimate);
+        }
       }
     }
     N++;
@@ -443,8 +448,8 @@ void FISST::readInRestart() {
     observable_weight_[j] = 1.0;
 
     //setting partition estimate as 1/w_i
-    log.printf("force/gauss weight/force_weight: %i %e %e %e\n",j,forces_[j],gauss_weight_[j],force_weight_[j]);
-    sum+=gauss_weight_[j]*force_weight_[j];
+    log.printf("force/gauss weight/force_weight: %i %e %e %e\n",j,forces_[j],gauss_weight_[j],std::exp(log_force_weight_[j]));
+    sum+=gauss_weight_[j]*std::exp(log_force_weight_[j]);
   }
   log.printf("--Sum_i w_i g_i: %f\n",sum);
 
@@ -493,8 +498,15 @@ void FISST::writeOutRestart() {
 //have to update this for multiple cvs
       out_restart_.printField(cv_name + "_f"+std::to_string(j),forces_[j]);
       out_restart_.printField(cv_name + "_g"+std::to_string(j),gauss_weight_[j]);
-      out_restart_.printField(cv_name + "_w"+std::to_string(j),force_weight_[j]);
-      out_restart_.printField(cv_name + "_z"+std::to_string(j),partition_estimate_[j]);
+      const std::string index=std::to_string(j);
+      const double weight=std::exp(log_force_weight_[j]);
+      const double estimate=std::exp(log_partition_estimate_[j]);
+      out_restart_.printField(cv_name+"_w"+index,weight);
+      out_restart_.printField(cv_name+"_z"+index,estimate);
+      if(!std::isnormal(weight) || !std::isnormal(estimate)) {
+        out_restart_.printField(cv_name+"_log_w"+index,log_force_weight_[j]);
+        out_restart_.printField(cv_name+"_log_z"+index,log_partition_estimate_[j]);
+      }
     }
   }
   out_restart_.printField();
@@ -547,11 +559,9 @@ void FISST::calculate() {
       writeOutRestart();
     }
   }
-  if(getStep()>0 && getStep()%observable_freq_==0) {
-    if(b_write_observable_) {
-      compute_observable_weight();
-      writeOutObservable();
-    }
+  if(b_write_observable_ && getStep()>0 && getStep()%observable_freq_==0) {
+    compute_observable_weight();
+    writeOutObservable();
   }
 }
 
@@ -581,38 +591,33 @@ void FISST::update_statistics()  {
 //get stride is for multiple time stepping
   double dt=getTimeStep()*getStride();
   double h = dt/(period_*getTimeStep());
-  double fbar_denum_integral = 0.0;
-
   int step = getStep();
   if(reset_period_>0 && step>0 && step%reset_period_==0) {
     n_samples_=1;
   } else {
     n_samples_++;
   }
-  double d_n_samples = (double)n_samples_;
+  const double sampleFraction=1.0/static_cast<double>(n_samples_);
+  const double logSampleFraction=std::log(sampleFraction);
+  const double logOldFraction=n_samples_==1 ? logZeroWeight() : std::log1p(-sampleFraction);
+  const double logUpdate=std::log(h);
+  const double logOldWeight=h==1.0 ? logZeroWeight() : std::log(std::abs(1.0-h));
 
   for(unsigned int i = 0; i < ncvs_; ++i) {
-    double Q_i = difference(i, center_[i], getArgument(i));
-    for(unsigned int j=0; j<n_interpolation_; j++) {
-      //if multiple cvs, these need to be updated to have 2 columns
-      double f_j = forces_[j];
-      double w_j = force_weight_[j];
-      double g_j = gauss_weight_[j];
-
-      fbar_denum_integral += g_j * w_j * exp(beta_*f_j * Q_i);
-    }
-
-    for(unsigned int j=0; j<n_interpolation_; j++) {
-      double f_j = forces_[j];
-      double sample_weight = exp(beta_*f_j * Q_i) / fbar_denum_integral;
-
-      partition_estimate_[j] = sample_weight/d_n_samples + partition_estimate_[j]*(d_n_samples-1)/(d_n_samples);
-
-      double w_jn = force_weight_[j];
-      double z_jn = partition_estimate_[j];
-
-      double w_jp1 = (1.0 - h) * w_jn + h / z_jn;
-      force_weight_[j] = w_jp1;
+    const double coordinate=difference(i,center_[i],getArgument(i));
+    const double normalization=logPartition(coordinate);
+    for(int j=0; j<n_interpolation_; ++j) {
+      const double logSample=(beta_*forces_[j]*coordinate-normalization)+logSampleFraction;
+      const double logOldEstimate=n_samples_==1 ? logZeroWeight() : log_partition_estimate_[j]+logOldFraction;
+      log_partition_estimate_[j]=logAddExp(logSample,logOldEstimate);
+      const double previous=logOldWeight+log_force_weight_[j];
+      const double next=logUpdate-log_partition_estimate_[j];
+      if(h<=1.0) {
+        log_force_weight_[j]=logAddExp(previous,next);
+      } else {
+        // An update longer than PERIOD subtracts the old contribution.
+        log_force_weight_[j]=next+std::log(-std::expm1(previous-next));
+      }
     }
   }
 
@@ -621,49 +626,39 @@ void FISST::update_statistics()  {
 }
 
 
+double FISST::logPartition(double coordinate) const {
+  double total=logZeroWeight();
+  for(int j=0; j<n_interpolation_; ++j) {
+    const double logWeight=std::log(gauss_weight_[j])+log_force_weight_[j];
+    total=logAddExp(total,logWeight+beta_*forces_[j]*coordinate);
+  }
+  return total;
+}
+
 void FISST::update_bias() {
-  for(unsigned int i = 0; i < ncvs_; ++i) {
-    double Q_i = difference(i, center_[i], getArgument(i));
-    double fbar_num_integral = 0.0;
-    double fbar_denum_integral = 0.0;
-
-    for(unsigned int j=0; j<n_interpolation_; j++ ) {
-      double f_j = forces_[j];
-      double w_j = force_weight_[j];
-      double g_j = gauss_weight_[j];
-
-      fbar_num_integral += g_j * f_j * w_j * exp(beta_*f_j*Q_i);
-      fbar_denum_integral += g_j * w_j * exp(beta_*f_j*Q_i);
+  for(unsigned int i=0; i<ncvs_; ++i) {
+    const double coordinate=difference(i,center_[i],getArgument(i));
+    const double normalization=logPartition(coordinate);
+    double average=0.0;
+    for(int j=0; j<n_interpolation_; ++j) {
+      const double logWeight=std::log(gauss_weight_[j])+log_force_weight_[j];
+      average+=forces_[j]*std::exp(logWeight+beta_*forces_[j]*coordinate-normalization);
     }
-
-    current_avg_force_[i] = fbar_num_integral/fbar_denum_integral;
+    current_avg_force_[i]=average;
   }
 }
 
 void FISST::compute_observable_weight() {
-  double obs_num = (max_force_ - min_force_);
-
-  for(unsigned int i = 0; i < ncvs_; ++i) {
-    double Q_i = difference(i, center_[i], getArgument(i));
-
-    for(unsigned int j=0; j<n_interpolation_; j++ ) {
-      double z_j = partition_estimate_[j];
-      double f_j = forces_[j];
-      double denum_integral = 0.0;
-
-      for( unsigned int k=0; k<n_interpolation_; k++ ) {
-        double f_k = forces_[k];
-        double w_k = force_weight_[k];
-        double g_k = gauss_weight_[k];
-
-        denum_integral += g_k * w_k * exp(beta_*(f_k-f_j)*Q_i);
-      }
-      observable_weight_[j] = obs_num/(denum_integral*z_j);
+  for(unsigned int i=0; i<ncvs_; ++i) {
+    const double coordinate=difference(i,center_[i],getArgument(i));
+    const double normalization=logPartition(coordinate);
+    const double logRange=std::log(max_force_-min_force_);
+    for(int j=0; j<n_interpolation_; ++j) {
+      observable_weight_[j]=std::exp(logRange-log_partition_estimate_[j]
+                                     +(beta_*forces_[j]*coordinate-normalization));
     }
   }
 }
-
-
 
 void FISST::update() {
   //pass

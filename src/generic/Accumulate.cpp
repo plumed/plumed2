@@ -25,6 +25,7 @@
 #include "core/ActionRegister.h"
 #include "core/PlumedMain.h"
 #include "core/ActionSet.h"
+#include "tools/LogWeights.h"
 
 //+PLUMEDOC GRIDCALC ACCUMULATE
 /*
@@ -41,7 +42,8 @@ namespace generic {
 class Accumulate :
   public ActionWithValue,
   public ActionWithArguments,
-  public ActionPilot {
+  public ActionPilot,
+  public AccumulationLogScale {
 private:
   bool clearnextstep;
   unsigned clearstride;
@@ -68,6 +70,7 @@ void Accumulate::registerKeywords( Keywords& keys ) {
   ActionWithArguments::registerKeywords( keys );
   ActionPilot::registerKeywords( keys );
   keys.use("ARG");
+  keys.add("optional","LOGWEIGHTS","scale the accumulated sum relative to the maximum of this log weight");
   keys.use("UPDATE_FROM");
   keys.use("UPDATE_UNTIL");
   keys.add("compulsory","STRIDE","1","the frequency with which the data should be collected and added to the quantity being averaged");
@@ -89,6 +92,17 @@ Accumulate::Accumulate( const ActionOptions& ao ):
     error("input to the accumulate action should be a scalar or a grid");
   }
 
+  std::vector<Value*> weights;
+  parseArgumentList("LOGWEIGHTS",weights);
+  if( weights.size()>1 ) {
+    error("LOGWEIGHTS takes one nonperiodic scalar");
+  }
+  if( !weights.empty() ) {
+    if( weights[0]->getRank()!=0 || weights[0]->isPeriodic() ) {
+      error("LOGWEIGHTS takes one nonperiodic scalar");
+    }
+    requestArguments({getPntrToArgument(0),weights[0]});
+  }
   parse("CLEAR",clearstride);
   if( clearstride>0 ) {
     if( clearstride%getStride()!=0 ) {
@@ -117,6 +131,7 @@ void Accumulate::update() {
       getPntrToComponent(0)->setShape( getPntrToArgument(0)->getShape() );
     }
     clearnextstep=false;
+    logScale=getNumberOfArguments()==2 ? logZeroWeight() : 0.0;
     getPntrToComponent(0)->set(0,0.0);
     getPntrToComponent(0)->clearDerivatives(true);
   }
@@ -124,18 +139,37 @@ void Accumulate::update() {
     return;
   }
 
-  Value* myarg=getPntrToArgument(0);
-  Value* myout = getPntrToComponent(0);
-  if( getPntrToArgument(0)->getRank()>0 ) {
-    unsigned nvals = myarg->getNumberOfValues(), nder = myarg->getNumberOfGridDerivatives();
-    for(unsigned i=0; i<nvals; ++i) {
-      myout->set( i, myout->get(i) + myarg->get(i) );
-      for(unsigned j=0; j<nder; ++j) {
-        myout->addGridDerivatives( i, j, myarg->getGridDerivative( i, j ) );
+  double rescale=1.0, weight=1.0;
+  if( getNumberOfArguments()==2 ) {
+    const double current=getArgument(1);
+    if( current==logZeroWeight() ) {
+      weight=0.0;
+    } else {
+      if( !std::isfinite(current) ) {
+        error("LOGWEIGHTS must be finite or negative infinity");
       }
+      if( current>logScale ) {
+        rescale=std::exp(logScale-current);
+        logScale=current;
+      }
+      weight=std::exp(current-logScale);
     }
-  } else {
-    getPntrToComponent(0)->add( getPntrToArgument(0)->get() );
+  }
+
+  Value* myarg=getPntrToArgument(0);
+  Value* myout=getPntrToComponent(0);
+  if( weight>0.0 ) {
+    if( myarg->getRank()>0 ) {
+      unsigned nvals=myarg->getNumberOfValues(), nder=myarg->getNumberOfGridDerivatives();
+      for(unsigned i=0; i<nvals; ++i) {
+        myout->set(i,rescale*myout->get(i)+weight*myarg->get(i));
+        for(unsigned j=0; j<nder; ++j) {
+          myout->setGridDerivatives(i,j,rescale*myout->getGridDerivative(i,j)+weight*myarg->getGridDerivative(i,j));
+        }
+      }
+    } else {
+      myout->set(rescale*myout->get()+weight*myarg->get());
+    }
   }
 
   // Clear if required

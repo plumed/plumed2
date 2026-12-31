@@ -194,6 +194,7 @@ private:
   double epsilon_;
   double sum_weights_;
   double sum_weights2_;
+  double log_weight_shift_=0.0;
 
   bool no_Zed_;
   double Zed_;
@@ -211,6 +212,9 @@ private:
   };
   double cutoff2_;
   double val_at_cutoff_;
+  void rescaleWeights(double shift);
+  double effectiveSampleSize() const;
+  double logMeanWeight() const;
   void mergeKernels(kernel&,const kernel&); //merge the second one into the first one
   double evaluateKernel(const kernel&,const std::vector<double>&) const;
   double shiftedGaussian(const double) const; //for a squared distance within the cutoff
@@ -684,6 +688,9 @@ OPESmetad<mode>::OPESmetad(const ActionOptions& ao)
         ifile.scanField("zed",Zed_);
         ifile.scanField("sum_weights",sum_weights_);
         ifile.scanField("sum_weights2",sum_weights2_);
+        if(ifile.FieldExist("log_weight_shift")) {
+          ifile.scanField("log_weight_shift",log_weight_shift_);
+        }
         ifile.scanField("counter",counter_);
         if(adaptive_sigma_) {
           ifile.scanField("adaptive_counter",adaptive_counter_);
@@ -754,19 +761,30 @@ OPESmetad<mode>::OPESmetad(const ActionOptions& ao)
           }
           ifile.scanField("height",height);
           ifile.scanField("logweight",logweight);
+          double fileShift=0.0;
+          if(ifile.FieldExist("height_log_scale")) {
+            ifile.scanField("height_log_scale",fileShift);
+          }
           ifile.scanField();
+          rescaleWeights(fileShift);
+          if(logweight-log_weight_shift_>300.0) {
+            rescaleWeights(logweight);
+          }
           if(counter_==(1+walker_rank_) && adaptive_sigma_) {
             //the first kernel has sigma=s*sigma0, where s is the rescaling at the first deposition,
             //and height=w*prod_i(sigma0_i/sigma_i)=w/s^ncv, with w=1 for EXPLORE, so s can be recovered
             //(exactly, unless SIGMA_MIN was used)
-            const double prod_ratio=mode::explore?height:height*std::exp(-logweight);
+            const double prod_ratio=mode::explore ? height : std::exp(std::log(height)+(fileShift-logweight));
             const double s=std::pow(prod_ratio,-1./ncv_);
             for(unsigned i=0; i<ncv_; i++) {
               sigma0_[i]=sigma[i]/s;
             }
           }
+          if(!mode::explore) {
+            height*=std::exp(fileShift-log_weight_shift_);
+          }
           addKernel(height,center,sigma);
-          const double weight=std::exp(logweight);
+          const double weight=std::exp(logweight-log_weight_shift_);
           sum_weights_+=weight; //this sum is slightly inaccurate, because when printing some precision is lost
           sum_weights2_+=weight*weight;
           counter_++;
@@ -881,13 +899,13 @@ OPESmetad<mode>::OPESmetad(const ActionOptions& ao)
 //add and set output components
   addComponent("rct");
   componentIsNotPeriodic("rct");
-  getPntrToComponent("rct")->set(kbt_*std::log(sum_weights_/counter_));
+  getPntrToComponent("rct")->set(logMeanWeight());
   addComponent("zed");
   componentIsNotPeriodic("zed");
   getPntrToComponent("zed")->set(Zed_);
   addComponent("neff");
   componentIsNotPeriodic("neff");
-  getPntrToComponent("neff")->set(std::pow(1+sum_weights_,2)/(1+sum_weights2_));
+  getPntrToComponent("neff")->set(effectiveSampleSize());
   addComponent("nker");
   componentIsNotPeriodic("nker");
   getPntrToComponent("nker")->set(kernels_.size());
@@ -1093,7 +1111,6 @@ void OPESmetad<mode>::update() {
     num_deposit=std::count(all_deposit.begin(),all_deposit.end(),1);
   }
   if(num_deposit>0) {
-    old_KDEnorm_=KDEnorm_;
     delta_kernels_.clear();
     unsigned old_nker=kernels_.size();
 
@@ -1102,7 +1119,18 @@ void OPESmetad<mode>::update() {
     for(unsigned e=0; e<extra_biases_.size(); e++) {
       log_weight+=extra_biases_[e]->get()/kbt_;  //extra biases contribute to the weight
     }
-    double height=deposit?std::exp(log_weight):0.;
+    double largestLogWeight=deposit ? log_weight : -std::numeric_limits<double>::infinity();
+    if(NumWalkers_>1) {
+      if(comm.Get_rank()==0) {
+        multi_sim_comm.Max(largestLogWeight);
+      }
+      comm.Bcast(largestLogWeight,0);
+    }
+    if(largestLogWeight-log_weight_shift_>300.0) {
+      rescaleWeights(largestLogWeight);
+    }
+    old_KDEnorm_=KDEnorm_;
+    double height=deposit ? std::exp(log_weight-log_weight_shift_) : 0.0;
 
     //update sum_weights_ and neff
     double sum_heights=height;
@@ -1119,8 +1147,8 @@ void OPESmetad<mode>::update() {
     counter_+=num_deposit;
     sum_weights_+=sum_heights;
     sum_weights2_+=sum_heights2;
-    const double neff=std::pow(1+sum_weights_,2)/(1+sum_weights2_); //adding 1 makes it more robust at the start
-    getPntrToComponent("rct")->set(kbt_*std::log(sum_weights_/counter_));
+    const double neff=effectiveSampleSize();
+    getPntrToComponent("rct")->set(logMeanWeight());
     getPntrToComponent("neff")->set(neff);
     if(mode::explore) {
       KDEnorm_=counter_;
@@ -1576,6 +1604,38 @@ void OPESmetad<mode>::addKernel(const double height,const std::vector<double>& c
 }
 
 template <class mode>
+void OPESmetad<mode>::rescaleWeights(double shift) {
+  if(shift<=log_weight_shift_) {
+    return;
+  }
+  const double delta=log_weight_shift_-shift;
+  const double scale=std::exp(delta);
+  sum_weights_*=scale;
+  sum_weights2_*=std::exp(2.0*delta);
+  if(!mode::explore) {
+    for(auto& kernel : kernels_) {
+      kernel.height*=scale;
+    }
+    KDEnorm_=sum_weights_;
+    sum_outdated_=true;
+  }
+  log_weight_shift_=shift;
+}
+
+template <class mode>
+double OPESmetad<mode>::effectiveSampleSize() const {
+  // The added unit weight keeps the first-sample behavior of the estimate.
+  const double unit=std::exp(-log_weight_shift_);
+  const double total=unit+sum_weights_;
+  return total*total/(unit*unit+sum_weights2_);
+}
+
+template <class mode>
+double OPESmetad<mode>::logMeanWeight() const {
+  return kbt_*(log_weight_shift_+(std::log(sum_weights_)-std::log(counter_)));
+}
+
+template <class mode>
 void OPESmetad<mode>::addKernel(const double height,const std::vector<double>& center,const std::vector<double>& sigma,const double logweight) {
   addKernel(height,center,sigma);
 //write to file
@@ -1588,6 +1648,9 @@ void OPESmetad<mode>::addKernel(const double height,const std::vector<double>& c
   }
   kernelsOfile_.printField("height",height);
   kernelsOfile_.printField("logweight",logweight);
+  if(!mode::explore && log_weight_shift_!=0.0) {
+    kernelsOfile_.printField("height_log_scale",log_weight_shift_);
+  }
   kernelsOfile_.printField();
 }
 
@@ -1812,6 +1875,9 @@ void OPESmetad<mode>::dumpStateToFile() {
   stateOfile_.addConstantField("zed");
   stateOfile_.addConstantField("sum_weights");
   stateOfile_.addConstantField("sum_weights2");
+  if(log_weight_shift_!=0.0) {
+    stateOfile_.addConstantField("log_weight_shift");
+  }
   stateOfile_.addConstantField("counter");
   if(adaptive_sigma_) {
     stateOfile_.addConstantField("adaptive_counter");
@@ -1843,6 +1909,9 @@ void OPESmetad<mode>::dumpStateToFile() {
   stateOfile_.printField("zed",Zed_);
   stateOfile_.printField("sum_weights",sum_weights_);
   stateOfile_.printField("sum_weights2",sum_weights2_);
+  if(log_weight_shift_!=0.0) {
+    stateOfile_.printField("log_weight_shift",log_weight_shift_);
+  }
   stateOfile_.printField("counter",counter_);
   if(adaptive_sigma_) {
     stateOfile_.printField("adaptive_counter",adaptive_counter_);

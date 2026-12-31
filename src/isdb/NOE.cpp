@@ -126,7 +126,8 @@ NOE::NOE(const ActionOptions&ao):
       gb_lista.push_back(t[j]);
     }
     ngb.push_back(t.size());
-    if(ngb[i-1]!=nga[i-1]) {
+    // a different number of keywords is an error after the loop
+    if(ngb.size()<=nga.size() && ngb[i-1]!=nga[i-1]) {
       error("The same number of atoms is expected for the same GROUPA-GROUPB couple");
     }
     t.resize(0);

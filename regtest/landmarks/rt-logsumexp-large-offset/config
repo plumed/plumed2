@@ -1,0 +1,7 @@
+type=driver
+plumed_modules=landmarks
+arg="--plumed plumed.dat --noatoms"
+
+function plumed_regtest_after() {
+  awk '!/^#/ && NF {n++; if($NF>0.33333 && $NF<0.33334) correct++} END {if(n==3 && correct==3) print "All three weights are one third"}' weights > check
+}

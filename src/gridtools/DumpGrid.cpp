@@ -26,6 +26,7 @@
 #include "core/PlumedMain.h"
 #include "ActionWithGrid.h"
 #include "Histogram.h"
+#include "tools/LogWeights.h"
 #include "tools/OFile.h"
 
 namespace PLMD {
@@ -436,7 +437,9 @@ void DumpGrid::update() {
       }
       ofile.fmtField(fmt);
       if(normalization) {
-        ofile.printField("normalisation",normalization->get());
+        const auto* scale=dynamic_cast<const AccumulationLogScale*>(normalization->getPntrToAction());
+        const double sum=normalization->get();
+        ofile.printField("normalisation",scale ? scale->unscaledSum(sum) : sum);
       }
       if( mygrid.getGridType()=="fibonacci" ) {
         ofile.printField("nbins", static_cast<int>(gval->getNumberOfValues()) );
