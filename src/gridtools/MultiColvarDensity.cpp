@@ -173,7 +173,7 @@ MultiColvarDensity::MultiColvarDensity(const ActionOptions&ao):
     } else if( normstr=="ndata" && data_str.length()>0 ) {
       error("NORMALIZATION=ndata cannot be used with DATA: use true or false");
     } else if( normstr.length()>0 && normstr!="true" && normstr!="ndata" ) {
-      error("invalid instruction for NORMALIZATION flag should be true, false, or ndata");
+      error(data_str.length()>0 ? "invalid instruction for NORMALIZATION flag should be true or false" : "invalid instruction for NORMALIZATION flag should be true, false, or ndata");
     }
   }
   // Create distance action

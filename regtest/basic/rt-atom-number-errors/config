@@ -1,0 +1,26 @@
+type=driver
+arg="--plumed plumed.dat --ixyz traj.xyz"
+export PLUMED_STACK_TRACE=no
+
+function plumed_regtest_before() {
+  printf "4\n10 10 10\nX 0 0 0\nX 1 0 0\nX 0 2 0\nX 0 0 3\n" > traj.xyz
+}
+
+# numbers that are not those of an atom should be errors, also if there is a group with that label
+function plumed_regtest_after() {
+  local atoms
+  for atoms in 0 0-2 -1 1,0 2147483648 group; do
+    {
+      echo "0: GROUP ATOMS=3,4"
+      echo "group: GROUP ATOMS=3,4"
+      echo "c: CENTER ATOMS=$atoms"
+      echo "p: POSITION ATOM=c"
+      echo "PRINT ARG=p.x,p.y,p.z FILE=bad FMT=%.4f"
+    } > bad.dat
+    if $plumed --no-mpi driver --plumed bad.dat --ixyz traj.xyz < /dev/null > bad.out 2>&1 ; then
+      echo "ATOMS=$atoms: $(awk '!/^#/{print $2,$3,$4}' bad)"
+    else
+      echo "ATOMS=$atoms: error: $(sed -n 's/.*: \(invalid atom number .*[^ ]\) *$/\1/p' bad.out | head -n 1)"
+    fi
+  done > errors
+}

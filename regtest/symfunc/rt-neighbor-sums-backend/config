@@ -38,7 +38,11 @@ function plumed_regtest_after(){
       # only the first process computes
       plumed_with_ranks 1 driver --plumed plumed_failure.dat --ixyz random.xyz > failure.out 2>&1 && echo "NO ERROR"
     else
-      plumed_with_ranks 2 driver --plumed plumed_failure.dat --ixyz random.xyz > failure.out 2>&1 && echo "NO ERROR"
+      # (one process can be stopped by the other before it prints its message: the run is repeated until both are there)
+      for attempt in 1 2 3 4 5 ; do
+        plumed_with_ranks 2 driver --plumed plumed_failure.dat --ixyz random.xyz > failure.out 2>&1 && echo "NO ERROR"
+        grep -q "the test backend fails" failure.out && grep -q "failed on another process" failure.out && break
+      done
     fi
     for text in "the test backend fails" "on the GPU failed on another process" ; do
       grep -q "$text" failure.out && echo "${flag:-one process}: $text"

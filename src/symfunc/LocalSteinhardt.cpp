@@ -582,7 +582,9 @@ LocalSteinhardt::LocalSteinhardt(const ActionOptions& ao):
   const CoordinationNumbers::Where where = CoordinationNumbers::readWhere( this, maskstr.length()>0 ? "MASK" : "" );
   // The sums are computed without the contact matrix, if possible. The matrices are created also when they are not needed, as inputs
   // can use their labels: they are computed only if something uses them
-  const bool fused = maskstr.length()==0 && where.backend!="OPENACC";
+  // (on the CPU a CUSTOM switching function needs the contact matrix)
+  const bool fused = maskstr.length()==0 && where.backend!="OPENACC"
+                     && !( where.backend.empty() && CoordinationNumbers::hasCustomSwitch( " SWITCH={" + sw_str ) );
   const std::string matrixFlags = where.matrix + CoordinationNumbers::matrixBackend(where.matrix);
   if( maskstr.length()>0 ) {
     maskstr=" MASK=" + maskstr;

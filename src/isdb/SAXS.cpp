@@ -1855,14 +1855,21 @@ void SAXS::launch() {
   launchRandomDeut_=random_deut_;
   launchFormFactorRandom_=formFactorRandom_;
   launchRandomValid_=formFactorRandomValid_;
+  launchDeuterationStep_=deuterationStep_;
   const bool scheduledRefresh=isFirstStep || getStep()%solv_stride==0;
   launchPreserveRandom_=onebead && (isCalculationOnly() || (staleFactors_ && !scheduledRefresh));
   if(onebead && solv_averaging_==0) {
     if(launchPreserveRandom_ && formFactorRandomValid_) {
       random_deut_=formFactorRandom_;
     } else if(scheduledRefresh && !isCalculationOnly()) {
-      formFactorRandom_=random_deut_;
-      formFactorRandomValid_=true;
+      if(formFactorRandomValid_ && deuterationStep_==getStep()) {
+        // this step is calculated again (e.g. numerical derivatives): the same residues are drawn
+        random_deut_=formFactorRandom_;
+      } else {
+        formFactorRandom_=random_deut_;
+        formFactorRandomValid_=true;
+        deuterationStep_=getStep();
+      }
     }
     if(isGeometryTrial()) {
       // the exposure of the trial geometry
@@ -1956,6 +1963,7 @@ void SAXS::cancelLaunch() {
   random_deut_=launchRandomDeut_;
   formFactorRandom_=launchFormFactorRandom_;
   formFactorRandomValid_=launchRandomValid_;
+  deuterationStep_=launchDeuterationStep_;
   if(solv_averaging_>0) {
     newExposure_.clear();
     if(!exposure_.empty()) {

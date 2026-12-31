@@ -29,6 +29,7 @@
 
 #include <string>
 #include <cmath>
+#include <sstream>
 
 namespace PLMD {
 namespace symfunc {
@@ -309,6 +310,18 @@ std::string CoordinationNumbers::contactMatrixInput( const std::string& lab, con
   return matinp;
 }
 
+bool CoordinationNumbers::hasCustomSwitch( const std::string& matinp ) {
+  const std::string key = " SWITCH={";
+  const std::size_t start = matinp.find(key);
+  if( start==std::string::npos ) {
+    return false;
+  }
+  std::istringstream input( matinp.substr(start+key.length()) );
+  std::string name;
+  input >> name;
+  return name=="CUSTOM" || name=="MATHEVAL";
+}
+
 void CoordinationNumbers::gpuKeywords( Keywords& keys, const std::string& usegpu ) {
   keys.addFlag("USEGPU",false,usegpu);
   keys.addLinkInDocForFlag("USEGPU","module_gpu_openacc.md");
@@ -397,8 +410,10 @@ CoordinationNumbers::CoordinationNumbers(const ActionOptions& ao):
   std::string mask;
   const std::string matinp = contactMatrixInput( getShortcutLabel(), sp_str, specA, specB, this, mask );
   // the coordination numbers are computed without the contact matrix, if possible
-  const bool fused = !comp && mask.length()==0;
-  const Where where = readWhere( this, fused ? "" : (comp ? getName() : "MASK") );
+  const bool nomatrix = !comp && mask.length()==0;
+  const Where where = readWhere( this, nomatrix ? "" : (comp ? getName() : "MASK") );
+  // on the CPU a CUSTOM switching function needs the contact matrix
+  const bool fused = nomatrix && !( where.backend.empty() && hasCustomSwitch( matinp ) );
   // The contact matrix and the vector of ones are created also when it is not needed, as inputs
   // can use their labels: they are computed only if something uses them
   std::string matlab = getShortcutLabel() + "_mat";

@@ -1,0 +1,18 @@
+# the atoms from 20 to 40 are in both groups
+cubic: SIMPLECUBIC SPECIESA=1-40 SPECIESB=20-60 SWITCH={RATIONAL R_0=0.3 D_MAX=0.7} MEAN
+tetra: TETRAHEDRAL SPECIESA=1-40 SPECIESB=20-60 SWITCH={RATIONAL R_0=0.3} PHI=0.3 THETA=0.7 PSI=0.2 MEAN
+shell: COORDINATION_SHELL_FUNCTION SPECIESA=1-40 SPECIESB=20-60 SWITCH={RATIONAL R_0=0.3 D_MAX=0.7} FUNCTION=x/r+y^2/r^2
+# without r, and with an intermediate variable
+norm: COORDINATION_SHELL_FUNCTION SPECIESA=1-40 SPECIESB=20-60 SWITCH={RATIONAL R_0=0.3 D_MAX=0.7} FUNCTION=x^2/n;n=x^2+y^2+z^2
+average: COORDINATION_SHELL_AVERAGE SPECIESA=1-40 SPECIESB=20-60 SWITCH={RATIONAL R_0=0.3 D_MAX=0.7} FUNCTION=x*exp(-r) MEAN
+# the same function, with an intermediate variable called as the length, that is not zero when the vector is
+own: COORDINATION_SHELL_FUNCTION SPECIESA=1-40 SPECIESB=20-60 SWITCH={RATIONAL R_0=0.3 D_MAX=0.7} FUNCTION=x^2/(r-1);r=1+x^2+y^2+z^2
+shell_v: CUSTOM ARG=shell FUNC=0.1*x^2 PERIODIC=NO
+shell_s: SUM ARG=shell_v PERIODIC=NO
+norm_v: CUSTOM ARG=norm FUNC=0.1*x^2 PERIODIC=NO
+norm_s: SUM ARG=norm_v PERIODIC=NO
+own_v: CUSTOM ARG=own FUNC=0.1*x^2 PERIODIC=NO
+own_s: SUM ARG=own_v PERIODIC=NO
+both: CUSTOM ARG=norm_s,own_s FUNC=0.5*(x+y) PERIODIC=NO
+BIASVALUE ARG=cubic.mean,tetra.mean,shell_s,both,average.mean
+PRINT ARG=cubic.mean,tetra.mean,shell_s,norm_s,average.mean,own_s FILE=colvar FMT=%10.5f

@@ -662,8 +662,9 @@ Steinhardt::Steinhardt( const ActionOptions& ao):
   // the coordination numbers, that divide the sums of the spherical harmonics
   const std::string denomLab = getShortcutLabel() + "_denom";
   // the sums are computed without the contact matrix, if possible
-  const bool fused = mask.length()==0;
-  const CoordinationNumbers::Where where = CoordinationNumbers::readWhere( this, fused ? "" : "MASK" );
+  const CoordinationNumbers::Where where = CoordinationNumbers::readWhere( this, mask.length()==0 ? "" : "MASK" );
+  // on the CPU a CUSTOM switching function needs the contact matrix
+  const bool fused = mask.length()==0 && !( where.backend.empty() && CoordinationNumbers::hasCustomSwitch( matinp ) );
   // The contact matrix, the spherical harmonics and the vector of ones are created also when they are
   // not needed, as inputs can use their labels: they are computed only if something uses them
   readInputLine( getShortcutLabel() + "_mat: CONTACT_MATRIX" + matinp + " COMPONENTS"

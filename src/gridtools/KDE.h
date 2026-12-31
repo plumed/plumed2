@@ -77,7 +77,7 @@ public:
   static void extendGridBounds( KDEHelper<K,P,G>& func, GridCoordinatesObject& gridobject, const std::vector<Value*>& args, Value* myval, Action& action );
 /// the domain of the arguments and the support of the kernels on the current grid
   static void setupKernelSupport( KDEHelper<K,P,G>& func, GridCoordinatesObject& gridobject, const std::vector<Value*>& args );
-  static void transferParamsToKernel( const std::vector<double>& argval, KDEHelper<K,P,G>& func, GridCoordinatesObject& gridobject, bool updateNeighborsOnEachKernel, std::size_t kval, View<double>& params );
+  static bool transferParamsToKernel( const std::vector<double>& argval, KDEHelper<K,P,G>& func, GridCoordinatesObject& gridobject, bool updateNeighborsOnEachKernel, std::size_t kval, View<double>& params );
   static void transferKernels( KDEHelper<K,P,G>& func, const std::vector<Value*>& args, GridCoordinatesObject& gridobject );
   void update() {
     ndim = nneigh.size();
@@ -239,10 +239,11 @@ void KDEHelper<K,P,G>::addArgument( const std::string& value, ActionWithArgument
 }
 
 template <class K, class P, class G>
-void KDEHelper<K,P,G>::transferParamsToKernel( const std::vector<double>& argval, KDEHelper<K,P,G>& func, GridCoordinatesObject& gridobject, bool updateNeighborsOnEachKernel, std::size_t kval, View<double>& params ) {
+bool KDEHelper<K,P,G>::transferParamsToKernel( const std::vector<double>& argval, KDEHelper<K,P,G>& func, GridCoordinatesObject& gridobject, bool updateNeighborsOnEachKernel, std::size_t kval, View<double>& params ) {
   // This sets the kernel parameters for this kernel and checks that we want to consider it
   std::size_t ndim = gridobject.getDimension();
-  if( K::setKernelAndCheckHeight( params, ndim, argval ) ) {
+  const bool used = K::setKernelAndCheckHeight( params, ndim, argval );
+  if( used ) {
     // If the widths of each kernel are not all the same then get the discrete support
     if( updateNeighborsOnEachKernel ) {
       G::getDiscreteSupport( func.g, func.kernelsum.params, View<const double>(params.data()+ndim,K::getNumberOfShapeParameters(ndim)), func.nneigh, gridobject );
@@ -257,6 +258,7 @@ void KDEHelper<K,P,G>::transferParamsToKernel( const std::vector<double>& argval
   }
   func.kernel_start.push_back( func.kernel_points.size() );
   func.kernel_id.push_back( kval );
+  return used;
 }
 
 /// The matrix whose sparsity pattern gives the kernels when the arguments are matrices: the last argument
@@ -356,8 +358,9 @@ void KDEHelper<K,P,G>::transferKernels( KDEHelper<K,P,G>& func, const std::vecto
       kernels.getArguments( i, j, argval );
       const std::size_t kval = kernels.getId( i, j );
       View<double> myparams( func.kernelsum.kernelParams_v.data() + nparams_per_kernel*kval, nparams_per_kernel );
-      KDEHelper<K,P,G>::transferParamsToKernel( argval, func, gridobject, updateNeighborsOnEachKernel, kval, myparams );
-      if( bandwidthsAllSame ) {
+      const bool used = KDEHelper<K,P,G>::transferParamsToKernel( argval, func, gridobject, updateNeighborsOnEachKernel, kval, myparams );
+      // the support of the first kernel is that of all the kernels; it is not calculated for a kernel with zero height
+      if( used && bandwidthsAllSame ) {
         updateNeighborsOnEachKernel = false;
       }
     }

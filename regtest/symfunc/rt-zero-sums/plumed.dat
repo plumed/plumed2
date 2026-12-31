@@ -1,0 +1,13 @@
+# The neighbors of atom 1 are at opposite positions: its sums of the spherical harmonics of odd degree are exactly zero, but their
+# derivatives are not. The forces on this atom were not applied when the sums are multiplied by something
+w: CONSTANT VALUES=1,2,3
+q: Q3 SPECIES=1-3 SWITCH={RATIONAL R_0=0.3 D_MAX=0.5}
+a: CUSTOM ARG=q_sp.rm-0,w FUNC=x*y PERIODIC=NO
+as: SUM ARG=a PERIODIC=NO
+# the same with the contact matrix, that is used for a CUSTOM switching function
+c: Q3 SPECIES=1-3 SWITCH={CUSTOM FUNC=1/(1+x^6) R_0=0.3 D_MAX=0.5}
+b: CUSTOM ARG=c_sp.rm-0,w FUNC=x*y PERIODIC=NO
+bs: SUM ARG=b PERIODIC=NO
+BIASVALUE ARG=as
+BIASVALUE ARG=bs
+PRINT ARG=as,bs,q_sp.rm-0 FILE=colvar FMT=%10.6f
