@@ -36,10 +36,8 @@ gaussian OFFSET_PRIOR without DOFFSET: exit code 1
 ERROR in input to action METAINFERENCE : DOFFSET must be set when using OFFSET_PRIOR=GAUSS
 OFFSET_MAX below OFFSET_MIN: exit code 1
 ERROR in input to action METAINFERENCE : OFFSET_MAX and OFFSET_MIN must be set when using OFFSET_PRIOR=FLAT
-REGRES_ZERO with SCALEDATA: exit code 1
-ERROR in input to action METAINFERENCE : REGRES_ZERO and SCALEDATA are mutually exclusive
-REGRES_ZERO with ADDOFFSET: exit code 1
-ERROR in input to action METAINFERENCE : REGRES_ZERO and ADDOFFSET are mutually exclusive
+REGRES_ZERO, removed in 2.12: exit code 1
+ERROR in input to action METAINFERENCE : REGRES_ZERO was removed in PLUMED 2.12: use SCALEDATA to sample the scale, or to fix it to a value calculated before the simulation (see the manual of METAINFERENCE)
 two SIGMA0 with GAUSS: exit code 1
 ERROR in input to action METAINFERENCE : If you want to use more than one SIGMA you should use NOISETYPE=MGAUSS|MARGINAL|MOUTLIERS|GENERIC
 two SIGMA_MIN with GAUSS: exit code 1
@@ -76,5 +74,3 @@ limits with MGAUSS: exit code 1
 ERROR in input to action METAINFERENCE : DATA_TYPE=UPPER and LOWER need NOISETYPE=MARGINAL
 three DATA_TYPE for two data: exit code 1
 ERROR in input to action METAINFERENCE : DATA_TYPE can accept either one single value or as many values as the number of arguments
-REGRES_ZERO with limits only: exit code 1
-ERROR in input to action METAINFERENCE : REGRES_ZERO needs at least one data point that is not a limit
