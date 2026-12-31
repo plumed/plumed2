@@ -259,10 +259,11 @@ void MatrixTimesMatrix<CV, myPTM>::calculate() {
   const Value* second = getPntrToArgument(1);
   if( !doNotCalculateDerivatives() ) {
     // the elements that are not stored get no forces: it is right only if their derivatives are zero, as their values
-    for(const Value* arg : {first, second}) {
-      if( !arg->isDerivativeZeroWhenValueIsZero() && arg->getNumberOfColumns()<arg->getShape()[1] ) {
-        error("cannot calculate derivatives for this action with sparse matrices");
-      }
+    const auto notAllowed=[]( const Value* arg ) {
+      return !arg->isDerivativeZeroWhenValueIsZero() && arg->getNumberOfColumns()<arg->getShape()[1];
+    };
+    if( notAllowed( first ) || notAllowed( second ) ) {
+      error("cannot calculate derivatives for this action with sparse matrices");
     }
   }
   if( isDissimilarities && ( hasMissingElements( first ) || hasMissingElements( second ) ) ) {
