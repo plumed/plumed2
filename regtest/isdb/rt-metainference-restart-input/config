@@ -1,0 +1,33 @@
+plumed_modules=isdb
+type=driver
+arg="--plumed plumed.dat --ixyz traj.xyz"
+
+function plumed_regtest_before(){
+  local i
+  for ((i=0;i<31;i++)) ; do printf "2\n10 10 10\nX 0 0 0\nX 1.2 0 0\n" ; done > long.xyz
+  head -n 84 long.xyz > traj.xyz
+}
+
+# a restarted run whose input does not allow the saved scale, offset or uncertainty: the values should be those of the input.
+# The scale and the offset have fixed values, far from those of the data so that the Monte Carlo
+# would not accept them, and the minimum of the uncertainty is larger than before
+function plumed_regtest_after(){
+  local how
+  for how in status checkpoint ; do
+    mkdir $how
+    cp STATUS* COLVAR plumed.cpt $how
+    sed -e 's/SCALE0=0.8 SCALE_MIN=0.5 SCALE_MAX=1 DSCALE=0.05/SCALE0=3 SCALE_MIN=3 SCALE_MAX=3 DSCALE=0/' \
+        -e 's/OFFSET0=0.1 OFFSET_MIN=0.05 OFFSET_MAX=0.2 DOFFSET=0.02/OFFSET0=-0.5 OFFSET_MIN=-0.5 OFFSET_MAX=-0.5 DOFFSET=0/' \
+        -e 's/SIGMA_MIN=0.01/SIGMA_MIN=0.1/' -e 's/SIGMA0=0.05/SIGMA0=0.1/' plumed.dat > $how/plumed.dat
+    if [ $how == status ] ; then
+      sed -e 's/^CHECKPOINT.*/RESTART/' $how/plumed.dat > $how/tmp.dat && mv $how/tmp.dat $how/plumed.dat
+      (cd $how; $plumed driver --plumed plumed.dat --ixyz ../long.xyz < /dev/null > out 2> err)
+    else
+      (cd $how; $plumed driver --plumed plumed.dat --ixyz ../long.xyz --restart-from-checkpoint plumed.cpt < /dev/null > out 2> err)
+    fi
+    # the frames after the restart
+    tail -n 5 $how/COLVAR | awk -v how=$how '!/^#/{n++; if($2!=3) s++; if($3!=-0.5) o++; if($4<0.1) m++}
+      END{print how ": scale " (n&&!s ? "" : "not ") "of the input, offset " (n&&!o ? "" : "not ") "of the input, uncertainty " (n&&!m ? "" : "not ") "above the minimum"}'
+    grep -h -o "the saved .* is not compatible with the input\|the minimum uncertainties are not those of the checkpoint" $how/out | sed 's/([^)]*)//'
+  done > checks
+}

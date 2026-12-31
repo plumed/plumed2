@@ -159,7 +159,7 @@ MarginalLikelihood marginalGaussian(const double dev, const double smin2, const 
     inv_s2 = (1.+(t1-t2*ede)/zh)/dev2;
     z = zh/h;
   }
-  return {0.5*std::log(2.*pi)+e1-std::log(z*norm),dev*inv_s2,inv_s2};
+  return {0.5*std::log(2.*pi)+e1-std::log(z*norm),dev*inv_s2,inv_s2,z*norm};
 }
 
 /// Likelihood of a datum of which only an upper limit is known: the probability that a value with the noise of
@@ -196,7 +196,12 @@ MarginalLikelihood marginalUpperLimit(const double dev, const double smin2, cons
     shift = 0.;
   }
   limit.energy = shift-std::log(q);
-  limit.derivative = std::exp(limit.energy-gauss.energy);
+  // the likelihood of marginalGaussian() divided by the probability, without the exponential of the difference of two energies that
+  // are large and almost equal; for dev>0 the factors exp(-a1^2) cancel
+  limit.derivative = gauss.scaled/(std::sqrt(2.*pi)*q);
+  if(dev<=0.) {
+    limit.derivative *= std::exp(-a1*a1);
+  }
   // integral over s, by parts
   limit.inv_s2 = (logratio>0.) ? (0.5*(t2*t2*p2-t1*t1*p1)/(logratio*q)+0.5*gauss.derivative*limit.derivative) : t1*t1;
   limit.inv_s2 = std::min(std::max(limit.inv_s2,t1*t1),t2*t2);
@@ -684,9 +689,10 @@ void MetainferenceCore::setup(const std::vector<double>& params, ActionWithValue
 
   // set sigma_bias
   if(sigmaPerDatum()) {
-    if(sigma_.size()==1) {
-      double tmp = sigma_[0];
-      sigma_.resize(narg, tmp);
+    // SIGMA0 is not used with MARGINAL, whatever the number of its values
+    if(sigma_.size()==1||noise_type_==MARGINAL) {
+      const double tmp = sigma_[0];
+      sigma_.assign(narg, tmp);
     } else if(sigma_.size()>1&&sigma_.size()!=narg) {
       action_.error("SIGMA0 can accept either one single value or as many values as the number of arguments (with NOISETYPE=MGAUSS|MARGINAL|MOUTLIERS|GENERIC)");
     }
@@ -722,6 +728,9 @@ void MetainferenceCore::setup(const std::vector<double>& params, ActionWithValue
     }
     if(noise_type_==GENERIC&&do_optsigmamean_>0) {
       action_.error("with NOISETYPE=GENERIC and OPTSIGMAMEAN the minimum uncertainty is the standard error of the mean and cannot be set");
+    }
+    if(noise_type_==GENERIC&&gen_likelihood_==LIKE_LOGN) {
+      action_.error("with LIKELIHOOD=LOGN the uncertainties are relative to the data: the experimental errors cannot be used as their minimum");
     }
     plumed_massert(sigma_floor_.size()==narg,"wrong number of minimum uncertainties");
     for(unsigned i=0; i<narg; i++) {
@@ -885,8 +894,10 @@ void MetainferenceCore::setup(const std::vector<double>& params, ActionWithValue
       }
       firstTime = false;
     }
-    restart_sfile.scanField("scale0_",scale_);
-    restart_sfile.scanField("offset0_",offset_);
+    double saved_scale, saved_offset;
+    restart_sfile.scanField("scale0_",saved_scale);
+    restart_sfile.scanField("offset0_",saved_offset);
+    restoreScaleOffset(saved_scale, saved_offset);
 
     for(unsigned i=0; i<nsel_; i++) {
       std::string msg;
@@ -2341,6 +2352,22 @@ void MetainferenceCore::writeCheckpoint(CheckpointWriter& w) {
   }
 }
 
+void MetainferenceCore::restoreScaleOffset(const double saved_scale, const double saved_offset) {
+  // the saved value, if the input allows it: a parameter that is not sampled, or whose interval has changed, is that of the input
+  auto restore=[&](const std::string& name, const bool sampled, const bool flat, const double min, const double max, const double saved, double& value) {
+    double allowed = sampled ? saved : value;
+    if(sampled&&flat) {
+      allowed = std::min(std::max(saved,min),max);
+    }
+    if(allowed!=saved) {
+      log.printf("  WARNING: the saved %s (%f) is not compatible with the input: %f is used\n",name.c_str(),saved,allowed);
+    }
+    value = allowed;
+  };
+  restore("scale",doscale_,scale_prior_==SC_FLAT,scale_min_,scale_max_,saved_scale,scale_);
+  restore("offset",dooffset_,offset_prior_==SC_FLAT,offset_min_,offset_max_,saved_offset,offset_);
+}
+
 void MetainferenceCore::readCheckpoint(CheckpointReader& r) {
   if(!active_) {
     return;
@@ -2356,11 +2383,25 @@ void MetainferenceCore::readCheckpoint(CheckpointReader& r) {
     }
     v=tmp;
   };
-  r.read("scale",scale_);
-  r.read("offset",offset_);
+  double saved_scale, saved_offset;
+  r.read("scale",saved_scale);
+  r.read("offset",saved_offset);
+  restoreScaleOffset(saved_scale, saved_offset);
   readVector("sigma",sigma_);
-  readVector("sigma_min",sigma_min_);
+  std::vector<double> saved_sigma_min(sigma_min_.size());
+  readVector("sigma_min",saved_sigma_min);
   readVector("sigma_max",sigma_max_);
+  if(noise_type_==GENERIC&&do_optsigmamean_>0) {
+    // the minimum changes during the simulation
+    sigma_min_=saved_sigma_min;
+  } else if(sigma_min_!=saved_sigma_min) {
+    // the minimum is that of the input (SIGMA_MIN, or the experimental errors): the uncertainties are put back in the interval
+    log.printf("  the minimum uncertainties are not those of the checkpoint: those of the input are used\n");
+    for(unsigned i=0; i<sigma_.size(); ++i) {
+      sigma_max_[i] = std::max(sigma_max_[i],sigma_min_[i]);
+      sigma_[i] = std::max(sigma_[i],sigma_min_[i]);
+    }
+  }
   readVector("dsigma",Dsigma_);
   readVector("sigma_mean2",sigma_mean2_);
   // ftilde is set at the first step only (GENERIC), so it can be empty before it

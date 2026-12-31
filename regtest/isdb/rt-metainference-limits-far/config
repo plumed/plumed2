@@ -1,0 +1,15 @@
+plumed_modules=isdb
+type=driver
+arg="--plumed plumed.dat --ixyz traj.xyz"
+
+function plumed_regtest_before(){
+  printf "2\n0 0 0\nX 0 0 0\nX 1001 0 0\n2\n0 0 0\nX 0 0 0\nX 3001 0 0\n" > traj.xyz
+}
+
+function plumed_regtest_after(){
+  # kt with the Boltzmann constant of PLUMED
+  awk -v kt=2.49433863 '
+    FNR==1{f++}
+    !/^#/{D=(f==1 ? 1000+2000*$1 : -4000+2000*$1); r=$3/(kt*D*1e6)-1; if(r<0)r=-r
+      print FILENAME ", deviation " D ": force " (r<1e-9 ? "right" : "with a relative error of " r)}' dup dlo > checks
+}
