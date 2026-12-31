@@ -1,0 +1,3 @@
+d: DISTANCE ATOMS=1,2 NOPBC
+v: VES_DELTA_F ARG=d FILE_F0=fes.data FILE_F1=fes.data NO_MINTOZERO AV_STRIDE=2 PRINT_STRIDE=1 FMT=%.8f ALPHA_FILE=alpha.data
+PRINT ARG=d,v.bias,v.rct,v.work FILE=values FMT=%14.6f

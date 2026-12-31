@@ -446,7 +446,7 @@ void Accumulate::update() {
   double rescale=1.0, weight=1.0;
   if( getNumberOfArguments()==2 ) {
     const double current=getArgument(1);
-    if( current==logZeroWeight() ) {
+    if( std::isinf(current) && current<0.0 ) {
       weight=0.0;
     } else {
       if( !std::isfinite(current) ) {

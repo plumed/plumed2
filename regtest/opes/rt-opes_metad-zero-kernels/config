@@ -1,0 +1,24 @@
+plumed_modules=opes
+type=driver
+arg="--plumed plumed.dat --ixyz traj.xyz --length-units nm --kt 1"
+
+plumed_regtest_after() (
+    trap 'if [ "$?" -ne 0 ]; then echo "FAILURE: OPES zero-height kernel restart checks"; fi' EXIT
+    set -e
+    test "$(grep -cv '^#' KERNELS)" -eq 3 || exit 1
+    grep -Eq '^#! SET counter +4$' model.state || exit 1
+    test "$(grep -cv '^#' model.state)" -eq 1 || exit 1
+    cp KERNELS replay.kernels
+    for kind in state kernels; do
+        $plumed_nompi driver $arg --plumed "$kind.dat" --ixyz last.xyz --dump-forces "$kind.forces" --dump-forces-fmt=%12.6f > "$kind.log" 2>&1 || {
+            cat "$kind.log"
+            exit 1
+        }
+        awk 'END {if ($2 !~ /^-?[0-9.]+$/ || $3<=0 || $3>1 || $4!=1 || $5!=1) exit 1; print $2,$3,$4,$5}' "$kind.values" > "$kind.result" || exit 1
+    done
+    awk 'END {print $2,$3,$4,$5}' values > expected
+    diff expected state.result
+    diff expected kernels.result
+    diff state.forces kernels.forces
+    echo passed > checks
+)
