@@ -1,0 +1,14 @@
+type=driver
+plumed_modules=symfunc
+# The shortcuts that compute a function of the vectors in the coordination shell, with some atoms in both groups: the pair of an atom with
+# itself has zero weight, and gave forces that were not numbers
+arg="--plumed plumed.dat --ixyz random.xyz --dump-forces forces --dump-forces-fmt=%10.4f --dump-full-virial"
+
+function plumed_regtest_before(){
+  awk -f coordinates.awk > random.xyz
+}
+
+function plumed_regtest_after(){
+  # the sign of a zero depends on the compiler
+  sed 's/-0\.0000/ 0.0000/g' forces > unsigned && mv unsigned forces
+}
