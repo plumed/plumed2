@@ -1,2 +1,15 @@
 type=driver
 arg="--plumed plumed.dat --trajectory-stride 10 --timestep 0.005 --ixyz ala12_trajectory.xyz"
+
+# one group more than the others: an error, and not a crash
+function plumed_regtest_after(){
+  export PLUMED_STACK_TRACE=no
+  local g
+  for g in "GROUPA1=1 GROUPB1=20 GROUPB2=17" "GROUPA1=1 GROUPA2=3 GROUPB1=20" "GROUPB1=20 GROUPB2=17" ; do
+    echo "NOE $g" > bad.dat
+    $plumed_nompi driver --ixyz ala12_trajectory.xyz --plumed bad.dat > bad.out 2>&1
+    echo "$g:" >> errors
+    grep -m1 -e "^PLUMED: ERROR in input" bad.out | sed -e "s/^PLUMED: //" -e "s/with label [^ ]* //" >> errors
+  done
+  rm -f bad.dat bad.out
+}
