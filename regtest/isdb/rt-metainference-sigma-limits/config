@@ -22,7 +22,8 @@ function plumed_regtest_after(){
         !/^#/{n++
           for(i=2;i<=NF;i++) if($i!~/^-?[0-9.]+$/) bad[i]++
           for(i=6;i<=7;i++) if(!($i>0 && $i<=0.5)) out[i]++
-          for(i=8;i<=9;i++) if(!($i>0.1 && $i<0.5)) out[i]++
+          # sigma can be so close to a limit that it is printed as the limit, but very rarely
+          for(i=8;i<=9;i++) {if(!($i>=0.1 && $i<=0.5)) out[i]++; if(($i==0.1 || $i==0.5) && ++limit[i]>3) out[i]++}
           for(i=6;i<=9;i++) {if($i!=old[i]) moves[i]++; old[i]=$i}}
         # the SIGMA_MAX estimated with step 6 are 0.071 and 0.308, those without it 0.007 and 0.041
         !/^#/ && n==7{last[10]=$10; last[11]=$11}
