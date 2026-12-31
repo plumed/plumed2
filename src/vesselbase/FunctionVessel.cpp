@@ -38,6 +38,9 @@ FunctionVessel::FunctionVessel( const VesselOptions& da ):
 }
 
 void FunctionVessel::resize() {
+  if(logReduction && usetol) {
+    logTolerance=getTolerance()>0.0 ? std::log(getTolerance()) : logZeroWeight();
+  }
   if( getAction()->derivativesAreRequired() ) {
     unsigned nderivatives=getAction()->getNumberOfDerivatives();
     getFinalValue()->resizeDerivatives( nderivatives );
@@ -68,13 +71,21 @@ void FunctionVessel::calculate( const unsigned& current, MultiValue& myvals, std
     }
     const unsigned scale=bufstart+getSizeOfBuffer()-1;
     if(f>buffer[scale]) {
-      const double factor=std::exp(buffer[scale]-f);
-      for(unsigned i=bufstart; i<scale; ++i) {
-        buffer[i]*=factor;
+      if(std::isfinite(buffer[scale])) {
+        const double factor=std::exp(buffer[scale]-f);
+        for(unsigned i=bufstart; i<scale; ++i) {
+          buffer[i]*=factor;
+        }
       }
       buffer[scale]=f;
     }
-    f=f==buffer[scale] ? 1.0 : std::exp(f-buffer[scale]);
+    const double shifted=f-buffer[scale];
+    // ALT_MIN can ignore terms below its tolerance relative to the
+    // running maximum. This also applies when every absolute term is tiny.
+    if(usetol && !diffweight && weight<=1.0 && shifted<logTolerance) {
+      return;
+    }
+    f=shifted==0.0 ? 1.0 : std::exp(shifted);
     dval*=f;
   }
 

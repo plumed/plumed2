@@ -568,12 +568,13 @@ struct SignedLogSum {
   }
 
   double value(double& scale) const {
-    if(positive==negative) {
+    scale=std::max(positive,negative);
+    const double smaller=std::min(positive,negative);
+    if(!(smaller<scale)) {
       scale=logZeroWeight();
       return 0.0;
     }
-    scale=std::max(positive,negative);
-    scale+=std::log(-std::expm1(std::min(positive,negative)-scale));
+    scale+=std::log(-std::expm1(smaller-scale));
     return positive>negative ? 1.0 : -1.0;
   }
 };

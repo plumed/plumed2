@@ -48,6 +48,7 @@ protected:
   bool usetol;
 /// Express the transform in log space and finish using the log of its sum.
   bool logReduction=false;
+  double logTolerance=0.0;
 public:
   static void registerKeywords( Keywords& keys );
   explicit FunctionVessel( const VesselOptions& );
