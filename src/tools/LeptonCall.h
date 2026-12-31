@@ -25,34 +25,22 @@
 #include "core/Action.h"
 #include "lepton/Lepton.h"
 #include "View.h"
+#include <memory>
+#include <set>
 
 namespace PLMD {
+
+std::set<std::string> getLeptonVariables(const lepton::ParsedExpression& expression);
+double evaluateLepton(const lepton::CompiledInputExpression& expression, const double* values);
 
 /// \ingroup TOOLBOX
 class LeptonCall {
 private:
   unsigned nargs{0};
   bool allow_extra_args{false};
-/// The names of the variables
-  std::vector<std::string> varnames;
-/// Lepton expression.
-/// \warning Since lepton::CompiledExpression is mutable, a vector is necessary for multithreading!
-  std::vector<lepton::CompiledExpression> expression;
-/// Lepton expression for derivative
-/// \warning Since lepton::CompiledExpression is mutable, a vector is necessary for multithreading!
-  std::vector<std::vector<lepton::CompiledExpression> > expression_deriv;
-  std::vector<double*> lepton_ref;
-  std::vector<double*> lepton_ref_deriv;
-/// Point lepton_ref and lepton_ref_deriv to the variables of the expressions owned by this object
-  void linkVariables();
+  std::shared_ptr<const lepton::CompiledInputExpression> expression;
+  std::vector<std::shared_ptr<const lepton::CompiledInputExpression>> expression_deriv;
 public:
-  LeptonCall() = default;
-/// A copy must not point to the variables of the original expressions
-  LeptonCall(const LeptonCall&);
-  LeptonCall& operator=(const LeptonCall&);
-/// Moving the vectors keeps the expressions at the same address, so the references stay valid
-  LeptonCall(LeptonCall&&) = default;
-  LeptonCall& operator=(LeptonCall&&) = default;
   void set(const std::string & func,
            const std::vector<std::string>& var,
            Action* action=nullptr,

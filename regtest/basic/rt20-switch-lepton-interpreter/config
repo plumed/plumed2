@@ -1,0 +1,4 @@
+type=driver
+source ../../rt20-switch-lepton/config
+export PLUMED_USE_ASMJIT=no
+extra_files="$extra_files ../rt20-switch-lepton/plumed.dat ../rt20-switch-lepton/*.reference"
