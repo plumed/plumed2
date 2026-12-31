@@ -76,6 +76,8 @@ PRINT ARG=c.im FILE=imaginary_part
 class CylindricalHarmonic {
 public:
   int tmom=0;
+  /// squared length of the projection below which its direction is not defined
+  double minlen2=0.0;
   static void registerKeywords( Keywords& keys );
   static void read( CylindricalHarmonic& func, ActionWithArguments* action, function::FunctionOptions& options );
   static void calc( const CylindricalHarmonic& func, bool noderiv, const View<const double,helpers::dynamic_extent>& args, function::FunctionOutput& funcout );
@@ -84,6 +86,7 @@ public:
   CylindricalHarmonic(const CylindricalHarmonic&) = default;
   CylindricalHarmonic& operator=(const CylindricalHarmonic& m) {
     tmom=m.tmom;
+    minlen2=m.minlen2;
     return *this;
   }
 };
@@ -104,6 +107,9 @@ void CylindricalHarmonic::read( CylindricalHarmonic& func, ActionWithArguments* 
   if( action->getNumberOfArguments()<2 ) {
     action->error("the x and y components of the vectors (and optionally a weight) should be given with ARG");
   }
+  // rounding errors of the positions: the threshold is on a length in nm, so that it does not depend on the units of the input
+  const double length=action->plumed.getUnits().getLength();
+  func.minlen2 = epsilon/(length*length);
   action->log.printf("  calculating %dth order cylindrical harmonic with %s and %s as input \n", func.tmom, action->getPntrToArgument(0)->getName().c_str(), action->getPntrToArgument(1)->getName().c_str() );
   if( action->getNumberOfArguments()==3 ) {
     action->log.printf("  multiplying cylindrical harmonic by weight from %s \n", action->getPntrToArgument(2)->getName().c_str() );
@@ -113,6 +119,19 @@ void CylindricalHarmonic::read( CylindricalHarmonic& func, ActionWithArguments* 
 
 void CylindricalHarmonic::calc( const CylindricalHarmonic& func, bool noderiv, const View<const double,helpers::dynamic_extent>& args, function::FunctionOutput& funcout ) {
   double dlen2 = args[0]*args[0] + args[1]*args[1];
+  if( dlen2<func.minlen2 ) {
+    // The direction is not defined: the harmonic is zero. This is so for the elements of a sparse matrix that are not stored (beyond
+    // the cutoff, or an atom with itself), and for two atoms on a line perpendicular to the plane
+    for(unsigned i=0; i<2; ++i) {
+      funcout.values[i] = 0.0;
+      if( !noderiv ) {
+        for(unsigned j=0; j<args.size(); ++j) {
+          funcout.derivs[i][j] = 0.0;
+        }
+      }
+    }
+    return;
+  }
   double dlen = sqrt( dlen2 );
   double dlen3 = dlen2*dlen;
   std::complex<double> com1( args[0]/dlen,args[1]/dlen );

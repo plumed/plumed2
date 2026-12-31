@@ -1,0 +1,5 @@
+replica 0, 400 steps: sigma never below its limit, scale sampled
+replica 0, limit above SIGMA_MAX: sigma equal to the limit, scale moving up and down
+replica 1, 400 steps: sigma never below its limit, scale sampled
+replica 1, limit above SIGMA_MAX: sigma equal to the limit, scale moving up and down
+the scale is the same in the two replicas

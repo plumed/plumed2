@@ -1,0 +1,3 @@
+#! FIELDS time cn_one_c_mean cn_two_c_mean mom_one_c_mean mom_two_c_mean q4_one_c_mean q4_two_c_mean q6_one_c_mean q6_two_c_mean fcc_one_c_mean fcc_two_c_mean cub_one_c_mean cub_two_c_mean loc_c_mean
+ 0.000000 2.5460 1.7732 0.2731 0.1929 0.3607 0.4227 0.4519 0.4818 0.0478 0.0524 0.5806 0.5891 0.2898
+ 1.000000 2.9297 2.1330 0.3000 0.2155 0.3466 0.4248 0.4231 0.4773 -0.0128 0.0364 0.6160 0.5895 0.2118

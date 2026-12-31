@@ -904,6 +904,10 @@ void MetainferenceCore::setup(const std::vector<double>& params, ActionWithValue
 
     // files written when SEM_MAX could give a SIGMA_MAX smaller than SIGMA_MIN
     for(unsigned i=0; i<sigma_.size(); ++i) {
+      // with GENERIC and OPTSIGMAMEAN the lower limit is not SIGMA_MIN but sigma mean, and it is applied by get_sigma_mean()
+      if(noise_type_==GENERIC && do_optsigmamean_>0) {
+        continue;
+      }
       sigma_max_[i] = std::max(sigma_max_[i],sigma_min_[i]);
       sigma_[i] = std::max(std::min(sigma_[i],sigma_max_[i]),sigma_min_[i]);
     }
@@ -1439,8 +1443,30 @@ void MetainferenceCore::moveScaleOffset(const std::vector<double> &mean_, double
     }
   }
 
+  // With GENERIC and OPTSIGMAMEAN the lower limit of sigma is sigma mean multiplied by the scale (not with LOGN), so it moves with the scale:
+  // a move that would leave a sigma below its new limit is refused. If the limit is already above SIGMA_MAX sigma is equal to the limit,
+  // and it follows it: refusing the move the scale could only decrease
+  const bool move_limits = doscale_ && noise_type_==GENERIC && gen_likelihood_==LIKE_GAUSS && do_optsigmamean_>0;
+  bool refused = false;
+  std::vector<double> new_sigma(sigma_);
+  std::vector<double> new_sigma_min(sigma_min_);
+  if(move_limits) {
+    for(unsigned i=0; i<narg; ++i) {
+      new_sigma_min[i] = std::fabs(new_scale)*std::sqrt(sigma_mean2_[i]);
+      if(sigma_min_[i]>sigma_max_[i]) {
+        new_sigma[i] = std::max(new_sigma_min[i],sigma_max_[i]);
+      } else if(sigma_[i]<new_sigma_min[i]) {
+        refused = true;
+      }
+    }
+  }
+
   // calculate new energy
-  const double new_energy = getEnergy(mean_,sigma_,new_scale,new_offset);
+  double new_energy = getEnergy(mean_,new_sigma,new_scale,new_offset);
+  // it is summed over the replicas: the move is refused by all of them
+  if(refused) {
+    new_energy = std::numeric_limits<double>::infinity();
+  }
 
   // for the scale/offset we need to consider the total energy;
   // scale and offset stay the same on all the replicas because they use the same random numbers
@@ -1466,6 +1492,8 @@ void MetainferenceCore::moveScaleOffset(const std::vector<double> &mean_, double
     old_energy = new_energy;
     scale_ = new_scale;
     offset_ = new_offset;
+    sigma_ = new_sigma;
+    sigma_min_ = new_sigma_min;
     MCacceptScale_++;
     // otherwise extract random number
   } else {
@@ -1474,6 +1502,8 @@ void MetainferenceCore::moveScaleOffset(const std::vector<double> &mean_, double
       old_energy = new_energy;
       scale_ = new_scale;
       offset_ = new_offset;
+      sigma_ = new_sigma;
+      sigma_min_ = new_sigma_min;
       MCacceptScale_++;
     }
   }
@@ -1671,8 +1701,7 @@ void MetainferenceCore::getEnergyForceSP(const std::vector<double> &mean, const 
         const double a2 = 0.5*dev*dev + ss2;
         if(ssm2 > 0.0) {
           const double t = std::exp(-a2/ssm2);
-          const double dt = 1./t;
-          const double dit = 1./(1.-dt);
+          const double dit = t/(t-1.); // t can be zero
           f[i] = -scale_*dev*(dit/ssm2 + 1./a2);
         } else {
           f[i] = -scale_*dev*(1./a2);
@@ -1715,8 +1744,7 @@ void MetainferenceCore::getEnergyForceSPE(const std::vector<double> &mean, const
         const double a2  = 0.5*dev*dev + ss2;
         if(ssm2 > 0.0) {
           const double t   = std::exp(-a2/ssm2);
-          const double dt  = 1./t;
-          const double dit = 1./(1.-dt);
+          const double dit = t/(t-1.); // t can be zero
           f[i] = -scale_*dev*(dit/ssm2 + 1./a2);
         } else {
           f[i] = -scale_*dev*(1./a2);
@@ -2000,7 +2028,13 @@ void MetainferenceCore::get_sigma_mean(const double weight, const double norm, c
         }
         sigmamax_opt_done_=true;
         for(unsigned i=0; i<sigma_max_.size(); i++) {
-          sigma_max_[i]=maxscale*std::sqrt(sigma_max_est_[i]*dnrep);
+          const double estimate=maxscale*std::sqrt(sigma_max_est_[i]*dnrep);
+          if(estimate>0. || sigma_min_[i]>0.) {
+            sigma_max_[i]=estimate;
+          } else {
+            // sigma would be zero, and the energy infinite when also sigma mean is zero
+            log.printf("  WARNING: the SIGMA_MAX estimated for datum %u is zero (equal replicas, or a scale equal to zero), as SIGMA_MIN: SIGMA_MAX is not changed (%g)\n",i,sigma_max_[i]);
+          }
           if(sigma_max_[i]<sigma_min_[i]) {
             log.printf("  WARNING: the SIGMA_MAX estimated for datum %u (%g) is smaller than SIGMA_MIN (%g): sigma is set to SIGMA_MIN\n",i,sigma_max_[i],sigma_min_[i]);
             sigma_max_[i]=sigma_min_[i];
@@ -2023,6 +2057,16 @@ void MetainferenceCore::get_sigma_mean(const double weight, const double norm, c
     } else if(noise_type_==GAUSS||noise_type_==OUTLIERS) {
       sigma_mean2_tmp[0] = sigma_mean2_last_[iselect][0].get(0);
       valueSigmaMean[0]->set(std::sqrt(sigma_mean2_tmp[0]));
+    }
+  }
+
+  // GENERIC divides by sigma mean: if the replicas are equal the previous value is kept
+  if(noise_type_==GENERIC) {
+    for(unsigned i=0; i<narg; ++i) {
+      if(sigma_mean2_tmp[i]<=0.) {
+        sigma_mean2_tmp[i] = sigma_mean2_[i];
+        valueSigmaMean[i]->set(std::sqrt(sigma_mean2_tmp[i]));
+      }
     }
   }
 
@@ -2058,6 +2102,7 @@ void MetainferenceCore::saveState(State& s) const {
   s.sigma_min=sigma_min_;
   s.sigma_max=sigma_max_;
   s.Dsigma=Dsigma_;
+  s.sigma_mean2=sigma_mean2_;
   s.ftilde=ftilde_;
   s.sigma_max_est=sigma_max_est_;
   s.random=random;
@@ -2079,6 +2124,7 @@ void MetainferenceCore::loadState(const State& s) {
   sigma_min_=s.sigma_min;
   sigma_max_=s.sigma_max;
   Dsigma_=s.Dsigma;
+  sigma_mean2_=s.sigma_mean2;
   ftilde_=s.ftilde;
   sigma_max_est_=s.sigma_max_est;
   random=s.random;
