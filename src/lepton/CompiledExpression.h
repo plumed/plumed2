@@ -98,6 +98,7 @@ public:
 
 class Operation;
 class ParsedExpression;
+class CompiledInputExpression;
 
 /**
  * A CompiledExpression is a highly optimized representation of an expression for cases when you want to evaluate
@@ -137,8 +138,10 @@ public:
     double evaluate() const;
 private:
     friend class ParsedExpression;
+    friend class CompiledInputExpression;
     CompiledExpression(const ParsedExpression& expression);
-    void compileExpression(const ExpressionTreeNode& node, std::vector<std::pair<ExpressionTreeNode, int> >& temps);
+    void compile(const ExpressionTreeNode& expression);
+    int compileExpression(const ExpressionTreeNode& node, std::vector<std::pair<ExpressionTreeNode, int> >& temps);
     int findTempIndex(const ExpressionTreeNode& node, std::vector<std::pair<ExpressionTreeNode, int> >& temps);
     std::map<std::string, double*> variablePointers;
     std::vector<std::pair<double*, double*> > variablesToCopy;
@@ -151,10 +154,52 @@ private:
     mutable std::vector<double> argValues;
     std::map<std::string, double> dummyVariables;
     double (*jitCode)();
-    void generateJitCode();
+    std::size_t jitFrameSize = 0;
+    void generateJitCode(CompiledInputExpression* input = nullptr);
     void findPowerGroups(std::vector<std::vector<int> >& groups, std::vector<std::vector<int> >& groupPowers, std::vector<int>& stepGroup);
     std::vector<double> constants;
     AsmJitRuntimePtr runtimeptr;
+};
+
+/**
+ * A compiled expression with inputs supplied at evaluation time. An instance can
+ * be shared between threads when each call has its own interpreter scratch.
+ * This interface rejects user-supplied CustomFunction operations.
+ */
+class LEPTON_EXPORT CompiledInputExpression {
+public:
+    /** Compile this tree as supplied. A repeated input name binds to its last occurrence. */
+    CompiledInputExpression(const ExpressionTreeNode& expression, const std::vector<std::string>& inputNames);
+    CompiledInputExpression(const CompiledInputExpression&) = delete;
+    CompiledInputExpression& operator=(const CompiledInputExpression&) = delete;
+
+    /** Number of doubles required in scratch. Generated code requires zero. */
+    std::size_t scratchSize() const {
+        return interpreterScratchSize;
+    }
+    /** Supply values in constructor order and at least scratchSize() private doubles that do not overlap values. */
+    double evaluate(const double* values, double* scratch) const {
+        return code ? code(values) : evaluateSlow(values, scratch);
+    }
+private:
+    friend class CompiledExpression;
+    // The interpreter, and generated code with a stack frame larger than a page.
+    double evaluateSlow(const double* values, double* scratch) const;
+    struct InterpreterStep {
+        const Operation* operation;
+        // Null for a contiguous range in the workspace.
+        const int* inputSlots;
+        int target;
+        int offsetOrCount;
+    };
+    CompiledExpression program;
+    std::vector<InterpreterStep> steps;
+    std::size_t interpreterWorkspaceSize = 0;
+    std::size_t interpreterScratchSize = 0;
+    std::vector<std::pair<int, std::size_t>> inputLocations;
+    double (*code)(const double*) = nullptr;
+    double (*largeCode)(const double*) = nullptr;
+    std::size_t largeFrameSize = 0;
 };
 
 } // namespace lepton
