@@ -150,6 +150,8 @@ private:
   std::vector<double> exposure_;
   std::vector<double> newExposure_;
   unsigned long long exposureUpdates_=0;
+  /// step of the last update of the average exposure
+  long long int lastExposureStep_=0;
   // amplitudes of the beads when they are all buried, all exposed, and all exposed and deuterated (SANS),
   // [k*nres+i], and the signed ones at q=0, not normalised
   struct BeadAmplitudes {
