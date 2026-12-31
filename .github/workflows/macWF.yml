@@ -118,9 +118,10 @@ jobs:
         brew_prefix="$(brew --prefix)"
         libomp_prefix="$(brew --prefix libomp)"
         # Pass OpenMP through the Apple Clang preprocessor and link Homebrew's keg-only runtime.
+        # Let thread-MPI ranks yield when parallel regtests share the runner's CPUs.
         configure_options=(
           --disable-dependency-tracking --prefix="$HOME/opt" --disable-mpi --enable-thread-mpi
-          CPPFLAGS="-Xpreprocessor -fopenmp -I$libomp_prefix/include -I$brew_prefix/include"
+          CPPFLAGS="-Xpreprocessor -fopenmp -I$libomp_prefix/include -I$brew_prefix/include -DTMPI_WAIT_FOR_NO_ONE=1 -DHAVE_SCHED_H"
           LDFLAGS="-L$libomp_prefix/lib -L$brew_prefix/lib"
           LIBS="-lomp"
         )
