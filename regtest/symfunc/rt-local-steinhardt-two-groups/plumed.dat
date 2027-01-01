@@ -1,0 +1,16 @@
+# LOCAL_Q* with the vectors of the second group from a single action: they were normalised with the lengths of those of the first group.
+# This was an error, unless both groups had as many atoms as the components of the vectors (26 with Q6): then the result was wrong
+a: Q6 SPECIESA=1-20 SPECIESB=1-60 SWITCH={RATIONAL R_0=0.3 D_MAX=0.6}
+b: Q6 SPECIESA=21-46 SPECIESB=1-60 SWITCH={RATIONAL R_0=0.3 D_MAX=0.6}
+ab: LOCAL_Q6 SPECIESA=a SPECIESB=b SWITCH={RATIONAL R_0=0.3 D_MAX=0.6} MEAN
+ba: LOCAL_Q6 SPECIESA=b SPECIESB=a SWITCH={RATIONAL R_0=0.3 D_MAX=0.6} MEAN
+# the same with the second group in two parts, that was right
+b1: Q6 SPECIESA=21-30 SPECIESB=1-60 SWITCH={RATIONAL R_0=0.3 D_MAX=0.6}
+b2: Q6 SPECIESA=31-46 SPECIESB=1-60 SWITCH={RATIONAL R_0=0.3 D_MAX=0.6}
+a1: Q6 SPECIESA=1-9 SPECIESB=1-60 SWITCH={RATIONAL R_0=0.3 D_MAX=0.6}
+a2: Q6 SPECIESA=10-20 SPECIESB=1-60 SWITCH={RATIONAL R_0=0.3 D_MAX=0.6}
+ab12: LOCAL_Q6 SPECIESA=a SPECIESB=b1,b2 SWITCH={RATIONAL R_0=0.3 D_MAX=0.6} MEAN
+ba12: LOCAL_Q6 SPECIESA=b SPECIESB=a1,a2 SWITCH={RATIONAL R_0=0.3 D_MAX=0.6} MEAN
+diff: CUSTOM ARG=ab.mean,ab12.mean,ba.mean,ba12.mean VAR=x,y,z,t FUNC=abs(x-y)+abs(z-t) PERIODIC=NO
+BIASVALUE ARG=ab.mean,ba.mean
+PRINT ARG=ab.mean,ba.mean,diff FILE=colvar FMT=%.6f
