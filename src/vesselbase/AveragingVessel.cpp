@@ -63,7 +63,7 @@ double AveragingVessel::scaledWeight(double logWeight) {
   }
   plumed_massert(std::isfinite(logWeight),"a logarithmic weight must be finite or negative infinity");
   if(logWeight>logScale) {
-    const double factor=std::exp(logScale-logWeight);
+    const double factor=logWeightRescaleFactor(logScale,logWeight);
     for(double& value : data) {
       value*=factor;
     }
