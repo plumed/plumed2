@@ -117,7 +117,7 @@ struct CollectNeighbors {
   const unsigned self = 0;
   const Vector origin;
   unsigned n = 0;
-  /// A candidate (see forEachCandidate): the same test as in forEachNeighbor
+  /// A candidate (see forEachCandidate): those within the cutoff of the cells
   __host__ __device__ void operator() (const std::size_t j, const Vector &d) {
     if (d.modulo2() > cells.cutoff2 || cells.lists[j] == self) {
       return;
@@ -184,6 +184,7 @@ __host__ __device__ inline void neighborSumsVisit (const ListedGeometry &g, cons
   constexpr unsigned base = PackedNeighbors::imagesPerVector;
   const unsigned count = list.counts[g.t];
   const Vector origin = list.origins[g.t];
+  NeighborSumsCutoff<Visitor> cutoff (g, x, self, visit);
   for (unsigned k = 0; k < count; ++k) {
     const std::uint32_t word = list.words[k * list.stride + g.t];
     const std::size_t j = word / PackedNeighbors::images;
@@ -192,7 +193,7 @@ __host__ __device__ inline void neighborSumsVisit (const ListedGeometry &g, cons
     const Vector shift = (double (code / base % base) - 2.0) * g.cells.lattice[1] + (double (code % base) - 2.0) * g.cells.lattice[2]
                          + (double (code / (base * base)) - 2.0) * g.cells.lattice[0];
     const Vector d = g.cells.positions[j] + (shift - origin);
-    visit (g.cells.lists[j], d, d.modulo2());
+    cutoff (j, d);
   }
 }
 
@@ -313,27 +314,36 @@ class NeighborListMemory {
   CUDAHELPERS::mirroredBuffer<unsigned> largest;
   bool used = false;
   /// the room for the neighbors of an atom: it grows when they are more
-  unsigned max = 64;
+  std::size_t max = 64;
+  /// but not beyond 1 GB for all the atoms: a few atoms with many neighbors would need it for each atom
+  static constexpr std::size_t maxWords = std::size_t (1) << 28;
+  /// false after there was not enough memory on the GPU
+  bool enabled = true;
 public:
-  /// Queues the search (see collectNeighbors). The lists are empty (never complete) if the neighbors are not found with the cells.
+  /// Queues the search (see collectNeighbors). The lists are empty (never complete) if the neighbors are not found with the cells,
+  /// or if they do not fit in the memory: the cells are then searched again for the forces, as for the atoms with more than max neighbors.
   /// The stream must have been waited for since the previous call
   PackedNeighbors collect (const NeighborSumsGeometry &g, const std::size_t first, const std::size_t n, const unsigned *order, cudaStream_t stream) {
     PackedNeighbors list;
-    if (!g.usecells || n == 0 || g.cells.natoms > PackedNeighbors::maxAtoms) {
+    if (!enabled || !g.usecells || n == 0 || g.cells.natoms > PackedNeighbors::maxAtoms) {
       return list;
     }
     if (used && largest.data()[0] > max) {
       // some more, as the atoms move
       max = largest.data()[0] + largest.data()[0] / 8;
     }
-    words.resize (max * n);
+    const std::size_t room = std::min (max, maxWords / n);
+    enabled = room > 0 && words.tryResize (room * n);
+    if (!enabled) {
+      return list;
+    }
     counts.resize (n);
     origins.resize (n);
     list.words = words.data();
     list.counts = counts.data();
     list.origins = origins.data();
     list.stride = n;
-    list.max = max;
+    list.max = static_cast<unsigned> (room);
     unsigned *devLargest = largest.resize (1);
     largest.zero (0, 1, stream);
     collectNeighbors<<<blocksFor (n), threadsPerBlock, 0, stream>>> (g, list, first, n, order, devLargest);

@@ -1,0 +1,18 @@
+type=driver
+plumed_modules=symfunc
+plumed_needs="tools:dlopen"
+# The neighbors of each atom are exactly at D_MAX: with the rounding a pair could be within it only for one of its atoms. The sum
+# of the forces on all the atoms must be zero. The backend loaded by the test uses the functions of gpu_cuda_hip on the CPU
+arg="--plumed plumed_test.dat --ixyz crystal.xyz --dump-forces forces --dump-forces-fmt %.10f"
+extra_files="../rt-neighbor-sums-backend/TestBackend.cpp"
+
+function plumed_regtest_before(){
+  awk -f coordinates.awk > crystal.xyz
+  echo "LOAD FILE=TestBackend.cpp" | cat - plumed.dat > plumed_test.dat
+}
+
+function plumed_regtest_after(){
+  awk 'NF==1{frame++} NF==4{for(k=0;k<3;k++) f[frame,k]+=$(k+2)} END{for(i=1;i<=frame;i++) {m=0; for(k=0;k<3;k++) {v=f[i,k]<0?-f[i,k]:f[i,k]; if(v>m) m=v}; printf "frame %d, total force %.4f\n",i,m}}' forces > total
+  # which pairs are within D_MAX depends on the rounding
+  rm -f forces values crystal.xyz
+}
