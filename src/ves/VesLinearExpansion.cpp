@@ -158,6 +158,58 @@ where the parameter $\lambda$ controls how sharply the switchingfunction goes to
 The default value is $\lambda=10$ but this can be changed by using the
 BIAS_CUTOFF_FERMI_LAMBDA keyword.
 
+## Reweight factor
+
+With the CALC_REWEIGHT_FACTOR flag the bias also calculates the reweight factor
+
+$$
+c(t) = \frac{1}{\beta} \log \frac{\int d\mathbf{s}\, p(\mathbf{s})\, e^{\beta V(\mathbf{s},t)}}{\int d\mathbf{s}\, p(\mathbf{s})},
+$$
+
+where $p(\mathbf{s})$ is the target distribution (uniform if none is given), on the grid of the bias,
+and outputs it as the component `rct`. The optimizer updates it every REWEIGHT_FACTOR_STRIDE coefficient
+iterations, after updating the coefficients and the target distribution (the keyword is required
+with CALC_REWEIGHT_FACTOR). The value of `rct` at a step is that of the coefficients of the bias
+applied at that step: a new value is output from the step after the update of the coefficients,
+together with the bias of the new coefficients. With REWEIGHT_FACTOR_STRIDE larger than 1, between
+two updates of c(t) the coefficients change while `rct` does not: use 1 for a c(t) of the same coefficients
+as the bias. Its first value is that of the initial coefficients (e.g. read from a file at a restart),
+and without an optimizer (a fixed bias) it is the only value.
+A configuration sampled at time $t$ can then be reweighted with $e^{\beta [V(\mathbf{s},t)-c(t)]}$.
+
+This formula assumes that the distribution sampled with the bias $V(\mathbf{s},t)$ is the target
+distribution $p(\mathbf{s})$. This holds when the coefficients have converged (the variational
+principle of VES); while the bias is still changing, it is an approximation. The exact normalization
+would be the average of $e^{\beta V(\mathbf{s},t)}$ over the distribution actually sampled with
+the bias, which is not known during the simulation.
+
+```plumed
+phi: TORSION ATOMS=5,7,9,15
+bf1: BF_FOURIER ORDER=5 MINIMUM=-pi MAXIMUM=pi
+td1: TD_WELLTEMPERED BIASFACTOR=10
+
+VES_LINEAR_EXPANSION ...
+ ARG=phi
+ BASIS_FUNCTIONS=bf1
+ TEMP=300.0
+ GRID_BINS=100
+ TARGET_DISTRIBUTION=td1
+ CALC_REWEIGHT_FACTOR
+ LABEL=b1
+... VES_LINEAR_EXPANSION
+
+OPT_AVERAGED_SGD ...
+ BIAS=b1
+ STRIDE=1000
+ STEPSIZE=1.0
+ TARGETDIST_STRIDE=100
+ REWEIGHT_FACTOR_STRIDE=100
+ LABEL=o1
+... OPT_AVERAGED_SGD
+
+PRINT ARG=phi,b1.bias,b1.rct STRIDE=100 FILE=colvar.data
+```
+
 ## Examples
 
 In the following example we run a VES_LINEAR_EXPANSION for one CV using
@@ -289,6 +341,7 @@ private:
   std::unique_ptr<LinearBasisSetExpansion> bias_expansion_pntr_;
   size_t ncoeffs_;
   Value* valueForce2_;
+  Value* valueRct_;
   bool all_values_inside;
   std::vector<double> bf_values;
   bool bf_values_set;
@@ -329,6 +382,7 @@ void VesLinearExpansion::registerKeywords( Keywords& keys ) {
   VesBias::useBiasCutoffKeywords(keys);
   VesBias::useGridBinKeywords(keys);
   VesBias::useProjectionArgKeywords(keys);
+  VesBias::useReweightFactorKeywords(keys);
   //
   keys.add("compulsory","BASIS_FUNCTIONS","the label of the one dimensional basis functions that should be used.");
   keys.add("compulsory","GRID_FMT","%14.9f","the format to use when outputting the numbers in the grids");
@@ -341,6 +395,7 @@ VesLinearExpansion::VesLinearExpansion(const ActionOptions&ao):
   nargs_(getNumberOfArguments()),
   basisf_pntrs_(0),
   valueForce2_(NULL),
+  valueRct_(NULL),
   all_values_inside(true),
   bf_values(0),
   bf_values_set(false) {
@@ -396,6 +451,10 @@ VesLinearExpansion::VesLinearExpansion(const ActionOptions&ao):
     plumed_merror("problem with the TARGET_DISTRIBUTION keyword, either give no label or just one label.");
   }
   setTargetDistAverages(bias_expansion_pntr_->TargetDistAverages());
+  // the reweight factor is computed from the bias grid
+  if(isReweightFactorCalculated()) {
+    bias_expansion_pntr_->setupBiasGrid(true);
+  }
   //
   if(coeffs_read && biasCutoffActive()) {
     VesLinearExpansion::updateTargetDistributions();
@@ -409,6 +468,14 @@ VesLinearExpansion::VesLinearExpansion(const ActionOptions&ao):
   addComponent("force2");
   componentIsNotPeriodic("force2");
   valueForce2_=getPntrToComponent("force2");
+  // the first value of the reweight factor, from the coefficients set up above: also the only
+  // one for a bias without an optimizer (the optimizer computes it again at its start and then
+  // at every REWEIGHT_FACTOR_STRIDE iterations). Here, in the constructor of VesLinearExpansion,
+  // the virtual calculateReweightFactor() is that of VesLinearExpansion.
+  if(isReweightFactorCalculated()) {
+    valueRct_=getPntrToComponent("rct");
+    updateReweightFactor();
+  }
 }
 
 
@@ -441,6 +508,10 @@ void VesLinearExpansion::calculate() {
 
   setBias(bias);
   valueForce2_->set(totalForce2);
+  // the reweight factor of the coefficients used for this bias
+  if(valueRct_) {
+    valueRct_->set(getReweightFactor());
+  }
 
   bf_values_set = true;
 }
@@ -555,6 +626,8 @@ void VesLinearExpansion::writeTargetDistProjToFile() {
 
 
 double VesLinearExpansion::calculateReweightFactor() const {
+  // the bias grid is recalculated only if it was not already updated at this step
+  bias_expansion_pntr_->updateBiasGrid();
   return bias_expansion_pntr_->calculateReweightFactor();
 }
 

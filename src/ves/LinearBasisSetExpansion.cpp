@@ -35,7 +35,9 @@
 
 #include "GridProjWeights.h"
 
+#include <algorithm>
 #include <limits>
+#include <numeric>
 
 namespace PLMD {
 namespace ves {
@@ -182,28 +184,61 @@ void LinearBasisSetExpansion::updateBiasGrid() {
   if(action_pntr_!=NULL &&  getStepOfLastBiasGridUpdate()==action_pntr_->getStep()) {
     return;
   }
-  for(Grid::index_t l=0; l<bias_grid_pntr_->getSize(); l++) {
-    std::vector<double> forces(nargs_);
-    std::vector<double> args = bias_grid_pntr_->getPoint(l);
-    bool all_inside=true;
-    double bias=getBiasAndForces(args,all_inside,forces);
-    //
-    if(biasCutoffActive()) {
-      vesbias_pntr_->applyBiasCutoff(bias,forces);
-    }
-    //
-    if(bias_grid_pntr_->hasDerivatives()) {
-      bias_grid_pntr_->setValueAndDerivatives(l,bias,forces);
-    } else {
-      bias_grid_pntr_->setValue(l,bias);
-    }
-    //
-  }
-  if(vesbias_pntr_!=NULL) {
+  calculateBiasOnGrid(bias_grid_pntr_.get(),biasCutoffActive());
+  // with a bias cutoff the reference of the switching function is the maximum of the bias
+  // without the cutoff, set by updateBiasWithoutCutoffGrid(): the maximum of this grid, where
+  // the cutoff is applied, would change the bias and forces applied after the update of this
+  // grid (e.g. when the reweight factor is computed or the bias is written to a file)
+  if(vesbias_pntr_!=NULL && !biasCutoffActive()) {
     vesbias_pntr_->setCurrentBiasMaxValue(bias_grid_pntr_->getMaxValue());
   }
   if(action_pntr_!=NULL) {
     setStepOfLastBiasGridUpdate(action_pntr_->getStep());
+  }
+}
+
+
+// The grid points are divided among the ranks of mycomm_, each point is calculated by one rank
+// with all the coefficients, and the grid is summed once at the end
+// (a Sum for each point is very slow with many ranks, and with thread-MPI when ranks share cores).
+void LinearBasisSetExpansion::calculateBiasOnGrid(Grid* grid_pntr, const bool apply_bias_cutoff) {
+  const Grid::index_t npoints=grid_pntr->getSize();
+  const unsigned stride=mycomm_.Get_size();
+  const unsigned rank=mycomm_.Get_rank();
+  const bool derivs=grid_pntr->hasDerivatives();
+  // bias and forces of each point, only needed to sum over the ranks
+  std::vector<double> values;
+  if(stride>1) {
+    values.assign(npoints*(nargs_+1),0.0);
+  }
+  std::vector<double> forces(nargs_);
+  std::vector<double> coeffsderivs_dummy(ncoeffs_);
+  for(Grid::index_t l=rank; l<npoints; l+=stride) {
+    std::vector<double> args = grid_pntr->getPoint(l);
+    bool all_inside=true;
+    double bias=getBiasAndForces(args,all_inside,forces,coeffsderivs_dummy,basisf_pntrs_,bias_coeffs_pntr_,NULL);
+    if(apply_bias_cutoff) {
+      vesbias_pntr_->applyBiasCutoff(bias,forces);
+    }
+    if(stride>1) {
+      values[l*(nargs_+1)]=bias;
+      std::copy(forces.begin(),forces.end(),values.begin()+l*(nargs_+1)+1);
+    } else if(derivs) {
+      grid_pntr->setValueAndDerivatives(l,bias,forces);
+    } else {
+      grid_pntr->setValue(l,bias);
+    }
+  }
+  if(stride>1) {
+    mycomm_.Sum(values);
+    for(Grid::index_t l=0; l<npoints; l++) {
+      if(derivs) {
+        std::copy(values.begin()+l*(nargs_+1)+1,values.begin()+(l+1)*(nargs_+1),forces.begin());
+        grid_pntr->setValueAndDerivatives(l,values[l*(nargs_+1)],forces);
+      } else {
+        grid_pntr->setValue(l,values[l*(nargs_+1)]);
+      }
+    }
   }
 }
 
@@ -216,17 +251,7 @@ void LinearBasisSetExpansion::updateBiasWithoutCutoffGrid() {
     return;
   }
   //
-  for(Grid::index_t l=0; l<bias_withoutcutoff_grid_pntr_->getSize(); l++) {
-    std::vector<double> forces(nargs_);
-    std::vector<double> args = bias_withoutcutoff_grid_pntr_->getPoint(l);
-    bool all_inside=true;
-    double bias=getBiasAndForces(args,all_inside,forces);
-    if(bias_withoutcutoff_grid_pntr_->hasDerivatives()) {
-      bias_withoutcutoff_grid_pntr_->setValueAndDerivatives(l,bias,forces);
-    } else {
-      bias_withoutcutoff_grid_pntr_->setValue(l,bias);
-    }
-  }
+  calculateBiasOnGrid(bias_withoutcutoff_grid_pntr_.get(),false);
   //
   double bias_max = bias_withoutcutoff_grid_pntr_->getMaxValue();
   double bias_min = bias_withoutcutoff_grid_pntr_->getMinValue();
@@ -636,21 +661,34 @@ bool LinearBasisSetExpansion::biasCutoffActive() const {
 }
 
 
+// c(t) = (1/beta) log int ds p(s) exp(beta V(s)) / int ds p(s), with p(s) uniform over the grid
+// when there is no target distribution grid (no TARGET_DISTRIBUTION). Dividing by the integral of p(s)
+// on the grid makes c(t) zero for a zero bias, also when p(s) is not exactly normalized on the grid.
 double LinearBasisSetExpansion::calculateReweightFactor() const {
-  plumed_massert(targetdist_grid_pntr_!=NULL,"calculateReweightFactor only be used if the target distribution grid is defined");
   plumed_massert(bias_grid_pntr_,"calculateReweightFactor only be used if the bias grid is defined");
+  const Grid::index_t npoints=bias_grid_pntr_->getSize();
+  std::vector<double> integration_weights = GridIntegrationWeights::getIntegrationWeights(bias_grid_pntr_.get());
+  if(targetdist_grid_pntr_!=NULL) {
+    for(Grid::index_t l=0; l<npoints; l++) {
+      integration_weights[l] *= targetdist_grid_pntr_->getValue(l);
+    }
+  }
+  const double norm=std::accumulate(integration_weights.begin(),integration_weights.end(),0.0);
+  // the exponentials are shifted by the largest one, so that large biases do not overflow
+  double shift=-std::numeric_limits<double>::infinity();
+  for(Grid::index_t l=0; l<npoints; l++) {
+    if(integration_weights[l]>0.0) {
+      shift=std::max(shift,beta_*bias_grid_pntr_->getValue(l));
+    }
+  }
+  plumed_massert(shift>-std::numeric_limits<double>::infinity(),"the target distribution is zero everywhere");
   double sum = 0.0;
-  std::vector<double> integration_weights = GridIntegrationWeights::getIntegrationWeights(targetdist_grid_pntr_);
-  //
-  for(Grid::index_t l=0; l<targetdist_grid_pntr_->getSize(); l++) {
-    sum += integration_weights[l] * targetdist_grid_pntr_->getValue(l) * exp(+beta_*bias_grid_pntr_->getValue(l));
+  for(Grid::index_t l=0; l<npoints; l++) {
+    if(integration_weights[l]>0.0) {
+      sum += integration_weights[l] * std::exp(beta_*bias_grid_pntr_->getValue(l)-shift);
+    }
   }
-  if(sum==0.0) {
-    sum=std::numeric_limits<double>::min();
-  }
-  // Cppcheck treats the positive normal fallback above as zero.
-  // cppcheck-suppress invalidFunctionArg
-  return (1.0/beta_)*std::log(sum);
+  return (shift+std::log(sum/norm))/beta_;
 }
 
 

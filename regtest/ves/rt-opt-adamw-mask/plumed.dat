@@ -1,0 +1,33 @@
+# OPT_ADAM with weight decay (AdamW) and a mask, starting from coefficients read from a file:
+# - the coefficients deactivated by the mask (cos(1*s) and sin(1*s)) keep their initial values,
+#   only the optimized ones decay;
+# - the first moment of the gradient (aux_coeffs, the third column of coeffs.data, written at iteration 0
+#   before OPT_ADAM sets it up) starts from zero,
+#   so that the first step is about STEPSIZE (it started from the initial coefficients).
+
+phi:   TORSION ATOMS=5,7,9,15     NOPBC
+
+bf1: BF_FOURIER ORDER=5 MINIMUM=-pi MAXIMUM=pi
+
+VES_LINEAR_EXPANSION ...
+ ARG=phi
+ BASIS_FUNCTIONS=bf1
+ LABEL=ves1
+ TEMP=300.0
+ GRID_BINS=100
+ COEFFS=coeffs-initial.data
+... VES_LINEAR_EXPANSION
+
+OPT_ADAM ...
+  BIAS=ves1
+  STRIDE=1000
+  LABEL=o1
+  STEPSIZE=0.001
+  ADAMW_WEIGHT_DECAY=0.1
+  MASK_FILE=mask.data
+  COEFFS_FILE=coeffs.data
+  COEFFS_OUTPUT=1
+  COEFFS_FMT=%12.6f
+... OPT_ADAM
+
+ENDPLUMED

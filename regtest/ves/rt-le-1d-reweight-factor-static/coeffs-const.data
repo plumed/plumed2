@@ -1,0 +1,11 @@
+#! FIELDS idx_psi ves2.coeffs index description
+#! SET type LinearBasisSet
+#! SET ndimensions  1
+#! SET ncoeffs_total  5
+#! SET shape_psi  5
+       0   3.0   0  1
+       1   0.0   1  cos(1*s)
+       2   0.0   2  sin(1*s)
+       3   0.0   3  cos(2*s)
+       4   0.0   4  sin(2*s)
+#!-------------------

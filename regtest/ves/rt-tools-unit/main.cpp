@@ -1,4 +1,4 @@
-// Unit test of two VES tools: GridLinearInterpolation and FermiSwitchingFunction.
+// Unit test of two VES tools: GridLinearInterpolation (also on periodic grids) and FermiSwitchingFunction.
 // Every check prints one line to "logfile", which is compared with logfile.reference.
 #include "plumed/ves/GridLinearInterpolation.h"
 #include "plumed/ves/FermiSwitchingFunction.h"
@@ -182,6 +182,47 @@ static void testInterpolation() {
   });
 }
 
+// periodic grids on [-1,1): two points (-1 and 0) in 1D, 2x4 points in 2D
+static double fper(const std::vector<double>& x) {
+  double f=1.0+x[0]*x[0];
+  if(x.size()>1) {
+    f+=0.5*x[1];
+  }
+  return f;
+}
+
+static std::unique_ptr<Grid> makePeriodicGrid(unsigned dim) {
+  const std::vector<unsigned> nbin= {2,4};
+  auto grid=std::make_unique<Grid>("f",std::vector<std::string>(dim,"x"),std::vector<std::string>(dim,"-1"),
+                                   std::vector<std::string>(dim,"1"),std::vector<unsigned>(nbin.begin(),nbin.begin()+dim),
+                                   false,false,std::vector<bool>(dim,true),
+                                   std::vector<std::string>(dim,"-1"),std::vector<std::string>(dim,"1"));
+  for(GridBase::index_t i=0; i<grid->getSize(); i++) {
+    grid->setValue(i,fper(grid->getPoint(i)));
+  }
+  return grid;
+}
+
+static void testPeriodic() {
+  ofs<<"# GridLinearInterpolation on periodic grids"<<std::endl;
+  const double below=std::nextafter(1.0,0.0); // rounds to 1, the same point as -1
+  auto g1=makePeriodicGrid(1);
+  // between the last point (0) and the maximum the value goes to that of the first point (-1)
+  checkValue("1D, between the last point and the maximum",
+             GridLinearInterpolation::getGridValueWithLinearInterpolation(g1.get(), {0.5}),0.5*(fper({0.0})+fper({-1.0})));
+  checkValue("1D, just below the maximum",
+             GridLinearInterpolation::getGridValueWithLinearInterpolation(g1.get(), {below}),fper({-1.0}));
+  auto g2=makePeriodicGrid(2);
+  // points of the second argument: -1,-0.5,0,0.5
+  checkValue("2D, between the last points and the maxima",
+             GridLinearInterpolation::getGridValueWithLinearInterpolation(g2.get(), {0.5,0.75}),
+             0.25*(fper({0.0,0.5})+fper({-1.0,0.5})+fper({0.0,-1.0})+fper({-1.0,-1.0})));
+  checkValue("2D, just below both maxima",
+             GridLinearInterpolation::getGridValueWithLinearInterpolation(g2.get(), {below,below}),fper({-1.0,-1.0}));
+  checkValue("2D, just below the first maximum",
+             GridLinearInterpolation::getGridValueWithLinearInterpolation(g2.get(), {below,0.25}),0.5*(fper({-1.0,0.0})+fper({-1.0,0.5})));
+}
+
 static void testFermi() {
   ofs<<"# FermiSwitchingFunction"<<std::endl;
   Keywords keys;
@@ -237,6 +278,7 @@ static void testFermi() {
 int main() {
   ofs.open("logfile");
   testInterpolation();
+  testPeriodic();
   testFermi();
   return 0;
 }

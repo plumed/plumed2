@@ -99,6 +99,7 @@ void Opt_RobbinsMonroSGD::registerKeywords(Keywords& keys) {
   Optimizer::registerKeywords(keys);
   Optimizer::useDynamicStepSizeKeywords(keys);
   Optimizer::useMultipleWalkersKeywords(keys);
+  Optimizer::useReweightFactorKeywords(keys);
   Optimizer::useMaskKeywords(keys);
   Optimizer::useRestartKeywords(keys);
   Optimizer::useDynamicTargetDistributionKeywords(keys);

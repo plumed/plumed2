@@ -127,6 +127,7 @@ void Opt_Adam::registerKeywords(Keywords& keys) {
   Optimizer::registerKeywords(keys);
   Optimizer::useFixedStepSizeKeywords(keys);
   Optimizer::useMultipleWalkersKeywords(keys);
+  Optimizer::useReweightFactorKeywords(keys);
   Optimizer::useMaskKeywords(keys);
   Optimizer::useDynamicTargetDistributionKeywords(keys);
   keys.add("optional","BETA_1","Parameter for the first moment estimate. Defaults to 0.9");
@@ -192,6 +193,12 @@ Opt_Adam::Opt_Adam(const ActionOptions&ao):
 
     // also rename the Coeffs used for the mean of the gradient
     AuxCoeffs(i).replaceLabelString("coeffs","grad_mean");
+    // the Optimizer sets the auxiliary coefficients equal to the coefficients, which are not
+    // zero when they are read from a file: the first moment starts from zero unless it was
+    // read when restarting the optimization
+    if(getIterationCounter()==0) {
+      AuxCoeffs(i).setAllValuesToZero();
+    }
   }
 
   checkRead();

@@ -1,0 +1,15 @@
+plumed_modules=ves
+type=driver
+arg="--plumed plumed.dat --noatoms"
+
+# the numerical derivatives agree with the analytical ones within 1e-6 (relative to the larger of 1 and the derivative)
+function plumed_regtest_after(){
+  rm -f check
+  for i in 1 2 ; do
+    cmp -s values$i.data values$i""n.data && echo "values $i: identical" >> check || echo "values $i: different" >> check
+    paste derivs$i.data derivs$i""n.data | awk -v i=$i '
+      /^#/ {next}
+      {n=NF/2; for(k=2;k<=n;k++){d=$k-$(k+n); if(d<0) d=-d; s=$k<0?-$k:$k; if(s<1) s=1; if(d/s>m) m=d/s}}
+      END{if(m<1e-6) print "derivatives " i ": numerical and analytical agree"; else print "derivatives " i ": largest relative difference " m}' >> check
+  done
+}

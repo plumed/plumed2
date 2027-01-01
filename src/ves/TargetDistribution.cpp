@@ -82,9 +82,7 @@ TargetDistribution::TargetDistribution(const ActionOptions&ao):
   if(keywords.exists("SHIFT_TO_ZERO")) {
     parseFlag("SHIFT_TO_ZERO",shift_targetdist_to_zero_);
     if(shift_targetdist_to_zero_) {
-      if(bias_cutoff_active_) {
-        plumed_merror(getName()+": using SHIFT_TO_ZERO with bias cutoff is not allowed.");
-      }
+      // the bias cutoff is set up later (setupBiasCutoff), where SHIFT_TO_ZERO is checked
       check_nonnegative_=false;
     }
   }
@@ -149,6 +147,10 @@ void TargetDistribution::setupBiasCutoff() {
   }
   if(targetdist_modifer_pntrs_.size()>0) {
     plumed_merror(getName()+" with label "+getLabel()+": using a bias cutoff with a target distribution modifer like WELLTEMPERED_FACTOR is not allowed");
+  }
+  // with a bias cutoff the target distribution is not shifted (it was silently ignored)
+  if(shift_targetdist_to_zero_) {
+    plumed_merror(getName()+": using SHIFT_TO_ZERO with bias cutoff is not allowed.");
   }
   bias_cutoff_active_=true;
   setBiasWithoutCutoffGridNeeded();

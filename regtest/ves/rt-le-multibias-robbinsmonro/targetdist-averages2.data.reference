@@ -1,0 +1,102 @@
+#! FIELDS idx_psi ves2.targetdist_averages index
+#! SET time 0.000000
+#! SET iteration  0
+#! SET type LinearBasisSet
+#! SET ndimensions  1
+#! SET ncoeffs_total  7
+#! SET shape_psi  7
+       0     1.000000       0
+       1     0.000000       1
+       2    -0.000000       2
+       3     0.000000       3
+       4     0.000000       4
+       5    -0.000000       5
+       6    -0.000000       6
+#!-------------------
+
+
+#! FIELDS idx_psi ves2.targetdist_averages index
+#! SET time 4.000000
+#! SET iteration  2
+#! SET type LinearBasisSet
+#! SET ndimensions  1
+#! SET ncoeffs_total  7
+#! SET shape_psi  7
+       0     1.000000       0
+       1     0.021830       1
+       2     0.028472       2
+       3    -0.008113       3
+       4     0.001533       4
+       5    -0.023581       5
+       6     0.011167       6
+#!-------------------
+
+
+#! FIELDS idx_psi ves2.targetdist_averages index
+#! SET time 8.000000
+#! SET iteration  4
+#! SET type LinearBasisSet
+#! SET ndimensions  1
+#! SET ncoeffs_total  7
+#! SET shape_psi  7
+       0     1.000000       0
+       1     0.032901       1
+       2     0.048732       2
+       3    -0.019941       3
+       4     0.003884       4
+       5    -0.041039       5
+       6     0.009644       6
+#!-------------------
+
+
+#! FIELDS idx_psi ves2.targetdist_averages index
+#! SET time 12.000000
+#! SET iteration  6
+#! SET type LinearBasisSet
+#! SET ndimensions  1
+#! SET ncoeffs_total  7
+#! SET shape_psi  7
+       0     1.000000       0
+       1     0.029047       1
+       2     0.056885       2
+       3    -0.016310       3
+       4     0.004479       4
+       5    -0.041933       5
+       6     0.016431       6
+#!-------------------
+
+
+#! FIELDS idx_psi ves2.targetdist_averages index
+#! SET time 16.000000
+#! SET iteration  8
+#! SET type LinearBasisSet
+#! SET ndimensions  1
+#! SET ncoeffs_total  7
+#! SET shape_psi  7
+       0     1.000000       0
+       1     0.027850       1
+       2     0.058994       2
+       3    -0.006530       3
+       4     0.004575       4
+       5    -0.039218       5
+       6     0.022857       6
+#!-------------------
+
+
+#! FIELDS idx_psi ves2.targetdist_averages index
+#! SET time 20.000000
+#! SET iteration  10
+#! SET type LinearBasisSet
+#! SET ndimensions  1
+#! SET ncoeffs_total  7
+#! SET shape_psi  7
+       0     1.000000       0
+       1     0.031700       1
+       2     0.066313       2
+       3    -0.010229       3
+       4     0.005865       4
+       5    -0.046290       5
+       6     0.022981       6
+#!-------------------
+
+

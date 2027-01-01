@@ -1,0 +1,13 @@
+plumed_modules=ves
+type=driver
+arg="--plumed plumed.dat --trajectory-stride 500 --timestep 0.002 --igro traj.gro"
+
+# c = kT log( mean of exp(V/kT) over the grid ) (uniform distribution, periodic grid) from the
+# bias written by ves1, compared with its rct (the same at every step)
+function plumed_regtest_after(){
+  rct=$(awk '!/^#/ {print $3; exit}' colvar.data)
+  awk -v rct=$rct 'BEGIN{kT=0.0083144621*300}
+    !/^#/ && NF>0 {n++; v[n]=$2/kT; if(n==1 || v[n]>m) m=v[n]}
+    END{for(i=1;i<=n;i++) s+=exp(v[i]-m); c=kT*(m+log(s/n)); d=c-rct; if(d<0) d=-d
+      if(d<1e-8) print "ves1: rct agrees with the bias"; else print "ves1: rct " rct " expected " c}' bias.ves1.data > check
+}

@@ -1,0 +1,17 @@
+plumed_modules=ves
+type=driver
+arg="--plumed plumed.dat --noatoms"
+
+# the points between the grid points of the input files are the averages of their neighbors
+# (within the 1e-9 of the output format), the last ones included
+function plumed_regtest_after(){
+  awk '!/^#/ && NF>0 {p[n++]=$2}
+    END{m=0; for(i=1;i<n;i+=2){r=(p[i-1]+p[(i+1)%n])/2; d=p[i]-r; if(d<0) d=-d; if(d>m) m=d}
+        print "1D: points in between are linear interpolations: " (m<2e-9 ? "yes" : "no " m)}' targetdist-1d.data > check
+  awk '!/^#/ && NF>0 {p[n++]=$3}
+    END{N=40; m=0
+        for(j=0;j<N;j++) for(i=0;i<N;i++) if(i%2 || j%2) {
+          i0=i-i%2; i1=(i0+2*(i%2))%N; j0=j-j%2; j1=(j0+2*(j%2))%N
+          r=(p[i0+N*j0]+p[i1+N*j0]+p[i0+N*j1]+p[i1+N*j1])/4; d=p[i+N*j]-r; if(d<0) d=-d; if(d>m) m=d}
+        print "2D: points in between are bilinear interpolations: " (m<2e-9 ? "yes" : "no " m)}' targetdist-2d.data >> check
+}

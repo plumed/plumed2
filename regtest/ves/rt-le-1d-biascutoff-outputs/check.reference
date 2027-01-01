@@ -1,0 +1,3 @@
+colvar.data: same as without the reweight factor and the outputs
+forces: same as without the reweight factor and the outputs
+coeffs.data: same as without the reweight factor and the outputs

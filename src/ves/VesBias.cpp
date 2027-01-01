@@ -76,6 +76,7 @@ VesBias::VesBias(const ActionOptions&ao):
   bias_cutoff_value_(0.0),
   bias_current_max_value(0.0),
   calc_reweightfactor_(false),
+  reweight_factor_(0.0),
   optimization_threshold_(0.0) {
   log.printf("  VES bias, please read and cite ");
   log << plumed.cite("Valsson and Parrinello, Phys. Rev. Lett. 113, 090601 (2014)");
@@ -169,6 +170,9 @@ VesBias::VesBias(const ActionOptions&ao):
     if(cutoff_value>0.0) {
       double fermi_lambda=10.0;
       parse("BIAS_CUTOFF_FERMI_LAMBDA",fermi_lambda);
+      if(fermi_lambda<=0.0) {
+        plumed_merror("the value given in BIAS_CUTOFF_FERMI_LAMBDA doesn't make sense, it should be larger than 0.0");
+      }
       setupBiasCutoff(cutoff_value,fermi_lambda);
       log.printf("  Employing a bias cutoff of %f (the lambda value for the Fermi switching function is %f), see and cite ",cutoff_value,fermi_lambda);
       log << plumed.cite("McCarty, Valsson, Tiwary, and Parrinello, Phys. Rev. Lett. 115, 070601 (2015)");
@@ -216,7 +220,8 @@ VesBias::VesBias(const ActionOptions&ao):
       // The reweight factor cannot be computed here: updateReweightFactor() calls the
       // virtual function calculateReweightFactor(), which in a constructor would always
       // resolve to the version of this class (that raises an error) and the derived
-      // object is not set up yet. The first value is set by the optimizer.
+      // object is not set up yet. The first value is computed at the end of the constructor
+      // of the derived class (e.g. VesLinearExpansion), and updated by the optimizer.
     }
   }
 
@@ -264,7 +269,7 @@ void VesBias::registerKeywords( Keywords& keys ) {
   //
   keys.reserve("numbered","PROJ_ARG","arguments for doing projections of the FES or the target distribution.");
   //
-  keys.reserveFlag("CALC_REWEIGHT_FACTOR",false,"enable the calculation of the reweight factor c(t). You should also give a stride for updating the reweight factor in the optimizer by using the REWEIGHT_FACTOR_STRIDE keyword if the coefficients are updated.");
+  keys.reserveFlag("CALC_REWEIGHT_FACTOR",false,"enable the calculation of the reweight factor c(t). If the coefficients are updated, you should also give a stride for updating the reweight factor in the optimizer by using the REWEIGHT_FACTOR_STRIDE keyword. Without an optimizer the reweight factor of the coefficients read is computed at the start.");
   keys.add("optional","OPTIMIZATION_THRESHOLD","Threshold value to turn off optimization of localized basis functions.");
 
 }
@@ -749,10 +754,12 @@ bool VesBias::useMultipleWalkers() const {
 }
 
 
+// The value is only stored: the derived class sets the component rct in calculate(), so that
+// at each step rct corresponds to the coefficients of the bias applied at that step (the
+// optimizer changes the coefficients after calculate(), in update()).
 void VesBias::updateReweightFactor() {
   if(calc_reweightfactor_) {
-    double value = calculateReweightFactor();
-    getPntrToComponent("rct")->set(value);
+    reweight_factor_ = calculateReweightFactor();
   }
 }
 

@@ -1,0 +1,126 @@
+#! FIELDS idx_phi ves1.targetdist_averages index
+#! SET time 0.000000
+#! SET iteration  0
+#! SET type LinearBasisSet
+#! SET ndimensions  1
+#! SET ncoeffs_total  11
+#! SET shape_phi  11
+       0     1.000000       0
+       1     0.000000       1
+       2    -0.000000       2
+       3     0.000000       3
+       4     0.000000       4
+       5    -0.000000       5
+       6    -0.000000       6
+       7     0.000000       7
+       8    -0.000000       8
+       9    -0.000000       9
+      10     0.000000      10
+#!-------------------
+
+
+#! FIELDS idx_phi ves1.targetdist_averages index
+#! SET time 4.000000
+#! SET iteration  2
+#! SET type LinearBasisSet
+#! SET ndimensions  1
+#! SET ncoeffs_total  11
+#! SET shape_phi  11
+       0     1.000000       0
+       1     0.000295       1
+       2    -0.018313       2
+       3    -0.016838       3
+       4    -0.007260       4
+       5    -0.010223       5
+       6     0.014611       6
+       7     0.011792       7
+       8     0.012489       8
+       9     0.013922       9
+      10    -0.008654      10
+#!-------------------
+
+
+#! FIELDS idx_phi ves1.targetdist_averages index
+#! SET time 8.000000
+#! SET iteration  4
+#! SET type LinearBasisSet
+#! SET ndimensions  1
+#! SET ncoeffs_total  11
+#! SET shape_phi  11
+       0     1.000000       0
+       1     0.000605       1
+       2    -0.029487       2
+       3    -0.026977       3
+       4    -0.009696       4
+       5    -0.013545       5
+       6     0.023201       6
+       7     0.018455       7
+       8     0.016382       8
+       9     0.018032       9
+      10    -0.013225      10
+#!-------------------
+
+
+#! FIELDS idx_phi ves1.targetdist_averages index
+#! SET time 12.000000
+#! SET iteration  6
+#! SET type LinearBasisSet
+#! SET ndimensions  1
+#! SET ncoeffs_total  11
+#! SET shape_phi  11
+       0     1.000000       0
+       1     0.000804       1
+       2    -0.036244       2
+       3    -0.031994       3
+       4    -0.009606       4
+       5    -0.013999       5
+       6     0.025934       6
+       7     0.019018       7
+       8     0.017693       8
+       9     0.020161       9
+      10    -0.012264      10
+#!-------------------
+
+
+#! FIELDS idx_phi ves1.targetdist_averages index
+#! SET time 16.000000
+#! SET iteration  8
+#! SET type LinearBasisSet
+#! SET ndimensions  1
+#! SET ncoeffs_total  11
+#! SET shape_phi  11
+       0     1.000000       0
+       1     0.000891       1
+       2    -0.040170       2
+       3    -0.033203       3
+       4    -0.009057       4
+       5    -0.016334       5
+       6     0.027030       6
+       7     0.022032       7
+       8     0.020860       8
+       9     0.021910       9
+      10    -0.015829      10
+#!-------------------
+
+
+#! FIELDS idx_phi ves1.targetdist_averages index
+#! SET time 20.000000
+#! SET iteration  10
+#! SET type LinearBasisSet
+#! SET ndimensions  1
+#! SET ncoeffs_total  11
+#! SET shape_phi  11
+       0     1.000000       0
+       1     0.001070       1
+       2    -0.044999       2
+       3    -0.037576       3
+       4    -0.010074       4
+       5    -0.017826       5
+       6     0.030850       6
+       7     0.025295       7
+       8     0.022653       8
+       9     0.023722       9
+      10    -0.018542      10
+#!-------------------
+
+

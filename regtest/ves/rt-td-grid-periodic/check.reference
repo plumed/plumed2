@@ -1,0 +1,2 @@
+1D: points in between are linear interpolations: yes
+2D: points in between are bilinear interpolations: yes
