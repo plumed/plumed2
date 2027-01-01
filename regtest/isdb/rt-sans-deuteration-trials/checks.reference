@@ -1,0 +1,5 @@
+replica 0, 12 steps with and without trials: SANS same, SAXS same
+replica 1, 12 steps with and without trials: SANS same, SAXS same
+4 steps with numerical derivatives: same intensities
+1368 forces: same with numerical derivatives
+deuterated residues drawn at every step: yes

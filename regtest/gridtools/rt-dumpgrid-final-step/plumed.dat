@@ -10,3 +10,6 @@ i: INTEGRATE_GRID ARG=k PERIODIC=NO
 PRINT ARG=i FILE=colvar FMT=%8.4f
 DUMPGRID ARG=k FILE=last FMT=%8.4f
 DUMPGRID ARG=k FILE=every STRIDE=1 FMT=%8.4f
+# the last step (4) is not one of those that are accumulated
+a: ACCUMULATE ARG=k STRIDE=3
+DUMPGRID ARG=a FILE=accumulated FMT=%8.4f

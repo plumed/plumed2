@@ -28,6 +28,7 @@
 
 #include <string>
 #include <cmath>
+#include <sstream>
 
 namespace PLMD {
 namespace symfunc {
@@ -308,8 +309,20 @@ std::string CoordinationNumbers::contactMatrixInput( const std::string& lab, con
   return matinp;
 }
 
-std::string CoordinationNumbers::fusedAction( const bool usegpu, const std::string& mask, const std::string& base, ActionShortcut* action ) {
-  if( mask.length()>0 ) {
+bool CoordinationNumbers::hasCustomSwitch( const std::string& matinp ) {
+  const std::string key = " SWITCH={";
+  const std::size_t start = matinp.find(key);
+  if( start==std::string::npos ) {
+    return false;
+  }
+  std::istringstream input( matinp.substr(start+key.length()) );
+  std::string name;
+  input >> name;
+  return name=="CUSTOM" || name=="MATHEVAL";
+}
+
+std::string CoordinationNumbers::fusedAction( const bool usegpu, const std::string& matinp, const std::string& mask, const std::string& base, ActionShortcut* action ) {
+  if( mask.length()>0 || ( !usegpu && hasCustomSwitch( matinp ) ) ) {
     return "";
   }
   if( usegpu ) {
@@ -381,7 +394,7 @@ CoordinationNumbers::CoordinationNumbers(const ActionOptions& ao):
   std::string mask;
   const std::string matinp = contactMatrixInput( getShortcutLabel(), sp_str, specA, specB, this, mask );
   // the coordination numbers without the contact matrix, if possible
-  const std::string fused = comp ? "" : fusedAction( usegpu, mask, "COORDINATIONNUMBER", this );
+  const std::string fused = comp ? "" : fusedAction( usegpu, matinp, mask, "COORDINATIONNUMBER", this );
   // The contact matrix and the vector of ones are created also with the fused action, as inputs
   // can use their labels: they are computed only if something uses them
   std::string matlab = getShortcutLabel() + "_mat";

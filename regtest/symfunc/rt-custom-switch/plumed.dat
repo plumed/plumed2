@@ -1,0 +1,48 @@
+# A CUSTOM switching function gives the same values and forces as the equivalent RATIONAL one (NN=6, MM=12).
+# The forces of the differences should be zero
+v: Q6 SPECIES=1-60 SWITCH={RATIONAL R_0=0.3 D_MAX=0.7}
+cn_one_c: COORDINATIONNUMBER SPECIES=1-60 SWITCH={CUSTOM FUNC=1/(1+x^6) R_0=0.3 D_MAX=0.7} MEAN
+cn_one_r: COORDINATIONNUMBER SPECIES=1-60 SWITCH={RATIONAL R_0=0.3 D_MAX=0.7} MEAN
+cn_one_d: CUSTOM ARG=cn_one_c.mean,cn_one_r.mean FUNC=100*(x-y) PERIODIC=NO
+cn_two_c: COORDINATIONNUMBER SPECIESA=1-20 SPECIESB=21-60 SWITCH={CUSTOM FUNC=1/(1+x^6) R_0=0.3 D_MAX=0.7} MEAN
+cn_two_r: COORDINATIONNUMBER SPECIESA=1-20 SPECIESB=21-60 SWITCH={RATIONAL R_0=0.3 D_MAX=0.7} MEAN
+cn_two_d: CUSTOM ARG=cn_two_c.mean,cn_two_r.mean FUNC=100*(x-y) PERIODIC=NO
+mom_one_c: COORDINATION_MOMENTS SPECIES=1-60 SWITCH={CUSTOM FUNC=1/(1+x^6) R_0=0.3 D_MAX=0.7} R_POWER=2 MEAN
+mom_one_r: COORDINATION_MOMENTS SPECIES=1-60 SWITCH={RATIONAL R_0=0.3 D_MAX=0.7} R_POWER=2 MEAN
+mom_one_d: CUSTOM ARG=mom_one_c.mean,mom_one_r.mean FUNC=100*(x-y) PERIODIC=NO
+mom_two_c: COORDINATION_MOMENTS SPECIESA=1-20 SPECIESB=21-60 SWITCH={CUSTOM FUNC=1/(1+x^6) R_0=0.3 D_MAX=0.7} R_POWER=2 MEAN
+mom_two_r: COORDINATION_MOMENTS SPECIESA=1-20 SPECIESB=21-60 SWITCH={RATIONAL R_0=0.3 D_MAX=0.7} R_POWER=2 MEAN
+mom_two_d: CUSTOM ARG=mom_two_c.mean,mom_two_r.mean FUNC=100*(x-y) PERIODIC=NO
+q4_one_c: Q4 SPECIES=1-60 SWITCH={CUSTOM FUNC=1/(1+x^6) R_0=0.3 D_MAX=0.7} MEAN
+q4_one_r: Q4 SPECIES=1-60 SWITCH={RATIONAL R_0=0.3 D_MAX=0.7} MEAN
+q4_one_d: CUSTOM ARG=q4_one_c.mean,q4_one_r.mean FUNC=100*(x-y) PERIODIC=NO
+q4_two_c: Q4 SPECIESA=1-20 SPECIESB=21-60 SWITCH={CUSTOM FUNC=1/(1+x^6) R_0=0.3 D_MAX=0.7} MEAN
+q4_two_r: Q4 SPECIESA=1-20 SPECIESB=21-60 SWITCH={RATIONAL R_0=0.3 D_MAX=0.7} MEAN
+q4_two_d: CUSTOM ARG=q4_two_c.mean,q4_two_r.mean FUNC=100*(x-y) PERIODIC=NO
+q6_one_c: Q6 SPECIES=1-60 SWITCH={CUSTOM FUNC=1/(1+x^6) R_0=0.3 D_MAX=0.7} MEAN
+q6_one_r: Q6 SPECIES=1-60 SWITCH={RATIONAL R_0=0.3 D_MAX=0.7} MEAN
+q6_one_d: CUSTOM ARG=q6_one_c.mean,q6_one_r.mean FUNC=100*(x-y) PERIODIC=NO
+q6_two_c: Q6 SPECIESA=1-20 SPECIESB=21-60 SWITCH={CUSTOM FUNC=1/(1+x^6) R_0=0.3 D_MAX=0.7} MEAN
+q6_two_r: Q6 SPECIESA=1-20 SPECIESB=21-60 SWITCH={RATIONAL R_0=0.3 D_MAX=0.7} MEAN
+q6_two_d: CUSTOM ARG=q6_two_c.mean,q6_two_r.mean FUNC=100*(x-y) PERIODIC=NO
+fcc_one_c: FCCUBIC SPECIES=1-60 SWITCH={CUSTOM FUNC=1/(1+x^6) R_0=0.3 D_MAX=0.7} MEAN
+fcc_one_r: FCCUBIC SPECIES=1-60 SWITCH={RATIONAL R_0=0.3 D_MAX=0.7} MEAN
+fcc_one_d: CUSTOM ARG=fcc_one_c.mean,fcc_one_r.mean FUNC=100*(x-y) PERIODIC=NO
+fcc_two_c: FCCUBIC SPECIESA=1-20 SPECIESB=21-60 SWITCH={CUSTOM FUNC=1/(1+x^6) R_0=0.3 D_MAX=0.7} MEAN
+fcc_two_r: FCCUBIC SPECIESA=1-20 SPECIESB=21-60 SWITCH={RATIONAL R_0=0.3 D_MAX=0.7} MEAN
+fcc_two_d: CUSTOM ARG=fcc_two_c.mean,fcc_two_r.mean FUNC=100*(x-y) PERIODIC=NO
+cub_one_c: SIMPLECUBIC SPECIES=1-60 SWITCH={CUSTOM FUNC=1/(1+x^6) R_0=0.3 D_MAX=0.7} MEAN
+cub_one_r: SIMPLECUBIC SPECIES=1-60 SWITCH={RATIONAL R_0=0.3 D_MAX=0.7} MEAN
+cub_one_d: CUSTOM ARG=cub_one_c.mean,cub_one_r.mean FUNC=100*(x-y) PERIODIC=NO
+cub_two_c: SIMPLECUBIC SPECIESA=1-20 SPECIESB=21-60 SWITCH={CUSTOM FUNC=1/(1+x^6) R_0=0.3 D_MAX=0.7} MEAN
+cub_two_r: SIMPLECUBIC SPECIESA=1-20 SPECIESB=21-60 SWITCH={RATIONAL R_0=0.3 D_MAX=0.7} MEAN
+cub_two_d: CUSTOM ARG=cub_two_c.mean,cub_two_r.mean FUNC=100*(x-y) PERIODIC=NO
+loc_c: LOCAL_Q6 SPECIES=v SWITCH={CUSTOM FUNC=1/(1+x^6) R_0=0.3 D_MAX=0.7} MEAN
+loc_r: LOCAL_Q6 SPECIES=v SWITCH={RATIONAL R_0=0.3 D_MAX=0.7} MEAN
+loc_d: CUSTOM ARG=loc_c.mean,loc_r.mean FUNC=100*(x-y) PERIODIC=NO
+# MATHEVAL is the old name of CUSTOM
+old_c: COORDINATIONNUMBER SPECIES=1-60 SWITCH={MATHEVAL FUNC=1/(1+x^6) R_0=0.3 D_MAX=0.7} MEAN
+old_d: CUSTOM ARG=old_c.mean,cn_one_r.mean FUNC=100*(x-y) PERIODIC=NO
+BIASVALUE ARG=cn_one_d,cn_two_d,mom_one_d,mom_two_d,q4_one_d,q4_two_d,q6_one_d,q6_two_d,fcc_one_d,fcc_two_d,cub_one_d,cub_two_d,loc_d,old_d
+PRINT ARG=cn_one_c.mean,cn_two_c.mean,mom_one_c.mean,mom_two_c.mean,q4_one_c.mean,q4_two_c.mean,q6_one_c.mean,q6_two_c.mean,fcc_one_c.mean,fcc_two_c.mean,cub_one_c.mean,cub_two_c.mean,loc_c.mean FILE=colvar FMT=%.4f
+PRINT ARG=cn_one_d,cn_two_d,mom_one_d,mom_two_d,q4_one_d,q4_two_d,q6_one_d,q6_two_d,fcc_one_d,fcc_two_d,cub_one_d,cub_two_d,loc_d,old_d FILE=differences FMT=%8.4f

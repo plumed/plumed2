@@ -82,6 +82,8 @@ A checkout takes about 420 MB on disk, and the full history about 210 MB more.
 - A clone that does not download the history of all the files
   (`.git` is about 15 MB, files are fetched when they are checked out or diffed):
   `git clone --filter=blob:none https://github.com/plumed/plumed2.git`.
+  To leave out directories as below, add `--no-checkout`, and run `git checkout` after `git sparse-checkout set`:
+  a normal clone checks out (and downloads) all the files first.
 - Leave out the regtest directories you do not need, e.g. `regtest/ves` (about 75 MB):
   `git sparse-checkout set --no-cone '/*' '!/regtest/ves/'`.
   In a new worktree: `git worktree add --no-checkout ...`, then `git sparse-checkout set ...`
@@ -158,7 +160,8 @@ both together take a few minutes on 2 cores.
   - MPI: the ranks of a replica share the work through `comm` (`src/tools/Communicator.h`:
     `Sum`, `Bcast`, `Allgatherv`...), never with raw MPI calls (`comm` also works without MPI).
     Split a loop by rank (`for(i=rank; i<n; i+=stride)`, with `stride=1, rank=0` when the
-    `SERIAL` flag is set), then `comm.Sum`.
+    `SERIAL` flag is set), then `comm.Sum`, but not with `SERIAL`: each rank already has the whole
+    sum, and it would be multiplied by the number of ranks.
   - OpenMP and MPI together: estimate the threads from the share of each rank
     (`getGoodNumThreads(n/stride,minPerThread)`, or `getNumThreads(n/stride)` of a `TimedLoop`),
     not from `n`. Call `comm` only outside the parallel regions (the MD code may start MPI without
@@ -210,7 +213,8 @@ We want the code faster, but not at all costs.
 - Profile before optimizing (`DEBUG DETAILED_TIMERS` in the input, or `perf`): the time often goes
   somewhere else than expected, e.g. into the setup or into the work around a GPU kernel.
 - Compare the old and the new code in the same run, on the same machine:
-  `plumed benchmark --kernel old/libplumedKernel.so:new/libplumedKernel.so`. Runs in different
+  `plumed-runtime benchmark --kernel old/libplumedKernel.so:new/libplumedKernel.so` (with `plumed` the
+  versions can conflict). Runs in different
   jobs differ by a few percent, and a small virtual machine is too noisy to decide gains below
   about 10%. Put the absolute times, the number of runs and the noise in the PR.
 - Measure more than the case you optimize: 1 thread, a few and many, MPI ranks, small inputs

@@ -1,0 +1,30 @@
+type=driver
+plumed_modules="symfunc adjmat"
+# HEXACTIC_PARAMETER was not a number with a cutoff, and with an atom in both groups. Atom 60 is exactly above atom 1: the direction in
+# the plane xy is not defined, and the harmonic is zero
+arg="--plumed plumed.dat --ixyz random.xyz --dump-forces forces --dump-forces-fmt=%10.4f --dump-full-virial"
+
+function plumed_regtest_before(){
+  awk -f coordinates.awk > random.xyz
+}
+
+function plumed_regtest_after(){
+  # Two atoms almost on a line perpendicular to the plane (0.001 nm from it): the direction is defined, and the result should be 1 in all the units.
+  # The box is large enough not to be taken as missing when it is divided by LENGTH
+  printf "2\n5 5 5\nX 0.5 0.5 0.5\nX 0.501 0.5 0.75\n" > pair.xyz
+  rm -f units
+  local length r0
+  for length in 1:0.3 100000:0.3e-5 ; do
+    r0=${length#*:}
+    length=${length%:*}
+    {
+      echo "UNITS LENGTH=$length"
+      echo "h: HEXACTIC_PARAMETER SPECIES=1,2 PLANE=xy SWITCH={RATIONAL R_0=$r0} MEAN"
+      echo "PRINT ARG=h.mean FILE=pair_$length FMT=%.4f"
+    } > pair.dat
+    $plumed driver --plumed pair.dat --ixyz pair.xyz < /dev/null > pair.out 2> pair.err
+    echo "LENGTH=$length: $(awk '!/^#/{print $2}' pair_$length)" >> units
+  done
+  # the sign of a zero depends on the compiler
+  sed 's/-0\.0000/ 0.0000/g' forces > unsigned && mv unsigned forces
+}

@@ -357,6 +357,7 @@ private:
     std::vector<double> sigma_min;
     std::vector<double> sigma_max;
     std::vector<double> Dsigma;
+    std::vector<double> sigma_mean2;
     std::vector<double> ftilde;
     std::vector<double> sigma_max_est;
     std::vector<Random> random;
