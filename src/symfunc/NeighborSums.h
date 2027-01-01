@@ -523,7 +523,10 @@ struct NeighborSumsCutoff {
   const double near=(1.0-4.0*neighborSumsTolerance)*g.dmax2;
   PLUMED_HOST_DEVICE NeighborSumsCutoff( const NeighborSumsGeometry& geometry, const Vector& position, const unsigned s, Visitor& v ):
     g(geometry), x(position), self(s), visit(v) {}
-  /// the column c, at a distance that can be at the cutoff
+  /// the column c, at a distance that can be at the cutoff. Not inlined on the CPU, where it slowed down the loop over the others
+#if defined(__GNUC__) && !defined(PLUMED_DEVICE_COMPILER)
+  __attribute__((noinline,cold))
+#endif
   PLUMED_HOST_DEVICE void atCutoff( const unsigned c, const Vector& d ) {
     const double* p=g.positions+3*(g.colstart+c);
     Vector exact( p[0]-x[0], p[1]-x[1], p[2]-x[2] );
