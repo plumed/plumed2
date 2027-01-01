@@ -16,5 +16,5 @@ METAINFERENCE ...
   SIGMA0=0.3 SIGMA_MIN=0.01 SIGMA_MAX=1 DSIGMA=0.05 SIGMA_MEAN0=0.1 TEMP=300 SEED=1
 ... METAINFERENCE
 PRINT ARG=different.scale,different.offset,different.sigma-0,clock.scale,clock.sigma-0,independent.scale,independent.sigma-0 FILE=COLVAR FMT=%.9f
-# without the scale and the offset the replicas can have different inputs: here only the first one has NOENSEMBLE
-INCLUDE FILE=rdc.dat
+# without DOSCORE the replicas do not communicate, and can have different inputs (extra.0.dat and extra.1.dat)
+INCLUDE FILE=extra.dat

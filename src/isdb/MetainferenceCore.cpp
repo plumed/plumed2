@@ -607,7 +607,7 @@ MetainferenceCore::MetainferenceCore(Action& action, const bool active):
   // those of the first replica, as also SEED can be different in the others. Without them the replicas do not communicate here,
   // as they can have different inputs
   unsigned common_seed = own_seed;
-  if((doscale_||dooffset_)&&nrep_>1) {
+  if(active_&&(doscale_||dooffset_)&&nrep_>1) {
     if(master) {
       multi_sim_comm.Bcast(common_seed,0);
     }
