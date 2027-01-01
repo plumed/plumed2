@@ -110,18 +110,6 @@
    are is still blocking, of course. */
 #define TMPI_LOCK_FREE_LISTS
 
-/* Whether to disable yielding to the OS scheduler during waits. Disabling
-   this improves performance very slightly if Nthreads<=Ncores on an
-   otherwise idle system because waits have slightly lower latencies, but
-   causes very poor performance if threads are competing for CPU time (for
-   example, when Nthreads>Ncores, or another process is running on the
-   system.
-
-   This option can be set with cmake. */
-/*#define TMPI_WAIT_FOR_NO_ONE 1 */
-
-
-
 /* whether to enable double-copying (where the sender copies data to an
    intermediate buffer for small enough buffers, allowing it to return
    from a blocking send call early. The receiver is free to copy from the

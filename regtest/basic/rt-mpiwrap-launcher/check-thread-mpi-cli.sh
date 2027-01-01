@@ -21,27 +21,6 @@ for ranks in 1 2 4; do
     --trajectory-stride 1 >"driver.$ranks.out" 2>"driver.$ranks.err")
 done
 
-# Check both entry points and command-line precedence over the environment.
-(cd "$tmp" && PLUMED_TMPI_WAIT=yield "$plumed" --tmpi-threads 2 driver \
-  --plumed plumed.dat --noatoms --multi 2 --timestep 1 --trajectory-stride 1 >yield.out 2>yield.err)
-(cd "$tmp" && PLUMED_TMPI_WAIT=invalid "$plumed" --tmpi-threads 2 --tmpi-wait spin driver \
-  --plumed plumed.dat --noatoms --multi 2 --timestep 1 --trajectory-stride 1 >spin.out 2>spin.err)
-(cd "$tmp" && PLUMED_TMPI_WAIT=invalid "$plumed" driver \
-  --plumed plumed.dat --noatoms --timestep 1 --trajectory-stride 1 >serial.out 2>serial.err)
-invalid_status=0
-(cd "$tmp" && PLUMED_TMPI_WAIT=invalid "$plumed" --tmpi-threads 2 driver \
-  --plumed plumed.dat --noatoms --multi 2 --timestep 1 --trajectory-stride 1 >invalid.out 2>invalid.err) || invalid_status=$?
-if [[ $invalid_status != 1 ]]; then
-  echo "expected exit status 1 for an invalid PLUMED_TMPI_WAIT, got $invalid_status" >&2
-  exit 1
-fi
-grep -q "PLUMED_TMPI_WAIT must be spin or yield" "$tmp/invalid.err"
-if "$plumed" --tmpi-wait=yield --has-thread-mpi >"$tmp/wait.out" 2>"$tmp/wait.err"; then
-  echo "launcher accepted --tmpi-wait without --tmpi-threads" >&2
-  exit 1
-fi
-grep -q -- "--tmpi-wait requires --tmpi-threads" "$tmp/wait.err"
-
 # Benchmark uses the same generic launcher and exercises atom distribution.
 cat > "$tmp/benchmark.dat" <<'EOF'
 d: DISTANCE ATOMS=1,2

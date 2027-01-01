@@ -848,8 +848,6 @@ jobs:
         make install
         ccache -s -M "$PLUMED_CCACHE_SIZE"
     - name: Run tests
-      env:
-        PLUMED_TMPI_WAIT: yield
       run: |
          make --no-print-directory -j 2 -C regtest testclean
          make -C regtest checkfail

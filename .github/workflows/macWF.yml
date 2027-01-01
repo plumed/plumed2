@@ -137,8 +137,6 @@ jobs:
         plumed config makefile_conf | grep -q -e '-fopenmp'
         plumed --load-module=drr --load-module=fourier modules --has drr fourier -q
     - name: Run regressions with thread-MPI
-      env:
-        PLUMED_TMPI_WAIT: yield
       run: |
         make --no-print-directory -j 2 -C regtest testclean
         make -C regtest checkfail

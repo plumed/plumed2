@@ -22,7 +22,8 @@ changes. The lifetime patch removes thread-exit callbacks into PLUMED and makes
 the library own host-thread identities and its pthread key until unload.
 Identities belonging to short-lived host threads are retained until library
 unload; rank threads created by tMPI still release their identities in join.
-The wait-policy patch lets the PLUMED launcher choose whether ranks yield.
+The wait-policy patch lets waiting ranks yield so their peers can run when
+ranks compete for CPU time.
 Upstream checksums continue to describe the original sources before these patches.
 Archive extraction accepts regular files only, rejects paths outside its
 temporary directory, and never follows archive symlinks or hard links.

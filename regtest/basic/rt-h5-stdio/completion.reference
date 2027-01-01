@@ -1,7 +1,5 @@
 h5cat command: OK
 h5cat option: OK
-thread-MPI wait separate value: OK
-thread-MPI wait attached value: OK
 h5cat first file: OK
 h5cat second file: OK
 h5cat quoted filename: OK

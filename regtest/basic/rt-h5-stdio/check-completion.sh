@@ -23,8 +23,6 @@ function h5_complete_case() {
 
 h5_complete_case 'h5cat command' 'plumed h5c' h5cat h5c
 h5_complete_case 'h5cat option' 'plumed h5cat --h' --help h5cat --h
-h5_complete_case 'thread-MPI wait separate value' 'plumed --tmpi-threads 2 --tmpi-wait yield driver --plu' --plumed --tmpi-threads 2 --tmpi-wait yield driver --plu
-h5_complete_case 'thread-MPI wait attached value' 'plumed --tmpi-threads 2 --tmpi-wait=yield driver --plu' --plumed --tmpi-threads 2 --tmpi-wait = yield driver --plu
 h5_complete_case 'h5cat first file' 'plumed h5cat fir' first.h5 h5cat fir
 h5_complete_case 'h5cat second file' 'plumed h5cat first.h5 sec' second.h5 h5cat first.h5 sec
 h5_complete_case 'h5cat quoted filename' "plumed h5cat 'file with sp" 'file with spaces.h5' h5cat 'file with sp'
