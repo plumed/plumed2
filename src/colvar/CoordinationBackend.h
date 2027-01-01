@@ -26,6 +26,7 @@
 
 #include "CoordinationPairs.h"
 #include "core/GpuBackend.h"
+#include "tools/HostDevice.h"
 #include "tools/SwitchingFunction.h"
 #include "tools/Tensor.h"
 #include "tools/Vector.h"
@@ -38,11 +39,15 @@ class Pbc;
 
 namespace colvar {
 
-/// COORDINATION with a switching function that is not rational, on a GPU
+/// COORDINATION with a switching function that is not rational, on a GPU. The function is computed in double precision for any T
 struct AccelerableSwitchPair {
   SwitchingFunctionAccelerable switchingFunction;
-  double compute(const double d2,unsigned /*first*/,unsigned /*second*/,double& dfunc) const {
-    return switchingFunction.calculateSqr(d2,dfunc);
+  template<typename T>
+  PLUMED_HOST_DEVICE T compute(const T d2,unsigned /*first*/,unsigned /*second*/,T& dfunc) const {
+    double derivative;
+    const double value=switchingFunction.calculateSqr(d2,derivative);
+    dfunc=static_cast<T>(derivative);
+    return static_cast<T>(value);
   }
   template<class F>
   void forEachArray(std::size_t /*natoms*/,F&& /*f*/) {}
@@ -79,10 +84,6 @@ class CoordinationBackend :
 public:
   static constexpr const char* actions="COORDINATION, DHENERGY, LENNARD_JONES and GHBFIX";
   static constexpr const char* backends="OPENACC CUDA";
-/// The backend does not implement AccelerableSwitchPair: COORDINATION stops with an error when it is created
-  virtual bool onlyRational() const {
-    return false;
-  }
 /// The functions calculate only queue the work: the results are given by finish(). The action then starts the work as soon
 /// as its atoms are available, and waits for it later (see Action::launch())
   virtual bool asynchronous() const {

@@ -79,9 +79,6 @@ public:
     singlePrecision=true;
     return true;
   }
-  bool onlyRational() const override {
-    return true;
-  }
   bool asynchronous() const override {
     return true;
   }
@@ -99,9 +96,10 @@ public:
       return CoordinationPair<T> {pair.switchingFunction.template convert<T>()};
     },result);
   }
-  void calculate(const CoordinationInput&,const AccelerableSwitchPair&,CoordinationResult&) override {
-    // see onlyRational()
-    plumed_merror("only the RATIONAL switching functions can be used with GPU_BACKEND=CUDA");
+  void calculate(const CoordinationInput& in,const AccelerableSwitchPair& pair,CoordinationResult& result) override {
+    run(in,[&](auto&) {
+      return pair;
+    },result);
   }
   void calculate(const CoordinationInput& in,const DHEnergyPair<double>& pair,CoordinationResult& result) override {
     run(in,[&](auto& sum) {

@@ -1,0 +1,44 @@
+type=driver
+plumed_modules=gpu_cuda_hip
+mpiprocs=2
+# COORDINATION with the switching functions that are not rational, with USEGPU GPU_BACKEND=CUDA in double and single precision compared with the
+# CPU: with one and two groups, also with common atoms, with PAIR, with and without a cutoff, in a triclinic box and without it. The coordinates are those of rt-family.
+arg="--plumed plumed.dat --ixyz random.xyz --dump-forces forces --dump-forces-fmt %10.5f --dump-full-virial"
+# skipped on the CI where gpu_cuda_hip is not built (e.g. --enable-modules=all with PLUMED_ALL_TESTS=yes)
+# or there is no GPU: the GPU workflow checks that the tests run when they can (.ci/check-nogpu-regtests)
+PLUMED_ALLOW_SKIP_ON_CI=yes
+plumed_needs_device=cuda
+
+function plumed_regtest_before(){
+  # a lattice in the box, with random displacements (so that no atoms are too close) and the atoms in random order
+  awk 'function r(){s=(16807*s)%2147483647; return 2.0*s/2147483647-1.0}
+       BEGIN{s=2026; n=1500; for(f=0;f<5;f++){
+         print n; a=(f==4?1.02:1.0); print 5.0*a,0.0,0.0,1.2,4.8*a,0.0,-1.0,1.1,4.7
+         if(f==0 || f==3) {for(i=0;i<1584;i++) p[i]=i; for(i=1583;i>0;i--) {j=int((r()+1)/2*i); m=p[i]; p[i]=p[j]; p[j]=m}}
+         for(i=0;i<n;i++){
+           if(f==1 || f==2) for(k=0;k<3;k++) x[i,k]+=0.015*r()
+           else {
+             m=p[i]; u=(m%12)/12; v=(int(m/12)%12)/12; w=int(m/144)/11
+             x[i,0]=5.0*u+1.2*v-1.0*w+0.09*r(); x[i,1]=4.8*v+1.1*w+0.09*r(); x[i,2]=4.7*w+0.09*r()
+           }
+           wrap=(f==2 && i%3==0) ? 5.0 : 0.0
+           printf("X %.7f %.7f %.7f\n",x[i,0]+wrap,x[i,1],x[i,2])}}}' > random.xyz
+}
+
+function plumed_regtest_after(){
+  # the sign of a zero depends on the compiler
+  for f in differences float_differences ; do
+    sed 's/-0\.0000/ 0.0000/g' $f > unsigned && mv unsigned $f
+  done
+  # the forces in single precision, with the same sums
+  sed "/^PRINT/d; s/^BIASVALUE.*/BIASVALUE ARG=$(sed -n 's/^\(e[a-z_]*\): .*/\1/p' plumed.dat | paste -sd,)/" plumed.dat > plumed_float.dat
+  $plumed_nompi driver --plumed plumed_float.dat --ixyz random.xyz --dump-forces forces_float --dump-forces-fmt %12.7f --dump-full-virial > float.out 2>&1 || echo "FAILED" > forces_float
+  {
+    # the largest force, and component of the virial, of the differences on each process: must be zero
+    for rank in 0 1 ; do
+      awk 'NF==4 || NF==9{for(i=(NF==4?2:1);i<=NF;i++){v=$i<0?-$i:$i; if(v>m)m=v}; n++} END{printf("%d lines, the largest value is %.4f\n",n,m)}' forces.$rank
+    done
+    awk 'NF==4 || NF==9{for(i=(NF==4?2:1);i<=NF;i++){v=$i<0?-$i:$i; if(v>m)m=v}; n++} END{printf("single precision: %d lines, %s\n",n,m<2e-4?"ok":m)}' forces_float
+  } > maxforce
+  rm -f forces* random.xyz
+}

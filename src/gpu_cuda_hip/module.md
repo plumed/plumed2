@@ -31,7 +31,8 @@ e: DHENERGY GROUPA=1-2000 GROUPB=2001-20000 USEGPU GPU_BACKEND=CUDA PRECISION=FL
   another backend for the same actions, is not installed.
 - The interactions are those of the CPU. In double precision the results are the same but for the last digits. With `PRECISION=FLOAT`
   the value has a relative error of about 1e-6, and it is faster, in particular on the GPUs that are slow in double precision (the ones for desktops).
-- [COORDINATION](COORDINATION.md) can use only the rational switching functions: `R_0`, `NN`, `MM` and `D_0`, or `SWITCH={RATIONAL ...}`.
+- [COORDINATION](COORDINATION.md) can use all the switching functions but `CUSTOM`, that is computed only on the CPU. Those that are not rational are computed
+  in double precision also with `PRECISION=FLOAT`, that is then used for the positions, the distances and the sums.
 - The keywords of the neighbor lists (`NLIST`, `NLISTCELLS`, `NL_CUTOFF` and `NL_STRIDE`) are accepted and ignored, with a line in the log.
   The candidate pairs come from lists of cells, built on the CPU with a cutoff that is 15% larger than that of the interaction, and updated only
   when an atom has moved by more than half of the difference: no pair is lost.
@@ -63,8 +64,7 @@ The CPU uses `NLISTCELLS` with `NL_STRIDE=10` when there is a cutoff, and the up
 - Without a cutoff, and with many thousands of atoms in the groups, use the GPU.
 - With a short cutoff and about two thousand atoms in both groups the CPU is as fast.
 - With one or a few hundred atoms in one of the groups, or with `PAIR`, use the CPU: the time on the GPU is mostly that of the transfers.
-- CUDA was faster than OpenACC in all these cases. The switching functions that are not rational can be used only with OpenACC, except
-  `CUSTOM`, that is computed only on the CPU.
+- CUDA was faster than OpenACC in all these cases.
 
 With more than one action the work on the GPU overlaps. For example, the COORDINATION with 512 atoms, the one with 34785 in one group, the DHENERGY
 without a cutoff and the LENNARD_JONES took 2.6 ms together with CUDA, and 3.5 ms with `PLUMED_LAUNCH=no`.
