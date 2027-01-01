@@ -8,3 +8,6 @@ PRINT ARG=e FILE=colvar FMT=%8.4f
 DUMPVECTOR ARG=c FILE=collected FMT=%8.4f
 DUMPVECTOR ARG=k,e FILE=last FMT=%8.4f
 DUMPPDB ARG=e FILE=last.pdb FMT=%8.4f
+# the last step (4) is not one of those that are collected, or accumulated
+c3: COLLECT ARG=d TYPE=vector STRIDE=3
+DUMPVECTOR ARG=c3 FILE=collected3 FMT=%8.4f

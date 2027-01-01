@@ -589,7 +589,7 @@ CoordShellVectorFunction::CoordShellVectorFunction(const ActionOptions& ao):
   std::string alpha;
   // An atom that is in both SPECIESA and SPECIESB is in the list of its own neighbours, with a vector and a weight that are zero:
   // the length, its derivatives and the functions are set to zero there. Their weight is zero, but the forces would not be numbers
-  const std::string rfunc = "select(x*x+y*y+z*z,sqrt(x*x+y*y+z*z),0)";
+  const std::string rfunc = "select(d2,sqrt(select(d2,d2,1)),0);d2=x*x+y*y+z*z";
   if( getName()=="FCCUBIC" ) {
     parse("ALPHA",alpha);
     readInputLine( vfuncLab + ": FCCUBIC_FUNC "
@@ -600,13 +600,13 @@ CoordShellVectorFunction::CoordShellVectorFunction(const ActionOptions& ao):
     readInputLine( vfuncLab + ": CUSTOM "
                    "ARG=" + xvec + "," + yvec + "," + zvec + "," + rLab
                    + " VAR=x,y,z,r PERIODIC=NO "
-                   "FUNC=select(r,((x+y+z)/r)^3+((x-y-z)/r)^3+((-x+y-z)/r)^3+((-x-y+z)/r)^3,0)" );
+                   "FUNC=select(r,((x+y+z)/s)^3+((x-y-z)/s)^3+((-x+y-z)/s)^3+((-x-y+z)/s)^3,0);s=select(r,r,1)" );
   } else if( getName()=="SIMPLECUBIC" ) {
     readInputLine( rLab + ": CUSTOM ARG=" + xvec + "," + yvec + "," + zvec
                    + " PERIODIC=NO FUNC=" + rfunc);
     readInputLine( vfuncLab + ": CUSTOM "
                    "ARG=" + xvec + "," + yvec + "," + zvec + "," + rLab
-                   + " VAR=x,y,z,r PERIODIC=NO FUNC=select(r,(x^4+y^4+z^4)/(r^4),0)" );
+                   + " VAR=x,y,z,r PERIODIC=NO FUNC=select(r,(x^4+y^4+z^4)/(select(r,r,1)^4),0)" );
   } else {
     std::string myfunc;
     parse("FUNCTION",myfunc);
@@ -659,7 +659,7 @@ CoordShellVectorFunction::CoordShellVectorFunction(const ActionOptions& ao):
     }
     // And normalise
     readInputLine( olab + ": CUSTOM "
-                   "ARG=" + getShortcutLabel() + "," + denomLab + " FUNC=select(y,x/y,0) PERIODIC=NO");
+                   "ARG=" + getShortcutLabel() + "," + denomLab + " FUNC=select(y,x/select(y,y,1),0) PERIODIC=NO");
   }
   // And expand the functions
   std::map<std::string,std::string> keymap;
