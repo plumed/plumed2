@@ -324,6 +324,7 @@ OPESexpanded::OPESexpanded(const ActionOptions&ao)
           ifile.scanField();
           tmp_lambda.clear();
         }
+        plumed_massert(deltaF_name_.size()>0,"RESTART - no DeltaF values found in '"+restartFileName+"'");
         log.printf("  successfully read %lu DeltaF values\n",deltaF_name_.size());
         if(NumParallel_>1) {
           all_deltaF_=deltaF_;
