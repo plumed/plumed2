@@ -31,6 +31,12 @@ namespace PLMD {
 /// Logarithm of a sum of two nonnegative terms supplied as logarithms.
 double logAddExp(double first, double second);
 
+/// Convert a linear accumulator to a scale at least as large as its old scale.
+/// Equal scales, including two empty accumulators, need no rescaling.
+inline double logWeightRescaleFactor(double previousScale, double newScale) {
+  return previousScale<newScale ? std::exp(previousScale-newScale) : 1.0;
+}
+
 inline double logZeroWeight() {
   return -std::numeric_limits<double>::infinity();
 }
