@@ -604,9 +604,10 @@ MetainferenceCore::MetainferenceCore(Action& action, const bool active):
                       : static_cast<unsigned>(std::chrono::time_point_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now()).time_since_epoch().count());
   comm.Bcast(own_seed,0);
   // scale and offset need the same random numbers in all the replicas, unless they are independent (NOENSEMBLE):
-  // those of the first replica, as also SEED can be different in the others
+  // those of the first replica, as also SEED can be different in the others. Without them the replicas do not communicate here,
+  // as they can have different inputs
   unsigned common_seed = own_seed;
-  if(nrep_>1) {
+  if((doscale_||dooffset_)&&nrep_>1) {
     if(master) {
       multi_sim_comm.Bcast(common_seed,0);
     }
