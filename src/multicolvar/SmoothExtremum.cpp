@@ -29,6 +29,26 @@
 #include <limits>
 #include <vector>
 
+//+PLUMEDOC MCOLVAR SMOOTH_EXTREMUM
+/*
+Calculate a smooth minimum or maximum of a set of values.
+
+Multicolvar shortcuts use this action to implement their `ALT_MIN`, `MIN` and
+`MAX` options. `FORM` selects the formula and `BETA` sets its smoothing parameter.
+
+\par Examples
+
+Calculate the smooth maximum of three input values.
+
+\plumedfile
+v: CONSTANT VALUES=1,2,3
+m: SMOOTH_EXTREMUM ARG=v FORM=MAX BETA=0.1
+PRINT ARG=m
+\endplumedfile
+
+*/
+//+ENDPLUMEDOC
+
 namespace PLMD {
 namespace multicolvar {
 
