@@ -459,7 +459,7 @@ void Accumulate::update() {
         error("LOGWEIGHTS must be finite or negative infinity");
       }
       if( current>logScale ) {
-        rescale=std::exp(logScale-current);
+        rescale=logWeightRescaleFactor(logScale,current);
         logScale=current;
       }
       weight=std::exp(current-logScale);
