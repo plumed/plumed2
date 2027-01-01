@@ -1242,13 +1242,12 @@ SAXS::SAXS(const ActionOptions&ao):
   }
 
   // the deuteration of the exposed residues is drawn by the first rank and broadcast.
-  // Each replica has its own seed: 1+replica by default; with SEED the seeds go down from
-  // 2^31-1, so that they are not those of the Monte Carlo of metainference, which go up from 1
+  // Each replica has its own seed: 1+replica by default; with SEED the seeds are above 2^62,
+  // so that they are not those of the Monte Carlo of metainference
   if(getSeed()<0) {
     random_deut_.setSeed(1+getReplicaIndex());
   } else {
-    const unsigned long long s=static_cast<unsigned long long>(getSeed())*getNumberOfReplicas()+getReplicaIndex();
-    random_deut_.setSeed(2147483647-static_cast<int>(s%2147483646ULL));
+    random_deut_.setLongSeed((1ULL<<62)+static_cast<unsigned long long>(getSeed())*getNumberOfReplicas()+getReplicaIndex());
   }
 
   // compute resolution function after converting units
