@@ -400,6 +400,8 @@ s(r) =\left\{\begin{array}{ll}
 \end{array} \right\}
 $$
 
+As this function is zero beyond $d_0 + r_0$, this is the value of D_MAX if you do not give it.
+
 No stretching is required for this type of switching function as its functional form ensures that it is zero at $d_0+r_0$
 
 ### Custom switching function

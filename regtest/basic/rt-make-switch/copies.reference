@@ -1,6 +1,6 @@
 registerKeywords: 111
-cosinus: 2.6.  Using cosinus switching function with parameters d0=0 | copies identical | r0 2.6 d0 0 dmax 1.79769e+308 | same r0 1 | getRational not rational
-cosinus_nostretch: 2.6.  Using cosinus switching function with parameters d0=0 | copies identical | r0 2.6 d0 0 dmax 1.79769e+308 | same r0 1 | getRational not rational
+cosinus: 2.6.  Using cosinus switching function with parameters d0=0 | copies identical | r0 2.6 d0 0 dmax 2.6 | same r0 1 | getRational not rational
+cosinus_nostretch: 2.6.  Using cosinus switching function with parameters d0=0 | copies identical | r0 2.6 d0 0 dmax 2.6 | same r0 1 | getRational not rational
 exp: 0.8.  Using exponential switching function with parameters d0=0.5 | copies identical | r0 0.8 d0 0.5 dmax 2.6 | same r0 1 | getRational not rational
 exp_nostretch: 0.8.  Using exponential switching function with parameters d0=0.5 | copies identical | r0 0.8 d0 0.5 dmax 2.6 | same r0 1 | getRational not rational
 fastgaussian: 1.  Using fastgaussian switching function with parameters d0=0 | copies identical | r0 1 d0 0 dmax 2.6 | same r0 1 | getRational not rational

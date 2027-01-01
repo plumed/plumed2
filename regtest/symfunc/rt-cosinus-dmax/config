@@ -1,0 +1,19 @@
+type=driver
+plumed_modules=symfunc
+# COSINUS is zero beyond D_0+R_0, and this is its D_MAX when it is not given: the results, the forces and the virial must be those with a D_MAX
+# larger than all the distances. With a smaller D_MAX the function is stretched, and the results are others.
+arg="--plumed plumed.dat --ixyz random.xyz --dump-forces forces --dump-forces-fmt=%10.4f --dump-full-virial"
+
+function plumed_regtest_before(){
+  # two boxes (nm)
+  awk 'function random(){seed=(seed*16807)%2147483647; return seed/2147483647}
+  BEGIN{seed=4711; for(f=0;f<2;++f){print 100; print (f==0?"2.0 2.1 1.9":"2.0 0 0 0.3 2.1 0 -0.2 0.4 1.9");
+  for(i=0;i<100;++i) printf("X %.5f %.5f %.5f\n",2*random(),2.1*random(),1.9*random())}}' > random.xyz
+}
+
+function plumed_regtest_after(){
+  # the sign of a zero depends on the compiler
+  for f in forces differences ; do
+    sed 's/-0\.0000/ 0.0000/g' $f > unsigned && mv unsigned $f
+  done
+}
