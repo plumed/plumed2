@@ -214,11 +214,13 @@ public:
 /// The likelihood of a datum with the noise of MARGINAL
 struct MarginalLikelihood {
   /// minus the logarithm of the likelihood
-  double energy;
+  double energy=0.;
   /// its derivative with respect to the deviation
-  double derivative;
+  double derivative=0.;
   /// the average of 1/s^2, where s is the total uncertainty, given the datum
-  double inv_s2;
+  double inv_s2=0.;
+  /// the likelihood multiplied by sqrt(2*pi)*exp(dev^2/(2*smax^2)): it does not underflow for a large deviation dev
+  double scaled=0.;
 };
 
 /**
@@ -504,6 +506,8 @@ public:
   /// store the state of the Monte Carlo and of the averages in the checkpoint (nothing if not active)
   void writeCheckpoint(CheckpointWriter& w);
   /// restore the state stored by writeCheckpoint()
+  /// set scale and offset from the values saved by a previous run, if they are compatible with the input
+  void restoreScaleOffset(double saved_scale, double saved_offset);
   void readCheckpoint(CheckpointReader& r);
 };
 

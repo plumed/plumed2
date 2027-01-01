@@ -1,0 +1,17 @@
+type=driver
+arg="--plumed plumed.dat --ixyz traj.xyz --dump-forces forces --dump-forces-fmt %8.4f"
+
+function plumed_regtest_before(){
+  { for box in "3 3 3" "3 1e-15 0 -2e-16 3 0 0 1e-15 3" ; do
+      printf "7\n$box\nX 0 0 0\nX 0.3 0 0.1\nX 0 0.35 0\nX 0.1 0 0\nX 0.25 0.05 0.1\nX 0.05 0.2 0\nX 0.4 0.3 0.2\n"
+    done ; } > traj.xyz
+}
+
+function plumed_regtest_after(){
+  # the sign of a zero depends on the compiler
+  sed 's/-0\.0000/ 0.0000/g' forces > unsigned && mv unsigned forces
+  # the forces against finite differences
+  sed -e '/^p: /d' -e "s/,p FILE=COLVAR/ FILE=NOP/" plumed.dat > nop.dat
+  $plumed driver --plumed nop.dat --ixyz traj.xyz --debug-forces deriv < /dev/null > d.out 2> d.err
+  awk 'NR>1{n++; d=$2-$3; if(d<0) d=-d; if(!(d<1e-4)) bad++} END{print n " forces, " bad+0 " different from finite differences"}' deriv > check
+}

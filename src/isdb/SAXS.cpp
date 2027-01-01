@@ -88,7 +88,7 @@ jump at the updates when a bead has crossed SASA_CUTOFF. When the intensities ar
 (also with DOSCORE) use a SOLVATION_STRIDE larger than 1: values between 10 and 100 steps have been tested.
 Use SOLVATION_STRIDE=1 to analyse a trajectory, e.g. with [driver](driver.md), so that the exposure is that of each frame.
 The residues close to the threshold often change their exposure back and forth. With SOLVATION_AVERAGING=N each bead has the
-running average of its exposure over about N steps (at first the plain average of the updates done so far), and an
+running average of its exposure over about N steps, also if the intensities are not calculated at every multiple of SOLVATION_STRIDE (at first the plain average of the updates done so far), and an
 intermediate form factor: the jumps are much smaller, and the intensities are on average almost the same. After a real change
 of conformation the exposure takes about N steps to follow it, also after an accepted replica exchange, as the average
 belongs to the replica and not to the coordinates. N should thus be a few hundred to a few thousand steps (1000 steps are 2 ps with a time step
@@ -246,7 +246,7 @@ When the intensities are biased (also with DOSCORE) use a SOLVATION_STRIDE large
 have been tested.
 Use SOLVATION_STRIDE=1 to analyse a trajectory, e.g. with [driver](driver.md), so that the exposure is that of each frame.
 The residues close to the threshold often change their exposure back and forth. With SOLVATION_AVERAGING=N each bead has the
-running average of its exposure over about N steps (at first the plain average of the updates done so far), and an
+running average of its exposure over about N steps, also if the intensities are not calculated at every multiple of SOLVATION_STRIDE (at first the plain average of the updates done so far), and an
 intermediate form factor: the jumps are much smaller, and the intensities are on average almost the same. After a real change
 of conformation the exposure takes about N steps to follow it, also after an accepted replica exchange, as the average
 belongs to the replica and not to the coordinates. N should thus be a few hundred to a few thousand steps (1000 steps are 2 ps with a time step
@@ -1626,6 +1626,7 @@ void SAXS::writeCheckpoint(CheckpointWriter& w) {
     w.write("onebead_averaging",solv_averaging_);
     w.write("onebead_exposure",exposure_);
     w.write("onebead_updates",exposureUpdates_);
+    w.write("onebead_last_update",lastExposureStep_);
   }
   if(!saxs) {
     w.write("deuteration_next",random_deut_.stateToString());
@@ -1658,6 +1659,7 @@ void SAXS::readCheckpoint(CheckpointReader& r) {
   if(solv_averaging_>0) {
     r.read("onebead_exposure",exposure_);
     r.read("onebead_updates",exposureUpdates_);
+    r.read("onebead_last_update",lastExposureStep_);
     if(!exposure_.empty()) {
       if(exposure_.size()!=nres) {
         error("Invalid ONEBEAD average exposure in checkpoint");
@@ -1829,9 +1831,11 @@ void SAXS::launchAveragedExposure() {
   }
   std::vector<bool> exposed(nres,false);
   sasa_calculate(exposed);
-  // a plain average until there are enough updates, then an exponential one
+  // a plain average until there are enough updates, then an exponential one. The weight of an update is the number of steps from the
+  // previous one: more than SOLVATION_STRIDE if this action is not needed at each multiple of it (e.g. for a bias with another STRIDE)
+  const double elapsed=exposure_.empty() ? solv_stride : static_cast<double>(getStep()-lastExposureStep_);
   const double gain=std::max(1./static_cast<double>(exposureUpdates_+1),
-                             static_cast<double>(solv_stride)/static_cast<double>(solv_averaging_));
+                             std::min(1.,elapsed/static_cast<double>(solv_averaging_)));
   newExposure_=exposure_;
   newExposure_.resize(nres,0.);
   for(unsigned i=0; i<nres; ++i) {
@@ -1846,6 +1850,7 @@ void SAXS::update() {
     exposure_.swap(newExposure_);
     newExposure_.clear();
     ++exposureUpdates_;
+    lastExposureStep_=getStep();
   }
 }
 
