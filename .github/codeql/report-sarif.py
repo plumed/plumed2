@@ -33,6 +33,8 @@ ESCAPES = {b"a": b"\a", b"b": b"\b", b"t": b"\t", b"n": b"\n", b"v": b"\v"}
 ESCAPES.update({b"f": b"\f", b"r": b"\r"})
 # CodeQL links the related locations in the message as [text](index)
 LINK = re.compile(r"\[([^\]]*)\]\(\d+\)")
+# characters of a path that would break a table, and bytes that are not UTF-8
+UNSAFE = re.compile("[\x00-\x1f\x7f`|\udc80-\udcff]")
 
 
 def diff_path(text):
@@ -146,8 +148,13 @@ def counts(found):
     return ", ".join(f"{total[level]} {level}" for level in LEVELS)
 
 
+def shown(path):
+    """A path as it is written in the summary: the unsafe characters as in a URI."""
+    return UNSAFE.sub(lambda m: quote(m.group(), errors="surrogateescape"), path)
+
+
 def link(entry):
-    where = f"{entry['path']}:{entry['start']}"
+    where = f"{shown(entry['path'])}:{entry['start']}"
     server = os.environ.get("GITHUB_SERVER_URL")
     repository = os.environ.get("GITHUB_REPOSITORY")
     sha = os.environ.get("GITHUB_SHA")
@@ -225,6 +232,8 @@ def main():
     base = sys.argv[2] if len(sys.argv) == 3 and sys.argv[2] else None
     changed = changed_lines(base) if base else None
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    # the name of a file can have bytes that are not UTF-8
+    sys.stdout.reconfigure(errors="surrogateescape")
     for path in sorted(directory.glob("*.sarif")):
         language = path.stem
         found = entries(json.loads(path.read_text()), language)
@@ -234,7 +243,7 @@ def main():
         for line in notes:
             print(line)
         if summary:
-            with open(summary, "a") as stream:
+            with open(summary, "a", encoding="utf-8") as stream:
                 stream.write(markdown)
         else:
             print(markdown)

@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from urllib.parse import quote
 
 
@@ -153,6 +154,30 @@ class ReportTests(unittest.TestCase):
             env = {"PATH": "/usr/bin:/bin", "GITHUB_STEP_SUMMARY": str(summary)}
             subprocess.run([sys.executable, str(SCRIPT), tmp], check=True, env=env)
             self.assertIn("## CodeQL (cpp)", summary.read_text())
+
+    def test_special_paths_in_the_summary(self):
+        # a pipe, a new line, a backtick and a byte that is not UTF-8
+        uris = ["src/a%7Cb.cpp", "src/a%0Ab.cpp", "src/a%60b.cpp", "src/a%FFb.cpp"]
+        document = {"runs": [{"results": [result("r", uri, 2) for uri in uris]}]}
+        found = module.entries(document, "cpp")
+        changed = {e["path"]: {2} for e in found}
+        github = {"GITHUB_SERVER_URL": "https://x", "GITHUB_REPOSITORY": "o/r"}
+        for env in ({}, {**github, "GITHUB_SHA": "1"}):
+            with unittest.mock.patch.dict("os.environ", env):
+                markdown, notes = module.report(found, "cpp", changed)
+            markdown.encode("utf-8")
+            rows = [r for r in markdown.split("\n") if "src/a" in r]
+            self.assertEqual(len(rows), len(uris))
+            for uri in uris:
+                self.assertEqual(sum(f"`{uri}:2`" in row for row in rows), 1)
+            self.assertTrue(all(row.count("|") == 5 for row in rows))
+        self.assertIn("file=src/a%0Ab.cpp,", "".join(notes))
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "cpp.sarif").write_text(json.dumps(document))
+            summary = Path(tmp) / "summary.md"
+            env = {"PATH": "/usr/bin:/bin", "GITHUB_STEP_SUMMARY": str(summary)}
+            subprocess.run([sys.executable, str(SCRIPT), tmp], check=True, env=env)
+            self.assertIn("## CodeQL (cpp)", summary.read_text("utf-8"))
 
 
 if __name__ == "__main__":
