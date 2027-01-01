@@ -193,8 +193,23 @@ void ActionAtomistic::calculateAtomicNumericalDerivatives( ActionWithValue* a, c
       }
     }
   Tensor box(actionPbc.getBox());
+  // Without a cell there are no scaled coordinates: the positions are strained to get the virial
+  const bool nocell=!actionPbc.isSet();
   for(int i=0; i<3; i++)
     for(int k=0; k<3; k++) {
+      if(nocell) {
+        for(unsigned j=0; j<natoms; j++) {
+          actionPositions[j][k]+=delta*savedPositions[j][i];
+        }
+        a->calculate();
+        for(unsigned j=0; j<natoms; j++) {
+          actionPositions[j]=savedPositions[j];
+        }
+        for(unsigned j=0; j<nval; j++) {
+          valuebox[j](i,k)=a->getOutputQuantity(j);
+        }
+        continue;
+      }
       double arg0=box(i,k);
       for(unsigned j=0; j<natoms; j++) {
         actionPositions[j]=actionPbc.realToScaled(actionPositions[j]);
@@ -232,7 +247,7 @@ void ActionAtomistic::calculateAtomicNumericalDerivatives( ActionWithValue* a, c
           virial(i,k)= (valuebox[j](i,k)-ref)/delta;
         }
 // BE CAREFUL WITH NON ORTHORHOMBIC CELL
-      virial=-matmul(box.transpose(),virial);
+      virial=nocell ? -1.0*virial : -matmul(box.transpose(),virial);
       for(int i=0; i<3; i++)
         for(int k=0; k<3; k++) {
           v->addDerivative(startnum+3*natoms+3*k+i,virial(k,i));

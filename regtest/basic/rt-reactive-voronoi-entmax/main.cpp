@@ -62,9 +62,38 @@ void checkEqualCompetitors() {
   }
 }
 
+// Each of four equidistant owners has a weight that is exactly 1/4=(1/2)^2, so with a reference of 1/4 the defect of
+// center 1 is exactly zero. Its derivative is not, and it must not be skipped.
+void checkExactlyZeroDefect() {
+  const std::string options="NOPBC CENTERS=1-6 ASSIGNED=7,8 GROUP1=1 GROUP2=6 REFERENCE=0.25,0,0,0,0,0";
+  const std::vector<double> x{1,0,0, -1,0,0, 0,1,0, 0,-1,0, 0,0,2, 5,0,0, 0,0,0, 5,0.1,0};
+  const auto result=evaluate(x,options);
+  near(result.value,0.,0.);
+  near(result.forces[18],6.,1.e-11);
+  near(result.virial[0],3.,1.e-11);
+}
+
+// A center with zero defect, that does not share atoms, is skipped: it can be on another center of the groups. Once it
+// has a defect it is an error.
+void checkSkippedCenter() {
+  const std::vector<double> x{0,0,0, 5,0,0, 5,0,0, 0.1,0,0, 9,0.1,0, 9,0,0};
+  const std::string options="NOPBC CENTERS=1-3,6 ASSIGNED=4,5 GROUP1=1,2 GROUP2=3,6 REFERENCE=";
+  near(evaluate(x,options+"0,0,0,0").value,-9.,1.e-11);
+  bool stopped=false;
+  try {
+    evaluate(x,options+"0,1,1,0");
+  } catch(const std::exception& e) {
+    stopped=std::string(e.what()).find("center distance is zero")!=std::string::npos;
+  }
+  if(!stopped) {
+    throw std::runtime_error("a zero distance between centers with a defect was accepted");
+  }
+}
 
 int main() {
   checkEqualCompetitors();
+  checkExactlyZeroDefect();
+  checkSkippedCenter();
   std::vector<double> x;
   for(unsigned i=0; i<512; ++i) {
     x.insert(x.end(), {2.5*(i%8),2.5*((i/8)%8),2.5*(i/64)});

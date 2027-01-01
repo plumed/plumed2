@@ -418,6 +418,19 @@ public:
     return nullptr;
 #endif
   }
+  /// Frees the memory, that is not allocated again.
+  /// Returns false if there was nothing to free.
+  bool release() {
+#ifndef __HIP__
+    failed_=true;
+    capacity_=0;
+    if(storage_) {
+      storage_.reset();
+      return true;
+    }
+#endif
+    return false;
+  }
 };
 
 // Adjacent threads read adjacent later rows. Each thread carries one lane
@@ -600,6 +613,31 @@ class ReactiveVoronoiCuda final : public colvar::ReactiveVoronoiBackend,
     hostInvalid_.resize(1);
   }
 
+  // Calls resize, that allocates buffers that are necessary. If there is not
+  // enough memory the optional caches are freed, and it is called again.
+  template<class F>
+  void withOptionalCaches(F&& resize) {
+    try {
+      resize();
+      return;
+    } catch(const CUDAHELPERS::outOfMemory&) {
+      // the queued kernels can use the caches
+      cudaCheck(cudaStreamSynchronize(stream_),"cudaStreamSynchronize");
+      bool released=rowWorkspace_.release();
+#ifndef __HIP__
+      // the backward pass then computes the pairs again
+      released=released || densePairs_;
+      densePairs_.reset();
+      checkedDensePairs_=true;
+      data_.pairs=nullptr;
+#endif
+      if(!released) {
+        throw;
+      }
+    }
+    resize();
+  }
+
   // queues the forward pass, finishForward waits for it
   void queueForward(const double* positions, const Pbc& box, bool pbc, double kappa) {
 #ifndef __HIP__
@@ -711,9 +749,14 @@ public:
     CUDAHELPERS::deviceGuard guard(device_);
     if(!haveNeighbors_ || uploadedNeighborVersion_!=version) {
       plumed_assert(offsets.size()==static_cast<size_t>(numAssigned_)+1);
-      offsets_.resize(offsets.size());
-      // at least one element, so that the kernels never get a null list
-      candidateCenters_.resize(std::max<size_t>(centers.size(),1));
+      haveNeighbors_=false;
+      withOptionalCaches([&]() {
+        offsets_.resize(offsets.size());
+        centerOffsets_.resize(static_cast<size_t>(numCenters_)+1);
+        // at least one element, so that the kernels never get a null list
+        candidateCenters_.resize(std::max<size_t>(centers.size(),1));
+        candidateAssigned_.resize(std::max<size_t>(centers.size(),1));
+      });
       cudaCheck(cudaMemcpyAsync(offsets_.data(),offsets.data(),offsets.size()*sizeof(int),
                                 cudaMemcpyHostToDevice,stream_),"cudaMemcpyAsync");
       if(!centers.empty()) {
@@ -736,8 +779,6 @@ public:
           hostCandidateAssigned_[next[centers[entry]]++]=assigned;
         }
       }
-      centerOffsets_.resize(hostCenterOffsets_.size());
-      candidateAssigned_.resize(std::max<size_t>(centers.size(),1));
       cudaCheck(cudaMemcpyAsync(centerOffsets_.data(),hostCenterOffsets_.data(),hostCenterOffsets_.size()*sizeof(int),
                                 cudaMemcpyHostToDevice,stream_),"cudaMemcpyAsync");
       if(!centers.empty()) {
@@ -774,13 +815,17 @@ public:
   void distanceRows(const std::vector<unsigned>& selection, unsigned firstSize,
                     const std::vector<double>& defects, std::vector<DistanceRow>& rows) override {
     CUDAHELPERS::deviceGuard guard(device_);
-    distanceRows_.resize(selection.size());
     rows.resize(selection.size());
     const bool selectionChanged=uploadedSelection_!=selection;
     if(selectionChanged) {
       // Growing the device buffer can discard the previous selection.
       uploadedSelection_.clear();
+    }
+    withOptionalCaches([&]() {
+      distanceRows_.resize(selection.size());
       distanceSelection_.resize(selection.size());
+    });
+    if(selectionChanged) {
       cudaCheck(cudaMemcpyAsync(distanceSelection_.data(),selection.data(),selection.size()*sizeof(unsigned),
                                 cudaMemcpyHostToDevice,stream_),"copy distance groups");
     }
