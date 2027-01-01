@@ -56,6 +56,10 @@ public:
   //double projectOuterLoop(double &v) override {return -invbeta*std::log(v);}
   double projectInnerLoop(double &input, double &v) override {
     auto betav=beta*v;
+    if(input==0.0 && std::isfinite(betav)) {
+      shift=betav;
+      return 1.0;
+    }
     auto x=betav-shift;
     if(x>0) {
       shift=betav;

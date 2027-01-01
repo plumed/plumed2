@@ -1,0 +1,11 @@
+plumed_modules=eds
+type=driver
+arg="--plumed plumed.dat --ixyz traj.xyz --length-units nm --kt 1"
+
+plumed_regtest_after() {
+    # The first update reaches the setpoint four ULPs above one, and statistics
+    # collection subsequently resumes, making the coupling increase again.
+    awk '$1 == 6 {reached = ($2 == 4)}
+         $1 > 10 && $2 > 4 {resumed = 1}
+         END {if (reached && resumed) print "passed"}' values > checks
+}

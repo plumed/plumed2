@@ -112,7 +112,9 @@ A number of works have shown that when biased simulations are performed it is of
 \f]
 instead of the expression above.  As such this is what is done by default in HISTOGRAM or if the NORMALIZATION=ndata option is used.
 When the histogram is calculated in this second way the first of the two formula above can be used when calculating error bars from
-block averages.
+block averages. The modes `ndata` and `false` preserve the absolute scale of the weights.
+When only relative weights matter, use `NORMALIZATION=true` to avoid overflow or underflow
+from large common offsets in `LOGWEIGHTS`.
 
 \par Examples
 
@@ -231,13 +233,18 @@ Histogram::Histogram( const ActionOptions& ao ):
   std::string stride, clearstride;
   parse("STRIDE",stride);
   parse("CLEAR",clearstride);
-  if( lw.length()>0 ) {
-    readInputLine( getShortcutLabel() + "_wsum: COMBINE ARG=" + lw + " PERIODIC=NO");
-    readInputLine( getShortcutLabel() + "_weight: CUSTOM ARG=" + getShortcutLabel() + "_wsum FUNC=exp(x) PERIODIC=NO");
-  } else {
-    readInputLine( getShortcutLabel() + "_weight: ONES SIZE=1" );
+  const bool scaled=!lw.empty() && normflag!="false" && normflag!="ndata";
+  const std::string label=getShortcutLabel();
+  const std::string scaleInput=scaled ? " LOGWEIGHTS="+label+"_wsum" : "";
+  const std::string accumulation=" STRIDE="+stride+" CLEAR="+clearstride+scaleInput+" "+getUpdateLimits();
+  if( !lw.empty() ) {
+    readInputLine(label+"_wsum: COMBINE ARG="+lw+" PERIODIC=NO");
   }
-
+  if( lw.empty() || scaled ) {
+    readInputLine(label+"_weight: ONES SIZE=1");
+  } else {
+    readInputLine(label+"_weight: CUSTOM ARG="+label+"_wsum FUNC=exp(x) PERIODIC=NO");
+  }
   // NORMALIZATION=ndata divides the weighted sum by the sample count.
   // Other modes retain the statistical weight as their normalization counter.
   std::string normalizationWeight=getShortcutLabel() + "_weight";
@@ -277,11 +284,11 @@ Histogram::Histogram( const ActionOptions& ao ):
   // And accumulate the average
   if( normflag=="false" ) {
     // The legacy grid format records the weight even for an unnormalized grid.
-    readInputLine( getShortcutLabel() + "_nsum: ACCUMULATE ARG=" + normalizationWeight + " STRIDE=" + stride + " CLEAR=" + clearstride + " " + getUpdateLimits() );
-    readInputLine( getShortcutLabel() + ": ACCUMULATE ARG=" + getShortcutLabel() + "_kdep STRIDE=" + stride + " CLEAR=" + clearstride + " " + getUpdateLimits() );
+    readInputLine( getShortcutLabel() + "_nsum: ACCUMULATE ARG=" + normalizationWeight + accumulation );
+    readInputLine( getShortcutLabel() + ": ACCUMULATE ARG=" + getShortcutLabel() + "_kdep" + accumulation );
   } else {
-    readInputLine( getShortcutLabel() + "_u: ACCUMULATE ARG=" + getShortcutLabel() + "_kdep STRIDE=" + stride + " CLEAR=" + clearstride + " " + getUpdateLimits() );
-    readInputLine( getShortcutLabel() + "_nsum: ACCUMULATE ARG=" + normalizationWeight + " STRIDE=" + stride + " CLEAR=" + clearstride + " " + getUpdateLimits() );
+    readInputLine( getShortcutLabel() + "_u: ACCUMULATE ARG=" + getShortcutLabel() + "_kdep" + accumulation );
+    readInputLine( getShortcutLabel() + "_nsum: ACCUMULATE ARG=" + normalizationWeight + accumulation );
     // Divide by the total weight or by the sample count for ndata.
     readInputLine( getShortcutLabel() + ": CUSTOM ARG=" + getShortcutLabel() + "_u," + getShortcutLabel() + "_nsum FUNC=x/y PERIODIC=NO");
   }
