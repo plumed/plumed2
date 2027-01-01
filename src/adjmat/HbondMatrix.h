@@ -130,6 +130,8 @@ PLUMED_HOST_DEVICE
 void HbondMatrix<SF>::calculateWeight( const HbondMatrix& data,
                                        const AdjacencyMatrixInput& input,
                                        MatrixOutput output ) {
+  // on the GPU the memory of the value is not zero when only the forces are needed
+  output.val[0] = 0.0;
   Vector ood = input.pos;
   double ood_l = ood.modulo2(); // acceptor - donor
   if( ood_l<epsilon) {

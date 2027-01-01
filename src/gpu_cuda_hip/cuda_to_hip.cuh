@@ -42,6 +42,7 @@
 #define cudaFuncAttributes               hipFuncAttributes
 #define cudaStream_t                     hipStream_t
 
+#define cudaErrorMemoryAllocation        hipErrorOutOfMemory
 #define cudaEventDisableTiming           hipEventDisableTiming
 #define cudaMemcpyDeviceToHost           hipMemcpyDeviceToHost
 #define cudaMemcpyHostToDevice           hipMemcpyHostToDevice

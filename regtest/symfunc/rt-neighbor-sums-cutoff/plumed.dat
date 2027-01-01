@@ -1,0 +1,13 @@
+# The forces on the two atoms of a pair are computed by two searches: a pair at the cutoff must be found by both, or by none
+# one group
+one: COORDINATIONNUMBER SPECIES=1-1331 SWITCH={RATIONAL R_0=0.2 D_MAX=0.225 NOSTRETCH} USEGPU GPU_BACKEND=TEST
+# a different weight for each atom
+onew: CUSTOM ARG=one,weights1 FUNC=x*y PERIODIC=NO
+ones: SUM ARG=onew PERIODIC=NO
+# two groups, with enough atoms to use the cells also on the GPU (more than 512)
+two: COORDINATIONNUMBER SPECIESA=1-1331:2 SPECIESB=2-1331:2 SWITCH={RATIONAL R_0=0.2 D_MAX=0.225 NOSTRETCH} USEGPU GPU_BACKEND=TEST
+twow: CUSTOM ARG=two,weights2 FUNC=x*y PERIODIC=NO
+twos: SUM ARG=twow PERIODIC=NO
+# the forces of the other sum are calculated by a second run
+BIASVALUE ARG=ones
+PRINT ARG=ones,twos FILE=values FMT=%.4f

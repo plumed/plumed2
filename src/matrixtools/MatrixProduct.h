@@ -83,6 +83,8 @@ void MatrixProduct::calculate(  const bool noderiv,
                                 const MatrixProduct& actdata,
                                 const InputVectors& vectors,
                                 MatrixElementOutput& output ) {
+  // on the GPU the memory of the value is not zero when only the forces are needed
+  output.values[0] = 0.0;
   for(unsigned i=0; i<vectors.nelem; ++i) {
     output.values[0] += vectors.arg1[i]*vectors.arg2[i];
     output.derivs[0][i] = vectors.arg2[i];

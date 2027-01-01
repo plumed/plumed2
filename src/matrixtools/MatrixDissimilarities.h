@@ -89,6 +89,7 @@ void Dissimilarities::calculate( const bool noderiv,
                                  MatrixElementOutput& output ) {
   // same layout of the derivatives as in MatrixProduct::calculate
   const std::size_t pp = vectors.nelem;
+  output.values[0] = 0.0;
   for(unsigned i=0; i<vectors.nelem; ++i) {
     double tmp1 = vectors.arg1[i] - vectors.arg2[i];
     if( actdata.periodic ) {

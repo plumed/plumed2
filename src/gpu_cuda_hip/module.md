@@ -85,9 +85,12 @@ the atoms, are computed on the GPU without building the contact matrix. Everythi
 
 - `GPU_BACKEND=CUDA` is the name also on AMD GPUs. It can be omitted if the module [gpu_openacc](module_gpu_openacc.md) is not installed.
 - The functions are those of the CPU (`src/symfunc/NeighborSums.h`), in double precision: the results are the same but for the last digits, with
-  the same switching functions. There are no atomic operations, so they are the same in every run.
+  the same switching functions. The sums are always done in the same order, so they are the same in every run.
 - The cells used to find the neighbors are built on the CPU at every step. Set `D_MAX` in the switching function: without it all the pairs are computed.
 - The neighbors are kept on the GPU, in 4 bytes each: with 100000 atoms, and at most 100 neighbors for each, they take 40 MB.
+  All the atoms have the room for the largest number of neighbors, up to 1 GB for each group, and 28 bytes more. The atoms with more neighbors than that are
+  searched again when the forces are computed. If the GPU does not have enough memory, for the neighbors or for anything else in the calculation, those
+  of all the atoms are no longer kept, and are searched again at each step. The results are the same, but the calculation is slower.
 - With MPI the first process computes everything, on its GPU. With `MULTIGPU` the atoms are shared between the processes, each using its own GPU.
 - `MASK` and [COORDINATION_MOMENTS](COORDINATION_MOMENTS.md) need the contact matrix, which can be computed on the GPU only with `GPU_BACKEND=OPENACC`: they
   stop with an error. For the same reason, if an input uses the matrix of a shortcut (e.g. `q6_mat`), it is computed on the CPU.
