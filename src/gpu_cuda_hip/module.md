@@ -88,8 +88,9 @@ the atoms, are computed on the GPU without building the contact matrix. Everythi
   the same switching functions. The sums are always done in the same order, so they are the same in every run.
 - The cells used to find the neighbors are built on the CPU at every step. Set `D_MAX` in the switching function: without it all the pairs are computed.
 - The neighbors are kept on the GPU, in 4 bytes each: with 100000 atoms, and at most 100 neighbors for each, they take 40 MB.
-  All the atoms have the room for the largest number of neighbors, up to 1 GB in total. Beyond that, or if the GPU does not have enough memory, the
-  neighbors of the other atoms are searched again when the forces are computed: the results are the same, but the calculation is slower.
+  All the atoms have the room for the largest number of neighbors, up to 1 GB for each group, and 28 bytes more. The atoms with more neighbors than that are
+  searched again when the forces are computed. If the GPU does not have enough memory, for the neighbors or for anything else in the calculation, those
+  of all the atoms are no longer kept, and are searched again at each step. The results are the same, but the calculation is slower.
 - With MPI the first process computes everything, on its GPU. With `MULTIGPU` the atoms are shared between the processes, each using its own GPU.
 - `MASK` and [COORDINATION_MOMENTS](COORDINATION_MOMENTS.md) need the contact matrix, which can be computed on the GPU only with `GPU_BACKEND=OPENACC`: they
   stop with an error. For the same reason, if an input uses the matrix of a shortcut (e.g. `q6_mat`), it is computed on the CPU.

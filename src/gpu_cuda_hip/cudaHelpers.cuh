@@ -45,12 +45,22 @@
 #include <vector>
 namespace CUDAHELPERS {
 
+/// @brief the exception of cudaCheck when there is not enough memory: the caller can free some and try again
+class outOfMemory : public PLMD::Exception {
+public:
+  using PLMD::Exception::Exception;
+};
+
 /// @brief throws a plumed exception if a CUDA runtime call failed.
 /// The runtime also remembers the error for cudaGetLastError(): it is forgotten, not to be found again after launching the next kernels
 inline void cudaCheck (cudaError_t const err, const char *what) {
   if (err != cudaSuccess) {
     cudaGetLastError();
-    plumed_merror (std::string (what) + ": " + cudaGetErrorString (err));
+    const std::string message = std::string (what) + ": " + cudaGetErrorString (err);
+    if (err == cudaErrorMemoryAllocation) {
+      throw outOfMemory (message);
+    }
+    plumed_merror (message);
   }
 }
 
@@ -207,33 +217,17 @@ public:
   }
   /// @param slack the capacity is set to n*slack when the buffer has to grow
   void resize (size_t const n, double const slack = 1.0) {
-    if (!tryResize (n, slack)) {
-      cudaCheck (cudaErrorMemoryAllocation, "cudaMalloc");
-    }
-  }
-  /// The same for a buffer that can be done without
-  /// @return false if there is not enough memory: the buffer is then empty
-  bool tryResize (size_t const n, double const slack = 1.0) {
     if (n > capacity_) {
-      size_ = 0;
-      capacity_ = 0;
       if (ptr_) {
         cudaCheck (cudaFree (ptr_), "cudaFree");
         ptr_ = nullptr;
+        capacity_ = 0;
       }
       const size_t newCapacity = std::max (n, static_cast<size_t> (n * slack));
-      const auto status = cudaMalloc (&ptr_, newCapacity * sizeof (T));
-      if (status == cudaErrorMemoryAllocation) {
-        // or the check after the next kernel would find this error
-        cudaGetLastError();
-        ptr_ = nullptr;
-        return false;
-      }
-      cudaCheck (status, "cudaMalloc");
+      cudaCheck (cudaMalloc (&ptr_, newCapacity * sizeof (T)), "cudaMalloc");
       capacity_ = newCapacity;
     }
     size_ = n;
-    return true;
   }
   T *data() {
     return ptr_;

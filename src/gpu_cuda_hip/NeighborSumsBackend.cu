@@ -307,49 +307,56 @@ struct UploadCells {
 
 /// The memory of the lists of a group
 class NeighborListMemory {
-  CUDAHELPERS::deviceBuffer<std::uint32_t> words;
-  CUDAHELPERS::deviceBuffer<unsigned> counts;
-  CUDAHELPERS::deviceBuffer<Vector> origins;
-  /// see collectNeighbors. Zero on the CPU before the first list
-  CUDAHELPERS::mirroredBuffer<unsigned> largest;
-  bool used = false;
+  struct Buffers {
+    CUDAHELPERS::deviceBuffer<std::uint32_t> words;
+    CUDAHELPERS::deviceBuffer<unsigned> counts;
+    CUDAHELPERS::deviceBuffer<Vector> origins;
+    /// see collectNeighbors. Only after the first list
+    CUDAHELPERS::mirroredBuffer<unsigned> largest;
+    bool used = false;
+  };
+  /// a null pointer after release
+  std::unique_ptr<Buffers> buffers = std::make_unique<Buffers>();
   /// the room for the neighbors of an atom: it grows when they are more
   std::size_t max = 64;
   /// but not beyond 1 GB for all the atoms: a few atoms with many neighbors would need it for each atom
   static constexpr std::size_t maxWords = std::size_t (1) << 28;
-  /// false after there was not enough memory on the GPU
-  bool enabled = true;
 public:
+  /// Frees the memory: from now on the lists are empty. The stream must have been waited for
+  /// @return false if it was already done
+  bool release() {
+    const bool released = buffers != nullptr;
+    buffers.reset();
+    return released;
+  }
   /// Queues the search (see collectNeighbors). The lists are empty (never complete) if the neighbors are not found with the cells,
-  /// or if they do not fit in the memory: the cells are then searched again for the forces, as for the atoms with more than max neighbors.
+  /// or after release: the cells are then searched again for the forces, as for the atoms with more than max neighbors.
   /// The stream must have been waited for since the previous call
   PackedNeighbors collect (const NeighborSumsGeometry &g, const std::size_t first, const std::size_t n, const unsigned *order, cudaStream_t stream) {
     PackedNeighbors list;
-    if (!enabled || !g.usecells || n == 0 || g.cells.natoms > PackedNeighbors::maxAtoms) {
+    if (!buffers || !g.usecells || n == 0 || n > maxWords || g.cells.natoms > PackedNeighbors::maxAtoms) {
       return list;
     }
-    if (used && largest.data()[0] > max) {
+    Buffers &b = *buffers;
+    if (b.used && b.largest.data()[0] > max) {
       // some more, as the atoms move
-      max = largest.data()[0] + largest.data()[0] / 8;
+      max = b.largest.data()[0] + b.largest.data()[0] / 8;
     }
     const std::size_t room = std::min (max, maxWords / n);
-    enabled = room > 0 && words.tryResize (room * n);
-    if (!enabled) {
-      return list;
-    }
-    counts.resize (n);
-    origins.resize (n);
-    list.words = words.data();
-    list.counts = counts.data();
-    list.origins = origins.data();
+    b.words.resize (room * n);
+    b.counts.resize (n);
+    b.origins.resize (n);
+    list.words = b.words.data();
+    list.counts = b.counts.data();
+    list.origins = b.origins.data();
     list.stride = n;
     list.max = static_cast<unsigned> (room);
-    unsigned *devLargest = largest.resize (1);
-    largest.zero (0, 1, stream);
+    unsigned *devLargest = b.largest.resize (1);
+    b.largest.zero (0, 1, stream);
     collectNeighbors<<<blocksFor (n), threadsPerBlock, 0, stream>>> (g, list, first, n, order, devLargest);
     CUDAHELPERS::cudaCheck (cudaGetLastError(), "collectNeighbors");
-    largest.download (0, 1, stream);
-    used = true;
+    b.largest.download (0, 1, stream);
+    b.used = true;
     return list;
   }
 };
@@ -422,6 +429,25 @@ public:
     destructorGuard.enterNoThrow (gpu);
     // the queued work must end before its buffers are freed
     cudaStreamSynchronize (stream);
+  }
+  /// Calls f, that is calculate or apply. If there is not enough memory, for the lists or for anything else, the lists are freed and f
+  /// is called again: they only make the calculation faster
+  template <class F>
+  void withOptionalLists (F &&f) {
+    try {
+      f();
+      return;
+    } catch (const CUDAHELPERS::outOfMemory &) {
+      // the queued kernels use the lists
+      wait();
+      rowList = PackedNeighbors();
+      const bool rows = rowListMemory.release();
+      const bool columns = columnListMemory.release();
+      if (!rows && !columns) {
+        throw;
+      }
+    }
+    f();
   }
   template <class PF>
   void calculate (const NeighborSumsInput &in, const PF &pairs, double *result);
@@ -556,7 +582,9 @@ class CudaNeighborSums :
       if(!sums) {
         sums=std::make_unique<Sums>(gpu);
       }
-      f(*sums);
+      sums->withOptionalLists([&]() {
+        f(*sums);
+      });
     } catch(...) {
       sums.reset();
       throw;

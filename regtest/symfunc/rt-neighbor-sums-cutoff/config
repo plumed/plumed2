@@ -3,16 +3,25 @@ plumed_modules=symfunc
 plumed_needs="tools:dlopen"
 # The neighbors of each atom are exactly at D_MAX: with the rounding a pair could be within it only for one of its atoms. The sum
 # of the forces on all the atoms must be zero. The backend loaded by the test uses the functions of gpu_cuda_hip on the CPU
-arg="--plumed plumed_test.dat --ixyz crystal.xyz --dump-forces forces --dump-forces-fmt %.10f"
+arg="--plumed plumed_run.dat --ixyz crystal.xyz --dump-forces forces --dump-forces-fmt %.10f"
 extra_files="../rt-neighbor-sums-backend/TestBackend.cpp"
 
 function plumed_regtest_before(){
   awk -f coordinates.awk > crystal.xyz
-  echo "LOAD FILE=TestBackend.cpp" | cat - plumed.dat > plumed_test.dat
+  # a different weight for each atom
+  awk 'BEGIN{for(w=1;w<=2;w++) {printf "weights%d: CONSTANT VALUES=",w; n=(w==1)?1331:666; for(i=1;i<=n;i++) printf "%s%d",(i>1)?",":"",(i*i*7)%23+1; print ""}}' > weights.dat
+  echo "LOAD FILE=TestBackend.cpp" | cat - weights.dat plumed.dat > plumed_run.dat
 }
 
 function plumed_regtest_after(){
-  awk 'NF==1{frame++} NF==4{for(k=0;k<3;k++) f[frame,k]+=$(k+2)} END{for(i=1;i<=frame;i++) {m=0; for(k=0;k<3;k++) {v=f[i,k]<0?-f[i,k]:f[i,k]; if(v>m) m=v}; printf "frame %d, total force %.4f\n",i,m}}' forces > total
+  # the same for the two groups
+  sed 's/^BIASVALUE ARG=ones/BIASVALUE ARG=twos/; s/FILE=values/FILE=values_two/' plumed_run.dat > plumed_two.dat
+  $plumed driver --plumed plumed_two.dat --ixyz crystal.xyz --dump-forces forces_two --dump-forces-fmt %.10f > two.out 2>&1
+  for file in forces forces_two ; do
+    awk -v name=$file 'NF==1{frame++} NF==4{for(k=0;k<3;k++) {f[frame,k]+=$(k+2); if($(k+2)!=0) found=1}}
+      END{for(i=1;i<=frame;i++) {m=0; for(k=0;k<3;k++) {v=f[i,k]<0?-f[i,k]:f[i,k]; if(v>m) m=v}; printf "%s, frame %d: the sum is %.4f\n",name,i,m}
+        print name ": " (found ? "some" : "NO") " pairs are within D_MAX"}' $file
+  done > total
   # which pairs are within D_MAX depends on the rounding
-  rm -f forces values crystal.xyz
+  rm -f forces forces_two values values_two crystal.xyz
 }
