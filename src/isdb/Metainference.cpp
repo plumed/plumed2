@@ -81,7 +81,8 @@ which also sets the size of the moves.
 The random numbers of the Monte Carlo are seeded from the clock, so that two runs are different;
 SEED makes them reproducible. With several METAINFERENCE actions, or ISDB collective variables with DOSCORE,
 give a different SEED to each of them, otherwise they use the same random numbers. Each replica has its own
-random numbers, except those of the scale and of the offset, which are shared (unless NOENSEMBLE is used).
+random numbers, also with the same SEED, except those of the scale and of the offset, which are shared (unless NOENSEMBLE is used):
+they are those of the SEED of the first replica, if it is different in the replicas.
 
 The status of Metainference (uncertainties, history of sigma mean, scale, offset, averaged weights) is
 written every WRITE_STRIDE steps in the file MISTATUS followed by the label of the action (STATUS_FILE

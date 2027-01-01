@@ -50,6 +50,8 @@ public:
   explicit Random(const std::string & title=noname);
 /// Seed the generator. Seeds that differ only in sign give the same stream.
   void setSeed(int idum);
+/// The same with a 64-bit seed
+  void setLongSeed(std::uint64_t seed);
 /// Uniform number in the open interval (0,1), 53-bit resolution
   double RandU01() {
     return U01();

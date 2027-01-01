@@ -29,6 +29,7 @@
 #include "tools/Log.h"
 #include "tools/Tools.h"
 #include <chrono>
+#include <cstdint>
 #include <cmath>
 #include <iomanip>
 #include <limits>
@@ -441,59 +442,27 @@ MetainferenceCore::MetainferenceCore(Action& action, const bool active):
     action_.error("Unless the MD engine passes the temperature to plumed, you must specify it using TEMP");
   }
 
-  // initialize random seed
-  // with SEED each generator k (0: sigma and ftilde, 1: scale and offset, 2: chunks of sigmas)
-  // of each replica r gets its own seed 1+3*(SEED*nreplicas+r)+k, between 1 and 2^31-1;
-  // random[1] uses the seed of replica 0 on all the replicas, unless they are independent (NOENSEMBLE)
-  const unsigned nreplicas = action_.getNumberOfReplicas();
-  const unsigned ireplica = action_.getReplicaIndex();
-  auto fixedSeed=[&](const unsigned k, const unsigned r) {
-    const unsigned long long s = 3ULL*(static_cast<unsigned long long>(seed_)*nreplicas+r)+k;
-    return static_cast<unsigned>(1 + s % 2147483646ULL);
-  };
-  unsigned iseed;
-  if(fixed_seed) {
-    iseed = fixedSeed(0,ireplica);
-  } else if(master) {
-    auto ts = std::chrono::time_point_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now()).time_since_epoch().count();
-    iseed = static_cast<unsigned>(ts)+ireplica;
-  } else {
-    iseed = 0;
-  }
-  if(!fixed_seed) {
-    comm.Sum(&iseed, 1);
-  }
-  // this is used for ftilde and sigma both the move and the acceptance
-  // this is different for each replica
-  random[0].setSeed(-iseed);
-  if(doscale_||dooffset_) {
-    // in this case we want the same seed everywhere
-    if(fixed_seed) {
-      iseed = fixedSeed(1, nrep_>1 ? 0 : ireplica);
-    } else {
-      auto ts = std::chrono::time_point_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now()).time_since_epoch().count();
-      iseed = static_cast<unsigned>(ts);
-      if(master&&nrep_>1) {
-        multi_sim_comm.Bcast(iseed,0);
-      }
-      comm.Bcast(iseed,0);
+  // initialize random seed: each generator k (0: sigma and ftilde, 1: scale and offset, 2: chunks of sigmas)
+  // of each replica r gets its own seed 1+3*(SEED*nreplicas+r)+k. Without SEED the clock of the first process is used
+  unsigned own_seed = fixed_seed ? static_cast<unsigned>(seed_)
+                      : static_cast<unsigned>(std::chrono::time_point_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now()).time_since_epoch().count());
+  comm.Bcast(own_seed,0);
+  // scale and offset need the same random numbers in all the replicas, unless they are independent (NOENSEMBLE):
+  // those of the first replica, as also SEED can be different in the others
+  unsigned common_seed = own_seed;
+  if(nrep_>1) {
+    if(master) {
+      multi_sim_comm.Bcast(common_seed,0);
     }
-    // this is used for scale and offset sampling and acceptance
-    random[1].setSeed(-iseed);
+    comm.Bcast(common_seed,0);
   }
-  // this is used for random chunk of sigmas, and it is different for each replica
-  if(fixed_seed) {
-    iseed = fixedSeed(2,ireplica);
-  } else if(master) {
-    auto ts = std::chrono::time_point_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now()).time_since_epoch().count();
-    iseed = static_cast<unsigned>(ts)+ireplica;
-  } else {
-    iseed = 0;
-  }
-  if(!fixed_seed) {
-    comm.Sum(&iseed, 1);
-  }
-  random[2].setSeed(-iseed);
+  const unsigned ireplica = action_.getReplicaIndex();
+  auto setSeed=[&](const unsigned k, const std::uint64_t seed, const unsigned replica) {
+    random[k].setLongSeed(1+3*(seed*action_.getNumberOfReplicas()+replica)+k);
+  };
+  setSeed(0,own_seed,ireplica);
+  setSeed(1,common_seed,nrep_>1 ? 0 : ireplica);
+  setSeed(2,own_seed,ireplica);
 
 }
 

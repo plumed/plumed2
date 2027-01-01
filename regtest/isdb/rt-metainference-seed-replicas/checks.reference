@@ -1,0 +1,7 @@
+different.scale: the same in the replicas, sampled
+different.offset: the same in the replicas, sampled
+different.sigma-0: different in the replicas, sampled
+clock.scale: the same in the replicas, sampled
+clock.sigma-0: different in the replicas, sampled
+independent.scale: different in the replicas, sampled
+independent.sigma-0: different in the replicas, sampled
