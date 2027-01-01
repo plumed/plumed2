@@ -53,8 +53,9 @@ The CPU uses `NLISTCELLS` with `NL_STRIDE=10` when there is a cutoff, and the up
 | COORDINATION, 512 with 34785 | 1.0 | 0.47 | 0.67 | 0.83 | 0.81 | 3.55 |
 | COORDINATION, 2176 with 2173 | 0.8 | 0.27 | 0.37 | 0.26 | 0.24 | 1.55 |
 | COORDINATION, 2176 with 2173 | none | 8.32 | 2.64 | 0.38 | 0.32 | 1.67 |
-| COORDINATION, 34785 in one group | 0.6 | 3.06 | 2.04 | 1.18 | 0.99 | 1.95 |
-| the same with an `EXP` switching function | 0.6 | 3.89 | 2.29 | - | - | 2.07 |
+| COORDINATION, 34785 in one group | 0.6 | 3.06 | 2.03 | 0.94 | 0.77 | 1.93 |
+| the same with an `EXP` switching function | 0.6 | 3.89 | 2.25 | 0.97 | 0.81 | 1.95 |
+| the same with `SMAP`, the slowest one | 0.6 | 6.46 | 2.97 | 1.13 | 0.94 | 2.08 |
 | COORDINATION with `PAIR`, 2000 pairs | none | 0.20 | 0.09 | 0.25 | 0.23 | 0.35 |
 | DHENERGY, 8687 with 2417 | none | 55.63 | 15.56 | 1.09 | 0.65 | 4.31 |
 | DHENERGY, 8687 with 2417 | 1.5 | 1.47 | 0.94 | 0.44 | 0.40 | 5.05 |
@@ -65,6 +66,7 @@ The CPU uses `NLISTCELLS` with `NL_STRIDE=10` when there is a cutoff, and the up
 - With a short cutoff and about two thousand atoms in both groups the CPU is as fast.
 - With one or a few hundred atoms in one of the groups, or with `PAIR`, use the CPU: the time on the GPU is mostly that of the transfers.
 - CUDA was faster than OpenACC in all these cases.
+- Give `D_MAX` also to the switching functions that are zero beyond a distance, as `COSINUS`: without it all the pairs are computed.
 
 With more than one action the work on the GPU overlaps. For example, the COORDINATION with 512 atoms, the one with 34785 in one group, the DHENERGY
 without a cutoff and the LENNARD_JONES took 2.6 ms together with CUDA, and 3.5 ms with `PLUMED_LAUNCH=no`.
