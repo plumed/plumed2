@@ -1,4 +1,4 @@
 one process: the test backend fails
 MULTIGPU: the test backend fails
 MULTIGPU: on the GPU failed on another process
-more than one GPU backend for COORDINATIONNUMBER, Q1, Q3, Q4, Q6, FCCUBIC, LOCAL_Q1, LOCAL_Q3, LOCAL_Q4 and LOCAL_Q6 is available
+more than one GPU backend for COORDINATIONNUMBER, COORDINATION_MOMENTS, Q1, Q3, Q4, Q6, FCCUBIC, LOCAL_Q1, LOCAL_Q3, LOCAL_Q4 and LOCAL_Q6 is available

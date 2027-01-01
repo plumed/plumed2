@@ -1,4 +1,4 @@
-/* Backends of COORDINATIONNUMBER, Q1,...,Q6, FCCUBIC and LOCAL_Q1,...,LOCAL_Q6 (symfunc/NeighborSumsBackend.h) that run on the
+/* Backends of COORDINATIONNUMBER, COORDINATION_MOMENTS, Q1,...,Q6, FCCUBIC and LOCAL_Q1,...,LOCAL_Q6 (symfunc/NeighborSumsBackend.h) that run on the
    CPU, with the functions that the GPU modules use. TEST gathers the forces on the columns, as gpu_cuda_hip, and OTHER adds them
    pair by pair, as gpu_openacc, without LOCAL_Q1,...,LOCAL_Q6. They fail at the step given by TEST_BACKEND_FAILS, if it is set */
 #include "symfunc/NeighborSumsBackend.h"
@@ -86,6 +86,9 @@ public:
   void calculate(const NeighborSumsInput& in,const ContactPairs& pairs,double* result) override {
     sums(in,pairs,result);
   }
+  void calculate(const NeighborSumsInput& in,const MomentPairs& pairs,double* result) override {
+    sums(in,pairs,result);
+  }
   void calculate(const NeighborSumsInput& in,const SphericalHarmonicPairs& pairs,double* result) override {
     sums(in,pairs,result);
   }
@@ -97,6 +100,10 @@ public:
     sums(in,pairs,result);
   }
   void apply(const NeighborSumsInput& in,const ContactPairs& pairs,const NeighborSumsGeometry* columns,
+             const std::vector<double>& forcesOnSums,std::vector<double>& forces) override {
+    addForces(in,pairs,columns,forcesOnSums,forces);
+  }
+  void apply(const NeighborSumsInput& in,const MomentPairs& pairs,const NeighborSumsGeometry* columns,
              const std::vector<double>& forcesOnSums,std::vector<double>& forces) override {
     addForces(in,pairs,columns,forcesOnSums,forces);
   }

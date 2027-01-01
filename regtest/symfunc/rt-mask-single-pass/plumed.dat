@@ -1,0 +1,106 @@
+# The sums only for the atoms given by MASK, in a single pass over the neighbors. sNAME, that gives the atoms in a sphere, multiplies the result:
+# NAME is computed for all the atoms, mNAME only for those in the sphere, that are different in each step
+center: FIXEDATOM AT=1.0,1.1,0.9
+other: FIXEDATOM AT=0.2,0.3,0.4
+sall: INSPHERE ATOMS=1-200 CENTER=center RADIUS={RATIONAL R_0=0.5 D_MAX=1.0}
+sfirst: INSPHERE ATOMS=1-120 CENTER=center RADIUS={RATIONAL R_0=0.5 D_MAX=1.0}
+sother: INSPHERE ATOMS=1-120 CENTER=other RADIUS={RATIONAL R_0=0.2 D_MAX=0.6}
+snone: INSPHERE ATOMS=1-200 CENTER=center RADIUS={RATIONAL R_0=0.0001 D_MAX=0.0002}
+sones: ONES SIZE=200
+# the atoms of LOCAL_Q
+qa: Q3 SPECIESA=1-120 SPECIESB=1-200 SWITCH={RATIONAL R_0=0.3 D_MAX=0.6}
+qb: Q3 SPECIESA=121-200 SPECIESB=1-200 SWITCH={RATIONAL R_0=0.3 D_MAX=0.6}
+# one group
+one: COORDINATIONNUMBER SPECIES=1-200 SWITCH={RATIONAL R_0=0.3 D_MAX=0.8}
+mone: COORDINATIONNUMBER SPECIES=1-200 SWITCH={RATIONAL R_0=0.3 D_MAX=0.8} MASK=sall
+one_v: CUSTOM ARG=one,sall VAR=x,y FUNC=0.1*x^2*(y) PERIODIC=NO
+one_s: SUM ARG=one_v PERIODIC=NO
+mone_v: CUSTOM ARG=mone,sall VAR=x,y FUNC=0.1*x^2*(y) PERIODIC=NO
+mone_s: SUM ARG=mone_v PERIODIC=NO
+done: COMBINE ARG=one_s,mone_s COEFFICIENTS=1,-1 PERIODIC=NO
+# two groups with atoms in common
+two: COORDINATIONNUMBER SPECIESA=1-120 SPECIESB=60-200 SWITCH={EXP R_0=0.2 D_MAX=0.7}
+mtwo: COORDINATIONNUMBER SPECIESA=1-120 SPECIESB=60-200 SWITCH={EXP R_0=0.2 D_MAX=0.7} MASK=sfirst
+two_v: CUSTOM ARG=two,sfirst VAR=x,y FUNC=0.1*x^2*(y) PERIODIC=NO
+two_s: SUM ARG=two_v PERIODIC=NO
+mtwo_v: CUSTOM ARG=mtwo,sfirst VAR=x,y FUNC=0.1*x^2*(y) PERIODIC=NO
+mtwo_s: SUM ARG=mtwo_v PERIODIC=NO
+dtwo: COMBINE ARG=two_s,mtwo_s COEFFICIENTS=1,-1 PERIODIC=NO
+# no cutoff
+nocut: COORDINATIONNUMBER SPECIES=1-200 SWITCH={RATIONAL R_0=0.3}
+mnocut: COORDINATIONNUMBER SPECIES=1-200 SWITCH={RATIONAL R_0=0.3} MASK=sall
+nocut_v: CUSTOM ARG=nocut,sall VAR=x,y FUNC=0.1*x^2*(y) PERIODIC=NO
+nocut_s: SUM ARG=nocut_v PERIODIC=NO
+mnocut_v: CUSTOM ARG=mnocut,sall VAR=x,y FUNC=0.1*x^2*(y) PERIODIC=NO
+mnocut_s: SUM ARG=mnocut_v PERIODIC=NO
+dnocut: COMBINE ARG=nocut_s,mnocut_s COEFFICIENTS=1,-1 PERIODIC=NO
+# powers of the distances
+mom: COORDINATION_MOMENTS SPECIES=1-200 SWITCH={RATIONAL R_0=0.3 D_MAX=0.8} R_POWER=2
+mmom: COORDINATION_MOMENTS SPECIES=1-200 SWITCH={RATIONAL R_0=0.3 D_MAX=0.8} R_POWER=2 MASK=sall
+mom_v: CUSTOM ARG=mom,sall VAR=x,y FUNC=0.1*x^2*(y) PERIODIC=NO
+mom_s: SUM ARG=mom_v PERIODIC=NO
+mmom_v: CUSTOM ARG=mmom,sall VAR=x,y FUNC=0.1*x^2*(y) PERIODIC=NO
+mmom_s: SUM ARG=mmom_v PERIODIC=NO
+dmom: COMBINE ARG=mom_s,mmom_s COEFFICIENTS=1,-1 PERIODIC=NO
+# spherical harmonics
+q: Q4 SPECIES=1-200 SWITCH={RATIONAL R_0=0.3 D_MAX=0.8}
+mq: Q4 SPECIES=1-200 SWITCH={RATIONAL R_0=0.3 D_MAX=0.8} MASK=sall
+q_v: CUSTOM ARG=q_sp.rm-p1,q_sp.im-p2,q_denom,sall VAR=x,y,z,u FUNC=0.1*(x*y+x*z)*(u) PERIODIC=NO
+q_s: SUM ARG=q_v PERIODIC=NO
+mq_v: CUSTOM ARG=mq_sp.rm-p1,mq_sp.im-p2,mq_denom,sall VAR=x,y,z,u FUNC=0.1*(x*y+x*z)*(u) PERIODIC=NO
+mq_s: SUM ARG=mq_v PERIODIC=NO
+dq: COMBINE ARG=q_s,mq_s COEFFICIENTS=1,-1 PERIODIC=NO
+# the atoms in one of two spheres
+two_q: Q1 SPECIESA=1-120 SPECIESB=1-200 SWITCH={RATIONAL R_0=0.3 D_MAX=0.8}
+mtwo_q: Q1 SPECIESA=1-120 SPECIESB=1-200 SWITCH={RATIONAL R_0=0.3 D_MAX=0.8} MASK=sfirst,sother
+two_q_v: CUSTOM ARG=two_q_sp.rm-p1,two_q_sp.im-p1,two_q_denom,sfirst,sother VAR=x,y,z,u,v FUNC=0.1*(x*y+x*z)*(u+v) PERIODIC=NO
+two_q_s: SUM ARG=two_q_v PERIODIC=NO
+mtwo_q_v: CUSTOM ARG=mtwo_q_sp.rm-p1,mtwo_q_sp.im-p1,mtwo_q_denom,sfirst,sother VAR=x,y,z,u,v FUNC=0.1*(x*y+x*z)*(u+v) PERIODIC=NO
+mtwo_q_s: SUM ARG=mtwo_q_v PERIODIC=NO
+dtwo_q: COMBINE ARG=two_q_s,mtwo_q_s COEFFICIENTS=1,-1 PERIODIC=NO
+# cubic harmonics
+fcc: FCCUBIC SPECIES=1-200 SWITCH={RATIONAL R_0=0.3 D_MAX=0.8} PHI=0.3 THETA=0.7 PSI=-1.1
+mfcc: FCCUBIC SPECIES=1-200 SWITCH={RATIONAL R_0=0.3 D_MAX=0.8} PHI=0.3 THETA=0.7 PSI=-1.1 MASK=sall
+fcc_v: CUSTOM ARG=fcc,fcc_denom,sall VAR=x,y,z FUNC=0.1*(x^2+x*y)*(z) PERIODIC=NO
+fcc_s: SUM ARG=fcc_v PERIODIC=NO
+mfcc_v: CUSTOM ARG=mfcc,mfcc_denom,sall VAR=x,y,z FUNC=0.1*(x^2+x*y)*(z) PERIODIC=NO
+mfcc_s: SUM ARG=mfcc_v PERIODIC=NO
+dfcc: COMBINE ARG=fcc_s,mfcc_s COEFFICIENTS=1,-1 PERIODIC=NO
+# products of the vectors, one group made of two
+lone: LOCAL_Q3 SPECIES=qa,qb SWITCH={RATIONAL R_0=0.3 D_MAX=0.8}
+mlone: LOCAL_Q3 SPECIES=qa,qb SWITCH={RATIONAL R_0=0.3 D_MAX=0.8} MASK=sall
+lone_v: CUSTOM ARG=lone,lone_denom,sall VAR=x,y,z FUNC=0.1*(x^2+x*y)*(z) PERIODIC=NO
+lone_s: SUM ARG=lone_v PERIODIC=NO
+mlone_v: CUSTOM ARG=mlone,mlone_denom,sall VAR=x,y,z FUNC=0.1*(x^2+x*y)*(z) PERIODIC=NO
+mlone_s: SUM ARG=mlone_v PERIODIC=NO
+dlone: COMBINE ARG=lone_s,mlone_s COEFFICIENTS=1,-1 PERIODIC=NO
+# products of the vectors, two groups with atoms in common
+ltwo: LOCAL_Q3 SPECIESA=qa SPECIESB=qa,qb SWITCH={EXP R_0=0.2 D_MAX=0.7}
+mltwo: LOCAL_Q3 SPECIESA=qa SPECIESB=qa,qb SWITCH={EXP R_0=0.2 D_MAX=0.7} MASK=sfirst
+ltwo_v: CUSTOM ARG=ltwo,ltwo_denom,sfirst VAR=x,y,z FUNC=0.1*(x^2+x*y)*(z) PERIODIC=NO
+ltwo_s: SUM ARG=ltwo_v PERIODIC=NO
+mltwo_v: CUSTOM ARG=mltwo,mltwo_denom,sfirst VAR=x,y,z FUNC=0.1*(x^2+x*y)*(z) PERIODIC=NO
+mltwo_s: SUM ARG=mltwo_v PERIODIC=NO
+dltwo: COMBINE ARG=ltwo_s,mltwo_s COEFFICIENTS=1,-1 PERIODIC=NO
+# no atom, and all of them
+none: Q3 SPECIES=1-200 SWITCH={RATIONAL R_0=0.3 D_MAX=0.8}
+mnone: Q3 SPECIES=1-200 SWITCH={RATIONAL R_0=0.3 D_MAX=0.8} MASK=snone
+none_v: CUSTOM ARG=none_sp.rm-p1,none_sp.im-p2,none_denom,snone VAR=x,y,z,u FUNC=0.1*(x*y+x*z)*(u) PERIODIC=NO
+none_s: SUM ARG=none_v PERIODIC=NO
+mnone_v: CUSTOM ARG=mnone_sp.rm-p1,mnone_sp.im-p2,mnone_denom,snone VAR=x,y,z,u FUNC=0.1*(x*y+x*z)*(u) PERIODIC=NO
+mnone_s: SUM ARG=mnone_v PERIODIC=NO
+dnone: COMBINE ARG=none_s,mnone_s COEFFICIENTS=1,-1 PERIODIC=NO
+all: Q3 SPECIES=1-200 SWITCH={RATIONAL R_0=0.3 D_MAX=0.8}
+mall: Q3 SPECIES=1-200 SWITCH={RATIONAL R_0=0.3 D_MAX=0.8} MASK=sones
+all_v: CUSTOM ARG=all_sp.rm-p1,all_sp.im-p2,all_denom,sones VAR=x,y,z,u FUNC=0.1*(x*y+x*z)*(u) PERIODIC=NO
+all_s: SUM ARG=all_v PERIODIC=NO
+mall_v: CUSTOM ARG=mall_sp.rm-p1,mall_sp.im-p2,mall_denom,sones VAR=x,y,z,u FUNC=0.1*(x*y+x*z)*(u) PERIODIC=NO
+mall_s: SUM ARG=mall_v PERIODIC=NO
+dall: COMBINE ARG=all_s,mall_s COEFFICIENTS=1,-1 PERIODIC=NO
+# the other atoms are zero
+outside: CUSTOM ARG=mone,mq_denom,mfcc_denom,mlone_denom,sall VAR=x,y,z,u,v FUNC=(x+y+z+u)*(1-step(v-0.0000001)) PERIODIC=NO
+outside_s: SUM ARG=outside PERIODIC=NO
+PRINT ARG=mone_s,mtwo_s,mnocut_s,mmom_s,mq_s,mtwo_q_s,mfcc_s,mlone_s,mltwo_s,mnone_s,mall_s FILE=colvar FMT=%12.4f
+# values, forces and virial of the differences: zero
+PRINT ARG=done,dtwo,dnocut,dmom,dq,dtwo_q,dfcc,dlone,dltwo,dnone,dall,outside_s FILE=differences FMT=%9.4f
+BIASVALUE ARG=done,dtwo,dnocut,dmom,dq,dtwo_q,dfcc,dlone,dltwo,dnone,dall

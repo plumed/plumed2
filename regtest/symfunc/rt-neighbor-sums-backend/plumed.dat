@@ -90,8 +90,73 @@ glmany: LOCAL_Q4 SPECIESA=qb SPECIESB=qa,qb SWITCH={RATIONAL R_0=0.3 D_MAX=0.9} 
 glmany_v: CUSTOM ARG=glmany,glmany_denom FUNC=x^2+x*y PERIODIC=NO
 glmany_s: SUM ARG=glmany_v PERIODIC=NO
 dlmany: COMBINE ARG=glmany_s,rlmany_s COEFFICIENTS=1,-1 PERIODIC=NO
+# the distances to a power
+rpone: COORDINATION_MOMENTS SPECIES=1-700 SWITCH={RATIONAL R_0=0.3 D_MAX=0.9} R_POWER=2
+rpone_v: CUSTOM ARG=rpone FUNC=0.1*x^2 PERIODIC=NO
+rpone_s: SUM ARG=rpone_v PERIODIC=NO
+gpone: COORDINATION_MOMENTS SPECIES=1-700 SWITCH={RATIONAL R_0=0.3 D_MAX=0.9} R_POWER=2 USEGPU GPU_BACKEND=TEST
+gpone_v: CUSTOM ARG=gpone FUNC=0.1*x^2 PERIODIC=NO
+gpone_s: SUM ARG=gpone_v PERIODIC=NO
+dpone: COMBINE ARG=gpone_s,rpone_s COEFFICIENTS=1,-1 PERIODIC=NO
+rpmany: COORDINATION_MOMENTS SPECIESA=1-600 SPECIESB=300-700 SWITCH={EXP R_0=0.2 D_MAX=0.8} R_POWER=0.5
+rpmany_v: CUSTOM ARG=rpmany FUNC=0.1*x^2 PERIODIC=NO
+rpmany_s: SUM ARG=rpmany_v PERIODIC=NO
+gpmany: COORDINATION_MOMENTS SPECIESA=1-600 SPECIESB=300-700 SWITCH={EXP R_0=0.2 D_MAX=0.8} R_POWER=0.5 USEGPU GPU_BACKEND=TEST MULTIGPU
+gpmany_v: CUSTOM ARG=gpmany FUNC=0.1*x^2 PERIODIC=NO
+gpmany_s: SUM ARG=gpmany_v PERIODIC=NO
+dpmany: COMBINE ARG=gpmany_s,rpmany_s COEFFICIENTS=1,-1 PERIODIC=NO
+# only for the atoms in a sphere: one group, two groups, few atoms, and two spheres
+center: FIXEDATOM AT=1.0,1.1,0.9
+other: FIXEDATOM AT=0.2,0.3,0.4
+ina: INSPHERE ATOMS=1-700 CENTER=center RADIUS={RATIONAL R_0=0.5 D_MAX=1.0}
+inb: INSPHERE ATOMS=101-700 CENTER=center RADIUS={RATIONAL R_0=0.5 D_MAX=1.0}
+inc: INSPHERE ATOMS=1-300 CENTER=center RADIUS={RATIONAL R_0=0.4 D_MAX=0.8}
+ind: INSPHERE ATOMS=1-300 CENTER=other RADIUS={RATIONAL R_0=0.2 D_MAX=0.5}
+few: INSPHERE ATOMS=1-700 CENTER=center RADIUS={RATIONAL R_0=0.2 D_MAX=0.3}
+rmcone: COORDINATIONNUMBER SPECIES=1-700 SWITCH={RATIONAL R_0=0.3 D_MAX=0.9} MASK=ina
+rmcone_v: CUSTOM ARG=rmcone FUNC=0.1*x^2 PERIODIC=NO
+rmcone_s: SUM ARG=rmcone_v PERIODIC=NO
+gmcone: COORDINATIONNUMBER SPECIES=1-700 SWITCH={RATIONAL R_0=0.3 D_MAX=0.9} MASK=ina USEGPU GPU_BACKEND=TEST MULTIGPU
+gmcone_v: CUSTOM ARG=gmcone FUNC=0.1*x^2 PERIODIC=NO
+gmcone_s: SUM ARG=gmcone_v PERIODIC=NO
+dmcone: COMBINE ARG=gmcone_s,rmcone_s COEFFICIENTS=1,-1 PERIODIC=NO
+rmcfew: COORDINATIONNUMBER SPECIES=1-700 SWITCH={RATIONAL R_0=0.3 D_MAX=0.9} MASK=few
+rmcfew_v: CUSTOM ARG=rmcfew FUNC=0.1*x^2 PERIODIC=NO
+rmcfew_s: SUM ARG=rmcfew_v PERIODIC=NO
+gmcfew: COORDINATIONNUMBER SPECIES=1-700 SWITCH={RATIONAL R_0=0.3 D_MAX=0.9} MASK=few USEGPU GPU_BACKEND=TEST MULTIGPU
+gmcfew_v: CUSTOM ARG=gmcfew FUNC=0.1*x^2 PERIODIC=NO
+gmcfew_s: SUM ARG=gmcfew_v PERIODIC=NO
+dmcfew: COMBINE ARG=gmcfew_s,rmcfew_s COEFFICIENTS=1,-1 PERIODIC=NO
+rmqone: Q6 SPECIES=1-700 SWITCH={RATIONAL R_0=0.3 D_MAX=0.9} MASK=ina
+rmqone_v: CUSTOM ARG=rmqone_sp.rm-0,rmqone_sp.im-p1,rmqone_denom FUNC=x^2+x*z+y PERIODIC=NO
+rmqone_s: SUM ARG=rmqone_v PERIODIC=NO
+gmqone: Q6 SPECIES=1-700 SWITCH={RATIONAL R_0=0.3 D_MAX=0.9} MASK=ina USEGPU GPU_BACKEND=TEST
+gmqone_v: CUSTOM ARG=gmqone_sp.rm-0,gmqone_sp.im-p1,gmqone_denom FUNC=x^2+x*z+y PERIODIC=NO
+gmqone_s: SUM ARG=gmqone_v PERIODIC=NO
+dmqone: COMBINE ARG=gmqone_s,rmqone_s COEFFICIENTS=1,-1 PERIODIC=NO
+rmqmany: Q3 SPECIESA=101-700 SPECIESB=1-150 SWITCH={RATIONAL R_0=0.3 D_MAX=0.9} MASK=inb
+rmqmany_v: CUSTOM ARG=rmqmany_sp.rm-0,rmqmany_sp.im-p1,rmqmany_denom FUNC=x^2+x*z+y PERIODIC=NO
+rmqmany_s: SUM ARG=rmqmany_v PERIODIC=NO
+gmqmany: Q3 SPECIESA=101-700 SPECIESB=1-150 SWITCH={RATIONAL R_0=0.3 D_MAX=0.9} MASK=inb USEGPU GPU_BACKEND=TEST MULTIGPU
+gmqmany_v: CUSTOM ARG=gmqmany_sp.rm-0,gmqmany_sp.im-p1,gmqmany_denom FUNC=x^2+x*z+y PERIODIC=NO
+gmqmany_s: SUM ARG=gmqmany_v PERIODIC=NO
+dmqmany: COMBINE ARG=gmqmany_s,rmqmany_s COEFFICIENTS=1,-1 PERIODIC=NO
+rmfone: FCCUBIC SPECIES=1-300 SWITCH={RATIONAL R_0=0.3 D_MAX=0.9} MASK=inc,ind
+rmfone_v: CUSTOM ARG=rmfone,rmfone_denom FUNC=x^2+x*y PERIODIC=NO
+rmfone_s: SUM ARG=rmfone_v PERIODIC=NO
+gmfone: FCCUBIC SPECIES=1-300 SWITCH={RATIONAL R_0=0.3 D_MAX=0.9} MASK=inc,ind USEGPU GPU_BACKEND=TEST MULTIGPU
+gmfone_v: CUSTOM ARG=gmfone,gmfone_denom FUNC=x^2+x*y PERIODIC=NO
+gmfone_s: SUM ARG=gmfone_v PERIODIC=NO
+dmfone: COMBINE ARG=gmfone_s,rmfone_s COEFFICIENTS=1,-1 PERIODIC=NO
+rmlone: LOCAL_Q4 SPECIES=qa,qb SWITCH={RATIONAL R_0=0.3 D_MAX=0.9} MASK=inc,ind
+rmlone_v: CUSTOM ARG=rmlone,rmlone_denom FUNC=x^2+x*y PERIODIC=NO
+rmlone_s: SUM ARG=rmlone_v PERIODIC=NO
+gmlone: LOCAL_Q4 SPECIES=qa,qb SWITCH={RATIONAL R_0=0.3 D_MAX=0.9} MASK=inc,ind USEGPU GPU_BACKEND=TEST MULTIGPU
+gmlone_v: CUSTOM ARG=gmlone,gmlone_denom FUNC=x^2+x*y PERIODIC=NO
+gmlone_s: SUM ARG=gmlone_v PERIODIC=NO
+dmlone: COMBINE ARG=gmlone_s,rmlone_s COEFFICIENTS=1,-1 PERIODIC=NO
 
-PRINT ARG=rcone_s,rcmany_s,rcfew_s,rqone_s,rqall_s,rqmany_s,rqfew_s,rq6.mean,rq6_vmean,rfone_s,rfmany_s,rlone_s,rlmany_s FILE=colvar FMT=%12.4f
+PRINT ARG=rcone_s,rcmany_s,rcfew_s,rqone_s,rqall_s,rqmany_s,rqfew_s,rq6.mean,rq6_vmean,rfone_s,rfmany_s,rlone_s,rlmany_s,rpone_s,rpmany_s,rmcone_s,rmcfew_s,rmqone_s,rmqmany_s,rmfone_s,rmlone_s FILE=colvar FMT=%12.4f
 # values, forces and virial of the differences: zero
-PRINT ARG=dcone,dcmany,dcfew,dqone,dqall,dqmany,dqfew,dq6,dfone,dfmany,dlone,dlmany FILE=differences FMT=%9.4f
-BIASVALUE ARG=dcone,dcmany,dcfew,dqone,dqall,dqmany,dqfew,dq6,dfone,dfmany,dlone,dlmany
+PRINT ARG=dcone,dcmany,dcfew,dqone,dqall,dqmany,dqfew,dq6,dfone,dfmany,dlone,dlmany,dpone,dpmany,dmcone,dmcfew,dmqone,dmqmany,dmfone,dmlone FILE=differences FMT=%9.4f
+BIASVALUE ARG=dcone,dcmany,dcfew,dqone,dqall,dqmany,dqfew,dq6,dfone,dfmany,dlone,dlmany,dpone,dpmany,dmcone,dmcfew,dmqone,dmqmany,dmfone,dmlone

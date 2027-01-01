@@ -1,8 +1,8 @@
 type=driver
 plumed_modules=symfunc
 mpiprocs=2
-# LOCAL_Q1,...,LOCAL_Q6 and FCCUBIC are computed in a single pass over the neighbors, but with a MASK, that needs the matrices: with a
-# MASK of ones the values, the forces and the virial must be the same. Then the atoms without neighbors, for which FCCUBIC, its mean and the
+# LOCAL_Q1,...,LOCAL_Q6, FCCUBIC and COORDINATION_MOMENTS are computed in a single pass over the neighbors: the values, the forces and the virial must be those
+# of the products of the matrices. Then the atoms without neighbors, for which FCCUBIC, its mean and the
 # forces of all the atoms were not numbers.
 arg="--plumed plumed.dat --ixyz random.xyz --dump-forces forces --dump-forces-fmt %9.4f --dump-full-virial"
 

@@ -46,18 +46,18 @@ public:
   struct Where {
 /// for the sums over the neighbours without the contact matrix (see NeighborSums.cpp)
     std::string sums;
-/// for the actions of the contact matrix: on the GPU only the gpu_openacc module has them
+/// for CONTACT_MATRIX
     std::string matrix;
+/// for the products and the functions of the contact matrix: on the GPU only the gpu_openacc module has them
+    std::string product;
 /// for the actions that always run on the CPU
     std::string cpu;
 /// the GPU backend, empty without USEGPU
     std::string backend;
   };
-/// Reads USEGPU, GPU_BACKEND, MULTIGPU and SERIAL. needsMatrix is empty if the sums over the neighbours are computed without
-/// the contact matrix, otherwise it is the reason for using it (for the errors)
-  static Where readWhere( ActionShortcut* action, const std::string& needsMatrix );
-/// To be added to the input of CONTACT_MATRIX after flags (USEGPU, or not): the actions that use the matrix with USEGPU have only the OpenACC version
-  static std::string matrixBackend( const std::string& flags );
+/// Reads USEGPU, GPU_BACKEND, MULTIGPU and SERIAL. needsMatrix is false if the sums over the neighbours are computed without
+/// the contact matrix
+  static Where readWhere( ActionShortcut* action, const bool needsMatrix );
 /// Creates the contact matrix lab_mat; flags (e.g. " USEGPU SERIAL") is added to its input
   static void expandMatrix( const bool& components, const std::string& lab, const std::string& sp_str,
                             const std::string& spa_str, const std::string& spb_str, ActionShortcut* action,

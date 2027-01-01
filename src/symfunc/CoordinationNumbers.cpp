@@ -329,7 +329,7 @@ void CoordinationNumbers::gpuKeywords( Keywords& keys, const std::string& usegpu
   keys.addFlag("MULTIGPU",false,"with USEGPU and MPI, share the calculation between the processes, each using its own GPU (by default only the first process uses its GPU)");
 }
 
-CoordinationNumbers::Where CoordinationNumbers::readWhere( ActionShortcut* action, const std::string& needsMatrix ) {
+CoordinationNumbers::Where CoordinationNumbers::readWhere( ActionShortcut* action, const bool needsMatrix ) {
   bool usegpu, serial, multigpu;
   action->parseFlag("USEGPU",usegpu);
   action->parseFlag("SERIAL",serial);
@@ -342,19 +342,14 @@ CoordinationNumbers::Where CoordinationNumbers::readWhere( ActionShortcut* actio
     if( !backend.empty() ) {
       action->error("GPU_BACKEND can only be used together with USEGPU");
     }
-    return Where{cpu,cpu+(multigpu ? " MULTIGPU" : ""),cpu,""};
+    return Where{cpu,cpu+(multigpu ? " MULTIGPU" : ""),cpu+(multigpu ? " MULTIGPU" : ""),cpu,""};
   }
-  const std::string gpu = " USEGPU" + cpu + (multigpu ? " MULTIGPU" : "");
-  if( needsMatrix.empty() ) {
-    backend = selectGpuBackend<NeighborSumsBackend>( *action, backend );
-  } else if( !backend.empty() && backend!="OPENACC" ) {
-    action->error( needsMatrix + " needs the contact matrix, which can be computed on the GPU only with GPU_BACKEND=OPENACC" );
-  }
-  return Where{gpu + (backend.empty() ? "" : " GPU_BACKEND=" + backend), needsMatrix.empty() && backend!="OPENACC" ? cpu : gpu,cpu,backend};
-}
-
-std::string CoordinationNumbers::matrixBackend( const std::string& flags ) {
-  return flags.find("USEGPU")!=std::string::npos ? " GPU_BACKEND=OPENACC" : "";
+  const std::string flags = " USEGPU" + cpu + (multigpu ? " MULTIGPU" : "");
+  // the modules that have the sums over the neighbours have the contact matrix too
+  backend = selectGpuBackend<NeighborSumsBackend>( *action, backend );
+  const std::string gpu = flags + " GPU_BACKEND=" + backend;
+  // Without needsMatrix the matrix is computed only if something else uses it
+  return Where{gpu,needsMatrix || backend=="OPENACC" ? gpu : cpu,backend=="OPENACC" ? flags : cpu,cpu,backend};
 }
 
 void CoordinationNumbers::expandMatrix( const bool& components, const std::string& lab, const std::string& sp_str,
@@ -368,7 +363,7 @@ void CoordinationNumbers::expandMatrix( const bool& components, const std::strin
   if( maskstr.length()>0 ) {
     matinp += " MASK=" + maskstr;
   }
-  action->readInputLine( matinp + flags + matrixBackend(flags) );
+  action->readInputLine( matinp + flags );
 }
 
 void CoordinationNumbers::registerKeywords( Keywords& keys ) {
@@ -382,11 +377,10 @@ void CoordinationNumbers::registerKeywords( Keywords& keys ) {
   keys.reset_style("MOMENTS","deprecated");
   gpuKeywords( keys, "compute the coordination numbers on the GPU" );
   keys.addFlag("SERIAL",false,"do the calculation in serial: with MPI only the first process computes (with USEGPU, on its GPU), and the results are shared");
-  keys.needsAction("MATRIX_VECTOR_PRODUCT");
   keys.needsAction("ONES");
+  keys.needsAction("MATRIX_VECTOR_PRODUCT");
   keys.needsAction("MOMENTS");
   keys.setValueDescription("vector","the coordination numbers of the specified atoms");
-  // without MASK, computed without the contact matrix
   keys.addActionNameSuffix("_SUMS");
 }
 
@@ -409,15 +403,11 @@ CoordinationNumbers::CoordinationNumbers(const ActionOptions& ao):
   const bool comp = getName()=="COORDINATION_MOMENTS";
   std::string mask;
   const std::string matinp = contactMatrixInput( getShortcutLabel(), sp_str, specA, specB, this, mask );
-  // the coordination numbers are computed without the contact matrix, if possible
-  const bool nomatrix = !comp && mask.length()==0;
-  const Where where = readWhere( this, nomatrix ? "" : (comp ? getName() : "MASK") );
-  // on the CPU a CUSTOM switching function needs the contact matrix
-  const bool fused = nomatrix && !( where.backend.empty() && hasCustomSwitch( matinp ) );
-  // The contact matrix and the vector of ones are created also when it is not needed, as inputs
+  // The sums are computed without the contact matrix. The matrix and what is computed from it are created too, as inputs
   // can use their labels: they are computed only if something uses them
+  const Where where = readWhere( this, false );
   std::string matlab = getShortcutLabel() + "_mat";
-  readInputLine( matlab + ": CONTACT_MATRIX" + matinp + (comp ? " COMPONENTS" : "") + (mask.length()>0 ? " MASK=" + mask : "") + where.matrix + matrixBackend(where.matrix) );
+  readInputLine( matlab + ": CONTACT_MATRIX" + matinp + (comp ? " COMPONENTS" : "") + (mask.length()>0 ? " MASK=" + mask : "") + where.matrix );
   ActionWithValue* mb=plumed.getActionSet().selectWithLabel<ActionWithValue*>( matlab );
   if( !mb ) {
     error("could not find action with name " + matlab );
@@ -430,19 +420,20 @@ CoordinationNumbers::CoordinationNumbers(const ActionOptions& ao):
   std::string nones;
   Tools::convert( arg->getShape()[1], nones );
   readInputLine( getShortcutLabel() + "_ones: ONES SIZE=" + nones );
-  if( fused ) {
-    readInputLine( getShortcutLabel() + ": COORDINATIONNUMBER_SUMS" + matinp + where.sums );
+  std::string sumsinp = getShortcutLabel() + ": " + getName() + "_SUMS" + matinp + (mask.length()>0 ? " ACTIVE=" + mask : "");
+  if( comp ) {
+    // the elements of the matrix whose sums over the columns are computed
+    std::string r_power;
+    parse("R_POWER",r_power);
+    readInputLine( getShortcutLabel() + "_pow: CUSTOM ARG=" + matlab + ".x," + matlab + ".y," + matlab + ".z," + matlab + ".w VAR=x,y,z,w "
+                   + "PERIODIC=NO FUNC=w*(sqrt(x*x+y*y+z*z)^(" + r_power +"))");
+    sumsinp += " R_POWER=" + r_power;
+  }
+  if( where.backend.empty() && hasCustomSwitch( matinp ) ) {
+    readInputLine( getShortcutLabel() + ": MATRIX_VECTOR_PRODUCT ARG=" + (comp ? getShortcutLabel() + "_pow" : matlab) + ","
+                   + getShortcutLabel() + "_ones" + where.product );
   } else {
-    if( comp ) {
-      // Calculate the lengths of the vectors
-      std::string r_power;
-      parse("R_POWER",r_power);
-      readInputLine( getShortcutLabel() + "_pow: CUSTOM ARG=" + matlab + ".x," + matlab + ".y," + matlab + ".z," + matlab + ".w VAR=x,y,z,w "
-                     + "PERIODIC=NO FUNC=w*(sqrt(x*x+y*y+z*z)^" + r_power +")");
-      matlab = getShortcutLabel() + "_pow";
-    }
-    // Calcualte coordination numbers as matrix vector times vector of ones
-    readInputLine( getShortcutLabel() + ": MATRIX_VECTOR_PRODUCT  ARG=" + matlab + "," + getShortcutLabel() + "_ones" + where.matrix );
+    readInputLine( sumsinp + where.sums );
   }
   std::vector<std::string> moments;
   parseVector("MOMENTS",moments);

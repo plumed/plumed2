@@ -1,7 +1,7 @@
 type=driver
-plumed_modules="gpu_cuda_hip symfunc"
+plumed_modules="gpu_cuda_hip symfunc volumes"
 mpiprocs=2
-# COORDINATIONNUMBER, Q1,...,Q6, FCCUBIC and LOCAL_Q1,...,LOCAL_Q6 with USEGPU GPU_BACKEND=CUDA compared with the CPU. The input is that of symfunc/rt-neighbor-sums-backend,
+# COORDINATIONNUMBER, COORDINATION_MOMENTS, Q1,...,Q6, FCCUBIC and LOCAL_Q1,...,LOCAL_Q6 with USEGPU GPU_BACKEND=CUDA compared with the CPU. The input is that of symfunc/rt-neighbor-sums-backend,
 # which compares the CPU with a backend loaded by the test.
 arg="--plumed plumed_cuda.dat --ixyz random.xyz --dump-forces forces --dump-forces-fmt %9.4f --dump-full-virial"
 extra_files="

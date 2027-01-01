@@ -619,7 +619,7 @@ void Steinhardt::registerKeywords( Keywords& keys ) {
   keys.setValueDescription("vector",
                            "the norms of the vectors of spherical harmonic coefficients");
   CoordinationNumbers::gpuKeywords( keys, "run part of this calculation on the GPU" );
-  // without MASK, the sums of the spherical harmonics are computed without the contact matrix
+  // the sums of the spherical harmonics are computed without the contact matrix
   keys.addActionNameSuffix("_SUMS");
   keys.addActionNameSuffix("_DENOM_SUMS");
   keys.addActionNameSuffix("_NORM");
@@ -661,39 +661,30 @@ Steinhardt::Steinhardt( const ActionOptions& ao):
   const std::string matinp = CoordinationNumbers::contactMatrixInput( getShortcutLabel(), sp_str, specA, specB, this, mask );
   // the coordination numbers, that divide the sums of the spherical harmonics
   const std::string denomLab = getShortcutLabel() + "_denom";
-  // the sums are computed without the contact matrix, if possible
-  const CoordinationNumbers::Where where = CoordinationNumbers::readWhere( this, mask.length()==0 ? "" : "MASK" );
-  // on the CPU a CUSTOM switching function needs the contact matrix
-  const bool fused = mask.length()==0 && !( where.backend.empty() && CoordinationNumbers::hasCustomSwitch( matinp ) );
-  // The contact matrix, the spherical harmonics and the vector of ones are created also when they are
-  // not needed, as inputs can use their labels: they are computed only if something uses them
+  // The sums are computed without the contact matrix. The matrix, the spherical harmonics and the vector of ones are
+  // created too, as inputs can use their labels: they are computed only if something uses them
+  const CoordinationNumbers::Where where = CoordinationNumbers::readWhere( this, false );
   readInputLine( getShortcutLabel() + "_mat: CONTACT_MATRIX" + matinp + " COMPONENTS"
-                 + (mask.length()>0 ? " MASK=" + mask : "") + where.matrix + CoordinationNumbers::matrixBackend(where.matrix) );
+                 + (mask.length()>0 ? " MASK=" + mask : "") + where.matrix );
   readInputLine( getShortcutLabel() + "_sh: SPHERICAL_HARMONIC ARG="
                  + getShortcutLabel() + "_mat.x,"
                  + getShortcutLabel() + "_mat.y,"
                  + getShortcutLabel() + "_mat.z,"
-                 + getShortcutLabel() + "_mat.w L=" + lstr + where.matrix );
+                 + getShortcutLabel() + "_mat.w L=" + lstr + where.product );
   ActionWithValue* av = plumed.getActionSet()
                         .selectWithLabel<ActionWithValue*>( getShortcutLabel() + "_mat");
   plumed_assert( av && av->getNumberOfComponents()>0 && (av->copyOutput(0))->getRank()==2 );
   std::string size;
   Tools::convert( (av->copyOutput(0))->getShape()[1], size );
   readInputLine( getShortcutLabel() + "_denom_ones: ONES SIZE=" + size );
-  if( fused ) {
-    // the sums of the spherical harmonics over the neighbours, and the coordination numbers
-    readInputLine( getShortcutLabel() + "_sp: " + getName() + "_SUMS" + matinp + where.sums );
+  // the sums of the spherical harmonics over the neighbours, and the coordination numbers
+  if( where.backend.empty() && CoordinationNumbers::hasCustomSwitch( matinp ) ) {
+    readInputLine( denomLab + ": MATRIX_VECTOR_PRODUCT ARG=" + getShortcutLabel() + "_mat.w," + getShortcutLabel() + "_denom_ones" + where.product );
+    readInputLine( getShortcutLabel() + "_sp: MATRIX_VECTOR_PRODUCT ARG=" + getShortcutLabel() + "_sh.*," + getShortcutLabel() + "_denom_ones" + where.product );
+  } else {
+    readInputLine( getShortcutLabel() + "_sp: " + getName() + "_SUMS" + matinp + (mask.length()>0 ? " ACTIVE=" + mask : "") + where.sums );
     // computed in the same pass over the neighbours by the sums
     readInputLine( denomLab + ": " + getName() + "_DENOM_SUMS SUMS=" + getShortcutLabel() + "_sp" );
-  } else {
-    readInputLine( denomLab + ": MATRIX_VECTOR_PRODUCT "
-                   "ARG=" + getShortcutLabel() + "_mat.w,"
-                   + getShortcutLabel() + "_denom_ones"
-                   + where.matrix);
-    readInputLine( getShortcutLabel() + "_sp: MATRIX_VECTOR_PRODUCT "
-                   "ARG=" + getShortcutLabel() + "_sh.*,"
-                   + getShortcutLabel() + "_denom_ones"
-                   + where.matrix);
   }
 
   // If we are doing VMEAN determine sum of vector components

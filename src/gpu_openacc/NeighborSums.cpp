@@ -108,6 +108,9 @@ public:
   void calculate( const symfunc::NeighborSumsInput& in, const symfunc::ContactPairs& pairs, double* sums ) override {
     computeSums( in, pairs, sums );
   }
+  void calculate( const symfunc::NeighborSumsInput& in, const symfunc::MomentPairs& pairs, double* sums ) override {
+    computeSums( in, pairs, sums );
+  }
   void calculate( const symfunc::NeighborSumsInput& in, const symfunc::SphericalHarmonicPairs& pairs, double* sums ) override {
     computeSums( in, pairs, sums );
   }
@@ -115,6 +118,10 @@ public:
     computeSums( in, pairs, sums );
   }
   void apply( const symfunc::NeighborSumsInput& in, const symfunc::ContactPairs& pairs, const symfunc::NeighborSumsGeometry*,
+              const std::vector<double>& forcesOnSums, std::vector<double>& forces ) override {
+    computeForces( in, pairs, forcesOnSums, forces );
+  }
+  void apply( const symfunc::NeighborSumsInput& in, const symfunc::MomentPairs& pairs, const symfunc::NeighborSumsGeometry*,
               const std::vector<double>& forcesOnSums, std::vector<double>& forces ) override {
     computeForces( in, pairs, forcesOnSums, forces );
   }

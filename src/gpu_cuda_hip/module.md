@@ -72,7 +72,7 @@ without a cutoff and the LENNARD_JONES took 2.6 ms together with CUDA, and 3.5 m
 These numbers are for the case in which the GPU and the CPU have nothing else to do: see
 [PLUMED with GPU-resident MD codes](gpu-resident.md) for a simulation.
 
-## COORDINATIONNUMBER, FCCUBIC, Q1, Q3, Q4, Q6 and LOCAL_Q1, LOCAL_Q3, LOCAL_Q4, LOCAL_Q6
+## COORDINATIONNUMBER, COORDINATION_MOMENTS, FCCUBIC, Q1, Q3, Q4, Q6 and LOCAL_Q1, LOCAL_Q3, LOCAL_Q4, LOCAL_Q6
 
 ````
 c: COORDINATIONNUMBER SPECIES=1-20000 SWITCH={RATIONAL R_0=0.3 D_MAX=0.9} MEAN USEGPU GPU_BACKEND=CUDA
@@ -92,10 +92,11 @@ the atoms, are computed on the GPU without building the contact matrix. Everythi
   searched again when the forces are computed. If the GPU does not have enough memory, for the neighbors or for anything else in the calculation, those
   of all the atoms are no longer kept, and are searched again at each step. The results are the same, but the calculation is slower.
 - With MPI the first process computes everything, on its GPU. With `MULTIGPU` the atoms are shared between the processes, each using its own GPU.
-- `MASK` and [COORDINATION_MOMENTS](COORDINATION_MOMENTS.md) need the contact matrix, which can be computed on the GPU only with `GPU_BACKEND=OPENACC`: they
-  stop with an error. For the same reason, if an input uses the matrix of a shortcut (e.g. `q6_mat`), it is computed on the CPU.
-- [LOCAL_Q6](LOCAL_Q6.md) and the similar ones read the vectors computed by [Q6](Q6.md) from the memory of the CPU. Other actions that use them, such as
-  [LOCAL_AVERAGE](LOCAL_AVERAGE.md), can run on the GPU only with [gpu_openacc](module_gpu_openacc.md).
+- With `MASK` only the sums of the atoms for which the mask is not zero are computed.
+- If an input uses the matrix of a shortcut (e.g. `q6_mat`), it is computed on the CPU.
+- [LOCAL_Q6](LOCAL_Q6.md) and the similar ones read the vectors computed by [Q6](Q6.md) from the memory of the CPU.
+- [SIMPLECUBIC](SIMPLECUBIC.md), [TETRAHEDRAL](TETRAHEDRAL.md), [COORDINATION_SHELL_FUNCTION](COORDINATION_SHELL_FUNCTION.md), [COORDINATION_SHELL_AVERAGE](COORDINATION_SHELL_AVERAGE.md)
+  and [LOCAL_AVERAGE](LOCAL_AVERAGE.md) compute on the GPU only the contact matrix (see below), and everything else on the CPU: the gain is small.
 
 Time in ms of a step (value and forces) on an A100 with 8 CPU threads, and on 32 CPU cores (Xeon 8358), with `SWITCH={RATIONAL R_0=0.3 D_MAX=0.6}`
 and `MEAN`, for atoms at random with the density of 70 to 75 atoms per nm$^3$:

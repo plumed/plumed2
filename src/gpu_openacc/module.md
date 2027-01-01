@@ -112,7 +112,7 @@ the donor). Set `D_MAX` in the switching functions to keep the lists short. The 
 
 ### Coordination numbers and Steinhardt parameters
 
-With `USEGPU`, [COORDINATIONNUMBER](COORDINATIONNUMBER.md), [FCCUBIC](FCCUBIC.md) and [Q1](Q1.md), [Q3](Q3.md), [Q4](Q4.md), [Q6](Q6.md) (and so
+With `USEGPU`, [COORDINATIONNUMBER](COORDINATIONNUMBER.md), [COORDINATION_MOMENTS](COORDINATION_MOMENTS.md), [FCCUBIC](FCCUBIC.md) and [Q1](Q1.md), [Q3](Q3.md), [Q4](Q4.md), [Q6](Q6.md) (and so
 [LOCAL_Q1](LOCAL_Q1.md), ..., [LOCAL_AVERAGE](LOCAL_AVERAGE.md) that use their output) compute the sums over the neighbours
 of each atom on the GPU in a single pass, without building the contact matrix (see `src/gpu_openacc/NeighborSums.cpp`): only the positions and the linked cells go to the GPU, and only the sums and the forces on the atoms
 come back. The functions are those that the CPU uses without `USEGPU` (`src/symfunc/NeighborSums.h` in PLUMED): the linked cells are built on the CPU and searched on the GPU, in any box, one GPU thread per atom. With up to 512
@@ -128,8 +128,7 @@ The results are those of the CPU version (in double precision). On one A100 (8 C
 COORDINATIONNUMBER 2.5 (20000 atoms) and 10.6 (100000), Q6 11.1 and 47; on 32 CPU cores 3.4, 21, 15.8 and 88.
 `GPU_BACKEND=OPENACC` is needed only if the module [gpu_cuda_hip](module_gpu_cuda_hip.md) is installed too: its backend for these sums,
 `GPU_BACKEND=CUDA`, works also on AMD GPUs and is faster (1.2, 3.9, 7.9 and 33 ms).
-This is not used with `MASK`, and for [COORDINATION_MOMENTS](COORDINATION_MOMENTS.md): the contact matrix is then computed
-on the GPU as before. The actions of the contact matrix (e.g. `q6_mat`, `q6_sh`) are still created, and are computed (on the GPU)
+With `MASK` only the sums of the atoms for which the mask is not zero are computed. The actions of the contact matrix (e.g. `q6_mat`, `q6_sh`) are still created, and are computed (on the GPU)
 only when another action uses them.
 For Q1, ..., Q6 the norm of the vector of the $2l+1$ sums (`Q6_NORM`, as [COMBINE](COMBINE.md) and the square root) is always
 computed on the CPU, which is faster than moving the $2(2l+1)$ vectors to the GPU and back.
