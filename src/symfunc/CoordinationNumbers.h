@@ -37,6 +37,9 @@ public:
   static std::string contactMatrixInput( const std::string& lab, const std::string& sp_str,
                                          const std::string& spa_str, const std::string& spb_str,
                                          ActionShortcut* action, std::string& mask );
+/// True if the switching function in the input of the contact matrix is CUSTOM or MATHEVAL. Only the CONTACT_MATRIX of the CPU has them:
+/// the sums over the neighbours are then computed from the matrix
+  static bool hasCustomSwitch( const std::string& matinp );
 /// Registers USEGPU (with its description), GPU_BACKEND and MULTIGPU
   static void gpuKeywords( Keywords& keys, const std::string& usegpu );
 /// The keywords that select where a shortcut is computed, for the actions that it creates

@@ -33,7 +33,11 @@ function plumed_regtest_after(){
   echo "a: ALPHARMSD RESIDUES=all R_0=0.1 USEGPU GPU_BACKEND=TEST" | cat head - > plumed_failure.dat
   echo "PRINT ARG=a FILE=colvar_failure" >> plumed_failure.dat
   export TEST_BACKEND_FAILS=1
-  plumed_with_ranks 2 driver --plumed plumed_failure.dat --ixyz amyloid.xyz > failure.out 2>&1 && echo "NO ERROR" > failure
+  # (one process can be stopped by the other before it prints its message: the run is repeated until both are there)
+  for attempt in 1 2 3 4 5 ; do
+    plumed_with_ranks 2 driver --plumed plumed_failure.dat --ixyz amyloid.xyz > failure.out 2>&1 && echo "NO ERROR" > failure
+    grep -q "the test backend fails" failure.out && grep -q "failed on another process" failure.out && break
+  done
   for text in "the test backend fails" "on the GPU failed on another process" ; do
     grep -q "$text" failure.out && echo "$text"
   done >> failure

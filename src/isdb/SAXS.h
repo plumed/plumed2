@@ -128,6 +128,9 @@ private:
   bool launchPreserveRandom_=false;
   Random formFactorRandom_;
   Random launchFormFactorRandom_;
+  // step of the last draw of the deuterated residues, now and before launch(): there is one draw per step
+  long long int deuterationStep_=-1;
+  long long int launchDeuterationStep_=-1;
   bool onebead;
   bool resolution;
   bool chi2;
@@ -150,6 +153,8 @@ private:
   std::vector<double> exposure_;
   std::vector<double> newExposure_;
   unsigned long long exposureUpdates_=0;
+  /// step of the last update of the average exposure
+  long long int lastExposureStep_=0;
   // amplitudes of the beads when they are all buried, all exposed, and all exposed and deuterated (SANS),
   // [k*nres+i], and the signed ones at q=0, not normalised
   struct BeadAmplitudes {

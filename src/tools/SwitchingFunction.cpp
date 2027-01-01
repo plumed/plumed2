@@ -575,6 +575,7 @@ void SwitchingFunction::set(const std::string & definition,std::string& errormsg
       function= std::make_unique<SwitchInterface_lepton>(d0,dmax,r0,func);
     } else {
       errormsg="cannot understand switching function type '"+name+"'";
+      return;
     }
   }
 #undef CHECKandPARSE
@@ -781,6 +782,7 @@ void SwitchingFunctionAccelerable::set(const std::string & definition,std::strin
       errormsg="the custom switching function is not compatible with acceleration";
     } else {
       errormsg="cannot understand switching function type '"+name+"'";
+      return;
     }
   }
 #undef CHECKandPARSE

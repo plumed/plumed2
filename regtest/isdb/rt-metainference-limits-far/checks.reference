@@ -1,0 +1,4 @@
+dup, deviation 1000: force right
+dup, deviation 3000: force right
+dlo, deviation -4000: force right
+dlo, deviation -2000: force right

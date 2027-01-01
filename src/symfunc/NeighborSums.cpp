@@ -409,13 +409,14 @@ NeighborSums<PF>::NeighborSums( const ActionOptions& ao ):
   if( names.empty() ) {
     addValue( shape );
     setNotPeriodic();
-    getPntrToComponent(0)->setDerivativeIsZeroWhenValueIsZero();
+    // with terms of different sign (FCCUBIC, LOCAL_Qn) the sum can be zero and its derivatives different from zero
+    if( PF::notNegative ) {
+      getPntrToComponent(0)->setDerivativeIsZeroWhenValueIsZero();
+    }
   }
   for(const auto & name : names) {
     addComponent( name, shape );
     componentIsNotPeriodic( name );
-    // as the outputs of MATRIX_VECTOR_PRODUCT in the shortcuts without this action
-    copyOutput( getLabel() + "." + name )->setDerivativeIsZeroWhenValueIsZero();
   }
   // the cells: the neighbours are within D_MAX; two cells per cutoff (fewer candidates)
   if( dmax2<0.25*std::numeric_limits<double>::max() ) {

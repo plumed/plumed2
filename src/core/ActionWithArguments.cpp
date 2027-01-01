@@ -397,11 +397,37 @@ void ActionWithArguments::calculateNumericalDerivatives( ActionWithValue* a ) {
   }
 }
 
+Value* ActionWithArguments::findNotCalculated( Value* arg, std::set<Value*>& checked ) {
+  ActionWithValue* action=arg->getPntrToAction();
+  if( !action || arg->isConstant() || !checked.insert(arg).second ) {
+    return nullptr;
+  }
+  if( arg->isAverage() ) {
+    // collected over the trajectory: it does not matter if the last step is not one of those collected
+    return nullptr;
+  }
+  if( arg->calculateOnUpdate() ) {
+    // calculated now from an average, and maybe also from values that are not averages
+    const ActionWithArguments* aa=action->castToActionWithArguments();
+    if( aa ) {
+      for(const auto & a : aa->arguments) {
+        Value* wrong=findNotCalculated( a, checked );
+        if( wrong ) {
+          return wrong;
+        }
+      }
+    }
+    return nullptr;
+  }
+  return action->calculatedAtThisStep() ? nullptr : arg;
+}
+
 void ActionWithArguments::checkArgumentsAreCalculated() const {
+  std::set<Value*> checked;
   for(const auto & arg : arguments) {
-    ActionWithValue* action=arg->getPntrToAction();
-    if( action && !arg->isConstant() && !action->calculateOnUpdate() && !action->isActive() ) {
-      error("the value " + arg->getName() + " was not calculated at the last step. "
+    Value* wrong=findNotCalculated( arg, checked );
+    if( wrong ) {
+      error("the value " + wrong->getName() + (wrong==arg ? "" : ", used by " + arg->getName() + ",") + " was not calculated at the last step. "
             "At the end of the run (e.g. with STRIDE=0, the default) only the values that are collected or averaged over the trajectory "
             "(e.g. with COLLECT or HISTOGRAM), or used at the last step by another action, can be written. Use STRIDE to write an instantaneous value");
     }

@@ -178,8 +178,8 @@ LocalCrystallinity::LocalCrystallinity( const ActionOptions& ao):
     readInputLine( getShortcutLabel() + "_cossum" + istr + ": MATRIX_VECTOR_PRODUCT ARG=" + getShortcutLabel() + "_cos" + istr + "," + getShortcutLabel() + "_ones");
     readInputLine( getShortcutLabel() + "_sinsum" + istr + ": MATRIX_VECTOR_PRODUCT ARG=" + getShortcutLabel() + "_sin" + istr + "," + getShortcutLabel() + "_ones");
     // And average the sine and cosine over the number of bonds
-    readInputLine( getShortcutLabel() + "_cosmean" + istr + ": CUSTOM FUNC=select(y,x/y,0) PERIODIC=NO ARG=" + getShortcutLabel() + "_cossum" + istr + "," + getShortcutLabel() + "_denom");
-    readInputLine( getShortcutLabel() + "_sinmean" + istr + ": CUSTOM FUNC=select(y,x/y,0) PERIODIC=NO ARG=" + getShortcutLabel() + "_sinsum" + istr + "," + getShortcutLabel() + "_denom");
+    readInputLine( getShortcutLabel() + "_cosmean" + istr + ": CUSTOM FUNC=select(y,x/select(y,y,1),0) PERIODIC=NO ARG=" + getShortcutLabel() + "_cossum" + istr + "," + getShortcutLabel() + "_denom");
+    readInputLine( getShortcutLabel() + "_sinmean" + istr + ": CUSTOM FUNC=select(y,x/select(y,y,1),0) PERIODIC=NO ARG=" + getShortcutLabel() + "_sinsum" + istr + "," + getShortcutLabel() + "_denom");
     // And work out the square modulus of this complex number
     readInputLine( getShortcutLabel() + "_" + istr + ": CUSTOM FUNC=x*x+y*y PERIODIC=NO ARG=" + getShortcutLabel() + "_cosmean" + istr + "," + getShortcutLabel() + "_sinmean" + istr);
     // These are all the kvectors that we are adding together in the final combine for the final CV

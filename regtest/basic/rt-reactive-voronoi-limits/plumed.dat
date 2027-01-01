@@ -1,0 +1,7 @@
+# An anchor that is one of the centers: with these switching functions the slope divided by the distance is infinite when the distance is zero
+r1: VORONOI_ROLE CENTERS=1-3 ASSIGNED=4-6 REFERENCE=0 KAPPA=10 ANCHORS=1 SWITCH={EXP R_0=0.3 D_0=-0.1}
+r2: VORONOI_ROLE CENTERS=1-3 ASSIGNED=4-6 REFERENCE=0 KAPPA=10 ANCHORS=2,7 SWITCH={RATIONAL R_0=0.3 D_0=-0.1} COMPLEMENT=1,0
+BIASVALUE ARG=r1,r2
+# a box written with rounding errors out of the diagonal is still orthorhombic
+p: VORONOI_DISTANCE CENTERS=1-3 ASSIGNED=4-6 REFERENCE=1 KAPPA=10 REDUCTION=DIPOLE GROUP1=1-3
+PRINT ARG=r1,r2,p FILE=COLVAR FMT=%.5f

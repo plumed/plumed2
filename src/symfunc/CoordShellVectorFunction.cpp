@@ -544,8 +544,10 @@ CoordShellVectorFunction::CoordShellVectorFunction(const ActionOptions& ao):
   std::string mask;
   const std::string matinp = CoordinationNumbers::contactMatrixInput( getShortcutLabel(), sp_str, specA, specB, this, mask );
   // FCCUBIC is computed without the contact matrix, if possible
-  const bool fused = getName()=="FCCUBIC" && mask.length()==0;
-  const CoordinationNumbers::Where where = CoordinationNumbers::readWhere( this, fused ? "" : (getName()=="FCCUBIC" ? "MASK" : getName()) );
+  const bool nomatrix = getName()=="FCCUBIC" && mask.length()==0;
+  const CoordinationNumbers::Where where = CoordinationNumbers::readWhere( this, nomatrix ? "" : (getName()=="FCCUBIC" ? "MASK" : getName()) );
+  // on the CPU a CUSTOM switching function needs the contact matrix
+  const bool fused = nomatrix && !( where.backend.empty() && CoordinationNumbers::hasCustomSwitch( matinp ) );
   // The contact matrix and what is computed from it are created also when they are not needed, as inputs can use their labels: they are
   // computed only if something uses them
   readInputLine( matLab + ": CONTACT_MATRIX" + matinp + " COMPONENTS" + (mask.length()>0 ? " MASK=" + mask : "")
@@ -585,35 +587,44 @@ CoordShellVectorFunction::CoordShellVectorFunction(const ActionOptions& ao):
   createLabel(vfunc)
   createLabel(r);
   std::string alpha;
+  // An atom that is in both SPECIESA and SPECIESB is in the list of its own neighbours, with a vector and a weight that are zero:
+  // the length, its derivatives and the functions are set to zero there. Their weight is zero, but the forces would not be numbers
+  const std::string rfunc = "select(d2,sqrt(select(d2,d2,1)),0);d2=x*x+y*y+z*z";
   if( getName()=="FCCUBIC" ) {
     parse("ALPHA",alpha);
     readInputLine( vfuncLab + ": FCCUBIC_FUNC "
                    "ARG=" + xvec + "," + yvec + "," + zvec+ " ALPHA=" + alpha + " MASK=" + matLab + ".w");
   } else if( getName()=="TETRAHEDRAL" ) {
     readInputLine( rLab + ": CUSTOM ARG=" + xvec + "," + yvec + "," + zvec + " "
-                   "PERIODIC=NO FUNC=sqrt(x*x+y*y+z*z)");
+                   "PERIODIC=NO FUNC=" + rfunc);
     readInputLine( vfuncLab + ": CUSTOM "
                    "ARG=" + xvec + "," + yvec + "," + zvec + "," + rLab
                    + " VAR=x,y,z,r PERIODIC=NO "
-                   "FUNC=((x+y+z)/r)^3+((x-y-z)/r)^3+((-x+y-z)/r)^3+((-x-y+z)/r)^3" );
+                   "FUNC=select(r,((x+y+z)/s)^3+((x-y-z)/s)^3+((-x+y-z)/s)^3+((-x-y+z)/s)^3,0);s=select(r,r,1)" );
   } else if( getName()=="SIMPLECUBIC" ) {
     readInputLine( rLab + ": CUSTOM ARG=" + xvec + "," + yvec + "," + zvec
-                   + " PERIODIC=NO FUNC=sqrt(x*x+y*y+z*z)");
+                   + " PERIODIC=NO FUNC=" + rfunc);
     readInputLine( vfuncLab + ": CUSTOM "
                    "ARG=" + xvec + "," + yvec + "," + zvec + "," + rLab
-                   + " VAR=x,y,z,r PERIODIC=NO FUNC=(x^4+y^4+z^4)/(r^4)" );
+                   + " VAR=x,y,z,r PERIODIC=NO FUNC=select(r,(x^4+y^4+z^4)/(select(r,r,1)^4),0)" );
   } else {
     std::string myfunc;
     parse("FUNCTION",myfunc);
+    // the definitions of intermediate variables, that follow the expression
+    const std::size_t end=myfunc.find(";");
+    const std::string expression = "(" + myfunc.substr(0,end) + ")";
+    // The definitions are read from the last one, and each can use only those that follow it. The length of the vector is the last one,
+    // so that it does not change if the user defines an intermediate variable called r, x, y or z
+    const std::string definitions = (end==std::string::npos ? "" : myfunc.substr(end)) + ";shell_d2=x*x+y*y+z*z";
     if( myfunc.find("r")!=std::string::npos ) {
       readInputLine( rLab + ": CUSTOM ARG=" + xvec + "," + yvec + "," + zvec
-                     + " PERIODIC=NO FUNC=sqrt(x*x+y*y+z*z)");
+                     + " PERIODIC=NO FUNC=" + rfunc);
       readInputLine( vfuncLab + ": CUSTOM "
                      "ARG=" + xvec + "," + yvec + "," + zvec + "," + rLab
-                     + " VAR=x,y,z,r PERIODIC=NO FUNC=" + myfunc );
+                     + " VAR=x,y,z,r PERIODIC=NO FUNC=select(shell_d2," + expression + ",0)" + definitions );
     } else {
       readInputLine( vfuncLab + ": CUSTOM ARG=" + xvec + "," + yvec + "," + zvec
-                     + " PERIODIC=NO FUNC=" + myfunc );
+                     + " PERIODIC=NO FUNC=select(shell_d2," + expression + ",0)" + definitions );
     }
   }
   // Hadamard product of function above and weights
@@ -648,7 +659,7 @@ CoordShellVectorFunction::CoordShellVectorFunction(const ActionOptions& ao):
     }
     // And normalise
     readInputLine( olab + ": CUSTOM "
-                   "ARG=" + getShortcutLabel() + "," + denomLab + " FUNC=select(y,x/y,0) PERIODIC=NO");
+                   "ARG=" + getShortcutLabel() + "," + denomLab + " FUNC=select(y,x/select(y,y,1),0) PERIODIC=NO");
   }
   // And expand the functions
   std::map<std::string,std::string> keymap;
