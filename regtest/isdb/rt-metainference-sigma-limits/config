@@ -1,0 +1,36 @@
+plumed_modules=isdb
+mpiprocs=2
+type=driver
+arg="--plumed plumed.dat --ixyz traj.xyz --multi 2 --timestep 0.002"
+
+# the distance between atoms 1 and 2 is equal in the two replicas; those between atoms 1 and 3 (first replica)
+# and between atoms 1 and 4 (second replica) differ by 0.01, and by 0.1 at step 6
+function plumed_regtest_before(){
+  local i d
+  for ((i=0;i<200;i++)) ; do
+    d=1.01
+    if ((i==6)) ; then d=1.1 ; fi
+    printf "4\n10 10 10\nX 0 0 0\nX 1.2 0 0\nX 1 0 0\nX $d 0 0\n"
+  done > traj.xyz
+}
+
+function plumed_regtest_after(){
+  # the random numbers are not compared with a reference: only what must be true for any generator
+  {
+    for r in 0 1; do
+      awk -v r=$r '/^#! FIELDS/{for(i=3;i<=NF;i++) name[i-2]=$i}
+        !/^#/{n++
+          for(i=2;i<=NF;i++) if($i!~/^-?[0-9.]+$/) bad[i]++
+          for(i=6;i<=7;i++) if(!($i>0 && $i<=0.5)) out[i]++
+          # sigma can be so close to a limit that it is printed as the limit, but very rarely
+          for(i=8;i<=9;i++) {if(!($i>=0.1 && $i<=0.5)) out[i]++; if(($i==0.1 || $i==0.5) && ++limit[i]>3) out[i]++}
+          for(i=6;i<=9;i++) {if($i!=old[i]) moves[i]++; old[i]=$i}}
+        # the SIGMA_MAX estimated with step 6 are 0.071 and 0.308, those without it 0.007 and 0.041
+        !/^#/ && n==7{last[10]=$10; last[11]=$11}
+        END{for(i=2;i<=5;i++) print "replica " r ", " name[i] ": " (n==200 && !bad[i] ? "finite" : "not finite")
+            for(i=6;i<=9;i++) print "replica " r ", " name[i] ": " (out[i] ? "not " : "") "between its limits, " (moves[i]>20 ? "" : "not ") "sampled"
+            print "replica " r ", " name[10] ": " (last[10]>0.04 ? "" : "not ") "in the range estimated with the last step"
+            print "replica " r ", " name[11] ": " (last[11]>0.1 ? "" : "not ") "in the range estimated with the last step"}' COLVAR.$r
+    done
+  } > checks
+}

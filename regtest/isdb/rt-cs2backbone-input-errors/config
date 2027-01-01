@@ -38,5 +38,11 @@ function plumed_regtest_after(){
   cp camshift.db firstres/
   sed -e "s/^#1 /1 /" CAshifts.dat > firstres/CAshifts.dat
   expect_error "shift of the first residue" "ATOMS=1-292 DATADIR=firstres $B"
-  rm -rf bad.dat bad.out nodb noshifts firstres
+  expect_error "no ATOMS" "DATADIR=./ $B"
+  # the structure has two chains
+  mkdir -p chains
+  cp camshift.db chains/
+  { cat CAshifts.dat ; echo "#1 0.0" ; echo "2 61.472" ; echo "#11 0.0" ; } > chains/CAshifts.dat
+  expect_error "shifts of three chains" "ATOMS=1-292 DATADIR=chains $B"
+  rm -rf bad.dat bad.out nodb noshifts firstres chains
 }

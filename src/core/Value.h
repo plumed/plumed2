@@ -82,6 +82,10 @@ private:
   void setValType( const std::string& vtype );
 /// This is used by ActionWithValue to determine if we need to calculate on update
   bool calculateOnUpdate() const ;
+/// True if the value is accumulated or collected over the trajectory
+  bool isAverage() const {
+    return valtype==average;
+  }
 /// The derivatives of the quantity stored in value
   std::map<AtomNumber,Vector> gradients;
 /// The name of this quantiy

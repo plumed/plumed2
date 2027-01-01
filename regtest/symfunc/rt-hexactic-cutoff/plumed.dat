@@ -1,0 +1,6 @@
+# one group, with the cutoff of the switching function
+one: HEXACTIC_PARAMETER SPECIES=1-60 PLANE=xy SWITCH={RATIONAL R_0=0.3 D_MAX=0.6} MEAN VMEAN
+# two groups: the atoms from 20 to 40 are in both
+two: HEXACTIC_PARAMETER SPECIESA=1-40 SPECIESB=20-60 PLANE=xz SWITCH={RATIONAL R_0=0.3 D_MAX=0.6} MEAN VMEAN
+BIASVALUE ARG=one.mean,one_vmean,two.mean,two_vmean
+PRINT ARG=one.mean,one_vmean,two.mean,two_vmean FILE=colvar FMT=%10.5f

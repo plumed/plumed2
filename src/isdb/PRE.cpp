@@ -142,6 +142,9 @@ PRE::PRE(const ActionOptions&ao):
     nga.push_back(t.size());
     t.resize(0);
   }
+  if(nga.empty()) {
+    error("at least one GROUPA is needed");
+  }
 
   // Read in reference values
   rtwo.resize( nga.size() );

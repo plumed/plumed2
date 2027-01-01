@@ -2262,6 +2262,10 @@ void VoronoiRole::calculate() {
       displacements[a]=pbc_ ? pbcDistance(getPosition(i),getPosition(j)) :
                        delta(getPosition(i),getPosition(j));
       const double contact=switches_[switches_.size()==1 ? 0 : a].calculateSqr(displacements[a].modulo2(),slopes[a]);
+      if(displacements[a].modulo2()==0.0) {
+        // an anchor that is the center itself: the distance is always zero, but the slope divided by it can be infinite
+        slopes[a]=0.0;
+      }
       factors[a]=complement_[a] ? 1.0-contact : contact;
       if(complement_[a]) {
         slopes[a]=-slopes[a];
@@ -2950,7 +2954,8 @@ void VoronoiDistance::calculateDipole(const Assignment& assignment) {
     const double pi=std::acos(-1.0);
     for(unsigned axis=0; axis<3; ++axis) {
       for(unsigned other=0; other<3; ++other) {
-        if(axis!=other && box(axis,other)!=0.0) {
+        // an orthorhombic box can have rounding errors out of the diagonal, e.g. if it is written with a finite number of digits
+        if(axis!=other && std::fabs(box(axis,other))>1e-10*std::fabs(box(axis,axis))) {
           error("REDUCTION=DIPOLE currently requires orthorhombic PBC");
         }
       }

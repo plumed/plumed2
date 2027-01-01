@@ -269,8 +269,12 @@ template <class CV, typename myPTM>
 void MatrixTimesMatrix<CV, myPTM>::calculate() {
   const Value* first = getPntrToArgument(0);
   const Value* second = getPntrToArgument(1);
-  if( !getPntrToComponent(0)->isDerivativeZeroWhenValueIsZero() && !doNotCalculateDerivatives() ) {
-    if( first->getNumberOfColumns()<first->getShape()[1] || second->getNumberOfColumns()<second->getShape()[1] ) {
+  if( !doNotCalculateDerivatives() ) {
+    // the elements that are not stored get no forces: it is right only if their derivatives are zero, as their values
+    const auto notAllowed=[]( const Value* arg ) {
+      return !arg->isDerivativeZeroWhenValueIsZero() && arg->getNumberOfColumns()<arg->getShape()[1];
+    };
+    if( notAllowed( first ) || notAllowed( second ) ) {
       error("cannot calculate derivatives for this action with sparse matrices");
     }
   }
@@ -437,7 +441,10 @@ void MatrixTimesMatrix<CV, myPTM>::performTask( std::size_t task_index,
   // Number of nonzero/active multiplications for this selected row of arg0.
   std::size_t arg0_start = task_index*arg0.ncols;
   std::size_t arg0_bookstart = task_index*(1+arg0.ncols);
-  std::size_t nmult = arg0.bookeeping[arg0_bookstart];
+  // When the forces are gathered on the columns task_index is a column of the second matrix: the row
+  // of the first one is found below, and task_index can be larger than the number of its rows.
+  const bool taskIsColumn = actiondata.no_thread_gather && actiondata.gatherForceOnColumns;
+  std::size_t nmult = taskIsColumn ? 0 : arg0.bookeeping[arg0_bookstart];
   // Output bookkeeping entry for this task row.
   std::size_t outrowstart = task_index*(1+actiondata.outmat.ncols);
   std::size_t output_rowlen = actiondata.outmat[outrowstart];

@@ -1,0 +1,20 @@
+plumed_modules=isdb
+mpiprocs=2
+type=driver
+arg="--plumed plumed.dat --ixyz traj.xyz --multi 2 --timestep 0.002"
+
+# the distances of the two replicas always differ by 0.1
+function plumed_regtest_before(){
+  local i
+  for ((i=0;i<10;i++)) ; do printf "3\n10 10 10\nX 0 0 0\nX 1 0 0\nX 1.1 0 0\n" ; done > traj.xyz
+}
+
+function plumed_regtest_after(){
+  # the restarted run has DSIGMA=0: sigma should stay where the first run left it
+  { echo RESTART ; sed -e 's/DSIGMA=0.02/DSIGMA=0/' -e 's/FILE=SIGMA/FILE=SIGMA_RESTART/' plumed.dat ; } > restart.dat
+  $mpi $plumed driver --plumed restart.dat --ixyz traj.xyz --multi 2 --timestep 0.002 < /dev/null > g2.out 2> g2.err || return 1
+  for r in 0 1; do
+    paste SIGMA.$r SIGMA_RESTART.$r | awk -v r=$r '!/^#/{if($2<0.099) low++; last=$2; if(NR==2) first=$4}
+      END{d=last-first; print "replica " r ": GENERIC, sigma " (low ? "" : "never ") "below SIGMA_MIN, after the restart " (d*d<1e-10 ? "the same" : "different")}'
+  done > checks
+}

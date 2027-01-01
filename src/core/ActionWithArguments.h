@@ -24,6 +24,7 @@
 
 #include "Action.h"
 #include "Value.h"
+#include <set>
 #include <vector>
 
 namespace PLMD {
@@ -86,6 +87,9 @@ public:
 /// For the actions that can write at the end of the run (with STRIDE=0): it is an error if an argument was not calculated at the
 /// last step, because it is not an average, nor a constant, and no other action used it. Its value would be zero, or that of another step
   void checkArgumentsAreCalculated() const;
+/// Used by checkArgumentsAreCalculated: arg, or the first of the values that it is calculated from, that was not calculated at the
+/// last step (nullptr if there are none)
+  static Value* findNotCalculated( Value* arg, std::set<Value*>& checked );
 /// Used to calculate constant values in startup
   virtual bool calculateConstantValues( const bool& have_atoms );
 /// Get the gradient for this action

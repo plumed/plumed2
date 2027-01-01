@@ -274,7 +274,7 @@ LocalAverage::LocalAverage(const ActionOptions&ao):
     auto stringDiv=[&](const std::string& num, char realImm) {
       return specB + "_"+realImm+"mn-" + num + ": CUSTOM ARG="
              + specB + "_sp."+realImm+"m-" + num + ","
-             + specB + "_denom FUNC=select(y,x/y,0) PERIODIC=NO";
+             + specB + "_denom FUNC=select(y,x/select(y,y,1),0) PERIODIC=NO";
     };
     for(int i=-l; i<=l; ++i) {
       std::string num = getMomentumSymbol(i);
@@ -316,7 +316,7 @@ LocalAverage::LocalAverage(const ActionOptions&ao):
     readInputLine( twoLab+": MATRIX_VECTOR_PRODUCT ARG=" +av2Lab + "," + lonesLab
                    + where.product);
     readInputLine( getShortcutLabel() + ": CUSTOM "
-                   "ARG=" + twoLab + " FUNC=select(x,sqrt(x),0) PERIODIC=NO");
+                   "ARG=" + twoLab + " FUNC=select(x,sqrt(select(x,x,1)),0) PERIODIC=NO");
   } else {
     readInputLine( prodLab + ": MATRIX_VECTOR_PRODUCT "
                    "ARG=" +matLab + ","+ specB

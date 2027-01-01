@@ -6,3 +6,12 @@ arg="--plumed plumed.dat --mf_pdb traj.pdb"
 function plumed_regtest_before(){
   for ((i=0;i<10;i++)) ; do cat structure.pdb ; done > traj.pdb
 }
+
+# with LOGN the uncertainties are relative to the data, those of the experiment are not
+function plumed_regtest_after(){
+  export PLUMED_STACK_TRACE=no
+  echo "SAXS ATOMS=1-3 NOPBC PARAMETERS1=1.0 PARAMETERS2=1.5 PARAMETERS3=0.8 QVALUE1=0.02 EXPINT1=1.0 EXPERR1=0.1 DOSCORE NOISETYPE=GENERIC LIKELIHOOD=LOGN SIGMA_MIN_FROM_EXPERR SIGMA_MIN=0.05 SIGMA_MEAN0=0.01 TEMP=300" > bad.dat
+  $plumed driver --plumed bad.dat --mf_pdb structure.pdb > bad.out 2>&1
+  echo "LOGN: exit code $?" > errors
+  grep -h -m1 -o "with LIKELIHOOD=LOGN.*" bad.out | sed 's/ *$//' >> errors
+}

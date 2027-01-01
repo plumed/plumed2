@@ -15,8 +15,8 @@ Check out upstream tag `8.6.1` before importing. From this directory:
 ```
 
 Python 3 and `patch` are required. `import.py` flattens the upstream scalar
-sources, wraps their namespace in `PLMD`, replaces the JIT feature macro, and
-applies `plumed.patch` with no fuzz. It stages the complete import before
+sources, wraps their namespace in `PLMD`, replaces the JIT feature macro,
+applies `plumed.patch` with no fuzz, and normalizes the source banners. It stages the complete import before
 replacing any vendored sources. Neither importer stages changes in Git.
 Upstream copyright notices are retained. Vector expressions are intentionally
 excluded: PLUMED uses the scalar API and does not expose the separate upstream
@@ -35,6 +35,8 @@ excluded: PLUMED uses the scalar API and does not expose the separate upstream
 - Interpreter fallback when x86 AVX is unavailable, and error reporting for JIT
   compilation failures.
 - Releasing generated code before rebuilding it on variable rebinding.
+- Stack probing for large generated frames in both compiled expression APIs.
+- Bitwise x86 JIT negation to preserve the sign of zero.
 - Floating-point ARM64 step/delta comparisons, including negative zero and NaN.
 
 To inspect or update the patch, generate an unpatched baseline:
@@ -43,17 +45,28 @@ To inspect or update the patch, generate an unpatched baseline:
 python3 import.py /path/to/openmm --unpatched --output-dir /tmp/lepton-baseline
 ```
 
-Compare that baseline with the final `.h`/`.cpp` files and regenerate a unified
-patch using paths `a/filename` and `b/filename`. For a reproduction check, import
+Compare that baseline with the final `.h`/`.cpp` bodies after removing the leading
+PLUMED banner, and regenerate a unified patch using paths `a/filename` and
+`b/filename`. For a reproduction check, import
 into another directory with `--output-dir` and compare its sources byte for byte.
 Future upstream updates require reviewing patch application and semantics.
+
+## Explicit inputs
+
+`CompiledInputExpression` compiles the supplied tree and binds input offsets
+once, with the last occurrence winning for duplicate names. Each interpreter call
+needs a private buffer of `scratchSize()` doubles. Generated code reports zero
+and keeps arguments to built-in callbacks private to the call. User-supplied
+callbacks remain on the bound-variable API because they can own mutable state.
+`CompiledExpression` continues to provide bound variables and its existing
+evaluation interface.
+
+## Validation on Apple Silicon
 
 Native ARM64 validation includes `rt-lepton`, `rt-lepton-asmjit`,
 `rt-make-lepton-jit`, and the switching-function tests. `rt42` provides detailed
 C++ versus Lepton timings. Configure accepts x86/x64 and AArch64; other
 architectures continue to use the interpreter.
-
-## Validation on Apple Silicon
 
 With this port, the basic regression suite completed with 241 passing tests,
 59 dependency-related skips, and no failures. The focused JIT regression also

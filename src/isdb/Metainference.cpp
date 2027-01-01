@@ -123,7 +123,8 @@ the simulated ensemble, sampling is the best choice when there are no reasons to
 The prior of each uncertainty is a Jeffreys prior. With a single uncertainty for all the data (GAUSS and OUTLIERS)
 the scale and the offset add one more Jeffreys prior each, which compensates for the
 weaker restraint that results from sampling them. With an uncertainty per data point (MGAUSS, MARGINAL, MOUTLIERS and GENERIC)
-they do not change the prior.
+they do not change the prior. For this reason, if the scale or the offset are sampled, GAUSS and MGAUSS (or OUTLIERS and MOUTLIERS)
+give different energies and forces also with a single data point.
 
 The random numbers of the Monte Carlo are seeded from the clock, so that two runs are different;
 SEED makes them reproducible. With several METAINFERENCE actions, or ISDB collective variables with DOSCORE,

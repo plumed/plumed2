@@ -38,7 +38,8 @@ and when there is CPU work to do in the meantime: PLUMED starts these actions be
 and collects their results when it reaches them in the input, so that the two overlap. For this reason write the actions
 that use the GPU after the expensive ones that use the CPU: if the GPU action comes first, PLUMED waits for it and only then starts
 the CPU ones. The actions that move the atoms, as [WHOLEMOLECULES](WHOLEMOLECULES.md), go before both, since what follows them starts only when they have
-been calculated. Actions on the GPU overlap with each other in any order.
+been calculated. Actions on the GPU overlap with each other in any order, unless one of them uses what another one calculates: then it starts
+when that one has been calculated.
 
 On the funnel input (three [COORDINATION](COORDINATION.md) between one atom and 2207 atoms) the CPU version ran at
 600 ns/day and the CUDA version at 460 ns/day: here the CPU is the better choice. Without the overlap the CUDA version
@@ -77,7 +78,8 @@ and for four copies of it (12568 atoms, 283346 with the water), with 15 q values
 | `ONEBEAD`, `GPU_BACKEND=CUDA` | 390 | - | 114 | - |
 
 - Use `ONEBEAD` if it is accurate enough for the q values of interest, or apply the bias every few steps (`STRIDE` of [BIASVALUE](BIASVALUE.md), and of
-  [WHOLEMOLECULES](WHOLEMOLECULES.md) if it is used).
+  [WHOLEMOLECULES](WHOLEMOLECULES.md) if it is used, but only if no other action needs the whole molecules at the steps in between,
+  e.g. another collective variable with `NOPBC` or a [DUMPATOMS](DUMPATOMS.md)).
 - With a few hundred beads single precision is not faster than double.
 - With replicas (Metainference) and a GPU for each of them the speed of each replica is almost the same as that of a single simulation:
   137 ns/day in place of 145 with four replicas of one protein.
