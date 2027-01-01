@@ -1344,6 +1344,7 @@ void PlumedMain::justCalculate() {
         }
         // This retrieves components called bias
         if(av) {
+          av->setCalculatedAtThisStep();
           bias+=av->getOutputQuantity("bias");
           work+=av->getOutputQuantity("work");
           av->setGradientsIfNeeded();

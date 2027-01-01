@@ -929,6 +929,7 @@ void SwitchingFunction::set(const std::string & definition,std::string& errormsg
       function = PLMD::Tools::make_unique<switchContainers::leptonSwitch>(d0,dmax,r0,func);
     } else {
       errormsg="cannot understand switching function type '"+name+"'";
+      return;
     }
   }
 #undef CHECKandPARSE

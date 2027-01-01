@@ -379,7 +379,7 @@ LocalSteinhardt::LocalSteinhardt(const ActionOptions& ao):
       readInputLine( concat_str );
     }
     // Now normalise all the vectors by doing Hadammard "product" with normalising matrix
-    readInputLine( getShortcutLabel() + "_vecs: CUSTOM ARG=" + getShortcutLabel() + "_uvecs," + getShortcutLabel() + "_nmat FUNC=select(y,x/y,0) PERIODIC=NO");
+    readInputLine( getShortcutLabel() + "_vecs: CUSTOM ARG=" + getShortcutLabel() + "_uvecs," + getShortcutLabel() + "_nmat FUNC=select(y,x/select(y,y,1),0) PERIODIC=NO");
     // And transpose the matrix
     readInputLine( getShortcutLabel() + "_vecsT: TRANSPOSE ARG=" + getShortcutLabel() + "_vecs" );
     std::string sw_str;
@@ -422,10 +422,10 @@ LocalSteinhardt::LocalSteinhardt(const ActionOptions& ao):
       readInputLine( concat_str );
     }
     // Now normalise all the vectors by doing Hadammard "product" with normalising matrix
-    readInputLine( getShortcutLabel() + "_vecsA: CUSTOM ARG=" + getShortcutLabel() + "_uvecsA," + getShortcutLabel() + "_nmatA FUNC=select(y,x/y,0) PERIODIC=NO");
+    readInputLine( getShortcutLabel() + "_vecsA: CUSTOM ARG=" + getShortcutLabel() + "_uvecsA," + getShortcutLabel() + "_nmatA FUNC=select(y,x/select(y,y,1),0) PERIODIC=NO");
     // Now do second matrix
     if( sp_labb.size()==1 ) {
-      readInputLine( getShortcutLabel() + "_nmatB: OUTER_PRODUCT ARG=" +  sp_laba[0] + "_norm," + getShortcutLabel() + "_uvec");
+      readInputLine( getShortcutLabel() + "_nmatB: OUTER_PRODUCT ARG=" + getShortcutLabel() + "_uvec," + sp_labb[0] + "_norm");
       readInputLine( getShortcutLabel() + "_uvecsBT: VSTACK" + getArgsForStack( l, sp_labb[0] ) );
       readInputLine( getShortcutLabel() + "_uvecsB: TRANSPOSE ARG=" + getShortcutLabel() + "_uvecsBT");
     } else {
@@ -449,7 +449,7 @@ LocalSteinhardt::LocalSteinhardt(const ActionOptions& ao):
       readInputLine( concat_str );
     }
     // Now normalise all the vectors by doing Hadammard "product" with normalising matrix
-    readInputLine( getShortcutLabel() + "_vecsB: CUSTOM ARG=" + getShortcutLabel() + "_uvecsB," + getShortcutLabel() + "_nmatB FUNC=select(y,x/y,0) PERIODIC=NO");
+    readInputLine( getShortcutLabel() + "_vecsB: CUSTOM ARG=" + getShortcutLabel() + "_uvecsB," + getShortcutLabel() + "_nmatB FUNC=select(y,x/select(y,y,1),0) PERIODIC=NO");
     std::string sw_str;
     parse("SWITCH",sw_str);
     readInputLine( getShortcutLabel() + "_cmap: CONTACT_MATRIX GROUPA=" + spa_str + " GROUPB=" + spb_str + " SWITCH={" + sw_str + "}");
@@ -468,7 +468,7 @@ LocalSteinhardt::LocalSteinhardt(const ActionOptions& ao):
   // And just the sum of the coordination numbers
   readInputLine( getShortcutLabel() + "_denom: MATRIX_VECTOR_PRODUCT ARG=" + getShortcutLabel() + "_cmap," + getShortcutLabel() +"_ones");
   // And matheval to get the final quantity
-  readInputLine( getShortcutLabel() + "_av: CUSTOM ARG=" + getShortcutLabel() + "," + getShortcutLabel() + "_denom FUNC=select(y,x/y,0) PERIODIC=NO");
+  readInputLine( getShortcutLabel() + "_av: CUSTOM ARG=" + getShortcutLabel() + "," + getShortcutLabel() + "_denom FUNC=select(y,x/select(y,y,1),0) PERIODIC=NO");
   // And this expands everything
   multicolvar::MultiColvarShortcuts::expandFunctions( getShortcutLabel(), getShortcutLabel() + "_av", "", this );
 }

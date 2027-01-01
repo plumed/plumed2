@@ -14,6 +14,14 @@ function expect_error(){
   rm -f bad.dat bad.out bad_vector other
 }
 
+# the last step is 4: c is collected only then, and i is calculated at step 0
+with_average="d: DISTANCE ATOMS1=1,2 ATOMS2=3,4
+i: CUSTOM ARG=d FUNC=x*x PERIODIC=NO
+si: SUM ARG=i PERIODIC=NO
+PRINT ARG=si STRIDE=1000 FILE=other
+c: COLLECT ARG=d TYPE=vector STRIDE=4
+m: CUSTOM ARG=c,i FUNC=x*0+y PERIODIC=NO"
+
 function plumed_regtest_after(){
   # the values of these vectors were zero, with no message
   expect_error "DUMPVECTOR of an instantaneous vector" "d: DISTANCE ATOMS1=1,2 ATOMS2=3,4
@@ -24,4 +32,9 @@ DUMPPDB ARG=d FILE=bad_vector"
   expect_error "DUMPVECTOR of a vector that is not calculated at the last step" "d: DISTANCE ATOMS1=1,2 ATOMS2=3,4
 PRINT ARG=d STRIDE=1000 FILE=other
 DUMPVECTOR ARG=d FILE=bad_vector"
+  # another action makes it from an average too: it was activated again at the end, and this vector, of an earlier step, was written
+  expect_error "DUMPVECTOR of a vector that is used with an average" "$with_average
+DUMPVECTOR ARG=i FILE=bad_vector"
+  expect_error "DUMPVECTOR of a function of an average and of that vector" "$with_average
+DUMPVECTOR ARG=m FILE=bad_vector"
 }
