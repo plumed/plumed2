@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from urllib.parse import quote
 
 
 SCRIPT = Path(__file__).with_name("report-sarif.py")
@@ -92,6 +93,31 @@ class ReportTests(unittest.TestCase):
             changed = module.changed_lines("HEAD^1", cwd=tmp)
         # a deletion leaves the file listed, without lines
         self.assertEqual(changed, {"a.cpp": {2}, "b.cpp": {1}})
+
+    def test_special_paths_and_bytes(self):
+        names = ["with space.cpp", 'quote"tab\t.cpp', "caff\u00e8.cpp", "100%.cpp"]
+        with tempfile.TemporaryDirectory() as tmp:
+            git(tmp, "init", "-q")
+            git(tmp, "config", "user.email", "ci@example.com")
+            git(tmp, "config", "user.name", "ci")
+            for name in names:
+                (Path(tmp) / name).write_text("1\n")
+            (Path(tmp) / "latin.cpp").write_bytes(b"1\n")
+            git(tmp, "add", ".")
+            git(tmp, "commit", "-qm", "base")
+            for name in names:
+                (Path(tmp) / name).write_text("1\n2\n")
+            # not UTF-8, and a line that looks like the header of a file in the diff
+            (Path(tmp) / "latin.cpp").write_bytes(b"1\n++ b/x.cpp\ncaff\xe8\n")
+            git(tmp, "add", "-A")
+            git(tmp, "commit", "-qm", "change")
+            changed = module.changed_lines("HEAD^1", cwd=tmp)
+        self.assertEqual(changed, {**{n: {2} for n in names}, "latin.cpp": {2, 3}})
+        # the paths of SARIF are URIs
+        results = [result("r", quote(name), 2) for name in names]
+        found = module.entries({"runs": [{"results": results}]}, "cpp")
+        self.assertEqual([e["path"] for e in found], names)
+        self.assertTrue(all(module.on_changed_lines(e, changed) for e in found))
 
     def test_report_on_changed_lines(self):
         found = module.entries(REPORT, "cpp")

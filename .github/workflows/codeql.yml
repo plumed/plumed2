@@ -96,7 +96,9 @@ jobs:
           BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
         run: python3 .github/codeql/report-sarif.py "$RUNNER_TEMP/codeql-results" "$BASE"
 
+      # if this fails the results are still uploaded to code scanning by the next step
       - name: Keep the CodeQL report
+        continue-on-error: true
         uses: actions/upload-artifact@v6
         with:
           name: codeql-${{ matrix.language }}-sarif
