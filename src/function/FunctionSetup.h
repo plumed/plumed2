@@ -34,6 +34,8 @@ namespace function {
 struct FunctionOptions {
   /// Is the derivative zero if the value is zero
   bool derivativeZeroIfValueIsZero = false;
+  /// Is the function known to be smooth
+  bool smooth = false;
 /// Are multiple components registered with a single name as in SphericalHarmonic and Moments
   std::vector<std::string> multipleValuesForEachRegisteredComponent;
 };
@@ -121,6 +123,11 @@ void FunctionData<T>::setup( T& myfunc,
           action->addComponent( components[i], shape );
         }
       }
+    }
+  }
+  if( options.smooth ) {
+    for(unsigned i=0; i<action->getNumberOfComponents(); ++i) {
+      (action->copyOutput(i))->setSmooth();
     }
   }
   if( options.derivativeZeroIfValueIsZero ) {

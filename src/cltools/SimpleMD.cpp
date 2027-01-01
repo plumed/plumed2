@@ -96,8 +96,8 @@ The statistics file contains the step, the time, the temperature, the configurat
 the total energy (the kinetic energy plus the configurational energy) and the conserved energy, that is
 the total energy plus the energy taken by the thermostat, minus the work done by the PLUMED objects (as given by the `work` components of the biases).
 When a later object adds [ENERGY](ENERGY.md) through [BIASVALUE](BIASVALUE.md), the work of earlier objects
-is weighted by the resulting force multiplier. Smooth [CUSTOM](CUSTOM.md) functions of ENERGY used with BIASVALUE
-are also supported when the upstream work comes from [MOVINGRESTRAINT](MOVINGRESTRAINT.md) at every step.
+is weighted by the resulting force multiplier. Smooth [CUSTOM](CUSTOM.md) functions of ENERGY alone used with BIASVALUE
+(without `step`, `delta`, `nandelta`, `select`, `min`, `max`, `abs`, `floor` and `ceil`) are also supported when the upstream work comes from [MOVINGRESTRAINT](MOVINGRESTRAINT.md) at every step.
 For other rescalings of forces from an object that reports work, simplemd warns and writes `nan` in the
 last column of the statistics file from the affected step onward.
 
@@ -138,7 +138,8 @@ class SimpleMD:
   struct WorkState {
     bool hasWork=false;
     bool smoothWork=true;
-    EnergyBias energyBias=EnergyBias::linear;
+    // If no bias on the energy is found, a rescaling of the forces is not one of those supported
+    EnergyBias energyBias=EnergyBias::unsupported;
     double work=0.0;
     double forceScale=1.0;
     double previousWork=0.0;
@@ -147,10 +148,19 @@ class SimpleMD:
 
   static WorkState classifyWork(const ActionSet& actions) {
     WorkState state;
-    std::vector<const Action*> energyExpressions;
-    const auto isEnergyExpression=[&](const Action* dependency) {
-      return std::find(energyExpressions.begin(),energyExpressions.end(),dependency)!=energyExpressions.end();
+    // All that is calculated from ENERGY, and the smooth functions of ENERGY alone.
+    std::vector<const Action*> energyDependents,energyExpressions;
+    const auto contains=[](const std::vector<const Action*>& list,const Action* dependency) {
+      return std::find(list.begin(),list.end(),dependency)!=list.end();
     };
+    const auto isEnergyDependent=[&](const Action* dependency) {
+      return contains(energyDependents,dependency);
+    };
+    const auto isEnergyExpression=[&](const Action* dependency) {
+      return contains(energyExpressions,dependency);
+    };
+    EnergyBias energyBias=EnergyBias::linear;
+    bool biasesEnergy=false;
     const auto isDirectEnergy=[](const Action* dependency) {
       return dependency->getName()=="ENERGY";
     };
@@ -159,23 +169,32 @@ class SimpleMD:
       const auto& dependencies=action->getDependencies();
       const bool dependsOnlyOnEnergy=!dependencies.empty() &&
                                      std::all_of(dependencies.begin(),dependencies.end(),isEnergyExpression);
-      if(name=="ENERGY" || (name=="CUSTOM_SCALAR" && dependsOnlyOnEnergy)) {
+      const bool dependsOnEnergy=std::any_of(dependencies.begin(),dependencies.end(),isEnergyDependent);
+      const auto* value=action->castToActionWithValue();
+      if(name=="ENERGY" || dependsOnEnergy) {
+        energyDependents.push_back(action.get());
+      }
+      if(name=="ENERGY" || (name=="CUSTOM_SCALAR" && dependsOnlyOnEnergy && value->getConstPntrToComponent(0)->isSmooth())) {
         energyExpressions.push_back(action.get());
       }
 
-      const auto* value=action->castToActionWithValue();
       const auto* pilot=dynamic_cast<const ActionPilot*>(action.get());
       if(value && value->exists(action->getLabel()+".work")) {
         state.hasWork=true;
         state.smoothWork=state.smoothWork && name=="MOVINGRESTRAINT" && pilot && pilot->getStride()==1;
       }
-      if(value && value->exists(action->getLabel()+".bias")) {
+      // The other biases do not rescale the forces of the objects before this one.
+      if(value && dependsOnEnergy && value->exists(action->getLabel()+".bias")) {
+        biasesEnergy=true;
         if(name!="BIASVALUE" || !pilot || pilot->getStride()!=1 || !dependsOnlyOnEnergy) {
-          state.energyBias=EnergyBias::unsupported;
+          energyBias=EnergyBias::unsupported;
         } else if(!std::all_of(dependencies.begin(),dependencies.end(),isDirectEnergy)) {
-          state.energyBias=std::max(state.energyBias,EnergyBias::nonlinear);
+          energyBias=std::max(energyBias,EnergyBias::nonlinear);
         }
       }
+    }
+    if(biasesEnergy) {
+      state.energyBias=energyBias;
     }
     return state;
   }

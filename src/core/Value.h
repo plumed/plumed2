@@ -113,6 +113,8 @@ private:
   double inv_max_minus_min=0.0;
 /// Is the derivative of this quantity zero when the value is zero
   bool derivativeIsZeroWhenValueIsZero=false;
+/// Is this a smooth function of the arguments of its action
+  bool smooth=false;
 /// Complete the setup of the periodicity
   void setupPeriodicity();
 // bring value within PBCs
@@ -238,6 +240,10 @@ public:
   void setDerivativeIsZeroWhenValueIsZero();
 /// Return a bool that tells us if the derivative is zero when the value is zero
   bool isDerivativeZeroWhenValueIsZero() const ;
+/// Say that this is a smooth function of the arguments of its action (by default this is not known)
+  void setSmooth();
+/// True only if this is known to be a smooth function of the arguments of its action
+  bool isSmooth() const ;
 /// Convert the input index to its corresponding indices
   void convertIndexToindices(const std::size_t& index, std::vector<unsigned>& indices ) const ;
 /// Print out all the values in this Value
@@ -515,6 +521,16 @@ bool Value::isConstant() const {
 inline
 void Value::setDerivativeIsZeroWhenValueIsZero() {
   derivativeIsZeroWhenValueIsZero=true;
+}
+
+inline
+void Value::setSmooth() {
+  smooth=true;
+}
+
+inline
+bool Value::isSmooth() const {
+  return smooth;
 }
 
 inline
