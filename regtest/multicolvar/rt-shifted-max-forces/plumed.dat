@@ -1,0 +1,5 @@
+# MAX uses BETA=2, so the first frame can use the unshifted scale.
+# The later frames exceed the range of an ordinary double exponential.
+d: DISTANCES ATOMS1=1,2 ATOMS2=1,3 NOPBC MAX={BETA=2}
+RESTRAINT ARG=d.max AT=0 KAPPA=1
+PRINT ARG=d.max FILE=values FMT=%14.6f

@@ -72,15 +72,18 @@ void FunctionVessel::calculate( const unsigned& current, MultiValue& myvals, std
     double shift=buffer[scale];
     // Ordinary exponents can share the unshifted scale. Changing the scale
     // sparsely avoids repeatedly sweeping through the derivative buffer.
-    if(shift!=0.0 || std::abs(f)>limit) {
+    // Give large positive exponents more room when the exponent derivative
+    // leaves headroom for accumulating forces too.
+    const bool ordinary=f>=-limit && (f<=limit || (f<=300.0 && std::abs(dval)<=1e100));
+    if(shift!=0.0 || !ordinary) {
       if(f==logZeroWeight()) {
         return;
       }
       if(shift==logZeroWeight()) {
-        shift=std::abs(f)<=limit ? 0.0 : f;
+        shift=ordinary ? 0.0 : f;
         buffer[scale]=shift;
       } else if(f-shift>limit) {
-        const double factor=std::exp(shift-f);
+        const double factor=logWeightRescaleFactor(shift,f);
         for(unsigned i=bufstart; i<scale; ++i) {
           buffer[i]*=factor;
         }

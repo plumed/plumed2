@@ -814,7 +814,7 @@ void VesDeltaF::update_tg_and_rct() {
     }
     const double logTarget=inv_gamma_==0.0 ? 0.0 : inv_gamma_*(shift+std::log(tot_prob));
     if(logTarget>targetScale) {
-      const double rescale=std::exp(targetScale-logTarget);
+      const double rescale=logWeightRescaleFactor(targetScale,logTarget);
       Z_tg*=rescale;
       for(double& value : tg_dV_dAlpha_) {
         value*=rescale;
@@ -836,7 +836,7 @@ void VesDeltaF::update_tg_and_rct() {
   if(NumParallel_>1) {
     double globalScale=targetScale;
     comm.Max(globalScale);
-    const double rescale=Z_tg==0.0 ? 0.0 : std::exp(targetScale-globalScale);
+    const double rescale=Z_tg==0.0 ? 0.0 : logWeightRescaleFactor(targetScale,globalScale);
     Z_tg*=rescale;
     for(double& value : tg_dV_dAlpha_) {
       value*=rescale;

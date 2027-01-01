@@ -14,6 +14,7 @@ GNU Lesser General Public License for more details.
 You should have received a copy of the GNU Lesser General Public License
 along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
+#include "tools/LogWeights.h"
 #include "bias/Bias.h"
 #include "bias/ReweightBase.h"
 #include "core/ActionAtomistic.h"
@@ -826,7 +827,7 @@ void EDS::update_statistics() {
       error("LOGWEIGHTS must be finite or negative infinity");
     }
     if(wsum_==0.0 || logWeight>max_logweight_) {
-      const double scale=wsum_==0.0 ? 0.0 : std::exp(max_logweight_-logWeight);
+      const double scale=wsum_==0.0 ? 0.0 : logWeightRescaleFactor(max_logweight_,logWeight);
       wsum_*=scale;
       for(double& ssd : ssds_) {
         ssd*=scale;

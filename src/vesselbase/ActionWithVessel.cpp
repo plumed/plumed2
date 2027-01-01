@@ -409,8 +409,8 @@ void ActionWithVessel::runAllTasks() {
       std::lock_guard<OpenMPLock> lock(bufferLock);
       for(const auto& sum : logSums) {
         const double maximum=std::max(buffer[sum.scale],omp_buffer[sum.scale]);
-        const double accumulated=buffer[sum.scale]==maximum ? 1.0 : std::exp(buffer[sum.scale]-maximum);
-        const double partial=omp_buffer[sum.scale]==maximum ? 1.0 : std::exp(omp_buffer[sum.scale]-maximum);
+        const double accumulated=logWeightRescaleFactor(buffer[sum.scale],maximum);
+        const double partial=logWeightRescaleFactor(omp_buffer[sum.scale],maximum);
         for(unsigned i=sum.begin; i<sum.scale; ++i) {
           buffer[i]*=accumulated;
           omp_buffer[i]*=partial;
@@ -433,7 +433,7 @@ void ActionWithVessel::runAllTasks() {
     stopwatch.start("3 MPI gather");
   }
   // MPI Gather everything
-  if( !serial && buffer.size()>0 ) {
+  if( stride>1 && !buffer.empty() ) {
     std::vector<double> maxima;
     if(!logSums.empty()) {
       for(const auto& sum : logSums) {
@@ -442,7 +442,7 @@ void ActionWithVessel::runAllTasks() {
       comm.Max(maxima);
       for(unsigned j=0; j<logSums.size(); ++j) {
         const auto& sum=logSums[j];
-        const double scale=buffer[sum.scale]==maxima[j] ? 1.0 : std::exp(buffer[sum.scale]-maxima[j]);
+        const double scale=logWeightRescaleFactor(buffer[sum.scale],maxima[j]);
         for(unsigned i=sum.begin; i<sum.scale; ++i) {
           buffer[i]*=scale;
         }
