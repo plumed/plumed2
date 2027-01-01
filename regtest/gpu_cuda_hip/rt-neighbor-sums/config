@@ -25,8 +25,8 @@ function plumed_regtest_after(){
   for rank in 0 1 ; do
     awk 'NF==4 || NF==9{for(i=(NF==4?2:1);i<=NF;i++){v=$i<0?-$i:$i; if(v>m)m=v}; n++} END{printf("%d lines, the largest value is %.4f\n",n,m)}' forces.$rank
   done > maxforce
-  # the results are the same, last digits included, in every run
-  sed 's/FMT=%12.4f/FMT=%.17g/; s/FMT=%9.4f/FMT=%.17g/; /^PRINT/s/FILE=/FILE=repeat_/; /^BIASVALUE/s/$/\nRESTRAINT ARG=gcmany_s,gcfew_s,gqmany_s,gqfew_s,gqone_s,gfmany_s,glone_s,glmany_s AT=0,0,0,0,0,0,0,0 KAPPA=1,1,1,1,1,1,1,1/' plumed_cuda.dat > plumed_repeat.dat
+  # the results of the GPU are the same, last digits included, in every run
+  sed '/FILE=colvar/s/\([=,]\)r/\1g/g; s/FMT=%12.4f/FMT=%.17g/; s/FMT=%9.4f/FMT=%.17g/; /^PRINT/s/FILE=/FILE=repeat_/; /^BIASVALUE/s/$/\nRESTRAINT ARG=gcmany_s,gcfew_s,gqmany_s,gqfew_s,gqone_s,gfmany_s,glone_s,glmany_s AT=0,0,0,0,0,0,0,0 KAPPA=1,1,1,1,1,1,1,1/' plumed_cuda.dat > plumed_repeat.dat
   for run in 1 2 ; do
     plumed_with_ranks 1 driver --plumed plumed_repeat.dat --ixyz random.xyz --dump-forces repeat.$run --dump-forces-fmt %.17g --dump-full-virial > repeat.out 2>&1
     mv repeat_colvar repeat.colvar.$run

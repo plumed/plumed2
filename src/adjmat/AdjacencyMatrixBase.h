@@ -586,7 +586,9 @@ void AdjacencyMatrixBase<CV, myPTM>::performTask( std::size_t task_index,
   const unsigned nneigh=actiondata.outmat[fstart];
   const unsigned n3neigh=(actiondata.natoms_per_three_list>0) ?
                          actiondata.nlist_three[task_index]:0;
-  VectorView atoms(output.buffer.data(), nneigh + n3neigh );
+  // the first element of nlist_three is the atom of the task, that is not copied
+  const unsigned nextra=(n3neigh>0) ? n3neigh-1 : 0;
+  VectorView atoms(output.buffer.data(), nneigh + nextra );
 
   if( actiondata.gatherForceOnColumns ) {
     const View<double,3> pos0( input.inputdata + 3 * (task_index+actiondata.fbsize) );
@@ -627,11 +629,8 @@ void AdjacencyMatrixBase<CV, myPTM>::performTask( std::size_t task_index,
                                input.pbc,
                                Vector{0.0,0.0,0.0},
                                0,
-                               VectorView{ atoms.data() + 3*nneigh,n3neigh}};
-
-  if( n3neigh>1 ) {
-    adjinp.natoms = n3neigh-1;
-  }
+                               VectorView{ atoms.data() + 3*nneigh,nextra}};
+  adjinp.natoms = nextra;
 
   // And calculate this row of the matrices
   std::size_t nderiv(6 + 3*adjinp.natoms + virialSize);

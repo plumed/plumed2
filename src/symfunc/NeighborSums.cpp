@@ -432,7 +432,8 @@ NeighborSums<PF>::NeighborSums( const ActionOptions& ao ):
   }
   // the cells: the neighbours are within D_MAX; two cells per cutoff (fewer candidates)
   if( dmax2<0.25*std::numeric_limits<double>::max() ) {
-    cells.setCutoff( std::sqrt(dmax2) );
+    // a little more, for the pairs exactly at D_MAX (see NeighborSumsCutoff)
+    cells.setCutoff( std::sqrt(dmax2)*(1.0+neighborSumsTolerance) );
   }
   cells.setSubdivision( LinkCells::maxSubdivision );
   cells.setLimitCellsByAtoms( true );
@@ -649,7 +650,7 @@ void NeighborSums<PF>::calculate() {
       pairs.rowFeatures = subsetFeatures.data();
     }
   }
-  if( mycount>0 ) {
+  const auto prepare = [&]() {
     buildCells();
     nslices = numberOfSlices();
     slicefirst = 0;
@@ -661,14 +662,16 @@ void NeighborSums<PF>::calculate() {
       slicefirst = (nslices*rank)/size;
       sliceend = (nslices*(rank+1))/size;
     }
-    if( !usegpu ) {
-      computeSums();
-    }
-  }
+  };
   if( usegpu ) {
+    // also an error while the cells are built must stop all the processes
     runOnGpu( *this, mycount>0, [&]() {
+      prepare();
       backend->calculate( gpuInput(), pairs, sums.data()+myfirst*ncomp );
     } );
+  } else if( mycount>0 ) {
+    prepare();
+    computeSums();
   }
   if( splitRows() ) {
     comm.Sum( sums );

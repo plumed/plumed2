@@ -20,36 +20,64 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+from urllib.parse import quote, unquote
 
 LEVELS = ("error", "warning", "note")
 ANNOTATION = {"error": "error", "warning": "warning", "note": "notice"}
 # keep the summary well below the 1 MiB GitHub accepts for a step
 MAX_ROWS = 200
-HUNK = re.compile(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@")
+HUNK = re.compile(r"^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+# a byte in a path quoted by git, as \t or \303
+QUOTED = re.compile(rb"\\([0-7]{3}|.)")
+ESCAPES = {b"a": b"\a", b"b": b"\b", b"t": b"\t", b"n": b"\n", b"v": b"\v"}
+ESCAPES.update({b"f": b"\f", b"r": b"\r"})
 # CodeQL links the related locations in the message as [text](index)
 LINK = re.compile(r"\[([^\]]*)\]\(\d+\)")
+# characters of a path that would break a table, and bytes that are not UTF-8
+UNSAFE = re.compile("[\x00-\x1f\x7f`|\udc80-\udcff]")
+
+
+def diff_path(text):
+    """Path of a file from the header of a diff: git quotes the special characters."""
+    raw = text.encode("utf-8", "surrogateescape")
+    if raw.startswith(b'"'):
+
+        def byte(match):
+            code = match.group(1)
+            return bytes([int(code, 8)]) if len(code) == 3 else ESCAPES.get(code, code)
+
+        raw = QUOTED.sub(byte, raw[1 : raw.rindex(b'"')])
+    elif raw.endswith(b"\t"):
+        # added by git after a path with spaces
+        raw = raw[:-1]
+    return raw.decode("utf-8", "surrogateescape")
 
 
 def changed_lines(base, cwd=None):
     """Map each file changed since base to the set of its added or modified lines."""
     diff = subprocess.run(
         ["git", "-c", "core.quotePath=false", "diff", "-U0", "--no-color"]
-        + ["--diff-filter=d", base, "HEAD"],
+        + ["--src-prefix=a/", "--dst-prefix=b/", "--diff-filter=d", base, "HEAD"],
         cwd=cwd,
         check=True,
         capture_output=True,
-        text=True,
-    ).stdout
+        # not all the files are UTF-8
+    ).stdout.decode("utf-8", "surrogateescape")
     changed = {}
     lines = None
-    for line in diff.splitlines():
-        if line.startswith("+++ "):
-            path = line[4:]
+    content = 0
+    for line in diff.split("\n"):
+        if content > 0:
+            # a removed or added line, that can look like a header
+            content -= not line.startswith("\\")
+        elif line.startswith("+++ "):
+            path = diff_path(line[4:])
             lines = changed.setdefault(path[2:], set()) if path != "/dev/null" else None
         elif lines is not None and (match := HUNK.match(line)):
-            start = int(match.group(1))
-            count = 1 if match.group(2) is None else int(match.group(2))
+            start = int(match.group(2))
+            removed, count = (1 if n is None else int(n) for n in match.group(1, 3))
             lines.update(range(start, start + count))
+            content = removed + count
     return changed
 
 
@@ -83,7 +111,10 @@ def entries(document, language):
                     "language": language,
                     "rule": rule,
                     "level": level if level in LEVELS else "note",
-                    "path": location.get("artifactLocation", {}).get("uri", ""),
+                    "path": unquote(
+                        location.get("artifactLocation", {}).get("uri", ""),
+                        errors="surrogateescape",
+                    ),
                     "start": start,
                     "end": region.get("endLine", start),
                     "message": " ".join(LINK.sub(r"\1", message).split()),
@@ -117,14 +148,20 @@ def counts(found):
     return ", ".join(f"{total[level]} {level}" for level in LEVELS)
 
 
+def shown(path):
+    """A path as it is written in the summary: the unsafe characters as in a URI."""
+    return UNSAFE.sub(lambda m: quote(m.group(), errors="surrogateescape"), path)
+
+
 def link(entry):
-    where = f"{entry['path']}:{entry['start']}"
+    where = f"{shown(entry['path'])}:{entry['start']}"
     server = os.environ.get("GITHUB_SERVER_URL")
     repository = os.environ.get("GITHUB_REPOSITORY")
     sha = os.environ.get("GITHUB_SHA")
     if not (server and repository and sha):
         return f"`{where}`"
-    url = f"{server}/{repository}/blob/{sha}/{entry['path']}#L{entry['start']}"
+    path = quote(entry["path"], errors="surrogateescape")
+    url = f"{server}/{repository}/blob/{sha}/{path}#L{entry['start']}"
     return f"[`{where}`]({url})"
 
 
@@ -195,6 +232,8 @@ def main():
     base = sys.argv[2] if len(sys.argv) == 3 and sys.argv[2] else None
     changed = changed_lines(base) if base else None
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    # the name of a file can have bytes that are not UTF-8
+    sys.stdout.reconfigure(errors="surrogateescape")
     for path in sorted(directory.glob("*.sarif")):
         language = path.stem
         found = entries(json.loads(path.read_text()), language)
@@ -204,7 +243,7 @@ def main():
         for line in notes:
             print(line)
         if summary:
-            with open(summary, "a") as stream:
+            with open(summary, "a", encoding="utf-8") as stream:
                 stream.write(markdown)
         else:
             print(markdown)

@@ -48,7 +48,7 @@ This file has the functions
 that compute a row (neighborSumsRow, neighborForcesRow): the actions are in NeighborSums.cpp, and the
 GPU modules run the same functions on the GPU (see NeighborSumsBackend.h).
 
-The neighbours are found with the link cells (LinkCellsView, forEachNeighbor): the minimum image
+The neighbours are found with the link cells (LinkCellsView, forEachCandidate): the minimum image
 of the neighbours comes from the cells, without Pbc. When the box is too small for that
 (LinkCells::cellsFixImages is false), or without D_MAX, all the pairs are computed with Pbc::distance.
 
@@ -573,6 +573,53 @@ struct NeighborSumsGeometry {
   const Pbc* pbc=nullptr;
 };
 
+/// The cells are searched up to a cutoff larger than D_MAX, by this relative tolerance (see NeighborSumsCutoff)
+constexpr double neighborSumsTolerance=1e-9;
+
+/// Passes to visit the pairs found with the cells. The rounding of a distance depends on the atom the search starts from: a
+/// pair at the cutoff could be within it only for one of its two atoms, and a force would not have its reaction. The
+/// distance of these pairs is computed again from the positions of the atoms, with operations that give exactly opposite
+/// vectors for the two atoms.
+template<typename Visitor>
+struct NeighborSumsCutoff {
+  const NeighborSumsGeometry& g;
+  const Vector& x;
+  const unsigned self;
+  Visitor& visit;
+  /// below this squared distance the pairs are within the cutoff from both the atoms
+  const double near=(1.0-4.0*neighborSumsTolerance)*g.dmax2;
+  PLUMED_HOST_DEVICE NeighborSumsCutoff( const NeighborSumsGeometry& geometry, const Vector& position, const unsigned s, Visitor& v ):
+    g(geometry), x(position), self(s), visit(v) {}
+  /// the column c, at a distance that can be at the cutoff. Not inlined on the CPU, where it slowed down the loop over the others
+#if defined(__GNUC__) && !defined(PLUMED_DEVICE_COMPILER)
+  __attribute__((noinline,cold))
+#endif
+  PLUMED_HOST_DEVICE void atCutoff( const unsigned c, const Vector& d ) {
+    const double* p=g.positions+3*(g.colstart+c);
+    Vector exact( p[0]-x[0], p[1]-x[1], p[2]-x[2] );
+    if( !g.cells.nopbc ) {
+      const Vector image=matmul( g.cells.invBoxT, d-exact );
+      exact+=std::floor( image[0]+0.5 )*g.cells.lattice[0] + std::floor( image[1]+0.5 )*g.cells.lattice[1] + std::floor( image[2]+0.5 )*g.cells.lattice[2];
+    }
+    const double exact2=exact.modulo2();
+    if( exact2<=g.dmax2 && c!=self ) {
+      visit( c, exact, exact2 );
+    }
+  }
+  /// for forEachCandidate: j is the place of the column in the cells
+  PLUMED_HOST_DEVICE inline void operator()( const std::size_t j, const Vector& d ) {
+    const double d2=d.modulo2();
+    if( d2<near ) {
+      const unsigned c=g.cells.lists[j];
+      if( c!=self ) {
+        visit( c, d, d2 );
+      }
+    } else if( d2<=g.cells.cutoff2 ) {
+      atCutoff( g.cells.lists[j], d );
+    }
+  }
+};
+
 /// Calls visit(c,d,d2) for the columns c within the cutoff from x, except the column self.
 /// Without the cells the search can be split in nslices parts, done by different threads: the
 /// slice-th part is a block of consecutive columns. With the cells nslices must be 1
@@ -581,7 +628,8 @@ PLUMED_HOST_DEVICE
 inline void neighborSumsVisit( const NeighborSumsGeometry& g, const Vector& x, const unsigned self, Visitor& visit,
                                const unsigned slice=0, const unsigned nslices=1 ) {
   if( g.usecells ) {
-    forEachNeighbor( g.cells, x, self, visit );
+    NeighborSumsCutoff<Visitor> cutoff( g, x, self, visit );
+    forEachCandidate( g.cells, x, cutoff );
     return;
   }
   const std::size_t cfirst=(slice*g.ncols)/nslices;

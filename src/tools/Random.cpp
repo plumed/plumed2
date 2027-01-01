@@ -71,8 +71,12 @@ Random::Random(const std::string & title):
 
 void Random::setSeed(int idum) {
   // the sign is irrelevant (several actions pass -seed): use the magnitude
-  std::uint64_t z = idum<0 ? -static_cast<std::uint64_t>(static_cast<std::int64_t>(idum))
-                    : static_cast<std::uint64_t>(idum);
+  setLongSeed(idum<0 ? -static_cast<std::uint64_t>(static_cast<std::int64_t>(idum))
+              : static_cast<std::uint64_t>(idum));
+}
+
+void Random::setLongSeed(const std::uint64_t seed) {
+  std::uint64_t z = seed;
   for(unsigned i=0; i<4; i++) {
     s[i]=splitmix64(z);
   }
