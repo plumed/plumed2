@@ -14,3 +14,4 @@
 !/UPSTREAM.json
 !/reimport.py
 !/pthreads-lifetime.patch
+!/wait-policy.patch

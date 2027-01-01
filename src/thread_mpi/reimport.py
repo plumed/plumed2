@@ -432,23 +432,24 @@ def import_from(root, out, astyle, options, metadata):
         helper = PROVENANCE.with_name("pthreads_lifetime.h")
         if helper.resolve() != (out / helper.name).resolve():
             shutil.copy2(helper, out / helper.name)
-        # Keep local lifetime fixes reproducible without changing the checksums
+        # Keep local changes reproducible without changing the checksums
         # of the upstream originals. Refuse drift instead of silently losing a fix.
-        patch = PROVENANCE.with_name("pthreads-lifetime.patch")
-        subprocess.run(
-            [
-                "patch",
-                "--batch",
-                "--forward",
-                "--fuzz=0",
-                "-p1",
-                "-d",
-                str(out.resolve()),
-                "-i",
-                str(patch.resolve()),
-            ],
-            check=True,
-        )
+        for name in ("pthreads-lifetime.patch", "wait-policy.patch"):
+            patch = PROVENANCE.with_name(name)
+            subprocess.run(
+                [
+                    "patch",
+                    "--batch",
+                    "--forward",
+                    "--fuzz=0",
+                    "-p1",
+                    "-d",
+                    str(out.resolve()),
+                    "-i",
+                    str(patch.resolve()),
+                ],
+                check=True,
+            )
         copyright_notice = PROVENANCE.with_name("COPYRIGHT").read_bytes()
         for name in mapping.values():
             target = out / name
