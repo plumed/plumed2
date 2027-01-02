@@ -79,7 +79,7 @@ public:
 namespace {
 
 void retainRuntime() noexcept {
-#if defined(__PLUMED_HAS_DLOPEN) && defined(__PLUMED_HAS_DLADDR) && defined(RTLD_NOLOAD) && defined(RTLD_NODELETE)
+#if defined(__PLUMED_HAS_DLOPEN) && defined(__PLUMED_HAS_DLADDR) && defined(RTLD_NODELETE)
   // Thread-safe HDF5 can install native thread-exit callbacks. Keep an
   // independently mapped HDF5 alive while allowing the provider to unload.
   static const bool retained=[] {
@@ -89,9 +89,13 @@ void retainRuntime() noexcept {
         dladdr(reinterpret_cast<const void*>(&retainRuntime),&provider) &&
         runtime.dli_fbase!=provider.dli_fbase &&
         H5is_library_threadsafe(&threadSafe)>=0 && threadSafe) {
-      // Only promote an existing library. The main executable and a static
-      // HDF5 linked into it already live for the duration of the process.
-      if(void* handle=dlopen(runtime.dli_fname,RTLD_NOW|RTLD_LOCAL|RTLD_NOLOAD|RTLD_NODELETE)) {
+      int mode=RTLD_NOW|RTLD_LOCAL|RTLD_NODELETE;
+      // Darwin's RTLD_NOLOAD returns before applying RTLD_NODELETE.
+#if defined(RTLD_NOLOAD) && !defined(__APPLE__)
+      mode|=RTLD_NOLOAD;
+#endif
+      // The main executable already lives for the duration of the process.
+      if(void* handle=dlopen(runtime.dli_fname,mode)) {
         dlclose(handle);
       }
     }
