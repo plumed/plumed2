@@ -42,4 +42,21 @@ function plumed_regtest_after(){
   $plumed opes_metad_state --kernels $kernels --outfile Converted_copy.data > /dev/null
   test "$before" = "$(cksum < $kernels)" && echo "KERNELS file not modified" >> compare
   cmp Converted_copy.data Converted_metad.data && echo "same STATE" >> compare
+
+  if ! PLUMED_AUTOLOAD=0 $plumed_nompi config -q module hdf5; then
+    printf 'keep this file\n' > protected.reference.txt
+    for backups in 0 2; do
+      cp protected.reference.txt Protected.hpa
+      if PLUMED_AUTOLOAD=0 PLUMED_MAXBACKUP=$backups $plumed_nompi opes_metad_state \
+          --kernels Kernels_metad.data --outfile Protected.hpa > protected.log 2>&1; then
+        echo "FAILURE: HDF5 conversion succeeded with automatic loading disabled"
+        return 1
+      fi
+      if ! grep -Fq 'requires the hdf5 module' protected.log ||
+          ! cmp -s protected.reference.txt Protected.hpa || test -e bck.0.Protected.hpa; then
+        echo "FAILURE: unavailable HDF5 output changed the existing STATE with PLUMED_MAXBACKUP=$backups"
+        return 1
+      fi
+    done
+  fi
 }

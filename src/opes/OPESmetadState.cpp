@@ -18,6 +18,7 @@
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "core/CLTool.h"
 #include "core/CLToolRegister.h"
+#include "core/ModuleLoader.h"
 #include "core/PlumedMain.h"
 #include "tools/Communicator.h"
 #include "tools/File.h"
@@ -183,6 +184,11 @@ int OPESmetadState::main(FILE* in,FILE* out,Communicator& pc) {
   }
   ifile.scanField();
   ifile.close();
+
+  if(h5table::isH5(stateFileName)) {
+    plumed_massert(h5table::isArchiveName(stateFileName),"use the extension .hpa for HDF5 STATE files");
+    const h5table::Writer backend(stateFileName,nullptr,ModuleLoader::Context::loader());
+  }
 
 //at a restart OPES appends to the STATE file, so an existing one is first backed up as usual (bck.0.STATE),
 //or removed if PLUMED_MAXBACKUP disables backups

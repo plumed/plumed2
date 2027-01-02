@@ -109,7 +109,7 @@ public:
 /// every batch rows (in an archive, a member every batch rows at most)
   Writer(const std::string& path,bool append,std::size_t batch=4096,DLLoader* commandLoader=nullptr);
 /// Resolve the backend before touching the output. OFile opens it at the first row.
-  Writer(const std::string& path,PlumedMain* plumed);
+  Writer(const std::string& path,PlumedMain* plumed,DLLoader* commandLoader=nullptr);
   void open(const std::string& path,bool append,std::size_t batch=4096);
   bool isOpen() const;
   void close();

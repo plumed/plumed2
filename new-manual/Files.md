@@ -124,6 +124,8 @@ Use `--enable-libhdf5` to require HDF5 table support at build time.
 For MD codes that link PLUMED statically, configure with
 `--with-module-placement=hdf5=kernel` to include the provider in the static
 library. This option also works when a separate extension cannot be built.
+The separate extension requires a shared HDF5 library when HDF5 thread
+safety is enabled.
 For Conda and MacPorts, install `plumed-ext-hdf5`. It loads on first HDF5 use
 with default autoload. Bundled pip wheels include the backend.
 When HDF5 is built as an extension, `plumed config has libhdf5` reports the

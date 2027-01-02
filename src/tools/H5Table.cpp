@@ -290,8 +290,8 @@ Writer::Writer(const std::string& path,bool append,std::size_t batch,DLLoader* c
   open(path,append,batch);
 }
 
-Writer::Writer(const std::string& path,PlumedMain* plumed):
-  impl(std::make_unique<Impl>(path,plumed)) {}
+Writer::Writer(const std::string& path,PlumedMain* plumed,DLLoader* commandLoader):
+  impl(std::make_unique<Impl>(path,plumed,commandLoader)) {}
 
 Writer::~Writer() = default;
 

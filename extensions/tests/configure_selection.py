@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check real configure selection for hyphenated names and legacy expressions."""
 
+import importlib
 import os
 import re
 import shlex
@@ -17,6 +18,11 @@ from module_selection_utils import (
 )
 
 source = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(source / "extensions"))
+require_shared_hdf5_for_threads = importlib.import_module(
+    "features"
+).require_shared_hdf5_for_threads
+
 headers = module_headers(source)
 default_seeds, default_modules = default_selection(headers)
 default_additions = default_modules - default_seeds
@@ -360,10 +366,12 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
         "int H5get_libversion(unsigned* a, unsigned* b, unsigned* c) {\n"
         "    return vendor_codec();\n"
         "}\n"
+        "int H5Fopen(void) { return vendor_codec(); }\n"
     )
     (hdf5 / "codec.c").write_text("int vendor_codec(void) { return 0; }\n")
+    cc = shlex.split(os.environ.get("CC", "cc"))
     subprocess.run(
-        [*shlex.split(os.environ.get("CC", "cc")), "-c", "hdf5.c", "codec.c"],
+        [*cc, "-fPIC", "-c", "hdf5.c", "codec.c"],
         cwd=hdf5,
         check=True,
     )
@@ -449,6 +457,38 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
         hdf5_flags = next(line for line in config if line.startswith("HDF5_LIBS="))
         flags = shlex.split(hdf5_flags.partition("=")[2])
         assert flags.index(library) < flags.index(str(codec_library))
+
+    # A thread-safe runtime must remain in a separate native image.
+    soext = "dylib" if sys.platform == "darwin" else "so"
+    shared = "-dynamiclib" if soext == "dylib" else "-shared"
+    hdf5_shared = hdf5 / f"libmockhdf5.{soext}"
+    subprocess.run(
+        [*cc, shared, hdf5 / "hdf5.o", codec_library, "-o", hdf5_shared], check=True
+    )
+    consumer = hdf5 / "consumer.c"
+    consumer.write_text(
+        "int H5Fopen(void);\nint read_table(void) { return H5Fopen(); }\n"
+    )
+    embedded = hdf5 / f"embedded.{soext}"
+    separate = hdf5 / f"separate.{soext}"
+    subprocess.run(
+        [*cc, "-fPIC", shared, consumer, vendor_hdf5, codec_library, "-o", embedded],
+        check=True,
+    )
+    subprocess.run(
+        [*cc, "-fPIC", shared, consumer, hdf5_shared, "-o", separate], check=True
+    )
+    hdf5_header = hdf5 / "hdf5.h"
+    compiler_flags = [*cc, f"-I{hdf5}"]
+    require_shared_hdf5_for_threads(embedded, compiler_flags, soext)
+    hdf5_header.write_text(hdf5_header.read_text() + "#define H5_HAVE_THREADSAFE 1\n")
+    require_shared_hdf5_for_threads(separate, compiler_flags, soext)
+    try:
+        require_shared_hdf5_for_threads(embedded, compiler_flags, soext)
+    except SystemExit as error:
+        assert "requires a shared HDF5 library" in str(error)
+    else:
+        raise AssertionError("an embedded thread-safe HDF5 runtime was accepted")
 
     # Valid-looking metadata and interface files are insufficient when the
     # installed library cannot resolve the bootstrap symbol.

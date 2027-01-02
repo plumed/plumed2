@@ -1,10 +1,32 @@
 """Compile/link probes for optional native features, independent of conda policy."""
 
 import os
+import re
 import shlex
 import subprocess
 
 from symbols import module_symbol
+
+
+def require_shared_hdf5_for_threads(library, compiler_flags, soext):
+    """Keep thread-exit callbacks out of an unloadable HDF5 provider."""
+    nm = shlex.split(os.environ.get("NM", "nm"))
+    dynamic = [] if soext == "dylib" else ["-D"]
+    imports = subprocess.check_output([*nm, *dynamic, "-u", library], text=True)
+    if re.search(r"\b_?H5Fopen(?:@\S+)?[ \t]*$", imports, re.MULTILINE):
+        return
+    macros = subprocess.check_output(
+        [*compiler_flags, "-dM", "-E", "-x", "c++", "-"],
+        input="#include <hdf5.h>\n",
+        text=True,
+    )
+    if re.search(
+        r"^#define H5_HAVE_THREADSAFE(?:_API)?[ \t]+1\b", macros, re.MULTILINE
+    ):
+        raise SystemExit(
+            "The hdf5 extension requires a shared HDF5 library when thread safety is enabled."
+        )
+
 
 PROBES = {
     "BOOST_SERIALIZATION": {
