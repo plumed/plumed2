@@ -90,6 +90,8 @@ CHI2 with SIGMARES: exit code 1
 ERROR in input to action SAXS : CHI2 with SIGMARES is not enabled in the first validation stage; resolution-smeared CHI2 will be tested separately 
 MULTIGPU without USEGPU: exit code 1
 ERROR in input to action SAXS : MULTIGPU can only be used together with USEGPU 
+MULTIGPU with SERIAL: exit code 1
+ERROR in input to action SAXS : MULTIGPU and SERIAL cannot be used together 
 N equal to one: exit code 1
 ERROR in input to action SAXS : N should be larger than 1 
 ATOMISTIC without MOLINFO: exit code 1

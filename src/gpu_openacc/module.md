@@ -90,7 +90,7 @@ For command-line tools, use
 When PLUMED runs with MPI (e.g. an MD code with several MPI ranks, or `mpirun -np 4 plumed driver`), the actions with `USEGPU`
 are computed by the first rank, on its GPU, and the results are sent to the other ranks. With `MULTIGPU` (accepted by the actions
 and by the shortcuts that take `USEGPU`) the tasks are split in blocks between the ranks, each rank computes its block on its GPU
-(see below), and the results are summed, as for the CPU version; `SERIAL` restores the default. `MULTIGPU` is not the default
+(see below), and the results are summed, as for the CPU version; `SERIAL` is as the default, and cannot be used together with `MULTIGPU`. `MULTIGPU` is not the default
 because, for most actions, a call is dominated by work on the CPU (copies of the input, of the results and of the forces) that
 does not decrease with the number of ranks, while the sums over the ranks add more: on Leonardo (A100) splitting
 [COORDINATIONNUMBER](COORDINATIONNUMBER.md) or [Q6](Q6.md) of 20000 atoms or a [DISTANCES](DISTANCES.md) of 100000 between

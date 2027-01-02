@@ -240,8 +240,9 @@ AntibetaRMSD::AntibetaRMSD(const ActionOptions&ao):
   SecondaryStructureInput::addStructure( structure, 1, reference );
 
   std::string type;
-  bool nopbc=false, usegpu=false, multigpu=false;
-  std::string distanceAction = SecondaryStructureInput::readDistanceAction( this, type, nopbc, usegpu, multigpu );
+  bool nopbc=false, usegpu=false;
+  std::string processes;
+  std::string distanceAction = SecondaryStructureInput::readDistanceAction( this, type, nopbc, usegpu, processes );
   std::string lab = getShortcutLabel() + "_rmsd";
   if( uselessthan ) {
     lab = getShortcutLabel();
@@ -283,7 +284,7 @@ AntibetaRMSD::AntibetaRMSD(const ActionOptions&ao):
     for(unsigned i=1; i<chains.size(); ++i) {
       chainsizes += "," + std::to_string(chains[i]);
     }
-    std::string sumline = getShortcutLabel() + (uselessthan ? "_lessthan" : "") + ": ANTIBETARMSD_SCALAR" + (usegpu ? "_ACC " : " ") + (multigpu ? "MULTIGPU " : "") + atoms
+    std::string sumline = getShortcutLabel() + (uselessthan ? "_lessthan" : "") + ": ANTIBETARMSD_SCALAR" + (usegpu ? "_ACC" : "") + processes + " " + atoms
                           + " CHAIN_SIZES=" + chainsizes + " STYLE=" + style + " TYPE=" + type + " SWITCH={" + ltmap + "}" + structure;
     if( strands_cutoff>0 ) {
       std::string str_cut;

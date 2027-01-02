@@ -1,0 +1,25 @@
+type=driver
+plumed_modules="gpu_openacc adjmat symfunc gridtools"
+# MULTIGPU and SERIAL together are an error in all the actions that have them
+arg="--plumed plumed.dat --parse-only --natoms 100"
+export PLUMED_STACK_TRACE=no
+
+function plumed_regtest_after() {
+  rm -f errors
+  while read -r name line ; do
+    printf 'd: DISTANCE ATOMS1=1,2 ATOMS2=3,4\n%s\n' "$line" > wrong.dat
+    echo "== $name" >> errors
+    plumed --no-mpi driver --plumed wrong.dat --parse-only --natoms 100 2>&1 | awk '/^ERROR in input to action/{sub(/ with label.* :/," :"); print; exit}' >> errors
+  done <<EOT
+DISTANCE e: DISTANCE ATOMS1=1,2 ATOMS2=3,4 USEGPU SERIAL MULTIGPU
+DISTANCES e: DISTANCES GROUPA=1 GROUPB=2-4 MEAN USEGPU SERIAL MULTIGPU
+CONTACT_MATRIX e: CONTACT_MATRIX GROUP=1-20 SWITCH={RATIONAL R_0=1} USEGPU SERIAL MULTIGPU
+COORDINATIONNUMBER e: COORDINATIONNUMBER SPECIES=1-20 R_0=1 MEAN USEGPU SERIAL MULTIGPU
+Q6 e: Q6 SPECIES=1-20 R_0=1 MEAN USEGPU SERIAL MULTIGPU
+LESS_THAN e: LESS_THAN ARG=d SWITCH={RATIONAL R_0=1} USEGPU SERIAL MULTIGPU
+KDE e: KDE ARG=d GRID_MIN=0 GRID_MAX=3 GRID_BIN=10 BANDWIDTH=0.1 USEGPU SERIAL MULTIGPU
+SAXS e: SAXS ATOMS=1,2 NOPBC PARAMETERS1=1 PARAMETERS2=1 QVALUE1=0.1 USEGPU SERIAL MULTIGPU
+EOT
+}
+# skipped on the CI where gpu_openacc is not built (it is built only as an extension, with nvc++)
+PLUMED_ALLOW_SKIP_ON_CI=yes

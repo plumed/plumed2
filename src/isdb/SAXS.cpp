@@ -379,9 +379,12 @@ SAXS::SAXS(const ActionOptions&ao):
   if(multigpu && !usegpu) {
     error("MULTIGPU can only be used together with USEGPU");
   }
+  if(multigpu && serial) {
+    error("MULTIGPU and SERIAL cannot be used together");
+  }
   // rows of the Debye sum of this rank. On the CPU they are shared between the ranks, but with SERIAL, where every
   // rank computes everything; on the GPU the first rank computes everything, but with MULTIGPU, where they are shared
-  if(!serial && (!usegpu || multigpu)) {
+  if(multigpu || (!usegpu && !serial)) {
     first_row_ = comm.Get_rank();
     row_stride_ = comm.Get_size();
   } else if(usegpu && comm.Get_rank()>0) {
@@ -421,9 +424,7 @@ SAXS::SAXS(const ActionOptions&ao):
       error("cannot use the GPU" + (failure.empty() ? std::string(" (failure on another rank)") : ": " + failure));
     }
     log.printf("  using GPU to calculate the Debye sum\n");
-    if(multigpu && serial) {
-      log.printf("  MULTIGPU is ignored with SERIAL\n");
-    } else if(multigpu) {
+    if(multigpu) {
       log.printf("  with MPI the sum is shared between the processes, each using its GPU\n");
     } else if(comm.Get_size()>1) {
       log.printf("  only the first of the %d processes uses its GPU: with MULTIGPU they would share the sum, each using its own GPU\n",comm.Get_size());

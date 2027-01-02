@@ -205,8 +205,9 @@ AlphaRMSD::AlphaRMSD(const ActionOptions&ao):
   SecondaryStructureInput::addStructure( structure, 1, reference );
 
   std::string type;
-  bool nopbc=false, usegpu=false, multigpu=false;
-  std::string distanceAction = SecondaryStructureInput::readDistanceAction( this, type, nopbc, usegpu, multigpu );
+  bool nopbc=false, usegpu=false;
+  std::string processes;
+  std::string distanceAction = SecondaryStructureInput::readDistanceAction( this, type, nopbc, usegpu, processes );
   std::string lab = getShortcutLabel() + "_rmsd";
   if( uselessthan ) {
     lab = getShortcutLabel();
@@ -228,7 +229,7 @@ AlphaRMSD::AlphaRMSD(const ActionOptions&ao):
     for(unsigned i=1; i<chains.size(); ++i) {
       chainsizes += "," + std::to_string(chains[i]);
     }
-    std::string sumline = getShortcutLabel() + (uselessthan ? "_lessthan" : "") + ": ALPHARMSD_SCALAR" + (usegpu ? "_ACC " : " ") + (multigpu ? "MULTIGPU " : "") + atoms
+    std::string sumline = getShortcutLabel() + (uselessthan ? "_lessthan" : "") + ": ALPHARMSD_SCALAR" + (usegpu ? "_ACC" : "") + processes + " " + atoms
                           + " CHAIN_SIZES=" + chainsizes + " TYPE=" + type + " SWITCH={" + ltmap + "}" + structure;
     if( nopbc ) {
       sumline += " NOPBC";

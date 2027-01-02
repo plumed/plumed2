@@ -22,3 +22,5 @@ ERROR in input to action SECONDARY_STRUCTURE_DRMSD_CPU with label c1 : SEGMENT1 
 all the distances in the reference structure are shorter than BONDLENGTH so there is nothing to compare
 == multigpu_without_usegpu
 ERROR in input to action ALPHARMSD with label @s9 : MULTIGPU can only be used together with USEGPU
+== multigpu_with_serial
+ERROR in input to action ALPHARMSD with label @s9 : MULTIGPU and SERIAL cannot be used together

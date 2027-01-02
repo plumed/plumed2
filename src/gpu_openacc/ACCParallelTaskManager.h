@@ -216,13 +216,13 @@ private:
     return device.resolve(*action);
   }
 /// True if the tasks are shared between the MPI processes, each using its GPU
-/// (MULTIGPU, without SERIAL). Otherwise the first process computes all of them
+/// (MULTIGPU). Otherwise the first process computes all of them
 /// and sends the results to the others: by default, because each call has costs
 /// on the CPU (copies of the input, of the results and of the forces) that do
 /// not decrease with the number of processes, while the sums over the processes
 /// add more (see module.md)
   bool splitTasks() const {
-    return multigpu && !serial && comm.Get_size()>1;
+    return multigpu && comm.Get_size()>1;
   }
 /// The active tasks computed by this process, a contiguous block of the list:
 /// [first,first+count). Contiguous blocks keep the part of the value stash
@@ -249,10 +249,10 @@ public:
     useacc=true;
     action->log.printf("  using GPU to calculate this action\n");
     action->parseFlag("MULTIGPU",multigpu);
-    if( multigpu && !serial ) {
-      action->log.printf("  with MPI the tasks are shared between the processes, each using its GPU\n");
+    if( multigpu && serial ) {
+      action->error("MULTIGPU and SERIAL cannot be used together");
     } else if( multigpu ) {
-      action->log.printf("  MULTIGPU is ignored with SERIAL\n");
+      action->log.printf("  with MPI the tasks are shared between the processes, each using its GPU\n");
     }
   }
   ~AccParallelTaskManager() {
