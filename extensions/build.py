@@ -312,7 +312,7 @@ extension_ldflags = flags("LDFLAGS")
 resolved_features = {}
 if native:
     extension_ldflags += flags("EXTENSION_NATIVE_LDFLAGS")
-    if flags("HDF5_LIBS"):
+    if "HDF5_LIBS" in config:
         resolved_features["LIBHDF5"] = ([], flags("HDF5_LIBS"))
     if flags("ITENSOR_LIBS"):
         resolved_features["LIBITENSOR"] = (

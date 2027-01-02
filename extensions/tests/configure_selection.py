@@ -6,6 +6,7 @@ import re
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -372,12 +373,16 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
         "--disable-python",
         "--disable-doc",
         f"CPPFLAGS=-I{hdf5}",
-        f"LDFLAGS=-L{hdf5}",
-        "EXTENSION_PYTHON=false",
     ]
     for placement in ([], ["--with-module-placement=hdf5=kernel"]):
         result = subprocess.run(
-            [*hdf5_configure, "--enable-libhdf5", *placement],
+            [
+                *hdf5_configure,
+                "--enable-libhdf5",
+                f"LDFLAGS=-L{hdf5}",
+                "EXTENSION_PYTHON=false",
+                *placement,
+            ],
             env=fftw_env,
             cwd=root,
             text=True,
@@ -394,6 +399,33 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
             assert "requested hdf5 needs Python-3.8-or-newer" in result.stderr, (
                 result.stdout + result.stderr
             )
+
+    # Keep an explicit library path that the native probe accepted as-is.
+    vendor_hdf5 = hdf5 / "libvendor-hdf5.a"
+    (hdf5 / "libhdf5.a").rename(vendor_hdf5)
+    result = subprocess.run(
+        [
+            *hdf5_configure,
+            "--enable-libhdf5",
+            f"LIBS={vendor_hdf5}",
+            f"EXTENSION_PYTHON={sys.executable}",
+        ],
+        env=fftw_env,
+        cwd=root,
+        text=True,
+        capture_output=True,
+        check=False,
+        timeout=120,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "checking libhdf5 without extra libs... yes" in result.stdout
+    config = (root / "Makefile.conf").read_text().splitlines()
+    native_modules = next(
+        line for line in config if line.startswith("PLUMED_NATIVE_EXTENSIONS=")
+    )
+    assert native_modules.partition("=")[2].split() == ["hdf5"]
+    hdf5_flags = next(line for line in config if line.startswith("HDF5_LIBS="))
+    assert str(vendor_hdf5) in shlex.split(hdf5_flags.partition("=")[2])
 
     # Valid-looking metadata and interface files are insufficient when the
     # installed library cannot resolve the bootstrap symbol.

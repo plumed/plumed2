@@ -1655,8 +1655,14 @@ int main() { return 0; }
 fi
 PLUMED_REQUIRE_LIBRARY([libhdf5],[LIBHDF5],[HDF5])
 HDF5_LIBS=
-if test "$LIBS" != "$feature_saved_LIBS"; then
-  HDF5_LIBS=${LIBS%" $feature_saved_LIBS"}
+hdf5_added_LIBS=
+if test "$__PLUMED_HAS_LIBHDF5" = yes ; then
+  # A successful probe can use an explicit library supplied in LIBS.
+  HDF5_LIBS="$LIBS"
+  if test "$LIBS" != "$feature_saved_LIBS"; then
+    hdf5_added_LIBS=${LIBS%" $feature_saved_LIBS"}
+    HDF5_LIBS="$hdf5_added_LIBS"
+  fi
 fi
 AC_SUBST([HDF5_LIBS])
 
@@ -2150,7 +2156,7 @@ case "$(module_feature_location LIBTORCH) $(module_feature_location LIBMETATOMIC
   (*kernel*) PLUMED_CHECK_LDFLAGS([-Wl,--no-as-needed]) ;;
 esac
 remove_non_kernel_feature LIBITENSOR "$ITENSOR_LIBS" "${enable_libitensor-no}"
-remove_non_kernel_feature LIBHDF5 "$HDF5_LIBS"
+remove_non_kernel_feature LIBHDF5 "$hdf5_added_LIBS"
 remove_non_kernel_feature KENREF "$KENREF_LIBS"
 case "$(module_feature_location KENREF)" in
   (*kernel*)
