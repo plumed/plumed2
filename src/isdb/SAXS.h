@@ -90,8 +90,10 @@ private:
   unsigned first_row_;
   unsigned row_stride_;
   bool has_rows_;
-  // whether the partial results of the ranks are summed
+  // whether the results of the ranks are put together, see reduce()
   bool reduce_;
+  // the sum of the partial results of the ranks, or those of the first rank if it computes all the rows
+  void reduce(double* x, int n);
   // the Debye sum is computed by backend_ (USEGPU)
   bool usegpu_;
   // accelerated Debye sum (USEGPU), provided by a plugin

@@ -92,9 +92,9 @@ public:
   /// by R_0, D_0, NN and MM gets the D_MAX that the other actions use for these keywords (where the function is 1e-5): it is
   /// then stretched to be zero at D_MAX. Returns true if LESS_THAN was used
   static bool readShortcutWords( std::string& ltmap, ActionShortcut* action );
-  /// Read TYPE (returned in upper case), NOPBC and USEGPU in a shortcut: returns the name and the keywords of the action
+  /// Read TYPE (returned in upper case), NOPBC, USEGPU and MULTIGPU in a shortcut: returns the name and the keywords of the action
   /// that computes the distances
-  static std::string readDistanceAction( ActionShortcut* action, std::string& type, bool& nopbc, bool& usegpu );
+  static std::string readDistanceAction( ActionShortcut* action, std::string& type, bool& nopbc, bool& usegpu, bool& multigpu );
   /// The pairs of strands of three residues that could form a parallel or antiparallel sheet with the given STYLE (all, inter
   /// or intra), in the order of the SEGMENT keywords of PARABETARMSD and ANTIBETARMSD. Each strand is given by the position
   /// of its first atom in the list of the backbone atoms (a strand is 15 consecutive atoms: N, CA, CB, C and O of three
@@ -162,7 +162,7 @@ bool SecondaryStructureBase<T,myPTM>::readShortcutWords( std::string& ltmap, Act
 }
 
 template <class T,typename myPTM>
-std::string SecondaryStructureBase<T,myPTM>::readDistanceAction( ActionShortcut* action, std::string& type, bool& nopbc, bool& usegpu ) {
+std::string SecondaryStructureBase<T,myPTM>::readDistanceAction( ActionShortcut* action, std::string& type, bool& nopbc, bool& usegpu, bool& multigpu ) {
   action->parse("TYPE",type);
   // RMSD only accepts upper case names
   std::transform( type.begin(), type.end(), type.begin(), [](unsigned char c) {
@@ -177,6 +177,12 @@ std::string SecondaryStructureBase<T,myPTM>::readDistanceAction( ActionShortcut*
   action->parseFlag("USEGPU",usegpu);
   if( usegpu ) {
     line += " USEGPU";
+  }
+  action->parseFlag("MULTIGPU",multigpu);
+  if( multigpu && !usegpu ) {
+    action->error("MULTIGPU can only be used together with USEGPU");
+  } else if( multigpu ) {
+    line += " MULTIGPU";
   }
   return line;
 }

@@ -74,6 +74,7 @@ SecondaryStructureCount::SecondaryStructureCount(const ActionOptions&ao):
   parallel(getName().rfind("PARABETARMSD",0)==0),
   nopbc(false),
   usedrmsd(true),
+  multigpu(false),
   strands_cutoff(-1.0),
   skipDistance(-1.0),
   nstructures(0) {
@@ -119,6 +120,9 @@ SecondaryStructureCount::SecondaryStructureCount(const ActionOptions&ao):
   parse("TYPE",type);
   usedrmsd = (type=="DRMSD");
   parseFlag("NOPBC",nopbc);
+  if( keywords.exists("MULTIGPU") ) {
+    parseFlag("MULTIGPU",multigpu);
+  }
   std::string errors;
   parse("SWITCH",switchInput);
   switchingFunction.set(switchInput,errors);

@@ -157,6 +157,8 @@ protected:
   bool parallel;
   bool nopbc;
   bool usedrmsd;
+  /// The GPU version has the keyword MULTIGPU: the processes share the segments, each on its GPU
+  bool multigpu;
   double strands_cutoff;
   /// The pairs of strands whose central CA atoms are further apart than this plus the radii of the strands are
   /// skipped (see sscount::segmentActive); negative if no pair can be skipped in this way

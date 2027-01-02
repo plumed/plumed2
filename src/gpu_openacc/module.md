@@ -144,7 +144,9 @@ On one A100 (8 CPU threads), for 144 peptides of 8 residues (20160 atoms, 370800
 within `STRANDS_CUTOFF=1`), [ALPHARMSD](ALPHARMSD.md), ANTIBETARMSD and PARABETARMSD together take 1.8 ms per step
 (6.1 ms on 32 CPU cores, 12.5 ms on 8). For a single protein,
 with a few hundred residues, the CPU is faster: the time on the GPU is then set by the cost of starting the kernels and of
-the transfers (about 0.3 ms per step for ALPHARMSD).
+the transfers (about 0.3 ms per step for ALPHARMSD). With `MULTIGPU` the segments are shared between the ranks. It is useful only without
+`STRANDS_CUTOFF`: for a protein of 8687 atoms the three together took 9.5 ms on one GPU and 3.3 ms on 4 with
+`STRANDS_CUTOFF=0`, and 1.5 and 1.9 ms with `STRANDS_CUTOFF=1`.
 
 ### Which GPU is used
 
@@ -255,9 +257,8 @@ SAXS ...
 (This example is not highlighted only because the manual is built without the module.)
 
 - The GPU is chosen as for the other actions (see above): there is no `DEVICEID` keyword.
-- Differently from the other actions, which need `MULTIGPU` for this, with MPI the rows of the Debye sum are split over the ranks, each one using its own
-  GPU (or sharing one), and the results are summed. With `SERIAL` only the first rank computes on its GPU and the results
-  are shared with the others.
+- As for the other actions, with MPI the first rank computes the Debye sum on its GPU and the results are shared with the others. With
+  `MULTIGPU` the rows of the sum are split over the ranks, each one using its own GPU (or sharing one), and the results are summed.
 - With `DOSCORE` the derivatives of the intensities stay on the GPU and only the forces are copied back. Without it the
   derivatives of every intensity with respect to every particle are copied back, which costs more for many q values.
 - `GPU_BACKEND=OPENACC` is needed only if another backend for SAXS/SANS (from another module or plugin) is loaded too.
@@ -288,7 +289,7 @@ another action, e.g. a bias):
 The results agree with the CPU to 1e-12 (relative).
 
 - One GPU is 20-40 times faster than the 32 cores, more for small numbers of q values.
-- Several ranks, each with its own GPU, pay off with `DOSCORE` for large systems (more than about 10000 particles).
+- The columns with 4 GPUs are with 4 ranks and `MULTIGPU`. It pays off with `DOSCORE` for large systems (more than about 10000 particles).
   Without `DOSCORE` every rank needs the derivatives of all the intensities with respect to all the particles, which
-  are summed over the ranks: in this case a single GPU per simulation (or per replica) is the best choice.
+  are summed over the ranks: the gain is smaller, and for small systems a single GPU per simulation (or per replica) is the best choice.
 - `ONEBEAD` without `DOSCORE` also stores the derivatives with respect to all the atoms, which is done on the CPU.
