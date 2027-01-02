@@ -46,8 +46,7 @@ function plumed_regtest_after(){
       grep -o -F "$text" bad.out | head -n 1 >> errors
     fi
   done <<'EOT'
-only the RATIONAL ones are available with this GPU backend|SWITCH={EXP R_0=0.3 D_MAX=1.0}
-only the RATIONAL ones are available with this GPU backend|SWITCH={CUSTOM FUNC=exp(-x) R_0=1.0 D_MAX=2.0}
+this switching function cannot be used with USEGPU|SWITCH={CUSTOM FUNC=exp(-x) R_0=1.0 D_MAX=2.0}
 EOT
   rm -f forces* random.xyz charges.pdb types.dat
 }

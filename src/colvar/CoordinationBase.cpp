@@ -108,9 +108,6 @@ CoordinationBase::CoordinationBase(const ActionOptions&ao):
   if(useGpu) {
     // only the first process computes
     backend=createGpuBackend<CoordinationBackend>(*this,gpuBackend,precision,comm.Get_rank()==0);
-    int rational=backend && backend->onlyRational();
-    comm.Bcast(rational,0);
-    gpuOnlyRational=rational;
     int asynchronous=backend && backend->asynchronous();
     comm.Bcast(asynchronous,0);
     if(asynchronous) {
