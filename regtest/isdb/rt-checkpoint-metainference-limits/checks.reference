@@ -1,0 +1,12 @@
+same:
+  sigma in the interval, sampled
+minimum:
+  sigma in the interval, sampled
+  the minimum uncertainties are not those of the checkpoint
+maximum:
+  sigma in the interval, sampled
+  the maximum uncertainties are not those of the checkpoint
+both:
+  sigma in the interval, sampled
+  the maximum uncertainties are not those of the checkpoint
+  the minimum uncertainties are not those of the checkpoint

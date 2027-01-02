@@ -2228,9 +2228,35 @@ void MetainferenceCore::readCheckpoint(CheckpointReader& r) {
   r.read("scale",scale_);
   r.read("offset",offset_);
   readVector("sigma",sigma_);
-  readVector("sigma_min",sigma_min_);
-  readVector("sigma_max",sigma_max_);
-  readVector("dsigma",Dsigma_);
+  std::vector<double> saved_sigma_min(sigma_min_.size()),saved_sigma_max(sigma_max_.size()),saved_dsigma(Dsigma_.size());
+  readVector("sigma_min",saved_sigma_min);
+  readVector("sigma_max",saved_sigma_max);
+  readVector("dsigma",saved_dsigma);
+  // the limits of the uncertainties and the width of their moves are those of the input, unless the simulation changes them
+  const bool estimated_min=noise_type_==GENERIC&&do_optsigmamean_>0;
+  const bool estimated_max=do_optsigmamean_>1&&r.get<int>("sigmamax_opt_done")!=0;
+  if(estimated_min) {
+    sigma_min_=saved_sigma_min;
+  }
+  if(estimated_max) {
+    sigma_max_=saved_sigma_max;
+    Dsigma_=saved_dsigma;
+  }
+  if(sigma_max_!=saved_sigma_max) {
+    log.printf("  the maximum uncertainties are not those of the checkpoint: those of the input are used\n");
+  }
+  if(sigma_min_!=saved_sigma_min) {
+    log.printf("  the minimum uncertainties are not those of the checkpoint: those of the input are used\n");
+  }
+  for(unsigned i=0; i<sigma_.size(); ++i) {
+    // the uncertainties are put back in the interval only if it has changed: an exact restart otherwise
+    if(sigma_min_[i]!=saved_sigma_min[i] || sigma_max_[i]!=saved_sigma_max[i]) {
+      if(estimated_max) {
+        sigma_max_[i]=std::max(sigma_max_[i],sigma_min_[i]);
+      }
+      sigma_[i]=std::max(std::min(sigma_[i],sigma_max_[i]),sigma_min_[i]);
+    }
+  }
   readVector("sigma_mean2",sigma_mean2_);
   // ftilde is set at the first step only (GENERIC), so it can be empty before it
   r.read("ftilde",ftilde_);
