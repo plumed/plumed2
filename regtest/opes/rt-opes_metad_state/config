@@ -1,13 +1,20 @@
 plumed_modules=opes
 type=driver
 arg="--plumed plumed.dat --ixtc alanine.xtc"
-extra_files="../rt-opes_metad/alanine.xtc"
+extra_files="../rt-opes_metad/alanine.xtc ../rt-opes_metad-logweights/traj.xyz"
 
 function plumed_regtest_after(){
   rm -f summary compare
-  for x in metad explore flat ; do
+  # The second kernel triggers a change of weight scale in an existing KERNELS file.
+  if ! $plumed_nompi driver --plumed scaled.dat --ixyz traj.xyz --length-units nm --kt 1 > scaled.log 2>&1 ||
+     ! grep -q '^#! SET log_weight_shift' State_scaled.data ; then
+    echo "FAILURE: OPES weight scale was not recorded"
+    return 1
+  fi
+  for x in metad explore flat scaled ; do
     opt=""
     test $x = flat && opt="--nozed"
+    test $x = scaled && opt="--fmt %.16g"
     $plumed opes_metad_state --kernels Kernels_$x.data --outfile Converted_$x.data $opt >> summary
     # the converted STATE must be the native one, apart from the time column and rounding
     awk -v name=$x '

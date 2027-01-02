@@ -19,6 +19,7 @@
    You should have received a copy of the GNU Lesser General Public License
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
+#include "tools/WhamWeights.h"
 #include "core/ActionRegister.h"
 #include "core/ActionWithValue.h"
 #include "core/ActionWithArguments.h"
@@ -163,66 +164,19 @@ void Wham::calculate() {
   for(unsigned i=0; i<stored_biases.size(); ++i) {
     stored_biases[i] = getPntrToArgument(0)->get(i);
   }
-  // Get the minimum value of the bias
-  double minv = *min_element(std::begin(stored_biases), std::end(stored_biases));
-  // Resize final weights array
-  plumed_assert( stored_biases.size()%nreplicas==0 );
-  std::vector<double> final_weights( stored_biases.size() / nreplicas, 1.0 );
-  // Offset and exponential of the bias
-  std::vector<double> expv( stored_biases.size() );
-  for(unsigned i=0; i<expv.size(); ++i) {
-    expv[i] = exp( (-stored_biases[i]+minv) / simtemp );
+  plumed_assert(stored_biases.size()%nreplicas==0);
+  std::vector<double> final_weights;
+  if( !calculateWhamWeights(stored_biases,nreplicas,simtemp,maxiter,thresh,final_weights) ) {
+    error("Too many iterations in WHAM");
   }
-  // Initialize Z
-  std::vector<double> Z( nreplicas, 1.0 ), oldZ( nreplicas );
-  // Now the iterative loop to calculate the WHAM weights
-  for(unsigned iter=0; iter<maxiter; ++iter) {
-    // Store Z
-    for(unsigned j=0; j<Z.size(); ++j) {
-      oldZ[j]=Z[j];
-    }
-    // Recompute weights
-    double norm=0;
-    for(unsigned j=0; j<final_weights.size(); ++j) {
-      double ew=0;
-      for(unsigned k=0; k<Z.size(); ++k) {
-        ew += expv[j*Z.size()+k]  / Z[k];
-      }
-      final_weights[j] = 1.0 / ew;
-      norm += final_weights[j];
-    }
-    // Normalize weights
-    for(unsigned j=0; j<final_weights.size(); ++j) {
-      final_weights[j] /= norm;
-    }
-    // Recompute Z
-    for(unsigned j=0; j<Z.size(); ++j) {
-      Z[j] = 0.0;
-    }
-    for(unsigned j=0; j<final_weights.size(); ++j) {
-      for(unsigned k=0; k<Z.size(); ++k) {
-        Z[k] += final_weights[j]*expv[j*Z.size()+k];
-      }
-    }
-    // Normalize Z and compute change in Z
-    double change=0;
-    norm=0;
-    for(unsigned k=0; k<Z.size(); ++k) {
-      norm+=Z[k];
-    }
-    for(unsigned k=0; k<Z.size(); ++k) {
-      Z[k] /= norm;
-      double d = std::log( Z[k] / oldZ[k] );
-      change += d*d;
-    }
-    if( change<thresh ) {
-      for(unsigned j=0; j<final_weights.size(); ++j) {
-        getPntrToComponent(0)->set( j, final_weights[j] );
-      }
-      return;
-    }
+  auto* output=getPntrToComponent(0);
+  if( output->getNumberOfValues()!=final_weights.size() ) {
+    std::vector<std::size_t> shape(1,final_weights.size());
+    output->setShape(shape);
   }
-  error("Too many iterations in WHAM" );
+  for(unsigned i=0; i<final_weights.size(); ++i) {
+    output->set(i,final_weights[i]);
+  }
 }
 
 }

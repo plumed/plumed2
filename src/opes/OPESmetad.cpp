@@ -233,6 +233,7 @@ private:
   double epsilon_;
   double sum_weights_;
   double sum_weights2_;
+  double log_weight_shift_=0.0;
 
   bool no_Zed_;
   double Zed_;
@@ -251,6 +252,9 @@ private:
   double cutoff2_;
   double val_at_cutoff_;
   bool legacy_kernel_=false;
+  bool rescaleWeights(double shift);
+  double effectiveSampleSize() const;
+  double logMeanWeight() const;
   void mergeKernels(kernel&,const kernel&); //merge the second one into the first one
   double evaluateKernel(const kernel&,const std::vector<double>&) const;
   double shiftedGaussian(const double) const; //for a squared distance within the cutoff
@@ -828,6 +832,9 @@ OPESmetad<mode>::OPESmetad(const ActionOptions& ao)
         ifile.scanField("zed",Zed_);
         ifile.scanField("sum_weights",sum_weights_);
         ifile.scanField("sum_weights2",sum_weights2_);
+        if(ifile.FieldExist("log_weight_shift")) {
+          ifile.scanField("log_weight_shift",log_weight_shift_);
+        }
         ifile.scanField("counter",counter_);
         if(adaptive_sigma_) {
           ifile.scanField("adaptive_counter",adaptive_counter_);
@@ -898,25 +905,39 @@ OPESmetad<mode>::OPESmetad(const ActionOptions& ao)
           }
           ifile.scanField("height",height);
           ifile.scanField("logweight",logweight);
+          double fileShift=0.0;
+          if(ifile.FieldExist("height_log_scale")) {
+            ifile.scanField("height_log_scale",fileShift);
+          }
           ifile.scanField();
-          if(counter_==(1+walker_rank_) && adaptive_sigma_) {
+          rescaleWeights(fileShift);
+          if(logweight-log_weight_shift_>300.0) {
+            rescaleWeights(logweight);
+          }
+          if(counter_==(1+walker_rank_) && adaptive_sigma_ && height>0.0) {
             //the first kernel has sigma=s*sigma0, where s is the rescaling at the first deposition,
             //and height=w*prod_i(sigma0_i/sigma_i)=w/s^ncv, with w=1 for EXPLORE, so s can be recovered
             //(exactly, unless SIGMA_MIN was used)
-            const double prod_ratio=mode::explore?height:height*std::exp(-logweight);
+            const double prod_ratio=mode::explore ? height : std::exp(std::log(height)+(fileShift-logweight));
             const double s=std::pow(prod_ratio,-1./ncv_);
             for(unsigned i=0; i<ncv_; i++) {
               sigma0_[i]=sigma[i]/s;
             }
           }
+          if(!mode::explore) {
+            height*=std::exp(fileShift-log_weight_shift_);
+          }
           addKernel(height,center,sigma);
-          const double weight=std::exp(logweight);
+          const double weight=std::exp(logweight-log_weight_shift_);
           sum_weights_+=weight; //this sum is slightly inaccurate, because when printing some precision is lost
           sum_weights2_+=weight*weight;
           counter_++;
         }
+        if(!mode::explore && counter_>1 && kernels_.empty()) {
+          error("all OPES KERNELS heights are zero. Remove any large negative offset from EXTRA_BIAS before generating KERNELS");
+        }
         KDEnorm_=mode::explore?counter_:sum_weights_;
-        if(!no_Zed_) {
+        if(!no_Zed_ && !kernels_.empty()) {
           //all kernels evaluated at all centers, with the kernel sum used for the bias (nlist_ is off here).
           //Each MPI process takes a contiguous share of the centers, split among the OpenMP threads
           updateSum();
@@ -1035,13 +1056,13 @@ OPESmetad<mode>::OPESmetad(const ActionOptions& ao)
 //add and set output components
   addComponent("rct");
   componentIsNotPeriodic("rct");
-  getPntrToComponent("rct")->set(kbt_*std::log(sum_weights_/counter_));
+  getPntrToComponent("rct")->set(logMeanWeight());
   addComponent("zed");
   componentIsNotPeriodic("zed");
   getPntrToComponent("zed")->set(Zed_);
   addComponent("neff");
   componentIsNotPeriodic("neff");
-  getPntrToComponent("neff")->set(std::pow(1+sum_weights_,2)/(1+sum_weights2_));
+  getPntrToComponent("neff")->set(effectiveSampleSize());
   addComponent("nker");
   componentIsNotPeriodic("nker");
   getPntrToComponent("nker")->set(kernels_.size());
@@ -1246,7 +1267,6 @@ void OPESmetad<mode>::update() {
   }
   const unsigned num_deposit=std::count(all_deposit.begin(),all_deposit.end(),1);
   if(getStep()%stride_==0 && num_deposit>0) {
-    old_KDEnorm_=KDEnorm_;
     delta_kernels_.clear();
     unsigned old_nker=kernels_.size();
 
@@ -1262,7 +1282,23 @@ void OPESmetad<mode>::update() {
       }
       comm.Bcast(log_weight,0);
     }
-    double height=deposit?std::exp(log_weight):0;
+    double largestLogWeight=deposit ? log_weight : -std::numeric_limits<double>::infinity();
+    if(NumWalkers_>1) {
+      if(comm.Get_rank()==0) {
+        multi_sim_comm.Max(largestLogWeight);
+      }
+      comm.Bcast(largestLogWeight,0);
+    }
+    const bool kernelsPruned=largestLogWeight-log_weight_shift_>300.0 && rescaleWeights(largestLogWeight);
+    if(kernelsPruned && nlist_) {
+      std::vector<double> center(ncv_);
+      for(unsigned i=0; i<ncv_; ++i) {
+        center[i]=getArgument(i);
+      }
+      updateNlist(center);
+    }
+    old_KDEnorm_=KDEnorm_;
+    double height=deposit ? std::exp(log_weight-log_weight_shift_) : 0.0;
 
     //update sum_weights_ and neff
     double sum_heights=height;
@@ -1275,12 +1311,15 @@ void OPESmetad<mode>::update() {
       comm.Bcast(sum_heights,0);
       comm.Bcast(sum_heights2,0);
     }
+    if(!mode::explore && kernels_.empty() && sum_heights==0.0) {
+      error("OPES cannot deposit a kernel because all new weights underflowed to zero. Remove any large negative offset from EXTRA_BIAS");
+    }
     const bool first_deposition=(counter_==1);
     counter_+=num_deposit;
     sum_weights_+=sum_heights;
     sum_weights2_+=sum_heights2;
-    const double neff=std::pow(1+sum_weights_,2)/(1+sum_weights2_); //adding 1 makes it more robust at the start
-    getPntrToComponent("rct")->set(kbt_*std::log(sum_weights_/counter_));
+    const double neff=effectiveSampleSize();
+    getPntrToComponent("rct")->set(logMeanWeight());
     getPntrToComponent("neff")->set(neff);
     if(mode::explore) {
       KDEnorm_=counter_;
@@ -1416,12 +1455,12 @@ void OPESmetad<mode>::update() {
     }
 
     //update Zed_
-    if(!no_Zed_) {
+    if(!no_Zed_ && !kernels_.empty()) {
       double sum_uprob=0;
       const double ks=kernels_.size(); //in double, since ks*ks overflows an unsigned for more than 65535 kernels
       const double ds=delta_kernels_.size();
       const bool few_kernels=(ks*ks<(3*ks*ds+2*ds*ds*NumParallel_+100)); //this seems reasonable, but is not rigorous...
-      if(few_kernels) { //really needed? Probably is almost always false
+      if(kernelsPruned || few_kernels) {
         std::vector<double> thread_sum(NumOMP_,0.); //summed in thread order, to be reproducible
         #pragma omp parallel num_threads(NumOMP_)
         {
@@ -1706,6 +1745,11 @@ double OPESmetad<mode>::deltaSumUprob(const unsigned begin,const unsigned end,co
 
 template <class mode>
 void OPESmetad<mode>::addKernel(const double height,const std::vector<double>& center,const std::vector<double>& sigma) {
+  // Keep the deposition in the history and its log weight in the statistics.
+  // A zero-height kernel has no KDE contribution or center for normalization.
+  if(height==0.0) {
+    return;
+  }
   sum_outdated_=true;
   nlist_all_outdated_=true;
   bool no_match=true;
@@ -1760,6 +1804,53 @@ void OPESmetad<mode>::addKernel(const double height,const std::vector<double>& c
 }
 
 template <class mode>
+bool OPESmetad<mode>::rescaleWeights(double shift) {
+  if(shift<=log_weight_shift_) {
+    return false;
+  }
+  const double delta=log_weight_shift_-shift;
+  const auto rescale=[](double weight,double difference) {
+    const double scale=std::exp(difference);
+    return weight>0.0 && !std::isnormal(scale) ? std::exp(std::log(weight)+difference) : weight*scale;
+  };
+  sum_weights_=rescale(sum_weights_,delta);
+  sum_weights2_=rescale(sum_weights2_,2.0*delta);
+  bool kernelsPruned=false;
+  if(!mode::explore) {
+    for(auto& kernel : kernels_) {
+      kernel.height=rescale(kernel.height,delta);
+    }
+    const auto kept=std::remove_if(kernels_.begin(),kernels_.end(),[](const kernel& entry) {
+      return entry.height==0.0;
+    });
+    kernelsPruned=kept!=kernels_.end();
+    kernels_.erase(kept,kernels_.end());
+    if(kernelsPruned) {
+      nlist_index_.clear();
+      nlist_update_=true;
+    }
+    KDEnorm_=sum_weights_;
+    sum_outdated_=true;
+    nlist_all_outdated_=true;
+  }
+  log_weight_shift_=shift;
+  return kernelsPruned;
+}
+
+template <class mode>
+double OPESmetad<mode>::effectiveSampleSize() const {
+  // The added unit weight keeps the first-sample behavior of the estimate.
+  const double unit=std::exp(-log_weight_shift_);
+  const double total=unit+sum_weights_;
+  return total*total/(unit*unit+sum_weights2_);
+}
+
+template <class mode>
+double OPESmetad<mode>::logMeanWeight() const {
+  return kbt_*(log_weight_shift_+(std::log(sum_weights_)-std::log(counter_)));
+}
+
+template <class mode>
 void OPESmetad<mode>::addKernel(const double height,const std::vector<double>& center,const std::vector<double>& sigma,const double logweight) {
   addKernel(height,center,sigma);
 //write to file
@@ -1772,6 +1863,9 @@ void OPESmetad<mode>::addKernel(const double height,const std::vector<double>& c
   }
   kernelsOfile_.printField("height",height);
   kernelsOfile_.printField("logweight",logweight);
+  if(!mode::explore && log_weight_shift_!=0.0) {
+    kernelsOfile_.printField("height_log_scale",log_weight_shift_);
+  }
   kernelsOfile_.printField();
 }
 
@@ -1977,6 +2071,7 @@ void OPESmetad<mode>::writeCheckpoint(CheckpointWriter& w) {
   w.write("sigma_min",sigma_min_);
   w.write("sum_weights",sum_weights_);
   w.write("sum_weights2",sum_weights2_);
+  w.write("log_weight_shift",log_weight_shift_);
   w.write("zed",Zed_);
   w.write("KDEnorm",KDEnorm_);
   w.write("work",work_);
@@ -2012,6 +2107,9 @@ void OPESmetad<mode>::readCheckpoint(CheckpointReader& r) {
   r.read("sigma_min",sigma_min_);
   r.read("sum_weights",sum_weights_);
   r.read("sum_weights2",sum_weights2_);
+  if(r.has("log_weight_shift")) {
+    r.read("log_weight_shift",log_weight_shift_);
+  }
   r.read("zed",Zed_);
   r.read("KDEnorm",KDEnorm_);
   r.read("work",work_);
@@ -2093,6 +2191,9 @@ void OPESmetad<mode>::dumpStateToFile() {
   stateOfile_.addConstantField("zed");
   stateOfile_.addConstantField("sum_weights");
   stateOfile_.addConstantField("sum_weights2");
+  if(log_weight_shift_!=0.0) {
+    stateOfile_.addConstantField("log_weight_shift");
+  }
   stateOfile_.addConstantField("counter");
   if(adaptive_sigma_) {
     stateOfile_.addConstantField("adaptive_counter");
@@ -2124,6 +2225,9 @@ void OPESmetad<mode>::dumpStateToFile() {
   stateOfile_.printField("zed",Zed_);
   stateOfile_.printField("sum_weights",sum_weights_);
   stateOfile_.printField("sum_weights2",sum_weights2_);
+  if(log_weight_shift_!=0.0) {
+    stateOfile_.printField("log_weight_shift",log_weight_shift_);
+  }
   stateOfile_.printField("counter",counter_);
   if(adaptive_sigma_) {
     stateOfile_.printField("adaptive_counter",adaptive_counter_);
@@ -2184,6 +2288,9 @@ inline double OPESmetad<mode>::shiftedGaussian(const double norm2) const {
 template <class mode>
 inline void OPESmetad<mode>::mergeKernels(kernel& k1,const kernel& k2) {
   const double h=k1.height+k2.height;
+  if(h==0.0) {
+    return;
+  }
   for(unsigned i=0; i<k1.center.size(); i++) {
     const bool isPeriodic_i=getPntrToArgument(i)->isPeriodic();
     if(isPeriodic_i) {

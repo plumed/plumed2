@@ -1,0 +1,6 @@
+type=plumed
+arg="sum_hills --hills HILLS --kt 1 --idw d1 --min=-0.1,-0.1 --max=0.1,0.1 --bin=4,4 --outfile fes.dat"
+
+function plumed_regtest_after() {
+  awk '$1=="0.000000000" && $2>1093.79184 && $2<1093.79185 {print "Projected free energy agrees with direct integration"}' fes.dat > check
+}
