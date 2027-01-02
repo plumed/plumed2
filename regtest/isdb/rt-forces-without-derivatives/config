@@ -1,0 +1,34 @@
+plumed_modules=isdb
+type=driver
+arg="--plumed plumed.dat --ixyz traj.xyz --dump-forces forces --dump-forces-fmt %10.4f"
+extra_files="../rt-emmi-marginal/1ubq_GMM_PLUMED.dat ../rt-emmi-marginal/index.ndx ../rt-emmi-marginal/structure.pdb"
+export PLUMED_STACK_TRACE=no
+
+# The components without derivatives (here q-1 and neff) can be used by a bias only if its force is zero:
+# the forces must be those of the score alone. With a force different from zero the run must stop.
+function plumed_regtest_after(){
+  cat structure.pdb structure.pdb > two.pdb
+  check plumed.dat a.q-1 "--ixyz traj.xyz" > checks
+  check emmi.dat gmm.neff "--mf_pdb two.pdb --box 100,100,100" >> checks
+}
+
+function check(){
+  $plumed driver --plumed $1 $3 --dump-forces score --dump-forces-fmt %10.4f > /dev/null 2>&1
+  cp $1 zero.dat
+  echo "RESTRAINT ARG=$2 AT=0 KAPPA=0" >> zero.dat
+  $plumed driver --plumed zero.dat $3 --dump-forces zero --dump-forces-fmt %10.4f > /dev/null 2>&1
+  if test -s score && cmp -s score zero ; then
+    echo "$2 with zero force: forces of the score"
+  else
+    echo "$2 with zero force: WRONG FORCES"
+  fi
+  cp $1 bad.dat
+  echo "RESTRAINT ARG=$2 AT=0 KAPPA=1" >> bad.dat
+  if $plumed driver --plumed bad.dat $3 > bad.out 2>&1 ; then
+    echo "$2 with a force: NOT REJECTED"
+  elif grep -q -F "cannot apply a force to $2 because it has no derivatives" bad.out ; then
+    echo "$2 with a force: rejected"
+  else
+    echo "$2 with a force: WRONG MESSAGE"
+  fi
+}

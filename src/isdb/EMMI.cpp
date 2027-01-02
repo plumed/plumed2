@@ -65,6 +65,9 @@ Parallel-Bias Metadynamics (\ref PBMETAD), one should use the REWEIGHT flag and 
 \ref EMMI can be used in combination with periodic and non-periodic systems. In the latter case, one should
 add the NOPBC flag to the input line
 
+\note
+Only the scoreb component can be biased, e.g. with \ref BIASVALUE. The other components have no derivatives and can only be printed.
+
 \par Examples
 
 In this example, we perform a single-structure refinement based on an experimental cryo-EM map. The map is fit with a GMM, whose
@@ -351,7 +354,11 @@ void EMMI::apply() {
   bool wasforced=false;
   forcesToApply.assign(forcesToApply.size(),0.0);
   for(int i=0; i<getNumberOfComponents(); ++i) {
-    if( getPntrToComponent(i)->applyForce( forces ) ) {
+    const Value* v=getPntrToComponent(i);
+    if( !v->hasDerivatives() && v->getForce()!=0.0 ) {
+      error("cannot apply a force to "+v->getName()+" because it has no derivatives");
+    }
+    if( v->applyForce( forces ) ) {
       wasforced=true;
       for(unsigned i=0; i<forces.size(); ++i) {
         forcesToApply[i]+=forces[i];

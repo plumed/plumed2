@@ -91,7 +91,8 @@ bool Value::isPeriodic()const {
 }
 
 bool Value::applyForce(std::vector<double>& forces ) const {
-  if( !hasForce ) {
+  // without derivatives there is nothing to apply, and forces would keep the values of another component
+  if( !hasForce || !hasDeriv ) {
     return false;
   }
   plumed_dbg_massert( derivatives.size()==forces.size()," forces array has wrong size" );
