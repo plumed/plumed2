@@ -2380,7 +2380,9 @@ $d_{ik}$ and the chain-rule derivative of every $q_i$ through the
 soft assignment.  Analytical box derivatives are also provided using the
 same minimum-image vectors.  The Action stops if a requested center-center
 distance is zero or non-finite because its radial derivative is then
-undefined.
+undefined.  With ASSIGNMENT=ENTMAX15 the centers of GROUP1 and GROUP2 that
+have zero defect, and do not share any atom with another center, do not
+contribute: they are skipped, and their distances are not checked.
 
 The exact full-pair assignment is smooth away from coincident atoms and the
 usual minimum-image branch surfaces.  NLIST uses the approximate truncated

@@ -1,0 +1,4 @@
+type=driver
+# there is no cell (the box of the trajectory is zero): the numerical derivatives are compared with the analytical ones,
+# the virial included
+arg="--plumed plumed.dat --ixyz trajectory.xyz"
