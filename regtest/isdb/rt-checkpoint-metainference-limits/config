@@ -1,0 +1,31 @@
+plumed_modules=isdb
+type=driver
+arg="--plumed plumed.dat --ixyz traj.xyz"
+
+function plumed_regtest_before(){
+  local i
+  for ((i=0;i<61;i++)) ; do printf "2\n10 10 10\nX 0 0 0\nX 1.2 0 0\n" ; done > long.xyz
+  head -n 84 long.xyz > traj.xyz
+}
+
+# Restart from the checkpoint with other limits in the input: they must be used, and the log must say it
+function plumed_regtest_after(){
+  (
+    limits same SIGMA_MIN=0.03 SIGMA_MAX=0.5
+    limits minimum SIGMA_MIN=0.3 SIGMA_MAX=0.5
+    limits maximum SIGMA_MIN=0.03 SIGMA_MAX=0.05
+    limits both SIGMA_MIN=0.6 SIGMA_MAX=0.7
+  ) > checks
+}
+
+function limits(){
+  mkdir $1
+  cp plumed.cpt COLVAR $1
+  sed "s/SIGMA0=0.1 SIGMA_MIN=0.03 SIGMA_MAX=0.5/SIGMA0=${2#*=} $2 $3/" plumed.dat > $1/plumed.dat
+  (cd $1; $plumed driver --plumed plumed.dat --ixyz ../long.xyz --restart-from-checkpoint plumed.cpt < /dev/null > out 2> err)
+  echo "$1:"
+  # the frames after the restart
+  tail -n 40 $1/COLVAR | awk -v min=${2#*=} -v max=${3#*=} '!/^#/{n++; if($2<min || $2>max) bad++; if($2!=old) moves++; old=$2}
+    END{print "  sigma " (n==40 && !bad ? "" : "NOT ") "in the interval, " (moves>5 ? "sampled" : "NOT SAMPLED")}'
+  grep -o "the m[a-z]* uncertainties are not those of the checkpoint" $1/out | sed 's/^/  /'
+}

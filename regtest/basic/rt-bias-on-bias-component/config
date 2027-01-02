@@ -1,0 +1,16 @@
+type=driver
+arg="--plumed plumed.dat --ixyz traj.xyz --dump-forces forces --dump-forces-fmt %8.4f"
+
+function plumed_regtest_after(){
+  local stride
+  for stride in 1 2 ; do
+    sed "s/STRIDE=1/STRIDE=$stride/; s/KAPPA=0/KAPPA=1/" plumed.dat > bad$stride.dat
+    if $plumed driver --plumed bad$stride.dat --ixyz traj.xyz > bad$stride.out 2>&1 ; then
+      echo "STRIDE=$stride: NOT REJECTED"
+    elif grep -q "cannot apply a force to r.force2 because it has no derivatives" bad$stride.out ; then
+      echo "STRIDE=$stride: rejected"
+    else
+      echo "STRIDE=$stride: WRONG MESSAGE"
+    fi
+  done > check
+}

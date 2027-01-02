@@ -1,0 +1,40 @@
+plumed_modules=isdb
+mpiprocs=2
+type=driver
+arg="--plumed plumed.dat --ixyz traj.xyz --multi 2"
+
+function plumed_regtest_before(){
+  local i
+  for ((i=0;i<60;i++)) ; do printf "3\n10 10 10\nX 0 0 0\nX 1.2 0 0\nX 0 1.3 0\n" ; done > traj.0.xyz
+  for ((i=0;i<60;i++)) ; do printf "3\n10 10 10\nX 0 0 0\nX 1.2 0 0\nX 0 1.4 0\n" ; done > traj.1.xyz
+  for ((i=0;i<2;i++)) ; do head -n 105 traj.$i.xyz > part.$i.xyz ; done
+}
+
+# SIGMA_MAX is estimated at step 10 (0.0707 for y), and the checkpoint is written at step 20.
+# The ranges of the uncertainties after the restart are checked.
+function plumed_regtest_after(){
+  (
+    # the same input: an exact restart
+    limits same 0 0.5 0 0.5
+    diff COLVAR.0 same/COLVAR.0 > /dev/null && diff COLVAR.1 same/COLVAR.1 > /dev/null && echo "  identical to the run without restart"
+    # x has no estimate: its SIGMA_MAX is that of the input
+    limits maximum 0 0.5 0 0.2
+    # the estimate is smaller than SIGMA_MIN, and the uncertainties are fixed: with a smaller SIGMA_MIN they are sampled
+    limits smaller-minimum 0.2 0.5 0.05 0.5
+    limits larger-minimum 0.01 0.5 0.3 0.5
+  ) > checks
+}
+
+function limits(){
+  mkdir $1
+  sed "s/SIGMA_MIN=0 SIGMA_MAX=0.5/SIGMA_MIN=$2 SIGMA_MAX=$3/" plumed.dat > $1/old.dat
+  sed "s/SIGMA_MIN=0 SIGMA_MAX=0.5/SIGMA_MIN=$4 SIGMA_MAX=$5/" plumed.dat > $1/new.dat
+  (
+    cd $1
+    $mpi $plumed driver --plumed old.dat --ixyz ../part.xyz --multi 2 --checkpoint-stride 20 > out1 2> err1
+    $mpi $plumed driver --plumed new.dat --ixyz ../traj.xyz --multi 2 --restart-from-checkpoint plumed.cpt > out2 2> err2
+  )
+  echo "$1:"
+  awk '!/^#/ && $1>20{n++; for(i=2;i<4;i++){if(n==1||$i<min[i])min[i]=$i; if(n==1||$i>max[i])max[i]=$i}}
+    END{for(i=2;i<4;i++) printf("  sigma-%d: %s, above 0.2 %s, above 0.0708 %s, below 0.2 %s\n",i-2,(max[i]>min[i]?"sampled":"fixed"),(max[i]>0.2?"yes":"no"),(max[i]>0.0708?"yes":"no"),(min[i]<0.2?"yes":"no"))}' $1/COLVAR.0
+}

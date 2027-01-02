@@ -74,6 +74,10 @@ the Metainference approach that is discussed in the second paper cited below.
     [EMMI](EMMI.md) can be used in combination with periodic and non-periodic systems. In the latter case, one should
     add the NOPBC flag to the input line
 
+!!! note ""
+
+    Only the scoreb component can be biased, e.g. with [BIASVALUE](BIASVALUE.md). The other components have no derivatives and can only be printed.
+
 ## Examples
 
 In this example, we perform a single-structure refinement based on an experimental cryo-EM map. The map is fit with a GMM, whose

@@ -118,6 +118,8 @@ The ABSOLUTE flag can be used in order to calculate intensities in the absolute 
 the ATOMISTIC scheme and cannot be used with SCALE_EXPINT.
 
 [METAINFERENCE](METAINFERENCE.md) can be activated using DOSCORE and the other relevant keywords.
+With DOSCORE only the score can be biased, e.g. with [BIASVALUE](BIASVALUE.md): the intensities and the other components have no
+derivatives and can only be printed. To bias the intensities use another action without DOSCORE.
 
 ##Examples
 
@@ -247,6 +249,8 @@ The ABSOLUTE flag can be used in order to calculate intensities in the absolute 
 the ATOMISTIC scheme and cannot be used with SCALE_EXPINT.
 
 [METAINFERENCE](METAINFERENCE.md) can be activated using DOSCORE and the other relevant keywords.
+With DOSCORE only the score can be biased, e.g. with [BIASVALUE](BIASVALUE.md): the intensities and the other components have no
+derivatives and can only be printed. To bias the intensities use another action without DOSCORE.
 
 ##Examples
 
