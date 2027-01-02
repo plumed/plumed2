@@ -1,0 +1,4 @@
+# force2 has no derivatives: a bias on it can be accepted only if its force is zero
+d: DISTANCE ATOMS=1,2 NOPBC
+r: RESTRAINT ARG=d AT=1 KAPPA=2 STRIDE=1
+s: RESTRAINT ARG=r.force2 AT=0 KAPPA=0
