@@ -1,0 +1,4 @@
+status, replica 0: sigma-0 fixed, sigma-1 sampled
+status, replica 1: sigma-0 fixed, sigma-1 sampled
+checkpoint, replica 0: sigma-0 fixed, sigma-1 sampled
+checkpoint, replica 1: sigma-0 fixed, sigma-1 sampled

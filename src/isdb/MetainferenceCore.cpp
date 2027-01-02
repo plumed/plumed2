@@ -225,23 +225,23 @@ void MetainferenceCore::registerKeywords( Keywords& keys ) {
   keys.add("compulsory","SCALE_PRIOR","FLAT","either FLAT or GAUSSIAN");
   keys.add("optional","SCALE_MIN","minimum value of the scaling factor");
   keys.add("optional","SCALE_MAX","maximum value of the scaling factor");
-  keys.add("optional","DSCALE","maximum MC move of the scaling factor");
+  keys.add("optional","DSCALE","width of the gaussian MC moves of the scaling factor. With SCALE_PRIOR=GAUSSIAN it is the width of the prior, that also sets the size of the moves");
   keys.addFlag("ADDOFFSET",false,"Set to TRUE if you want to sample an offset common to all values and replicas");
   keys.add("compulsory","OFFSET0","0.0","initial value of the offset");
   keys.add("compulsory","OFFSET_PRIOR","FLAT","either FLAT or GAUSSIAN");
   keys.add("optional","OFFSET_MIN","minimum value of the offset");
   keys.add("optional","OFFSET_MAX","maximum value of the offset");
-  keys.add("optional","DOFFSET","maximum MC move of the offset");
+  keys.add("optional","DOFFSET","width of the gaussian MC moves of the offset. With OFFSET_PRIOR=GAUSSIAN it is the width of the prior, that also sets the size of the moves");
   keys.add("hidden","REGRES_ZERO","removed in PLUMED 2.12: use SCALEDATA instead");
   keys.add("compulsory","SIGMA0","1.0","initial value of the uncertainty parameter (not used with NOISETYPE=MARGINAL)");
   keys.add("compulsory","SIGMA_MIN","0.0","minimum value of the uncertainty parameter");
   keys.add("compulsory","SIGMA_MAX","10.","maximum value of the uncertainty parameter");
-  keys.add("optional","DSIGMA","maximum MC move of the uncertainty parameter");
+  keys.add("optional","DSIGMA","width of the gaussian MC moves of the uncertainty parameter, by default 5% of the interval between SIGMA_MIN and SIGMA_MAX. With 0 the uncertainty is fixed");
   keys.add("compulsory","OPTSIGMAMEAN","NONE","NONE to set sigma mean manually, SEM to estimate it on the fly, SEM_MAX to also estimate SIGMA_MAX once, after SIGMA_MAX_STEPS");
-  keys.add("optional","SIGMA_MEAN0","starting value for the uncertainty in the mean estimate");
+  keys.add("optional","SIGMA_MEAN0","starting value for the uncertainty in the mean estimate (with OPTSIGMAMEAN=SEM and SEM_MAX the default is 0.001)");
   keys.add("optional","SIGMA_MAX_STEPS", "Number of steps used to optimise SIGMA_MAX, before that the SIGMA_MAX value is used. It must be greater than AVERAGING, the default is 2000 times AVERAGING");
   keys.add("optional","TEMP","the system temperature - this is only needed if code doesn't pass the temperature to plumed");
-  keys.add("optional","MC_STEPS","number of MC steps");
+  keys.add("optional","MC_STEPS","number of MC steps. With MC_CHUNKSIZE they are not more than those needed to move each uncertainty once");
   keys.add("optional","MC_CHUNKSIZE","number of uncertainty parameters that are changed together in each Monte Carlo move (by default all of them)");
   keys.add("optional","SEED","seed of the random number generators used by the Monte Carlo sampling (by default a different seed is taken from the clock at every run). Actions with the same SEED use the same random numbers: give a different SEED to each of them");
   keys.add("optional","STATUS_FILE","write a file with all the data useful for restart/continuation of Metainference. With a CHECKPOINT the state is restored from the checkpoint and this file is not read");
@@ -688,6 +688,12 @@ void MetainferenceCore::setup(const std::vector<double>& params, ActionWithValue
     }
   }
 
+  // with DSIGMA=0 in the input the uncertainties are fixed, also after the estimate of SIGMA_MAX
+  fixed_sigma_.resize(Dsigma_.size());
+  for(unsigned i=0; i<Dsigma_.size(); ++i) {
+    fixed_sigma_[i]=(Dsigma_[i]==0.);
+  }
+
   if(limit_.size()<=1) {
     limit_.resize(narg, limit_.empty() ? 0 : limit_[0]);
   } else if(limit_.size()!=narg) {
@@ -845,6 +851,9 @@ void MetainferenceCore::setup(const std::vector<double>& params, ActionWithValue
         restart_sfile.scanField("sigma_max_est_"+msg,sigma_max_est_[i]);
         if(sigmamax_opt_done_) {
           restart_sfile.scanField("dsigma_"+msg,Dsigma_[i]);
+          if(fixed_sigma_[i]) {
+            Dsigma_[i]=0.;
+          }
         } else {
           double restart_Dsigma;
           restart_sfile.scanField("dsigma_"+msg,restart_Dsigma);
@@ -1007,7 +1016,7 @@ void MetainferenceCore::setup(const std::vector<double>& params, ActionWithValue
     }
     if(scale_prior_==SC_FLAT) {
       log.printf("    flat prior between %f - %f\n",scale_min_,scale_max_);
-      log.printf("    maximum MC move of scale parameter %f\n",Dscale_);
+      log.printf("    width of the MC moves of scale parameter %f\n",Dscale_);
     }
   }
 
@@ -1032,7 +1041,7 @@ void MetainferenceCore::setup(const std::vector<double>& params, ActionWithValue
     }
     if(offset_prior_==SC_FLAT) {
       log.printf("    flat prior between %f - %f\n",offset_min_,offset_max_);
-      log.printf("    maximum MC move of offset parameter %f\n",Doffset_);
+      log.printf("    width of the MC moves of offset parameter %f\n",Doffset_);
     }
   }
 
@@ -1056,13 +1065,31 @@ void MetainferenceCore::setup(const std::vector<double>& params, ActionWithValue
   }
   log.printf("\n");
   if(noise_type_!=MARGINAL) {
-    log.printf("  maximum MC move of data uncertainties");
+    log.printf("  width of the MC moves of data uncertainties");
     for(unsigned i=0; i<sigma_.size(); ++i) {
       log.printf(" %f",Dsigma_[i]);
     }
     log.printf("\n");
   }
   log.printf("  temperature of the system %f\n",kbt_);
+  // with MC_CHUNKSIZE every sigma is moved once at most
+  if(MCchunksize_>0) {
+    MCsteps_=std::min(MCsteps_,static_cast<unsigned>((sigma_.size()+MCchunksize_-1)/MCchunksize_));
+  }
+  // at every move of the scale and of the offset the replicas sum their energies
+  if((doscale_||dooffset_)&&nrep_>1) {
+    std::vector<unsigned> nsteps(nrep_,0);
+    if(master) {
+      nsteps[replica_]=MCsteps_;
+      multi_sim_comm.Sum(nsteps);
+    }
+    comm.Bcast(nsteps,0);
+    for(unsigned i=1; i<nrep_; ++i) {
+      if(nsteps[i]!=nsteps[0]) {
+        action_.error("the number of MC steps (MC_STEPS, or with MC_CHUNKSIZE the steps needed to move each uncertainty once) must be the same for all replicas when the scale or the offset are sampled");
+      }
+    }
+  }
   log.printf("  MC steps %u\n",MCsteps_);
   if(do_optsigmamean_>0&&nrep_<2) {
     log.printf("  WARNING: with a single replica the standard error of the mean is not defined: OPTSIGMAMEAN keeps the initial value of sigma mean\n");
@@ -1492,18 +1519,13 @@ void MetainferenceCore::moveScaleOffset(const std::vector<double> &mean_, double
   }
 }
 
-void MetainferenceCore::moveSigmas(const std::vector<double> &mean_, double &old_energy, const unsigned i, const std::vector<unsigned> &indices, bool &breaknow) {
+void MetainferenceCore::moveSigmas(const std::vector<double> &mean_, double &old_energy, const unsigned i, const std::vector<unsigned> &indices) {
   std::vector<double> new_sigma(sigma_.size());
   new_sigma = sigma_;
 
   moved_.clear();
   // change MCchunksize_ sigmas
   if (MCchunksize_ > 0) {
-    if ((MCchunksize_ * i) >= sigma_.size()) {
-      // This means we are not moving any sigma, so we should break immediately
-      breaknow = true;
-    }
-
     // change random sigmas
     for(unsigned j=0; j<MCchunksize_; j++) {
       const unsigned shuffle_index = j + MCchunksize_ * i;
@@ -1528,11 +1550,6 @@ void MetainferenceCore::moveSigmas(const std::vector<double> &mean_, double &old
       // check boundaries
       new_sigma[j] = reflect(new_sigma[j], sigma_min_[j], sigma_max_[j]);
     }
-  }
-
-  if (breaknow) {
-    // We didnt move any sigmas, so no sense in evaluating anything
-    return;
   }
 
   // calculate new energy
@@ -1584,7 +1601,6 @@ double MetainferenceCore::doMonteCarlo(const std::vector<double> &mean_) {
     }
     random[2].Shuffle(indices);
   }
-  bool breaknow = false;
 
   // cycle on MC steps
   for(unsigned i=0; i<MCsteps_; ++i) {
@@ -1599,11 +1615,7 @@ double MetainferenceCore::doMonteCarlo(const std::vector<double> &mean_) {
     }
     // propose move for sigma
     if(noise_type_!=MARGINAL) {
-      moveSigmas(mean_, old_energy, i, indices, breaknow);
-    }
-    // exit from the loop if this is the case
-    if(breaknow) {
-      break;
+      moveSigmas(mean_, old_energy, i, indices);
     }
   }
   // the energy obtained by adding differences is recomputed, so that it does not depend on the history of the moves
@@ -2010,23 +2022,37 @@ void MetainferenceCore::get_sigma_mean(const double weight, const double norm, c
           }
         }
         sigmamax_opt_done_=true;
+        // written in the log by update(): a trial evaluation can give another estimate
+        std::ostringstream message;
+        unsigned nreduced=0;
         for(unsigned i=0; i<sigma_max_.size(); i++) {
           const double estimate=maxscale*std::sqrt(sigma_max_est_[i]*dnrep);
           if(estimate>0. || sigma_min_[i]>0.) {
             sigma_max_[i]=estimate;
           } else {
             // sigma would be zero, and the energy infinite when also sigma mean is zero
-            log.printf("  WARNING: the SIGMA_MAX estimated for datum %u is zero (equal replicas, or a scale equal to zero), as SIGMA_MIN: SIGMA_MAX is not changed (%g)\n",i,sigma_max_[i]);
+            message<<"  WARNING: the SIGMA_MAX estimated for datum "<<i<<" is zero (equal replicas, or a scale equal to zero), as SIGMA_MIN: SIGMA_MAX is not changed ("<<sigma_max_[i]<<")\n";
           }
           if(sigma_max_[i]<sigma_min_[i]) {
-            log.printf("  WARNING: the SIGMA_MAX estimated for datum %u (%g) is smaller than SIGMA_MIN (%g): sigma is set to SIGMA_MIN\n",i,sigma_max_[i],sigma_min_[i]);
+            message<<"  WARNING: the SIGMA_MAX estimated for datum "<<i<<" ("<<sigma_max_[i]<<") is smaller than SIGMA_MIN ("<<sigma_min_[i]<<"): sigma is set to SIGMA_MIN\n";
             sigma_max_[i]=sigma_min_[i];
           }
-          Dsigma_[i] = 0.05*(sigma_max_[i] - sigma_min_[i]);
+          if(!fixed_sigma_[i]) {
+            Dsigma_[i] = 0.05*(sigma_max_[i] - sigma_min_[i]);
+          }
           if(sigma_[i]>sigma_max_[i]) {
             sigma_[i]=sigma_max_[i];
+            nreduced++;
           }
         }
+        const auto range=std::minmax_element(sigma_max_.begin(),sigma_max_.end());
+        message<<"  OPTSIGMAMEAN=SEM_MAX: the estimated SIGMA_MAX is between "<<*range.first<<" and "<<*range.second;
+        // with MARGINAL sigma is not sampled: it is calculated after this, with the new limits
+        if(noise_type_!=MARGINAL) {
+          message<<", "<<nreduced<<" of "<<sigma_.size()<<" uncertainties were larger and have been reduced to it";
+        }
+        message<<"\n";
+        pendingMessage_=message.str();
       }
       optimized_step_++;
     }
@@ -2150,6 +2176,7 @@ void MetainferenceCore::beginEvaluation() {
   }
   working_=Working::evaluated;
   historyPending_=false;
+  pendingMessage_.clear();
 }
 
 void MetainferenceCore::restoreCommitted() {
@@ -2228,6 +2255,10 @@ void MetainferenceCore::update() {
         }
       }
       historyPending_=false;
+    }
+    if(!pendingMessage_.empty()) {
+      log<<pendingMessage_;
+      pendingMessage_.clear();
     }
     working_=Working::committed;
     committedSaved_=false;
@@ -2421,6 +2452,11 @@ void MetainferenceCore::readCheckpoint(CheckpointReader& r) {
     }
   }
   readVector("dsigma",Dsigma_);
+  for(unsigned i=0; i<Dsigma_.size(); ++i) {
+    if(fixed_sigma_[i]) {
+      Dsigma_[i]=0.;
+    }
+  }
   readVector("sigma_mean2",sigma_mean2_);
   // ftilde is set at the first step only (GENERIC), so it can be empty before it
   r.read("ftilde",ftilde_);
