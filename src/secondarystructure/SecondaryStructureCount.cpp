@@ -126,6 +126,9 @@ SecondaryStructureCount::SecondaryStructureCount(const ActionOptions&ao):
   if( keywords.exists("MULTIGPU") ) {
     parseFlag("MULTIGPU",multigpu);
   }
+  if( multigpu && serial ) {
+    error("MULTIGPU and SERIAL cannot be used together");
+  }
   std::string errors;
   parse("SWITCH",switchInput);
   switchingFunction.set(switchInput,errors);

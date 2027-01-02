@@ -1,6 +1,6 @@
 type=driver
 plumed_modules="gpu_openacc adjmat symfunc gridtools"
-# MULTIGPU and SERIAL together are an error in all the actions that have them
+# MULTIGPU and SERIAL together are an error in all the actions that have them, also in those created by the shortcuts
 arg="--plumed plumed.dat --parse-only --natoms 100"
 export PLUMED_STACK_TRACE=no
 
@@ -18,6 +18,7 @@ COORDINATIONNUMBER e: COORDINATIONNUMBER SPECIES=1-20 R_0=1 MEAN USEGPU SERIAL M
 Q6 e: Q6 SPECIES=1-20 R_0=1 MEAN USEGPU SERIAL MULTIGPU
 LESS_THAN e: LESS_THAN ARG=d SWITCH={RATIONAL R_0=1} USEGPU SERIAL MULTIGPU
 KDE e: KDE ARG=d GRID_MIN=0 GRID_MAX=3 GRID_BIN=10 BANDWIDTH=0.1 USEGPU SERIAL MULTIGPU
+ALPHARMSD e: ALPHARMSD_SCALAR_ACC ATOMS=1-30 CHAIN_SIZES=30 SERIAL MULTIGPU
 SAXS e: SAXS ATOMS=1,2 NOPBC PARAMETERS1=1 PARAMETERS2=1 QVALUE1=0.1 USEGPU SERIAL MULTIGPU
 EOT
 }
