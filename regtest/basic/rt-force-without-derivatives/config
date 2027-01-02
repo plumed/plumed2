@@ -1,0 +1,15 @@
+type=driver
+plumed_needs="dlopen"
+arg="--plumed plumed.dat --ixyz traj.xyz --dump-forces forces --dump-forces-fmt %8.4f"
+export PLUMED_STACK_TRACE=no
+
+# The bias on a component without derivatives of a colvar (n) must do nothing if its force is zero (plumed.dat),
+# and stop the run if it is not.
+function plumed_regtest_after(){
+  sed 's/KAPPA=0/KAPPA=1/' plumed.dat > bad.dat
+  if $plumed driver --plumed bad.dat --ixyz traj.xyz > bad.out 2>&1 ; then
+    echo "NOT REJECTED" > check
+  else
+    grep -o "cannot apply a force to c.n because it has no derivatives" bad.out | head -n 1 > check
+  fi
+}
