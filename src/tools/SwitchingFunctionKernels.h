@@ -29,6 +29,7 @@
 #include "Tools.h"
 
 #include <cmath>
+#include <limits>
 #include <type_traits>
 #include <utility>
 
@@ -282,8 +283,10 @@ struct cosinusSwitch: public baseSwitch<cosinusSwitch> {
     const double D0,
     const double DMAX,
     const double R0) {
+    // the function is zero beyond D0+R0: if DMAX is not given the farther pairs can be skipped
+    const bool automatic=DMAX==std::numeric_limits<double>::max() && D0+R0>0.0;
     return{switchType::cosinus,
-           Data::init(D0,DMAX,R0)};
+           Data::init(D0,automatic ? D0+R0 : DMAX,R0)};
   }
   PLUMED_HOST_DEVICE static inline ValueDerivative function(const Data& data,const double rdist) {
     double result = 0.0;
