@@ -49,7 +49,9 @@ public:
     std::unique_ptr<ModuleLoaderContextData> data;
     const ModuleLoaderContextData* previous;
   public:
-    explicit Context(const DLLoader& loader);
+    explicit Context(DLLoader& loader);
+    /// Borrow the active command loader for operations confined to this scope.
+    static DLLoader* loader();
     ~Context();
     Context(const Context&)=delete;
     Context& operator=(const Context&)=delete;

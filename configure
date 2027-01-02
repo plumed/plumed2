@@ -10319,7 +10319,7 @@ $as_echo "no" >&6; }
     found=ko
     __PLUMED_HAS_LIBHDF5=no
     if test "${libsearch}" = true ; then
-      testlibs=" hdf5_hl hdf5 "
+      testlibs=" hdf5 hdf5_serial "
     else
       testlibs=""
     fi
@@ -10327,7 +10327,7 @@ $as_echo "no" >&6; }
 
     # check if multiple libraries are required simultaneously
     multiple="no"
-    if test "true" = "true"; then
+    if test "" = "true"; then
       multiple="yes"
       all_LIBS=""
       for testlib in $testlibs;
@@ -10594,11 +10594,17 @@ if test $libitensor = true && test "$__PLUMED_HAS_LIBHDF5" = yes ; then
 
   save_CXXFLAGS="$CXXFLAGS"
   CXXFLAGS="$CXXFLAGS -fconcepts $OPENMP_CXXFLAGS"
+  # A static ITensor built with HDF5 can also need its high-level library.
+  case " $HDF5_LIBS " in
+    (*" -lhdf5_serial "*) itensor_hdf5_hl=hdf5_serial_hl ;;
+    (*) itensor_hdf5_hl=hdf5_hl ;;
+  esac
+  for itensor_extra_libs in "" "$itensor_hdf5_hl"; do
 
     found=ko
     __PLUMED_HAS_LIBITENSOR=no
     if test "${libsearch}" = true ; then
-      testlibs=" itensor openblas "
+      testlibs=" itensor openblas $itensor_extra_libs "
     else
       testlibs=""
     fi
@@ -10622,13 +10628,13 @@ $as_echo_n "checking libitensor without extra libs... " >&6; }
     cat confdefs.h - <<_ACEOF >conftest.$ac_ext
 /* end confdefs.h.  */
 
-    #include <itensor/all.h>
-    int main() {
-      auto i = itensor::Index(2,"i");
-      auto j = itensor::Index(2,"j");
-      auto T = itensor::ITensor(i,j);
-      return 0;
-    }
+      #include <itensor/all.h>
+      int main() {
+        auto i = itensor::Index(2,"i");
+        auto j = itensor::Index(2,"j");
+        auto T = itensor::ITensor(i,j);
+        return 0;
+      }
 
 _ACEOF
 if ac_fn_cxx_try_link "$LINENO"; then :
@@ -10651,13 +10657,13 @@ $as_echo_n "checking libitensor with $all_LIBS... " >&6; }
         cat confdefs.h - <<_ACEOF >conftest.$ac_ext
 /* end confdefs.h.  */
 
-    #include <itensor/all.h>
-    int main() {
-      auto i = itensor::Index(2,"i");
-      auto j = itensor::Index(2,"j");
-      auto T = itensor::ITensor(i,j);
-      return 0;
-    }
+      #include <itensor/all.h>
+      int main() {
+        auto i = itensor::Index(2,"i");
+        auto j = itensor::Index(2,"j");
+        auto T = itensor::ITensor(i,j);
+        return 0;
+      }
 
 _ACEOF
 if ac_fn_cxx_try_link "$LINENO"; then :
@@ -10680,13 +10686,13 @@ $as_echo_n "checking libitensor with -l$testlib... " >&6; }
           cat confdefs.h - <<_ACEOF >conftest.$ac_ext
 /* end confdefs.h.  */
 
-    #include <itensor/all.h>
-    int main() {
-      auto i = itensor::Index(2,"i");
-      auto j = itensor::Index(2,"j");
-      auto T = itensor::ITensor(i,j);
-      return 0;
-    }
+      #include <itensor/all.h>
+      int main() {
+        auto i = itensor::Index(2,"i");
+        auto j = itensor::Index(2,"j");
+        auto T = itensor::ITensor(i,j);
+        return 0;
+      }
 
 _ACEOF
 if ac_fn_cxx_try_link "$LINENO"; then :
@@ -10717,6 +10723,10 @@ rm -f core conftest.err conftest.$ac_objext \
       LIBS="$save_LIBS"
     fi
 
+    if test "$__PLUMED_HAS_LIBITENSOR" = yes || test "$libsearch" != true ; then
+      break
+    fi
+  done
   CXXFLAGS="$save_CXXFLAGS"
 fi
 
@@ -11324,6 +11334,7 @@ rm -f core conftest.err conftest.$ac_objext \
  ;;
 esac
 remove_non_kernel_feature LIBITENSOR "$ITENSOR_LIBS" "${enable_libitensor-no}"
+remove_non_kernel_feature LIBHDF5 "$HDF5_LIBS"
 remove_non_kernel_feature KENREF "$KENREF_LIBS"
 case "$(module_feature_location KENREF)" in
   (*kernel*)

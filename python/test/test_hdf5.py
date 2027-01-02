@@ -390,7 +390,7 @@ class HDF5IO(unittest.TestCase):
             self.assertTrue(handle.id.valid)
         self.assertEqual(len(self.read()), 5)
 
-    def test_native_interoperability(self):
+    def native_executable(self):
         executable = shutil.which("plumed")
         if executable is None:
             self.skipTest("Native plumed executable is unavailable")
@@ -401,7 +401,27 @@ class HDF5IO(unittest.TestCase):
             check=True,
         )
         if "__PLUMED_HAS_LIBHDF5" not in probe.stdout:
-            self.skipTest("Native PLUMED was built without HDF5")
+            extension = subprocess.run(
+                [
+                    executable,
+                    "--no-mpi",
+                    "--load-module=hdf5",
+                    "modules",
+                    "--module",
+                    "hdf5",
+                    "--has-feature",
+                    "libhdf5",
+                    "-q",
+                ],
+                capture_output=True,
+                check=False,
+            )
+            if extension.returncode:
+                self.skipTest("Native PLUMED HDF5 backend is unavailable")
+        return executable
+
+    def test_native_interoperability(self):
+        executable = self.native_executable()
         source = self.path.with_suffix(".dat")
         source.write_text(
             "#! FIELDS time x\n#! SET min_x -pi\n0 1.1234567890123457\n1 2.5\n"
@@ -478,17 +498,7 @@ class HDF5IO(unittest.TestCase):
 
     def test_python_written_table_can_be_restarted_by_plumed(self):
         """A Python-created table can be reopened, trimmed, and appended natively."""
-        executable = shutil.which("plumed")
-        if executable is None:
-            self.skipTest("Native plumed executable is unavailable")
-        probe = subprocess.run(
-            [executable, "--no-mpi", "info", "--configuration"],
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-        if "__PLUMED_HAS_LIBHDF5" not in probe.stdout:
-            self.skipTest("Native PLUMED was built without HDF5")
+        executable = self.native_executable()
 
         run_dir = self.path.with_name("native-restart")
         run_dir.mkdir()

@@ -74,8 +74,8 @@ or, when two libraries are required by one module:
   plumed_needs="ttsketch:libitensor ttsketch:libhdf5"
 
 Use module:feature for the module containing the library-dependent code.
-For example HDF5 table I/O belongs to tools, so OPES tests using these tables
-require tools:libhdf5, while TTsketch directly requires ttsketch:libhdf5.
+For example HDF5 table I/O belongs to the hdf5 module, so OPES tests using these tables
+require hdf5:libhdf5, while TTsketch directly requires ttsketch:libhdf5.
 The feature name is the lowercase __PLUMED_HAS_ suffix (boost_serialization,
 not boost). The checks run before reading the input; LOAD MODULE inside the
 input cannot make a prerequisite available. Use autoload or a command-line

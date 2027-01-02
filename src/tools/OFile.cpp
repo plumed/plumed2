@@ -109,7 +109,7 @@ OFile& OFile::setLinePrefix(const std::string&l) {
 }
 
 int OFile::printf(const char*fmt,...) {
-  if(h5mode) {
+  if(h5writer) {
     // only blank lines (e.g. those between the rows of a grid) can be printed in a table: they are ignored
     va_list arg;
     va_start(arg, fmt);
@@ -375,7 +375,7 @@ void OFile::setLastFields(const std::string& str) {
 }
 
 OFile& OFile::printField() {
-  if(h5mode) {
+  if(h5writer) {
     // HDF5 table: the writer starts a new block when the fields change
     if(isWriter()) {
       h5open();
@@ -490,9 +490,9 @@ OFile& OFile::open(const std::string&setpath) {
     if(!h5table::isArchiveName(path)) {
       plumed_merror("file "+path+": PLUMED writes HDF5 tables as archives (.hpa), which survive an interrupted run and can be read while they are written: use the extension .hpa (a single .h5 file can be read, and written with plumed h5convert)");
     }
+    h5writer=std::make_unique<h5table::Writer>(path,plumed);
     // HDF5 table: fp is the null device on all the processes, the table is written by h5writer
     // (opened with "r+": the null device exists, nothing is created)
-    h5mode=true;
     const bool restart=checkRestart();
     h5append=restart;
     if(isWriter()) {
@@ -521,7 +521,7 @@ OFile& OFile::open(const std::string&setpath) {
     openOnWriter("w","w9");
     mode="w";
   }
-  if(!h5mode) {
+  if(!h5writer) {
     syncOpen();
   }
   if(plumed) {
@@ -614,23 +614,20 @@ void OFile::applyPendingTrim() {
   plumed->checkpointing.restoreLastFields(*this);
 }
 
-OFile::~OFile() {
-  h5writer.reset();
-}
+OFile::~OFile() = default;
 
 void OFile::closeBackend() {
   h5writer.reset();
-  h5mode=false;
 }
 
 void OFile::h5open() {
-  if(h5writer) {
+  if(h5writer->isOpen()) {
     return;
   }
   if(trimPending_) {
     applyPendingTrim();
   }
-  h5writer=std::make_unique<h5table::Writer>(path,h5append);
+  h5writer->open(path,h5append);
   h5append=true;
 }
 
@@ -691,10 +688,10 @@ OFile& OFile::rewind() {
   if(plumed) {
     plumed->checkpointing.markSnapshotFile(path);
   }
-  if(h5mode) {
+  if(h5writer) {
     // HDF5 table: the previous one is kept as bck.last.name, a new one is created at the next row
     if(isWriter()) {
-      h5writer.reset();
+      h5writer->close();
       std::string fname=this->path;
       size_t found=fname.find_last_of("/\\");
       std::string backup=fname.substr(0,found+1)+backstring+".last."+fname.substr(found+1);
@@ -751,8 +748,8 @@ OFile& OFile::rewind() {
 }
 
 FileBase& OFile::flush() {
-  if(h5mode) {
-    if(h5writer) {
+  if(h5writer) {
+    if(h5writer->isOpen()) {
       h5writer->flush();
     }
     return *this;

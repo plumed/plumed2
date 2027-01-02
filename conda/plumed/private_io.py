@@ -11,7 +11,8 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 PRIVATE_IO = ROOT / "_private_io_bundle"
-PRIVATE_LIBRARIES = ("hdf5", "chemfiles")
+PRIVATE_LIBRARIES = ("chemfiles",)
+PRIVATE_ARCHIVES = ("libchemfiles.a",)
 
 
 def check_pins(wheel_pins):
@@ -52,7 +53,7 @@ def finish(prefix, recipe):
         prefix / f"lib/libplumedKernel.{suffix}",
         ROOT,
         PRIVATE_IO,
-        recipe["HDF5_CHEMFILES_ARCHIVES"],
+        PRIVATE_ARCHIVES,
     )
 
     # Installed extensions and mklib use these flags to link to the kernel.
@@ -100,12 +101,11 @@ if __name__ == "__main__":
     action.add_argument("--finish", type=Path, metavar="PREFIX")
     args = parser.parse_args()
     recipe = runpy.run_path(str(ROOT / "python/build_dependencies.py"))
-    archives = recipe["HDF5_CHEMFILES_ARCHIVES"]
     if args.finish:
         finish(args.finish, recipe)
     elif args.link_libraries:
-        print(" ".join(recipe["private_link_libraries"](PRIVATE_IO, archives)))
+        print(" ".join(recipe["private_link_libraries"](PRIVATE_IO, PRIVATE_ARCHIVES)))
     elif args.configure_kernel:
-        recipe["configure_private_kernel"](ROOT, archives)
+        recipe["configure_private_kernel"](ROOT, PRIVATE_ARCHIVES)
     else:
         build(recipe, Path(os.environ["PREFIX"]))

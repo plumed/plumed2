@@ -14,6 +14,7 @@ from conda_config import (
 from conda_provenance import source_record
 from inventory import (
     generate_catalog,
+    grouped_conda_extensions,
     kernel_modules,
     kernel_requirements,
     package_extensions,
@@ -28,9 +29,8 @@ extras = set(package_extensions(catalog["modules"]))
 )
 # Modules compiled with another toolchain (CUDA, OpenACC) have their own recipe below.
 modules = {
-    name: module
-    for name, module in catalog["modules"].items()
-    if name in extras and module["toolchain"] == "cxx"
+    name: catalog["modules"][name]
+    for name in grouped_conda_extensions(catalog["modules"])
 }
 
 
@@ -146,7 +146,7 @@ if kernel_skip:
     kernel = kernel.replace("# [win]", "# [win or (" + kernel_skip + ")]", 1)
 # The base recipe builds these archives from its own sources. Keep the module
 # metadata usable for shared builds and the requirements of separate modules.
-private_kernel_dependencies = {"chemfiles-lib", "hdf5"}
+private_kernel_dependencies = {"chemfiles-lib"}
 for kind, entries in kernel_requirements(catalog["modules"]).items():
     if kind in {"host", "run"}:
         entries = [

@@ -122,7 +122,7 @@ does not change the kernel.
 | Expressions compiled with asmjit | yes | yes | |
 | BLAS and LAPACK | from conda (`libblas`, `liblapack`) | same | |
 | Compressed files (zlib) | shared Conda `libzlib` | same | |
-| HDF5 files | private, statically linked HDF5 | same | |
+| HDF5 files | `plumed-ext-hdf5` (HDF5 1.14 and 2.x builds) | same | |
 | Fourier (FFTW) | `plumed-ext-fourier` | same | |
 | Chemfiles (`plumed driver --itraj`), including GROMACS TPR files | private, statically linked Chemfiles | same | |
 | Python interface | `py-plumed`, CPython 3.11 and later | same | |

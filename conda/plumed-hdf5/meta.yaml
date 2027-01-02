@@ -1,0 +1,47 @@
+{% set version = environ['VERSION'] %}
+{% set build_number = environ.get('PLUMED_CONDA_BUILD_NUMBER', '0') | int %}
+{% set hdf5_major = hdf5.split('.')[0] %}
+
+package:
+  name: plumed-ext-hdf5
+  version: {{ version }}
+
+source:
+  path: ../..
+
+build:
+  number: {{ build_number }}
+  string: hdf5{{ hdf5_major }}_h{{ PKG_HASH }}_{{ build_number }}
+  skip: true  # [win]
+
+requirements:
+  build:
+    - {{ compiler('c') }}
+    - {{ compiler('cxx') }}
+    - {{ stdlib('c') }}  # [linux]
+    - make
+    - python
+    - pyyaml
+  host:
+    - plumed {{ version }}
+    # The serial C API can use a compatible MPI-enabled library at runtime.
+    - hdf5 {{ hdf5 }} nompi_*
+  run:
+    - {{ pin_compatible('plumed', exact=True) }}
+    # conda-forge's HDF5 run_exports supply the runtime ABI bounds.
+    - hdf5
+
+test:
+  commands:
+    - test -f "$PREFIX/lib/plumed/plugins/hdf5.json"
+    - plumed --load-module=hdf5 modules --module hdf5 -q --has-feature libhdf5
+    - printf '#! FIELDS time value\n0 2\n' > table.txt
+    - plumed h5convert --input table.txt --output table.hpa
+    - plumed h5convert --input table.hpa --output roundtrip.txt
+    - grep -Eq '^0[[:space:]]+2$' roundtrip.txt
+
+about:
+  home: https://www.plumed.org/
+  license: LGPL-3.0-or-later
+  license_file: COPYING.LESSER
+  summary: HDF5 table and archive I/O for PLUMED

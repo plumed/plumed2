@@ -34,6 +34,15 @@ def package_extensions(modules):
         available.difference_update(removed)
 
 
+def grouped_conda_extensions(modules):
+    """C++ outputs that share the ordinary extension build environment."""
+    return [
+        name
+        for name in package_extensions(modules)
+        if modules[name]["toolchain"] == "cxx" and name != "hdf5"
+    ]
+
+
 def kernel_requirements(modules):
     """Merge declarations without dropping variant constraints or selectors."""
     result = {"build": [], "host": [], "run": []}

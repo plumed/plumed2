@@ -1643,7 +1643,7 @@ int main() { return 0; }
       H5get_libversion(&majnum, &minnum, &relnum);
       return 0;
     }
-  ], [__PLUMED_HAS_LIBHDF5], [ hdf5_hl hdf5 ], [true], [quiet])
+  ], [__PLUMED_HAS_LIBHDF5], [ hdf5 hdf5_serial ], [], [quiet])
 fi
 PLUMED_REQUIRE_LIBRARY([libhdf5],[LIBHDF5],[HDF5])
 HDF5_LIBS=
@@ -1675,15 +1675,25 @@ if test $libitensor = true && test "$__PLUMED_HAS_LIBHDF5" = yes ; then
 
   save_CXXFLAGS="$CXXFLAGS"
   CXXFLAGS="$CXXFLAGS -fconcepts $OPENMP_CXXFLAGS"
-  PLUMED_CHECK_CXX_PACKAGE([libitensor],[
-    #include <itensor/all.h>
-    int main() {
-      auto i = itensor::Index(2,"i");
-      auto j = itensor::Index(2,"j");
-      auto T = itensor::ITensor(i,j);
-      return 0;
-    }
-  ], [__PLUMED_HAS_LIBITENSOR], [ itensor openblas ], [true], [quiet])
+  # A static ITensor built with HDF5 can also need its high-level library.
+  case " $HDF5_LIBS " in
+    (*" -lhdf5_serial "*) itensor_hdf5_hl=hdf5_serial_hl ;;
+    (*) itensor_hdf5_hl=hdf5_hl ;;
+  esac
+  for itensor_extra_libs in "" "$itensor_hdf5_hl"; do
+    PLUMED_CHECK_CXX_PACKAGE([libitensor],[
+      #include <itensor/all.h>
+      int main() {
+        auto i = itensor::Index(2,"i");
+        auto j = itensor::Index(2,"j");
+        auto T = itensor::ITensor(i,j);
+        return 0;
+      }
+    ], [__PLUMED_HAS_LIBITENSOR], [ itensor openblas $itensor_extra_libs ], [true], [quiet])
+    if test "$__PLUMED_HAS_LIBITENSOR" = yes || test "$libsearch" != true ; then
+      break
+    fi
+  done
   CXXFLAGS="$save_CXXFLAGS"
 fi
 
@@ -2132,6 +2142,7 @@ case "$(module_feature_location LIBTORCH) $(module_feature_location LIBMETATOMIC
   (*kernel*) PLUMED_CHECK_LDFLAGS([-Wl,--no-as-needed]) ;;
 esac
 remove_non_kernel_feature LIBITENSOR "$ITENSOR_LIBS" "${enable_libitensor-no}"
+remove_non_kernel_feature LIBHDF5 "$HDF5_LIBS"
 remove_non_kernel_feature KENREF "$KENREF_LIBS"
 case "$(module_feature_location KENREF)" in
   (*kernel*)

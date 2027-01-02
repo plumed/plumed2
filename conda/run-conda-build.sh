@@ -34,6 +34,8 @@ echo "#Building runtime C++ compilation tools"
 conda-build -c local -c conda-forge plumed-mklib
 echo "#Building optional action modules"
 conda-build -c local -c conda-forge plumed-extensions
+echo "#Building HDF5 table extensions"
+conda-build -c local -c conda-forge plumed-hdf5
 echo "#Building the MPICH and Open MPI add-ons"
 conda-build -c local -c conda-forge plumed-mpi
 echo "#Building Python collective-variable plugins"

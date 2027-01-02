@@ -1495,7 +1495,7 @@ void PlumedMain::readInputWords(const std::vector<std::string> & words, const bo
   } else {
     std::vector<std::string> interpreted(words);
     Tools::interpretLabel(interpreted);
-    if(autoloadActions && !interpreted.empty()) {
+    if(autoloadModules && !interpreted.empty()) {
       resolveAction(interpreted[0]);
     }
     auto action=actionRegister().create(dlloader.getHandles(),ActionOptions(*this,interpreted));
@@ -2385,7 +2385,7 @@ bool PlumedMain::checkAction(const std::string& action) const {
 }
 
 bool PlumedMain::resolveAction(const std::string& action) {
-  return checkAction(action) || (autoloadActions && ModuleLoader::loadAction(action,dlloader));
+  return checkAction(action) || (autoloadModules && ModuleLoader::loadAction(action,dlloader));
 }
 
 const std::vector<void*>& PlumedMain::getLoadedLibraryHandles() const {

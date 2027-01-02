@@ -171,9 +171,7 @@ class OFile:
   };
 /// Set a field (text: as written in a text file, typed: for HDF5 tables)
   void setField(const std::string& name,const std::string& text,const h5table::Value& typed);
-/// True for an HDF5 table (extension .h5): the rows are written with h5writer
-  bool h5mode=false;
-/// Writer of the HDF5 table (on the writing process only), created at the first row (see h5open)
+/// For HDF5 tables, resolves the backend at open and creates the writer at the first row.
   std::unique_ptr<h5table::Writer> h5writer;
 /// The HDF5 table is appended to (restart, or after its first row) rather than created
   bool h5append=false;
