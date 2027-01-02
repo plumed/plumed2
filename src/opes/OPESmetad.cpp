@@ -29,6 +29,9 @@
 #include <numeric>
 #include <tuple>
 
+#include <cfloat>
+#include <cmath>
+
 namespace PLMD {
 namespace opes {
 
@@ -204,8 +207,21 @@ PRINT FMT=%g STRIDE=500 FILE=COLVAR ARG=phi,psi,xx,opes.*
 
 //the distances are calculated for a block of kernels at a time
 constexpr unsigned block=128;
-//this takes 1 or 2 microseconds: with less, starting the threads or the communication costs more than it saves
-constexpr unsigned min_kernels_per_worker=1000;
+//with less than this, starting the threads or the communication can cost more than it saves. Lower values are as good if the
+//threads are always awake, as in GROMACS, but are slower if they have to be woken up
+constexpr unsigned min_kernels_per_worker=500;
+
+//Nearest integer, the same as std::nearbyint if |x|<2^51. It is used in the loops over the kernels because it has no branches,
+//unlike Tools::pbc, and std::nearbyint is a slow library call on x86 without SSE4.1, as in the default build.
+//It needs the two operations as they are written, in double precision: -ffast-math would remove them
+inline double roundNearest(const double x) {
+#if defined(__FAST_MATH__) || defined(__ASSOCIATIVE_MATH__) || FLT_EVAL_METHOD!=0
+  return std::nearbyint(x);
+#else
+  constexpr double magic=6755399441055744.; //1.5*2^52
+  return (x+magic)-magic;
+#endif
+}
 
 template <class mode>
 class OPESmetad : public bias::Bias {
@@ -1220,7 +1236,7 @@ void OPESmetad<mode>::calculate() {
       double norm2=0;
       for(unsigned i=0; i<ncv_; i++) {
         double diff=cv[i]-nlist_center_[i];
-        diff-=period_[i]*std::nearbyint(diff*inv_period_[i]); //zero for non-periodic CVs
+        diff-=period_[i]*roundNearest(diff*inv_period_[i]); //zero for non-periodic CVs
         const double dist_i=diff/nlist_sigma_min_[i];
         norm2+=dist_i*dist_i;
       }
@@ -1685,10 +1701,9 @@ void OPESmetad<mode>::getSquaredDistances(const KernelArrays& kernels,const std:
     if(period_[i]>0) {
       const double period=period_[i];
       const double inv_period=inv_period_[i];
-      //unlike Tools::pbc, nearbyint has no branches: it is a single instruction on aarch64 and on x86 with SSE4.1
       for(unsigned k=0; k<size; k++) {
         double diff=cv_i-center_i[k];
-        diff-=period*std::nearbyint(diff*inv_period);
+        diff-=period*roundNearest(diff*inv_period);
         const double dist=diff*inv_sigma_i[k];
         norm2[k]+=dist*dist;
       }
@@ -1730,7 +1745,7 @@ void OPESmetad<mode>::sumKernels(const KernelArrays& kernels,const std::vector<d
         const std::size_t ik=std::size_t(i)*kernels.stride+k;
         double diff=cv[i]-center[ik];
         if(period_[i]>0) {
-          diff-=period_[i]*std::nearbyint(diff*inv_period_[i]);
+          diff-=period_[i]*roundNearest(diff*inv_period_[i]);
         }
         der_prob[i]-=diff*inv_sigma[ik]*inv_sigma[ik]*der_val; //NB: we accumulate the derivative into der_prob
       }
@@ -1764,7 +1779,7 @@ double OPESmetad<mode>::deltaSumUprob(const unsigned begin,const unsigned end) c
           const double inv_period=inv_period_[i];
           for(unsigned k=0; k<nb; k++) {
             double diff=c_i-center_i[k];
-            diff-=period*std::nearbyint(diff*inv_period);
+            diff-=period*roundNearest(diff*inv_period);
             const double dist_d=diff*inv_sigma_d;
             const double dist_k=diff*inv_sigma_i[k];
             norm2_d[k]+=dist_d*dist_d;
