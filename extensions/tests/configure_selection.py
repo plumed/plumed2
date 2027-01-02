@@ -356,14 +356,20 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
         'extern "C" int H5get_libversion(unsigned*, unsigned*, unsigned*);\n'
     )
     (hdf5 / "hdf5.c").write_text(
-        "int H5get_libversion(unsigned* a, unsigned* b, unsigned* c) { return 0; }\n"
+        "int vendor_codec(void);\n"
+        "int H5get_libversion(unsigned* a, unsigned* b, unsigned* c) {\n"
+        "    return vendor_codec();\n"
+        "}\n"
     )
+    (hdf5 / "codec.c").write_text("int vendor_codec(void) { return 0; }\n")
     subprocess.run(
-        [*shlex.split(os.environ.get("CC", "cc")), "-c", "hdf5.c"],
+        [*shlex.split(os.environ.get("CC", "cc")), "-c", "hdf5.c", "codec.c"],
         cwd=hdf5,
         check=True,
     )
-    subprocess.run(["ar", "rcs", "libhdf5.a", "hdf5.o"], cwd=hdf5, check=True)
+    codec_library = hdf5 / "libvendor-codec.a"
+    subprocess.run(["ar", "rcs", codec_library, hdf5 / "codec.o"], check=True)
+    subprocess.run(["ar", "rcs", hdf5 / "libhdf5.a", hdf5 / "hdf5.o"], check=True)
     hdf5_configure = [
         "bash",
         "configure",
@@ -380,6 +386,7 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
                 *hdf5_configure,
                 "--enable-libhdf5",
                 f"LDFLAGS=-L{hdf5}",
+                f"LIBS={codec_library}",
                 "EXTENSION_PYTHON=false",
                 *placement,
             ],
@@ -400,32 +407,48 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
                 result.stdout + result.stderr
             )
 
-    # Keep an explicit library path that the native probe accepted as-is.
+    # Preserve the codec when configure finds the static HDF5 library, and
+    # preserve both paths when the user gives the full link specification.
     vendor_hdf5 = hdf5 / "libvendor-hdf5.a"
-    (hdf5 / "libhdf5.a").rename(vendor_hdf5)
-    result = subprocess.run(
-        [
-            *hdf5_configure,
-            "--enable-libhdf5",
-            f"LIBS={vendor_hdf5}",
-            f"EXTENSION_PYTHON={sys.executable}",
-        ],
-        env=fftw_env,
-        cwd=root,
-        text=True,
-        capture_output=True,
-        check=False,
-        timeout=120,
+    cases = (
+        (
+            [f"LDFLAGS=-L{hdf5}", f"LIBS={codec_library}"],
+            "checking libhdf5 with -lhdf5... yes",
+            "-lhdf5",
+        ),
+        (
+            [f"LIBS={vendor_hdf5} {codec_library}"],
+            "checking libhdf5 without extra libs... yes",
+            str(vendor_hdf5),
+        ),
     )
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert "checking libhdf5 without extra libs... yes" in result.stdout
-    config = (root / "Makefile.conf").read_text().splitlines()
-    native_modules = next(
-        line for line in config if line.startswith("PLUMED_NATIVE_EXTENSIONS=")
-    )
-    assert native_modules.partition("=")[2].split() == ["hdf5"]
-    hdf5_flags = next(line for line in config if line.startswith("HDF5_LIBS="))
-    assert str(vendor_hdf5) in shlex.split(hdf5_flags.partition("=")[2])
+    for options, probe, library in cases:
+        if library == str(vendor_hdf5):
+            (hdf5 / "libhdf5.a").rename(vendor_hdf5)
+        result = subprocess.run(
+            [
+                *hdf5_configure,
+                "--enable-libhdf5",
+                f"EXTENSION_PYTHON={sys.executable}",
+                *options,
+            ],
+            env=fftw_env,
+            cwd=root,
+            text=True,
+            capture_output=True,
+            check=False,
+            timeout=120,
+        )
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert probe in result.stdout
+        config = (root / "Makefile.conf").read_text().splitlines()
+        native_modules = next(
+            line for line in config if line.startswith("PLUMED_NATIVE_EXTENSIONS=")
+        )
+        assert native_modules.partition("=")[2].split() == ["hdf5"]
+        hdf5_flags = next(line for line in config if line.startswith("HDF5_LIBS="))
+        flags = shlex.split(hdf5_flags.partition("=")[2])
+        assert flags.index(library) < flags.index(str(codec_library))
 
     # Valid-looking metadata and interface files are insufficient when the
     # installed library cannot resolve the bootstrap symbol.

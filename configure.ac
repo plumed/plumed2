@@ -1626,6 +1626,14 @@ if test "$LIBS" != "$feature_saved_LIBS"; then
   metatomic_added_LIBS=${LIBS%" $feature_saved_LIBS"}
 fi
 
+m4_pushdef([PLUMED_HDF5_LINK_SOURCE], [[
+  #include <hdf5.h>
+  int main() {
+    unsigned majnum, minnum, relnum;
+    H5get_libversion(&majnum, &minnum, &relnum);
+    return 0;
+  }
+]])
 feature_saved_LIBS="$LIBS"
 if test "$enable_libhdf5" != no ; then
   # distributions may install hdf5.h in a subdirectory (e.g. Debian/Ubuntu: /usr/include/hdf5/serial):
@@ -1644,14 +1652,8 @@ int main() { return 0; }
   else
     AC_MSG_RESULT([no])
   fi
-  PLUMED_CHECK_CXX_PACKAGE([libhdf5],[
-    #include <hdf5.h>
-    int main() {
-      unsigned majnum, minnum, relnum;
-      H5get_libversion(&majnum, &minnum, &relnum);
-      return 0;
-    }
-  ], [__PLUMED_HAS_LIBHDF5], [ hdf5 hdf5_serial ], [], [quiet])
+  PLUMED_CHECK_CXX_PACKAGE([libhdf5], PLUMED_HDF5_LINK_SOURCE,
+                          [__PLUMED_HAS_LIBHDF5], [ hdf5 hdf5_serial ], [], [quiet])
 fi
 PLUMED_REQUIRE_LIBRARY([libhdf5],[LIBHDF5],[HDF5])
 HDF5_LIBS=
@@ -1661,9 +1663,17 @@ if test "$__PLUMED_HAS_LIBHDF5" = yes ; then
   HDF5_LIBS="$LIBS"
   if test "$LIBS" != "$feature_saved_LIBS"; then
     hdf5_added_LIBS=${LIBS%" $feature_saved_LIBS"}
-    HDF5_LIBS="$hdf5_added_LIBS"
+    hdf5_probe_LIBS="$LIBS"
+    LIBS="$hdf5_added_LIBS"
+    AC_MSG_CHECKING([whether the discovered HDF5 library links on its own])
+    AC_LINK_IFELSE([AC_LANG_SOURCE(PLUMED_HDF5_LINK_SOURCE)], [
+      HDF5_LIBS="$hdf5_added_LIBS"
+      AC_MSG_RESULT([yes])
+    ], [AC_MSG_RESULT([no])])
+    LIBS="$hdf5_probe_LIBS"
   fi
 fi
+m4_popdef([PLUMED_HDF5_LINK_SOURCE])
 AC_SUBST([HDF5_LIBS])
 
 if test "$enable_libchemfiles" != no ; then
