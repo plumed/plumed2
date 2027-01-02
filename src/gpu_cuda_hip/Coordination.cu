@@ -990,6 +990,30 @@ public:
   }
 };
 
+/// Owns a stream or an event, so that it is released also when the constructor of the action stops with an error
+template <typename Handle, cudaError_t (*destroy) (Handle)>
+class ownedHandle {
+  Handle handle=nullptr;
+public:
+  ownedHandle()=default;
+  ownedHandle (const ownedHandle &) = delete;
+  ownedHandle &operator= (const ownedHandle &) = delete;
+  ~ownedHandle() {
+    if (handle) {
+      destroy (handle);
+    }
+  }
+  /// where to write a new handle
+  Handle *address() {
+    return &handle;
+  }
+  operator Handle() const {
+    return handle;
+  }
+};
+using deviceStream = ownedHandle<cudaStream_t, cudaStreamDestroy>;
+using deviceEvent = ownedHandle<cudaEvent_t, cudaEventDestroy>;
+
 template <typename calculateFloat>
 class CudaCoordination : public Colvar {
   /// Declared first, so that it is destroyed last: the destructor enters it, so
@@ -1034,11 +1058,11 @@ class CudaCoordination : public Colvar {
   /// the main stream: non-blocking (does not synchronize with the legacy
   /// default stream, and so with other codes, like GROMACS, that may be using
   /// the same GPU) and with the highest priority
-  cudaStream_t stream=nullptr;
+  deviceStream stream;
   /// an auxiliary stream, used to overlap the two kernels in dual mode
-  cudaStream_t streamAux=nullptr;
-  cudaEvent_t inputReady=nullptr;
-  cudaEvent_t auxDone=nullptr;
+  deviceStream streamAux;
+  deviceEvent inputReady;
+  deviceEvent auxDone;
 
   unsigned maxNumThreads = 512;
 //used in dual mode for the derivative
@@ -1241,16 +1265,6 @@ CudaCoordination<calculateFloat>::~CudaCoordination() {
     }
     if (streamAux) {
       cudaStreamSynchronize (streamAux);
-      cudaStreamDestroy (streamAux);
-    }
-    if (stream) {
-      cudaStreamDestroy (stream);
-    }
-    if (inputReady) {
-      cudaEventDestroy (inputReady);
-    }
-    if (auxDone) {
-      cudaEventDestroy (auxDone);
     }
   }
 }
@@ -1893,13 +1907,13 @@ CudaCoordination<calculateFloat>::CudaCoordination (const ActionOptions &ao)
     int leastPriority=0;
     CUDAHELPERS::cudaCheck(cudaDeviceGetStreamPriorityRange(&leastPriority,&streamPriority),
                            "cudaDeviceGetStreamPriorityRange");
-    CUDAHELPERS::cudaCheck(cudaStreamCreateWithPriority(&stream,cudaStreamNonBlocking,streamPriority),
+    CUDAHELPERS::cudaCheck(cudaStreamCreateWithPriority(stream.address(),cudaStreamNonBlocking,streamPriority),
                            "cudaStreamCreateWithPriority");
-    CUDAHELPERS::cudaCheck(cudaStreamCreateWithPriority(&streamAux,cudaStreamNonBlocking,streamPriority),
+    CUDAHELPERS::cudaCheck(cudaStreamCreateWithPriority(streamAux.address(),cudaStreamNonBlocking,streamPriority),
                            "cudaStreamCreateWithPriority");
-    CUDAHELPERS::cudaCheck(cudaEventCreateWithFlags(&inputReady,cudaEventDisableTiming),
+    CUDAHELPERS::cudaCheck(cudaEventCreateWithFlags(inputReady.address(),cudaEventDisableTiming),
                            "cudaEventCreateWithFlags");
-    CUDAHELPERS::cudaCheck(cudaEventCreateWithFlags(&auxDone,cudaEventDisableTiming),
+    CUDAHELPERS::cudaCheck(cudaEventCreateWithFlags(auxDone.address(),cudaEventDisableTiming),
                            "cudaEventCreateWithFlags");
 
     setUpPermanentGPUMemory();
