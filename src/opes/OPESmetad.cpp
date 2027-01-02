@@ -202,6 +202,11 @@ PRINT FMT=%g STRIDE=500 FILE=COLVAR ARG=phi,psi,xx,opes.*
 */
 //+ENDPLUMEDOC
 
+//the distances are calculated for a block of kernels at a time
+constexpr unsigned block=128;
+//this takes 1 or 2 microseconds: with less, starting the threads or the communication costs more than it saves
+constexpr unsigned min_kernels_per_worker=1000;
+
 template <class mode>
 class OPESmetad : public bias::Bias {
 
@@ -253,18 +258,60 @@ private:
   double evaluateKernel(const kernel&,const std::vector<double>&) const;
   double shiftedGaussian(const double) const; //for a squared distance within the cutoff
   std::vector<kernel> kernels_; //all compressed kernels
-//kernels summed at every step (all of them, or those in the neighbor list), with each CV in a
-//contiguous array, so that the distances to all of them are computed in a loop without branches
-  bool sum_outdated_; //kernels_ or nlist_index_ changed since the last updateSum()
-  std::vector<double> sum_center_; //CV i of the k-th summed kernel is sum_center_[i*size+k]
-  std::vector<double> sum_inv_sigma_; //same layout, inverse of sigma
-  std::vector<double> sum_height_;
+//the same kernels in contiguous arrays, so that the distances to many of them are computed in a loop without branches.
+//First the centers for each CV, then the inverse sigmas, and the heights: with other orders the sum of many kernels is slower
+  struct KernelArrays {
+    unsigned size;
+    unsigned stride; //there is space for some more kernels, to add one without moving the others
+    unsigned ncv;
+    std::vector<double> values;
+    explicit KernelArrays(const unsigned n): size(0),stride(0),ncv(n) {}
+    //pointers to the element of the k-th kernel. Those of the next kernels follow
+    double* center(const unsigned k,const unsigned i) {
+      return &values[std::size_t(i)*stride+k];
+    }
+    double* inv_sigma(const unsigned k,const unsigned i) {
+      return &values[std::size_t(ncv+i)*stride+k];
+    }
+    double* height(const unsigned k) {
+      return &values[std::size_t(2*ncv)*stride+k];
+    }
+    const double* center(const unsigned k,const unsigned i) const {
+      return &values[std::size_t(i)*stride+k];
+    }
+    const double* inv_sigma(const unsigned k,const unsigned i) const {
+      return &values[std::size_t(ncv+i)*stride+k];
+    }
+    const double* height(const unsigned k) const {
+      return &values[std::size_t(2*ncv)*stride+k];
+    }
+    void resize(const unsigned);
+    void erase(const unsigned);
+  };
+  KernelArrays all_kernels_; //always the same as kernels_
+  std::vector<double> max_inv_sigma_; //largest of all kernels, for each CV
+  bool max_inv_sigma_outdated_; //the kernel with the largest one is gone
+  KernelArrays nlist_kernels_; //those in the neighbor list
+  bool nlist_kernels_outdated_; //all_kernels_ or nlist_index_ changed since the last updateNlistKernels()
   std::vector<double> period_; //period of each CV, zero if not periodic
   std::vector<double> inv_period_;
   std::vector<double> cv_; //buffers for calculate(), to avoid allocations at every step
   std::vector<double> der_prob_;
-  void updateSum();
-  void sumKernels(const std::vector<double>&,const unsigned,const unsigned,double&,std::vector<double>&) const;
+  void setKernelArrays(const unsigned); //copy this element of kernels_ in all_kernels_, also if it is a new one
+  void eraseKernel(const unsigned);
+  void updateNlistKernels();
+  const KernelArrays& getSummedKernels(); //those in the neighbor list, or all of them
+  void getSquaredDistances(const KernelArrays&,const std::vector<double>&,const unsigned,const unsigned,double*) const;
+  void sumKernels(const KernelArrays&,const std::vector<double>&,const unsigned,const unsigned,double&,std::vector<double>&) const;
+//a loop over the kernels is split among the MPI processes and the OpenMP threads only if it is long enough
+  struct Share {
+    bool use_mpi;
+    unsigned begin;
+    unsigned end;
+    unsigned threads;
+    unsigned blocks;
+  };
+  Share getShare(const unsigned,const double evaluations_per_kernel=1) const;
   OFile kernelsOfile_;
 //neighbour list stuff
   bool nlist_;
@@ -276,20 +323,13 @@ private:
   bool nlist_components_; //the nlker and nlsteps components, only with the deprecated NLIST flag
   double nlist_skin2_; //square of the largest displacement allowed, in units of nlist_sigma_min_
   std::vector<double> nlist_sigma_min_; //smallest sigma of all kernels, for each CV, at the last rebuild
-//all kernels, with the same layout as the summed ones, to rebuild the list and update Zed quickly
-  bool nlist_all_outdated_; //kernels_ changed since the last updateNlistAll()
-  std::vector<double> nlist_all_center_;
-  std::vector<double> nlist_all_inv_sigma_;
-  std::vector<double> nlist_all_height_;
-  std::vector<double> nlist_all_sigma_min_; //smallest sigma of all kernels, for each CV
-  void updateNlistAll();
   void listKernels(const unsigned,const unsigned,std::vector<unsigned>&) const;
 
   bool calc_work_;
   double work_;
   double old_KDEnorm_;
   std::vector<kernel> delta_kernels_;
-  double deltaSumUprob(const unsigned,const unsigned,const bool) const;
+  double deltaSumUprob(const unsigned,const unsigned) const;
 
   Value* excluded_region_;
   std::vector<Value*> extra_biases_;
@@ -452,6 +492,8 @@ OPESmetad<mode>::OPESmetad(const ActionOptions& ao)
   , counter_(1)
   , ncv_(getNumberOfArguments())
   , Zed_(1)
+  , all_kernels_(ncv_)
+  , nlist_kernels_(ncv_)
   , work_(0)
   , excluded_region_(NULL) {
   std::string error_in_input1("Error in input in action "+getName()+" with label "+getLabel()+": the keyword ");
@@ -585,10 +627,11 @@ OPESmetad<mode>::OPESmetad(const ActionOptions& ao)
   //i.e. when the CV moves out of a skin of (sqrt(nlist_param_)-1)*cutoff, in units of the smallest sigma
   nlist_skin2_=std::pow(std::sqrt(nlist_param_)-1,2)*cutoff2_;
   nlist_sigma_min_.resize(ncv_,std::numeric_limits<double>::max());
-  nlist_all_outdated_=true;
 
-//setup the sum of the kernels
-  sum_outdated_=true;
+//setup the arrays of the kernels
+  nlist_kernels_outdated_=true;
+  max_inv_sigma_.resize(ncv_,0.);
+  max_inv_sigma_outdated_=false;
   period_.resize(ncv_,0.);
   inv_period_.resize(ncv_,0.);
   cv_.resize(ncv_);
@@ -877,6 +920,7 @@ OPESmetad<mode>::OPESmetad(const ActionOptions& ao)
           ifile.scanField("height",height);
           ifile.scanField();
           kernels_.emplace_back(height,center,sigma);
+          setKernelArrays(kernels_.size()-1);
         }
         log.printf("    a total of %lu kernels where read\n",kernels_.size());
       } else {
@@ -914,31 +958,26 @@ OPESmetad<mode>::OPESmetad(const ActionOptions& ao)
         }
         KDEnorm_=mode::explore?counter_:sum_weights_;
         if(!no_Zed_) {
-          //all kernels evaluated at all centers, with the kernel sum used for the bias (nlist_ is off here).
-          //Each MPI process takes a contiguous share of the centers, split among the OpenMP threads
-          updateSum();
+          //all kernels evaluated at all centers, with the kernel sum used for the bias
           const unsigned size=kernels_.size();
-          const unsigned share=(size+NumParallel_-1)/NumParallel_;
-          const unsigned begin=std::min(rank_*share,size);
-          const unsigned end=std::min(begin+share,size);
+          const Share share=getShare(size,size);
           double sum_uprob=0;
           std::vector<double> thread_sum(NumOMP_,0.); //summed in thread order, to be reproducible
-          #pragma omp parallel num_threads(NumOMP_)
+          #pragma omp parallel num_threads(share.threads)
           {
             std::vector<double> unused_der(ncv_); //derivatives are not needed
             double omp_sum=0;
             #pragma omp for schedule(static) nowait
-            for(unsigned k=begin; k<end; k++) {
-              sumKernels(kernels_[k].center,0,size,omp_sum,unused_der);
+            for(unsigned k=share.begin; k<share.end; k++) {
+              sumKernels(all_kernels_,kernels_[k].center,0,size,omp_sum,unused_der);
             }
             thread_sum[OpenMP::getThreadNum()]=omp_sum;
           }
           sum_uprob=std::accumulate(thread_sum.begin(),thread_sum.end(),sum_uprob);
-          if(NumParallel_>1) {
+          if(share.use_mpi) {
             comm.Sum(sum_uprob);
           }
           Zed_=sum_uprob/KDEnorm_/kernels_.size();
-          sum_outdated_=true; //the neighbor list, if any, is not set yet
         }
         log.printf("    a total of %llu kernels where read, and compressed to %lu\n",counter_-1,kernels_.size());
         convertKernelsToState=true;
@@ -1391,7 +1430,7 @@ void OPESmetad<mode>::update() {
           comm.Bcast(all_nlist_index,0);
           std::set<unsigned> nlist_index_set(all_nlist_index.begin(),all_nlist_index.end()); //remove duplicates and sort
           nlist_index_.assign(nlist_index_set.begin(),nlist_index_set.end());
-          sum_outdated_=true;
+          nlist_kernels_outdated_=true;
         }
       }
       for(unsigned w=0; w<NumWalkers_; w++) {
@@ -1419,76 +1458,57 @@ void OPESmetad<mode>::update() {
       const double ds=delta_kernels_.size();
       const bool few_kernels=(ks*ks<(3*ks*ds+2*ds*ds*NumParallel_+100)); //this seems reasonable, but is not rigorous...
       if(few_kernels) { //really needed? Probably is almost always false
+        const Share share=getShare(kernels_.size(),ks);
         std::vector<double> thread_sum(NumOMP_,0.); //summed in thread order, to be reproducible
-        #pragma omp parallel num_threads(NumOMP_)
+        #pragma omp parallel num_threads(share.threads)
         {
           double omp_sum=0;
           #pragma omp for schedule(static) nowait
-          for(unsigned k=rank_; k<kernels_.size(); k+=NumParallel_)
+          for(unsigned k=share.begin; k<share.end; k++)
             for(unsigned kk=0; kk<kernels_.size(); kk++) {
               omp_sum+=evaluateKernel(kernels_[kk],kernels_[k].center);
             }
           thread_sum[OpenMP::getThreadNum()]=omp_sum;
         }
         sum_uprob=std::accumulate(thread_sum.begin(),thread_sum.end(),sum_uprob);
-        if(NumParallel_>1) {
+        if(share.use_mpi) {
           comm.Sum(sum_uprob);
         }
       } else {
         // Here instead of redoing the full summation, we add only the changes, knowing that
         // uprob = old_uprob + delta_uprob
         // and we also need to consider that in the new sum there are some novel centers and some disappeared ones
-        // All kernels are used: the summed ones without the neighbor list, otherwise the copy used to rebuild the list,
-        // since a merged kernel changes the sum also at centers outside the list.
-        // Each MPI process takes a contiguous share of them, split in blocks among the OpenMP threads
-        const bool all=nlist_;
-        if(all && nlist_all_outdated_) {
-          updateNlistAll();
-        }
-        if(!all && sum_outdated_) {
-          updateSum();
-        }
-        const unsigned size=all?nlist_all_height_.size():sum_height_.size();
-        const unsigned share=(size+NumParallel_-1)/NumParallel_;
-        const unsigned begin=std::min(rank_*share,size);
-        const unsigned end=std::min(begin+share,size);
-        constexpr unsigned omp_block=64;
+        // All kernels are used, not only those in the neighbor list, since a merged kernel changes the sum also at centers outside it
+        const Share share=getShare(kernels_.size(),ds);
         double delta_sum_uprob=0;
-        if(NumOMP_==1 || end-begin<2*NumOMP_*omp_block) {
-          delta_sum_uprob=deltaSumUprob(begin,end,all);
+        if(share.threads==1) {
+          delta_sum_uprob=deltaSumUprob(share.begin,share.end);
         } else {
-          const unsigned nblocks=(end-begin+omp_block-1)/omp_block;
           std::vector<double> thread_sum(NumOMP_,0.); //summed in thread order, to be reproducible
-          #pragma omp parallel num_threads(NumOMP_)
+          #pragma omp parallel num_threads(share.threads)
           {
             double omp_sum=0;
             #pragma omp for schedule(static) nowait
-            for(unsigned n=0; n<nblocks; n++) {
-              const unsigned b=begin+n*omp_block;
-              omp_sum+=deltaSumUprob(b,std::min(b+omp_block,end),all);
+            for(unsigned n=0; n<share.blocks; n++) {
+              const unsigned b=share.begin+n*block;
+              omp_sum+=deltaSumUprob(b,std::min(b+block,share.end));
             }
             thread_sum[OpenMP::getThreadNum()]=omp_sum;
           }
           delta_sum_uprob=std::accumulate(thread_sum.begin(),thread_sum.end(),delta_sum_uprob);
         }
-        if(NumParallel_>1) {
+        if(share.use_mpi) {
           comm.Sum(delta_sum_uprob);
         }
-        std::vector<double> thread_delta(NumOMP_,0.); //summed in thread order, to be reproducible
-        #pragma omp parallel num_threads(NumOMP_)
-        {
-          double omp_delta=0;
-          #pragma omp for schedule(static) nowait
-          for(unsigned d=0; d<delta_kernels_.size(); d++) {
-            for(unsigned dd=0; dd<delta_kernels_.size(); dd++) {
-              //now subtract the delta_uprob added before, but not needed
-              const double sign=delta_kernels_[d].height<0?-1:1;
-              omp_delta-=sign*evaluateKernel(delta_kernels_[dd],delta_kernels_[d].center);
-            }
+        double extra_sum_uprob=0;
+        for(unsigned d=0; d<delta_kernels_.size(); d++) {
+          for(unsigned dd=0; dd<delta_kernels_.size(); dd++) {
+            //now subtract the delta_uprob added before, but not needed
+            const double sign=delta_kernels_[d].height<0?-1:1;
+            extra_sum_uprob-=sign*evaluateKernel(delta_kernels_[dd],delta_kernels_[d].center);
           }
-          thread_delta[OpenMP::getThreadNum()]=omp_delta;
         }
-        delta_sum_uprob=std::accumulate(thread_delta.begin(),thread_delta.end(),delta_sum_uprob);
+        delta_sum_uprob+=extra_sum_uprob;
         sum_uprob=Zed_*old_KDEnorm_*old_nker+delta_sum_uprob;
       }
       Zed_=sum_uprob/KDEnorm_/kernels_.size();
@@ -1513,32 +1533,24 @@ void OPESmetad<mode>::update() {
 
 template <class mode>
 double OPESmetad<mode>::getProbAndDerivatives(const std::vector<double>& cv,std::vector<double>& der_prob) {
-  if(sum_outdated_) {
-    updateSum();
-  }
-  //each MPI process sums a contiguous share of the kernels, split in blocks among the OpenMP threads
-  const unsigned size=sum_height_.size();
-  const unsigned share=(size+NumParallel_-1)/NumParallel_;
-  const unsigned begin=std::min(rank_*share,size);
-  const unsigned end=std::min(begin+share,size);
-  constexpr unsigned omp_block=64;
+  const KernelArrays& kernels=getSummedKernels();
+  const Share share=getShare(kernels.size);
   double prob=0.0;
-  if(NumOMP_==1 || end-begin<2*NumOMP_*omp_block) {
-    sumKernels(cv,begin,end,prob,der_prob);
+  if(share.threads==1) {
+    sumKernels(kernels,cv,share.begin,share.end,prob,der_prob);
   } else {
-    const unsigned nblocks=(end-begin+omp_block-1)/omp_block;
     //the threads are summed in thread order, so that the result does not change from run to run
     std::vector<double> thread_prob(NumOMP_,0.);
     std::vector<std::vector<double>> thread_deriv(NumOMP_);
-    #pragma omp parallel num_threads(NumOMP_)
+    #pragma omp parallel num_threads(share.threads)
     {
       double omp_prob=0;
       std::vector<double>& omp_deriv=thread_deriv[OpenMP::getThreadNum()];
       omp_deriv.assign(ncv_,0.);
       #pragma omp for schedule(static) nowait
-      for(unsigned n=0; n<nblocks; n++) {
-        const unsigned b=begin+n*omp_block;
-        sumKernels(cv,b,std::min(b+omp_block,end),omp_prob,omp_deriv);
+      for(unsigned n=0; n<share.blocks; n++) {
+        const unsigned b=share.begin+n*block;
+        sumKernels(kernels,cv,b,std::min(b+block,share.end),omp_prob,omp_deriv);
       }
       thread_prob[OpenMP::getThreadNum()]=omp_prob;
     }
@@ -1549,7 +1561,7 @@ double OPESmetad<mode>::getProbAndDerivatives(const std::vector<double>& cv,std:
       }
     }
   }
-  if(NumParallel_>1) {
+  if(share.use_mpi) {
     comm.Sum(prob);
     comm.Sum(der_prob);
   }
@@ -1563,96 +1575,177 @@ double OPESmetad<mode>::getProbAndDerivatives(const std::vector<double>& cv,std:
 }
 
 template <class mode>
-void OPESmetad<mode>::updateSum() {
-  const unsigned size=nlist_?nlist_index_.size():kernels_.size();
-  sum_center_.resize(ncv_*size);
-  sum_inv_sigma_.resize(ncv_*size);
-  sum_height_.resize(size);
-  for(unsigned k=0; k<size; k++) {
-    const kernel& G=kernels_[nlist_?nlist_index_[k]:k];
-    sum_height_[k]=G.height;
-    for(unsigned i=0; i<ncv_; i++) {
-      sum_center_[i*size+k]=G.center[i];
-      sum_inv_sigma_[i*size+k]=1./G.sigma[i];
-    }
+typename OPESmetad<mode>::Share OPESmetad<mode>::getShare(const unsigned size,const double evaluations_per_kernel) const {
+  //each MPI process takes a contiguous share of the kernels, split in blocks among the OpenMP threads
+  Share share{false,0,size,1,(size+block-1)/block};
+  double cost=size*evaluations_per_kernel;
+  if(NumParallel_>1 && cost/NumParallel_>=min_kernels_per_worker) {
+    const unsigned max_share=(size+NumParallel_-1)/NumParallel_;
+    share.use_mpi=true;
+    share.begin=std::min(rank_*max_share,size);
+    share.end=std::min(share.begin+max_share,size);
+    share.blocks=(share.end-share.begin+block-1)/block;
+    cost/=NumParallel_;
   }
-  sum_outdated_=false;
+  //all the threads or one: changing their number between one loop and the next is slow.
+  //If all the MPI processes do the whole loop they must get exactly the same result, but the order of the sum over the threads is random
+  if((NumParallel_==1 || share.use_mpi) && cost/NumOMP_>=min_kernels_per_worker) {
+    share.threads=NumOMP_;
+  }
+  return share;
 }
 
 template <class mode>
-void OPESmetad<mode>::sumKernels(const std::vector<double>& cv,const unsigned begin,const unsigned end,double& prob,std::vector<double>& der_prob) const {
-  //adds the summed kernels from begin to end to prob and der_prob (not normalized).
-  //For a block of kernels, the squared distances are first computed for all of them, without branches,
-  //then only the few within the cutoff are evaluated. The result is the same as summing one kernel at a time
-  constexpr unsigned block=128;
-  double norm2[block];
-  const unsigned size=sum_height_.size();
-  for(unsigned b=begin; b<end; b+=block) {
-    const unsigned nb=std::min(block,end-b);
-    for(unsigned k=0; k<nb; k++) {
-      norm2[k]=0;
+void OPESmetad<mode>::KernelArrays::resize(const unsigned new_size) {
+  if(new_size>stride) {
+    const unsigned new_stride=(new_size+new_size/4)/8*8+8; //a multiple of 8 keeps all the arrays aligned in the same way
+    std::vector<double> new_values(std::size_t(1+2*ncv)*new_stride);
+    for(unsigned a=0; a<1+2*ncv; a++) {
+      std::copy_n(values.begin()+std::size_t(a)*stride,size,new_values.begin()+std::size_t(a)*new_stride);
     }
+    values.swap(new_values);
+    stride=new_stride;
+  }
+  size=new_size;
+}
+
+template <class mode>
+void OPESmetad<mode>::KernelArrays::erase(const unsigned k) {
+  for(unsigned a=0; a<1+2*ncv; a++) {
+    const auto v=values.begin()+std::size_t(a)*stride;
+    std::copy(v+k+1,v+size,v+k);
+  }
+  size--;
+}
+
+template <class mode>
+void OPESmetad<mode>::setKernelArrays(const unsigned k) {
+  const kernel& G=kernels_[k];
+  if(k==all_kernels_.size) {
+    all_kernels_.resize(k+1);
+  }
+  *all_kernels_.height(k)=G.height;
+  for(unsigned i=0; i<ncv_; i++) {
+    const double inv_sigma=1./G.sigma[i];
+    if(inv_sigma>=max_inv_sigma_[i]) {
+      max_inv_sigma_[i]=inv_sigma;
+    } else if(*all_kernels_.inv_sigma(k,i)==max_inv_sigma_[i]) {
+      max_inv_sigma_outdated_=true;
+    }
+    *all_kernels_.center(k,i)=G.center[i];
+    *all_kernels_.inv_sigma(k,i)=inv_sigma;
+  }
+  nlist_kernels_outdated_=true;
+}
+
+template <class mode>
+void OPESmetad<mode>::eraseKernel(const unsigned k) {
+  for(unsigned i=0; i<ncv_; i++) {
+    if(*all_kernels_.inv_sigma(k,i)==max_inv_sigma_[i]) {
+      max_inv_sigma_outdated_=true;
+    }
+  }
+  kernels_.erase(kernels_.begin()+k);
+  all_kernels_.erase(k);
+  nlist_kernels_outdated_=true;
+}
+
+template <class mode>
+void OPESmetad<mode>::updateNlistKernels() {
+  nlist_kernels_.resize(nlist_index_.size());
+  for(unsigned nk=0; nk<nlist_kernels_.size; nk++) {
+    *nlist_kernels_.height(nk)=*all_kernels_.height(nlist_index_[nk]);
     for(unsigned i=0; i<ncv_; i++) {
-      const double* center_i=&sum_center_[i*size+b];
-      const double* inv_sigma_i=&sum_inv_sigma_[i*size+b];
-      const double cv_i=cv[i];
-      if(period_[i]>0) {
-        const double period=period_[i];
-        const double inv_period=inv_period_[i];
-        //unlike Tools::pbc, nearbyint has no branches: it is a single instruction on aarch64 and on x86 with SSE4.1
-        for(unsigned k=0; k<nb; k++) {
-          double diff=cv_i-center_i[k];
-          diff-=period*std::nearbyint(diff*inv_period);
-          const double dist=diff*inv_sigma_i[k];
-          norm2[k]+=dist*dist;
-        }
-      } else {
-        for(unsigned k=0; k<nb; k++) {
-          const double dist=(cv_i-center_i[k])*inv_sigma_i[k];
-          norm2[k]+=dist*dist;
-        }
+      *nlist_kernels_.center(nk,i)=*all_kernels_.center(nlist_index_[nk],i);
+      *nlist_kernels_.inv_sigma(nk,i)=*all_kernels_.inv_sigma(nlist_index_[nk],i);
+    }
+  }
+  nlist_kernels_outdated_=false;
+}
+
+template <class mode>
+const typename OPESmetad<mode>::KernelArrays& OPESmetad<mode>::getSummedKernels() {
+  if(!nlist_) {
+    return all_kernels_;
+  }
+  if(nlist_kernels_outdated_) {
+    updateNlistKernels();
+  }
+  return nlist_kernels_;
+}
+
+template <class mode>
+void OPESmetad<mode>::getSquaredDistances(const KernelArrays& kernels,const std::vector<double>& cv,const unsigned begin,const unsigned size,double* norm2) const {
+  //from cv to a few kernels, in units of their sigma. There are no branches in the loops over the kernels
+  std::fill(norm2,norm2+size,0.);
+  for(unsigned i=0; i<ncv_; i++) {
+    const double* center_i=kernels.center(begin,i);
+    const double* inv_sigma_i=kernels.inv_sigma(begin,i);
+    const double cv_i=cv[i];
+    if(period_[i]>0) {
+      const double period=period_[i];
+      const double inv_period=inv_period_[i];
+      //unlike Tools::pbc, nearbyint has no branches: it is a single instruction on aarch64 and on x86 with SSE4.1
+      for(unsigned k=0; k<size; k++) {
+        double diff=cv_i-center_i[k];
+        diff-=period*std::nearbyint(diff*inv_period);
+        const double dist=diff*inv_sigma_i[k];
+        norm2[k]+=dist*dist;
+      }
+    } else {
+      for(unsigned k=0; k<size; k++) {
+        const double dist=(cv_i-center_i[k])*inv_sigma_i[k];
+        norm2[k]+=dist*dist;
       }
     }
+  }
+}
+
+template <class mode>
+void OPESmetad<mode>::sumKernels(const KernelArrays& kernels,const std::vector<double>& cv,const unsigned begin,const unsigned end,double& prob,std::vector<double>& der_prob) const {
+  //adds the kernels from begin to end to prob and der_prob (not normalized).
+  //For a block of kernels, the squared distances are first computed for all of them,
+  //then only the few within the cutoff are evaluated. The result is the same as summing one kernel at a time
+  double norm2[block];
+  for(unsigned b=begin; b<end; b+=block) {
+    const unsigned nb=std::min(block,end-b);
+    getSquaredDistances(kernels,cv,b,nb,norm2);
+    const double* height=kernels.height(b);
+    const double* center=kernels.center(b,0);
+    const double* inv_sigma=kernels.inv_sigma(b,0);
     for(unsigned k=0; k<nb; k++) {
       if(norm2[k]>=cutoff2_) {
         continue;
       }
-      const double height=sum_height_[b+k];
       const double gaussian=std::exp(-0.5*norm2[k]);
       double der_val;
       if(legacy_kernel_) {
-        der_val=height*gaussian;
-        prob+=der_val-height*val_at_cutoff_;
+        der_val=height[k]*gaussian;
+        prob+=der_val-height[k]*val_at_cutoff_;
       } else {
-        der_val=height*(gaussian-val_at_cutoff_);
-        prob+=der_val-height*val_at_cutoff_*0.5*(cutoff2_-norm2[k]);
+        der_val=height[k]*(gaussian-val_at_cutoff_);
+        prob+=der_val-height[k]*val_at_cutoff_*0.5*(cutoff2_-norm2[k]);
       }
       for(unsigned i=0; i<ncv_; i++) {
-        double diff=cv[i]-sum_center_[i*size+b+k];
+        const std::size_t ik=std::size_t(i)*kernels.stride+k;
+        double diff=cv[i]-center[ik];
         if(period_[i]>0) {
           diff-=period_[i]*std::nearbyint(diff*inv_period_[i]);
         }
-        const double inv_sigma=sum_inv_sigma_[i*size+b+k];
-        der_prob[i]-=diff*inv_sigma*inv_sigma*der_val; //NB: we accumulate the derivative into der_prob
+        der_prob[i]-=diff*inv_sigma[ik]*inv_sigma[ik]*der_val; //NB: we accumulate the derivative into der_prob
       }
     }
   }
 }
 
 template <class mode>
-double OPESmetad<mode>::deltaSumUprob(const unsigned begin,const unsigned end,const bool all) const {
+double OPESmetad<mode>::deltaSumUprob(const unsigned begin,const unsigned end) const {
   //change of the sum of all kernels evaluated at all centers due to the delta_kernels_, for the kernels from
   //begin to end: the delta kernels evaluated at the centers of these kernels, plus these kernels evaluated at the
-  //centers of the delta kernels (minus, for those that are gone). The kernels are the summed ones, or with all=true
-  //the nlist_all_ ones. As in sumKernels(), the squared distances of a block of kernels are computed without
-  //branches, both in units of the delta kernel sigma and of their own sigma
-  const std::vector<double>& center=all?nlist_all_center_:sum_center_;
-  const std::vector<double>& inv_sigma=all?nlist_all_inv_sigma_:sum_inv_sigma_;
-  const std::vector<double>& height=all?nlist_all_height_:sum_height_;
-  constexpr unsigned block=128;
+  //centers of the delta kernels (minus, for those that are gone). As in sumKernels(), the squared distances of a block
+  //of kernels are computed without branches, both in units of the delta kernel sigma and of their own sigma
   double norm2_d[block]; //in units of the delta kernel sigma
   double norm2_k[block]; //in units of their own sigma
-  const unsigned size=height.size();
   double delta_sum_uprob=0;
   for(unsigned b=begin; b<end; b+=block) {
     const unsigned nb=std::min(block,end-b);
@@ -1662,8 +1755,8 @@ double OPESmetad<mode>::deltaSumUprob(const unsigned begin,const unsigned end,co
         norm2_k[k]=0;
       }
       for(unsigned i=0; i<ncv_; i++) {
-        const double* center_i=&center[i*size+b];
-        const double* inv_sigma_i=&inv_sigma[i*size+b];
+        const double* center_i=all_kernels_.center(b,i);
+        const double* inv_sigma_i=all_kernels_.inv_sigma(b,i);
         const double c_i=D.center[i];
         const double inv_sigma_d=1./D.sigma[i];
         if(period_[i]>0) {
@@ -1687,13 +1780,14 @@ double OPESmetad<mode>::deltaSumUprob(const unsigned begin,const unsigned end,co
           }
         }
       }
+      const double* height=all_kernels_.height(b);
       const double sign=D.height<0?-1:1; //take away contribution from kernels that are gone, and add the one from new ones
       for(unsigned k=0; k<nb; k++) {
         if(norm2_d[k]<cutoff2_) {
           delta_sum_uprob+=D.height*shiftedGaussian(norm2_d[k]);
         }
         if(norm2_k[k]<cutoff2_) {
-          delta_sum_uprob+=sign*height[b+k]*shiftedGaussian(norm2_k[k]);
+          delta_sum_uprob+=sign*height[k]*shiftedGaussian(norm2_k[k]);
         }
       }
     }
@@ -1703,8 +1797,6 @@ double OPESmetad<mode>::deltaSumUprob(const unsigned begin,const unsigned end,co
 
 template <class mode>
 void OPESmetad<mode>::addKernel(const double height,const std::vector<double>& center,const std::vector<double>& sigma) {
-  sum_outdated_=true;
-  nlist_all_outdated_=true;
   bool no_match=true;
   if(threshold2_!=0) {
     unsigned taker_k=getMergeableKernel(center,kernels_.size());
@@ -1712,6 +1804,7 @@ void OPESmetad<mode>::addKernel(const double height,const std::vector<double>& c
       no_match=false;
       delta_kernels_.emplace_back(-1*kernels_[taker_k].height,kernels_[taker_k].center,kernels_[taker_k].sigma);
       mergeKernels(kernels_[taker_k],kernel(height,center,sigma));
+      setKernelArrays(taker_k);
       delta_kernels_.push_back(kernels_[taker_k]);
       if(recursive_merge_) { //the overhead is worth it if it keeps low the total number of kernels
         //the neighbor list holds all kernels within the cutoff of the current CV, thus also those that can
@@ -1725,8 +1818,9 @@ void OPESmetad<mode>::addKernel(const double height,const std::vector<double>& c
             std::swap(taker_k,giver_k);
           }
           mergeKernels(kernels_[taker_k],kernels_[giver_k]);
+          setKernelArrays(taker_k);
           delta_kernels_.push_back(kernels_[taker_k]);
-          kernels_.erase(kernels_.begin()+giver_k);
+          eraseKernel(giver_k);
           if(nlist_) { //remove the giver from the sorted list, shift the indexes after it, and make sure the taker is listed
             std::vector<unsigned> new_nlist_index;
             new_nlist_index.reserve(nlist_index_.size()+1);
@@ -1749,6 +1843,7 @@ void OPESmetad<mode>::addKernel(const double height,const std::vector<double>& c
   }
   if(no_match) {
     kernels_.emplace_back(height,center,sigma);
+    setKernelArrays(kernels_.size()-1);
     delta_kernels_.emplace_back(height,center,sigma);
     if(nlist_) {
       nlist_index_.push_back(kernels_.size()-1);
@@ -1776,32 +1871,31 @@ template <class mode>
 unsigned OPESmetad<mode>::getMergeableKernel(const std::vector<double>& giver_center,const unsigned giver_k,const bool all_kernels) {
   //returns kernels_.size() if no match is found
   //with NLIST only the kernels in the list are searched, unless all_kernels is true
+  //on a tie the smallest index wins, also with threads and MPI, if the list is sorted
   const bool use_nlist=(nlist_ && !all_kernels);
-  const unsigned size=use_nlist?nlist_index_.size():kernels_.size();
+  const KernelArrays& kernels=use_nlist?getSummedKernels():all_kernels_;
+  const Share share=getShare(kernels.size);
   unsigned min_k=kernels_.size();
   double min_norm2=threshold2_;
   OpenMPLock minimumLock;
-  #pragma omp parallel num_threads(NumOMP_)
+  #pragma omp parallel num_threads(share.threads)
   {
     unsigned min_k_omp = kernels_.size(); //not min_k: another thread may be writing it
     double min_norm2_omp = threshold2_;
-    #pragma omp for nowait
-    for(unsigned nk=rank_; nk<size; nk+=NumParallel_) {
-      const unsigned k=use_nlist?nlist_index_[nk]:nk;
-      if(k==giver_k) { //a kernel should not be merged with itself
-        continue;
-      }
-      double norm2=0;
-      for(unsigned i=0; i<ncv_; i++) {
-        const double dist_i=difference(i,giver_center[i],kernels_[k].center[i])/kernels_[k].sigma[i];
-        norm2+=dist_i*dist_i;
-        if(norm2>=min_norm2_omp) {
-          break;
+    double norm2[block];
+    #pragma omp for schedule(static) nowait
+    for(unsigned n=0; n<share.blocks; n++) {
+      const unsigned b=share.begin+n*block;
+      const unsigned nb=std::min(block,share.end-b);
+      getSquaredDistances(kernels,giver_center,b,nb,norm2);
+      for(unsigned j=0; j<nb; j++) {
+        if(norm2[j]<min_norm2_omp) {
+          const unsigned k=use_nlist?nlist_index_[b+j]:b+j;
+          if(k!=giver_k) { //a kernel should not be merged with itself
+            min_norm2_omp=norm2[j];
+            min_k_omp=k;
+          }
         }
-      }
-      if(norm2<min_norm2_omp) {
-        min_norm2_omp=norm2;
-        min_k_omp=k;
       }
     }
     {
@@ -1813,7 +1907,7 @@ unsigned OPESmetad<mode>::getMergeableKernel(const std::vector<double>& giver_ce
       }
     }
   }
-  if(NumParallel_>1) {
+  if(share.use_mpi) {
     std::vector<double> all_min_norm2(NumParallel_);
     std::vector<unsigned> all_min_k(NumParallel_);
     comm.Allgather(min_norm2,all_min_norm2);
@@ -1838,30 +1932,30 @@ void OPESmetad<mode>::updateNlist(const std::vector<double>& new_center) {
 
   nlist_center_=new_center;
   nlist_index_.clear();
-  if(nlist_all_outdated_) {
-    updateNlistAll();
-  }
   //smallest sigma of all kernels: it bounds the distance of the kernels outside the list from below.
   //Using only those outside would never trigger a rebuild when all kernels are in the list
-  nlist_sigma_min_=nlist_all_sigma_min_;
-  //each MPI process lists a contiguous share of the kernels, split in blocks among the OpenMP threads
-  const unsigned size=kernels_.size();
-  const unsigned share=(size+NumParallel_-1)/NumParallel_;
-  const unsigned begin=std::min(rank_*share,size);
-  const unsigned end=std::min(begin+share,size);
-  constexpr unsigned omp_block=64;
-  if(NumOMP_==1 || end-begin<2*NumOMP_*omp_block) {
-    listKernels(begin,end,nlist_index_);
+  for(unsigned i=0; i<ncv_; i++) {
+    if(max_inv_sigma_outdated_) {
+      max_inv_sigma_[i]=0;
+      for(unsigned k=0; k<all_kernels_.size; k++) {
+        max_inv_sigma_[i]=std::max(max_inv_sigma_[i],*all_kernels_.inv_sigma(k,i));
+      }
+    }
+    nlist_sigma_min_[i]=1./max_inv_sigma_[i];
+  }
+  max_inv_sigma_outdated_=false;
+  const Share share=getShare(kernels_.size());
+  if(share.threads==1) {
+    listKernels(share.begin,share.end,nlist_index_);
   } else {
-    const unsigned nblocks=(end-begin+omp_block-1)/omp_block;
     OpenMPLock neighborListLock;
-    #pragma omp parallel num_threads(NumOMP_)
+    #pragma omp parallel num_threads(share.threads)
     {
       std::vector<unsigned> private_nlist_index;
       #pragma omp for nowait
-      for(unsigned n=0; n<nblocks; n++) {
-        const unsigned b=begin+n*omp_block;
-        listKernels(b,std::min(b+omp_block,end),private_nlist_index);
+      for(unsigned n=0; n<share.blocks; n++) {
+        const unsigned b=share.begin+n*block;
+        listKernels(b,std::min(b+block,share.end),private_nlist_index);
       }
       {
         std::lock_guard<OpenMPLock> lock(neighborListLock);
@@ -1871,7 +1965,7 @@ void OPESmetad<mode>::updateNlist(const std::vector<double>& new_center) {
     //the threads finish in any order: sorted, the list is the same as with one thread
     std::sort(nlist_index_.begin(),nlist_index_.end());
   }
-  if(NumParallel_>1) {
+  if(share.use_mpi) {
     std::vector<int> all_nlist_size(NumParallel_);
     all_nlist_size[rank_]=nlist_index_.size();
     comm.Sum(all_nlist_size);
@@ -1898,60 +1992,16 @@ void OPESmetad<mode>::updateNlist(const std::vector<double>& new_center) {
   }
   nlist_steps_=0;
   nlist_update_=false;
-  sum_outdated_=true;
-}
-
-template <class mode>
-void OPESmetad<mode>::updateNlistAll() {
-  //all kernels with each CV in a contiguous array, as for the sum, refreshed only when they changed
-  const unsigned size=kernels_.size();
-  nlist_all_center_.resize(ncv_*size);
-  nlist_all_inv_sigma_.resize(ncv_*size);
-  nlist_all_height_.resize(size);
-  nlist_all_sigma_min_.assign(ncv_,std::numeric_limits<double>::max());
-  for(unsigned k=0; k<size; k++) {
-    nlist_all_height_[k]=kernels_[k].height;
-    for(unsigned i=0; i<ncv_; i++) {
-      nlist_all_center_[i*size+k]=kernels_[k].center[i];
-      nlist_all_inv_sigma_[i*size+k]=1./kernels_[k].sigma[i];
-      nlist_all_sigma_min_[i]=std::min(nlist_all_sigma_min_[i],kernels_[k].sigma[i]);
-    }
-  }
-  nlist_all_outdated_=false;
+  nlist_kernels_outdated_=true;
 }
 
 template <class mode>
 void OPESmetad<mode>::listKernels(const unsigned begin,const unsigned end,std::vector<unsigned>& index) const {
-  //appends to index the kernels from begin to end within the neighbor list cutoff.
-  //As in sumKernels(), the squared distances of a block of kernels are computed without branches
-  constexpr unsigned block=128;
+  //appends to index the kernels from begin to end within the neighbor list cutoff
   double norm2[block];
-  const unsigned size=kernels_.size();
   for(unsigned b=begin; b<end; b+=block) {
     const unsigned nb=std::min(block,end-b);
-    for(unsigned k=0; k<nb; k++) {
-      norm2[k]=0;
-    }
-    for(unsigned i=0; i<ncv_; i++) {
-      const double* center_i=&nlist_all_center_[i*size+b];
-      const double* inv_sigma_i=&nlist_all_inv_sigma_[i*size+b];
-      const double c_i=nlist_center_[i];
-      if(period_[i]>0) {
-        const double period=period_[i];
-        const double inv_period=inv_period_[i];
-        for(unsigned k=0; k<nb; k++) {
-          double diff=c_i-center_i[k];
-          diff-=period*std::nearbyint(diff*inv_period);
-          const double dist=diff*inv_sigma_i[k];
-          norm2[k]+=dist*dist;
-        }
-      } else {
-        for(unsigned k=0; k<nb; k++) {
-          const double dist=(c_i-center_i[k])*inv_sigma_i[k];
-          norm2[k]+=dist*dist;
-        }
-      }
-    }
+    getSquaredDistances(all_kernels_,nlist_center_,b,nb,norm2);
     for(unsigned k=0; k<nb; k++) {
       if(norm2[k]<=nlist_param_*cutoff2_) {
         index.push_back(b+k);
@@ -2019,12 +2069,16 @@ void OPESmetad<mode>::readCheckpoint(CheckpointReader& r) {
   r.read("kernels_sigma",sigma);
   plumed_massert(center.size()==ncv_*height.size() && sigma.size()==ncv_*height.size(),"checkpoint: wrong size of the kernels of "+getLabel());
   kernels_.clear();
+  all_kernels_.resize(0);
+  max_inv_sigma_.assign(ncv_,0.);
+  max_inv_sigma_outdated_=false;
   for(unsigned k=0; k<height.size(); k++) {
     kernels_.emplace_back(height[k],std::vector<double>(center.begin()+k*ncv_,center.begin()+(k+1)*ncv_),
                           std::vector<double>(sigma.begin()+k*ncv_,sigma.begin()+(k+1)*ncv_));
+    setKernelArrays(k);
   }
   delta_kernels_.clear();
-  sum_outdated_=true;
+  nlist_kernels_outdated_=true;
   if(nlist_) {
     if(r.has("nlist_index")) {
       r.read("nlist_index",nlist_index_);
@@ -2038,7 +2092,6 @@ void OPESmetad<mode>::readCheckpoint(CheckpointReader& r) {
     } else {
       nlist_update_=true;
     }
-    nlist_all_outdated_=true;
   }
   readComponentValues(r);
 }
