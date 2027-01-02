@@ -96,10 +96,12 @@ The statistics file contains the step, the time, the temperature, the configurat
 the total energy (the kinetic energy plus the configurational energy) and the conserved energy, that is
 the total energy plus the energy taken by the thermostat, minus the work done by the PLUMED objects (as given by the `work` components of the biases).
 When a later object adds [ENERGY](ENERGY.md) through [BIASVALUE](BIASVALUE.md), the work of earlier objects
-is weighted by the resulting force multiplier. Smooth [CUSTOM](CUSTOM.md) functions of ENERGY used with BIASVALUE
+is weighted by the resulting force multiplier. Continuous [CUSTOM](CUSTOM.md) functions of ENERGY alone used with BIASVALUE
 are also supported when the upstream work comes from [MOVINGRESTRAINT](MOVINGRESTRAINT.md) at every step.
 For other rescalings of forces from an object that reports work, simplemd warns and writes `nan` in the
 last column of the statistics file from the affected step onward.
+If a bias is not a continuous function of its arguments (e.g. it contains `floor`), its jumps are not in the forces, and the conserved energy
+jumps with it, also with only one PLUMED object.
 
 If you run the following command a description of all the directives that can be used in the input file will be output.
 
@@ -147,7 +149,11 @@ class SimpleMD:
 
   static WorkState classifyWork(const ActionSet& actions) {
     WorkState state;
-    std::vector<const Action*> energyExpressions;
+    // all that is calculated from ENERGY, and the functions of ENERGY alone
+    std::vector<const Action*> energyDependents,energyExpressions;
+    const auto isEnergyDependent=[&](const Action* dependency) {
+      return std::find(energyDependents.begin(),energyDependents.end(),dependency)!=energyDependents.end();
+    };
     const auto isEnergyExpression=[&](const Action* dependency) {
       return std::find(energyExpressions.begin(),energyExpressions.end(),dependency)!=energyExpressions.end();
     };
@@ -159,6 +165,10 @@ class SimpleMD:
       const auto& dependencies=action->getDependencies();
       const bool dependsOnlyOnEnergy=!dependencies.empty() &&
                                      std::all_of(dependencies.begin(),dependencies.end(),isEnergyExpression);
+      const bool dependsOnEnergy=std::any_of(dependencies.begin(),dependencies.end(),isEnergyDependent);
+      if(name=="ENERGY" || dependsOnEnergy) {
+        energyDependents.push_back(action.get());
+      }
       if(name=="ENERGY" || (name=="CUSTOM_SCALAR" && dependsOnlyOnEnergy)) {
         energyExpressions.push_back(action.get());
       }
@@ -169,7 +179,8 @@ class SimpleMD:
         state.hasWork=true;
         state.smoothWork=state.smoothWork && name=="MOVINGRESTRAINT" && pilot && pilot->getStride()==1;
       }
-      if(value && value->exists(action->getLabel()+".bias")) {
+      // the other biases do not rescale the forces of the previous objects
+      if(value && dependsOnEnergy && value->exists(action->getLabel()+".bias")) {
         if(name!="BIASVALUE" || !pilot || pilot->getStride()!=1 || !dependsOnlyOnEnergy) {
           state.energyBias=EnergyBias::unsupported;
         } else if(!std::all_of(dependencies.begin(),dependencies.end(),isDirectEnergy)) {

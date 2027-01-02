@@ -35,4 +35,46 @@ EOF
       test "$(grep -c 'last column of the statistics file' out)" -eq 1
   ) || return 1
   printf '%s\n' 'Smooth nonlinear work is corrected.' 'Nonlinear hill work is marked unavailable.' > checks
+  # NAME NUMBER-OF-WARNINGS: runs the moving restraint with NAME/energy.dat after it. Without warnings the energy must be conserved
+  bias() {
+    (
+      cd "$1" || exit 1
+      cp ../nonlinear/in ../nonlinear/input.xyz ../nonlinear/plumed.dat .
+      $plumed_nompi simplemd < in > out 2> err || exit 1
+      test "$(grep -c 'last column of the statistics file' out)" -eq "$2" || exit 1
+      if [ "$2" -eq 1 ] ; then
+        awk '$6!="nan" {exit 1} END {if (NR!=20) exit 1}' energies.dat
+      else
+        awk 'NR==1 {first=$6} $6=="nan" {exit 1} END {
+          drift=$6-first
+          if (NR!=20 || drift < -0.001 || drift > 0.001) exit 1
+        }' energies.dat
+      fi
+    )
+  }
+  mkdir restraint piecewise mixed
+  # a bias that does not depend on the energy does not matter
+  cat > restraint/energy.dat <<'EOF'
+e: ENERGY
+BIASVALUE ARG=e
+d: DISTANCE ATOMS=1,20
+RESTRAINT ARG=d AT=2 KAPPA=1
+EOF
+  # a continuous function defined with step, that changes at an energy crossed by the trajectory
+  cat > piecewise/energy.dat <<'EOF'
+e: ENERGY
+g: CUSTOM ARG=e FUNC=0.1*(x+683)*step(x+683) PERIODIC=NO
+BIASVALUE ARG=g
+EOF
+  # a function of the energy and of something else
+  cat > mixed/energy.dat <<'EOF'
+e: ENERGY
+d: DISTANCE ATOMS=1,20
+g: CUSTOM ARG=e,d FUNC=0.1*x*y PERIODIC=NO
+BIASVALUE ARG=g
+EOF
+  for name in restraint piecewise ; do
+    if bias $name 0 ; then echo "$name: corrected." ; else echo "$name: FAILED" ; fi
+  done >> checks
+  if bias mixed 1 ; then echo "mixed: marked unavailable." ; else echo "mixed: FAILED" ; fi >> checks
 }

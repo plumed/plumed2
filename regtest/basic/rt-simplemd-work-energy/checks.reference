@@ -1,2 +1,5 @@
 Smooth nonlinear work is corrected.
 Nonlinear hill work is marked unavailable.
+restraint: corrected.
+piecewise: corrected.
+mixed: marked unavailable.
