@@ -1,0 +1,13 @@
+same:
+  sigma-0: sampled, above 0.2 yes, above 0.0708 yes, below 0.2 no
+  sigma-1: sampled, above 0.2 no, above 0.0708 no, below 0.2 yes
+  identical to the run without restart
+maximum:
+  sigma-0: sampled, above 0.2 no, above 0.0708 yes, below 0.2 yes
+  sigma-1: sampled, above 0.2 no, above 0.0708 no, below 0.2 yes
+smaller-minimum:
+  sigma-0: sampled, above 0.2 no, above 0.0708 yes, below 0.2 yes
+  sigma-1: sampled, above 0.2 no, above 0.0708 yes, below 0.2 yes
+larger-minimum:
+  sigma-0: fixed, above 0.2 yes, above 0.0708 yes, below 0.2 no
+  sigma-1: fixed, above 0.2 yes, above 0.0708 yes, below 0.2 no

@@ -2233,28 +2233,36 @@ void MetainferenceCore::readCheckpoint(CheckpointReader& r) {
   readVector("sigma_max",saved_sigma_max);
   readVector("dsigma",saved_dsigma);
   // the limits of the uncertainties and the width of their moves are those of the input, unless the simulation changes them
-  const bool estimated_min=noise_type_==GENERIC&&do_optsigmamean_>0;
-  const bool estimated_max=do_optsigmamean_>1&&r.get<int>("sigmamax_opt_done")!=0;
-  if(estimated_min) {
+  if(noise_type_==GENERIC&&do_optsigmamean_>0) {
     sigma_min_=saved_sigma_min;
   }
-  if(estimated_max) {
-    sigma_max_=saved_sigma_max;
-    Dsigma_=saved_dsigma;
+  const bool sigmamax_opt_done=do_optsigmamean_>1&&r.get<int>("sigmamax_opt_done")!=0;
+  if(sigmamax_opt_done) {
+    std::vector<double> saved_sigma_max_est(sigma_max_est_.size());
+    readVector("sigma_max_est",saved_sigma_max_est);
+    for(unsigned i=0; i<sigma_max_.size(); ++i) {
+      // the SIGMA_MAX of the input was kept for the data with a zero estimate and SIGMA_MIN=0
+      if(saved_sigma_max_est[i]>0. || saved_sigma_min[i]>0.) {
+        sigma_max_[i]=std::max(saved_sigma_max[i],sigma_min_[i]);
+      }
+    }
   }
   if(sigma_max_!=saved_sigma_max) {
-    log.printf("  the maximum uncertainties are not those of the checkpoint: those of the input are used\n");
+    log.printf("  the maximum uncertainties are not those of the checkpoint: %s\n",
+               sigmamax_opt_done?"those estimated by SEM_MAX are kept, if not smaller than SIGMA_MIN, and those of the input are used for the other data":"those of the input are used");
   }
   if(sigma_min_!=saved_sigma_min) {
     log.printf("  the minimum uncertainties are not those of the checkpoint: those of the input are used\n");
   }
   for(unsigned i=0; i<sigma_.size(); ++i) {
+    const bool changed=sigma_min_[i]!=saved_sigma_min[i] || sigma_max_[i]!=saved_sigma_max[i];
     // the uncertainties are put back in the interval only if it has changed: an exact restart otherwise
-    if(sigma_min_[i]!=saved_sigma_min[i] || sigma_max_[i]!=saved_sigma_max[i]) {
-      if(estimated_max) {
-        sigma_max_[i]=std::max(sigma_max_[i],sigma_min_[i]);
-      }
+    if(changed) {
       sigma_[i]=std::max(std::min(sigma_[i],sigma_max_[i]),sigma_min_[i]);
+    }
+    // after the estimate of SIGMA_MAX the width is 5% of the interval
+    if(sigmamax_opt_done) {
+      Dsigma_[i]=changed ? 0.05*(sigma_max_[i]-sigma_min_[i]) : saved_dsigma[i];
     }
   }
   readVector("sigma_mean2",sigma_mean2_);
