@@ -29,6 +29,8 @@ namespace vesselbase {
 class Max : public FunctionVessel {
 private:
   double beta;
+  double inverseBeta;
+  bool useInverse;
 public:
   static void registerKeywords( Keywords& keys );
   static void reserveKeyword( Keywords& keys );
@@ -61,6 +63,9 @@ Max::Max( const VesselOptions& da ) :
     error("max is not a meaningful option for periodic variables");
   }
   parse("BETA",beta);
+  inverseBeta=1.0/beta;
+  useInverse=std::isnormal(inverseBeta);
+  logReduction=true;
 
   if( diffweight ) {
     error("can't calculate max if weight is differentiable");
@@ -74,15 +79,13 @@ std::string Max::value_descriptor() {
 }
 
 double Max::calcTransform( const double& val, double& dv ) const {
-  double f = exp(val/beta);
-  dv=f/beta;
-  return f;
+  dv=inverseBeta;
+  return useInverse ? val*inverseBeta : val/beta;
 }
 
 double Max::finalTransform( const double& val, double& dv ) {
-  double dist=beta*std::log( val );
-  dv = beta/val;
-  return dist;
+  dv=beta;
+  return beta*val;
 }
 
 }

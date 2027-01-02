@@ -1,0 +1,11 @@
+type=driver
+arg="--plumed plumed.dat --ixyz traj.xyz --length-units nm --kt 1 --initial-step 1"
+
+function plumed_regtest_after() {
+  for f in reference_grid plus_grid minus_grid; do
+    awk 'NF && $1 !~ /^#/ {print}' "$f" > "$f.data" || return 1
+  done
+  if test -s reference_grid.data && cmp -s reference_grid.data plus_grid.data && cmp -s reference_grid.data minus_grid.data; then
+    echo 'All three normalized grids match'
+  fi > checks
+}

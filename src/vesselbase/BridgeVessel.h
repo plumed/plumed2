@@ -71,6 +71,7 @@ public:
   void calculate( const unsigned& current, MultiValue& myvals, std::vector<double>& buffer, std::vector<unsigned>& der_index ) const override;
 /// Finish the calculation
   void finish( const std::vector<double>& buffer ) override;
+  void getLogSumBuffers(std::vector<LogSumBuffer>& buffers) const override;
 /// Calculate numerical derivatives
   void completeNumericalDerivatives();
 /// Set the task flags in the bridged class the same as in the original class

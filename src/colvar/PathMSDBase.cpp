@@ -307,8 +307,13 @@ void PathMSDBase::calculate() {
   // clean vector
   Tools::set_to_zero(derivs_z);
 
+  double minDistance=imgVec.front().distance;
+  for(const auto& it : imgVec) {
+    minDistance=std::min(minDistance,it.distance);
+  }
+
   for(auto & it : imgVec) {
-    it.similarity=std::exp(-lambda*(it.distance));
+    it.similarity=std::exp(-lambda*(it.distance-minDistance));
     for(unsigned i=0; i<s_path.size(); i++) {
       s_path[i]+=(it.property[i])*it.similarity;
     }
@@ -318,7 +323,7 @@ void PathMSDBase::calculate() {
     s_path[i]/=partition;
     val_s_path[i]->set(s_path[i]) ;
   }
-  val_z_path->set(-(1./lambda)*std::log(partition));
+  val_z_path->set(minDistance-std::log(partition)/lambda);
   for(unsigned j=0; j<s_path.size(); j++) {
     // clean up
     Tools::set_to_zero(derivs_s);

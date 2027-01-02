@@ -60,6 +60,7 @@ Min::Min( const VesselOptions& da ) :
     error("min is not a meaningful option for periodic variables");
   }
   parse("BETA",beta);
+  logReduction=true;
 
   if( diffweight ) {
     error("can't calculate min if weight is differentiable");
@@ -73,15 +74,13 @@ std::string Min::value_descriptor() {
 }
 
 double Min::calcTransform( const double& val, double& dv ) const {
-  double f = exp(beta/val);
-  dv=f/(val*val);
-  return f;
+  dv=-beta/(val*val);
+  return beta/val;
 }
 
 double Min::finalTransform( const double& val, double& dv ) {
-  double dist=beta/std::log( val );
-  dv = dist*dist/val;
-  return dist;
+  dv=-beta/(val*val);
+  return beta/val;
 }
 
 }

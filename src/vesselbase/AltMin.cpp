@@ -59,6 +59,7 @@ AltMin::AltMin( const vesselbase::VesselOptions& da ):
     error("MIN is not a meaningful option for periodic variables");
   }
   parse("BETA",beta);
+  logReduction=true;
   usetol=true;
 }
 
@@ -69,14 +70,13 @@ std::string AltMin::value_descriptor() {
 }
 
 double AltMin::calcTransform( const double& val, double& dv ) const {
-  double f = exp( -beta*val );
-  dv = -beta*f;
-  return f;
+  dv=-beta;
+  return -beta*val;
 }
 
 double AltMin::finalTransform( const double& val, double& dv ) {
-  dv = - 1.0 /(beta*val);
-  return -std::log( val ) / beta;
+  dv=-1.0/beta;
+  return -val/beta;
 }
 
 }

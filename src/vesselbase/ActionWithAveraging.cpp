@@ -186,7 +186,7 @@ void ActionWithAveraging::update() {
       sum+=weights[i]->get();
     }
     lweight=sum;
-    cweight = exp( sum );
+    cweight = normalization==t && myaverage ? myaverage->scaledWeight(sum) : std::exp(sum);
   } else {
     lweight=0;
     cweight=1.0;

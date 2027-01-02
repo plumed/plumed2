@@ -49,6 +49,11 @@ mpi gathered or passed to another node.
 //class ActionWithVessel;
 class Vessel;
 
+struct LogSumBuffer {
+  unsigned begin;
+  unsigned scale;
+};
+
 /// This class is used to pass the input to Vessels
 class VesselOptions {
   friend class Vessel;
@@ -141,6 +146,8 @@ public:
   virtual void setBufferStart( unsigned& start );
 /// Do something before the loop
   virtual void prepare() {}
+/// The last entry of each range holds the logarithmic scale of its preceding sums.
+  virtual void getLogSumBuffers(std::vector<LogSumBuffer>& buffers) const {}
 /// This is replaced in bridges so we can transform the derivatives
   virtual MultiValue& transformDerivatives( const unsigned& current, MultiValue& myvals, MultiValue& bvals );
 /// Calculate the part of the vessel that is done in the loop

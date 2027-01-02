@@ -117,7 +117,9 @@ A number of works have shown that when biased simulations are performed it is of
 \f]
 instead of the expression above.  As such this is what is done by default in HISTOGRAM or if the NORMALIZATION=ndata option is used.
 When the histogram is calculated in this second way the first of the two formula above can be used when calculating error bars from
-block averages.
+block averages. The modes `ndata` and `false` preserve the absolute scale of the weights.
+When only relative weights matter, use `NORMALIZATION=true` to avoid overflow or underflow
+from large common offsets in `LOGWEIGHTS`.
 
 \par Examples
 

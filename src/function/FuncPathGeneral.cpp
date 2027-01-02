@@ -279,20 +279,20 @@ void FuncPathGeneral::calculate() {
     }
   }
 
+  double minDistance=neighpair.front().second;
+  for(const auto& frame : neighpair) {
+    minDistance=std::min(minDistance,frame.second);
+  }
   for (pairiter it = neighpair.begin(); it != neighpair.end(); ++it) {
-    expdist = std::exp(-lambda * (*it).second);
+    expdist = std::exp(-lambda * ((*it).second-minDistance));
     expdists[(*it).first] = expdist;
     s_path += ((*it).first + 1) * expdist;
     partition += expdist;
   }
 
-  if(partition==0.0) {
-    partition=std::numeric_limits<double>::min();
-  }
-
   s_path /= partition;
   val_s_path->set(s_path);
-  val_z_path->set(-(1. / lambda) * std::log(partition));
+  val_z_path->set(minDistance-std::log(partition)/lambda);
 
   // Derivatives
   for (pairiter it = neighpair.begin(); it != neighpair.end(); ++it) {
