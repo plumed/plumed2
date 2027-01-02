@@ -107,6 +107,8 @@ using the SOLVDENS keyword.
 By default SAXS is calculated using Debye on CPU, by adding the GPU flag it is possible to solve the equation on
 a GPU if the ARRAYFIRE libraries are installed and correctly linked.
 \ref METAINFERENCE can be activated using DOSCORE and the other relevant keywords.
+With DOSCORE only the score can be biased, e.g. with \ref BIASVALUE: the intensities have no derivatives and can only
+be printed. To bias the intensities use another action without DOSCORE.
 
 \par Examples
 in the following example the SAXS intensities are calculated using single-bead per residue approximation, with a
@@ -190,6 +192,8 @@ using the SOLVDENS keyword.
 By default SANS is calculated using Debye on CPU, by adding the GPU flag it is possible to solve the equation on a
 GPU if the ARRAYFIRE libraries are installed and correctly linked.
 \ref METAINFERENCE can be activated using DOSCORE and the other relevant keywords.
+With DOSCORE only the score can be biased, e.g. with \ref BIASVALUE: the intensities have no derivatives and can only
+be printed. To bias the intensities use another action without DOSCORE.
 
 \par Examples
 in the following example the SANS intensities are calculated at atomistic resolution. The form factors are assigned
