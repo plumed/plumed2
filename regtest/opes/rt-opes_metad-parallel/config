@@ -1,0 +1,23 @@
+plumed_modules=opes
+mpiprocs=2
+export PLUMED_NUM_THREADS=2
+type=driver
+arg="--plumed plumed.dat --ixyz traj.xyz --dump-forces forces --dump-forces-fmt=%8.4f"
+
+function plumed_regtest_before() {
+  # threads and MPI processes are used only with many kernels: write a STATE file with a grid of 205x205
+  awk 'BEGIN{
+    print "#! FIELDS time d v sigma_d sigma_v height"
+    print "#! SET action OPES_METAD_state\n#! SET biasfactor 10\n#! SET epsilon 1e-5\n#! SET kernel_cutoff 5\n#! SET compression_threshold 1"
+    print "#! SET zed 0.43447242\n#! SET sum_weights 10\n#! SET sum_weights2 10\n#! SET counter 42026"
+    for(i=0;i<205;i++) for(j=0;j<205;j++) printf "0 %.3f %.3f 0.01 0.01 %.3f\n",1+0.012*i,1+0.012*j,1+0.5*sin(0.1*i)*cos(0.07*j)
+  }' > STATE_grid
+  # some of these points are close to the first and last kernels of a thread or of a process
+  for x in "2.2251 2.2263" "1.0043 1.5021" "3.4471 3.4467" "1.6127 3.0279" "1.0032 1.0017" "2.2243 2.4612" "2.8943 1.8721" "1.4243 3.0621" "2.2249 2.2241" "3.1043 1.7021"; do
+    echo "3
+10 10 10
+X 0 0 0
+X ${x% *} 0 0
+X 0 ${x#* } 0"
+  done > traj.xyz
+}
