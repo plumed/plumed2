@@ -1,0 +1,3 @@
+type=make
+# a switching function that has no accelerated version gives its error without any invalid operation: with D_MAX it was stretched
+# all the same, that is a division by zero (and a crash if the program stops at floating point exceptions)
