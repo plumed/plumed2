@@ -225,13 +225,13 @@ void MetainferenceCore::registerKeywords( Keywords& keys ) {
   keys.add("compulsory","SCALE_PRIOR","FLAT","either FLAT or GAUSSIAN");
   keys.add("optional","SCALE_MIN","minimum value of the scaling factor");
   keys.add("optional","SCALE_MAX","maximum value of the scaling factor");
-  keys.add("optional","DSCALE","width of the gaussian MC moves of the scaling factor and, with SCALE_PRIOR=GAUSSIAN, of its prior");
+  keys.add("optional","DSCALE","width of the gaussian MC moves of the scaling factor. With SCALE_PRIOR=GAUSSIAN it is the width of the prior, that also sets the size of the moves");
   keys.addFlag("ADDOFFSET",false,"Set to TRUE if you want to sample an offset common to all values and replicas");
   keys.add("compulsory","OFFSET0","0.0","initial value of the offset");
   keys.add("compulsory","OFFSET_PRIOR","FLAT","either FLAT or GAUSSIAN");
   keys.add("optional","OFFSET_MIN","minimum value of the offset");
   keys.add("optional","OFFSET_MAX","maximum value of the offset");
-  keys.add("optional","DOFFSET","width of the gaussian MC moves of the offset and, with OFFSET_PRIOR=GAUSSIAN, of its prior");
+  keys.add("optional","DOFFSET","width of the gaussian MC moves of the offset. With OFFSET_PRIOR=GAUSSIAN it is the width of the prior, that also sets the size of the moves");
   keys.add("hidden","REGRES_ZERO","removed in PLUMED 2.12: use SCALEDATA instead");
   keys.add("compulsory","SIGMA0","1.0","initial value of the uncertainty parameter (not used with NOISETYPE=MARGINAL)");
   keys.add("compulsory","SIGMA_MIN","0.0","minimum value of the uncertainty parameter");

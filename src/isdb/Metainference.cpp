@@ -106,9 +106,9 @@ A limit alone does not determine the scale and the offset: some of the data must
 Calculated and experimental data can be compared modulo a scaling factor and/or an offset
 using SCALEDATA and/or ADDOFFSET, the sampling is obtained by a MC algorithm either using
 a flat or a gaussian prior setting it with SCALE_PRIOR or OFFSET_PRIOR. With a flat prior the
-moves are reflected into the interval given by SCALE_MIN and SCALE_MAX (OFFSET_MIN and OFFSET_MAX),
+moves are gaussian, their width is DSCALE (DOFFSET), and they are reflected into the interval given by SCALE_MIN and SCALE_MAX (OFFSET_MIN and OFFSET_MAX),
 with a gaussian prior the prior is centered in SCALE0 (OFFSET0) and its width is DSCALE (DOFFSET),
-which also sets the size of the moves. The moves are gaussian and their width is DSCALE (DOFFSET), so that some of them are larger.
+which also sets the size of the moves.
 
 If the scale is known, or if it should not change with the conformation of the system, it can be fixed by setting SCALE0, SCALE_MIN and SCALE_MAX
 to the same value and DSCALE=0 (and in the same way for the offset). A good value can be calculated before the production simulation from an
