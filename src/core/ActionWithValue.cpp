@@ -360,6 +360,13 @@ bool ActionWithValue::checkForForces() {
   valsToForce.resize(ncp);
   for(unsigned i=0; i<ncp; ++i) {
     if( values[i]->hasForce && !values[i]->isConstant() ) {
+      if( !values[i]->hasDeriv ) {
+        // there are no derivatives to read
+        if( values[i]->getForce(0)!=0.0 ) {
+          error("cannot apply a force to "+values[i]->getName()+" because it has no derivatives");
+        }
+        continue;
+      }
       valsToForce[nvalsWithForce]=i;
       nvalsWithForce++;
     }

@@ -243,6 +243,9 @@ void MetainferenceBase::apply() {
   for(unsigned i=0; i<getNumberOfComponents(); ++i) {
     const Value* v=getPntrToComponent(i);
     if(v->getForce()!=0.) {
+      if(!v->hasDerivatives()) {
+        error("cannot apply a force to "+v->getName()+" because it has no derivatives");
+      }
       forced.push_back(v);
       f.push_back(v->getForce());
     }

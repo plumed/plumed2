@@ -4,7 +4,7 @@
 
 // Invalid widths and deposition strides must fail at input parsing, before
 // their first division or modulo in a simulation.
-// A restart of OPES_EXPANDED from a DELTAFS file with repeated names must fail too.
+// A restart of OPES_EXPANDED from a DELTAFS file with repeated names, or from an empty STATE file, must fail too.
 int main() {
   std::ofstream output("output");
   bool passed=true;
@@ -57,5 +57,29 @@ int main() {
   }
   output << "OPES_EXPANDED restart with repeated names " << (rejected ? "PASS" : "FAIL") << "\n";
   passed=passed && rejected;
+  // the STATE file can be empty if the run was stopped while writing it
+  for(const std::string content : {
+        "", "#! FIELDS time d DeltaF\n#! SET counter 10\n#! SET rct 0\n"
+      }) {
+    {
+      std::ofstream state("state_empty.data");
+      state << content;
+    }
+    rejected=false;
+    try {
+      PLMD::Plumed p;
+      const int natoms=2;
+      p.cmd("setNatoms",&natoms);
+      p.cmd("init");
+      p.cmd("readInputLine","RESTART");
+      p.cmd("readInputLine","d: DISTANCE ATOMS=1,2 NOPBC");
+      p.cmd("readInputLine","e: ECV_MULTITHERMAL ARG=d TEMP=300 TEMP_SET_ALL=300,400");
+      p.cmd("readInputLine","b: OPES_EXPANDED ARG=e.* PACE=10 STATE_RFILE=state_empty.data");
+    } catch(const std::exception& e) {
+      rejected=std::string(e.what()).find("no DeltaF values found")!=std::string::npos;
+    }
+    output << "OPES_EXPANDED restart from a STATE file " << (content.empty() ? "that is empty " : "with only the header ") << (rejected ? "PASS" : "FAIL") << "\n";
+    passed=passed && rejected;
+  }
   return passed ? 0 : 1;
 }
