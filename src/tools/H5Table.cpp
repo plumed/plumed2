@@ -219,7 +219,7 @@ const BackendOperations& resolveBackend(const std::string& path,DLLoader& loader
   const auto& operations=registry.get(handles,backendName);
   auto& owner=standalone ? *standalone : loader;
   const auto* commandLoader=ModuleLoader::Context::loader();
-  if(&owner!=&loader || (commandLoader && commandLoader!=&owner && !commandLoader->getHandles().empty())) {
+  if(&owner!=&loader || (commandLoader!=&owner && ModuleLoader::Context::hasImages())) {
     bool retained;
     {
       // Temporarily hide the ambient command while checking what this owner

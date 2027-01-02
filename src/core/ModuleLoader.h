@@ -48,10 +48,15 @@ public:
   class Context {
     std::unique_ptr<ModuleLoaderContextData> data;
     const ModuleLoaderContextData* previous;
+    Context(const DLLoader& loader,DLLoader* borrowed);
   public:
-    explicit Context(DLLoader& loader);
-    /// Borrow the active command loader for operations confined to this scope.
+    explicit Context(const DLLoader& loader);
+    struct BorrowLoader {};
+    /// The borrowed loader must outlive the context.
+    Context(DLLoader& loader,BorrowLoader);
+    /// Return the active context's borrowed loader, if any.
     static DLLoader* loader();
+    static bool hasImages();
     ~Context();
     Context(const Context&)=delete;
     Context& operator=(const Context&)=delete;

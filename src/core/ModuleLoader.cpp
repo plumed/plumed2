@@ -46,9 +46,9 @@ namespace PLMD {
 struct ModuleLoaderContextData {
   std::vector<void*> images;
   std::vector<std::string> modules;
-  DLLoader& loader;
-  explicit ModuleLoaderContextData(DLLoader& owner):
-    images(owner.getHandles()), modules(owner.getModuleNames()), loader(owner) {}
+  DLLoader* borrowed;
+  ModuleLoaderContextData(const DLLoader& owner,DLLoader* borrowed):
+    images(owner.getHandles()), modules(owner.getModuleNames()), borrowed(borrowed) {}
 };
 
 namespace {
@@ -370,8 +370,14 @@ ModuleLoader::Lifetime::~Lifetime() {
   }
 }
 
-ModuleLoader::Context::Context(DLLoader& loader):
-  data(std::make_unique<ModuleLoaderContextData>(loader)), previous(currentContext()) {
+ModuleLoader::Context::Context(const DLLoader& loader):
+  Context(loader,nullptr) {}
+
+ModuleLoader::Context::Context(DLLoader& loader,BorrowLoader):
+  Context(loader,&loader) {}
+
+ModuleLoader::Context::Context(const DLLoader& loader,DLLoader* borrowed):
+  data(std::make_unique<ModuleLoaderContextData>(loader,borrowed)), previous(currentContext()) {
   Register::setContextImages(&data->images);
   try {
     ModuleContext::set(data.get());
@@ -388,7 +394,12 @@ ModuleLoader::Context::~Context() {
 
 DLLoader* ModuleLoader::Context::loader() {
   const auto* context=currentContext();
-  return context ? &context->loader : nullptr;
+  return context ? context->borrowed : nullptr;
+}
+
+bool ModuleLoader::Context::hasImages() {
+  const auto* context=currentContext();
+  return context && !context->images.empty();
 }
 
 void ModuleLoader::inheritContext(DLLoader& loader) {
