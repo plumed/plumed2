@@ -328,23 +328,9 @@ void PlumedForceProvider::setGlobalAtomIndices(const std::optional<ArrayRef<cons
     globalAtomIndices_ = globalAtomIndices;
 }
 
-void PlumedForceProvider::writeCheckpointData()
-try
+void PlumedForceProvider::setCheckpointingStep(int64_t step)
 {
-    if (!prepareStepIsCalled_ || checkpointViaCallback_)
-    {
-        checkpointRequested_ = 1;
-    }
-}
-catch (const GromacsException&)
-{
-    // Keep the type and message of the errors raised on purpose, e.g. NotImplementedError
-    throw;
-}
-catch (const std::exception& ex)
-{
-    GMX_THROW(InternalError(
-            std::string("An error occurred while PLUMED was writing the checkpoint data\n:") + ex.what()));
+    checkpointingSteps_.insert(step);
 }
 
 void PlumedForceProvider::calculateForces(const ForceProviderInput& forceProviderInput,
@@ -411,19 +397,15 @@ try
     }
     plumed_->cmd("setStopFlag", &plumedWantsToStop_);
 
-    if (!prepareStepIsCalled_ || checkpointViaCallback_)
+    /* PLUMED writes its checkpoint data during the calculation, and part of that
+       output is collective, so every rank must pass the same value. GROMACS announces
+       checkpoints on every rank before the calculation; prepareStep() already passed
+       the value, except in modular simulation. */
+    const bool isCheckpointingStep = checkpointingSteps_.erase(lstep) > 0;
+    if ((!prepareStepIsCalled_ || checkpointViaCallback_) && plumedAPIversion_ > 3)
     {
-        // writeCheckpointData() runs only on the main rank: pass its request to all ranks
-        if (forceProviderInput.mpiComm_.isParallel())
-        {
-            forceProviderInput.mpiComm_.sumReduce(1, &checkpointRequested_);
-        }
-        if (plumedAPIversion_ > 3)
-        {
-            int checkp = checkpointRequested_ != 0 ? 1 : 0;
-            plumed_->cmd("doCheckPoint", &checkp);
-        }
-        checkpointRequested_ = 0;
+        int checkp = isCheckpointingStep ? 1 : 0;
+        plumed_->cmd("doCheckPoint", &checkp);
     }
 
     // Biasing the energy rescales the total MD force, which is only complete once the
@@ -528,8 +510,8 @@ catch (const std::exception& ex)
 bool PlumedForceProvider::prepareModularStep(int64_t step)
 {
     const bool needsEnergy = prepareStep(step, false);
-    // The modular checkpoint helper invokes writeCheckpointData() before forces,
-    // independently of dependency preparation. Keep that notification path active.
+    // The modular checkpoint helper announces checkpoints before the forces,
+    // independently of dependency preparation: calculateForces() passes them on.
     checkpointViaCallback_ = true;
     return needsEnergy;
 }
