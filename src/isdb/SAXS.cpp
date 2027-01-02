@@ -158,8 +158,9 @@ the [gpu_openacc](module_gpu_openacc.md) module, which is built separately with 
 Use `LOAD MODULE=gpu_openacc` before SAXS/SANS or set `PLUMED_AUTOLOAD=AUTO` to activate
 the installed backend when requested. The GPU is the one
 assigned to PLUMED by the MD code, otherwise the one the MD code is using, or the first one (see the
-documentation of the module). With MPI each rank computes a share
-of the sum on its own GPU; with SERIAL only the first rank uses its GPU and the results are shared with the others.
+documentation of the module). With MPI the first rank computes the sum on its GPU and the results are shared with the others;
+with MULTIGPU each rank computes a part of the sum on its own GPU, which is faster for large systems, in particular with DOSCORE
+(see the timings in the documentation of the module).
 The sum can be started in advance, so that it overlaps with the work of other actions (see PLUMED\_LAUNCH in [the page on actions](actions.md)).
 
 ````
@@ -279,7 +280,7 @@ PRINT ARG=(SANS\.q-.*),(SANS\.exp-.*) FILE=sansdata STRIDE=1
 ```
 
 As for [SAXS](SAXS.md), the Debye sum can be computed on a GPU with the USEGPU flag (and
-GPU_BACKEND), using the backend provided by the [gpu_openacc](module_gpu_openacc.md) module.
+GPU_BACKEND), or on several ones with MULTIGPU, using the backend provided by the [gpu_openacc](module_gpu_openacc.md) module.
 Everything else, including the deuteration and the solvation correction, is computed as usual.
 
 */
@@ -292,8 +293,9 @@ PLUMED_REGISTER_ACTION(SAXS,"SANS")
 void SAXS::registerKeywords(Keywords& keys) {
   MetainferenceBase::registerKeywords(keys);
   keys.addFlag("NOPBC",false,"Ignore the periodic boundary conditions when calculating distances");
-  keys.addFlag("SERIAL",false,"Perform the calculation in serial - for debug purpose. With USEGPU only the first rank uses its GPU");
+  keys.addFlag("SERIAL",false,"Perform the calculation in serial - for debug purpose");
   keys.addFlag("USEGPU",false,"Calculate the Debye sum on the GPU using an installed backend");
+  keys.addFlag("MULTIGPU",false,"with USEGPU and MPI, share the calculation between the processes, each using its own GPU (by default only the first process uses its GPU)");
   keys.add("optional","GPU_BACKEND","The GPU backend to be used with USEGPU, needed only if more than one is loaded");
   keys.addFlag("ABSOLUTE",false,"Absolute intensity: the intensities for each q-value are not normalised for the intensity at q=0.");
   keys.addFlag("ATOMISTIC",false,"Calculate SAXS for an atomistic model");
@@ -372,9 +374,17 @@ SAXS::SAXS(const ActionOptions&ao):
   const bool usegpu=usegpu_;
   std::string gpu_backend;
   parse("GPU_BACKEND",gpu_backend);
-  // rows of the Debye sum of this rank: on the CPU, with SERIAL every rank computes
-  // everything; on the GPU, with SERIAL only the first rank does
-  if(!serial) {
+  bool multigpu=false;
+  parseFlag("MULTIGPU",multigpu);
+  if(multigpu && !usegpu) {
+    error("MULTIGPU can only be used together with USEGPU");
+  }
+  if(multigpu && serial) {
+    error("MULTIGPU and SERIAL cannot be used together");
+  }
+  // rows of the Debye sum of this rank. On the CPU they are shared between the ranks, but with SERIAL, where every
+  // rank computes everything; on the GPU the first rank computes everything, but with MULTIGPU, where they are shared
+  if(multigpu || (!usegpu && !serial)) {
     first_row_ = comm.Get_rank();
     row_stride_ = comm.Get_size();
   } else if(usegpu && comm.Get_rank()>0) {
@@ -384,27 +394,28 @@ SAXS::SAXS(const ActionOptions&ao):
   if(usegpu) {
     // a rank that fails to create the backend must not leave the others waiting
     std::string failure;
-    if(has_rows_) {
-      try {
-        auto& backends=saxsDebyeBackendRegister();
-        const auto& images=plumed.getLoadedLibraryHandles();
-        if(plumed.isOnDemandLoadingEnabled()) {
-          static const std::map<std::string,std::string> backendModules{{"OPENACC","gpu_openacc"}};
-          const auto candidate=gpu_backend.empty() && backends.getBackendNames(images).empty() && backendModules.size()==1
-                               ? backendModules.begin() : backendModules.find(gpu_backend);
-          if(candidate!=backendModules.end() && !backends.check(images,candidate->first)) {
-            const auto installed=ModuleLoader::installedModules();
-            if(std::binary_search(installed.begin(),installed.end(),candidate->second)) {
-              plumed.loadModule(candidate->second);
-            }
+    try {
+      // the module is loaded by all the ranks, also by those that do not use the GPU
+      auto& backends=saxsDebyeBackendRegister();
+      const auto& images=plumed.getLoadedLibraryHandles();
+      if(plumed.isOnDemandLoadingEnabled()) {
+        static const std::map<std::string,std::string> backendModules{{"OPENACC","gpu_openacc"}};
+        const auto candidate=gpu_backend.empty() && backends.getBackendNames(images).empty() && backendModules.size()==1
+                             ? backendModules.begin() : backendModules.find(gpu_backend);
+        if(candidate!=backendModules.end() && !backends.check(images,candidate->first)) {
+          const auto installed=ModuleLoader::installedModules();
+          if(std::binary_search(installed.begin(),installed.end(),candidate->second)) {
+            plumed.loadModule(candidate->second);
           }
         }
+      }
+      if(has_rows_) {
         backend_ = backends.create(images,gpu_backend,*this);
-      } catch(const std::exception & e) {
-        failure = e.what();
-        if(failure.empty()) {
-          failure = "unknown error";
-        }
+      }
+    } catch(const std::exception & e) {
+      failure = e.what();
+      if(failure.empty()) {
+        failure = "unknown error";
       }
     }
     int failed = failure.empty() ? 0 : 1;
@@ -413,6 +424,11 @@ SAXS::SAXS(const ActionOptions&ao):
       error("cannot use the GPU" + (failure.empty() ? std::string(" (failure on another rank)") : ": " + failure));
     }
     log.printf("  using GPU to calculate the Debye sum\n");
+    if(multigpu) {
+      log.printf("  with MPI the sum is shared between the processes, each using its GPU\n");
+    } else if(comm.Get_size()>1) {
+      log.printf("  only the first of the %d processes uses its GPU: with MULTIGPU they would share the sum, each using its own GPU\n",comm.Get_size());
+    }
     // the Debye sum is queued on the GPU as soon as the atoms are available
     setLaunchable();
   } else if(!gpu_backend.empty()) {
@@ -1386,6 +1402,14 @@ void SAXS::debye_cpu(const std::vector<Vector> &pos, std::vector<double> &sum, s
   }
 }
 
+void SAXS::reduce(double* x, const int n) {
+  if(row_stride_>1) {
+    comm.Sum(x, n);
+  } else {
+    comm.Bcast(x, n, 0);
+  }
+}
+
 void SAXS::calculate_cpu(std::vector<Vector> &pos, std::vector<Vector> &deriv, const bool reduce_deriv) {
   unsigned size;
   if(onebead) {
@@ -1409,7 +1433,7 @@ void SAXS::calculate_cpu(std::vector<Vector> &pos, std::vector<Vector> &deriv, c
   }
 
   if(reduce_) {
-    comm.Sum(&sum[0], numq);
+    reduce(&sum[0], numq);
   }
 
   if (resolution) {
@@ -1450,7 +1474,7 @@ void SAXS::calculate_cpu(std::vector<Vector> &pos, std::vector<Vector> &deriv, c
 
   // with DOSCORE only the contraction with the score derivatives is summed (in calculate)
   if(reduce_ && reduce_deriv) {
-    comm.Sum(&deriv[0][0], 3*deriv.size());
+    reduce(&deriv[0][0], 3*deriv.size());
   }
 
   for (unsigned k=0; k<numq; ++k) {
@@ -1929,7 +1953,7 @@ void SAXS::calculate() {
     }
     // calculate_cpu does not sum the derivatives over the ranks with DOSCORE
     if(reduce_) {
-      comm.Sum(&score_deriv[0][0], 3*score_deriv.size());
+      reduce(&score_deriv[0][0], 3*score_deriv.size());
     }
     Value* val=getPntrToComponent("score");
     OpenMP::parallelFor(size,OpenMP::getNumThreads(),[&](unsigned atom_id) {

@@ -1,0 +1,3 @@
+CUSTOM FUNC=exp(-x) R_0=1.0 D_MAX=2.0 : the custom switching function is not compatible with acceleration
+MATHEVAL FUNC=exp(-x) R_0=1.0 D_MAX=2.0 : the custom switching function is not compatible with acceleration
+CUSTOM FUNC=exp(-x) R_0=1.0 : the custom switching function is not compatible with acceleration

@@ -1294,9 +1294,8 @@ void SwitchingFunctionAccelerable::set(const std::string & definition,std::strin
     } else if(name=="COSINUS") {
       std::tie(type,switchData) = cosinusSwitch::init(d0,dmax,r0);
     } else if((name=="MATHEVAL" || name=="CUSTOM")) {
-      std::string func;
-      Tools::parse(data,"FUNC",func);
       errormsg="the custom switching function is not compatible with acceleration";
+      return;
     } else {
       errormsg="cannot understand switching function type '"+name+"'";
       return;

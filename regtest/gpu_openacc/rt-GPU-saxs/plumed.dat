@@ -5,7 +5,7 @@ INCLUDE FILE=plumed_beads.dat
 
 # SAXS
 SAXS ...
-  USEGPU
+  USEGPU MULTIGPU
 
 	LABEL=saxs
 	ATOMS=martini

@@ -77,6 +77,11 @@ class SecondaryStructureCountACC : public SecondaryStructureCount {
   std::unique_ptr<Buffers> buf_;
   std::vector<double> hder_;
   std::vector<double> hsums_;
+  /// The pairs computed by this process are first_, first_+stride_, ...: all of them on the first process and
+  /// none on the others (computes_ is false), or with MULTIGPU a part on each process
+  unsigned first_=0;
+  unsigned stride_=1;
+  bool computes_=true;
   /// The state of the step, between the functions below: the number of pairs of this process,
   /// the number of the ones that are computed (read from the GPU in hcount_ with a list), the device pointers
   std::size_t nmine_=0;
@@ -107,6 +112,8 @@ PLUMED_REGISTER_ACTION(SecondaryStructureCountACC,"PARABETARMSD_SCALAR_ACC")
 
 void SecondaryStructureCountACC::registerKeywords( Keywords& keys ) {
   SecondaryStructureCount::registerKeywords( keys );
+  keys.addFlag("MULTIGPU",false,"with MPI, share the segments between the processes, each using its own GPU, and sum the results "
+               "(by default only the first process computes, on its GPU, and sends the results to the others)");
 }
 
 SecondaryStructureCountACC::SecondaryStructureCountACC(const ActionOptions&ao):
@@ -122,6 +129,13 @@ SecondaryStructureCountACC::SecondaryStructureCountACC(const ActionOptions&ao):
     error("problem reading SWITCH keyword : " + errors );
   }
   log.printf("  computed on the GPU\n");
+  if( multigpu ) {
+    first_=comm.Get_rank();
+    stride_=comm.Get_size();
+    log.printf("  with MPI the segments are shared between the processes, each using its GPU\n");
+  } else {
+    computes_ = comm.Get_rank()==0;
+  }
   // the work on the GPU is queued as soon as the atoms are available, see Action::launch()
   setLaunchable();
 }
@@ -138,10 +152,9 @@ SecondaryStructureCountACC::~SecondaryStructureCountACC() {
 void SecondaryStructureCountACC::launch() {
   const unsigned npairs=pairs.size();
   const unsigned natoms=getNumberOfAtoms();
-  const unsigned stride=comm.Get_size();
-  const unsigned rank=comm.Get_rank();
-  // the pairs rank, rank+stride, ... are computed here, as in SecondaryStructureCount
-  const std::size_t nmine = nmine_ = rank<npairs ? (npairs-1-rank)/stride+1 : 0;
+  const unsigned stride=stride_;
+  const unsigned rank=first_;
+  const std::size_t nmine = nmine_ = computes_ && rank<npairs ? (npairs-1-rank)/stride+1 : 0;
   hder_.assign( 3*natoms+9, 0.0 );
   nactive_=0;
   if( nmine==0 ) {
@@ -226,8 +239,8 @@ void SecondaryStructureCountACC::enqueueSegments() {
   }
   auto& b=*buf_;
   const unsigned natoms=getNumberOfAtoms();
-  const unsigned stride=comm.Get_size();
-  const unsigned rank=comm.Get_rank();
+  const unsigned stride=stride_;
+  const unsigned rank=first_;
   const bool uselist=uselist_;
   const SecondaryStructureDRMSDInput<double>* dd=b.drmsd.get();
   const unsigned* dpairs=b.pairs.devicePtr();
@@ -313,7 +326,6 @@ void SecondaryStructureCountACC::calculate() {
     launch();
   }
   const unsigned natoms=getNumberOfAtoms();
-  const unsigned stride=comm.Get_size();
   double value=0.0;
   if( nmine_>0 ) {
     ACC::DeviceScope scope(device_.id());
@@ -335,9 +347,12 @@ void SecondaryStructureCountACC::calculate() {
       }
     }
   }
-  if( stride>1 ) {
+  if( multigpu ) {
     comm.Sum( value );
     comm.Sum( hder_ );
+  } else {
+    comm.Bcast( value, 0 );
+    comm.Bcast( hder_, 0 );
   }
   setValueAndDerivatives( value, hder_ );
 }

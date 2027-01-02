@@ -159,6 +159,7 @@ void AntibetaRMSD::registerKeywords( Keywords& keys ) {
            "the calculation of the distance from the reference is skipped, as the structure is very far from being beta-sheet like, and the segment does not "
            "contribute to the number of segments that are similar to a beta sheet. The default is 1 nm (the value is in the length units of UNITS, "
            "the default is converted). Use STRANDS_CUTOFF=0 to compute all the pairs of strands");
+  keys.addFlag("MULTIGPU",false,"with USEGPU and MPI, share the calculation between the processes, each using its own GPU (by default only the first process uses its GPU)");
   keys.addActionNameSuffix("_SCALAR");
   keys.addActionNameSuffix("_SCALAR_ACC");
   keys.needsAction("DISTANCE");
@@ -240,7 +241,8 @@ AntibetaRMSD::AntibetaRMSD(const ActionOptions&ao):
 
   std::string type;
   bool nopbc=false, usegpu=false;
-  std::string distanceAction = SecondaryStructureInput::readDistanceAction( this, type, nopbc, usegpu );
+  std::string processes;
+  std::string distanceAction = SecondaryStructureInput::readDistanceAction( this, type, nopbc, usegpu, processes );
   std::string lab = getShortcutLabel() + "_rmsd";
   if( uselessthan ) {
     lab = getShortcutLabel();
@@ -282,7 +284,7 @@ AntibetaRMSD::AntibetaRMSD(const ActionOptions&ao):
     for(unsigned i=1; i<chains.size(); ++i) {
       chainsizes += "," + std::to_string(chains[i]);
     }
-    std::string sumline = getShortcutLabel() + (uselessthan ? "_lessthan" : "") + ": ANTIBETARMSD_SCALAR" + (usegpu ? "_ACC " : " ") + atoms
+    std::string sumline = getShortcutLabel() + (uselessthan ? "_lessthan" : "") + ": ANTIBETARMSD_SCALAR" + (usegpu ? "_ACC" : "") + processes + " " + atoms
                           + " CHAIN_SIZES=" + chainsizes + " STYLE=" + style + " TYPE=" + type + " SWITCH={" + ltmap + "}" + structure;
     if( strands_cutoff>0 ) {
       std::string str_cut;

@@ -20,3 +20,7 @@ ERROR in input to action SECONDARY_STRUCTURE_DRMSD_CPU with label c1 : all the S
 ERROR in input to action SECONDARY_STRUCTURE_DRMSD_CPU with label c1 : SEGMENT1 contains index 20 but only 12 atoms were specified with ATOMS (indices start from zero)
 == drmsd_all_pairs_bonded
 all the distances in the reference structure are shorter than BONDLENGTH so there is nothing to compare
+== multigpu_without_usegpu
+ERROR in input to action ALPHARMSD with label @s9 : MULTIGPU can only be used together with USEGPU
+== multigpu_with_serial
+ERROR in input to action ALPHARMSD with label @s9 : MULTIGPU and SERIAL cannot be used together

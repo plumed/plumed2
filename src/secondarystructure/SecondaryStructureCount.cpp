@@ -61,6 +61,7 @@ void SecondaryStructureCount::registerKeywords( Keywords& keys ) {
     keys.add("compulsory","STYLE","all","the pairs of strands that are used: from the same chain (intra), from different chains (inter) or both (all)");
     keys.add("optional","STRANDS_CUTOFF","the segments whose strands are further apart than this (between the CA atoms of their central residues) are not used");
   }
+  keys.addFlag("SERIAL",false,"do not share the calculation between the MPI processes");
   keys.add("compulsory","TYPE","DRMSD","the distance from the reference structures: DRMSD, OPTIMAL, OPTIMAL-FAST or SIMPLE");
   keys.add("compulsory","SWITCH","the switching function of the distance from the reference structures that is summed over the segments");
   keys.add("numbered","STRUCTURE","the coordinates (in Angstrom) of the 30 atoms of a reference structure; with more than one, the distance of a segment is the lowest");
@@ -74,6 +75,8 @@ SecondaryStructureCount::SecondaryStructureCount(const ActionOptions&ao):
   parallel(getName().rfind("PARABETARMSD",0)==0),
   nopbc(false),
   usedrmsd(true),
+  serial(false),
+  multigpu(false),
   strands_cutoff(-1.0),
   skipDistance(-1.0),
   nstructures(0) {
@@ -119,6 +122,13 @@ SecondaryStructureCount::SecondaryStructureCount(const ActionOptions&ao):
   parse("TYPE",type);
   usedrmsd = (type=="DRMSD");
   parseFlag("NOPBC",nopbc);
+  parseFlag("SERIAL",serial);
+  if( keywords.exists("MULTIGPU") ) {
+    parseFlag("MULTIGPU",multigpu);
+  }
+  if( multigpu && serial ) {
+    error("MULTIGPU and SERIAL cannot be used together");
+  }
   std::string errors;
   parse("SWITCH",switchInput);
   switchingFunction.set(switchInput,errors);
@@ -241,8 +251,8 @@ void SecondaryStructureCount::setSkipDistance( const std::vector<std::vector<Vec
 void SecondaryStructureCount::calculate() {
   const unsigned npairs=pairs.size();
   const unsigned natoms=getNumberOfAtoms();
-  unsigned stride=comm.Get_size();
-  unsigned rank=comm.Get_rank();
+  const unsigned stride=serial ? 1 : comm.Get_size();
+  const unsigned rank=serial ? 0 : comm.Get_rank();
   // a pair of strands costs much more than reading it: at least 10 pairs per thread (see OpenMP.h)
   const unsigned nt=OpenMP::getGoodNumThreads(npairs/stride,10);
   if( omp_derivatives.size()<nt ) {

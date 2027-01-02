@@ -1,0 +1,18 @@
+== DISTANCE
+ERROR in input to action DISTANCE_VECTORACC : MULTIGPU and SERIAL cannot be used together
+== DISTANCES
+ERROR in input to action DISTANCE_VECTORACC : MULTIGPU and SERIAL cannot be used together
+== CONTACT_MATRIX
+ERROR in input to action CONTACT_MATRIX_PROPERACC : MULTIGPU and SERIAL cannot be used together
+== COORDINATIONNUMBER
+ERROR in input to action CONTACT_MATRIX_PROPERACC : MULTIGPU and SERIAL cannot be used together
+== Q6
+ERROR in input to action CONTACT_MATRIX_PROPERACC : MULTIGPU and SERIAL cannot be used together
+== LESS_THAN
+ERROR in input to action LESS_THAN_VECTORACC : MULTIGPU and SERIAL cannot be used together
+== KDE
+ERROR in input to action KDE_KERNELSACC : MULTIGPU and SERIAL cannot be used together
+== ALPHARMSD
+ERROR in input to action ALPHARMSD_SCALAR_ACC : MULTIGPU and SERIAL cannot be used together
+== SAXS
+ERROR in input to action SAXS : MULTIGPU and SERIAL cannot be used together

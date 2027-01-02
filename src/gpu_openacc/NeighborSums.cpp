@@ -35,7 +35,7 @@ added with atomics.
 
 The COORDINATIONNUMBER and Q1,...,Q6 shortcuts use them with USEGPU when the gpu_openacc module is loaded.
 With MPI the first process computes everything and sends the results to the others; with
-MULTIGPU (and without SERIAL) the rows are split in blocks between the processes, each using its
+MULTIGPU the rows are split in blocks between the processes, each using its
 GPU, and the results are summed.
 */
 #include "symfunc/NeighborSums.h"
@@ -88,7 +88,7 @@ class NeighborSumsACC : public symfunc::NeighborSums<PF> {
   ACC::Device device;
   std::unique_ptr<NeighborSumsWorkspace> ws;
   bool splitRows() const override {
-    return multigpu && !this->serial && this->comm.Get_size()>1;
+    return multigpu && this->comm.Get_size()>1;
   }
   bool firstProcessOnly() const override {
     return true;
@@ -133,7 +133,9 @@ NeighborSumsACC<PF>::NeighborSumsACC( const ActionOptions& ao ):
   this->parseFlag("MULTIGPU",multigpu);
   bool usegpu;
   this->parseFlag("USEGPU",usegpu);
-  if( multigpu && !this->serial ) {
+  if( multigpu && this->serial ) {
+    this->error("MULTIGPU and SERIAL cannot be used together");
+  } else if( multigpu ) {
     this->log.printf("  with MPI the atoms are shared between the processes, each using its GPU\n");
   }
   this->checkRead();
