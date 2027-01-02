@@ -1072,6 +1072,24 @@ void MetainferenceCore::setup(const std::vector<double>& params, ActionWithValue
     log.printf("\n");
   }
   log.printf("  temperature of the system %f\n",kbt_);
+  // with MC_CHUNKSIZE every sigma is moved once at most
+  if(MCchunksize_>0) {
+    MCsteps_=std::min(MCsteps_,static_cast<unsigned>((sigma_.size()+MCchunksize_-1)/MCchunksize_));
+  }
+  // at every move of the scale and of the offset the replicas sum their energies
+  if((doscale_||dooffset_)&&nrep_>1) {
+    std::vector<unsigned> nsteps(nrep_,0);
+    if(master) {
+      nsteps[replica_]=MCsteps_;
+      multi_sim_comm.Sum(nsteps);
+    }
+    comm.Bcast(nsteps,0);
+    for(unsigned i=1; i<nrep_; ++i) {
+      if(nsteps[i]!=nsteps[0]) {
+        action_.error("the number of MC steps (MC_STEPS, or with MC_CHUNKSIZE the steps needed to move each uncertainty once) must be the same for all replicas when the scale or the offset are sampled");
+      }
+    }
+  }
   log.printf("  MC steps %u\n",MCsteps_);
   if(do_optsigmamean_>0&&nrep_<2) {
     log.printf("  WARNING: with a single replica the standard error of the mean is not defined: OPTSIGMAMEAN keeps the initial value of sigma mean\n");
@@ -1583,14 +1601,9 @@ double MetainferenceCore::doMonteCarlo(const std::vector<double> &mean_) {
     }
     random[2].Shuffle(indices);
   }
-  // with MC_CHUNKSIZE every sigma is moved once at most
-  unsigned nsteps = MCsteps_;
-  if (MCchunksize_ > 0) {
-    nsteps = std::min(nsteps, static_cast<unsigned>((sigma_.size()+MCchunksize_-1)/MCchunksize_));
-  }
 
   // cycle on MC steps
-  for(unsigned i=0; i<nsteps; ++i) {
+  for(unsigned i=0; i<MCsteps_; ++i) {
     MCtrial_++;
     // propose move for ftilde
     if(noise_type_==GENERIC) {
@@ -2033,8 +2046,12 @@ void MetainferenceCore::get_sigma_mean(const double weight, const double norm, c
           }
         }
         const auto range=std::minmax_element(sigma_max_.begin(),sigma_max_.end());
-        message<<"  OPTSIGMAMEAN=SEM_MAX: the estimated SIGMA_MAX is between "<<*range.first<<" and "<<*range.second<<", "
-               <<nreduced<<" of "<<sigma_.size()<<" uncertainties were larger and have been reduced to it\n";
+        message<<"  OPTSIGMAMEAN=SEM_MAX: the estimated SIGMA_MAX is between "<<*range.first<<" and "<<*range.second;
+        // with MARGINAL sigma is not sampled: it is calculated after this, with the new limits
+        if(noise_type_!=MARGINAL) {
+          message<<", "<<nreduced<<" of "<<sigma_.size()<<" uncertainties were larger and have been reduced to it";
+        }
+        message<<"\n";
         pendingMessage_=message.str();
       }
       optimized_step_++;

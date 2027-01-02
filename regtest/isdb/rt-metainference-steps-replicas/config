@@ -1,0 +1,14 @@
+plumed_modules=isdb
+mpiprocs=2
+type=driver
+arg="--plumed plumed.dat --ixyz traj.xyz --multi 2"
+
+# different numbers of steps (1 and 2) are an error if the scale is sampled
+function plumed_regtest_after(){
+  sed 's/@replicas:2,1/@replicas:3,2/' plumed.dat > bad.dat
+  if $mpi $plumed driver --plumed bad.dat --ixyz traj.xyz --multi 2 > bad.out 2>&1 ; then
+    echo "NOT REJECTED" > check
+  else
+    grep -o "the number of MC steps" bad.out | head -n 1 > check
+  fi
+}

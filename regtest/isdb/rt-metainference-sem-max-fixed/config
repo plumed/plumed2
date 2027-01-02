@@ -18,6 +18,12 @@ function plumed_regtest_after(){
   (cd grex; run ../plumed.dat traj --debug-grex 2)
   estimate grex/log.0 >> estimate
 
+  # with MARGINAL the uncertainties are not sampled: no number of reduced uncertainties
+  mkdir marginal
+  sed -e 's/NOISETYPE=MGAUSS/NOISETYPE=MARGINAL/' -e 's/SIGMA0=0.12//' -e 's/DSIGMA=0//' plumed.dat > marginal/plumed.dat
+  (cd marginal; run plumed.dat traj)
+  estimate marginal/log.0 >> estimate
+
   # restart after the estimate from files with DSIGMA different from zero, as those of the versions before 2.12:
   # the first uncertainty is fixed also here, and the second is sampled
   sed -e 's/DSIGMA=0/DSIGMA=0.01/' -e 's/WRITE_STRIDE=1000/WRITE_STRIDE=1/' plumed.dat > old.dat
