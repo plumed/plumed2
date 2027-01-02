@@ -64,9 +64,11 @@ in the framework of the Maximum Entropy Principle. Alternatively, this can be ob
 automatically using the internal sigma mean optimization as introduced in the third paper cited below
 (OPTSIGMAMEAN=SEM), in this second case sigma_mean is estimated from the maximum standard error
 of the mean either over the simulation or over a defined time using the keyword AVERAGING.
+Also in this case SIGMA_MEAN0 is the first value (0.001 if it is not given) and it is kept in the maximum as the calculated ones: when it
+leaves the last AVERAGING steps the force can change suddenly. A good choice is the standard error of the mean at the beginning of the simulation.
 SIGMA_BIAS is an uncertainty parameter, sampled by a MC algorithm in the bounded interval
 defined by SIGMA_MIN and SIGMA_MAX. The initial value is set at SIGMA0. The MC move is a
-random displacement of maximum value equal to DSIGMA. If the number of data point is
+gaussian random displacement of width DSIGMA, reflected into the interval. If the number of data point is
 too large and the acceptance rate drops it is possible to make the MC move over mutually
 exclusive, random subset of size MC_CHUNKSIZE and run more than one move setting MC_STEPS
 in such a way that MC_CHUNKSIZE*MC_STEPS will cover all the data points.
@@ -106,7 +108,7 @@ using SCALEDATA and/or ADDOFFSET, the sampling is obtained by a MC algorithm eit
 a flat or a gaussian prior setting it with SCALE_PRIOR or OFFSET_PRIOR. With a flat prior the
 moves are reflected into the interval given by SCALE_MIN and SCALE_MAX (OFFSET_MIN and OFFSET_MAX),
 with a gaussian prior the prior is centered in SCALE0 (OFFSET0) and its width is DSCALE (DOFFSET),
-which also sets the size of the moves.
+which also sets the size of the moves. The moves are gaussian and their width is DSCALE (DOFFSET), so that some of them are larger.
 
 If the scale is known, or if it should not change with the conformation of the system, it can be fixed by setting SCALE0, SCALE_MIN and SCALE_MAX
 to the same value and DSCALE=0 (and in the same way for the offset). A good value can be calculated before the production simulation from an

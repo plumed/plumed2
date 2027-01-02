@@ -293,6 +293,8 @@ private:
   std::vector<double> sigma_min_;
   std::vector<double> sigma_max_;
   std::vector<double> Dsigma_;
+  // true if DSIGMA=0
+  std::vector<bool> fixed_sigma_;
   // sigma_mean is uncertainty in the mean estimate
   std::vector<double> sigma_mean2_;
   // this is the estimator of the mean value per replica for generic metainference
@@ -446,7 +448,7 @@ private:
   void get_sigma_mean(const double weight, const double norm, const double neff, const std::vector<double> &mean);
   void moveTilde(const std::vector<double> &mean_, double &old_energy);
   void moveScaleOffset(const std::vector<double> &mean_, double &old_energy);
-  void moveSigmas(const std::vector<double> &mean_, double &old_energy, const unsigned i, const std::vector<unsigned> &indices, bool &breaknow);
+  void moveSigmas(const std::vector<double> &mean_, double &old_energy, const unsigned i, const std::vector<unsigned> &indices);
   double doMonteCarlo(const std::vector<double> &mean);
 
 public:
