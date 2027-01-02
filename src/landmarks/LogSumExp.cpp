@@ -24,24 +24,24 @@
 
 //+PLUMEDOC ANALYSIS LOGSUMEXP
 /*
-This action takes the exponential of a vector of logarithms and divides each element of the vector by the sum of the exponentials.
+This action converts a vector of log weights to linear weights that sum to one.
 
-If you has performed a simulation with a time-independent bias, $V(x)$, you can recover the unbiased distribution from the trajectory
+If you performed a simulation with a time-independent bias, $V(x)$, you can recover the unbiased distribution from the trajectory
 by constructing a histogram in which the $i$th frame of the trajectory is given weight of:
 
 $$
 w_i = \frac{e^{\beta V(x_i)}}{\sum_j e^{\beta V(x_j)}}
 $$
 
-where $x_i$ is used to indicate the coordinates for frame $i$ and $\beta$ is the inverse temperature in units of energy.  If the bias
-is large then it is easy for $e^{\beta V(x_i)}$ to overflow.  This action thus allows you to use the following trick is to compute the $w_i$
-values in the above expression:
+where $x_i$ denotes the coordinates for frame $i$ and $\beta$ is the inverse thermal energy. For a large bias,
+$e^{\beta V(x_i)}$ can overflow. Subtract the largest log weight before exponentiating:
 
 $$
-w_i = e^{\beta(V(x_i) - c} \qquad \textrm{where} \qquad c = \beta V_\textrm{max} + \log\left[ \sum_j e^{\beta V(x_j) - \beta V_\textrm{max}} \right]
+u_i = e^{\beta(V(x_i)-V_\textrm{max})}, \qquad w_i = \frac{u_i}{\sum_j u_j}.
 $$
 
-In this expression $V_\textrm{max}$ is the maximum value the bias took during the simulation.
+Here, $V_\textrm{max}$ is the maximum bias of the collected frames. Dividing the shifted exponentials
+directly by their sum preserves the normalization at large common offsets.
 
 The following example shows how you can write a PLUMED input that exploits this trick.
 
@@ -86,7 +86,7 @@ PLUMED_REGISTER_ACTION(LogSumExp,"LOGSUMEXP")
 void LogSumExp::registerKeywords( Keywords& keys ) {
   ActionShortcut::registerKeywords( keys );
   keys.add("compulsory","ARG","the vector of logweights that you would like to normalise using the logsumexp trick");
-  keys.setValueDescription("vector","the logarithms of the input weights logweights that are computed with the log-sum weights formula");
+  keys.setValueDescription("vector","the normalized linear weights");
   keys.needsAction("HIGHEST");
   keys.needsAction("CUSTOM");
   keys.needsAction("SUM");
@@ -108,7 +108,7 @@ LogSumExp::LogSumExp( const ActionOptions& ao ):
   // and the logsum
   readInputLine( getShortcutLabel() + "_logsum: CUSTOM ARG=" + getShortcutLabel() + "_sumw," + getShortcutLabel() + "_maxlogweight FUNC=y+log(x) PERIODIC=NO");
   // And the final weights
-  readInputLine( getShortcutLabel() + ": CUSTOM ARG=" + argn + "," +  getShortcutLabel() + "_logsum FUNC=exp(x-y) PERIODIC=NO");
+  readInputLine( getShortcutLabel() + ": CUSTOM ARG=" + getShortcutLabel() + "_shiftw," + getShortcutLabel() + "_sumw FUNC=x/y PERIODIC=NO");
 }
 
 }

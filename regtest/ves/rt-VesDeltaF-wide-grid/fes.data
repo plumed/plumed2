@@ -1,0 +1,8 @@
+#! FIELDS d file.free der_d
+#! SET min_d 0
+#! SET max_d 2
+#! SET nbins_d 3
+#! SET periodic_d false
+0 -500 0
+1 500 0.3
+2 500 0.3

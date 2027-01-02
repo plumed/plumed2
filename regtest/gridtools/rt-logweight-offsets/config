@@ -1,0 +1,33 @@
+type=driver
+arg="--plumed checkpoint.dat --ixyz traj.xyz --length-units nm --kt 1 --initial-step 1"
+
+function plumed_regtest_after() {
+  for f in reference_grid plus_grid minus_grid; do
+    awk 'NF && $1 !~ /^#/ {print}' "$f" > "$f.data" || return 1
+  done
+  if test -s reference_grid.data && cmp -s reference_grid.data plus_grid.data && cmp -s reference_grid.data minus_grid.data; then
+    echo 'All three normalized grids match'
+  fi > checks
+  check_weighted_restart >> checks
+}
+
+function plumed_regtest_before() {
+  head -n 12 traj.xyz > part.xyz
+  { printf 'CHECKPOINT FILE=plumed.cpt\n'; cat plumed.dat; } > checkpoint.dat
+}
+
+function check_weighted_restart() (
+  set -e
+  mkdir restart
+  cd restart
+  cp ../checkpoint.dat .
+  $plumed driver --plumed checkpoint.dat --ixyz ../part.xyz --length-units nm --kt 1 --initial-step 1 --checkpoint-stride 2 > first.log 2>&1 || { cat first.log; exit 1; }
+  $plumed driver --plumed checkpoint.dat --ixyz ../traj.xyz --length-units nm --kt 1 --initial-step 1 --restart-from-checkpoint plumed.cpt > restart.log 2>&1 || { cat restart.log; exit 1; }
+  grep -q 'Checkpoint state restored at step 2' restart.log
+  cmp values ../values
+  for f in reference_grid plus_grid minus_grid; do
+    awk '/^#! FIELDS/ {block=""} {block=block $0 ORS} END {printf "%s", block}' "$f" > final_grid
+    cmp final_grid "../$f"
+  done
+  echo 'Weighted averages and grids match after checkpoint restart'
+)

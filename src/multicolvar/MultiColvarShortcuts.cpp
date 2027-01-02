@@ -98,6 +98,7 @@ void MultiColvarShortcuts::shortcutKeywords( Keywords& keys ) {
   keys.needsAction("SUM");
   keys.needsAction("MEAN");
   keys.needsAction("CUSTOM");
+  keys.needsAction("SMOOTH_EXTREMUM");
   keys.needsAction("HIGHEST");
   keys.needsAction("LOWEST");
   keys.needsAction("LESS_THAN");
@@ -188,36 +189,20 @@ void MultiColvarShortcuts::expandFunctions( const std::string& labout, const std
       record("_morethan-" + istr);
     }
   }
-  // Parse ALT_MIN
-  if( keymap.count("ALT_MIN") ) {
-    if( weights.length()>0 ) {
-      plumed_merror("cannot use ALT_MIN with this shortcut");
+  const auto smoothExtremum=[&](const std::string& kind,const std::string& name) {
+    const auto entry=keymap.find(kind);
+    if(entry==keymap.end()) {
+      return;
     }
-    std::string beta_str = readBeta( "ALT_MIN", keymap.find("ALT_MIN")->second, action );
-    action->readInputLine( labout + "_me_altmin: CUSTOM ARG=" + argin + " FUNC=exp(-x*" + beta_str + ") PERIODIC=NO");
-    action->readInputLine( labout + "_mec_altmin: SUM ARG=" + labout + "_me_altmin PERIODIC=NO");
-    action->readInputLine( labout + "_altmin: CUSTOM ARG=" + labout + "_mec_altmin FUNC=-log(x)/" + beta_str + " PERIODIC=NO");
-  }
-  // Parse MIN
-  if( keymap.count("MIN") ) {
-    if( weights.length()>0 ) {
-      plumed_merror("cannot use MIN with this shortcut");
+    if(!weights.empty()) {
+      plumed_merror("cannot use "+kind+" with this shortcut");
     }
-    std::string beta_str = readBeta( "MIN", keymap.find("MIN")->second, action );
-    action->readInputLine( labout + "_me_min: CUSTOM ARG=" + argin + " FUNC=exp(" + beta_str + "/x) PERIODIC=NO");
-    action->readInputLine( labout + "_mec_min: SUM ARG=" + labout + "_me_min PERIODIC=NO");
-    action->readInputLine( labout + "_min: CUSTOM ARG=" + labout + "_mec_min FUNC=" + beta_str + "/log(x) PERIODIC=NO");
-  }
-  // Parse MAX
-  if( keymap.count("MAX") ) {
-    if( weights.length()>0 ) {
-      plumed_merror("cannot use MAX with this shortcut");
-    }
-    std::string beta_str = readBeta( "MAX", keymap.find("MAX")->second, action );
-    action->readInputLine( labout + "_me_max: CUSTOM ARG=" + argin + " FUNC=exp(x/" + beta_str + ") PERIODIC=NO");
-    action->readInputLine( labout + "_mec_max: SUM ARG=" + labout + "_me_max PERIODIC=NO");
-    action->readInputLine( labout + "_max: CUSTOM ARG=" + labout + "_mec_max FUNC=" + beta_str  + "*log(x) PERIODIC=NO");
-  }
+    const std::string beta=readBeta(kind,entry->second,action);
+    action->readInputLine(labout+"_"+name+": SMOOTH_EXTREMUM ARG="+argin+" FORM="+kind+" BETA="+beta);
+  };
+  smoothExtremum("ALT_MIN","altmin");
+  smoothExtremum("MIN","min");
+  smoothExtremum("MAX","max");
   // Parse HIGHEST
   if( keymap.count("HIGHEST") ) {
     if( weights.length()>0 ) {

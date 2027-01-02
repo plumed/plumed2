@@ -40,18 +40,12 @@ public:
   }
 };
 
-class FesWeight:public WeightBase {
+class FesWeight:public BiasWeight {
 public:
-  double beta,invbeta;
-  explicit FesWeight(double v) {
-    beta=v;
-    invbeta=1./beta;
-  }
-  double projectInnerLoop(double &input, double &v) {
-    return  input+exp(-beta*v);
-  }
-  double projectOuterLoop(double &v) {
-    return -invbeta*std::log(v);
+  using BiasWeight::BiasWeight;
+  double projectInnerLoop(double &input, double &v) override {
+    double negative=-v;
+    return BiasWeight::projectInnerLoop(input,negative);
   }
 };
 

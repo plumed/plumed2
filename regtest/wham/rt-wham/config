@@ -1,4 +1,4 @@
 plumed_modules=wham
 mpiprocs=6
 type=driver
-arg="--mf_xtc alltraj.xtc --multi 6" 
+arg="--mf_xtc alltraj.xtc --multi 6"

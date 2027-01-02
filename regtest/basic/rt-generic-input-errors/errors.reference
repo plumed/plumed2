@@ -29,7 +29,7 @@ ERROR in input to action AVERAGE with label @s : NORMALIZATION=maybe is not vali
 ACCUMULATE of two values: exit code 1
 ERROR in input to action ACCUMULATE with label a : there should only be one argument to this action
 ACCUMULATE of a vector: exit code 1
-ERROR in input to action ACCUMULATE with label a : argument v is a vector, which is not accepted by ACCUMULATE. Accepted types: ARG (scalar/grid)
+ERROR in input to action ACCUMULATE with label a : argument v is a vector, which is not accepted by ACCUMULATE. Accepted types: ARG (scalar/grid) LOGWEIGHTS (scalar)
 ACCUMULATE with CLEAR not a multiple of STRIDE: exit code 1
 ERROR in input to action ACCUMULATE with label a : CLEAR parameter must be a multiple of STRIDE
 ACCUMULATE of a periodic value: exit code 1
