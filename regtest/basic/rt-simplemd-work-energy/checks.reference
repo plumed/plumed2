@@ -1,7 +1,5 @@
 Smooth nonlinear work is corrected.
 Nonlinear hill work is marked unavailable.
-step: marked unavailable.
-nested: marked unavailable.
-kink: marked unavailable.
-mixed: marked unavailable.
 restraint: corrected.
+piecewise: corrected.
+mixed: marked unavailable.

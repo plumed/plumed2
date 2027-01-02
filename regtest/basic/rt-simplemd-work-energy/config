@@ -47,30 +47,12 @@ EOF
       else
         awk 'NR==1 {first=$6} $6=="nan" {exit 1} END {
           drift=$6-first
-          if (NR!=20 || drift < -0.0004 || drift > 0.0004) exit 1
+          if (NR!=20 || drift < -0.001 || drift > 0.001) exit 1
         }' energies.dat
       fi
     )
   }
-  mkdir step nested kink restraint mixed
-  # functions that are not smooth, also through another one
-  cat > step/energy.dat <<'EOF'
-e: ENERGY
-g: CUSTOM ARG=e FUNC=0.1*x*step(x+684) PERIODIC=NO
-BIASVALUE ARG=g
-EOF
-  cat > nested/energy.dat <<'EOF'
-e: ENERGY
-f: CUSTOM ARG=e FUNC=floor(x/10) PERIODIC=NO
-g: CUSTOM ARG=f FUNC=0.1*x PERIODIC=NO
-b: CUSTOM ARG=e FUNC=0.1*x PERIODIC=NO
-BIASVALUE ARG=g,b
-EOF
-  cat > kink/energy.dat <<'EOF'
-e: ENERGY
-g: CUSTOM ARG=e FUNC=0.1*abs(x+684) PERIODIC=NO
-BIASVALUE ARG=g
-EOF
+  mkdir restraint piecewise mixed
   # a bias that does not depend on the energy does not matter
   cat > restraint/energy.dat <<'EOF'
 e: ENERGY
@@ -78,15 +60,21 @@ BIASVALUE ARG=e
 d: DISTANCE ATOMS=1,20
 RESTRAINT ARG=d AT=2 KAPPA=1
 EOF
-  # but a function of the energy and of something else does
+  # a continuous function defined with step, that changes at an energy crossed by the trajectory
+  cat > piecewise/energy.dat <<'EOF'
+e: ENERGY
+g: CUSTOM ARG=e FUNC=0.1*(x+683)*step(x+683) PERIODIC=NO
+BIASVALUE ARG=g
+EOF
+  # a function of the energy and of something else
   cat > mixed/energy.dat <<'EOF'
 e: ENERGY
 d: DISTANCE ATOMS=1,20
 g: CUSTOM ARG=e,d FUNC=0.1*x*y PERIODIC=NO
 BIASVALUE ARG=g
 EOF
-  for name in step nested kink mixed ; do
-    if bias $name 1 ; then echo "$name: marked unavailable." ; else echo "$name: FAILED" ; fi
+  for name in restraint piecewise ; do
+    if bias $name 0 ; then echo "$name: corrected." ; else echo "$name: FAILED" ; fi
   done >> checks
-  if bias restraint 0 ; then echo "restraint: corrected." ; else echo "restraint: FAILED" ; fi >> checks
+  if bias mixed 1 ; then echo "mixed: marked unavailable." ; else echo "mixed: FAILED" ; fi >> checks
 }

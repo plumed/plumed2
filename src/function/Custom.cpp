@@ -667,25 +667,6 @@ static bool findMultiplicativeFactors( const lepton::ExpressionTreeNode& node, s
   }
 }
 
-/// True if the expression has no operation that can make the function or its derivative discontinuous
-static bool isSmooth( const lepton::ExpressionTreeNode& node ) {
-  switch( node.getOperation().getId() ) {
-  case lepton::Operation::CUSTOM:
-  case lepton::Operation::STEP:
-  case lepton::Operation::DELTA:
-  case lepton::Operation::NANDELTA:
-  case lepton::Operation::MIN:
-  case lepton::Operation::MAX:
-  case lepton::Operation::ABS:
-  case lepton::Operation::FLOOR:
-  case lepton::Operation::CEIL:
-  case lepton::Operation::SELECT:
-    return false;
-  default:
-    return std::all_of( node.getChildren().begin(), node.getChildren().end(), isSmooth );
-  }
-}
-
 void Custom::read( Custom& f, ActionWithArguments* action, FunctionOptions& options ) {
   // Read in the variables
   unsigned nargs = action->getNumberOfArguments();
@@ -732,9 +713,7 @@ void Custom::read( Custom& f, ActionWithArguments* action, FunctionOptions& opti
   // evaluation can be skipped. This is decided on the lepton parse tree: the
   // previous string based check got wrong expressions such as x*cos(y)+1 or exp(x)*y.
   std::set<std::string> factors;
-  const lepton::ParsedExpression expression = lepton::Parser::parse(f.func).optimize(lepton::Constants());
-  const bool onlyFactors = findMultiplicativeFactors( expression.getRootNode(), factors );
-  options.smooth = isSmooth( expression.getRootNode() );
+  const bool onlyFactors = findMultiplicativeFactors( lepton::Parser::parse(f.func).optimize(lepton::Constants()).getRootNode(), factors );
   for(unsigned i=0; i<f.var.size(); ++i) {
     if( factors.count(f.var[i])>0 && action->getPntrToArgument(i)->isDerivativeZeroWhenValueIsZero() ) {
       f.check_multiplication_vars.push_back(i);
