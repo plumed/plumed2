@@ -118,7 +118,7 @@ MassChargeInput::MassChargeInput(const ActionOptions& ao):
   if( input.length()>0 ) {
     log.printf("   reading masses and charges from file named %s \n", input.c_str() );
     IFile ifile;
-    ifile.open( input );
+    ifile.open(input,&plumed);
     int index;
     double mass;
     double charge;

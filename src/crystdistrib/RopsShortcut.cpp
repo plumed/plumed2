@@ -86,8 +86,8 @@ RopsShortcut::RopsShortcut(const ActionOptions&ao):
   parse("KERNELFILE_DOPS",fname_dops);
   parse("KERNELFILE_ROPS",fname_rops);
   IFile ifile_dops, ifile_rops;
-  ifile_dops.open(fname_dops);
-  ifile_rops.open(fname_rops);
+  ifile_dops.open(fname_dops,&plumed);
+  ifile_rops.open(fname_rops,&plumed);
   for(unsigned k=0;; ++k) {
     if( !ifile_dops.scanField("height",h_dops) || !ifile_rops.scanField("height",h_rops) ) {
       break;  //checks eof

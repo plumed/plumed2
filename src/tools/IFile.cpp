@@ -95,6 +95,10 @@ IFile& IFile::advanceField() {
 }
 
 IFile& IFile::open(const std::string&mypath) {
+  return open(mypath,nullptr);
+}
+
+IFile& IFile::open(const std::string&mypath,PlumedMain* moduleOwner) {
   plumed_massert(!cloned,"file "+mypath+" appears to be cloned");
   eof=false;
   err=false;
@@ -106,7 +110,7 @@ IFile& IFile::open(const std::string&mypath) {
   fp=fopenUTF8(path,"r");
   if(h5table::isTable(path)) {
     // an HDF5 table, read as the lines of the equivalent text file
-    h5reader=std::make_unique<h5table::Reader>(path,plumed);
+    h5reader=std::make_unique<h5table::Reader>(path,moduleOwner ? moduleOwner : plumed);
   } else if(Tools::extension(path)=="gz") {
 #ifdef __PLUMED_HAS_ZLIB
     gzfp=gzopenUTF8(path,"r");

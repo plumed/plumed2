@@ -133,7 +133,7 @@ PLUMED_REGISTER_ACTION(FuncPathGeneral, "FUNCPATHGENERAL")
 
 void FuncPathGeneral::loadReference() {
   IFile input;
-  input.open(reference);
+  input.open(reference,&plumed);
   while (input) {
     std::vector<std::string> strings;
     Tools::getParsedLine(input, strings);

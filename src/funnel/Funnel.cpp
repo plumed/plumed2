@@ -251,7 +251,7 @@ Funnel::Funnel(const ActionOptions& ao):
 
 // read grid
   IFile gridfile;
-  gridfile.open(file);
+  gridfile.open(file,&plumed);
   BiasGrid_=Grid::create(funcl,getArguments(),gridfile,sparsegrid,spline,true);
   if(BiasGrid_->getDimension()!=getNumberOfArguments()) {
     error("mismatch between dimensionality of input grid and number of arguments");

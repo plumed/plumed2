@@ -228,7 +228,7 @@ VesDeltaF::VesDeltaF(const ActionOptions&ao)
     }
     fes_names.push_back(filename);
     IFile gridfile;
-    gridfile.open(filename);
+    gridfile.open(filename,&plumed);
     auto g=GridBase::create(funcl,getArguments(),gridfile,sparsegrid,spline,true);
 // we assume this cannot be sparse. in case we want it to be sparse, some of the methods
 // that are available only in Grid should be ported to GridBase

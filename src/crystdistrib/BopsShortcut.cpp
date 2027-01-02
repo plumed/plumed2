@@ -107,8 +107,8 @@ BopsShortcut::BopsShortcut(const ActionOptions&ao):
   parse("KERNELFILE_DOPS",fname_dops);
   parse("KERNELFILE_BOPS",fname_bops);
   IFile ifile_dops, ifile_bops;
-  ifile_dops.open(fname_dops);
-  ifile_bops.open(fname_bops);
+  ifile_dops.open(fname_dops,&plumed);
+  ifile_bops.open(fname_bops,&plumed);
   for(unsigned k=0;; ++k) {
     if( !ifile_dops.scanField("height",h_dops) || !ifile_bops.scanField("height",h_bops) ) {
       break;  //checks eof

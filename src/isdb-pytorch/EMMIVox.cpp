@@ -1114,7 +1114,7 @@ void EMMIVOX::get_exp_data(const std::string &datafile) {
 // open file
   IFile *ifile = new IFile();
   if(ifile->FileExist(datafile)) {
-    ifile->open(datafile);
+    ifile->open(datafile,&plumed);
     while(ifile->scanField("Id",idcomp)) {
       ifile->scanField("Pos_0",pos[0]);
       ifile->scanField("Pos_1",pos[1]);

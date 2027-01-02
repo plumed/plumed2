@@ -540,6 +540,14 @@ case "$enable_kenref" in
     plumed_module_enable kenref ;;
   (no) modules_excluded="${modules_excluded}kenref " ;;
 esac
+# Requiring libhdf5 also requires a usable table provider.
+if test "$enable_libhdf5" = yes ; then
+  case "$modules_excluded" in
+    (*" hdf5 "*) AC_MSG_ERROR([hdf5 is explicitly disabled but --enable-libhdf5 was given]) ;;
+  esac
+  modules_requested="${modules_requested}hdf5 "
+  plumed_module_enable hdf5
+fi
 plumed_skip_unavailable_modules() {
   modules_skipped=$(src/maketools/resolve-modules src "$PLUMED_MODULE_ENABLED" "$PLUMED_MODULE_DISABLED" "$modules_requested" filter "$modules_unavailable") ||
     AC_MSG_ERROR([cannot satisfy module requirements])

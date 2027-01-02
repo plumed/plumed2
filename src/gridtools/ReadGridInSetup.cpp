@@ -254,7 +254,7 @@ ReadGridInSetup::ReadGridInSetup(const ActionOptions&ao):
     parse("FILE",filen);
     log.printf("  reading function %s on grid from file %s \n", valuestr.c_str(), filen.c_str() );
     IFile ifile;
-    ifile.open(filen);
+    ifile.open(filen,&plumed);
     if( !ifile.FieldExist( valuestr ) ) {
       error("could not find grid value in input file");
     }

@@ -120,7 +120,9 @@ interrupted (the readers use it too).
 
 HDF5 tables require the HDF5 backend. Source builds discover usable HDF5 at
 configure time and normally install the backend alongside the shared kernel.
-Use `--enable-libhdf5` to require HDF5 at build time. For Conda and MacPorts,
+Use `--enable-libhdf5` to require HDF5 table support at build time.
+Use `--with-module-placement=hdf5=kernel` to build the provider directly into
+the kernel, including when a separate extension cannot be built. For Conda and MacPorts,
 install `plumed-ext-hdf5`. It loads on first HDF5 use with default autoload.
 Bundled pip wheels include the backend. Only the files written field by
 field can be HDF5 tables: the files written as free text (e.g. those of [DUMPATOMS](DUMPATOMS.md) and

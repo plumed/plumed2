@@ -186,7 +186,7 @@ GHBFIX::GHBFIX(const ActionOptions&ao):
   //scalingParameters
   etas.resize(static_cast<std::size_t>(n)*n,0.0);
   IFile etafile;
-  etafile.open(params);
+  etafile.open(params,&plumed);
   std::string it,jt;
   double eta;
   unsigned nskipped=0;

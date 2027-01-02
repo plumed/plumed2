@@ -367,7 +367,7 @@ void ActionAtomistic::interpretAtomList(std::vector<std::string>& strings, const
         action->log<<" from index file "<<ndxfile<<"\n";
 
         IFile ifile;
-        ifile.open(ndxfile);
+        ifile.open(ndxfile,&action->plumed);
         std::string line;
         std::string groupname;
         bool firstgroup=true;

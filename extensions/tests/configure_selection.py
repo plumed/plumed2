@@ -348,6 +348,53 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
     assert "Skipping module fourier: fourier needs Python-3.8-or-newer" in result.stdout
     assert not selected_from_config(root, "fourier", headers)
 
+    # A working libhdf5 probe still needs a usable table provider.
+    hdf5 = root / "hdf5-fixture"
+    hdf5.mkdir()
+    (hdf5 / "hdf5.h").write_text(
+        'extern "C" int H5get_libversion(unsigned*, unsigned*, unsigned*);\n'
+    )
+    (hdf5 / "hdf5.c").write_text(
+        "int H5get_libversion(unsigned* a, unsigned* b, unsigned* c) { return 0; }\n"
+    )
+    subprocess.run(
+        [*shlex.split(os.environ.get("CC", "cc")), "-c", "hdf5.c"],
+        cwd=hdf5,
+        check=True,
+    )
+    subprocess.run(["ar", "rcs", "libhdf5.a", "hdf5.o"], cwd=hdf5, check=True)
+    hdf5_configure = [
+        "bash",
+        "configure",
+        "--enable-modules=none",
+        "--disable-mpi",
+        "--disable-openmp",
+        "--disable-python",
+        "--disable-doc",
+        f"CPPFLAGS=-I{hdf5}",
+        f"LDFLAGS=-L{hdf5}",
+        "EXTENSION_PYTHON=false",
+    ]
+    for placement in ([], ["--with-module-placement=hdf5=kernel"]):
+        result = subprocess.run(
+            [*hdf5_configure, "--enable-libhdf5", *placement],
+            env=fftw_env,
+            cwd=root,
+            text=True,
+            capture_output=True,
+            check=False,
+            timeout=120,
+        )
+        if placement:
+            assert result.returncode == 0, result.stdout + result.stderr
+            assert selected_from_config(root, "hdf5", headers)
+            assert "__PLUMED_HAS_LIBHDF5" in (root / "Makefile.conf").read_text()
+        else:
+            assert result.returncode != 0, result.stdout
+            assert "requested hdf5 needs Python-3.8-or-newer" in result.stderr, (
+                result.stdout + result.stderr
+            )
+
     # Valid-looking metadata and interface files are insufficient when the
     # installed library cannot resolve the bootstrap symbol.
     fake_include = root / "kenref-probe-include"

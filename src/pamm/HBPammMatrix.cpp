@@ -632,7 +632,7 @@ void HBPammMatrix::parseInput( adjmat::AdjacencyMatrixBase<HBPammMatrix>* action
   Vector cent;
   Tensor covar;
   IFile ifile;
-  ifile.open(fname);
+  ifile.open(fname,&action->plumed);
   ifile.allowIgnoredFields();
   while(true) {
     if( !ifile.scanField("height",ww) ) {

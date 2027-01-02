@@ -214,7 +214,7 @@ Kernel::Kernel(const ActionOptions&ao):
   bool usemahalanobis=false;
   if( fname.length()>0 ) {
     IFile ifile;
-    ifile.open(fname);
+    ifile.open(fname,&plumed);
     ifile.allowIgnoredFields();
     unsigned number;
     parse("NUMBER",number);

@@ -149,7 +149,7 @@ TD_Grid::TD_Grid(const ActionOptions& ao):
   std::vector<bool> argperiodic;
   std::vector<unsigned int> argnbins;
   bool has_deriv = false;
-  unsigned int nargs = VesTools::getGridFileInfo(filename,gridlabel,arglabels,argmin,argmax,argperiodic,argnbins,has_deriv);
+  unsigned int nargs = VesTools::getGridFileInfo(filename,gridlabel,arglabels,argmin,argmax,argperiodic,argnbins,has_deriv,&plumed);
   if(nargs==0) {
     plumed_merror(getName() + ": problem in parsing information from grid file");
   }
@@ -166,7 +166,7 @@ TD_Grid::TD_Grid(const ActionOptions& ao):
   }
 
   IFile gridfile;
-  gridfile.open(filename);
+  gridfile.open(filename,&plumed);
   if(has_deriv) {
     distGrid_=GridBase::create(gridlabel,Tools::unique2raw(arguments),gridfile,false,true,true);
   } else {
