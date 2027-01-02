@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Check real configure selection for hyphenated names and legacy expressions."""
 
+import importlib
 import os
 import re
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -16,6 +18,11 @@ from module_selection_utils import (
 )
 
 source = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(source / "extensions"))
+require_shared_hdf5_for_threads = importlib.import_module(
+    "features"
+).require_shared_hdf5_for_threads
+
 headers = module_headers(source)
 default_seeds, default_modules = default_selection(headers)
 default_additions = default_modules - default_seeds
@@ -347,6 +354,141 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
     assert result.returncode == 0, result.stdout + result.stderr
     assert "Skipping module fourier: fourier needs Python-3.8-or-newer" in result.stdout
     assert not selected_from_config(root, "fourier", headers)
+
+    # A working libhdf5 probe still needs a usable table provider.
+    hdf5 = root / "hdf5-fixture"
+    hdf5.mkdir()
+    (hdf5 / "hdf5.h").write_text(
+        'extern "C" int H5get_libversion(unsigned*, unsigned*, unsigned*);\n'
+    )
+    (hdf5 / "hdf5.c").write_text(
+        "int vendor_codec(void);\n"
+        "int H5get_libversion(unsigned* a, unsigned* b, unsigned* c) {\n"
+        "    return vendor_codec();\n"
+        "}\n"
+        "int H5Fopen(void) { return vendor_codec(); }\n"
+    )
+    (hdf5 / "codec.c").write_text("int vendor_codec(void) { return 0; }\n")
+    cc = shlex.split(os.environ.get("CC", "cc"))
+    subprocess.run(
+        [*cc, "-fPIC", "-c", "hdf5.c", "codec.c"],
+        cwd=hdf5,
+        check=True,
+    )
+    codec_library = hdf5 / "libvendor-codec.a"
+    subprocess.run(["ar", "rcs", codec_library, hdf5 / "codec.o"], check=True)
+    subprocess.run(["ar", "rcs", hdf5 / "libhdf5.a", hdf5 / "hdf5.o"], check=True)
+    hdf5_configure = [
+        "bash",
+        "configure",
+        "--enable-modules=none",
+        "--disable-mpi",
+        "--disable-openmp",
+        "--disable-python",
+        "--disable-doc",
+        f"CPPFLAGS=-I{hdf5}",
+    ]
+    for placement in ([], ["--with-module-placement=hdf5=kernel"]):
+        result = subprocess.run(
+            [
+                *hdf5_configure,
+                "--enable-libhdf5",
+                f"LDFLAGS=-L{hdf5}",
+                f"LIBS={codec_library}",
+                "EXTENSION_PYTHON=false",
+                *placement,
+            ],
+            env=fftw_env,
+            cwd=root,
+            text=True,
+            capture_output=True,
+            check=False,
+            timeout=120,
+        )
+        if placement:
+            assert result.returncode == 0, result.stdout + result.stderr
+            assert selected_from_config(root, "hdf5", headers)
+            assert "__PLUMED_HAS_LIBHDF5" in (root / "Makefile.conf").read_text()
+        else:
+            assert result.returncode != 0, result.stdout
+            assert "requested hdf5 needs Python-3.8-or-newer" in result.stderr, (
+                result.stdout + result.stderr
+            )
+
+    # Preserve the codec when configure finds the static HDF5 library, and
+    # preserve both paths when the user gives the full link specification.
+    vendor_hdf5 = hdf5 / "libvendor-hdf5.a"
+    cases = (
+        (
+            [f"LDFLAGS=-L{hdf5}", f"LIBS={codec_library}"],
+            "checking libhdf5 with -lhdf5... yes",
+            "-lhdf5",
+        ),
+        (
+            [f"LIBS={vendor_hdf5} {codec_library}"],
+            "checking libhdf5 without extra libs... yes",
+            str(vendor_hdf5),
+        ),
+    )
+    for options, probe, library in cases:
+        if library == str(vendor_hdf5):
+            (hdf5 / "libhdf5.a").rename(vendor_hdf5)
+        result = subprocess.run(
+            [
+                *hdf5_configure,
+                "--enable-libhdf5",
+                f"EXTENSION_PYTHON={sys.executable}",
+                *options,
+            ],
+            env=fftw_env,
+            cwd=root,
+            text=True,
+            capture_output=True,
+            check=False,
+            timeout=120,
+        )
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert probe in result.stdout
+        config = (root / "Makefile.conf").read_text().splitlines()
+        native_modules = next(
+            line for line in config if line.startswith("PLUMED_NATIVE_EXTENSIONS=")
+        )
+        assert native_modules.partition("=")[2].split() == ["hdf5"]
+        hdf5_flags = next(line for line in config if line.startswith("HDF5_LIBS="))
+        flags = shlex.split(hdf5_flags.partition("=")[2])
+        assert flags.index(library) < flags.index(str(codec_library))
+
+    # A thread-safe runtime must remain in a separate native image.
+    soext = "dylib" if sys.platform == "darwin" else "so"
+    shared = "-dynamiclib" if soext == "dylib" else "-shared"
+    hdf5_shared = hdf5 / f"libmockhdf5.{soext}"
+    subprocess.run(
+        [*cc, shared, hdf5 / "hdf5.o", codec_library, "-o", hdf5_shared], check=True
+    )
+    consumer = hdf5 / "consumer.c"
+    consumer.write_text(
+        "int H5Fopen(void);\nint read_table(void) { return H5Fopen(); }\n"
+    )
+    embedded = hdf5 / f"embedded.{soext}"
+    separate = hdf5 / f"separate.{soext}"
+    subprocess.run(
+        [*cc, "-fPIC", shared, consumer, vendor_hdf5, codec_library, "-o", embedded],
+        check=True,
+    )
+    subprocess.run(
+        [*cc, "-fPIC", shared, consumer, hdf5_shared, "-o", separate], check=True
+    )
+    hdf5_header = hdf5 / "hdf5.h"
+    compiler_flags = [*cc, f"-I{hdf5}"]
+    require_shared_hdf5_for_threads(embedded, compiler_flags, soext)
+    hdf5_header.write_text(hdf5_header.read_text() + "#define H5_HAVE_THREADSAFE 1\n")
+    require_shared_hdf5_for_threads(separate, compiler_flags, soext)
+    try:
+        require_shared_hdf5_for_threads(embedded, compiler_flags, soext)
+    except SystemExit as error:
+        assert "requires a shared HDF5 library" in str(error)
+    else:
+        raise AssertionError("an embedded thread-safe HDF5 runtime was accepted")
 
     # Valid-looking metadata and interface files are insufficient when the
     # installed library cannot resolve the bootstrap symbol.

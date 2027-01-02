@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 import python_embed
-from inventory import build_modules, generate_catalog, package_extensions
+from inventory import build_modules, generate_catalog, grouped_conda_extensions
 from toolchains import cuda_flags
 
 
@@ -85,7 +85,7 @@ catalog = generate_catalog()["modules"] if conda_build else build_modules()
 modules = module_list.replace(":", " ").split()
 if modules == ["all"]:
     # Modules compiled with another toolchain are built only when named.
-    candidates = package_extensions(catalog) if conda_build else catalog
+    candidates = grouped_conda_extensions(catalog) if conda_build else catalog
     modules = [
         name
         for name in candidates

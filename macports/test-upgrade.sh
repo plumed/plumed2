@@ -21,11 +21,11 @@ if PLUMED_AUTOLOAD=0 "$plumed" --load-module=fourier modules --has fourier -q > 
     exit 1
 fi
 grep -F 'was built for a different PLUMED base' "$scratch/abi.log"
+sudo "$port" -N upgrade --no-rev-upgrade plumed-ext-fourier plumed-ext-hdf5
+PLUMED_AUTOLOAD=0 "$plumed" --load-module=fourier modules --has fourier -q
 # The wrapper still works against the upgraded kernel at the same path.
 bash macports/test-installed.sh "${1:?supply the Python version}"
-sudo "$port" -N upgrade --no-rev-upgrade plumed-ext-fourier
-PLUMED_AUTOLOAD=0 "$plumed" --load-module=fourier modules --has fourier -q
-for package in plumed-ext-drr plumed-ext-fourier plumed-ext-pycv "py${1/./}-plumed" plumed; do
+for package in plumed-ext-drr plumed-ext-fourier plumed-ext-hdf5 plumed-ext-pycv "py${1/./}-plumed" plumed; do
     sudo "$port" -N uninstall "$package" and installed
 done
 test ! -e "$kernel"

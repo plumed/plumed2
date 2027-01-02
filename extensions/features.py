@@ -1,10 +1,32 @@
 """Compile/link probes for optional native features, independent of conda policy."""
 
 import os
+import re
 import shlex
 import subprocess
 
 from symbols import module_symbol
+
+
+def require_shared_hdf5_for_threads(library, compiler_flags, soext):
+    """Keep thread-exit callbacks out of an unloadable HDF5 provider."""
+    nm = shlex.split(os.environ.get("NM", "nm"))
+    dynamic = [] if soext == "dylib" else ["-D"]
+    imports = subprocess.check_output([*nm, *dynamic, "-u", library], text=True)
+    if re.search(r"\b_?H5Fopen(?:@\S+)?[ \t]*$", imports, re.MULTILINE):
+        return
+    macros = subprocess.check_output(
+        [*compiler_flags, "-dM", "-E", "-x", "c++", "-"],
+        input="#include <hdf5.h>\n",
+        text=True,
+    )
+    if re.search(
+        r"^#define H5_HAVE_THREADSAFE(?:_API)?[ \t]+1\b", macros, re.MULTILINE
+    ):
+        raise SystemExit(
+            "The hdf5 extension requires a shared HDF5 library when thread safety is enabled."
+        )
+
 
 PROBES = {
     "BOOST_SERIALIZATION": {
@@ -41,7 +63,8 @@ int main(){metatomic_torch::version(); metatensor_torch::version(); mts_version(
     },
     "LIBHDF5": {
         "source": "#include <hdf5.h>\nint main(){unsigned a,b,c; return H5get_libversion(&a,&b,&c);}",
-        "libraries": ["hdf5_hl", "hdf5"],
+        "libraries": ["hdf5"],
+        "pkg_config": [["hdf5"]],
     },
     "LIBITENSOR": {
         "source": '#include <itensor/all.h>\nint main(){auto i=itensor::Index(2,"i"); auto j=itensor::Index(2,"j"); auto t=itensor::ITensor(i,j); return 0;}',
@@ -93,7 +116,14 @@ class FeatureProbes:
         if configured:
             includes += configured[0]
             native = list(configured[1])
-        for packages in definition.get("pkg_config", []) if not configured else ():
+        packages_to_try = definition.get("pkg_config", [])
+        # A packaged HDF5 supplies both headers and library in this prefix.
+        # A system pkg-config entry can otherwise mix two HDF5 ABIs.
+        if configured or (
+            feature == "LIBHDF5" and (self.prefix / "include" / "hdf5.h").is_file()
+        ):
+            packages_to_try = ()
+        for packages in packages_to_try:
             pkg_environment = dict(os.environ, PKG_CONFIG_ALLOW_SYSTEM_LIBS="1")
             try:
                 cflags, libraries = (
@@ -108,7 +138,7 @@ class FeatureProbes:
             except (OSError, subprocess.CalledProcessError):
                 continue
             includes += shlex.split(cflags)
-            native += shlex.split(libraries)
+            native = shlex.split(libraries)
             break
         source = self.directory / (feature + ".cpp")
         output = self.directory / (feature + ".exe")

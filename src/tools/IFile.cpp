@@ -106,7 +106,7 @@ IFile& IFile::open(const std::string&mypath) {
   fp=fopenUTF8(path,"r");
   if(h5table::isTable(path)) {
     // an HDF5 table, read as the lines of the equivalent text file
-    h5reader=std::make_unique<h5table::Reader>(path);
+    h5reader=std::make_unique<h5table::Reader>(path,plumed);
   } else if(Tools::extension(path)=="gz") {
 #ifdef __PLUMED_HAS_ZLIB
     gzfp=gzopenUTF8(path,"r");

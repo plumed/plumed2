@@ -48,14 +48,14 @@ jobs:
         local-ports: ${{ runner.temp }}/plumed-ports
     - name: Lint the local checkout recipes
       run: |
-        for package in chemfiles plumed plumed-mpi plumed-ext-drr plumed-ext-fourier plumed-ext-pycv py-plumed; do
+        for package in chemfiles plumed plumed-mpi plumed-ext-drr plumed-ext-fourier plumed-ext-hdf5 plumed-ext-pycv py-plumed; do
           port -N lint "$package"
         done
-    - name: Install the core and Python binding
+    - name: Install the core, HDF5 extension and Python binding
       env:
         PYTHON: ${{ matrix.python }}
       run: |
-        sudo /opt/local/bin/port -N -k install plumed "py${PYTHON/./}-plumed"
+        sudo /opt/local/bin/port -N -k install plumed plumed-ext-hdf5 "py${PYTHON/./}-plumed"
         bash macports/test-installed.sh "$PYTHON"
     - name: Test native variants and separate extensions
       if: inputs.macports_full || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'

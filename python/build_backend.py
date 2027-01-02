@@ -237,7 +237,10 @@ def _default_modules(source: Path) -> list[str]:
         if field(header, "toolchain") != "cxx" or field(header, "requires"):
             unavailable.add(name)
     builtin = header_reader["kernel_modules"](modules, unavailable)
-    return [name for name in builtin if modules[name]["type"] != "default-off"]
+    selected = [name for name in builtin if modules[name]["type"] != "default-off"]
+    if _dependencies() is not None:
+        selected.append("hdf5")
+    return selected
 
 
 def _run(command: list[str], *, cwd: Path, env: dict[str, str] | None = None) -> None:
@@ -540,6 +543,7 @@ def _compile_runtime(source_root: Path, modules: list[str]) -> None:
             configure += [
                 "--enable-zlib",
                 "--enable-libhdf5",
+                "--with-module-placement=hdf5=kernel",
                 "--enable-libchemfiles",
                 "CPPFLAGS="
                 + (

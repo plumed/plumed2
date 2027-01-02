@@ -273,7 +273,7 @@ void Checkpointing::trimAtRestart(const std::string& fname,bool keepRestartStep)
     // an archive is read from its end: only the members after the cut are read and rewritten
     const std::string backup=trimmedBackupName(fname);
     bool hasTime=false,increasing=true;
-    const auto removed=h5table::trimArchive(fname,tcut,backup,hasTime,increasing);
+    const auto removed=h5table::trimArchive(fname,tcut,backup,hasTime,increasing,&plumed);
     if(!hasTime) {
       log<<"  WARNING: file "<<fname<<" has no time field and is not trimmed at the restart step\n";
     } else if(!increasing) {

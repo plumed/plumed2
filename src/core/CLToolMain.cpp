@@ -484,7 +484,7 @@ int CLToolMain::run(int argc, char **argv,FILE*in,FILE*out,Communicator& pc) {
     return 1;
   }
 
-  ModuleLoader::Context moduleContext(dlloader);
+  ModuleLoader::Context moduleContext(dlloader,ModuleLoader::Context::BorrowLoader{});
 
 // Check if plumedRoot/patches/ directory exists (as a further check)
   if(!standalone_executable) {
@@ -661,7 +661,7 @@ int CLToolMain::run(int argc, char **argv,FILE*in,FILE*out,Communicator& pc) {
     try {
       cxxTool=ModuleLoader::loadCommand(command,dlloader);
       if(cxxTool) {
-        commandContext=std::make_unique<ModuleLoader::Context>(dlloader);
+        commandContext=std::make_unique<ModuleLoader::Context>(dlloader,ModuleLoader::Context::BorrowLoader{});
       }
     } catch(const std::exception& e) {
       std::fprintf(stderr,"ERROR: %s\n",e.what());

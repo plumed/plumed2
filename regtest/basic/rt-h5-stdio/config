@@ -1,7 +1,14 @@
 type=make
-plumed_needs="tools:libhdf5"
+plumed_needs="hdf5:libhdf5"
 plumed_src=main.cpp
 plumed_link=shared
+plumed_load_modules=hdf5
+
+function plumed_regtest_before() {
+  if ! $plumed_nompi config -q module hdf5; then
+    export PLUMED_AUTOLOAD=AUTO
+  fi
+}
 
 function plumed_regtest_after() {
   python3 "$regtest_test_dir/check.py" $plumed_nompi > results

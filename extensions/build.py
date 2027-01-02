@@ -15,7 +15,12 @@ from pathlib import Path
 
 import python_embed
 from conda_config import build_environment, supported
-from features import FeatureProbes, dependency_identity, feature_identity
+from features import (
+    FeatureProbes,
+    dependency_identity,
+    feature_identity,
+    require_shared_hdf5_for_threads,
+)
 from inventory import build_modules, generate_catalog
 from symbols import module_identity
 from toolchains import cuda_flags
@@ -312,6 +317,8 @@ extension_ldflags = flags("LDFLAGS")
 resolved_features = {}
 if native:
     extension_ldflags += flags("EXTENSION_NATIVE_LDFLAGS")
+    if "HDF5_LIBS" in config:
+        resolved_features["LIBHDF5"] = ([], flags("HDF5_LIBS"))
     if flags("ITENSOR_LIBS"):
         resolved_features["LIBITENSOR"] = (
             [],
@@ -856,6 +863,7 @@ for name in order:
     with ThreadPoolExecutor(max_workers=int(os.environ.get("CPU_COUNT", "8"))) as pool:
         list(pool.map(compile_source, tasks))
     library = work / extension_library(name)
+    linked_library = directory / library.name if name == "hdf5" else library
     dependencies_libs = [
         installed.get(dep, work / extension_library(dep)) for dep in dependencies(name)
     ]
@@ -928,7 +936,7 @@ for name in order:
             *module_ldflags,
             "-L" + str(base_libdir),
             "-o",
-            library,
+            linked_library,
             *objects,
             *dependencies_libs,
             base_kernel,
@@ -962,6 +970,16 @@ for name in order:
         ],
         openacc_settings()["env"] if toolchain == "openacc" else None,
     )
+    if name == "hdf5":
+        try:
+            require_shared_hdf5_for_threads(
+                linked_library,
+                [*compiler, *module_cppflags, *module_cxxflags, *feature_flags],
+                soext,
+            )
+            linked_library.replace(library)
+        finally:
+            linked_library.unlink(missing_ok=True)
     if recompiled_objects and soext != "dylib":
         check_recompiled_binding(library, recompiled_objects)
     if soext == "dylib":

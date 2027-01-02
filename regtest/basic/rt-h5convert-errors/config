@@ -1,5 +1,6 @@
 type=plumed
-plumed_needs="tools:libhdf5"
+plumed_needs="hdf5:libhdf5"
+plumed_load_modules=hdf5
 # wrong inputs to h5convert: each should stop with exit code 1 and with the expected message
 arg="kt --temp 300"
 

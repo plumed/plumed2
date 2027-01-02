@@ -1,0 +1,8 @@
+type=plumed
+arg="--has-dlopen"
+plumed_needs="hdf5:libhdf5 tools:dlopen"
+plumed_modules="bias colvar generic gridtools setup"
+
+function plumed_regtest_after() {
+  python3 "$regtest_test_dir/check.py" $plumed_nompi > results
+}

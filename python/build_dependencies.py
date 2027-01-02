@@ -51,8 +51,7 @@ LIBRARIES = {
 }
 
 WINDOWS = sys.platform == "win32"
-HDF5_CHEMFILES_ARCHIVES = ("libchemfiles.a", "libhdf5.a")
-UNIX_ARCHIVES = (*HDF5_CHEMFILES_ARCHIVES, "libz.a")
+UNIX_ARCHIVES = ("libchemfiles.a", "libhdf5.a", "libz.a")
 
 
 def private_link_libraries(

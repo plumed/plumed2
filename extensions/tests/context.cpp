@@ -10,7 +10,10 @@ using namespace PLMD;
 
 struct ContextUnwind:public std::exception {};
 
-void check(bool pamm,bool adjmat) {
+void check(bool pamm,bool adjmat,const DLLoader* loader=nullptr) {
+  if(ModuleLoader::Context::loader()!=loader || ModuleLoader::Context::hasImages()!=(pamm || adjmat)) {
+    throw std::runtime_error("Incorrect command loader context");
+  }
   if(actionRegister().check("PAMM")!=pamm || actionRegister().check("CONTACT_MATRIX")!=adjmat) {
     throw std::runtime_error("Incorrect CLI context action visibility");
   }
@@ -21,11 +24,11 @@ void check(bool pamm,bool adjmat) {
   }
 }
 
-void nested(const DLLoader& a,const DLLoader& b) {
+void nested(DLLoader& a,const DLLoader& b) {
   check(false,false);
   {
-    ModuleLoader::Context outer(a);
-    check(true,true);
+    ModuleLoader::Context outer(a,ModuleLoader::Context::BorrowLoader{});
+    check(true,true,&a);
     try {
       ModuleLoader::Context inner(b);
       check(false,true);
@@ -33,13 +36,13 @@ void nested(const DLLoader& a,const DLLoader& b) {
     } catch(const ContextUnwind&) {
       // The outer context must be restored during exception unwinding.
     }
-    check(true,true);
+    check(true,true,&a);
     {
       DLLoader empty;
       ModuleLoader::Context inner(empty);
       check(false,false);
     }
-    check(true,true);
+    check(true,true,&a);
   }
   check(false,false);
 }

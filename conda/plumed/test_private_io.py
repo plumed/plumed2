@@ -1,4 +1,4 @@
-"""Check shared zlib, private HDF5 and Chemfiles, and numerical I/O in Conda."""
+"""Check shared zlib, private Chemfiles, and numerical I/O in Conda."""
 
 import ctypes
 import gzip
@@ -11,7 +11,7 @@ import sys
 import tempfile
 
 
-def check_io(kernel, h5py=None):
+def check_io(kernel):
     library = ctypes.CDLL(str(kernel), mode=os.RTLD_GLOBAL)
 
     def run(arguments):
@@ -41,46 +41,11 @@ def check_io(kernel, h5py=None):
         "d: DISTANCE ATOMS=1,2 NOPBC\n"
         "q: READ FILE=input.gz VALUES=q IGNORE_TIME\n"
         "PRINT ARG=d,q FILE=colvar.gz\n"
-        "PRINT ARG=d,q FILE=table.hpa\n"
-    )
-    Path("restart.dat").write_text(
-        "d: DISTANCE ATOMS=1,2 NOPBC\nPRINT ARG=d FILE=restart.hpa\n"
     )
     run(b"plumed driver --itraj traj.xyz.gz")
-    run(b"plumed h5convert --input table.hpa --output table.txt")
     with gzip.open("colvar.gz", "rt") as stream:
-        for content in (stream.read(), Path("table.txt").read_text()):
-            rows = [
-                line.split()[1:]
-                for line in content.splitlines()
-                if not line.startswith("#")
-            ]
-            assert [tuple(map(float, row)) for row in rows] == [(1.0, 2.5)], rows
-
-    Path("restart.xyz").write_text(frame + "2\nold tail\nAr 0 0 0\nAr 0 0 20\n")
-    run(b"plumed driver --itraj restart.xyz --plumed restart.dat")
-    Path("restart.xyz").write_text("2\nnew tail\nAr 0 0 0\nAr 0 0 40\n")
-    run(
-        b"plumed driver --itraj restart.xyz --plumed restart.dat --restart --initial-step 1"
-    )
-    run(b"plumed h5convert --input restart.hpa --output restart.txt")
-    rows = [
-        tuple(map(float, line.split()))
-        for line in Path("restart.txt").read_text().splitlines()
-        if not line.startswith("#")
-    ]
-    assert rows == [(0.0, 1.0), (1.0, 4.0)], rows
-
-    if h5py is not None:
-        run(b"plumed h5convert --input table.hpa --output table.h5")
-        with h5py.File("table.h5") as table:
-            (block,) = table.values()
-            assert list(block["d"]) == [1.0]
-            assert list(block["q"]) == [2.5]
-        with h5py.File("h5py.h5", "w") as table:
-            table["value"] = [5.0]
-        with h5py.File("h5py.h5") as table:
-            assert list(table["value"]) == [5.0]
+        rows = [line.split()[1:] for line in stream if not line.startswith("#")]
+        assert [tuple(map(float, row)) for row in rows] == [(1.0, 2.5)], rows
 
 
 def check_package(prefix):
@@ -118,24 +83,11 @@ def check_package(prefix):
         *sorted((prefix / "lib/pkgconfig").glob("plumed*.pc")),
     ):
         assert f"/lib/libz.{suffix}" not in path.read_text(), path
-    print("Conda linkage verified for shared zlib and static HDF5 and Chemfiles.")
+    print("Conda linkage verified for shared zlib and static Chemfiles.")
     with tempfile.TemporaryDirectory() as work:
         os.chdir(work)
         check_io(kernel)
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "--with-h5py":
-        kernel = Path(sys.argv[2]).resolve()
-        shared_hdf5 = kernel.with_name(f"libhdf5{kernel.suffix}")
-        ctypes.CDLL(str(shared_hdf5), mode=os.RTLD_GLOBAL)
-
-        import h5py
-
-        print("Shared HDF5 from h5py:", h5py.version.hdf5_version, flush=True)
-        assert h5py.version.hdf5_version != sys.argv[3]
-        with tempfile.TemporaryDirectory() as work:
-            os.chdir(work)
-            check_io(kernel, h5py=h5py)
-    else:
-        check_package(Path(sys.argv[1]).resolve())
+    check_package(Path(sys.argv[1]).resolve())

@@ -540,6 +540,14 @@ case "$enable_kenref" in
     plumed_module_enable kenref ;;
   (no) modules_excluded="${modules_excluded}kenref " ;;
 esac
+# Requiring libhdf5 also requires a usable table provider.
+if test "$enable_libhdf5" = yes ; then
+  case "$modules_excluded" in
+    (*" hdf5 "*) AC_MSG_ERROR([hdf5 is explicitly disabled but --enable-libhdf5 was given]) ;;
+  esac
+  modules_requested="${modules_requested}hdf5 "
+  plumed_module_enable hdf5
+fi
 plumed_skip_unavailable_modules() {
   modules_skipped=$(src/maketools/resolve-modules src "$PLUMED_MODULE_ENABLED" "$PLUMED_MODULE_DISABLED" "$modules_requested" filter "$modules_unavailable") ||
     AC_MSG_ERROR([cannot satisfy module requirements])
@@ -1618,6 +1626,14 @@ if test "$LIBS" != "$feature_saved_LIBS"; then
   metatomic_added_LIBS=${LIBS%" $feature_saved_LIBS"}
 fi
 
+m4_pushdef([PLUMED_HDF5_LINK_SOURCE], [[
+  #include <hdf5.h>
+  int main() {
+    unsigned majnum, minnum, relnum;
+    H5get_libversion(&majnum, &minnum, &relnum);
+    return 0;
+  }
+]])
 feature_saved_LIBS="$LIBS"
 if test "$enable_libhdf5" != no ; then
   # distributions may install hdf5.h in a subdirectory (e.g. Debian/Ubuntu: /usr/include/hdf5/serial):
@@ -1636,20 +1652,28 @@ int main() { return 0; }
   else
     AC_MSG_RESULT([no])
   fi
-  PLUMED_CHECK_CXX_PACKAGE([libhdf5],[
-    #include <hdf5.h>
-    int main() {
-      unsigned majnum, minnum, relnum;
-      H5get_libversion(&majnum, &minnum, &relnum);
-      return 0;
-    }
-  ], [__PLUMED_HAS_LIBHDF5], [ hdf5_hl hdf5 ], [true], [quiet])
+  PLUMED_CHECK_CXX_PACKAGE([libhdf5], PLUMED_HDF5_LINK_SOURCE,
+                          [__PLUMED_HAS_LIBHDF5], [ hdf5 hdf5_serial ], [], [quiet])
 fi
 PLUMED_REQUIRE_LIBRARY([libhdf5],[LIBHDF5],[HDF5])
 HDF5_LIBS=
-if test "$LIBS" != "$feature_saved_LIBS"; then
-  HDF5_LIBS=${LIBS%" $feature_saved_LIBS"}
+hdf5_added_LIBS=
+if test "$__PLUMED_HAS_LIBHDF5" = yes ; then
+  # A successful probe can use an explicit library supplied in LIBS.
+  HDF5_LIBS="$LIBS"
+  if test "$LIBS" != "$feature_saved_LIBS"; then
+    hdf5_added_LIBS=${LIBS%" $feature_saved_LIBS"}
+    hdf5_probe_LIBS="$LIBS"
+    LIBS="$hdf5_added_LIBS"
+    AC_MSG_CHECKING([whether the discovered HDF5 library links on its own])
+    AC_LINK_IFELSE([AC_LANG_SOURCE(PLUMED_HDF5_LINK_SOURCE)], [
+      HDF5_LIBS="$hdf5_added_LIBS"
+      AC_MSG_RESULT([yes])
+    ], [AC_MSG_RESULT([no])])
+    LIBS="$hdf5_probe_LIBS"
+  fi
 fi
+m4_popdef([PLUMED_HDF5_LINK_SOURCE])
 AC_SUBST([HDF5_LIBS])
 
 if test "$enable_libchemfiles" != no ; then
@@ -1675,15 +1699,25 @@ if test $libitensor = true && test "$__PLUMED_HAS_LIBHDF5" = yes ; then
 
   save_CXXFLAGS="$CXXFLAGS"
   CXXFLAGS="$CXXFLAGS -fconcepts $OPENMP_CXXFLAGS"
-  PLUMED_CHECK_CXX_PACKAGE([libitensor],[
-    #include <itensor/all.h>
-    int main() {
-      auto i = itensor::Index(2,"i");
-      auto j = itensor::Index(2,"j");
-      auto T = itensor::ITensor(i,j);
-      return 0;
-    }
-  ], [__PLUMED_HAS_LIBITENSOR], [ itensor openblas ], [true], [quiet])
+  # A static ITensor built with HDF5 can also need its high-level library.
+  case " $HDF5_LIBS " in
+    (*" -lhdf5_serial "*) itensor_hdf5_hl=hdf5_serial_hl ;;
+    (*) itensor_hdf5_hl=hdf5_hl ;;
+  esac
+  for itensor_extra_libs in "" "$itensor_hdf5_hl"; do
+    PLUMED_CHECK_CXX_PACKAGE([libitensor],[
+      #include <itensor/all.h>
+      int main() {
+        auto i = itensor::Index(2,"i");
+        auto j = itensor::Index(2,"j");
+        auto T = itensor::ITensor(i,j);
+        return 0;
+      }
+    ], [__PLUMED_HAS_LIBITENSOR], [ itensor openblas $itensor_extra_libs ], [true], [quiet])
+    if test "$__PLUMED_HAS_LIBITENSOR" = yes || test "$libsearch" != true ; then
+      break
+    fi
+  done
   CXXFLAGS="$save_CXXFLAGS"
 fi
 
@@ -2132,6 +2166,7 @@ case "$(module_feature_location LIBTORCH) $(module_feature_location LIBMETATOMIC
   (*kernel*) PLUMED_CHECK_LDFLAGS([-Wl,--no-as-needed]) ;;
 esac
 remove_non_kernel_feature LIBITENSOR "$ITENSOR_LIBS" "${enable_libitensor-no}"
+remove_non_kernel_feature LIBHDF5 "$hdf5_added_LIBS"
 remove_non_kernel_feature KENREF "$KENREF_LIBS"
 case "$(module_feature_location KENREF)" in
   (*kernel*)

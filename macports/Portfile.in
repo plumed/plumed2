@@ -14,9 +14,6 @@ homepage            https://www.plumed.org/
 @_FETCH_@
 
 if {${subport} eq ${name}} {
-    PortGroup           active_variants 1.1
-    require_active_variants hdf5 {} {mpich openmpi}
-
     compiler.cxx_standard 2017
     compiler.blacklist-append *gcc*
     configure.cxxflags-replace -Os -O3
@@ -26,7 +23,6 @@ if {${subport} eq ${name}} {
                          port:pkgconfig \
                          port:python314
     depends_lib-append   port:chemfiles \
-                         port:hdf5 \
                          port:libomp \
                          port:OpenBLAS \
                          port:zlib
@@ -42,7 +38,7 @@ if {${subport} eq ${name}} {
                         --enable-external-blas \
                         --enable-external-lapack \
                         --enable-libchemfiles \
-                        --enable-libhdf5 \
+                        --disable-libhdf5 \
                         --enable-zlib \
                         --enable-modules=none:@_KERNEL_MODULES_@ \
                         BASH_COMPLETION_DIR=${prefix}/share/bash-completion/completions
@@ -54,7 +50,7 @@ if {${subport} eq ${name}} {
     }
     configure.ldflags-append -L${prefix}/lib/libomp
     configure.env-append EXTENSION_PYTHON=${prefix}/bin/python3.14 \
-                        "LIBS=-lomp -lchemfiles -lhdf5_hl -lhdf5 -lz ${prefix}/lib/libopenblas.dylib"
+                        "LIBS=-lomp -lchemfiles -lz ${prefix}/lib/libopenblas.dylib"
 
     test.run            yes
     test.target         check
@@ -141,6 +137,10 @@ proc plumed_extension {module dependencies requirements} {
 
     if {"PYTHON_EMBED" in $requirements} {
         plumed_python_variants
+    }
+    if {"LIBHDF5" in $requirements} {
+        PortGroup active_variants 1.1
+        require_active_variants hdf5 {} {mpich openmpi}
     }
 }
 

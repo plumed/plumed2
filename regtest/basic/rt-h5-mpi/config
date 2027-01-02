@@ -1,6 +1,7 @@
 mpiprocs=4
 type=driver
-plumed_needs="tools:libhdf5"
+plumed_needs="hdf5:libhdf5"
+plumed_load_modules=hdf5
 plumed_modules=bias
 arg="--plumed plumed.dat --ixyz traj.xyz --multi 2"
 

@@ -8,6 +8,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from inventory import (
     generate_catalog,
+    grouped_conda_extensions,
     kernel_modules,
     kernel_requirements,
     package_extensions,
@@ -23,6 +24,7 @@ assert {"ves", "opes", "pamm", "symfunc", "isdb", "cltools"} <= selected
 assert {
     "drr",
     "fourier",
+    "hdf5",
     "isdb-pytorch",
     "metatomic",
     "pytorch",
@@ -33,19 +35,21 @@ assert {
 } <= published
 assert not {"kenref", "ttsketch"} & (selected | published)
 assert not published & selected
+assert "hdf5" not in grouped_conda_extensions(modules)
 for name in selected:
     assert set(modules[name]["source_use"]) - {"config"} <= selected
 
 base = kernel_requirements(modules)
 assert all(
-    not entry["spec"].startswith(("libtorch", "libmetatomic", "libboost", "fftw"))
+    not entry["spec"].startswith(
+        ("libtorch", "libmetatomic", "libboost", "fftw", "hdf5")
+    )
     for entries in base.values()
     for entry in entries
 )
 assert {"spec": "chemfiles-lib 0.10.*"} in base["host"]
-assert {"spec": "hdf5 * nompi_*"} in base["host"]
-assert {"spec": "hdf5"} in base["run"]
-assert {"spec": "hdf5 * nompi_*"} not in base["run"]
+assert base["host"].count({"spec": "zlib"}) == 1
+assert all(entry["spec"].split()[0] not in {"zlib", "libzlib"} for entry in base["run"])
 assert base["host"].count({"spec": "libopenblas"}) == 1
 
 changed = copy.deepcopy(modules)

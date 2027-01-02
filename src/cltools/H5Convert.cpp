@@ -21,6 +21,7 @@
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "CLTool.h"
 #include "core/CLToolRegister.h"
+#include "core/ModuleLoader.h"
 #include "tools/H5Table.h"
 #include "tools/FileTools.h"
 #include "tools/IFile.h"
@@ -37,6 +38,11 @@ namespace cltools {
 //+PLUMEDOC TOOLS h5convert
 /*
 Convert a PLUMED file between text and HDF5.
+
+With Conda, install `plumed-ext-hdf5` to enable native HDF5 table I/O.
+PLUMED loads the module when a table operation needs it. If you have disabled
+autoload, use `plumed --load-module=hdf5 h5convert ...` or add
+`LOAD MODULE=hdf5` before using HDF5 files in a PLUMED input.
 
 The files that PLUMED writes field by field (e.g. with [PRINT](PRINT.md), the hills of
 [METAD](METAD.md), the kernels of [OPES_METAD](OPES_METAD.md)) are written as archives of HDF5
@@ -159,17 +165,18 @@ int H5Convert::main(FILE* in, FILE*out,Communicator& pc) {
   const bool toH5=h5table::isH5(output);
   const bool fromArchive=fromH5 && h5table::isArchive(input);
   const bool toArchive=h5table::isArchiveName(output);
+  auto* loader=ModuleLoader::Context::loader();
   if(fromH5 && toH5 && (fromArchive || toArchive)) {
     // an archive into a single HDF5 file, or vice versa, or into an archive with members of
     // a different size: the values are copied as they are
-    h5table::copy(input,output,batch);
+    h5table::copy(input,output,batch,loader);
     return 0;
   }
   if(fromH5==toH5) {
     error("one of the two files must be an archive of HDF5 tables (extension .hpa), or one (and only one) a single HDF5 file (extension .h5)");
   }
   if(!toH5) {
-    h5table::Reader reader(input);
+    h5table::Reader reader(input,nullptr,loader);
     unique_FILE outputFile;
     if(output!="-") {
       outputFile.reset(fopenUTF8(output,"w"));
@@ -191,7 +198,7 @@ int H5Convert::main(FILE* in, FILE*out,Communicator& pc) {
   }
   ifile.allowNoEOL();
   std::string line;
-  h5table::Writer writer(output,false,batch);
+  h5table::Writer writer(output,false,batch,loader);
   std::vector<std::string> names;
   std::vector<h5table::Field> constants;
   std::vector<h5table::Field> row;
@@ -284,8 +291,9 @@ public:
     return true;
   }
   int main(FILE* in,FILE* out,Communicator& pc) override {
+    auto* loader=ModuleLoader::Context::loader();
     for(const auto& input : inputs) {
-      h5table::Reader reader(input);
+      h5table::Reader reader(input,nullptr,loader);
       writeH5Text(reader,input,out);
     }
     return 0;

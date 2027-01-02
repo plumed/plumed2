@@ -53,6 +53,9 @@ typedef struct {
 ////////////////////////////////////////////////////////////
 
 namespace PLMD {
+namespace h5table {
+class Backend;
+}
 class Action;
 
 
@@ -154,10 +157,13 @@ private:
 
   bool nestedExceptions=false;
 
-/// Forward declaration.
+  friend class h5table::Backend;
+/// Module lookup for unlinked I/O during action construction.
+  static PlumedMain* actionInputClient();
+/// Keep extensions loaded while actions, checkpointing and the log are destroyed.
   ForwardDecl<DLLoader> dlloader_fwd;
   DLLoader& dlloader=*dlloader_fwd;
-  const bool autoloadActions=ModuleLoader::onDemand();
+  const bool autoloadModules=ModuleLoader::onDemand();
 
   std::unique_ptr<WithCmd> cltool;
 
@@ -665,7 +671,7 @@ public:
 /// Look up an action requested by input or a shortcut, loading its extension when enabled.
   bool resolveAction(const std::string& action);
   bool isOnDemandLoadingEnabled() const {
-    return autoloadActions;
+    return autoloadModules;
   }
 /// Handles of libraries visible to this PLUMED instance, for plugin registers.
   const std::vector<void*>& getLoadedLibraryHandles() const;

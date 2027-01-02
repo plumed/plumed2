@@ -2840,6 +2840,14 @@ case "$enable_kenref" in
     plumed_module_enable kenref ;;
   (no) modules_excluded="${modules_excluded}kenref " ;;
 esac
+# Requiring libhdf5 also requires a usable table provider.
+if test "$enable_libhdf5" = yes ; then
+  case "$modules_excluded" in
+    (*" hdf5 "*) as_fn_error $? "hdf5 is explicitly disabled but --enable-libhdf5 was given" "$LINENO" 5 ;;
+  esac
+  modules_requested="${modules_requested}hdf5 "
+  plumed_module_enable hdf5
+fi
 plumed_skip_unavailable_modules() {
   modules_skipped=$(src/maketools/resolve-modules src "$PLUMED_MODULE_ENABLED" "$PLUMED_MODULE_DISABLED" "$modules_requested" filter "$modules_unavailable") ||
     as_fn_error $? "cannot satisfy module requirements" "$LINENO" 5
@@ -10287,6 +10295,7 @@ if test "$LIBS" != "$feature_saved_LIBS"; then
   metatomic_added_LIBS=${LIBS%" $feature_saved_LIBS"}
 fi
 
+
 feature_saved_LIBS="$LIBS"
 if test "$enable_libhdf5" != no ; then
   # distributions may install hdf5.h in a subdirectory (e.g. Debian/Ubuntu: /usr/include/hdf5/serial):
@@ -10319,7 +10328,7 @@ $as_echo "no" >&6; }
     found=ko
     __PLUMED_HAS_LIBHDF5=no
     if test "${libsearch}" = true ; then
-      testlibs=" hdf5_hl hdf5 "
+      testlibs=" hdf5 hdf5_serial "
     else
       testlibs=""
     fi
@@ -10327,7 +10336,7 @@ $as_echo "no" >&6; }
 
     # check if multiple libraries are required simultaneously
     multiple="no"
-    if test "true" = "true"; then
+    if test "" = "true"; then
       multiple="yes"
       all_LIBS=""
       for testlib in $testlibs;
@@ -10343,12 +10352,12 @@ $as_echo_n "checking libhdf5 without extra libs... " >&6; }
     cat confdefs.h - <<_ACEOF >conftest.$ac_ext
 /* end confdefs.h.  */
 
-    #include <hdf5.h>
-    int main() {
-      unsigned majnum, minnum, relnum;
-      H5get_libversion(&majnum, &minnum, &relnum);
-      return 0;
-    }
+  #include <hdf5.h>
+  int main() {
+    unsigned majnum, minnum, relnum;
+    H5get_libversion(&majnum, &minnum, &relnum);
+    return 0;
+  }
 
 _ACEOF
 if ac_fn_cxx_try_link "$LINENO"; then :
@@ -10371,12 +10380,12 @@ $as_echo_n "checking libhdf5 with $all_LIBS... " >&6; }
         cat confdefs.h - <<_ACEOF >conftest.$ac_ext
 /* end confdefs.h.  */
 
-    #include <hdf5.h>
-    int main() {
-      unsigned majnum, minnum, relnum;
-      H5get_libversion(&majnum, &minnum, &relnum);
-      return 0;
-    }
+  #include <hdf5.h>
+  int main() {
+    unsigned majnum, minnum, relnum;
+    H5get_libversion(&majnum, &minnum, &relnum);
+    return 0;
+  }
 
 _ACEOF
 if ac_fn_cxx_try_link "$LINENO"; then :
@@ -10399,12 +10408,12 @@ $as_echo_n "checking libhdf5 with -l$testlib... " >&6; }
           cat confdefs.h - <<_ACEOF >conftest.$ac_ext
 /* end confdefs.h.  */
 
-    #include <hdf5.h>
-    int main() {
-      unsigned majnum, minnum, relnum;
-      H5get_libversion(&majnum, &minnum, &relnum);
-      return 0;
-    }
+  #include <hdf5.h>
+  int main() {
+    unsigned majnum, minnum, relnum;
+    H5get_libversion(&majnum, &minnum, &relnum);
+    return 0;
+  }
 
 _ACEOF
 if ac_fn_cxx_try_link "$LINENO"; then :
@@ -10444,9 +10453,43 @@ fi
 
 
 HDF5_LIBS=
-if test "$LIBS" != "$feature_saved_LIBS"; then
-  HDF5_LIBS=${LIBS%" $feature_saved_LIBS"}
+hdf5_added_LIBS=
+if test "$__PLUMED_HAS_LIBHDF5" = yes ; then
+  # A successful probe can use an explicit library supplied in LIBS.
+  HDF5_LIBS="$LIBS"
+  if test "$LIBS" != "$feature_saved_LIBS"; then
+    hdf5_added_LIBS=${LIBS%" $feature_saved_LIBS"}
+    hdf5_probe_LIBS="$LIBS"
+    LIBS="$hdf5_added_LIBS"
+    { $as_echo "$as_me:${as_lineno-$LINENO}: checking whether the discovered HDF5 library links on its own" >&5
+$as_echo_n "checking whether the discovered HDF5 library links on its own... " >&6; }
+    cat confdefs.h - <<_ACEOF >conftest.$ac_ext
+/* end confdefs.h.  */
+
+  #include <hdf5.h>
+  int main() {
+    unsigned majnum, minnum, relnum;
+    H5get_libversion(&majnum, &minnum, &relnum);
+    return 0;
+  }
+
+_ACEOF
+if ac_fn_cxx_try_link "$LINENO"; then :
+
+      HDF5_LIBS="$hdf5_added_LIBS"
+      { $as_echo "$as_me:${as_lineno-$LINENO}: result: yes" >&5
+$as_echo "yes" >&6; }
+
+else
+  { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
+$as_echo "no" >&6; }
 fi
+rm -f core conftest.err conftest.$ac_objext \
+    conftest$ac_exeext conftest.$ac_ext
+    LIBS="$hdf5_probe_LIBS"
+  fi
+fi
+
 
 
 if test "$enable_libchemfiles" != no ; then
@@ -10594,11 +10637,17 @@ if test $libitensor = true && test "$__PLUMED_HAS_LIBHDF5" = yes ; then
 
   save_CXXFLAGS="$CXXFLAGS"
   CXXFLAGS="$CXXFLAGS -fconcepts $OPENMP_CXXFLAGS"
+  # A static ITensor built with HDF5 can also need its high-level library.
+  case " $HDF5_LIBS " in
+    (*" -lhdf5_serial "*) itensor_hdf5_hl=hdf5_serial_hl ;;
+    (*) itensor_hdf5_hl=hdf5_hl ;;
+  esac
+  for itensor_extra_libs in "" "$itensor_hdf5_hl"; do
 
     found=ko
     __PLUMED_HAS_LIBITENSOR=no
     if test "${libsearch}" = true ; then
-      testlibs=" itensor openblas "
+      testlibs=" itensor openblas $itensor_extra_libs "
     else
       testlibs=""
     fi
@@ -10622,13 +10671,13 @@ $as_echo_n "checking libitensor without extra libs... " >&6; }
     cat confdefs.h - <<_ACEOF >conftest.$ac_ext
 /* end confdefs.h.  */
 
-    #include <itensor/all.h>
-    int main() {
-      auto i = itensor::Index(2,"i");
-      auto j = itensor::Index(2,"j");
-      auto T = itensor::ITensor(i,j);
-      return 0;
-    }
+      #include <itensor/all.h>
+      int main() {
+        auto i = itensor::Index(2,"i");
+        auto j = itensor::Index(2,"j");
+        auto T = itensor::ITensor(i,j);
+        return 0;
+      }
 
 _ACEOF
 if ac_fn_cxx_try_link "$LINENO"; then :
@@ -10651,13 +10700,13 @@ $as_echo_n "checking libitensor with $all_LIBS... " >&6; }
         cat confdefs.h - <<_ACEOF >conftest.$ac_ext
 /* end confdefs.h.  */
 
-    #include <itensor/all.h>
-    int main() {
-      auto i = itensor::Index(2,"i");
-      auto j = itensor::Index(2,"j");
-      auto T = itensor::ITensor(i,j);
-      return 0;
-    }
+      #include <itensor/all.h>
+      int main() {
+        auto i = itensor::Index(2,"i");
+        auto j = itensor::Index(2,"j");
+        auto T = itensor::ITensor(i,j);
+        return 0;
+      }
 
 _ACEOF
 if ac_fn_cxx_try_link "$LINENO"; then :
@@ -10680,13 +10729,13 @@ $as_echo_n "checking libitensor with -l$testlib... " >&6; }
           cat confdefs.h - <<_ACEOF >conftest.$ac_ext
 /* end confdefs.h.  */
 
-    #include <itensor/all.h>
-    int main() {
-      auto i = itensor::Index(2,"i");
-      auto j = itensor::Index(2,"j");
-      auto T = itensor::ITensor(i,j);
-      return 0;
-    }
+      #include <itensor/all.h>
+      int main() {
+        auto i = itensor::Index(2,"i");
+        auto j = itensor::Index(2,"j");
+        auto T = itensor::ITensor(i,j);
+        return 0;
+      }
 
 _ACEOF
 if ac_fn_cxx_try_link "$LINENO"; then :
@@ -10717,6 +10766,10 @@ rm -f core conftest.err conftest.$ac_objext \
       LIBS="$save_LIBS"
     fi
 
+    if test "$__PLUMED_HAS_LIBITENSOR" = yes || test "$libsearch" != true ; then
+      break
+    fi
+  done
   CXXFLAGS="$save_CXXFLAGS"
 fi
 
@@ -11324,6 +11377,7 @@ rm -f core conftest.err conftest.$ac_objext \
  ;;
 esac
 remove_non_kernel_feature LIBITENSOR "$ITENSOR_LIBS" "${enable_libitensor-no}"
+remove_non_kernel_feature LIBHDF5 "$hdf5_added_LIBS"
 remove_non_kernel_feature KENREF "$KENREF_LIBS"
 case "$(module_feature_location KENREF)" in
   (*kernel*)
