@@ -1,37 +1,38 @@
 plumed_modules=isdb
 type=driver
 arg="--plumed plumed.dat --ixyz traj.xyz --dump-forces forces --dump-forces-fmt %10.4f"
-extra_files="../rt-emmi-marginal/1ubq_GMM_PLUMED.dat ../rt-emmi-marginal/index.ndx ../rt-emmi-marginal/structure.pdb"
+extra_files="../rt-emmi-marginal/1ubq_GMM_PLUMED.dat ../rt-emmi-marginal/index.ndx ../rt-emmi-marginal/structure.pdb ../rt-sans-partial-deuteration/template.pdb"
 export PLUMED_STACK_TRACE=no
 
 # The components without derivatives (here q-1 and neff) can be used by a bias only if its force is zero:
 # the forces must be those of the score alone. With a force different from zero the run must stop.
-# The debug builds of v2.9 stop in both cases, at an assertion of Value::addForce.
-assertion="forces can only be added to values with derivatives"
-
 function plumed_regtest_after(){
   cat structure.pdb structure.pdb > two.pdb
-  check plumed.dat a.q-1 "--ixyz traj.xyz" > checks
-  check emmi.dat gmm.neff "--mf_pdb two.pdb --box 100,100,100" >> checks
+  cat template.pdb template.pdb > onebead.pdb
+  check saxs plumed.dat a.q-1 "--ixyz traj.xyz" > checks
+  check sans sans.dat a.q-1 "--mf_pdb onebead.pdb --box 100,100,100" >> checks
+  check emmi emmi.dat gmm.neff "--mf_pdb two.pdb --box 100,100,100" >> checks
 }
 
 function check(){
-  $plumed driver --plumed $1 $3 --dump-forces score --dump-forces-fmt %10.4f > /dev/null 2>&1
-  cp $1 zero.dat
-  echo "RESTRAINT ARG=$2 AT=0 KAPPA=0" >> zero.dat
-  $plumed driver --plumed zero.dat $3 --dump-forces zero --dump-forces-fmt %10.4f > zero.out 2>&1
-  if grep -q "$assertion" zero.out || { test -s score && cmp -s score zero ; } ; then
-    echo "$2 with zero force: forces of the score"
+  cp $2 $1.zero.dat
+  echo "RESTRAINT ARG=$3 AT=0 KAPPA=0" >> $1.zero.dat
+  if ! $plumed driver --plumed $2 $4 --dump-forces $1.score --dump-forces-fmt %10.4f > $1.score.out 2>&1 ; then
+    echo "$1: THE RUN WITH THE SCORE FAILED"
+  elif ! $plumed driver --plumed $1.zero.dat $4 --dump-forces $1.zero --dump-forces-fmt %10.4f > $1.zero.out 2>&1 ; then
+    echo "$1: THE RUN WITH ZERO FORCE ON $3 FAILED"
+  elif awk 'NF==4 && $2*$2+$3*$3+$4*$4>0 {n++} END{exit n==0}' $1.score && cmp -s $1.score $1.zero ; then
+    echo "$1: zero force on $3, forces of the score"
   else
-    echo "$2 with zero force: WRONG FORCES"
+    echo "$1: zero force on $3, WRONG FORCES"
   fi
-  cp $1 bad.dat
-  echo "RESTRAINT ARG=$2 AT=0 KAPPA=1" >> bad.dat
-  if $plumed driver --plumed bad.dat $3 > bad.out 2>&1 ; then
-    echo "$2 with a force: NOT REJECTED"
-  elif grep -q -F "cannot apply a force to $2 because it has no derivatives" bad.out || grep -q "$assertion" bad.out ; then
-    echo "$2 with a force: rejected"
+  cp $2 $1.bad.dat
+  echo "RESTRAINT ARG=$3 AT=0 KAPPA=1" >> $1.bad.dat
+  if $plumed driver --plumed $1.bad.dat $4 > $1.bad.out 2>&1 ; then
+    echo "$1: force on $3 NOT REJECTED"
+  elif grep -q -F "cannot apply a force to $3 because it has no derivatives" $1.bad.out ; then
+    echo "$1: force on $3 rejected"
   else
-    echo "$2 with a force: WRONG MESSAGE"
+    echo "$1: force on $3, WRONG MESSAGE"
   fi
 }
