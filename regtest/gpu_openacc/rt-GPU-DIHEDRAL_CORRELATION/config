@@ -1,0 +1,14 @@
+type=driver
+plumed_modules=gpu_openacc
+mpiprocs=2
+# DIHEDRAL_CORRELATION with USEGPU: it always stopped with an error, because its version for the GPU had a wrong name.
+# By default and with MULTIGPU. The references were computed on the CPU (the same input without USEGPU and MULTIGPU)
+arg="--plumed plumed.dat --ixyz isomers.xyz --dump-forces forces --dump-forces-fmt=%8.4f"
+extra_files="../../trajectories/isomers.xyz"
+# with thread-MPI each rank writes its own file, forces.0 is the one of the first
+function plumed_regtest_after(){
+  test -f forces.0 && mv forces.0 forces && rm -f forces.?
+  true
+}
+# skipped on the CI where gpu_openacc is not built (it is built only as an extension, with nvc++)
+PLUMED_ALLOW_SKIP_ON_CI=yes
