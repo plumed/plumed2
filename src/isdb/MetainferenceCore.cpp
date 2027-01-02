@@ -851,6 +851,9 @@ void MetainferenceCore::setup(const std::vector<double>& params, ActionWithValue
         restart_sfile.scanField("sigma_max_est_"+msg,sigma_max_est_[i]);
         if(sigmamax_opt_done_) {
           restart_sfile.scanField("dsigma_"+msg,Dsigma_[i]);
+          if(fixed_sigma_[i]) {
+            Dsigma_[i]=0.;
+          }
         } else {
           double restart_Dsigma;
           restart_sfile.scanField("dsigma_"+msg,restart_Dsigma);
@@ -2006,6 +2009,8 @@ void MetainferenceCore::get_sigma_mean(const double weight, const double norm, c
           }
         }
         sigmamax_opt_done_=true;
+        // written in the log by update(): a trial evaluation can give another estimate
+        std::ostringstream message;
         unsigned nreduced=0;
         for(unsigned i=0; i<sigma_max_.size(); i++) {
           const double estimate=maxscale*std::sqrt(sigma_max_est_[i]*dnrep);
@@ -2013,10 +2018,10 @@ void MetainferenceCore::get_sigma_mean(const double weight, const double norm, c
             sigma_max_[i]=estimate;
           } else {
             // sigma would be zero, and the energy infinite when also sigma mean is zero
-            log.printf("  WARNING: the SIGMA_MAX estimated for datum %u is zero (equal replicas, or a scale equal to zero), as SIGMA_MIN: SIGMA_MAX is not changed (%g)\n",i,sigma_max_[i]);
+            message<<"  WARNING: the SIGMA_MAX estimated for datum "<<i<<" is zero (equal replicas, or a scale equal to zero), as SIGMA_MIN: SIGMA_MAX is not changed ("<<sigma_max_[i]<<")\n";
           }
           if(sigma_max_[i]<sigma_min_[i]) {
-            log.printf("  WARNING: the SIGMA_MAX estimated for datum %u (%g) is smaller than SIGMA_MIN (%g): sigma is set to SIGMA_MIN\n",i,sigma_max_[i],sigma_min_[i]);
+            message<<"  WARNING: the SIGMA_MAX estimated for datum "<<i<<" ("<<sigma_max_[i]<<") is smaller than SIGMA_MIN ("<<sigma_min_[i]<<"): sigma is set to SIGMA_MIN\n";
             sigma_max_[i]=sigma_min_[i];
           }
           if(!fixed_sigma_[i]) {
@@ -2028,7 +2033,9 @@ void MetainferenceCore::get_sigma_mean(const double weight, const double norm, c
           }
         }
         const auto range=std::minmax_element(sigma_max_.begin(),sigma_max_.end());
-        log.printf("  OPTSIGMAMEAN=SEM_MAX: the estimated SIGMA_MAX is between %g and %g, %u of %zu uncertainties were larger and have been reduced to it\n",*range.first,*range.second,nreduced,sigma_.size());
+        message<<"  OPTSIGMAMEAN=SEM_MAX: the estimated SIGMA_MAX is between "<<*range.first<<" and "<<*range.second<<", "
+               <<nreduced<<" of "<<sigma_.size()<<" uncertainties were larger and have been reduced to it\n";
+        pendingMessage_=message.str();
       }
       optimized_step_++;
     }
@@ -2152,6 +2159,7 @@ void MetainferenceCore::beginEvaluation() {
   }
   working_=Working::evaluated;
   historyPending_=false;
+  pendingMessage_.clear();
 }
 
 void MetainferenceCore::restoreCommitted() {
@@ -2230,6 +2238,10 @@ void MetainferenceCore::update() {
         }
       }
       historyPending_=false;
+    }
+    if(!pendingMessage_.empty()) {
+      log<<pendingMessage_;
+      pendingMessage_.clear();
     }
     working_=Working::committed;
     committedSaved_=false;
@@ -2423,6 +2435,11 @@ void MetainferenceCore::readCheckpoint(CheckpointReader& r) {
     }
   }
   readVector("dsigma",Dsigma_);
+  for(unsigned i=0; i<Dsigma_.size(); ++i) {
+    if(fixed_sigma_[i]) {
+      Dsigma_[i]=0.;
+    }
+  }
   readVector("sigma_mean2",sigma_mean2_);
   // ftilde is set at the first step only (GENERIC), so it can be empty before it
   r.read("ftilde",ftilde_);

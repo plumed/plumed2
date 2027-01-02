@@ -11,5 +11,44 @@ function plumed_regtest_before(){
 
 # SIGMA_MAX is estimated at step 20. With DSIGMA=0 the uncertainties are then only reduced to it, and not sampled
 function plumed_regtest_after(){
-  grep -h -o "the estimated SIGMA_MAX is between .*" log.0 > estimate
+  estimate log.0 > estimate
+
+  # the trials of an exchange also estimate SIGMA_MAX: it must be in the log only once
+  mkdir grex
+  (cd grex; run ../plumed.dat traj --debug-grex 2)
+  estimate grex/log.0 >> estimate
+
+  # restart after the estimate from files with DSIGMA different from zero, as those of the versions before 2.12:
+  # the first uncertainty is fixed also here, and the second is sampled
+  sed -e 's/DSIGMA=0/DSIGMA=0.01/' -e 's/WRITE_STRIDE=1000/WRITE_STRIDE=1/' plumed.dat > old.dat
+  sed -e 's/DSIGMA=0/DSIGMA=0,0.01/' plumed.dat > new.dat
+  for r in 0 1 ; do head -n 125 traj.$r.xyz > part.$r.xyz ; done
+  for kind in status checkpoint ; do
+    mkdir $kind
+    (
+      cd $kind
+      if test $kind = status ; then
+        run ../old.dat part
+        (echo RESTART; cat ../new.dat) > new.dat
+        run new.dat traj
+      else
+        (echo "CHECKPOINT FILE=plumed.cpt"; cat ../old.dat) > old.dat
+        (echo "CHECKPOINT FILE=plumed.cpt"; cat ../new.dat) > new.dat
+        run old.dat part --checkpoint-stride 24
+        run new.dat traj --restart-from-checkpoint plumed.cpt
+      fi
+    )
+    for r in 0 1 ; do
+      tail -n 5 $kind/COLVAR.$r | awk -v name="$kind, replica $r" '{a[$2]; b[$3]}
+        END{for(i in a) na++; for(i in b) nb++; print name ": sigma-0 " (na==1 ? "fixed" : "SAMPLED") ", sigma-1 " (nb>1 ? "sampled" : "FIXED")}'
+    done
+  done > restart
+}
+
+function run(){
+  $mpi $plumed driver --plumed $1 --ixyz ../$2.xyz "${@:3}" --multi 2 --log-file log > out 2> err
+}
+
+function estimate(){
+  grep -h -o "the estimated SIGMA_MAX is between .*" $1
 }

@@ -409,6 +409,8 @@ private:
   std::vector<double> pendingSigmaMean2_;
   unsigned pendingSelector_=0;
   bool historyPending_=false;
+  // messages of the last evaluation, written in the log if update() keeps it
+  std::string pendingMessage_;
 
   // derivative of the energy with respect to the bias used for reweighting
   double biasDer_;
