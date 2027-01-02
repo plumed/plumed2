@@ -92,7 +92,7 @@ DopsShortcut::DopsShortcut(const ActionOptions&ao):
   parse("CUTOFF",dp2cutoff);
   parse("KERNELFILE",fname);
   IFile ifile;
-  ifile.open(fname,&plumed);
+  ifile.open(fname);
   for(unsigned k=0;; ++k) {
     if( !ifile.scanField("height",h) ) {
       break;

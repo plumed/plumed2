@@ -172,7 +172,8 @@ bool Value::operator==(const Value& v) const {
 
 namespace {
 constexpr const char* backendName="hdf5";
-constexpr const char* installHint="Install plumed-ext-hdf5 or build PLUMED with libhdf5.";
+constexpr const char* installHint="Install plumed-ext-hdf5 or configure PLUMED with --enable-libhdf5. "
+                                  "For static linking, configure with --with-module-placement=hdf5=kernel.";
 RegisterBase<BackendOperations>& backendRegister() {
   static RegisterBase<BackendOperations> registry;
   return registry;
@@ -194,14 +195,19 @@ decltype(auto) invokeBackend(Function&& function) {
   throw ExceptionError()<<(message.empty() ? "Unknown HDF5 backend error" : message);
 }
 
-const BackendOperations& resolveBackend(const std::string& path,DLLoader& loader,bool onDemand) {
+const BackendOperations& resolveBackend(const std::string& path,DLLoader& loader,bool onDemand,
+                                        DLLoader* standalone=nullptr) {
   const auto& registry=backendRegister();
   const auto& handles=loader.getHandles();
   if(!registry.check(handles,backendName) && onDemand) {
     try {
       ModuleLoader::load(backendName,loader);
     } catch(const std::exception& error) {
-      plumed_merror("file "+path+": cannot load the hdf5 module: "+error.what()+" "+installHint);
+      std::string detail=error.what();
+      if(!detail.empty() && detail.back()!='.') {
+        detail+='.';
+      }
+      plumed_merror("file "+path+": cannot load the hdf5 module: "+detail+" "+installHint);
     }
     plumed_massert(registry.check(handles,backendName),
                    "file "+path+": module hdf5 did not register its table backend");
@@ -211,20 +217,22 @@ const BackendOperations& resolveBackend(const std::string& path,DLLoader& loader
                   +std::string(installHint)+" With PLUMED_AUTOLOAD=0, use LOAD MODULE=hdf5 or --load-module=hdf5.");
   }
   const auto& operations=registry.get(handles,backendName);
-  if(auto* commandLoader=ModuleLoader::Context::loader();
-      commandLoader && commandLoader!=&loader && !commandLoader->getHandles().empty()) {
+  auto& owner=standalone ? *standalone : loader;
+  const auto* commandLoader=ModuleLoader::Context::loader();
+  if(&owner!=&loader || (commandLoader && commandLoader!=&owner && !commandLoader->getHandles().empty())) {
     bool retained;
     {
       // Temporarily hide the ambient command while checking what this owner
       // already retains. Built-ins and eager modules remain visible.
-      const ModuleLoader::Context ownContext(loader);
-      retained=registry.check(handles,backendName) &&
-               &registry.get(handles,backendName)==&operations;
+      const ModuleLoader::Context ownContext(owner);
+      const auto& ownedHandles=owner.getHandles();
+      retained=registry.check(ownedHandles,backendName) &&
+               &registry.get(ownedHandles,backendName)==&operations;
     }
     if(!retained) {
-      // The file or PlumedMain may outlive the command that supplied this
-      // registration. Retain the already-loaded image without catalog lookup.
-      loader.load(registry.getFullPath(handles,backendName));
+      // Keep the selected image if the file or PlumedMain could outlive
+      // the context that supplied it.
+      owner.load(registry.getFullPath(handles,backendName));
     }
   }
   return operations;
@@ -259,6 +267,9 @@ private:
       return resolveBackend(path,*commandLoader,ModuleLoader::onDemand());
     }
     auto& loader=standalone->loader;
+    if(auto* client=PlumedMain::actionInputClient()) {
+      return resolveBackend(path,client->dlloader,client->autoloadModules,&loader);
+    }
     if(!backendRegister().check(loader.getHandles(),backendName)) {
       ModuleLoader::autoload(loader);
     }

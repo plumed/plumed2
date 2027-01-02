@@ -115,7 +115,7 @@ External::External(const ActionOptions& ao):
 
 // read grid
   IFile gridfile;
-  gridfile.open(filename,&plumed);
+  gridfile.open(filename);
   std::string funcl=getLabel() + ".bias";
   BiasGrid_=GridBase::create(funcl,getArguments(),gridfile,sparsegrid,spline,true);
   if(BiasGrid_->getDimension()!=getNumberOfArguments()) {

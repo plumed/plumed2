@@ -151,7 +151,7 @@ position_maha_dist::position_maha_dist(const ActionOptions&ao):
 void position_maha_dist::readinputs() {
   unsigned N=getNumberOfAtoms();
   // read ref coords
-  in_.open(ref_f_name,&plumed);
+  in_.open(ref_f_name);
 
   ref_str.resize(N,3);
   prec.resize(N,N);
@@ -175,7 +175,7 @@ void position_maha_dist::readinputs() {
   in_.close();
 
   //read precision
-  in_.open(prec_f_name,&plumed);
+  in_.open(prec_f_name);
 
   std::string line, val;
   unsigned int c = 0;

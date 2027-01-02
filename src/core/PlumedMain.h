@@ -158,6 +158,8 @@ private:
   bool nestedExceptions=false;
 
   friend class h5table::Backend;
+/// Module lookup for unlinked I/O during action construction.
+  static PlumedMain* actionInputClient();
 /// Keep extensions loaded while actions, checkpointing and the log are destroyed.
   ForwardDecl<DLLoader> dlloader_fwd;
   DLLoader& dlloader=*dlloader_fwd;

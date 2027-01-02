@@ -466,7 +466,7 @@ void FISST::NormalizeForceWeights() {
 }
 
 void FISST::readInRestart() {
-  in_restart_.open(in_restart_name_,&plumed);
+  in_restart_.open(in_restart_name_);
 
   if(in_restart_.FieldExist("kbt")) {
     in_restart_.scanField("kbt",kbt_);

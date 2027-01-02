@@ -258,7 +258,7 @@ void BAIES::read_data_file(const std::string datafile, const std::vector<AtomNum
 // open file
   auto ifile=Tools::make_unique<IFile>();
   if(ifile->FileExist(datafile)) {
-    ifile->open(datafile,&plumed);
+    ifile->open(datafile);
     // read constant fields
     if( ifile->FieldExist("model") ) {
       ifile->scanField("model",mtype_);

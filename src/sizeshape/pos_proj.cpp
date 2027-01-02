@@ -167,7 +167,7 @@ position_linear_proj::position_linear_proj(const ActionOptions&ao):
 void position_linear_proj::readinputs() {
   unsigned N=getNumberOfAtoms();
   // read ref coords
-  in_.open(ref_f_name,&plumed);
+  in_.open(ref_f_name);
 
   ref_str.resize(N,3);
   prec.resize(N,N);
@@ -192,7 +192,7 @@ void position_linear_proj::readinputs() {
   in_.close();
 
   //read precision
-  in_.open(prec_f_name,&plumed);
+  in_.open(prec_f_name);
 
   std::string line, val;
   unsigned int c = 0;
@@ -220,7 +220,7 @@ void position_linear_proj::readinputs() {
   in_.close();
 
   // read in the linear coeffs
-  in_.open(coeffs_f_name,&plumed);
+  in_.open(coeffs_f_name);
   unsigned n_=0;
   std::string l_;
   while (n_ < N*3) {

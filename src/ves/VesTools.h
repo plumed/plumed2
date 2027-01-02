@@ -34,7 +34,6 @@
 namespace PLMD {
 
 class GridBase;
-class PlumedMain;
 
 namespace ves {
 
@@ -47,7 +46,7 @@ public:
   static unsigned int log2(unsigned value);
   // copy grid values
   static void copyGridValues(GridBase* grid_pntr_orig, GridBase* grid_pntr_copy);
-  static unsigned int getGridFileInfo(const std::string&, std::string&, std::vector<std::string>&, std::vector<std::string>&, std::vector<std::string>&, std::vector<bool>&, std::vector<unsigned int>&, bool&, PlumedMain* moduleOwner=nullptr);
+  static unsigned int getGridFileInfo(const std::string&, std::string&, std::vector<std::string>&, std::vector<std::string>&, std::vector<std::string>&, std::vector<bool>&, std::vector<unsigned int>&, bool&);
   //
   template<typename T> static std::vector<std::string> getLabelsOfAvailableActions(const ActionSet&);
   template<typename T> static T getPointerFromLabel(const std::string&, const ActionSet&, std::string&);

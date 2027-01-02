@@ -35,7 +35,6 @@ namespace PLMD {
 class Action;
 class Value;
 class IFile;
-class PlumedMain;
 class OFile;
 class Communicator;
 
@@ -222,7 +221,7 @@ private:
   static void writeDataToFile(OFile&, const std::vector<CoeffsVector*>&, const bool print_description=false);
 public:
   size_t readFromFile(IFile&, const bool ignore_missing_coeffs=false, const bool ignore_header=false);
-  size_t readFromFile(const std::string&, const bool ignore_missing_coeffs=false, const bool ignore_header=false, PlumedMain* moduleOwner=nullptr);
+  size_t readFromFile(const std::string&, const bool ignore_missing_coeffs=false, const bool ignore_header=false);
   size_t readOneSetFromFile(IFile& ifile, const bool ignore_header=false);
 private:
   void readHeaderFromFile(IFile&, const bool ignore_coeffs_info=false);

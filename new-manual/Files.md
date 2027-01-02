@@ -121,10 +121,14 @@ interrupted (the readers use it too).
 HDF5 tables require the HDF5 backend. Source builds discover usable HDF5 at
 configure time and normally install the backend alongside the shared kernel.
 Use `--enable-libhdf5` to require HDF5 table support at build time.
-Use `--with-module-placement=hdf5=kernel` to build the provider directly into
-the kernel, including when a separate extension cannot be built. For Conda and MacPorts,
-install `plumed-ext-hdf5`. It loads on first HDF5 use with default autoload.
-Bundled pip wheels include the backend. Only the files written field by
+For MD codes that link PLUMED statically, configure with
+`--with-module-placement=hdf5=kernel` to include the provider in the static
+library. This option also works when a separate extension cannot be built.
+For Conda and MacPorts, install `plumed-ext-hdf5`. It loads on first HDF5 use
+with default autoload. Bundled pip wheels include the backend.
+When HDF5 is built as an extension, `plumed config has libhdf5` reports the
+base kernel's features. To check for usable HDF5 support, run
+`plumed --load-module=hdf5 modules --module hdf5 --has-feature libhdf5 -q`. Only the files written field by
 field can be HDF5 tables: the files written as free text (e.g. those of [DUMPATOMS](DUMPATOMS.md) and
 [PRINT_NDX](PRINT_NDX.md)) keep their text formats. The hills files of multiple walkers that share files
 (WALKERS_N of [METAD](METAD.md)) are text files too (with WALKERS_MPI the hills can be an HDF5 table).

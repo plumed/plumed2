@@ -799,7 +799,7 @@ SAXS::SAXS(const ActionOptions&ao):
       parameter.resize(size);
 
       IFile ifile;
-      ifile.open(parametersfile,&plumed);
+      ifile.open(parametersfile);
       std::string line;
 
       ntarget=0;
@@ -840,7 +840,7 @@ SAXS::SAXS(const ActionOptions&ao):
       FF_tmp.resize(numq,std::vector<long double>(size));
 
       IFile ifile;
-      ifile.open(parametersfile,&plumed);
+      ifile.open(parametersfile);
       std::string line;
 
       ntarget=0;

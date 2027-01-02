@@ -53,6 +53,7 @@
 #include "tools/Tools.h"
 #include "tools/Stopwatch.h"
 #include "tools/Subprocess.h"
+#include "tools/ThreadContext.h"
 #include "tools/TypesafePtr.h"
 #include "lepton/Exception.h"
 #include "DataPassingTools.h"
@@ -88,6 +89,11 @@
 namespace PLMD {
 
 namespace {
+// An action's unlinked readers can use its client's modules without changing
+// command-context inheritance or the registration visibility of other clients.
+struct ActionInputTag;
+using ActionInputContext=ThreadContext<PlumedMain,ActionInputTag>;
+
 // An action that is calculated on update (e.g. one that analyses the frames stored by
 // COLLECT_FRAMES) can be asked for its output before there is any data: at the first step
 // when the frames are collected without CLEAR, if something is output at that step.
@@ -1483,6 +1489,10 @@ void PlumedMain::readInputLines(const std::string & str) {
   log<<"END FILE: (temporary)\n";
 }
 
+PlumedMain* PlumedMain::actionInputClient() {
+  return ActionInputContext::get();
+}
+
 void PlumedMain::readInputWords(const std::vector<std::string> & words, const bool& before_init) {
   if( !before_init ) {
     plumed_assert(initialized);
@@ -1498,6 +1508,7 @@ void PlumedMain::readInputWords(const std::vector<std::string> & words, const bo
     if(autoloadModules && !interpreted.empty()) {
       resolveAction(interpreted[0]);
     }
+    const ActionInputContext::Scope context(this);
     auto action=actionRegister().create(dlloader.getHandles(),ActionOptions(*this,interpreted));
     if(!action) {
       std::string msg;

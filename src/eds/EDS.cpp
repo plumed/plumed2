@@ -621,7 +621,7 @@ EDS::EDS(const ActionOptions &ao) : PLUMED_BIAS_INIT(ao),
 void EDS::readInRestart(const bool b_mean) {
   int adaptive_i = 0;
 
-  in_restart_.open(in_restart_name_,&plumed);
+  in_restart_.open(in_restart_name_);
 
   if (in_restart_.FieldExist("kbt")) {
     in_restart_.scanField("kbt", kbt_);

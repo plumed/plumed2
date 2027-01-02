@@ -498,13 +498,13 @@ Optimizer::Optimizer(const ActionOptions&ao):
 
     if(mask_fnames_in.size()>0) {
       if(ncoeffssets_==1) {
-        size_t nread = coeffs_mask_pntrs_[0]->readFromFile(mask_fnames_in[0],true,true,&plumed);
+        size_t nread = coeffs_mask_pntrs_[0]->readFromFile(mask_fnames_in[0],true,true);
         log.printf("  read %zu values from mask file %s\n",nread,mask_fnames_in[0].c_str());
         size_t ndeactived = coeffs_mask_pntrs_[0]->countValues(0.0);
         log.printf("  deactived optimization of %zu coefficients\n",ndeactived);
       } else {
         for(unsigned int i=0; i<ncoeffssets_; i++) {
-          size_t nread = coeffs_mask_pntrs_[i]->readFromFile(mask_fnames_in[i],true,true,&plumed);
+          size_t nread = coeffs_mask_pntrs_[i]->readFromFile(mask_fnames_in[i],true,true);
           log.printf("  mask for coefficient set %u:\n",i);
           log.printf("   read %zu values from file %s\n",nread,mask_fnames_in[i].c_str());
           size_t ndeactived = coeffs_mask_pntrs_[i]->countValues(0.0);

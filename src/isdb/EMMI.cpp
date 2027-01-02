@@ -1134,7 +1134,7 @@ std::vector<double> EMMI::read_exp_errors(const std::string & errfile) {
 // open file
   IFile *ifile = new IFile();
   if(ifile->FileExist(errfile)) {
-    ifile->open(errfile,&plumed);
+    ifile->open(errfile);
     // scan for number of experimental errors
     ifile->scanField("Nexp", nexp);
     // cycle on GMM components
@@ -1170,7 +1170,7 @@ std::vector<double> EMMI::read_exp_overlaps(const std::string & ovfile) {
 // open file
   IFile *ifile = new IFile();
   if(ifile->FileExist(ovfile)) {
-    ifile->open(ovfile,&plumed);
+    ifile->open(ovfile);
     // cycle on GMM components
     while(ifile->scanField("Id",idcomp)) {
       // read experimental overlap
@@ -1269,7 +1269,7 @@ void EMMI::get_GMM_d(const std::string & GMM_file) {
 // open file
   auto ifile=Tools::make_unique<IFile>();
   if(ifile->FileExist(GMM_file)) {
-    ifile->open(GMM_file,&plumed);
+    ifile->open(GMM_file);
     int idcomp;
     while(ifile->scanField("Id",idcomp)) {
       int beta;

@@ -75,9 +75,6 @@ public:
   ~IFile() override;
 /// Opens the file
   IFile& open(const std::string&mypath) override;
-/// Opens the file with the specified client's extension loader. Suffixes and MPI
-/// synchronization are still determined by how this file is linked.
-  IFile& open(const std::string&mypath,PlumedMain* moduleOwner);
 /// Gets the list of fields, optionally including constant fields from #! SET records
   IFile& scanFieldList(std::vector<std::string>&, bool includeConstants=true);
 /// Read a double field

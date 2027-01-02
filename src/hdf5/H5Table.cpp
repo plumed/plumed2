@@ -78,25 +78,22 @@ public:
 
 namespace {
 
-void retainRuntime() {
-#if defined(__PLUMED_HAS_DLOPEN) && defined(__PLUMED_HAS_DLADDR) && defined(RTLD_NODELETE)
-  // HDF5 can install thread-exit callbacks. A worker can destroy its last
-  // PLUMED client before those callbacks run.
+void retainRuntime() noexcept {
+#if defined(__PLUMED_HAS_DLOPEN) && defined(__PLUMED_HAS_DLADDR) && defined(RTLD_NOLOAD) && defined(RTLD_NODELETE)
+  // Thread-safe HDF5 can install native thread-exit callbacks. Keep an
+  // independently mapped HDF5 alive while allowing the provider to unload.
   static const bool retained=[] {
     Dl_info runtime{}, provider{};
-    plumed_massert(dladdr(reinterpret_cast<const void*>(&H5get_libversion),&runtime) &&
-                   dladdr(reinterpret_cast<const void*>(&retainRuntime),&provider),
-                   "Cannot identify the HDF5 runtime");
-    // A private static HDF5 is part of the provider's image.
-    if(runtime.dli_fbase==provider.dli_fbase) {
-      return true;
-    }
     bool threadSafe=false;
-    plumed_massert(H5is_library_threadsafe(&threadSafe)>=0,"Cannot query HDF5 thread safety");
-    if(threadSafe) {
-      void* handle=dlopen(runtime.dli_fname,RTLD_NOW|RTLD_LOCAL|RTLD_NODELETE);
-      plumed_assert(handle)<<"Cannot retain the HDF5 runtime: "<<dlerror();
-      dlclose(handle);
+    if(dladdr(reinterpret_cast<const void*>(&H5get_libversion),&runtime) &&
+        dladdr(reinterpret_cast<const void*>(&retainRuntime),&provider) &&
+        runtime.dli_fbase!=provider.dli_fbase &&
+        H5is_library_threadsafe(&threadSafe)>=0 && threadSafe) {
+      // Only promote an existing library. The main executable and a static
+      // HDF5 linked into it already live for the duration of the process.
+      if(void* handle=dlopen(runtime.dli_fname,RTLD_NOW|RTLD_LOCAL|RTLD_NOLOAD|RTLD_NODELETE)) {
+        dlclose(handle);
+      }
     }
     return true;
   }();

@@ -145,7 +145,7 @@ PAMM::PAMM(const ActionOptions& ao) :
   std::string fname;
   parse("CLUSTERS",fname);
   IFile ifile;
-  ifile.open(fname,&plumed);
+  ifile.open(fname);
   ifile.allowIgnoredFields();
   for(unsigned k=0;; ++k) {
     if( !ifile.scanField("height",h) ) {

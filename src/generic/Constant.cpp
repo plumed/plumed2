@@ -182,7 +182,7 @@ Constant::Constant(const ActionOptions&ao):
   std::vector<double> vals;
   if( fname.length()>0 ) {
     IFile mfile;
-    mfile.open(fname,&plumed);
+    mfile.open(fname);
     // Read in first line
     std::vector<std::string> words;
     unsigned nline=0;

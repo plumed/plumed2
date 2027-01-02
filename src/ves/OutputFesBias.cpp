@@ -183,7 +183,7 @@ OutputFesBias::OutputFesBias(const ActionOptions&ao):
     bias_pntrs[i]->enableIterationNumberInFilenames();
 
     IFile ifile;
-    ifile.open(coeffs_fnames[i],&plumed);
+    ifile.open(coeffs_fnames[i]);
 
     while(ifile) {
 

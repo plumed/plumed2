@@ -832,10 +832,10 @@ size_t CoeffsVector::readOneSetFromFile(IFile& ifile, const bool ignore_header) 
 }
 
 
-size_t CoeffsVector::readFromFile(const std::string& filepath, const bool ignore_missing_coeffs, const bool ignore_header, PlumedMain* moduleOwner) {
+size_t CoeffsVector::readFromFile(const std::string& filepath, const bool ignore_missing_coeffs, const bool ignore_header) {
   IFile file;
   file.link(mycomm);
-  file.open(filepath,moduleOwner);
+  file.open(filepath);
   size_t ncoeffs_read=readFromFile(file,ignore_missing_coeffs, ignore_header);
   file.close();
   return ncoeffs_read;

@@ -1700,7 +1700,7 @@ void MetaD::readHillsFiles(const SetupInput& in) {
 void MetaD::setupTargetGrid() {
   if(targetfilename_.length()>0) {
     IFile gridfile;
-    gridfile.open(targetfilename_,&plumed);
+    gridfile.open(targetfilename_);
     std::string funcl=getLabel() + ".target";
     TargetGrid_=GridBase::create(funcl,getArguments(),gridfile,false,false,true);
     if(TargetGrid_->getDimension()!=getNumberOfArguments()) {
