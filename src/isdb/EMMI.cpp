@@ -66,6 +66,9 @@ Parallel-Bias Metadynamics (\ref PBMETAD), one should use the REWEIGHT flag and 
 \ref EMMI can be used in combination with periodic and non-periodic systems. In the latter case, one should
 add the NOPBC flag to the input line
 
+\note
+Only the scoreb component can be biased, e.g. with \ref BIASVALUE. The other components have no derivatives and can only be printed.
+
 \par Examples
 
 In this example, we perform a single-structure refinement based on an experimental cryo-EM map. The map is fit with a GMM, whose
