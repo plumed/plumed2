@@ -144,8 +144,14 @@ bool Value::isPeriodic()const {
 }
 
 bool Value::applyForce(std::vector<double>& forces ) const {
-  // without derivatives there is nothing to apply, and forces would keep the values of another component
-  if( !hasForce || !hasDeriv || valtype!=normal ) {
+  if( !hasForce || valtype!=normal ) {
+    return false;
+  }
+  if( !hasDeriv ) {
+    // there is nothing to apply, and forces would keep the values of another component
+    if( inputForce[0]!=0.0 ) {
+      action->error("cannot apply a force to "+name+" because it has no derivatives");
+    }
     return false;
   }
   plumed_dbg_massert( data.size()-1==forces.size()," forces array has wrong size" );
